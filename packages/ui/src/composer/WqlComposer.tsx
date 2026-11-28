@@ -103,7 +103,6 @@ export function WqlComposer({
   });
 
   const [quickText, setQuickText] = useState('');
-  const [barFocused, setBarFocused] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
 
   const commitQuickText = (raw: string) => {
@@ -118,6 +117,7 @@ export function WqlComposer({
   };
 
   // Group multiple clauses of the same filter type (and polarity) into a single pill
+  // and split `|`-delimited multi-values so each pill reports clean individual tokens.
   const restPills = ctrl.visiblePills.filter(
     (pill) => !['time', 'groupby'].includes(pill.type) || Boolean(pill.value),
   );
@@ -131,16 +131,21 @@ export function WqlComposer({
     const byKey = new Map<string, (typeof groups)[number]>();
     for (const pill of restPills) {
       const k = `${pill.type}:${pill.negate ? 'neg' : 'pos'}`;
+      const tokens = pill.value
+        ? pill.value.split('|').map((v) => v.trim()).filter(Boolean)
+        : [];
       const existing = byKey.get(k);
       if (existing) {
         existing.clauses.push(pill);
-        if (pill.value) existing.values.push(pill.value);
+        for (const t of tokens) {
+          if (!existing.values.includes(t)) existing.values.push(t);
+        }
       } else {
         const entry = {
           key: k,
           primary: pill,
           clauses: [pill],
-          values: pill.value ? [pill.value] : [],
+          values: tokens,
         };
         byKey.set(k, entry);
         groups.push(entry);
@@ -328,83 +333,82 @@ export function WqlComposer({
         />
       )}
 
-      {/* Single top bar: Combined single-line pill rail (wraps on focus) + inline text/+ input + [ + Filter | </> ] split button <-> Single live WqlTextEditor when open */}
+      {/* Single top bar: Single-line icon+value pills (3 visible + +N overflow chip, expands on focus) + inline text/+ input + [ + Filter | </> ] split button */}
       {!ctrl.isScopeOpen ? (
         <div
           data-testid="wql-composer"
           onKeyDown={ctrl.handlePillRailKeyDown}
-          onFocus={() => setBarFocused(true)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setBarFocused(false);
-            }
-          }}
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               quickInputRef.current?.focus();
             }
           }}
           className={cn(
-            'flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
+            'group/bar flex h-11 sm:h-[2.375rem] min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
             !compact && 'p-2',
           )}
         >
-          <div
-            className={cn(
-              'flex min-w-0 items-center gap-1.5',
-              barFocused
-                ? 'flex-wrap overflow-visible max-w-full'
-                : 'flex-nowrap overflow-x-auto max-w-[68%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-            )}
-          >
-            {groupedPills.map((group) => {
-              const meta = getClauseMeta(group.primary.type);
-              const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
-              return (
-                <span
-                  key={group.key}
-                  title={`${meta.label}: ${group.values.join(', ')}`}
-                  className={cn(
-                    'inline-flex shrink-0 items-stretch overflow-hidden rounded-full border transition-colors',
-                    group.primary.negate
-                      ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                      : 'border-border bg-muted/70 text-foreground hover:border-foreground/35',
-                  )}
+          {groupedPills.map((group, idx) => {
+            const meta = getClauseMeta(group.primary.type);
+            const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
+            const multi = group.values.length > 1;
+            const hiddenAtRest = idx >= 3;
+            return (
+              <span
+                key={group.key}
+                title={`${meta.label}: ${group.values.join(', ')}`}
+                className={cn(
+                  'shrink-0 items-stretch overflow-hidden rounded-full border transition-colors',
+                  hiddenAtRest ? 'hidden group-focus-within/bar:inline-flex' : 'inline-flex',
+                  group.primary.negate
+                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                    : 'border-border bg-muted/70 text-foreground hover:border-foreground/35',
+                )}
+              >
+                <button
+                  type="button"
+                  data-testid={`token-slot-${group.primary.type}`}
+                  onClick={() => ctrl.openEditor(group.primary, undefined, true)}
+                  className="inline-flex min-h-9 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-[11.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
+                  <ClauseIcon type={group.primary.type} className="size-3 shrink-0 opacity-75" />
+                  <span className="hidden group-focus-within/bar:inline font-sans text-[11px] font-medium whitespace-nowrap text-muted-foreground">
+                    {group.primary.negate ? `Not ${meta.label}:` : `${meta.label}:`}
+                  </span>
+                  <span
+                    data-testid={`token-slot-value-${group.primary.type}`}
+                    className="max-w-28 truncate font-semibold"
+                  >
+                    {multi ? `${group.values[0]} +${group.values.length - 1}` : (group.values[0] || 'all')}
+                  </span>
+                </button>
+                {!isHead && (
                   <button
                     type="button"
-                    data-testid={`token-slot-${group.primary.type}`}
-                    onClick={() => ctrl.openEditor(group.primary, undefined, true)}
-                    className="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-[11.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    data-testid={`token-slot-remove-${group.primary.type}`}
+                    aria-label={`Remove ${meta.label}`}
+                    title={`Remove ${meta.label}`}
+                    onClick={() => removePillGroup(group.clauses)}
+                    className="inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
-                    <ClauseIcon type={group.primary.type} className="size-3 shrink-0 opacity-75" />
-                    <span className="font-sans text-[11px] font-medium whitespace-nowrap text-muted-foreground">
-                      {group.primary.negate ? `Not ${meta.label}:` : `${meta.label}:`}
-                    </span>
-                    <span
-                      data-testid={`token-slot-value-${group.primary.type}`}
-                      className="max-w-36 truncate font-semibold"
-                    >
-                      {group.values.join(', ') || 'all'}
-                    </span>
+                    <X className="size-3" />
                   </button>
-                  {!isHead && (
-                    <button
-                      type="button"
-                      data-testid={`token-slot-remove-${group.primary.type}`}
-                      aria-label={`Remove ${meta.label}`}
-                      title={`Remove ${meta.label}`}
-                      onClick={() => removePillGroup(group.clauses)}
-                      className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </span>
-              );
-            })}
-          </div>
-          {renderInlineInput(barFocused ? placeholder : 'Search or +…')}
+                )}
+              </span>
+            );
+          })}
+          {groupedPills.length > 3 && (
+            <button
+              type="button"
+              data-testid="wql-overflow-pills-btn"
+              aria-label={`Show ${groupedPills.length - 3} more filters`}
+              onClick={() => quickInputRef.current?.focus()}
+              className="inline-flex group-focus-within/bar:hidden shrink-0 min-h-9 sm:min-h-7 items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-mono font-semibold text-secondary-foreground hover:bg-secondary/80 tabular-nums"
+            >
+              +{groupedPills.length - 3}
+            </button>
+          )}
+          {renderInlineInput('Search or +…')}
           {customSlots}
           {ctrl.undo && (
             <button
@@ -413,7 +417,7 @@ export function WqlComposer({
                 ctrl.commit(resolveQueryDraft(ctrl.undo!));
                 ctrl.setUndo(undefined);
               }}
-              className="min-h-11 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="min-h-9 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               Undo removal
             </button>
