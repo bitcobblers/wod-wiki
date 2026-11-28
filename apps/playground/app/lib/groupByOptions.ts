@@ -30,6 +30,7 @@ export const GROUP_BY_DIMENSIONS: readonly { id: string; label: string }[] = [
   { id: 'month', label: 'Month' },
   { id: 'year', label: 'Year' },
   { id: 'tag', label: 'Tags' },
+  { id: 'equipment', label: 'Equipment' },
   { id: 'type', label: 'Type' },
   { id: 'discipline', label: 'Discipline' },
   { id: 'source', label: 'Source' },
@@ -78,6 +79,7 @@ const SORT_RULES: Record<string, GroupSortRule> = {
   kind: 'alpha',
   type: 'alpha',
   tag: 'alpha-sink-last',
+  equipment: 'alpha-sink-last',
 }
 
 /** The sort rule for a dimension; open property dimensions sort alphabetically. */

@@ -22,7 +22,9 @@ import {
   WQL_EFFORT_FILTER_KEYS,
   WQL_FIND_TARGETS,
   WQL_FUNCTION_HEADS,
+  WQL_HAS_VALUES,
   WQL_NOTE_HEAD_ALIASES,
+  WQL_OWNER_VALUES,
   WQL_SOURCE_HEADS,
   WQL_SOURCE_HEAD_SCOPES,
   WQL_SOURCE_VALUES,
@@ -631,6 +633,45 @@ function validateSubscribedFilter(filters: TagFilter[]): string | undefined {
   return undefined;
 }
 
+function validatePublishedFilter(filters: TagFilter[]): string | undefined {
+  for (const f of filters) {
+    if (f.kind === 'spreadParam' || f.key !== 'published') continue;
+    for (const v of f.values) {
+      if (v.param !== undefined) continue;
+      if (v.value !== 'true' && v.value !== 'false') {
+        return `Invalid published: value '${v.value}' — expected true or false`;
+      }
+    }
+  }
+  return undefined;
+}
+
+function validateOwnerFilter(filters: TagFilter[]): string | undefined {
+  for (const f of filters) {
+    if (f.kind === 'spreadParam' || f.key !== 'owner') continue;
+    for (const v of f.values) {
+      if (v.param !== undefined) continue;
+      if (!(WQL_OWNER_VALUES as readonly string[]).includes(v.value)) {
+        return `Invalid owner: value '${v.value}' — expected ${WQL_OWNER_VALUES.join(', ')}`;
+      }
+    }
+  }
+  return undefined;
+}
+
+function validateHasFilter(filters: TagFilter[]): string | undefined {
+  for (const f of filters) {
+    if (f.kind === 'spreadParam' || f.key !== 'has') continue;
+    for (const v of f.values) {
+      if (v.param !== undefined) continue;
+      if (!(WQL_HAS_VALUES as readonly string[]).includes(v.value)) {
+        return `Invalid has: value '${v.value}' — expected ${WQL_HAS_VALUES.join(', ')}`;
+      }
+    }
+  }
+  return undefined;
+}
+
 function validateFeedFilter(filters: TagFilter[]): string | undefined {
   for (const f of filters) {
     if (f.kind === 'spreadParam' || f.key !== 'feed') continue;
@@ -1086,6 +1127,12 @@ function parseFindQuery(raw: string, opts?: { colon?: boolean }): ParsedFindQuer
   if (sourceError) { result.error = sourceError; return result; }
   const subscribedError = validateSubscribedFilter(result.filters);
   if (subscribedError) { result.error = subscribedError; return result; }
+  const publishedError = validatePublishedFilter(result.filters);
+  if (publishedError) { result.error = publishedError; return result; }
+  const ownerError = validateOwnerFilter(result.filters);
+  if (ownerError) { result.error = ownerError; return result; }
+  const hasError = validateHasFilter(result.filters);
+  if (hasError) { result.error = hasError; return result; }
   const feedError = validateFeedFilter(result.filters);
   if (feedError) { result.error = feedError; return result; }
   const findGrainError = retiredGrainRollup(result.filters);

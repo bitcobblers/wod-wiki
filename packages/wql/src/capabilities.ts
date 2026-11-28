@@ -14,7 +14,7 @@ import {
  * results and the view groups them, ordered and multi-dim. The find tables
  * (segment/event) group inside the executor over selected columns instead.
  */
-export const CONTENT_GROUPING_DIMENSIONS = ['date', 'day', 'week', 'month', 'year', 'discipline', 'origin', 'source', 'notebook', 'kind', 'type', 'tag', 'feed'] as const;
+export const CONTENT_GROUPING_DIMENSIONS = ['date', 'day', 'week', 'month', 'year', 'discipline', 'origin', 'source', 'notebook', 'kind', 'type', 'tag', 'equipment', 'feed'] as const;
 
 /** Clause types that never name a data field. `metric` is NOT structural:
  *  as a filter key it selects fact rows by their metric (metric:reps); the
@@ -30,25 +30,22 @@ const AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   'time', 'groupby', 'rollup', 'unit', 'where', 'agg', 'metric',
 ]);
 const TARGET_TYPES: Readonly<Record<string, ReadonlySet<string>>> = {
-  // The notebook plane IS the note plane (its executor delegates), so both
-  // advertise the same member-criteria keys — container criteria (tags:,
-  // effort:, typed tags, text:) narrow notebook results, never ignored.
-  notebook: new Set(['text', 'notebook', 'tag', 'effort', ...WQL_TYPED_TAG_KEYS, 'type', 'page', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed']),
-  note: new Set(['text', 'notebook', 'tag', 'effort', ...WQL_TYPED_TAG_KEYS, 'type', 'page', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed']),
+  // The notebook plane defaults to notebook containers when feedCatalogStore
+  // is present (and still accepts note-plane keys when notebookPlane:'notes'
+  // is requested).
+  notebook: new Set(['text', 'notebook', 'tag', 'effort', ...WQL_TYPED_TAG_KEYS, 'type', 'page', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed', 'owner', 'published']),
+  note: new Set(['text', 'notebook', 'tag', 'effort', ...WQL_TYPED_TAG_KEYS, 'type', 'page', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed', 'owner', 'has']),
   block: new Set(['text', 'notebook', 'tag', 'effort', 'type', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed']),
   effort: new Set([...WQL_EFFORT_FILTER_KEYS, 'groupby']),
   session: new Set(['result', 'block', 'note', 'plane', ...FACT_KEYS.map(key => key === 'tags' ? 'tag' : key), 'time', 'groupby']),
   segment: new Set([...TABLE_KEYS, 'tag', 'time', 'groupby', 'unit']),
   event: new Set([...TABLE_KEYS, 'tag', 'time', 'groupby', 'unit']),
-  // Container planes (ticket 08). `:notebook{}` delegates to the note plane
-  // (see the notebook entry above); `:page{}` lists the page placements;
-  // `:tag{}` the tags (results are notes); `:equipment{}` the equipment
-  // notes. The tag plane's `contributes:` filter matches what a tag
-  // contributes — never offered as a `tags:` label filter. These executors
-  // return flat rows (no `by {}` grouping), so groupby stays unadvertised.
-  page: new Set(['page', 'notebook', 'text', 'note', 'time']),
+  // Container planes (ticket 08). `:page{}` lists slugged pages (excluding
+  // efforts/equipment/tags and non-slugged date pages), `:tag{}` the tags,
+  // `:equipment{}` the equipment notes.
+  page: new Set(['page', 'notebook', 'text', 'note', 'owner', 'type', 'time', 'groupby']),
   tag: new Set(['tag', 'type', 'text', 'contributes', 'time']),
-  equipment: new Set(['equipment', 'tags', 'text', 'notebook', 'time']),
+  equipment: new Set(['equipment', 'tags', 'text', 'notebook', 'has', 'time', 'groupby']),
   feed: new Set(['feed', 'tag', 'text', 'subscribed', 'groupby']),
 };
 /** Empty fallback keeps the exported ReadonlySet contract for unknown targets. */

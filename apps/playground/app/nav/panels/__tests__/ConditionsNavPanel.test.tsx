@@ -441,6 +441,48 @@ describe('ConditionsNavPanel', () => {
     expect(screen.getByTestId('conditions-nav-editor-wql').className).toContain('max-lg:min-h-11')
     expect(screen.getByTestId('conditions-nav-editor-save').className).toContain('max-lg:min-h-11')
     expect(screen.getByTestId('conditions-nav-editor-cancel').className).toContain('max-lg:min-h-11')
+    expect(screen.getByTestId('conditions-nav-editor-layout-default').className).toContain('max-lg:min-h-11')
+    expect(screen.getByTestId('conditions-nav-editor-layout-rows').className).toContain('max-lg:min-h-11')
+  })
+
+  it('binds layout in inline editor, navigates to targetRoute with ?layout=, and supports 1-click dirty layout save', async () => {
+    let closed = 0
+    // Start from a detail sub-route to also verify targetRoute navigation
+    renderPanel('/feed/abc', () => {
+      closed++
+    })
+
+    // Create a layout-bound saved view ("Table view" -> rows)
+    fireEvent.click(screen.getByTestId('conditions-nav-shortcut-add'))
+    fireEvent.change(screen.getByTestId('conditions-nav-editor-label'), { target: { value: 'Table view' } })
+    fireEvent.change(screen.getByTestId('conditions-nav-editor-wql'), { target: { value: ':notebook{tags:strength}' } })
+    fireEvent.click(screen.getByTestId('conditions-nav-editor-layout-rows'))
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId('conditions-nav-inline-editor'))
+    })
+
+    // Navigated to canonical spec.route (/feeds) with both ?q= and ?layout=rows
+    expect(lastLocation?.pathname).toBe('/feeds')
+    expect(new URLSearchParams(lastLocation?.search).get('q')).toBe(':notebook{tags:strength}')
+    expect(new URLSearchParams(lastLocation?.search).get('layout')).toBe('rows')
+    expect(screen.queryByTestId('conditions-nav-shortcut-save-layout')).toBeNull()
+
+    // Re-render on the same query with a modified ?layout=cards -> active & layout-dirty
+    cleanup()
+    const qParam = encodeURIComponent(':notebook{tags:strength}')
+    renderPanel(`/feeds?q=${qParam}&layout=cards`, () => {
+      closed++
+    })
+
+    const saveLayoutBtn = screen.getByTestId('conditions-nav-shortcut-save-layout')
+    expect(saveLayoutBtn.className).toContain('max-lg:min-h-11')
+    const closedBefore = closed
+    await act(async () => {
+      fireEvent.click(saveLayoutBtn)
+    })
+    // Saves in-place, clears dirty button, keeps drawer open
+    expect(closed).toBe(closedBefore)
+    expect(screen.queryByTestId('conditions-nav-shortcut-save-layout')).toBeNull()
   })
 })
 

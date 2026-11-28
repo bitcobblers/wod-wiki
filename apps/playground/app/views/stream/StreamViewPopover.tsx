@@ -1,13 +1,8 @@
 import {
-  CalendarDays,
-  CalendarRange,
   Check,
-  LayoutGrid,
-  List,
   Plus,
   Save,
   SlidersHorizontal,
-  Table2,
 } from 'lucide-react'
 import {
   Button,
@@ -21,29 +16,7 @@ import {
   type EntityLevel,
 } from '../../lib/fieldProjection'
 import type { LayoutMode, ViewSettings } from '../../lib/viewSettingsStorage'
-
-const LAYOUT_LABEL: Record<LayoutMode, string> = {
-  cards: 'Cards',
-  rows: 'Table',
-  feed: 'Feed',
-  agenda: 'Agenda',
-  planner: 'Planner',
-}
-
-function LayoutIcon({ mode, className = 'size-3.5' }: { mode: LayoutMode; className?: string }) {
-  switch (mode) {
-    case 'cards':
-      return <LayoutGrid className={className} aria-hidden="true" />
-    case 'rows':
-      return <Table2 className={className} aria-hidden="true" />
-    case 'feed':
-      return <List className={className} aria-hidden="true" />
-    case 'agenda':
-      return <CalendarDays className={className} aria-hidden="true" />
-    case 'planner':
-      return <CalendarRange className={className} aria-hidden="true" />
-  }
-}
+import { LAYOUT_LABEL, LayoutIcon } from './layoutMeta'
 
 export interface StreamViewPopoverProps {
   level: EntityLevel

@@ -7,13 +7,13 @@
  * only constant chrome across sections.
  */
 
-import { Settings, UserRound } from 'lucide-react'
+import { Fragment, type ComponentType } from 'react'
+import { Settings } from 'lucide-react'
 import { MagnifyingGlassIcon } from '@heroicons/react/20/solid'
 import { useNavigate, useLocation } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
-import type { ComponentType } from 'react'
 import { BUY_ME_A_COFFEE_URL, BuyMeACoffeeIcon } from '../components/atoms/BuyMeACoffee'
 import { WodWikiMark } from '@/components/atoms/WodWikiBrand'
 
@@ -65,7 +65,6 @@ export function AppRail({
       item.id !== 'settings' &&
       item.id !== 'buy-me-a-coffee',
   )
-  const isProfileActive = location.pathname.startsWith('/settings/profile')
   const isSettingsActive = location.pathname.startsWith('/settings')
   // ponytail: fixed 56px rail keeps labels in tooltips/screen-readers; add persistent labels when rail widens to 72px+.
   const TOOLTIP_CLASS =
@@ -95,9 +94,9 @@ export function AppRail({
         data-testid={TEST_IDS.NAV_L1_HOME}
         className={
           isMobileList
-            ? cn(mobileRowClass(isHomeActive), 'mb-1.5 shrink-0')
+            ? cn(mobileRowClass(isHomeActive), 'shrink-0')
             : cn(
-                'group relative mb-3 grid size-9 shrink-0 place-items-center rounded-lg transition-colors',
+                'group relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors',
                 isHomeActive
                   ? 'bg-primary/10 text-primary'
                   : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -125,6 +124,17 @@ export function AppRail({
           </>
         )}
       </button>
+      {items.length > 0 && (
+        <hr
+          aria-orientation="horizontal"
+          data-testid={TEST_IDS.NAV_L1_DIVIDER_HOME}
+          className={
+            isMobileList
+              ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
+              : 'my-2 h-px w-6 shrink-0 border-0 bg-border/80'
+          }
+        />
+      )}
       <nav
         aria-label="Primary"
         className={
@@ -133,51 +143,69 @@ export function AppRail({
             : 'flex w-full flex-col items-center gap-1.5'
         }
       >
-        {items.map(item => {
+        {items.map((item, idx) => {
           const Icon = item.icon as unknown as ComponentType<{ className?: string }>
           const active = isItemActive(item, navState, location as unknown as Location)
+          const prevGroup = idx > 0 ? items[idx - 1]?.railGroup : undefined
+          const showDivider =
+            idx > 0 &&
+            item.railGroup != null &&
+            prevGroup != null &&
+            item.railGroup !== prevGroup
           return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                const hasL2 = Boolean(item.panel || (item.children && item.children.length > 0))
-                if (!isMobileList || !hasL2 || active) {
-                  closeDrawer()
+            <Fragment key={item.id}>
+              {showDivider && (
+                <hr
+                  aria-orientation="horizontal"
+                  data-testid={`nav-l1-divider-${item.railGroup}`}
+                  className={
+                    isMobileList
+                      ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
+                      : 'my-1 h-px w-6 shrink-0 border-0 bg-border/80'
+                  }
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const hasL2 = Boolean(item.panel || (item.children && item.children.length > 0))
+                  if (!isMobileList || !hasL2 || active) {
+                    closeDrawer()
+                  }
+                  dispatch({ type: 'SET_ACTIVE_L1', id: item.id })
+                  executeNavAction(item.action, deps)
+                }}
+                title={item.label}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                data-testid={`nav-l1-${item.id}`}
+                className={
+                  isMobileList
+                    ? mobileRowClass(active)
+                    : cn(
+                        'group relative grid size-9 place-items-center rounded-lg transition-colors',
+                        active
+                          ? 'bg-primary/10 text-primary'
+                          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                      )
                 }
-                dispatch({ type: 'SET_ACTIVE_L1', id: item.id })
-                executeNavAction(item.action, deps)
-              }}
-              title={item.label}
-              aria-label={item.label}
-              aria-current={active ? 'page' : undefined}
-              data-testid={`nav-l1-${item.id}`}
-              className={
-                isMobileList
-                  ? mobileRowClass(active)
-                  : cn(
-                      'group relative grid size-9 place-items-center rounded-lg transition-colors',
-                      active
-                        ? 'bg-primary/10 text-primary'
-                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                    )
-              }
-            >
-              {!isMobileList && active && (
-                <span className="absolute -left-[14px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
-              )}
-              <Icon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
-              {isMobileList ? (
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              ) : (
-                <>
-                  <span className="sr-only">{item.label}</span>
-                  <span role="tooltip" className={TOOLTIP_CLASS}>
-                    {item.label}
-                  </span>
-                </>
-              )}
-            </button>
+              >
+                {!isMobileList && active && (
+                  <span className="absolute -left-[14px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
+                )}
+                <Icon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
+                {isMobileList ? (
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                ) : (
+                  <>
+                    <span className="sr-only">{item.label}</span>
+                    <span role="tooltip" className={TOOLTIP_CLASS}>
+                      {item.label}
+                    </span>
+                  </>
+                )}
+              </button>
+            </Fragment>
           )
         })}
       </nav>
@@ -187,8 +215,8 @@ export function AppRail({
       <button
         type="button"
         onClick={onSearch}
-        title="Search (⌘/)"
-        aria-label="Search"
+        title="Find (⌘/)"
+        aria-label="Find"
         data-testid={TEST_IDS.NAV_L1_SEARCH}
         className={
           isMobileList
@@ -198,17 +226,17 @@ export function AppRail({
       >
         <MagnifyingGlassIcon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
         {isMobileList ? (
-          <span className="min-w-0 flex-1 truncate">Search</span>
+          <span className="min-w-0 flex-1 truncate">Find</span>
         ) : (
           <>
-            <span className="sr-only">Search</span>
+            <span className="sr-only">Find</span>
             <span role="tooltip" className={TOOLTIP_CLASS}>
-              Search (⌘/)
+              Find (⌘/)
             </span>
           </>
         )}
       </button>
-      {/* Buy Me a Coffee — under search, above Settings; external link. */}
+      {/* Buy Me a Coffee — under Find, above Settings; external link. */}
       <a
         href={BUY_ME_A_COFFEE_URL}
         target="_blank"
@@ -217,8 +245,8 @@ export function AppRail({
         aria-label="Buy Me a Coffee"
         className={
           isMobileList
-            ? mobileRowClass(false)
-            : 'group relative grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground'
+            ? cn(mobileRowClass(false), 'mt-0.5')
+            : 'group relative mt-1.5 grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground'
         }
       >
         <BuyMeACoffeeIcon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
@@ -233,44 +261,6 @@ export function AppRail({
           </>
         )}
       </a>
-
-      {/* Profile — between the coffee link and Settings. */}
-      <button
-        type="button"
-        onClick={() => {
-          closeDrawer()
-          void navigate('/settings/profile')
-        }}
-        title="Profile"
-        aria-label="Profile"
-        aria-current={isProfileActive ? 'page' : undefined}
-        data-testid="nav-profile"
-        className={
-          isMobileList
-            ? cn(mobileRowClass(isProfileActive), 'mt-0.5')
-            : cn(
-                'group relative grid size-9 place-items-center rounded-lg transition-colors mt-1.5',
-                isProfileActive
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              )
-        }
-      >
-        {!isMobileList && isProfileActive && (
-          <span className="absolute -left-[14px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
-        )}
-        <UserRound className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
-        {isMobileList ? (
-          <span className="min-w-0 flex-1 truncate">Profile</span>
-        ) : (
-          <>
-            <span className="sr-only">Profile</span>
-            <span role="tooltip" className={TOOLTIP_CLASS}>
-              Profile
-            </span>
-          </>
-        )}
-      </button>
 
       <button
         type="button"

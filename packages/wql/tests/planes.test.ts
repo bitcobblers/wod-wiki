@@ -54,13 +54,12 @@ describe(':page{} — the placement plane', () => {
     },
   } as unknown as QueryServiceStores);
 
-  it('lists every placement — placed notes with their page containers', async () => {
+  it('lists slugged page placements by default — excluding non-slugged date pages', async () => {
     const result = await make().runFind(find(':page{}'));
-    expect(result.notes.map((n) => n.id)).toEqual(['n-daily', 'n-idea', 'n-shared']);
-    expect(result.placements?.['n-shared']).toHaveLength(2);
-    // The primary container is the note's first (canonical-order) placement.
-    expect(result.containers?.['n-shared']).toMatchObject({ kind: 'page', id: '2026-10-24', date: '2026-10-24' });
-    expect(result.stages).toMatchObject({ selected: 3, matched: 3 });
+    expect(result.notes.map((n) => n.id)).toEqual(['n-idea', 'n-shared']);
+    expect(result.placements?.['n-shared']).toHaveLength(1);
+    expect(result.containers?.['n-shared']).toMatchObject({ kind: 'page', id: 'pg-back-log', slug: 'back-log' });
+    expect(result.stages).toMatchObject({ selected: 2, matched: 2 });
   });
 
   it('page:YYYY-MM-DD narrows to that page’s placements', async () => {
@@ -73,16 +72,28 @@ describe(':page{} — the placement plane', () => {
     expect(result.notes.map((n) => n.id).sort()).toEqual(['n-idea', 'n-shared']);
   });
 
-  it('negation drops the page’s placements (a note’s other placements survive)', async () => {
-    const result = await make().runFind(find(':page{!page:back-log}'));
-    expect(result.notes.map((n) => n.id)).toEqual(['n-daily', 'n-shared']);
+  it('negation drops the page’s placements (a note’s other slugged placements survive)', async () => {
+    const extraPages: Page[] = [...pages, { id: 'pg-roadmap', slug: 'roadmap', title: 'Roadmap', createdAt: T0 }];
+    const extraLinks: PageNote[] = [...links, { id: 'l5', pageId: 'pg-roadmap', noteId: 'n-shared', position: 2, createdAt: T0 }];
+    const svc = new QueryService({
+      noteStore: noteStore(notes),
+      blockStore: { getAllBlocks: async () => [] },
+      pageStore: {
+        getNotePages: async () => [],
+        getPage: async () => undefined,
+        getAllPages: async () => extraPages,
+        getAllLinks: async () => extraLinks,
+      },
+    } as unknown as QueryServiceStores);
+    const result = await svc.runFind(find(':page{!page:back-log}'));
+    expect(result.notes.map((n) => n.id)).toEqual(['n-shared']);
     expect(result.placements?.['n-shared']).toHaveLength(1);
-    expect(result.containers?.['n-shared']).toMatchObject({ id: '2026-10-24' });
+    expect(result.containers?.['n-shared']).toMatchObject({ id: 'pg-roadmap', slug: 'roadmap' });
   });
 
-  it('notebook: narrows the placed notes by their notebook', async () => {
+  it('notebook: narrows the placed slugged notes by their notebook', async () => {
     const scoped = notes.map((n) =>
-      n.id === 'n-daily' ? n : ({ ...n, notebookId: 'notebook/playground' } as Note));
+      n.id === 'n-idea' ? n : ({ ...n, notebookId: 'notebook/playground' } as Note));
     const service = new QueryService({
       noteStore: noteStore(scoped),
       blockStore: { getAllBlocks: async () => [] },
@@ -94,7 +105,7 @@ describe(':page{} — the placement plane', () => {
       },
     } as unknown as QueryServiceStores);
     const result = await service.runFind(find(':page{notebook:journal}'));
-    expect(result.notes.map((n) => n.id)).toEqual(['n-daily']);
+    expect(result.notes.map((n) => n.id)).toEqual(['n-idea']);
   });
 
   it('without a page store the plane answers empty (optional seam)', async () => {

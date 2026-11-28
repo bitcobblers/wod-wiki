@@ -11,6 +11,8 @@ import {
   setScopeFilter,
   setMetricQuery,
   withoutWindow,
+  withWindow,
+  monthWindowClause,
 } from '../lib/wqlEdits';
 
 describe('scopeOfQuery', () => {
@@ -124,5 +126,32 @@ describe('setMetricQuery', () => {
 describe('withoutWindow', () => {
   it('drops the window', () => {
     expect(withoutWindow(':note{tags:pr} last 8w')).toBe(':note{tags:pr}');
+  });
+});
+
+describe('withWindow & monthWindowClause', () => {
+  it('sets, replaces, and clears the window while preserving filters, grouping, and pipes', () => {
+    expect(withWindow(':note{tags:strength} by {date} | limit 10', 'last 4w')).toBe(
+      ':note{tags:strength} by {date} last 4w | limit 10',
+    );
+    expect(
+      withWindow(':note{tags:strength} by {date} last 4w', 'from 2026-04-01 to 2026-04-30'),
+    ).toBe(':note{tags:strength} by {date} from 2026-04-01 to 2026-04-30');
+    expect(withWindow(':note{tags:strength} from 2026-04-01 to 2026-04-30', null)).toBe(
+      ':note{tags:strength}',
+    );
+  });
+
+  it('returns unparseable queries or invalid window clauses unchanged', () => {
+    expect(withWindow('not a query (((', 'last 4w')).toBe('not a query (((');
+    expect(withWindow(':note{tags:pr}', 'bogus window')).toBe(':note{tags:pr}');
+  });
+
+  it('computes accurate civil-date month range clauses including leap years', () => {
+    expect(monthWindowClause('2026-04')).toBe('from 2026-04-01 to 2026-04-30');
+    expect(monthWindowClause('2026-02')).toBe('from 2026-02-01 to 2026-02-28');
+    expect(monthWindowClause('2024-02')).toBe('from 2024-02-01 to 2024-02-29');
+    expect(monthWindowClause('2026-13')).toBeNull();
+    expect(monthWindowClause('invalid')).toBeNull();
   });
 });

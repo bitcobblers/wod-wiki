@@ -357,14 +357,16 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
     const feedsRes = await qs.runFind(parseQuery(':feed{}') as never);
     expect(feedsRes.notes.map((n) => n.id)).toEqual(['feed/local', 'feed/peer-kb']);
 
-    const subNotebooksRes = await qs.runFind(parseQuery(':notebook{subscribed:true}') as never, {
-      notebookPlane: 'containers',
-    });
-    expect(subNotebooksRes.notes.map((n) => n.id)).toEqual(['notebook/girls']);
+    const defaultNotebooksRes = await qs.runFind(parseQuery(':notebook{}') as never);
+    expect(defaultNotebooksRes.notes.map((n) => n.id)).toEqual(['notebook/girls']);
 
-    const unsubNotebooksRes = await qs.runFind(parseQuery(':notebook{subscribed:false}') as never, {
-      notebookPlane: 'containers',
-    });
+    const ownerUserNotebooksRes = await qs.runFind(parseQuery(':notebook{owner:user,published:true}') as never);
+    expect(ownerUserNotebooksRes.notes.map((n) => n.id)).toEqual(['notebook/girls']);
+
+    const subNotebooksRes = await qs.runFind(parseQuery(':notebook{subscribed:true}') as never);
+    expect(subNotebooksRes.notes.map((n) => n.id)).toEqual([]);
+
+    const unsubNotebooksRes = await qs.runFind(parseQuery(':notebook{subscribed:false}') as never);
     expect(unsubNotebooksRes.notes.map((n) => n.id)).toEqual(['feed-notebook/peer-kb/snatch-cycle']);
 
     const remotePreviewRes = await qs.runFind(

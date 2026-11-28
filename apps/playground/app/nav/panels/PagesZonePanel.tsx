@@ -69,10 +69,10 @@ export function pagesVariationChildren(canvasRoutes: CanvasRoute[] = []): NavIte
 
 export function createPagesZonePanel(canvasRoutes: CanvasRoute[] = []): (props: NavPanelProps) => React.ReactElement {
   const variations = pagesVariationChildren(canvasRoutes)
-  // Omit the landing route's own variation row so `/pages` never renders
-  // duplicate active rows (`All pages` + `All Pages`), and `/notes` / `/note/:id`
-  // never renders duplicate active rows (`All notes` + `Notes`).
-  const pagesExtras = variations.filter((item) => item.id !== 'pages-sub-all')
+  const pinnedGuides = guideChildrenFrom(canvasRoutes)
+  // On `/pages`, the built-in shortcuts own My Pages, Guides, and Notebooks;
+  // only pinned guide chapters are appended so there are no duplicate or
+  // conflicting rows. On `/notes` / `/note/:id`, keep the Notes fallback links.
   const notesExtrasWithNotes = variations.map((item) =>
     item.id === 'pages-sub-notes'
       ? {
@@ -86,11 +86,11 @@ export function createPagesZonePanel(canvasRoutes: CanvasRoute[] = []): (props: 
   const notesExtrasBase = variations.filter((item) => item.id !== 'pages-sub-notes')
 
   const PagesConditionsPanel = createConditionsNavPanel({
-    landingLabel: 'All pages',
+    landingLabel: 'My Pages',
     icon: File,
     route: ROUTE_PATTERNS.pages,
     profile: PAGES_STREAM_PROFILE,
-    extraChildren: pagesExtras,
+    extraChildren: pinnedGuides,
     familyActive: (loc: Location) => startsWithAny(loc.pathname, '/pages', '/page'),
   })
 

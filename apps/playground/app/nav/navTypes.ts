@@ -2,9 +2,19 @@ export * from '@/nav/navTypes';
 
 import type React from 'react';
 import type {
+  NavItem as BaseNavItem,
   NavState as BaseNavState,
   NavStateAction as BaseNavStateAction,
 } from '@/nav/navTypes';
+
+/** Visual section grouping for top-level L1 rail items (dividers render between groups). */
+export type L1RailGroup = 'workspace' | 'analytics' | 'catalog';
+
+export interface NavItem extends BaseNavItem {
+  /** Optional L1 rail section group; AppRail inserts a horizontal divider between adjacent groups. */
+  railGroup?: L1RailGroup;
+  children?: NavItem[];
+}
 
 export type EntityPeekTarget =
   | { kind: 'effort'; slug: string; label?: string }

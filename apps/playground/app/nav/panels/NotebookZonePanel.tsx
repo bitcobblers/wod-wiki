@@ -11,7 +11,7 @@
  */
 import { useLocation } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
-import { Calendar, FlaskConical, Layers, Library, Settings } from 'lucide-react'
+import { Calendar, FlaskConical, Library } from 'lucide-react'
 
 import { ROUTE_PATTERNS } from '../../lib/routes'
 import {
@@ -19,7 +19,7 @@ import {
   NOTEBOOKS_STREAM_PROFILE,
   PLAYGROUNDS_STREAM_PROFILE,
 } from '../../views/stream/streamProfile'
-import type { NavItem, NavPanelProps } from '../navTypes'
+import type { NavPanelProps } from '../navTypes'
 import { startsWithAny } from '../appNavTree'
 import { createConditionsNavPanel } from './ConditionsNavPanel'
 
@@ -29,61 +29,20 @@ const journalViewActive = (loc: Location): boolean =>
 const playgroundsViewActive = (loc: Location): boolean =>
   startsWithAny(loc.pathname, '/playgrounds', '/playground')
 
-/**
- * The inclusive All listing — every note kind and source except playground,
- * resolved as a query view on the journal surface (`/journal?q=…`), not a
- * route of its own. The exclusion is editable: removing the
- * `!source:playground` filter in the stream composer includes playground.
- */
-export const ALL_NOTES_WQL = ':note{!source:playground}'
-
-const allNotesChild: NavItem = {
-  id: 'journal-all-notes',
-  label: 'All',
-  level: 2,
-  icon: Layers,
-  action: { type: 'route', to: `/journal?q=${encodeURIComponent(ALL_NOTES_WQL)}` },
-  isActive: (loc: Location) =>
-    loc.pathname === ROUTE_PATTERNS.journal &&
-    new URLSearchParams(loc.search).get('q') === ALL_NOTES_WQL,
-}
-
-/** The view-switcher rows every notebooks-zone panel carries — the L2
- * entries of the zone. Labels are the views' route names. */
-export const notebookViewChildren: NavItem[] = [
-  {
-    id: 'notebooks-view-playgrounds',
-    label: 'Playgrounds',
-    level: 2,
-    icon: FlaskConical,
-    action: { type: 'route', to: ROUTE_PATTERNS.playgrounds },
-    isActive: playgroundsViewActive,
-  },
-  {
-    id: 'notebooks-configure-sources',
-    label: 'Configure sources',
-    level: 2,
-    icon: Settings,
-    action: { type: 'route', to: ROUTE_PATTERNS.settingsSync },
-    isActive: (loc: Location) => startsWithAny(loc.pathname, ROUTE_PATTERNS.settingsSync),
-  },
-]
 const NotebooksConditionsPanel = createConditionsNavPanel({
-  landingLabel: 'Subscribed notebooks',
+  landingLabel: 'All notebooks',
   icon: Library,
   route: ROUTE_PATTERNS.notebooks,
   profile: NOTEBOOKS_STREAM_PROFILE,
-  extraChildren: notebookViewChildren,
   familyActive: (loc: Location) =>
     startsWithAny(loc.pathname, '/notebooks', '/notebook', '/playgrounds', '/playground'),
 })
 
 export const JournalViewConditionsPanel = createConditionsNavPanel({
-  landingLabel: 'All entries',
+  landingLabel: 'My Notes',
   icon: Calendar,
   route: ROUTE_PATTERNS.journal,
   profile: JOURNAL_STREAM_PROFILE,
-  extraChildren: [allNotesChild],
   familyActive: journalViewActive,
 })
 
@@ -92,7 +51,6 @@ const PlaygroundsViewConditionsPanel = createConditionsNavPanel({
   icon: FlaskConical,
   route: ROUTE_PATTERNS.playgrounds,
   profile: PLAYGROUNDS_STREAM_PROFILE,
-  extraChildren: notebookViewChildren,
   familyActive: playgroundsViewActive,
 })
 

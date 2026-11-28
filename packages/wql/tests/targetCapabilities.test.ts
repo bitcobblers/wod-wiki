@@ -95,20 +95,21 @@ describe('consumer regression: unsupported filters change nothing but the adviso
 });
 
 describe('container-plane capability sets (ticket 08)', () => {
-  it('notebook advertises the note plane’s member-criteria keys — never silently ignored', () => {
+  it('notebook advertises container + member-criteria keys (owner, published, subscribed)', () => {
     const notebook = wqlFilterKeys('notebook', 'find');
-    for (const key of ['text', 'notebook', 'tags', 'effort', 'type', 'source', 'page', 'note', ...WQL_TYPED_TAG_KEYS]) {
+    for (const key of ['text', 'notebook', 'tags', 'effort', 'type', 'source', 'page', 'note', 'owner', 'published', 'subscribed', ...WQL_TYPED_TAG_KEYS]) {
       expect(notebook, key).toContain(key);
     }
-    expect(notebook).toEqual(wqlFilterKeys('note', 'find'));
+    const note = wqlFilterKeys('note', 'find');
+    for (const key of ['owner', 'has', 'subscribed']) {
+      expect(note, key).toContain(key);
+    }
   });
 
-  it('page/tag/equipment do not advertise groupby — their executors return flat rows', () => {
-    for (const target of ['page', 'tag', 'equipment']) {
-      expect([...allowedFilterTypesForTarget(target, 'find')], target).not.toContain('groupby');
-    }
-    // Grouping stays advertised on the note plane — the notebook head
-    // delegates there, so `:notebook{} by {tag}` groups like `:note`.
+  it('tag does not advertise groupby while page/equipment/note support groupby', () => {
+    expect([...allowedFilterTypesForTarget('tag', 'find')]).not.toContain('groupby');
+    expect([...allowedFilterTypesForTarget('page', 'find')]).toContain('groupby');
+    expect([...allowedFilterTypesForTarget('equipment', 'find')]).toContain('groupby');
     expect([...allowedFilterTypesForTarget('note', 'find')]).toContain('groupby');
   });
 

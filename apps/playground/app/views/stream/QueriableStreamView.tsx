@@ -107,10 +107,11 @@ import { OUTCOME_LABEL } from '../../pages/SyncSection'
 import { notebookPath, ROUTE_PATTERNS } from '../../lib/routes'
 import { MobileNewEntryCombo, resolveNewEntryRoute, routeSupportsCreation } from '../../pages/shared/NewEntryCombo'
 import { salvagePlainTextQuery, useComposerQueryState } from '../../hooks/useComposerQueryState'
-import { useViewSettings, LAYOUT_MODES, type LayoutMode } from '../../lib/viewSettingsStorage'
+import { useViewSettings, type LayoutMode } from '../../lib/viewSettingsStorage'
+import { resolveAvailableLayouts } from './layoutMeta'
 import { LIBRARY_BATCH_SIZE, useBatchedItems, type BatchedItems } from '../../hooks/useBatchedItems'
 import { todayKey } from '@/lib/dateFormat'
-import { withoutWindow, withGroupBy } from '../../lib/wqlEdits'
+import { currentMonthKey, monthWindowClause, withoutWindow, withGroupBy, withWindow } from '../../lib/wqlEdits'
 import { LibraryRow } from '../library/LibraryRow'
 import { PropertyTable } from './PropertyTable'
 import { StreamFeed } from './StreamFeed'
@@ -456,14 +457,24 @@ export function QueriableStreamView({
    * rather than rendering an empty time axis.
    */
   const availableLayouts = useMemo<readonly LayoutMode[]>(
-    () => (profile.calendarCapable ? LAYOUT_MODES : LAYOUT_MODES.filter(mode => mode !== 'agenda' && mode !== 'planner')),
-    [profile.calendarCapable],
+    () => resolveAvailableLayouts(profile as { availableLayouts?: readonly LayoutMode[]; calendarCapable?: boolean }),
+    [profile],
   )
+  const isCalendarSyncedRoute = Boolean(profile.calendarCapable || profile.route === '/journal')
+  const isCalendarLayout = (mode: LayoutMode): boolean => mode === 'agenda' || mode === 'planner'
   const urlLayoutParam = useMemo(() => {
     const raw = new URLSearchParams(location.search).get('layout')
     return raw && availableLayouts.includes(raw as LayoutMode) ? (raw as LayoutMode) : null
   }, [location.search, availableLayouts])
-  const layout = urlLayoutParam ?? (availableLayouts.includes(settings.layout) ? settings.layout : 'cards')
+  const fallbackLayout =
+    profile.defaultLayout && availableLayouts.includes(profile.defaultLayout)
+      ? profile.defaultLayout
+      : (availableLayouts[0] ?? 'cards')
+  const layout = urlLayoutParam ?? (availableLayouts.includes(settings.layout) ? settings.layout : fallbackLayout)
+  const urlMonthParam = useMemo(() => {
+    const raw = new URLSearchParams(location.search).get('month')
+    return raw && /^\d{4}-\d{2}$/.test(raw) ? raw : undefined
+  }, [location.search])
   const setLayout = useCallback(
     (nextLayout: LayoutMode) => {
       setPersistedLayout(nextLayout)
@@ -473,13 +484,39 @@ export function QueriableStreamView({
       } else {
         params.set('layout', nextLayout)
       }
+      if (isCalendarSyncedRoute) {
+        const wasCalendar = isCalendarLayout(layout)
+        const willBeCalendar = isCalendarLayout(nextLayout)
+        if (wasCalendar && !willBeCalendar) {
+          // Agenda/Planner -> Cards/Table: keep active calendar time span in WQL,
+          // or derive from active ?month=, else default to `last 4w`.
+          const parsedCurrent = parseQuery(query)
+          const hasWindow = !parsedCurrent.error && parsedCurrent.family !== 'pipeline' && Boolean(parsedCurrent.window)
+          if (!hasWindow) {
+            const monthClause = urlMonthParam ? monthWindowClause(urlMonthParam) : null
+            const nextQuery = withWindow(query, monthClause ?? 'last 4w')
+            if (nextQuery !== query || !params.get('q')) {
+              params.set('q', nextQuery)
+            }
+          }
+        } else if (!wasCalendar && willBeCalendar) {
+          // Cards/Table -> Agenda/Planner: reset WQL time filter to match the calendar month.
+          const clause = monthWindowClause(urlMonthParam ?? currentMonthKey())
+          if (clause) {
+            const nextQuery = withWindow(query, clause)
+            if (nextQuery !== query || !params.get('q')) {
+              params.set('q', nextQuery)
+            }
+          }
+        }
+      }
       const nextSearch = params.toString()
       void navigate(
         { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
         { replace: true },
       )
     },
-    [setPersistedLayout, location.pathname, location.search, navigate, profile.defaultLayout],
+    [setPersistedLayout, location.pathname, location.search, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
   )
 
   // This page's own query settings — the landing default, the Where-stored
@@ -514,21 +551,26 @@ export function QueriableStreamView({
   const [selectedBatchNoteIds, setSelectedBatchNoteIds] = useState<Set<string>>(() => new Set())
   const [batchScheduleDate, setBatchScheduleDate] = useState(() => todayKey())
   const [batchScheduling, setBatchScheduling] = useState(false)
-  const urlMonthParam = useMemo(() => {
-    const raw = new URLSearchParams(location.search).get('month')
-    return raw && /^\d{4}-\d{2}$/.test(raw) ? raw : undefined
-  }, [location.search])
   const handleMonthChange = useCallback(
     (nextMonth: string) => {
       const params = new URLSearchParams(location.search)
       params.set('month', nextMonth)
+      if (isCalendarSyncedRoute && isCalendarLayout(layout)) {
+        const clause = monthWindowClause(nextMonth)
+        if (clause) {
+          const nextQuery = withWindow(query, clause)
+          if (nextQuery !== query || !params.get('q')) {
+            params.set('q', nextQuery)
+          }
+        }
+      }
       const nextSearch = params.toString()
       void navigate(
         { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
         { replace: true },
       )
     },
-    [location.pathname, location.search, navigate],
+    [location.pathname, location.search, navigate, isCalendarSyncedRoute, layout, query],
   )
   // The run's own stage counts (scope population vs matches) — captured from
   // the engine's stage callback, never a second scan.
@@ -1271,14 +1313,7 @@ export function QueriableStreamView({
           },
           {
             notebookPlane:
-              isNotebooksRoute &&
-              isFindQuery(parsed) &&
-              parsed.filters.some(
-                f =>
-                  f.key === 'subscribed' ||
-                  f.key === 'feed' ||
-                  (f.key === 'type' && f.values.some(v => v.value === 'notebook')),
-              )
+              isFindQuery(parsed) && parsed.target === 'notebook'
                 ? 'containers'
                 : 'notes',
           },

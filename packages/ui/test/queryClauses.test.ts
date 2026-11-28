@@ -49,12 +49,12 @@ describe('plane clause metadata (ticket 08)', () => {
   });
 
   it('each plane offers exactly its registered filter keys', () => {
-    // The notebook plane IS the note plane (its executor delegates) — the
-    // two advertise the same member-criteria keys, asserted against the
-    // implementation rather than a hard-coded subset.
-    expect(allowedFilterTypesForTarget('notebook', 'find')).toEqual(allowedFilterTypesForTarget('note', 'find'));
-    expect(allowedFilterTypesForTarget('page', 'find')).toEqual(new Set(['page', 'notebook', 'text', 'note', 'time']));
+    expect(allowedFilterTypesForTarget('notebook', 'find').has('owner')).toBe(true);
+    expect(allowedFilterTypesForTarget('notebook', 'find').has('published')).toBe(true);
+    expect(allowedFilterTypesForTarget('note', 'find').has('owner')).toBe(true);
+    expect(allowedFilterTypesForTarget('note', 'find').has('has')).toBe(true);
+    expect(allowedFilterTypesForTarget('page', 'find')).toEqual(new Set(['page', 'notebook', 'text', 'note', 'owner', 'type', 'time', 'groupby']));
     expect(allowedFilterTypesForTarget('tag', 'find')).toEqual(new Set(['tag', 'type', 'contributes', 'text', 'time']));
-    expect(allowedFilterTypesForTarget('equipment', 'find')).toEqual(new Set(['equipment', 'tags', 'text', 'notebook', 'time']));
+    expect(allowedFilterTypesForTarget('equipment', 'find')).toEqual(new Set(['equipment', 'tags', 'text', 'notebook', 'has', 'time', 'groupby']));
   });
 });

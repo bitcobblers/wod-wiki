@@ -8,7 +8,6 @@ import { ROUTE_PATTERNS } from '../../lib/routes'
 import { resetRouteShortcuts, writeRouteShortcuts } from '../../lib/routeWqlShortcuts'
 import { NavProvider } from '../NavContext'
 import { NavSidebar } from '../NavSidebar'
-import { notebookViewChildren } from '../panels/NotebookZonePanel'
 import { storageService } from '@/services/storage'
 
 function mockLocation(pathname: string): Location {
@@ -26,22 +25,36 @@ describe('appNavTree - Flattened listing zones', () => {
     cleanup()
   })
 
-  it('derives L1 zones with library destinations and Sessions below Dashboards', () => {
+  it('derives L1 zones grouped into Workspace, Analytics, and Catalog sections', () => {
     const tree = buildAppNavTree(() => {})
     const l1 = tree.filter(item => item.level === 1).map(item => item.id)
 
     expect(l1).toEqual([
       'home',
-      'journal',
       'notebooks',
+      'journal',
       'pages',
+      'dashboards',
+      'sessions',
       'efforts',
       'equipment',
       'tags',
-      'dashboards',
-      'sessions',
       'settings',
       'buy-me-a-coffee',
+    ])
+    expect(
+      tree
+        .filter(item => item.railGroup != null)
+        .map(item => [item.id, item.railGroup]),
+    ).toEqual([
+      ['notebooks', 'workspace'],
+      ['journal', 'workspace'],
+      ['pages', 'workspace'],
+      ['dashboards', 'analytics'],
+      ['sessions', 'analytics'],
+      ['efforts', 'catalog'],
+      ['equipment', 'catalog'],
+      ['tags', 'catalog'],
     ])
     expect(tree.find(item => item.id === 'notes')).toBeUndefined()
     expect(tree.find(item => item.id === 'feeds')).toBeUndefined()
@@ -132,20 +145,16 @@ describe('appNavTree - Notebooks zone views (Journal / Playgrounds)', () => {
     )
     expect(screen.getAllByText('Journal').length).toBeGreaterThan(0)
 
-    // Journal view chrome survives the zone fold: its landing row. Creation
-    // lives in the sticky header, not the L2 panel.
-    expect(screen.getByText('All entries')).toBeDefined()
-
-    // All entries landing row renders
-    expect(screen.getByText('All entries')).toBeDefined()
-
-    // The All row links the inclusive :note{!source:playground} query view on
-    // the journal surface — no route of its own.
-    const allRow = screen.getAllByText('All', { exact: true })[0]!.closest('[role="button"], a, button')
-    expect(allRow).not.toBeNull()
+    // Journal view chrome renders the 5 built-in navs: My Notes, All Notes,
+    // Playgrounds, Completed, Subscribed.
+    expect(screen.getByText('My Notes')).toBeDefined()
+    expect(screen.getByText('All Notes')).toBeDefined()
+    expect(screen.getByText('Playgrounds')).toBeDefined()
+    expect(screen.getByText('Completed')).toBeDefined()
+    expect(screen.getByText('Subscribed')).toBeDefined()
   })
 
-  it('renders the notebooks landing panel on /notebooks without a create action', () => {
+  it('renders the notebooks landing panel on /notebooks with predefined navs and without external jumps', () => {
     render(
       <MemoryRouter initialEntries={['/notebooks']}>
         <NavProvider tree={appNavTree}>
@@ -154,13 +163,12 @@ describe('appNavTree - Notebooks zone views (Journal / Playgrounds)', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('Subscribed notebooks')).toBeDefined()
-    // The view rows still offer the switch.
-    expect(screen.getByText('Configure sources')).toBeDefined()
-    expect(screen.getByTestId('notebooks-configure-sources')).toBeDefined()
-    expect(screen.getByText('Playgrounds')).toBeDefined()
-    const configureSources = notebookViewChildren.find(c => c.id === 'notebooks-configure-sources')
-    expect(configureSources?.action).toEqual({ type: 'route', to: ROUTE_PATTERNS.settingsSync })
+    expect(screen.getByText('All notebooks')).toBeDefined()
+    expect(screen.getByText('Personal')).toBeDefined()
+    expect(screen.getByText('Published')).toBeDefined()
+    expect(screen.getByText('Subscribed')).toBeDefined()
+    expect(screen.queryByText('Configure sources')).toBeNull()
+    expect(screen.queryByText('Playgrounds')).toBeNull()
   })
 
   it('renders the playgrounds view panel on /playgrounds', () => {
@@ -191,7 +199,7 @@ describe('appNavTree - Notebooks zone views (Journal / Playgrounds)', () => {
         </MemoryRouter>,
       )
       expect(screen.getByText('Everything')).toBeDefined()
-      expect(screen.queryByText('All entries')).toBeNull()
+      expect(screen.queryByText('My Notes')).toBeNull()
     } finally {
       await resetRouteShortcuts(ROUTE_PATTERNS.journal)
     }
@@ -213,7 +221,7 @@ describe('appNavTree - Pages L2 roll-up navigation', () => {
     expect(pages?.panel).toBeDefined()
   })
 
-  it('renders Pages L2 with Notes, Orphaned notes, and mutually exclusive single active row', () => {
+  it('renders Pages L2 with My Pages, Guides, Notebooks, and clean Notes fallback', () => {
     const pagesView = render(
       <MemoryRouter initialEntries={['/pages']}>
         <NavProvider tree={appNavTree}>
@@ -222,15 +230,15 @@ describe('appNavTree - Pages L2 roll-up navigation', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getAllByText('All pages').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('My Pages').length).toBeGreaterThan(0)
+    expect(screen.getByText('Guides')).toBeDefined()
+    expect(screen.getByText('Notebooks')).toBeDefined()
     expect(screen.queryByText('All Pages')).toBeNull()
-    expect(screen.getByText('Notes')).toBeDefined()
-    expect(screen.getByText('Orphaned notes')).toBeDefined()
     expect(screen.queryByText('Sessions')).toBeNull()
     expect(screen.queryByText('Efforts')).toBeNull()
     expect(screen.queryByText('Equipment')).toBeNull()
     expect(screen.queryByText('Tags')).toBeNull()
-    // Exactly one active L2 row on /pages (no duplicate "All pages" + "All Pages")
+    // Exactly one active L2 row on /pages
     expect(pagesView.container.querySelectorAll('[aria-current="page"]').length).toBe(1)
 
     cleanup()

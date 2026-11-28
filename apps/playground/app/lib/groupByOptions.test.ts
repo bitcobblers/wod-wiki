@@ -34,6 +34,7 @@ describe('groupByOptions — vocabulary', () => {
       'month',
       'year',
       'tag',
+      'equipment',
       'type',
       'discipline',
       'source',

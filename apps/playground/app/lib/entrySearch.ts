@@ -358,7 +358,7 @@ export class StreamQueryEngine {
       if (entry.kind === 'note' || entry.sourceNotebook === 'journal') {
         bundleIds.add(entry.id);
       }
-      if (withNoteFields && (!entry.title || !entry.tags || entry.tags.length === 0)) {
+      if (withNoteFields && (!entry.title || !entry.tags || entry.tags.length === 0 || !entry.typedTags)) {
         bundleIds.add(entry.id);
       }
     }
@@ -411,6 +411,7 @@ export class StreamQueryEngine {
             ? toEntry(noteById.get(effort.ownerNoteId)!)
             : effortToEntry(effort),
         );
+        await this.hydrateEntries(entries, true);
         emitStages(onStages, result.stages, entries);
         return entries;
       }
@@ -541,6 +542,7 @@ export async function searchEntries(
   input: string | AnyParsedQuery,
   engine: StreamQueryEngine = defaultStreamQueryEngine,
   onStages?: (stages: StreamQueryStages) => void,
+  options?: { notebookPlane?: 'notes' | 'containers' },
 ): Promise<Entry[]> {
-  return engine.query(input, onStages);
+  return engine.query(input, onStages, options);
 }
