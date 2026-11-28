@@ -42,10 +42,11 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
       await expect(journalBar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE)).toBeVisible();
       await expect(journalBar.locator('[role="textbox"]')).toHaveCount(0);
 
-      await journalBar.getByTestId('token-slot-notebook').click();
+      await journalBar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE).click();
       await expect(journalBar.getByTestId(TEST_IDS.WQL_SCOPE_MAP)).toBeVisible();
-      await expect(journalBar.getByTestId(TEST_IDS.WQL_FIELD_PICKER)).toBeVisible();
       await expect(journalBar.locator('[role="textbox"]')).toHaveCount(1);
+      await journalBar.getByTestId(TEST_IDS.WQL_SCOPE_MAP).getByTestId('token-slot-notebook').click();
+      await expect(journalBar.getByTestId(TEST_IDS.WQL_FIELD_PICKER)).toBeVisible();
 
       const initialSearchLabel = await journalBar.getByTestId('wql-picker-search').getAttribute('aria-label');
       await journalBar.getByTestId(TEST_IDS.WQL_SEGMENT_NEXT).click();
@@ -83,6 +84,7 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
       await app.wql.expectStreamContains('ANL-06 Benchmark Workout');
       await app.wql.expectStreamContains('ANL-06 Recovery Flow');
 
+      await app.wql.openScopeMap();
       await notesBar.getByTestId(TEST_IDS.WQL_ADD_FILTER_BTN).click();
       await expect(notesBar.getByTestId(TEST_IDS.WQL_FILTER_TYPEAHEAD)).toBeVisible();
       await notesBar.getByTestId('wql-filter-typeahead-tag').click();
@@ -94,15 +96,18 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
       await app.wql.expectStreamContains('ANL-06 Benchmark Workout');
       await app.wql.expectStreamExcludes('ANL-06 Recovery Flow');
 
-      await notesBar.getByTestId('token-slot-remove-tag').click();
+      await app.wql.openScopeMap();
+      await notesBar.getByTestId(TEST_IDS.WQL_SCOPE_MAP).getByTestId('token-slot-remove-tag').click();
       await app.wql.expectStreamContains('ANL-06 Recovery Flow');
 
       // 3. /efforts filter catalog & /dashboards inline Metric Explorer
       await app.goto('/efforts');
       const effortsBar = page.getByTestId(TEST_IDS.STREAM_QUERY_BAR);
+      await app.wql.openScopeMap();
       await effortsBar.getByTestId(TEST_IDS.WQL_ADD_FILTER_BTN).click();
       await expect(effortsBar.getByTestId('wql-filter-typeahead-discipline')).toBeVisible();
       await expect(effortsBar.getByTestId('wql-filter-typeahead-intensity')).toBeVisible();
+      await page.keyboard.press('Escape');
       await app.wql.closeScopeMap();
 
       await app.wql.openExplorer();

@@ -125,12 +125,22 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
 
       // Reach /settings/sync through Settings L1 -> Sync L2 (desktop sidebar vs mobile drawer)
       if (viewport.width === 375) {
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-        await page.getByRole('dialog').getByTestId('nav-settings').click();
-        await page.getByRole('dialog').getByTestId('settings-sync').click();
+        await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
+        const drawer = page.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
+        await expect(drawer).toBeVisible();
+        await drawer.getByTestId('nav-settings').click();
+        await expect(page).toHaveURL(/\/settings\/appearance$/);
+
+        await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
+        await expect(drawer).toBeVisible();
+        await drawer.getByRole('button', { name: 'Sync', exact: true }).click();
       } else {
         await page.getByTestId('nav-settings').click();
-        await page.getByTestId('settings-sync').click();
+        await expect(page).toHaveURL(/\/settings\/appearance$/);
+        await page
+          .getByRole('navigation', { name: 'Settings places' })
+          .getByRole('button', { name: 'Sync', exact: true })
+          .click();
       }
       await expect(page).toHaveURL(/\/settings\/sync$/);
 
