@@ -24,8 +24,8 @@ Given a seeded Note 'NBK03 Atlas Kettlebell Complex' in local storage while view
 
 Given an Athlete starting on `/journal`:
 
-1. Athlete clicks the L1 rail Profile button at 1280×900 to open `/settings/profile`, updates Display Name to 'Jordan Rivera', Weight to '78', and Height to '179', and reloads `/settings/profile`.
-2. Athlete resizes the viewport to 375×812, opens `/journal`, opens the mobile navigation drawer, taps Profile to reach `/settings/profile`, and inspects the persisted inputs and layout bounds.
+1. Athlete clicks the L1 rail Settings button at 1280×900 and selects Profile in Settings L2 to open `/settings/profile`, updates Display Name to 'Jordan Rivera', Weight to '78', and Height to '179', and reloads `/settings/profile`.
+2. Athlete resizes the viewport to 375×812, opens `/journal`, opens the mobile navigation drawer, taps Settings and then selects Profile in Settings L2 to reach `/settings/profile`, and inspects the persisted inputs and layout bounds.
 - expect: Step 1 navigates to `/settings/profile` and persists Display Name ('Jordan Rivera'), Weight ('78'), and Height ('179') in IndexedDB across a full page reload.
 - expect: Step 2 navigates to `/settings/profile` through the mobile navigation drawer, displays the saved profile fields without horizontal overflow at 375×812, and keeps the browser console clean.
 

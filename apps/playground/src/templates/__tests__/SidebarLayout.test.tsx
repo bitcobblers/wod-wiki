@@ -372,7 +372,7 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
     const drawer = screen.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
     expect(within(drawer).getByText('Home')).toBeTruthy();
     expect(within(drawer).getByText('Notebooks')).toBeTruthy();
-    expect(within(drawer).getByText('Search')).toBeTruthy();
+    expect(within(drawer).getByText('Find')).toBeTruthy();
     expect(within(drawer).queryAllByRole('tooltip')).toHaveLength(0);
 
     const closeBtn = screen.getByTestId(TEST_IDS.MOBILE_NAV_CLOSE);

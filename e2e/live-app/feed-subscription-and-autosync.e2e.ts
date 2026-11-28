@@ -123,12 +123,14 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
       await expect(page.locator('a[href^="/c/"], a[href^="/collections"]')).toHaveCount(0);
       await expect(page.getByTestId('feed-settings-button')).toHaveCount(0);
 
-      // Reach /settings/sync through L2 `notebooks-configure-sources` (desktop sidebar vs mobile drawer)
+      // Reach /settings/sync through Settings L1 -> Sync L2 (desktop sidebar vs mobile drawer)
       if (viewport.width === 375) {
         await page.getByRole('button', { name: 'Open navigation' }).click();
-        await page.getByRole('dialog').getByTestId('notebooks-configure-sources').click();
+        await page.getByRole('dialog').getByTestId('nav-settings').click();
+        await page.getByRole('dialog').getByTestId('settings-sync').click();
       } else {
-        await page.getByTestId('notebooks-configure-sources').click();
+        await page.getByTestId('nav-settings').click();
+        await page.getByTestId('settings-sync').click();
       }
       await expect(page).toHaveURL(/\/settings\/sync$/);
 

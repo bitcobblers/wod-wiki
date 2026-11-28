@@ -299,7 +299,7 @@ function StreamQueryStatus({
       <span
         data-testid="stream-excluded-catalog"
         title="Reference catalog records (efforts, equipment, guides, dashboards) are excluded from :note{} by default. Browse Efforts, Equipment, Guides, or Dashboards to view them."
-        className="text-muted-foreground/80"
+        className="text-muted-foreground"
       >
         {excludedCatalog.toLocaleString()} catalog {excludedCatalog === 1 ? 'item' : 'items'} excluded
       </span>

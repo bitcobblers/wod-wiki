@@ -79367,7 +79367,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "e2e/fixtures/playgroundActor.ts#clickStreamAdd" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> ;
-    code:lineHint 850 .
+    code:lineHint 866 .
 
 <https://wod.wiki/code/symbol/e2e/fixtures/playgroundActor.ts#openL3Surface> a code:Symbol ;
     rdfs:label "openL3Surface" ;
@@ -79375,7 +79375,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "e2e/fixtures/playgroundActor.ts#openL3Surface" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> ;
-    code:lineHint 868 .
+    code:lineHint 884 .
 
 <https://wod.wiki/code/symbol/e2e/fixtures/playgroundActor.ts#openL3Action> a code:Symbol ;
     rdfs:label "openL3Action" ;
@@ -79383,8 +79383,9 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "e2e/fixtures/playgroundActor.ts#openL3Action" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> ;
-    code:lineHint 904 .
+    code:lineHint 920 .
 
+<https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> code:usesTestId <https://wod.wiki/code/testid/library-row-overflow> .
 <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> code:usesTestId <https://wod.wiki/code/testid/queriable-stream-view> .
 <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> code:usesTestId <https://wod.wiki/code/testid/publication-pill-popover> .
 <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> code:usesTestId <https://wod.wiki/code/testid/publication-notebook-public-toggle> .
@@ -87236,6 +87237,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/nav-l1-search> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/mobile-nav-open> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/mobile-nav-drawer> .
+<https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/mobile-nav-open> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/l3-inline-rail> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/entity-peek-drawer> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/entity-peek-filter-notes> .

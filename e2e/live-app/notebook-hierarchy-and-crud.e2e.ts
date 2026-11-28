@@ -8,9 +8,8 @@ const NB_WQL = 'Coastal Runs 2099';
 
 test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
   test.beforeEach(async ({ app }) => {
-    // The feed layout is the surface under test. Layout persists per route in
-    // localStorage (default cards) — pin it before every load.
-    await app.wql.setStreamLayout('/notebooks', 'feed');
+    // Cards layout is the default surface for /notebooks (Cards / Table only).
+    await app.wql.setStreamLayout('/notebooks', 'cards');
   });
 
   test('the library always shows the built-in notebooks', async ({ app }) => {
@@ -39,17 +38,17 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
 
   test('the :notebook{} plane narrows by slug', async ({ app }) => {
     await app.notebooks.openLibrary();
-    await app.notebooks.create(NB_WQL); // a fresh notebook ships one landing note
+    await app.notebooks.create(NB_WQL);
 
     await app.wql.queryStream('/notebooks', ':notebook{notebook:coastal-runs-2099}');
     await app.wql.expectStreamContains(NB_WQL);
-    // Notes from other notebooks must not leak into the narrowed plane.
-    await app.wql.expectStreamExcludes('My Workout');
+    // Other notebook containers must not leak into the narrowed plane.
+    await app.wql.expectStreamExcludes('Custom');
 
-    // Negation narrows the same note shape — the Coastal landing note drops out.
+    // Negation drops Coastal Runs 2099 while other notebook containers remain.
     await app.wql.queryStream('/notebooks', ':notebook{!notebook:coastal-runs-2099}');
     await app.wql.expectStreamExcludes(NB_WQL);
-    await app.wql.expectStreamContains('My Workout');
+    await app.wql.expectStreamContains('Custom');
 
     await app.notebooks.openLibrary();
     await app.notebooks.delete('coastal-runs-2099');

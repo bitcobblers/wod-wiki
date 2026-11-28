@@ -73,20 +73,17 @@ describe('Direct route mounting classification (routeView)', () => {
 describe('Route-aware stream profile resolution', () => {
   it('resolves canonical StreamProfile configurations per route', () => {
     expect(resolveStreamProfile('/journal')).toBe(JOURNAL_STREAM_PROFILE)
-    // Semantic, not spelling: the journal default scopes to the journal
-    // notebook over a 4-week window, grouped by date in the query itself —
-    // a copyable note-plane query regardless of head spelling.
+    // The journal default targets user-owned notes; time windows sync dynamically
+    // with the calendar view rather than being hardcoded in the default WQL.
     const journalDefault = parseQuery(resolveStreamProfile('/journal').defaultWql)
     expect(isFindQuery(journalDefault)).toBe(true)
     if (isFindQuery(journalDefault)) {
       expect(journalDefault.target).toBe('note')
-      expect(journalDefault.filters.some((f) => f.key === 'notebook' && f.values.some((v) => v.value === 'journal'))).toBe(true)
-      expect(journalDefault.groupBy).toEqual(['date'])
-      expect(journalDefault.window).toEqual({ kind: 'relative', size: 4, unit: 'w' })
+      expect(journalDefault.filters.some((f) => f.key === 'owner' && f.values.some((v) => v.value === 'user'))).toBe(true)
     }
 
     expect(resolveStreamProfile('/notebooks')).toBe(NOTEBOOKS_STREAM_PROFILE)
-    expect(resolveStreamProfile('/notebooks').defaultWql).toBe(':notebook{subscribed:true} by {feed}')
+    expect(resolveStreamProfile('/notebooks').defaultWql).toBe(':notebook{}')
 
     expect(resolveStreamProfile('/notes')).toBe(NOTES_STREAM_PROFILE)
     expect(resolveStreamProfile('/notes').defaultWql).toBe(':note{}')
@@ -100,7 +97,7 @@ describe('Route-aware stream profile resolution', () => {
     }
 
     expect(resolveStreamProfile('/efforts')).toBe(EFFORTS_STREAM_PROFILE)
-    expect(resolveStreamProfile('/efforts').defaultWql).toBe(':effort')
+    expect(resolveStreamProfile('/efforts').defaultWql).toBe(':effort{}')
   })
 })
 

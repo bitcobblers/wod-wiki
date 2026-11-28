@@ -37,7 +37,7 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
 
     try {
       // 1. /journal collapsed Split-Pills -> Clause Inspector -> traversal -> double Escape
-      await app.goto('/journal');
+      await app.goto(`/journal?q=${encodeURIComponent(':note{notebook:journal} by {date} last 4w')}`);
       const journalBar = page.getByTestId(TEST_IDS.STREAM_QUERY_BAR);
       await expect(journalBar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE)).toBeVisible();
       await expect(journalBar.locator('[role="textbox"]')).toHaveCount(0);

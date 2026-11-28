@@ -64,13 +64,12 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     await app.properties.saveScopedOverride('notebook/custom');
     await expect(page.getByTestId(TEST_IDS.PROPERTY_OVERRIDE_SHEET)).toBeHidden();
 
-    // Verify both user Notebooks list the promoted Note via :notebook{} WQL
+    // Verify both user Notebooks list the promoted Note via :note{notebook:<slug>} WQL
     await page.setViewportSize({ width: 1280, height: 900 });
-    await app.wql.setStreamLayout('/notebooks', 'feed');
-    await app.wql.queryStream('/notebooks', ':notebook{notebook:garage-crew}');
+    await app.wql.queryStream('/notes', ':note{notebook:garage-crew}');
     await app.wql.expectStreamContains('N:M Promotion WOD');
 
-    await app.wql.queryStream('/notebooks', ':notebook{notebook:travel-wods}');
+    await app.wql.queryStream('/notes', ':note{notebook:travel-wods}');
     await app.wql.expectStreamContains('N:M Promotion WOD');
 
     app.assertCleanConsole();

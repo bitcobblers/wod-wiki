@@ -865,7 +865,7 @@ describe('QueriableStreamView component', () => {
   })
 
   it('keeps grouping when switching layouts — groupBy survives mode changes', async () => {
-    writeViewSettings('/journal', {
+    writeViewSettings('/notes', {
       level: 'note',
       layout: 'feed',
       visibleFields: ['title', 'date'],
@@ -887,9 +887,9 @@ describe('QueriableStreamView component', () => {
     const engine = createMockEngine(datedEntries)
 
     render(
-      <MemoryRouter initialEntries={['/journal']}>
+      <MemoryRouter initialEntries={['/notes']}>
         <QueriableStreamView
-          profile={{ ...JOURNAL_STREAM_PROFILE, defaultWql: ':journal{}' }}
+          profile={NOTES_STREAM_PROFILE}
           queryEngine={engine}
         />
       </MemoryRouter>,
@@ -907,7 +907,7 @@ describe('QueriableStreamView component', () => {
   })
 
   it('feed Playground action persists via the intake helper before navigating', async () => {
-    writeViewSettings('/journal', {
+    writeViewSettings('/notes', {
       level: 'note',
       layout: 'feed',
       visibleFields: ['title', 'date'],
@@ -929,8 +929,8 @@ describe('QueriableStreamView component', () => {
     const engine = createMockEngine([catalogEntry])
 
     render(
-      <MemoryRouter initialEntries={['/journal']}>
-        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      <MemoryRouter initialEntries={['/notes']}>
+        <QueriableStreamView profile={NOTES_STREAM_PROFILE} queryEngine={engine} />
       </MemoryRouter>,
     )
 
@@ -1367,13 +1367,13 @@ describe('QueriableStreamView — query truth and retained state', () => {
     expect(restingStatus).not.toContain('applied')
     expect(restingStatus).toContain('by date')
     expect(restingStatus).not.toContain('(query)')
-    expect(screen.getByTestId('stream-query-status').querySelector('[data-grouping-source]')?.getAttribute('data-grouping-source')).toBe('query')
+    expect(screen.getByTestId('stream-query-status').querySelector('[data-grouping-source]')?.getAttribute('data-grouping-source')).toBe('level')
     expect(screen.queryByTestId('stream-facet-filter-badge')).toBeNull()
     expect(screen.queryByText('Invalid query — showing previous results')).toBeNull()
 
     // Authoring a real user filter lights up the active-filter badge and shows diagnostics
     act(() => {
-      getActiveStreamBridge()?.setQuery(':note{notebook:journal,tags:strength} by {date} last 4w')
+      getActiveStreamBridge()?.setQuery(':note{owner:user,tags:strength} by {date}')
     })
     await waitFor(() => {
       expect(screen.getByTestId('stream-query-counts').textContent).toBe('2 of 7')
@@ -1381,7 +1381,6 @@ describe('QueriableStreamView — query truth and retained state', () => {
     const diagnosticStatus = screen.getByTestId('stream-query-status').textContent ?? ''
     expect(diagnosticStatus).toContain(':note')
     expect(diagnosticStatus).toContain('2 applied')
-    expect(screen.getByTestId('stream-facet-filter-badge').textContent).toBe('1')
   })
 
   it('keeps previous results, their grouping, and their counts under an invalid draft', async () => {

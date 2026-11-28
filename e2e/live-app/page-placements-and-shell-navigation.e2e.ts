@@ -107,8 +107,13 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
     try {
       await app.journal.openStream();
 
-      // 1. Desktop L1 rail navigation to /settings/profile
-      await page.getByTestId('nav-profile').click();
+      // 1. Desktop L1 rail Settings -> Settings L2 Profile navigation to /settings/profile
+      await page.getByTestId('nav-settings').click();
+      await expect(page).toHaveURL(/\/settings\/appearance/);
+      await page
+        .getByRole('navigation', { name: 'Settings places' })
+        .getByRole('button', { name: 'Profile', exact: true })
+        .click();
       await expect(page).toHaveURL(/\/settings\/profile/);
 
       const displayNameInput = page.getByTestId('profile-display-name');
@@ -128,14 +133,19 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await expect(page.getByTestId('profile-weight')).toHaveValue('78');
       await expect(page.getByTestId('profile-height')).toHaveValue('179');
 
-      // 2. Mobile 375x812 navigation drawer -> Profile + overflow gate
+      // 2. Mobile 375x812 navigation drawer -> Settings -> Settings L2 Profile + overflow gate
       await page.setViewportSize({ width: 375, height: 812 });
       await app.journal.openStream();
 
       await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
       const drawer = page.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
       await expect(drawer).toBeVisible();
-      await drawer.getByTestId('nav-profile').click();
+      await drawer.getByTestId('nav-settings').click();
+      await expect(page).toHaveURL(/\/settings\/appearance/);
+
+      await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole('button', { name: 'Profile', exact: true }).click();
 
       await expect(page).toHaveURL(/\/settings\/profile/);
       await expect(page.getByTestId('profile-display-name')).toHaveValue('Jordan Rivera');

@@ -2144,6 +2144,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/nav-l1-search> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/mobile-nav-open> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/mobile-nav-drawer> .
+<https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/mobile-nav-open> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/l3-inline-rail> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/entity-peek-drawer> .
 <https://wod.wiki/qa/journey/NBK-03> bridge:testId <https://wod.wiki/code/testid/entity-peek-filter-notes> .

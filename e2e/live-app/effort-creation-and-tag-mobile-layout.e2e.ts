@@ -19,7 +19,7 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
     await app.wql.fillStreamQueryBar(':effort{oops');
     await expect(status).toContainText('Invalid query — showing previous results');
     await expect(status.getByTestId(TEST_IDS.STREAM_QUERY_SYNTAX_HINT)).toHaveText(
-      'Syntax: :effort{key:value} — supported keys: effort, discipline, intensity, origin, text. Example: :effort{text:kettlebell}',
+      'Syntax: :effort{key:value} — supported keys: effort, discipline, intensity, origin, text, has. Example: :effort{text:kettlebell}',
     );
 
     // Create new Effort via View -> + Add dialog (WW-035)
