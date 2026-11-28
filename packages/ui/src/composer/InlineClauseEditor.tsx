@@ -44,6 +44,10 @@ export interface InlineClauseEditorProps {
   onDone?: () => void;
   /** Ordered multi-select (groupby dims): receive the reordered dimension list. */
   onReorder?: (values: string[]) => void;
+  /** Hide the internal selected chips strip when the host renders them in its own toolbar/rail. */
+  hideSelectedStrip?: boolean;
+  /** Hide the internal bottom Done button when the host renders Done in its own toolbar/rail. */
+  hideDoneButton?: boolean;
 }
 
 export function InlineClauseEditor({
@@ -61,6 +65,8 @@ export function InlineClauseEditor({
   listId,
   onDone,
   onReorder,
+  hideSelectedStrip = false,
+  hideDoneButton = false,
 }: InlineClauseEditorProps) {
   const meta = getClauseMeta(clause.type);
   const current = clause.value.trim();
@@ -100,7 +106,7 @@ export function InlineClauseEditor({
       data-clause-type={clause.type}
     >
 
-      {isMulti && shownValues.length > 0 && (
+      {!hideSelectedStrip && isMulti && shownValues.length > 0 && (
         <div className="border-b border-border/50 px-2 pb-1.5">
           <div className="flex flex-wrap gap-1.5 sm:gap-1 max-h-24 overflow-y-auto overscroll-contain touch-pan-y sm:max-h-none sm:overflow-visible">
             {shownValues.map((v, i) => (
@@ -254,14 +260,7 @@ export function InlineClauseEditor({
         </div>
       </div>
 
-      {(filteredItems.length > 0 || canCommitTyped) && (
-        <div className="hidden sm:flex items-center justify-between px-2 pt-2 text-[11px] text-muted-foreground font-mono border-t border-border/40 mt-1">
-          <span>↑↓ choose · Enter {isMulti ? 'toggle' : 'set'}</span>
-          <span>Tab next segment · Esc close</span>
-        </div>
-      )}
-
-      {isMulti && onDone && (
+      {!hideDoneButton && isMulti && onDone && (
         <div className="pt-2 flex justify-end">
           <button
             type="button"

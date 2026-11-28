@@ -4,8 +4,10 @@ import react from '@vitejs/plugin-react';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import { CODEMIRROR_SINGLETON_DEPS, workspaceAliases } from './aliases.ts';
+import { runtimeFixtureVitePlugin } from './.storybook/runtimeFixturePlugin.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '../..');
+const storybookRoot = path.resolve(import.meta.dirname);
 
 const resolveConfig = {
   dedupe: ['react', 'react-dom', ...CODEMIRROR_SINGLETON_DEPS],
@@ -20,6 +22,7 @@ export default defineConfig({
     projects: [
       {
         plugins: [
+          runtimeFixtureVitePlugin(storybookRoot),
           react(),
           storybookTest({
             configDir: path.resolve(import.meta.dirname, '.storybook'),

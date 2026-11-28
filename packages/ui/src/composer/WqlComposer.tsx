@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Code2, Plus, X } from 'lucide-react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Code2, X } from 'lucide-react';
 import { isPipelineQuery, type AnyParsedQuery } from '@bitcobblers/wod-wiki-wql';
 import { cn } from '../utils/cn';
 import { ClauseIcon } from './ClauseIcon';
@@ -103,6 +103,8 @@ export function WqlComposer({
   });
 
   const [quickText, setQuickText] = useState('');
+  const [editDrawerOpen, setEditDrawerOpen] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
   const quickInputRef = useRef<HTMLInputElement>(null);
 
   const commitQuickText = (raw: string) => {
@@ -110,7 +112,7 @@ export function WqlComposer({
     if (!trimmed) return;
     const existing = ctrl.visiblePills.find((pill) => pill.type === 'text');
     ctrl.updateClause(
-      existing ?? { id: 'inline-text', type: 'text', value: '' },
+      existing ?? { id: 'inline-text', type: 'text', label: 'text', value: '' },
       trimmed,
     );
     setQuickText('');
@@ -161,84 +163,317 @@ export function WqlComposer({
     }
   };
 
-  const renderInlineInput = (inputPlaceholder: string) => (
-    <div
-      data-testid="wql-inline-text-wrap"
-      onClick={() => quickInputRef.current?.focus()}
-      className="flex min-w-[6.5rem] flex-1 items-center gap-1.5 px-1 py-0.5"
-    >
-      {quickText.length > 0 && (
-        <span
-          data-testid="wql-text-cue"
-          className="shrink-0 rounded bg-primary/12 px-1 py-0.5 font-mono text-[10px] font-semibold text-primary"
-        >
-          text:
-        </span>
-      )}
-      <input
-        ref={quickInputRef}
-        type="text"
-        value={quickText}
-        aria-label="Filter text or type + to add a filter"
-        data-testid="wql-inline-text-input"
-        placeholder={inputPlaceholder}
-        onChange={(event) => {
-          const next = event.target.value;
-          if (next.startsWith('+')) {
-            const queryAfterPlus = next.slice(1);
-            setQuickText('');
-            ctrl.openAddFilter(true);
-            if (queryAfterPlus) ctrl.setSearch(queryAfterPlus);
-            return;
-          }
-          setQuickText(next);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            event.stopPropagation();
-            commitQuickText(quickText);
-          } else if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            setQuickText('');
-            event.currentTarget.blur();
-          } else if (event.key === 'Backspace' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-            event.stopPropagation();
-          }
-        }}
-        className="min-w-0 flex-1 bg-transparent text-sm sm:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
-      />
-    </div>
-  );
+  const isInlineDrivenPicker =
+    compact &&
+    ctrl.guided &&
+    (ctrl.active.kind === 'add-filter' || ctrl.active.kind === 'value');
+  const showPillBar = !ctrl.isScopeOpen || isInlineDrivenPicker;
 
-  const renderSplitActions = () => (
-    <div
-      data-testid="wql-split-actions"
-      className="ml-auto inline-flex shrink-0 items-stretch overflow-hidden rounded-lg border border-primary/45 bg-primary/10 divide-x divide-primary/25"
+  const findCatalogMatch = (rawKey: string) => {
+    const key = rawKey.trim().toLowerCase();
+    if (!key) return undefined;
+    for (const group of ctrl.addableGroups) {
+      for (const item of group.items) {
+        const prefixClean = item.prefix.replace(/:$/, '').toLowerCase();
+        if (
+          item.type.toLowerCase() === key ||
+          prefixClean === key ||
+          item.label.toLowerCase() === key
+        ) {
+          return item;
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const getBarPillButtons = (): HTMLButtonElement[] => {
+    const scope = showEditPopover ? ctrl.rootRef.current : barRef.current;
+    if (!scope) return [];
+    const selector = showEditPopover
+      ? '[data-testid="wql-scope-map"] [data-testid^="token-slot-"]:not([data-testid^="token-slot-remove-"]):not([data-testid^="token-slot-value-"]), [data-testid="wql-scope-map"] [data-testid="wql-add-filter-btn"], [data-testid="wql-scope-map"] [data-testid^="wql-implicit-"]'
+      : '[data-wql-bar-pill="true"]';
+    return Array.from(scope.querySelectorAll<HTMLButtonElement>(selector));
+  };
+
+  const focusInlineInput = () => {
+    const input = isInlineDrivenPicker ? ctrl.pickerRef.current : quickInputRef.current;
+    input?.focus();
+  };
+
+  const focusPillAt = (index: number) => {
+    const buttons = getBarPillButtons();
+    if (index >= buttons.length) {
+      focusInlineInput();
+      return;
+    }
+    const clamped = Math.max(0, Math.min(index, buttons.length - 1));
+    buttons[clamped]?.focus();
+  };
+
+  const handlePillKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+    group: (typeof groupedPills)[number],
+    isHead: boolean,
+  ) => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      focusPillAt(idx + 1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      if (idx > 0) focusPillAt(idx - 1);
+    } else if (event.key === 'Delete') {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      if (!isHead) {
+        const nextCount = groupedPills.length - 1;
+        removePillGroup(group.clauses);
+        requestAnimationFrame(() => {
+          if (idx < nextCount) {
+            focusPillAt(idx);
+          } else {
+            focusInlineInput();
+          }
+        });
+      }
+    } else if (event.key === 'Backspace') {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      if (!isHead) {
+        removePillGroup(group.clauses);
+        requestAnimationFrame(() => {
+          if (idx > 0) {
+            focusPillAt(idx - 1);
+          } else {
+            focusInlineInput();
+          }
+        });
+      }
+    } else if (event.key === '+' || event.key === ':') {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      ctrl.openAddFilter(true);
+    }
+  };
+
+  const renderInlineInput = (inputPlaceholder: string) => {
+    const activeClauseMeta = ctrl.activeClause ? getClauseMeta(ctrl.activeClause.type) : undefined;
+    const isAddFilter = isInlineDrivenPicker && ctrl.active.kind === 'add-filter';
+    const isValuePicker = isInlineDrivenPicker && ctrl.active.kind === 'value' && Boolean(activeClauseMeta);
+    const inputValue = isInlineDrivenPicker ? ctrl.search : quickText;
+
+    const cueLabel = isAddFilter
+      ? '+ filter:'
+      : isValuePicker && activeClauseMeta
+        ? `${activeClauseMeta.label}:`
+        : quickText.length > 0
+          ? 'text:'
+          : null;
+
+    const effectivePlaceholder = isAddFilter
+      ? 'Type filter name (tag, equipment, date…)'
+      : isValuePicker && activeClauseMeta
+        ? ctrl.activeClause?.value
+          ? `Filter ${activeClauseMeta.label} (current: ${ctrl.activeClause.value}) · + for new filter`
+          : `Type ${activeClauseMeta.label} value · + for new filter`
+        : inputPlaceholder;
+
+    return (
+      <div
+        data-testid="wql-inline-text-wrap"
+        onClick={() => (isInlineDrivenPicker ? ctrl.pickerRef.current : quickInputRef.current)?.focus()}
+        className="flex min-w-[6.5rem] flex-1 items-center gap-1.5 px-1 py-0.5"
+      >
+        {cueLabel && (
+          <span
+            data-testid="wql-text-cue"
+            className="shrink-0 rounded bg-primary/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
+          >
+            {cueLabel}
+          </span>
+        )}
+        <input
+          ref={isInlineDrivenPicker ? ctrl.pickerRef : quickInputRef}
+          type="text"
+          role={isInlineDrivenPicker ? 'combobox' : undefined}
+          aria-controls={isInlineDrivenPicker ? ctrl.listId : undefined}
+          aria-expanded={isInlineDrivenPicker ? true : undefined}
+          aria-activedescendant={
+            isInlineDrivenPicker && ctrl.highlight >= 0 ? `${ctrl.listId}-option-${ctrl.highlight}` : undefined
+          }
+          value={inputValue}
+          aria-label={
+            isAddFilter
+              ? 'Search filter catalog'
+              : isValuePicker && activeClauseMeta
+                ? `Search ${activeClauseMeta.label}`
+                : 'Filter text or type + or : to add a filter'
+          }
+          data-testid={isInlineDrivenPicker ? 'wql-picker-search' : 'wql-inline-text-input'}
+          placeholder={effectivePlaceholder}
+          onFocus={() => {
+            if (compact && ctrl.guided && ctrl.active.kind === 'closed') {
+              setEditDrawerOpen(true);
+            }
+          }}
+          onChange={(event) => {
+            const next = event.target.value;
+
+            // In active value-picker mode: typing `+` commits any typed value and starts a new filter
+            if (isValuePicker) {
+              const plusIdx = next.indexOf('+');
+              if (plusIdx >= 0) {
+                const beforePlus = next.slice(0, plusIdx).trim();
+                const afterPlus = next.slice(plusIdx + 1);
+                if (beforePlus) {
+                  ctrl.chooseValue(beforePlus);
+                }
+                ctrl.openAddFilter(true);
+                ctrl.setSearch(afterPlus);
+                ctrl.setHighlight(-1);
+                return;
+              }
+              ctrl.setSearch(next);
+              ctrl.setHighlight(-1);
+              ctrl.setError(undefined);
+              return;
+            }
+
+            // In active add-filter catalog mode: typing `:` jumps straight into the matched filter's value picker
+            if (isAddFilter) {
+              const colonIdx = next.indexOf(':');
+              if (colonIdx >= 0) {
+                const keyPart = next.slice(0, colonIdx).trim();
+                const afterColon = next.slice(colonIdx + 1);
+                const matched = findCatalogMatch(keyPart) ?? (keyPart ? ctrl.addableGroups[0]?.items[0] : undefined);
+                if (matched) {
+                  ctrl.openField(matched.type);
+                  if (afterColon) ctrl.setSearch(afterColon);
+                  return;
+                }
+              }
+              ctrl.setSearch(next);
+              ctrl.setHighlight(-1);
+              return;
+            }
+
+            // In rest pill-bar mode:
+            // `+` commits any preceding text as a text: filter and opens the filter catalog
+            const plusIdx = next.indexOf('+');
+            if (plusIdx >= 0) {
+              const beforePlus = next.slice(0, plusIdx).trim();
+              const afterPlus = next.slice(plusIdx + 1);
+              if (beforePlus) commitQuickText(beforePlus);
+              setQuickText('');
+              ctrl.openAddFilter(true);
+              if (afterPlus) ctrl.setSearch(afterPlus);
+              return;
+            }
+
+            // `:` marks the start of a filter (either opens the named filter directly, or opens catalog if bare `:`)
+            const colonIdx = next.indexOf(':');
+            if (colonIdx >= 0) {
+              const beforeColon = next.slice(0, colonIdx).trim();
+              const afterColon = next.slice(colonIdx + 1);
+              setQuickText('');
+              const matched = findCatalogMatch(beforeColon);
+              if (matched) {
+                ctrl.openField(matched.type);
+                if (afterColon) ctrl.setSearch(afterColon);
+              } else {
+                ctrl.openAddFilter(true);
+                const seed = [beforeColon, afterColon].filter(Boolean).join(' ');
+                if (seed) ctrl.setSearch(seed);
+              }
+              return;
+            }
+
+            setQuickText(next);
+          }}
+          onKeyDown={(event) => {
+            const atStart = event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0;
+            if (event.key === 'ArrowLeft' && atStart) {
+              const buttons = getBarPillButtons();
+              if (buttons.length > 0) {
+                event.preventDefault();
+                event.stopPropagation();
+                event.nativeEvent.stopImmediatePropagation();
+                buttons[buttons.length - 1]?.focus();
+                return;
+              }
+            }
+            if (isInlineDrivenPicker) {
+              if (event.key === 'Backspace' && ctrl.search === '') {
+                event.preventDefault();
+                event.stopPropagation();
+                if (isValuePicker && ctrl.activeClause && !ctrl.activeClause.value.trim()) {
+                  const removable = !['kind', 'target', 'agg', 'metric'].includes(ctrl.activeClause.type);
+                  if (removable) ctrl.removeClause(ctrl.activeClause);
+                }
+                ctrl.closeScope(false);
+                requestAnimationFrame(() => {
+                  if (groupedPills.length > 0) {
+                    focusPillAt(groupedPills.length - 1);
+                  } else {
+                    quickInputRef.current?.focus();
+                  }
+                });
+                return;
+              }
+              ctrl.handleKeys(event);
+              return;
+            }
+            if (event.key === 'Backspace' && quickText === '' && groupedPills.length > 0) {
+              event.preventDefault();
+              event.stopPropagation();
+              focusPillAt(groupedPills.length - 1);
+              return;
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              event.stopPropagation();
+              commitQuickText(quickText);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              setQuickText('');
+              setEditDrawerOpen(false);
+              event.currentTarget.blur();
+            } else if (event.key === 'Backspace' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+              event.stopPropagation();
+            }
+          }}
+          className="min-w-0 flex-1 bg-transparent text-sm sm:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
+        />
+      </div>
+    );
+  };
+
+  const renderCodeToggle = (showLabel = false) => (
+    <button
+      type="button"
+      ref={ctrl.scopeToggleRef}
+      data-testid="wql-scope-toggle"
+      aria-expanded={ctrl.active.kind === 'scope'}
+      aria-label="Edit WQL and Scope Map"
+      title="Edit raw WQL & Scope Map"
+      onClick={() => {
+        setEditDrawerOpen(false);
+        ctrl.openScope(true);
+      }}
+      className="ml-auto inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-border/80 bg-background px-2 text-xs font-mono font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <button
-        type="button"
-        data-testid="wql-add-filter-btn"
-        onClick={() => ctrl.openAddFilter(true)}
-        className="inline-flex min-h-11 sm:min-h-7 items-center gap-1 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        <Plus aria-hidden="true" className="size-3" />
-        <span>Filter</span>
-      </button>
-      <button
-        type="button"
-        ref={ctrl.scopeToggleRef}
-        data-testid="wql-scope-toggle"
-        aria-expanded="false"
-        aria-label="Edit WQL and Scope Map"
-        title="Edit WQL & Scope Map"
-        onClick={() => ctrl.openScope(true)}
-        className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-8 items-center justify-center px-2 text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        <Code2 aria-hidden="true" className="size-3.5" />
-      </button>
-    </div>
+      <Code2 aria-hidden="true" className="size-3.5" />
+      {showLabel && <span>WQL</span>}
+    </button>
   );
 
   const action = (
@@ -305,7 +540,128 @@ export function WqlComposer({
         onKeyDown={ctrl.handleKeys}
         onPillRailKeyDown={ctrl.handlePillRailKeyDown}
         onError={ctrl.setError}
+        hidePickerSearch={isInlineDrivenPicker}
       />
+    </div>
+  );
+
+  const showEditPopover = (ctrl.isScopeOpen || editDrawerOpen) && ctrl.guided;
+  const activeBarExpanded = isInlineDrivenPicker || editDrawerOpen;
+  const isAttachedPopover = showEditPopover && ctrl.effectiveSurface === 'popover' && !hideScopeMap;
+
+  const renderPillStrip = () => (
+    <div
+      ref={barRef}
+      data-testid="wql-composer"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          focusInlineInput();
+        }
+      }}
+      className={cn(
+        'group/bar flex min-w-0 items-center gap-1.5 border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors',
+        isAttachedPopover ? 'rounded-t-xl rounded-b-none' : 'rounded-xl',
+        activeBarExpanded
+          ? 'h-auto flex-wrap overflow-visible border-primary/75 ring-2 ring-ring/20'
+          : 'h-11 sm:h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
+        !compact && 'p-2',
+      )}
+    >
+      {!showEditPopover && groupedPills.map((group, idx) => {
+        const meta = getClauseMeta(group.primary.type);
+        const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
+        const multi = group.values.length > 1;
+        const hiddenAtRest = idx >= 3;
+        return (
+          <span
+            key={group.key}
+            title={`${meta.label}: ${group.values.join(', ')}`}
+            className={cn(
+              'shrink-0 items-stretch overflow-hidden rounded-full border transition-colors has-[button:focus]:border-primary has-[button:focus]:bg-primary/15 has-[button:focus]:text-primary has-[button:focus]:ring-2 has-[button:focus]:ring-ring/35',
+              hiddenAtRest && !activeBarExpanded ? 'hidden group-focus-within/bar:inline-flex' : 'inline-flex',
+              group.primary.negate
+                ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                : 'border-border bg-muted/70 text-foreground hover:border-foreground/35',
+            )}
+          >
+            <button
+              type="button"
+              data-wql-bar-pill="true"
+              data-testid={`token-slot-${group.primary.type}`}
+              onKeyDown={(event) => handlePillKeyDown(event, idx, group, isHead)}
+              onClick={() => ctrl.openEditor(group.primary, undefined, true)}
+              className="inline-flex min-h-9 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-[11.5px] cursor-pointer focus:outline-none"
+            >
+              <ClauseIcon type={group.primary.type} className="size-3 shrink-0 opacity-75" />
+              <span
+                className={cn(
+                  'font-sans text-[11px] font-medium whitespace-nowrap text-muted-foreground',
+                  activeBarExpanded ? 'inline' : 'hidden group-focus-within/bar:inline',
+                )}
+              >
+                {group.primary.negate ? `Not ${meta.label}:` : `${meta.label}:`}
+              </span>
+              <span
+                data-testid={`token-slot-value-${group.primary.type}`}
+                className="max-w-28 truncate font-semibold"
+              >
+                {multi ? `${group.values[0]} +${group.values.length - 1}` : (group.values[0] || 'all')}
+              </span>
+            </button>
+            {!isHead && (
+              <button
+                type="button"
+                tabIndex={-1}
+                data-testid={`token-slot-remove-${group.primary.type}`}
+                aria-label={`Remove ${meta.label}`}
+                title={`Remove ${meta.label}`}
+                onClick={() => removePillGroup(group.clauses)}
+                className="inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </span>
+        );
+      })}
+      {!showEditPopover && groupedPills.length > 3 && !activeBarExpanded && (
+        <button
+          type="button"
+          data-testid="wql-overflow-pills-btn"
+          aria-label={`Show ${groupedPills.length - 3} more filters`}
+          onClick={() => quickInputRef.current?.focus()}
+          className="inline-flex group-focus-within/bar:hidden shrink-0 min-h-9 sm:min-h-7 items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-mono font-semibold text-secondary-foreground hover:bg-secondary/80 tabular-nums"
+        >
+          +{groupedPills.length - 3}
+        </button>
+      )}
+      {renderInlineInput('Search text, or type + / : for filters…')}
+      {customSlots}
+      {ctrl.undo && (
+        <button
+          type="button"
+          onClick={() => {
+            ctrl.commit(resolveQueryDraft(ctrl.undo!));
+            ctrl.setUndo(undefined);
+          }}
+          className="min-h-9 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          Undo removal
+        </button>
+      )}
+      {renderCodeToggle(false)}
+    </div>
+  );
+
+  const unifiedHintFooter = (
+    <div
+      data-testid="wql-keyboard-hints"
+      className="hidden sm:flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] text-muted-foreground"
+    >
+      <span>
+        ←→ pills · Del/Bksp remove · ↑↓ choose · Enter {ctrl.values.isMulti ? 'toggle' : 'set'}
+      </span>
+      <span>+ or : add filter · Tab next · Esc close</span>
     </div>
   );
 
@@ -314,10 +670,21 @@ export function WqlComposer({
       ref={ctrl.rootRef}
       className={cn('relative min-w-0', !compact && 'space-y-2', className)}
       data-testid="wql-composer-root"
+      onFocus={() => {
+        if (compact && ctrl.guided && ctrl.active.kind === 'closed') {
+          setEditDrawerOpen(true);
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setEditDrawerOpen(false);
+        }
+      }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.defaultPrevented && ctrl.isScopeOpen && !ctrl.expandedByDefault) {
+        if (event.key === 'Escape' && !event.defaultPrevented && (ctrl.isScopeOpen || editDrawerOpen) && !ctrl.expandedByDefault) {
           event.preventDefault();
           event.stopPropagation();
+          setEditDrawerOpen(false);
           ctrl.closeScope(true);
         }
       }}
@@ -333,101 +700,11 @@ export function WqlComposer({
         />
       )}
 
-      {/* Single top bar: Single-line icon+value pills (3 visible + +N overflow chip, expands on focus) + inline text/+ input + [ + Filter | </> ] split button */}
-      {!ctrl.isScopeOpen ? (
-        <div
-          data-testid="wql-composer"
-          onKeyDown={ctrl.handlePillRailKeyDown}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              quickInputRef.current?.focus();
-            }
-          }}
-          className={cn(
-            'group/bar flex h-11 sm:h-[2.375rem] min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
-            !compact && 'p-2',
-          )}
-        >
-          {groupedPills.map((group, idx) => {
-            const meta = getClauseMeta(group.primary.type);
-            const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
-            const multi = group.values.length > 1;
-            const hiddenAtRest = idx >= 3;
-            return (
-              <span
-                key={group.key}
-                title={`${meta.label}: ${group.values.join(', ')}`}
-                className={cn(
-                  'shrink-0 items-stretch overflow-hidden rounded-full border transition-colors',
-                  hiddenAtRest ? 'hidden group-focus-within/bar:inline-flex' : 'inline-flex',
-                  group.primary.negate
-                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                    : 'border-border bg-muted/70 text-foreground hover:border-foreground/35',
-                )}
-              >
-                <button
-                  type="button"
-                  data-testid={`token-slot-${group.primary.type}`}
-                  onClick={() => ctrl.openEditor(group.primary, undefined, true)}
-                  className="inline-flex min-h-9 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-[11.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <ClauseIcon type={group.primary.type} className="size-3 shrink-0 opacity-75" />
-                  <span className="hidden group-focus-within/bar:inline font-sans text-[11px] font-medium whitespace-nowrap text-muted-foreground">
-                    {group.primary.negate ? `Not ${meta.label}:` : `${meta.label}:`}
-                  </span>
-                  <span
-                    data-testid={`token-slot-value-${group.primary.type}`}
-                    className="max-w-28 truncate font-semibold"
-                  >
-                    {multi ? `${group.values[0]} +${group.values.length - 1}` : (group.values[0] || 'all')}
-                  </span>
-                </button>
-                {!isHead && (
-                  <button
-                    type="button"
-                    data-testid={`token-slot-remove-${group.primary.type}`}
-                    aria-label={`Remove ${meta.label}`}
-                    title={`Remove ${meta.label}`}
-                    onClick={() => removePillGroup(group.clauses)}
-                    className="inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  >
-                    <X className="size-3" />
-                  </button>
-                )}
-              </span>
-            );
-          })}
-          {groupedPills.length > 3 && (
-            <button
-              type="button"
-              data-testid="wql-overflow-pills-btn"
-              aria-label={`Show ${groupedPills.length - 3} more filters`}
-              onClick={() => quickInputRef.current?.focus()}
-              className="inline-flex group-focus-within/bar:hidden shrink-0 min-h-9 sm:min-h-7 items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-mono font-semibold text-secondary-foreground hover:bg-secondary/80 tabular-nums"
-            >
-              +{groupedPills.length - 3}
-            </button>
-          )}
-          {renderInlineInput('Search or +…')}
-          {customSlots}
-          {ctrl.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                ctrl.commit(resolveQueryDraft(ctrl.undo!));
-                ctrl.setUndo(undefined);
-              }}
-              className="min-h-9 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              Undo removal
-            </button>
-          )}
-          {renderSplitActions()}
-        </div>
-      ) : (
+      {showPillBar ? renderPillStrip() : (
         <div
           className={cn(
-            'flex min-w-0 items-center gap-1.5 rounded-xl border bg-card transition-shadow',
+            'flex min-w-0 items-center gap-1.5 border bg-card transition-shadow',
+            isAttachedPopover ? 'rounded-t-xl rounded-b-none' : 'rounded-xl',
             compact ? 'border-primary/60 px-1.5 py-0.5 shadow-xs ring-2 ring-ring/20' : 'border-border px-1.5 py-1 shadow-xs focus-within:ring-2 focus-within:ring-ring',
           )}
         >
@@ -491,22 +768,24 @@ export function WqlComposer({
         </div>
       )}
 
-      {/* Scope Map: Floating Popover on compact headers, inline/sheet otherwise */}
-      {ctrl.isScopeOpen && ctrl.guided && (
+      {/* Attached Edit Dialog / Scope Map */}
+      {showEditPopover && (
         ctrl.effectiveSurface === 'popover' ? (
           <div
             role="region"
             aria-label="WQL Scope Map"
             className={cn(
-              'absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl border border-border bg-card shadow-lg',
+              'absolute left-0 right-0 top-full -mt-px z-50 overflow-hidden rounded-b-xl rounded-t-none border border-primary/50 bg-card shadow-lg',
               hideScopeMap && 'hidden',
             )}
           >
             {scopeMapNode}
+            {unifiedHintFooter}
           </div>
         ) : (
           <div className={cn('overflow-hidden rounded-xl border border-border bg-card', hideScopeMap && 'hidden')}>
             {scopeMapNode}
+            {unifiedHintFooter}
           </div>
         )
       )}

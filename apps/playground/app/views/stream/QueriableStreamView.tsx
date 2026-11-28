@@ -17,6 +17,7 @@ import {
   Globe,
   Lock,
   Pencil,
+  Plus,
   RefreshCw,
   Rss,
   Settings2,
@@ -2058,10 +2059,12 @@ export function QueriableStreamView({
                     type="button"
                     size="sm"
                     onClick={handleStreamAddAction}
+                    aria-label={addActionLabel}
+                    title={addActionLabel}
                     data-testid={desktopCreateTestId}
-                    className="h-8 gap-1.5 px-2.5 text-xs font-semibold whitespace-nowrap"
+                    className="size-8 p-0"
                   >
-                    <span>{addActionLabel}</span>
+                    <Plus className="size-4" strokeWidth={2.25} aria-hidden="true" />
                   </Button>
                 )
               ) : undefined

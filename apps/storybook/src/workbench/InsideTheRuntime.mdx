@@ -46,6 +46,11 @@ Every workout `Note` flows through four deterministic, inspectable stages:
       <td>Inspect how <code>Property Note</code> formulas, <code>#tonnage</code>, and <code>Summary Metric</code> equations resolve through the <code>Metric Shake-Out Queue</code>.</td>
     </tr>
     <tr>
+      <td><strong>Runtime Scenarios</strong></td>
+      <td><a href="?path=/story/workbench-runtime-scenarios--scenario-builder"><code>Workbench / Runtime Scenarios / Scenario Builder</code></a> &amp; <code>Fixtures/*</code></td>
+      <td>Step deterministically on <code>MockClock</code>, scrub through stack push/pop diffs and outputs, pin assertions, and drop <code>.md</code> files into <code>packages/lang/tests/fixtures/runtime/</code> to auto-generate one story per fixture.</td>
+    </tr>
+    <tr>
       <td><strong>Parser &amp; Dialects</strong></td>
       <td><a href="?path=/story/workbench-parser-tests-test-builder--from-scratch"><code>Workbench / Parser Tests / Test Builder</code></a> &amp; <a href="?path=/story/workbench-parser-tests-runner--golden-catalog"><code>Runner</code></a></td>
       <td>Author golden grammar fixtures, inspect CST → <code>IMetric</code> classification diffs, and run dialect spot-checks.</td>

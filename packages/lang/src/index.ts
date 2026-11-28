@@ -49,3 +49,6 @@ export {
 
 // 10. Parser fixture DSL & comparator (golden-test harness)
 export * from './parser-fixture';
+
+// 11. Declarative runtime scenario runner & Markdown codec
+export * from './runtime-scenario';

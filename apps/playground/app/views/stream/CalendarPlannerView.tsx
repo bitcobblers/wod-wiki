@@ -160,7 +160,7 @@ function PlannerCell({
       <div className="pointer-events-none relative flex flex-col gap-1">
         {shown.map((entry, index) => (
           <span key={entry.scheduleItemId ?? `${entry.id}-${index}`} className="pointer-events-auto">
-            <CalendarEntryChip entry={entry} onInspect={onInspectEntry} />
+            <CalendarEntryChip entry={entry} dayKey={day.key} onInspect={onInspectEntry} />
           </span>
         ))}
         {hidden > 0 && (
@@ -194,6 +194,7 @@ function PlannerCell({
                     <CalendarEntryChip
                       key={entry.scheduleItemId ?? `${entry.id}-more-${idx}`}
                       entry={entry}
+                      dayKey={day.key}
                       onInspect={onInspectEntry}
                     />
                   ))}
