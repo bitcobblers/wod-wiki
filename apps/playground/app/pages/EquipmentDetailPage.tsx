@@ -518,6 +518,12 @@ export function EquipmentDetailPage() {
             void navigate(`${equipmentPath(equipment.slug)}?notebook=${encodeURIComponent(targetNotebookId)}`);
           }
         }}
+        onRemoved={(targetNotebookId) => {
+          void refresh();
+          if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
+            void navigate(equipmentPath(equipment.slug), { replace: true });
+          }
+        }}
       />
     </div>
   );

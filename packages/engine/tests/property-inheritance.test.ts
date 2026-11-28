@@ -3,7 +3,9 @@ import {
   MemoryFeedTree,
   applySeedChunk,
   createParser,
+  deleteScopedPropertyOverride,
   emptySeedMeta,
+  listScopedPropertyOverrides,
   prepareJournalSessionRun,
   promoteNoteToNotebooks,
   publishFeedFromStorage,
@@ -279,6 +281,50 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
     const emittedEffortMd = new TextDecoder().decode(await tree.read('markdown/efforts/thruster.md'));
     expect(emittedEffortMd).toContain('Heavy Pause Thruster');
     expect(emittedEffortMd).toContain('8.2');
+
+    await storage.close();
+  });
+
+  it('deleteScopedPropertyOverride removes the override row and backing owner note so resolution reverts to defaults (WW-175)', async () => {
+    const storage = createRealSqlStorage();
+    const overrideMd = [
+      '---',
+      'slug: rowing',
+      'label: Custom Rowing Override',
+      'aliases:',
+      '  - row',
+      'baseAttributes:',
+      '  met: 9.4',
+      '---',
+      '# Custom Rowing Override',
+      '',
+    ].join('\n');
+
+    const saved = await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'rowing',
+      rawContent: overrideMd,
+    });
+    expect(await listScopedPropertyOverrides(storage, { kind: 'effort', slug: 'rowing' })).toHaveLength(1);
+    expect(await storage.readonly('notes').get(saved.ownerNoteId)).toBeDefined();
+
+    const removed = await deleteScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'rowing',
+    });
+    expect(removed.deleted).toBe(true);
+    expect(await listScopedPropertyOverrides(storage, { kind: 'effort', slug: 'rowing' })).toHaveLength(0);
+    expect(await storage.readonly('notes').get(saved.ownerNoteId)).toBeUndefined();
+
+    // Idempotent second call returns deleted: false
+    const second = await deleteScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'rowing',
+    });
+    expect(second.deleted).toBe(false);
 
     await storage.close();
   });

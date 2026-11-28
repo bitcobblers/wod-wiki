@@ -315,8 +315,10 @@ export function CreateJournalNoteDialog({
   const templatesReq = useRef(0)
   const inFlight = useRef(false)
 
-  // The TARGET notebook — where the new note lands. '' = Unfiled (Journal only).
-  const [targetNotebookId, setTargetNotebookId] = useState('')
+  // The TARGET notebook — where the new note lands. Defaults to 'notebook/journal'
+  // so newly authored Journal notes appear in `/journal` and `/plan` (WW-173);
+  // '' explicitly creates an unfiled note (`notebookIds: []`).
+  const [targetNotebookId, setTargetNotebookId] = useState('notebook/journal')
   const [scheduleOnDate, setScheduleOnDate] = useState(() => Boolean(defaultDate) || !defaultNotebookSlug)
   const [targetNotebooks, setTargetNotebooks] = useState<Notebook[] | null>(null)
   const [targetNotebooksError, setTargetNotebooksError] = useState<string | null>(null)
@@ -345,8 +347,8 @@ export function CreateJournalNoteDialog({
     setWqlScope('')
     setCreating(false)
     setSubmitError(null)
-    setTargetNotebookId(defaultNotebookSlug ? `notebook/${defaultNotebookSlug}` : '')
-    setScheduleOnDate(Boolean(defaultDate) || !defaultNotebookSlug)
+    setTargetNotebookId(defaultNotebookSlug ? `notebook/${defaultNotebookSlug}` : 'notebook/journal')
+    setScheduleOnDate(Boolean(defaultDate) || !defaultNotebookSlug || defaultNotebookSlug === 'journal')
     setTargetNotebooks(null)
     setTargetNotebooksError(null)
     setNotebookNotes(null)
@@ -366,6 +368,8 @@ export function CreateJournalNoteDialog({
           setTargetNotebooks(
             notebooks.filter(
               nb =>
+                nb.notebookId !== 'notebook/journal' &&
+                nb.slug !== 'journal' &&
                 !isSystemReadOnlyNotebook(nb.notebookId ?? nb.id ?? nb.slug) &&
                 !isSystemReadOnlyNotebook(nb.slug) &&
                 nb.origin !== 'feed',
@@ -508,7 +512,7 @@ export function CreateJournalNoteDialog({
   )
 
   const dateParsed = parseJournalDate(date)
-  const isNotebookTarget = Boolean(targetNotebookId)
+  const isNotebookTarget = Boolean(targetNotebookId) && targetNotebookId !== 'notebook/journal'
   const effectiveScheduleOnDate = isNotebookTarget ? scheduleOnDate : true
   const dateInvalid = supportsDateAndTarget && effectiveScheduleOnDate && date !== '' && !dateParsed
 
@@ -721,7 +725,7 @@ export function CreateJournalNoteDialog({
       }
       if (onCreated) {
         onCreated(entry)
-      } else if (targetNotebookId && !enablePageRoute) {
+      } else if (isNotebookTarget && !enablePageRoute) {
         const nbSlug = targetNotebookId.startsWith('notebook/') ? targetNotebookId.slice('notebook/'.length) : targetNotebookId
         void navigate(notebookItemPath(nbSlug, entry.id))
       } else {
@@ -1230,7 +1234,8 @@ export function CreateJournalNoteDialog({
                     className={fieldClass}
                     data-testid="journal-create-target-notebook"
                   >
-                    <option value="">Unfiled (Journal only)</option>
+                    <option value="notebook/journal">Journal (default)</option>
+                    <option value="">Unfiled (no notebook)</option>
                     {targetNotebooks?.map(nb => (
                       <option key={nb.notebookId} value={nb.notebookId}>
                         {nb.icon ? `${nb.icon} ` : ''}

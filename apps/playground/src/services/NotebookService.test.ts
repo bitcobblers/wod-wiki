@@ -83,9 +83,33 @@ describe('NotebookService (notes-store backed)', () => {
         expect((await store.getNote(nb.id))?.rawContent).toContain('description: "Updated: yes #note"');
     });
 
-    it('never reuses default notebook slugs', async () => {
-        const nb = await service.create('Journal');
-        expect(nb.slug).toBe('journal-2');
+    it('redirects reserved default notebook slugs to -user and disambiguates subsequent collisions (WW-172)', async () => {
+        const journalNb = await service.create('Journal');
+        expect(journalNb.slug).toBe('journal-user');
+        const secondJournalNb = await service.create('Journal');
+        expect(secondJournalNb.slug).toBe('journal-user-2');
+        const playgroundNb = await service.create('playground');
+        expect(playgroundNb.slug).toBe('playground-user');
+        const customNb = await service.create('custom');
+        expect(customNb.slug).toBe('custom-user');
+    });
+
+    it('preserves canonical display name and default origin for built-in landing notes even if stored title was lowercased (WW-170, WW-176)', async () => {
+        await saved({
+            id: 'notebook/journal',
+            notebookId: 'notebook/journal',
+            title: 'journal',
+            rawContent: '# journal\n',
+            public: true,
+        });
+        const fromGetById = await service.getById('journal');
+        expect(fromGetById?.name).toBe('Journal');
+        expect(fromGetById?.origin).toBe('default');
+
+        const all = await service.getAllNotebooks();
+        const journal = all.find((n) => n.slug === 'journal');
+        expect(journal?.name).toBe('Journal');
+        expect(journal?.origin).toBe('default');
     });
 
     it('renames and redescribes through the landing note', async () => {
