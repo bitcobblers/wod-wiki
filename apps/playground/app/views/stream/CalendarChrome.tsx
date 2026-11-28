@@ -198,7 +198,7 @@ export function useCalendarMonth(
  */
 export function CalendarMonthBar({
   nav,
-  meta,
+  meta: _meta,
   right,
 }: {
   nav: CalendarMonthNav
@@ -209,18 +209,8 @@ export function CalendarMonthBar({
   onOverlayModeChange?: (mode: OverlayFilterMode) => void
 }) {
   return (
-    <div className="border-b border-border/60 px-4 py-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="ghost" size="icon" onClick={nav.previous} aria-label="Previous month" className="size-11 shrink-0">
-          <ChevronLeft className="size-4" aria-hidden />
-        </Button>
-        <div className="min-w-[9rem] flex-1 px-1">
-          <div className="truncate text-sm font-bold text-foreground">{nav.label}</div>
-          {meta && <div className="truncate text-xs text-muted-foreground">{meta}</div>}
-        </div>
-        <Button variant="ghost" size="icon" onClick={nav.next} aria-label="Next month" className="size-11 shrink-0">
-          <ChevronRight className="size-4" aria-hidden />
-        </Button>
+    <div className="flex items-center justify-between gap-2.5 border-b border-border/60 bg-background px-5 py-[7px]">
+      <div className="inline-flex items-center gap-2">
         <input
           type="month"
           aria-label="Jump to month"
@@ -229,11 +219,53 @@ export function CalendarMonthBar({
           onChange={(e) => {
             if (e.target.value) nav.goToMonth(e.target.value)
           }}
-          className="h-9 max-lg:min-h-11 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground outline-none focus:border-primary shrink-0"
+          className="h-[34px] max-lg:min-h-11 cursor-pointer rounded-lg border border-border/85 bg-card px-2.5 text-[13px] font-bold tracking-[-0.01em] tabular-nums text-foreground outline-none transition-colors hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/20"
         />
-        <Button variant="outline" size="sm" onClick={nav.today} className="min-h-11 shrink-0">
-          Today
-        </Button>
+        <div
+          className="inline-flex items-center overflow-hidden rounded-lg border border-border/85 bg-card"
+          role="group"
+          aria-label="Step month"
+        >
+          <button
+            type="button"
+            onClick={nav.previous}
+            aria-label="Previous month"
+            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            <ChevronLeft className="size-3.5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={nav.next}
+            aria-label="Next month"
+            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center border-l border-border/65 bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            <ChevronRight className="size-3.5" aria-hidden />
+          </button>
+        </div>
+      </div>
+      <div className="inline-flex items-center gap-2">
+        <button
+          type="button"
+          onClick={nav.today}
+          className="inline-flex h-[34px] max-lg:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/25 bg-secondary/75 px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Today</span>
+        </button>
         {right}
       </div>
     </div>

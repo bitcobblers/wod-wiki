@@ -23,6 +23,7 @@ import {
   parseRuntimeScenarioMarkdown,
   runRuntimeScenario,
 } from '@bitcobblers/wod-wiki-engine';
+import { StatementStrip } from '../workbench/LanguageWorkbench';
 import { ScenarioDialog } from './OverlayPrimitives';
 import { StepInspector } from './StepInspector';
 import { StepUiPreview } from './StepUiPreview';
@@ -50,6 +51,20 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
 
   const safeStep = Math.max(0, Math.min(maxStepIdx, selectedStep));
   const snap = result.steps[safeStep];
+
+  const activeIds = useMemo(
+    () => new Set(snap?.stack.flatMap((b) => [...b.sourceIds]) ?? []),
+    [snap],
+  );
+  const completedIds = useMemo(
+    () =>
+      new Set(
+        (snap?.rawOutputs ?? [])
+          .map((o) => o.sourceStatementId)
+          .filter((id): id is number => id != null),
+      ),
+    [snap],
+  );
 
   return (
     <div
@@ -115,6 +130,14 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
           </button>
         </div>
       </div>
+
+      {/* Compiled Statements (Parsed Workout Tree synced to selected step) */}
+      <StatementStrip
+        statements={result.statements}
+        blockLabel={result.scenario.title}
+        activeIds={activeIds}
+        completedIds={completedIds}
+      />
 
       {/* Scrubbable Timeline */}
       <div className="space-y-1.5">

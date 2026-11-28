@@ -86,12 +86,12 @@ export function StickyPageHeader({
         className,
       )}
     >
-      {/* Title row — items-start: a multi-line queryBar (stream composer +
-          example line) keeps right-side actions on the composer's line
+      {/* Title row — items-start when queryBar is present so an expanding
+          multi-line composer keeps right-side actions anchored to the top line
           instead of floating mid-block. */}
       <div
         className={cn(
-          'sph-row flex min-h-[54px] justify-between gap-3 px-4 sm:px-6 lg:px-8 py-2 sm:py-2.5',
+          'sph-row flex min-h-[2.875rem] justify-between gap-2 px-4 py-1.5',
           queryBar ? 'items-start' : 'items-center',
         )}
       >
@@ -130,7 +130,7 @@ export function StickyPageHeader({
         )}
         {queryBar && <div className="min-w-0 flex-1">{queryBar}</div>}
         {showRightCluster && (
-          <div className="sph-actions flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+          <div className="sph-actions flex min-h-[2.375rem] items-center gap-2 shrink-0 ml-auto">
             {actions}
             <L3DrawerTrigger />
           </div>

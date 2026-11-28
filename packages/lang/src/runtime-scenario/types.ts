@@ -6,7 +6,7 @@
  * Storybook Runtime Scenario Builder & Runner.
  */
 
-import type { IOutputStatement } from '@bitcobblers/wod-wiki-core';
+import type { ICodeStatement, IOutputStatement } from '@bitcobblers/wod-wiki-core';
 import type {
   ProjectedSecondaryTimer,
   SessionExecutionStatus,
@@ -77,6 +77,7 @@ export interface FrozenBlockSnapshot {
   key: string;
   blockType: string;
   label: string;
+  sourceIds: readonly number[];
   isComplete: boolean;
   completionReason?: string;
   round?: { current: number; total?: number };
@@ -150,6 +151,8 @@ export interface RuntimeScenarioResult {
   scenario: RuntimeScenario;
   parseErrors: Array<{ line: number; message: string }>;
   parsedStatements: ParsedStatementSummary[];
+  /** Full compiled ICodeStatement objects for rich UI StatementStrip rendering. */
+  statements: readonly ICodeStatement[];
   steps: RuntimeStepSnapshot[];
   status: 'pass' | 'fail';
   passedChecks: number;
