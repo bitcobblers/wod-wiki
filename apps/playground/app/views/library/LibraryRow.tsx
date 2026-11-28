@@ -134,7 +134,6 @@ export function LibraryRow({
   selected,
   onToggleSelect,
 }: LibraryRowProps) {
-  const navigate = useNavigate()
   // Annotation 4 — plain `note` kind conflates journal/guide/playground and
   // feed-delivered notebook notes by design; All-view rows pick the
   // icon/label by the entry's source so each note flavor shows its own type.
@@ -182,9 +181,9 @@ export function LibraryRow({
     : KIND_LABEL[entry.kind]
 
   const kindTone =
-    isArchivedNote ? 'bg-amber-500/15 text-amber-900 dark:text-amber-200 group-hover:bg-amber-500/20'
+    isArchivedNote ? 'bg-warning/15 text-warning group-hover:bg-warning/20'
     : isSystemNote ? 'bg-muted text-foreground group-hover:bg-muted/80'
-    : isFeedNote ? 'bg-sky-500/15 text-sky-800 dark:text-sky-200 group-hover:bg-sky-500/20'
+    : isFeedNote ? 'bg-secondary text-secondary-foreground group-hover:bg-secondary/80'
     : isUserPersonalNotebookNote ? 'bg-primary/15 text-primary group-hover:bg-primary/20'
     : KIND_TONE[entry.kind]
   const isPrimary = tone === 'primary'
@@ -209,11 +208,7 @@ export function LibraryRow({
     visibleSet.has('aliases')
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => navigate(entryOpenHref(entry))}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void navigate(entryOpenHref(entry)) } }}
-      className={`flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 hover:bg-muted/40 transition-colors text-left group w-full cursor-pointer ${
+      className={`relative flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 hover:bg-muted/40 transition-colors text-left group w-full ${
         isPrimary ? 'bg-primary/[0.025]' : ''
       }`}
       data-testid={`library-row-${entry.kind}`}
@@ -225,12 +220,12 @@ export function LibraryRow({
           onChange={() => onToggleSelect(entry)}
           onClick={(e) => e.stopPropagation()}
           aria-label={`Select ${entry.title || 'note'} for batch scheduling`}
-          className="size-4 shrink-0 rounded border-input accent-primary"
+          className="relative z-10 size-4 shrink-0 rounded border-input accent-primary"
         />
       )}
-      {leading}
+      {leading && <div className="relative z-10">{leading}</div>}
       <div className={`flex-shrink-0 size-9 rounded-xl flex items-center justify-center transition-colors ${kindTone}`}>
-        <Icon className="size-4" />
+        <Icon aria-hidden="true" className="size-4" />
       </div>
       <div className="flex-1 min-w-0">
         {/* Title first: on narrow screens the secondary badges wrap under the
@@ -238,10 +233,8 @@ export function LibraryRow({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-sm font-bold text-foreground min-w-0 basis-full sm:basis-auto sm:truncate">
             <Link
-              to={entryOpenHref(entry)}
-              onClick={e => e.stopPropagation()}
-              onKeyDown={e => e.stopPropagation()}
-              className="hover:underline focus-visible:outline-none focus-visible:underline"
+              to={openHref}
+              className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
             >
               {entry.title}
             </Link>
@@ -356,14 +349,14 @@ export function LibraryRow({
               onClick={e => e.stopPropagation()}
               onKeyDown={e => e.stopPropagation()}
               data-testid="library-row-effort-link"
-              className="text-[11px] font-semibold tracking-wide text-primary bg-primary/15 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 transition-colors shrink-0"
+              className="relative z-10 text-xs font-semibold tracking-wide text-primary bg-primary/15 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 transition-colors shrink-0"
               title={`View movement history for ${entry.detail ?? entry.execution.effortSlug}`}
             >
               {entry.detail ?? entry.execution.effortSlug}
             </Link>
           )}
           {notebookHref && (
-            <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+            <div className="relative z-10 flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
               <Link
                 to={openHref}
                 data-testid="library-row-details-link"
@@ -410,23 +403,25 @@ export function LibraryRow({
           </span>
         ) : null
       })()}
-      {actions ?? (
-        <RowActions
-          entry={entry}
-          onAddToToday={onAddToToday}
-          onRunStart={onRunStart}
-          moveNotebookTargets={moveNotebookTargets}
-          onMoveNotebook={onMoveNotebook}
-          onToggleSubscribe={onToggleSubscribe}
-          subscribing={subscribing}
-          onCloneRemote={onCloneRemote}
-          onPublishFeed={onPublishFeed}
-          publishing={publishing}
-          onTogglePublicNotebook={onTogglePublicNotebook}
-          onEditNotebook={onEditNotebook}
-          onDeleteNotebook={onDeleteNotebook}
-        />
-      )}
+      <div className="relative z-10">
+        {actions ?? (
+          <RowActions
+            entry={entry}
+            onAddToToday={onAddToToday}
+            onRunStart={onRunStart}
+            moveNotebookTargets={moveNotebookTargets}
+            onMoveNotebook={onMoveNotebook}
+            onToggleSubscribe={onToggleSubscribe}
+            subscribing={subscribing}
+            onCloneRemote={onCloneRemote}
+            onPublishFeed={onPublishFeed}
+            publishing={publishing}
+            onTogglePublicNotebook={onTogglePublicNotebook}
+            onEditNotebook={onEditNotebook}
+            onDeleteNotebook={onDeleteNotebook}
+          />
+        )}
+      </div>
     </div>
   )
 }

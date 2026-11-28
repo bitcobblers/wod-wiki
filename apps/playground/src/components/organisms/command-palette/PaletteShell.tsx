@@ -362,7 +362,7 @@ export const PaletteShell: React.FC = () => {
           aria-pressed={isWqlMode}
           aria-label={isWqlMode ? 'WQL mode. Press to switch to Find' : 'Find mode. Press to switch to WQL'}
           onClick={handleToggleMode}
-          className={`min-h-11 lg:min-h-7 rounded-full border px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+          className={`min-h-11 lg:min-h-7 rounded-full border px-3 py-0.5 text-xs font-semibold uppercase tracking-wider transition-colors ${
             isWqlMode
               ? 'border-primary/40 bg-primary/10 text-primary'
               : 'border-border bg-muted text-muted-foreground hover:text-foreground'
@@ -394,7 +394,7 @@ export const PaletteShell: React.FC = () => {
               type="button"
               aria-pressed={mobileWqlView === 'results'}
               onClick={() => setMobileWqlView('results')}
-              className={`min-h-11 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+              className={`min-h-11 rounded-md px-2.5 text-xs font-semibold tabular-nums transition-colors ${
                 mobileWqlView === 'results'
                   ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -457,7 +457,7 @@ export const PaletteShell: React.FC = () => {
               }}
               placeholder={request?.placeholder ?? 'Search notes, workouts, tags… (type : for WQL)'}
               aria-label="Find notes and commands"
-              className="min-h-11 lg:min-h-9 min-w-0 flex-1 bg-transparent py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              className="min-h-11 lg:min-h-9 min-w-0 flex-1 bg-transparent py-1.5 text-base lg:text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
           {activeScopeLabel && (
@@ -472,7 +472,7 @@ export const PaletteShell: React.FC = () => {
                   data-testid={TEST_IDS.PALETTE_SCOPE_CLEAR}
                   aria-label="Clear search scope"
                   onClick={clearFindScope}
-                  className="inline-flex min-h-8 min-w-8 sm:min-h-5 sm:min-w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                  className="inline-flex min-h-11 min-w-11 lg:min-h-6 lg:min-w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="size-3" aria-hidden="true" />
                 </button>
@@ -502,7 +502,7 @@ export const PaletteShell: React.FC = () => {
       {isWqlMode && !validity.valid && (
         <span
           data-testid={TEST_IDS.PALETTE_STALE}
-          className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400"
+          className="text-xs font-bold uppercase tracking-wider text-warning"
         >
           Stale — fix the query
         </span>
@@ -573,7 +573,11 @@ export const PaletteShell: React.FC = () => {
           searchRow={searchRow}
           footer={footer}
           filterResults={!wqlConfig}
-          header={request?.header}
+          header={
+            typeof request?.header === 'function'
+              ? request.header({ query, onQueryChange: handleQueryChange })
+              : request?.header
+          }
           emptyState={emptyState}
         />
       </DialogContent>

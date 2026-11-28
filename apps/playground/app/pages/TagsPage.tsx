@@ -699,15 +699,15 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
             >
               <Plus className="size-3.5 mr-1" /> Create #{requestedTag}
             </Button>
-            <a className="text-xs text-primary hover:underline px-2 py-1" href={ROUTE_PATTERNS.tags}>
+            <Link className="text-xs text-primary hover:underline px-2 py-1" to={ROUTE_PATTERNS.tags}>
               Back to tag catalogue
-            </a>
+            </Link>
           </div>
         </section>
       )}
       {hasLoaded && !requestedTag && !selected && !activeCategory && tags.length > 0 && (
         <p className="text-xs text-muted-foreground italic">
-          No tag is selected — open one from the <a className="text-primary hover:underline" href="/tags">tag catalogue</a>.
+          No tag is selected — open one from the <Link className="text-primary hover:underline" to={ROUTE_PATTERNS.tags}>tag catalogue</Link>.
         </p>
       )}
       {!selected && !requestedTag && activeCategory && (
@@ -733,13 +733,13 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
               </h3>
               <div className="flex flex-wrap gap-2">
                 {categoryChildren.map(child => (
-                  <a
+                  <Link
                     key={child.id}
-                    href={tagPath(child.type || activeCategory, child.label)}
-                    className="inline-flex items-center rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs font-mono text-foreground hover:bg-muted"
+                    to={tagPath(child.type || activeCategory, child.label)}
+                    className="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs font-mono text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     #{child.label}
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>

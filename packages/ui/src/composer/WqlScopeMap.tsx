@@ -4,7 +4,7 @@ import { cn } from '../utils/cn';
 import { ClauseIcon } from './ClauseIcon';
 import { InlineClauseEditor } from './InlineClauseEditor';
 import { TokenSlotPill } from './QueryPalette';
-import type { ClauseItemsResult } from './clauseItems';
+import type { ClauseItemsResult, ClauseOptionItem } from './clauseItems';
 import type { CustomSlotDefinition } from './ComposerRegistry';
 import { getClauseMeta, type QueryClause } from './queryClauses';
 import type {
@@ -31,7 +31,7 @@ export interface WqlScopeMapProps {
   onHighlight: (idx: number) => void;
   pickerRef: RefObject<HTMLInputElement | null>;
   values: ClauseItemsResult;
-  preferredItems: { value: string; label: string }[];
+  preferredItems: ClauseOptionItem[];
   customEditor?: CustomSlotDefinition;
   addableGroups: AddableFilterGroup[];
   astWindow?: { kind: string; start?: string; end?: string };
@@ -118,7 +118,7 @@ export function WqlScopeMap({
             >
               <span
                 className={cn(
-                  'font-mono text-[10px] font-bold tracking-wider',
+                  'font-mono text-xs font-bold tracking-wider',
                   isZoneActive || isZoneCaret ? 'text-primary' : 'text-muted-foreground',
                 )}
               >
@@ -148,7 +148,7 @@ export function WqlScopeMap({
                   type="button"
                   data-testid={`wql-implicit-${slot.type}`}
                   onClick={() => onOpenField(slot.type)}
-                  className="inline-flex min-h-9 sm:min-h-7 items-center gap-1 rounded-full border border-dashed border-border bg-background px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex min-h-11 sm:min-h-7 items-center gap-1 rounded-full border border-dashed border-border bg-background px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ClauseIcon type={slot.type} />
                   <span>{slot.placeholder}</span>
@@ -161,7 +161,7 @@ export function WqlScopeMap({
                   aria-pressed={active.kind === 'add-filter'}
                   onClick={onOpenAddFilter}
                   className={cn(
-                    'inline-flex min-h-9 sm:min-h-7 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'inline-flex min-h-11 sm:min-h-7 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active.kind === 'add-filter'
                       ? 'border-primary bg-primary text-primary-foreground'
                       : 'border-dashed border-primary/60 bg-background text-primary hover:bg-primary/10',
@@ -181,7 +181,7 @@ export function WqlScopeMap({
         <div
           role="status"
           data-testid="wql-ignored-strip"
-          className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-2 bg-warning/15 px-3 py-2 text-xs text-warning"
         >
           <span className="inline-flex items-center gap-2 font-medium">
             <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
@@ -194,7 +194,7 @@ export function WqlScopeMap({
             type="button"
             data-testid="wql-remove-ignored"
             onClick={onRemoveAllIgnored}
-            className="inline-flex min-h-11 sm:min-h-7 items-center rounded-md border border-amber-600/40 bg-background px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/40"
+            className="inline-flex min-h-11 sm:min-h-7 items-center rounded-md border border-warning/40 bg-background px-2.5 py-1 text-xs font-semibold text-warning hover:bg-warning/20 tabular-nums"
           >
             Remove ignored ({ignoredClauses.length})
           </button>
@@ -212,7 +212,7 @@ export function WqlScopeMap({
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                 <span>Add filter clause</span>
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
                   Catalog
                 </span>
               </div>
@@ -245,7 +245,7 @@ export function WqlScopeMap({
                 onHighlight(-1);
               }}
               data-testid="wql-picker-search"
-              className="min-h-11 sm:min-h-8 w-full rounded-lg border border-border bg-background pl-2.5 pr-8 text-sm sm:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none focus:ring-1 focus:ring-primary"
+              className="min-h-11 sm:min-h-8 w-full rounded-lg border border-border bg-background pl-2.5 pr-8 text-base lg:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none focus:ring-1 focus:ring-primary"
             />
           )}
           <div id={listId} role="listbox" aria-label="Filter types" className="max-h-60 overflow-y-auto space-y-2.5">
@@ -254,8 +254,8 @@ export function WqlScopeMap({
             ) : (
               addableGroups.map((group) => (
                 <div key={group.group} className="space-y-1">
-                  <div className="px-1.5 text-[11px] font-semibold text-muted-foreground">{group.group}</div>
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                  <div className="px-1.5 text-xs font-semibold text-muted-foreground">{group.group}</div>
+                  <div className="flex flex-col gap-1">
                     {group.items.map((item) => {
                       const idx = flatCatalogIdx++;
                       const isHi = idx === highlight;
@@ -264,13 +264,14 @@ export function WqlScopeMap({
                           key={item.type}
                           id={`${listId}-option-${idx}`}
                           type="button"
+                          tabIndex={-1}
                           role="option"
-                          aria-selected={false}
+                          aria-selected={isHi}
                           data-testid={`wql-filter-typeahead-${item.type}`}
                           onMouseEnter={() => onHighlight(idx)}
                           onClick={() => onOpenField(item.type)}
                           className={cn(
-                            'flex min-h-11 sm:min-h-9 items-center justify-between gap-2 rounded-md border border-transparent px-2.5 py-1.5 text-left transition-colors',
+                            'flex min-h-11 sm:min-h-9 w-full items-center justify-between gap-2 rounded-md border border-transparent px-2.5 py-1.5 text-left transition-colors',
                             isHi ? 'bg-primary/10 border-primary/40 text-foreground' : 'hover:bg-muted/70',
                           )}
                         >
@@ -279,11 +280,11 @@ export function WqlScopeMap({
                             <span className="min-w-0">
                               <span className="block truncate text-xs font-semibold text-foreground">{item.label}</span>
                               {item.description && (
-                                <span className="block truncate text-[11px] text-muted-foreground">{item.description}</span>
+                                <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
                               )}
                             </span>
                           </span>
-                          <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{item.prefix}</span>
+                          <span className="shrink-0 font-mono text-xs text-muted-foreground">{item.prefix}</span>
                         </button>
                       );
                     })}
@@ -300,7 +301,12 @@ export function WqlScopeMap({
           data-testid="wql-field-picker"
           className="grid grid-cols-1 bg-card sm:grid-cols-[15rem_minmax(0,1fr)]"
           onKeyDown={(e) => {
-            if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+            if (
+              e.key === 'Escape' ||
+              (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ||
+              (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) ||
+              (e.ctrlKey && e.key === 'Tab')
+            ) {
               onKeyDown(e);
             }
           }}
@@ -315,7 +321,7 @@ export function WqlScopeMap({
                 </span>
                 <div className="flex items-center gap-1">
                   {activePillIndex >= 0 && (
-                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
                       {activePillIndex + 1}/{visiblePills.length}
                     </span>
                   )}
@@ -323,7 +329,7 @@ export function WqlScopeMap({
                     type="button"
                     aria-label="Close segment editor"
                     onClick={onCloseInspector}
-                    className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <X aria-hidden="true" className="size-3.5" />
                   </button>
@@ -331,12 +337,12 @@ export function WqlScopeMap({
               </div>
 
               {activeMeta.description && (
-                <p className="text-[11px] leading-snug text-muted-foreground">{activeMeta.description}</p>
+                <p className="text-xs leading-snug text-muted-foreground">{activeMeta.description}</p>
               )}
 
               {activeClause.filterIndex !== undefined && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  <label className="inline-flex min-h-9 sm:min-h-7 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted/60">
+                  <label className="inline-flex min-h-11 sm:min-h-7 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted/60">
                     <input
                       type="checkbox"
                       checked={activeClause.negate ?? false}
@@ -345,7 +351,7 @@ export function WqlScopeMap({
                     />
                     <span>Exclude</span>
                   </label>
-                  <label className="inline-flex min-h-9 sm:min-h-7 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted/60">
+                  <label className="inline-flex min-h-11 sm:min-h-7 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted/60">
                     <input
                       type="checkbox"
                       checked={activeClause.value.split('|').every((value) => value.endsWith('*'))}
@@ -367,23 +373,23 @@ export function WqlScopeMap({
 
               {values.isMulti && values.selectedValues.length > 0 && (
                 <div className="space-y-1 border-t border-border/50 pt-1.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground tabular-nums">
+                  <div className="font-mono text-xs uppercase tracking-wider text-muted-foreground tabular-nums">
                     Selected ({values.selectedValues.length})
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {values.selectedValues.map((val) => (
                       <span
                         key={val}
-                        className="inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary"
+                        className="inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 font-mono text-xs text-primary"
                       >
                         <span className="max-w-36 truncate">{val}</span>
                         <button
                           type="button"
                           aria-label={`Remove ${val}`}
                           onClick={() => onChooseValue(val)}
-                          className="hover:text-destructive"
+                          className="inline-flex min-h-11 min-w-11 sm:min-h-5 sm:min-w-5 items-center justify-center hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                         >
-                          <X className="size-3" />
+                          <X aria-hidden="true" className="size-3" />
                         </button>
                       </span>
                     ))}
@@ -402,7 +408,7 @@ export function WqlScopeMap({
                   onClick={() => {
                     if (onMoveEditor(-1)) pickerRef.current?.focus();
                   }}
-                  className="inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronLeft aria-hidden="true" className="size-3.5" />
                 </button>
@@ -414,7 +420,7 @@ export function WqlScopeMap({
                   onClick={() => {
                     if (onMoveEditor(1)) pickerRef.current?.focus();
                   }}
-                  className="inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronRight aria-hidden="true" className="size-3.5" />
                 </button>
@@ -423,18 +429,17 @@ export function WqlScopeMap({
                 type="button"
                 data-testid="wql-clause-editor-done"
                 onClick={onCloseInspector}
-                className="inline-flex min-h-9 sm:min-h-7 items-center justify-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex min-h-11 sm:min-h-7 items-center justify-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Done
               </button>
             </div>
           </div>
 
-          {/* Right Pane: Optional fallback search (when raw WQL mode), date range, custom editor, or 3-col options matrix */}
+          {/* Right Pane: Optional fallback search (when raw WQL mode), date range, custom editor, or grouped options list */}
           <div className="min-w-0 space-y-2 p-2.5">
             {!hidePickerSearch && (
               <div>
-                <label className="sr-only">Search {activeMeta.label}</label>
                 <input
                   ref={pickerRef}
                   type="search"
@@ -451,7 +456,7 @@ export function WqlScopeMap({
                     onError(undefined);
                   }}
                   onKeyDown={onKeyDown}
-                  className="min-h-11 sm:min-h-8 w-full rounded-lg border border-border bg-background pl-2.5 pr-8 font-mono text-sm sm:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="min-h-11 sm:min-h-8 w-full rounded-lg border border-border bg-background pl-2.5 pr-8 font-mono text-base lg:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none focus:ring-1 focus:ring-primary"
                   data-testid="wql-picker-search"
                 />
               </div>
@@ -464,7 +469,7 @@ export function WqlScopeMap({
                   <input
                     type="date"
                     aria-label="Start date"
-                    className="mt-1 min-h-11 sm:min-h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                    className="mt-1 min-h-11 sm:min-h-8 w-full rounded-md border border-border bg-background px-2.5 text-base lg:text-xs text-foreground"
                     onChange={(e) => {
                       const end = draftWindow();
                       onUpdateClause(activeClause, `from ${e.target.value}${end?.kind === 'range' && end.end ? ` to ${end.end}` : ''}`);
@@ -477,7 +482,7 @@ export function WqlScopeMap({
                   <input
                     type="date"
                     aria-label="End date"
-                    className="mt-1 min-h-11 sm:min-h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                    className="mt-1 min-h-11 sm:min-h-8 w-full rounded-md border border-border bg-background px-2.5 text-base lg:text-xs text-foreground"
                     onChange={(e) => {
                       const win = draftWindow();
                       if (win?.kind === 'range' && win.start) {

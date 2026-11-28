@@ -833,9 +833,9 @@ function SessionAttributionPanel({
       {!session.scheduleItemId && nearbyMatches.length > 0 && !dismissedBanner && (
         <div
           data-testid={TEST_IDS.SESSION_SMART_MATCH_BANNER}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs"
         >
-          <span className="font-medium text-sky-900 dark:text-sky-100">
+          <span className="font-medium text-foreground">
             Match to planned workout on <strong>{nearbyMatches[0]!.date}</strong>
             {nearbyMatches[0]!.slot ? ` (${nearbyMatches[0]!.slot})` : ''}?
           </span>
@@ -899,7 +899,7 @@ function SessionAttributionPanel({
           <div className="flex flex-wrap items-center gap-2">
             {linkedSchedule ? (
               <>
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                <span className="rounded-full bg-success/15 px-2.5 py-0.5 font-semibold text-success">
                   Linked plan: {linkedSchedule.date}
                   {linkedSchedule.slot ? ` (${linkedSchedule.slot})` : ''}
                 </span>
@@ -909,7 +909,7 @@ function SessionAttributionPanel({
                   size="sm"
                   disabled={busy}
                   onClick={() => void handleUnlinkSchedule()}
-                  className="h-7 px-2 text-[11px]"
+                  className="h-7 px-2 text-xs"
                 >
                   Unlink
                 </Button>
