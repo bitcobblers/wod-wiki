@@ -9,6 +9,7 @@ import {
 } from '@bitcobblers/wod-wiki-core';
 import {
   createUserNotebookLanding,
+  deleteScopedPropertyOverride,
   listScopedPropertyOverrides,
   saveScopedPropertyOverride,
 } from '@bitcobblers/wod-wiki-engine';
@@ -36,6 +37,7 @@ export interface PropertyOverrideSheetProps {
   rawContent: string;
   storageOverride?: IStorage;
   onSaved?: (targetNotebookId: string) => void;
+  onRemoved?: (targetNotebookId: string) => void;
 }
 
 interface TargetNotebookItem {
@@ -54,6 +56,7 @@ export function PropertyOverrideSheet({
   rawContent,
   storageOverride,
   onSaved,
+  onRemoved,
 }: PropertyOverrideSheetProps) {
   const activeStorage = storageOverride ?? storage;
   const [targets, setTargets] = useState<TargetNotebookItem[]>([]);
@@ -135,6 +138,42 @@ export function PropertyOverrideSheet({
     }
   };
 
+  const handleRemoveTarget = async (targetNotebookId: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await deleteScopedPropertyOverride(activeStorage, {
+        targetNotebookId,
+        kind,
+        slug,
+      });
+      if (targetNotebookId === 'notebook/custom') {
+        setCustomHasOverride(false);
+      } else {
+        setTargets((prev) =>
+          prev.map((nb) => (nb.id === targetNotebookId ? { ...nb, hasExistingOverride: false } : nb)),
+        );
+      }
+      toast({
+        title: 'Override removed',
+        description:
+          targetNotebookId === 'notebook/custom'
+            ? `Removed '${slug}' override from your personal Custom runtime.`
+            : `Removed '${slug}' override from ${targetNotebookId}.`,
+      });
+      onRemoved?.(targetNotebookId);
+      onOpenChange(false);
+    } catch (err) {
+      toast({
+        title: 'Could not remove override',
+        description: err instanceof Error ? err.message : String(err),
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCreateAndOverride = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = newNotebookName.trim();
@@ -187,25 +226,47 @@ export function PropertyOverrideSheet({
           <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
             Personal Runtime
           </span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleSelectTarget('notebook/custom')}
-            data-testid="override-target-notebook/custom"
-            className="w-full min-h-12 text-left rounded-lg border border-border bg-muted/30 hover:border-foreground p-3.5 transition-colors flex items-center justify-between gap-3"
-          >
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold">My Custom Runtime (notebook/custom)</div>
-              <div className="text-[11px] text-muted-foreground">
-                Processes workouts in your personal runtime using this definition on the same canonical slug.
+          <div className="flex items-stretch gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={customHasOverride}
+              onClick={() =>
+                void (customHasOverride
+                  ? handleRemoveTarget('notebook/custom')
+                  : handleSelectTarget('notebook/custom'))
+              }
+              data-testid="override-target-notebook/custom"
+              className="flex-1 min-h-12 text-left rounded-lg border border-border bg-muted/30 hover:border-foreground p-3.5 transition-colors flex items-center justify-between gap-3"
+            >
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold">My Custom Runtime (notebook/custom)</div>
+                <div className="text-[11px] text-muted-foreground">
+                  {customHasOverride
+                    ? 'Active personal override on this slug. Click to remove and revert to defaults.'
+                    : 'Processes workouts in your personal runtime using this definition on the same canonical slug.'}
+                </div>
               </div>
-            </div>
+              {customHasOverride && (
+                <span className="shrink-0 rounded-full bg-success/15 text-success px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider">
+                  Active
+                </span>
+              )}
+            </button>
             {customHasOverride && (
-              <span className="shrink-0 rounded-full bg-success/15 text-success px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider">
-                Active
-              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void handleRemoveTarget('notebook/custom')}
+                aria-label="Remove personal Custom runtime override"
+                data-testid="override-remove-notebook/custom"
+                className="shrink-0 min-h-12 px-3 text-xs text-destructive hover:text-destructive"
+              >
+                Remove
+              </Button>
             )}
-          </button>
+          </div>
         </div>
 
         <div className="space-y-2 border-t border-border pt-4">
@@ -216,24 +277,43 @@ export function PropertyOverrideSheet({
           {targets.length > 0 && (
             <div className="space-y-1.5">
               {targets.map((nb) => (
-                <button
-                  key={nb.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleSelectTarget(nb.id)}
-                  data-testid={`override-target-${nb.id}`}
-                  className="w-full min-h-11 text-left rounded-lg border border-border hover:border-foreground px-3.5 py-2.5 transition-colors flex items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <div className="font-medium">{nb.title}</div>
-                    <div className="font-mono text-[10px] text-muted-foreground">notebook/{nb.slug}</div>
-                  </div>
+                <div key={nb.id} className="flex items-stretch gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={nb.hasExistingOverride}
+                    onClick={() =>
+                      void (nb.hasExistingOverride
+                        ? handleRemoveTarget(nb.id)
+                        : handleSelectTarget(nb.id))
+                    }
+                    data-testid={`override-target-${nb.id}`}
+                    className="flex-1 min-h-11 text-left rounded-lg border border-border hover:border-foreground px-3.5 py-2.5 transition-colors flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-medium">{nb.title}</div>
+                      <div className="font-mono text-[10px] text-muted-foreground">notebook/{nb.slug}</div>
+                    </div>
+                    {nb.hasExistingOverride && (
+                      <span className="rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider">
+                        Overridden
+                      </span>
+                    )}
+                  </button>
                   {nb.hasExistingOverride && (
-                    <span className="rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider">
-                      Overridden
-                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void handleRemoveTarget(nb.id)}
+                      aria-label={`Remove override in ${nb.title}`}
+                      data-testid={`override-remove-${nb.id}`}
+                      className="shrink-0 min-h-11 px-3 text-xs text-destructive hover:text-destructive"
+                    >
+                      Remove
+                    </Button>
                   )}
-                </button>
+                </div>
               ))}
             </div>
           )}

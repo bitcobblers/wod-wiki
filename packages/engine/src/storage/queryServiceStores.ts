@@ -1,8 +1,9 @@
-import type {
-  EventRecord,
-  Note,
-  Page,
-  PageNote,
+import {
+  BUILTIN_NOTEBOOKS,
+  type EventRecord,
+  type Note,
+  type Page,
+  type PageNote,
 } from '@bitcobblers/wod-wiki-core';
 import {
   bundledEfforts,
@@ -222,13 +223,14 @@ export function buildQueryServiceStoresFromStorage(
           const res = options.isNotebookSubscribed(feedId, chunkId);
           subscribed = typeof res === 'boolean' ? res : Boolean(await res);
         }
+        const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
         rows.push({
           id: notebookId,
           feedId,
           feedLabel: feedSourceId ?? 'Yours (Local)',
           chunkId,
           slug,
-          label: landing?.title ?? slug,
+          label: builtin ? builtin.name : (landing?.title ?? slug),
           count,
           subscribed,
           installed: true,

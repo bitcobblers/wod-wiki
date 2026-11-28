@@ -281,6 +281,84 @@ export async function saveScopedPropertyOverride(
   return overrideRecord;
 }
 
+export interface DeleteScopedPropertyOverrideInput {
+  targetNotebookId: string;
+  kind: OverridePropertyKind;
+  slug: string;
+}
+
+export interface DeleteScopedPropertyOverrideResult {
+  deleted: boolean;
+  notebookId: NotebookId;
+  ownerNoteId: string;
+}
+
+/**
+ * Remove a scoped Property Note override (and its backing `override/...` note
+ * and custom tag/tag-type mirror row when applicable) so the canonical slug
+ * cleanly falls back to its inherited definition (WW-175).
+ */
+export async function deleteScopedPropertyOverride(
+  storage: IStorage,
+  input: DeleteScopedPropertyOverrideInput,
+): Promise<DeleteScopedPropertyOverrideResult> {
+  const targetNotebookId = toNotebookId(input.targetNotebookId);
+  const cleanSlug = input.slug.trim().toLowerCase();
+  if (!cleanSlug) {
+    throw new Error('Deleting a property override requires a non-empty canonical slug.');
+  }
+  const nbSlug = notebookSlugFromId(targetNotebookId);
+  const overrideId = makeScopedOverrideId(targetNotebookId, input.kind, cleanSlug);
+  const defaultOwnerNoteId = `override/${nbSlug}/${input.kind}/${cleanSlug}`;
+
+  return storage.transaction(
+    ['notes', 'block_revisions', 'property_overrides', 'tags', 'tag_types'],
+    'readwrite',
+    async (tx) => {
+      const existing = await tx.readonly('property_overrides').get(overrideId);
+      const ownerNoteId = existing?.ownerNoteId ?? defaultOwnerNoteId;
+      const existingNote = await tx.readonly('notes').get(ownerNoteId);
+
+      if (existing) {
+        await tx.readwrite('property_overrides').delete(overrideId);
+      }
+      if (existingNote) {
+        await tx.readwrite('notes').delete(ownerNoteId);
+      }
+      try {
+        const revisions = await tx
+          .readonly('block_revisions')
+          .getAllFromIndex('by-note', ownerNoteId);
+        for (const rev of revisions) {
+          await tx.readwrite('block_revisions').delete([rev.noteId, rev.blockId, rev.version]);
+        }
+      } catch {
+        // Optional index on lightweight test doubles
+      }
+
+      if (existing && targetNotebookId === 'notebook/custom') {
+        const payloadId =
+          typeof (existing.payload as { id?: unknown } | undefined)?.id === 'string'
+            ? (existing.payload as { id: string }).id
+            : undefined;
+        if (payloadId) {
+          if (input.kind === 'tag') {
+            await tx.readwrite('tags').delete(payloadId).catch(() => {});
+          } else if (input.kind === 'tag-type') {
+            await tx.readwrite('tag_types').delete(payloadId).catch(() => {});
+          }
+        }
+      }
+
+      return {
+        deleted: Boolean(existing || existingNote),
+        notebookId: targetNotebookId,
+        ownerNoteId,
+      };
+    },
+  );
+}
+
 export async function listScopedPropertyOverrides(
   storage: IStorage,
   filter?: { notebookId?: string; kind?: OverridePropertyKind; slug?: string },

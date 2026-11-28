@@ -110,15 +110,31 @@ describe('Candidate 02 — Many-to-many Notebook Membership & Private Journal', 
     await storage.close();
   });
 
-  it('allows notebook/journal, notebook/custom, and notebook/playground to toggle public while keeping system notebooks gated (WW-128)', async () => {
+  it('allows notebook/journal, notebook/custom, and notebook/playground to toggle public while preserving canonical built-in display names and healing lowercase titles (WW-128, WW-170, WW-176)', async () => {
     const storage = createRealSqlStorage();
 
     const pubJournal = await setNotebookPublic(storage, 'notebook/journal', true);
     expect(pubJournal.public).toBe(true);
+    expect(pubJournal.title).toBe('Journal');
+    expect(pubJournal.rawContent).toContain('# Journal');
     const pubCustom = await setNotebookPublic(storage, 'notebook/custom', true);
     expect(pubCustom.public).toBe(true);
+    expect(pubCustom.title).toBe('Custom');
     const pubPlayground = await setNotebookPublic(storage, 'notebook/playground', true);
     expect(pubPlayground.public).toBe(true);
+    expect(pubPlayground.title).toBe('Playground');
+
+    // WW-176 recovery: a previously corrupted lowercase built-in landing note heals on toggle
+    await storage.readwrite('notes').put({
+      ...pubJournal,
+      title: 'journal',
+      rawContent: '# journal\n',
+      sourceRevision: pubJournal.sourceRevision + 1,
+    });
+    const healedJournal = await setNotebookPublic(storage, 'notebook/journal', false);
+    expect(healedJournal.public).toBe(false);
+    expect(healedJournal.title).toBe('Journal');
+    expect(healedJournal.rawContent).toContain('# Journal');
 
     await expect(setNotebookPublic(storage, 'notebook/defaults', true)).rejects.toThrow(/cannot be published|read-only|private/i);
     await expect(setNotebookPublic(storage, 'notebook/guides', true)).rejects.toThrow(/cannot be published|read-only|private/i);

@@ -91,12 +91,13 @@ export const wodNotebookListTool = defineAgentTool({
       const icon = typeof fm['icon'] === 'string' ? fm['icon'].replace(/^"|"$/g, '') : '📓';
       const isFeed = n.feedOrigin === 'feed' || n.seedOrigin === 'seed';
       const existing = byId.get(n.id);
+      const isBuiltinDefault = existing?.origin === 'default';
       byId.set(n.id, {
         notebookId: n.id,
         slug,
-        name: n.title || existing?.name || slug,
+        name: isBuiltinDefault ? existing.name : (n.title || existing?.name || slug),
         description: description || existing?.description || '',
-        icon: icon || existing?.icon || '📓',
+        icon: (icon !== '📓' ? icon : existing?.icon) || icon,
         origin: existing?.origin ?? (isFeed ? 'feed' : 'user'),
         writable: !isSystemReadOnlyNotebook(n.id) && !isFeed,
         public: n.public === true,

@@ -73,4 +73,166 @@ describe('PropertyOverrideSheet', () => {
 
     await storage.close();
   });
+
+  it('toggles an active notebook/custom or shared Notebook override OFF and offers an explicit Remove button (WW-175)', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const sampleDoc = [
+      '---',
+      'slug: rowing',
+      'label: Rowing Override',
+      'aliases:',
+      '  - row',
+      'baseAttributes:',
+      '  met: 9.2',
+      '---',
+      '# Rowing Override',
+      '',
+    ].join('\n');
+
+    await storage.readwrite('notes').put({
+      id: 'notebook/barbell-club',
+      notebookId: 'notebook/barbell-club',
+      title: 'Barbell Club',
+      rawContent: '# Barbell Club\n',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1000,
+      seedOrigin: 'user',
+    } satisfies Note);
+
+    const removedTargets: string[] = [];
+    const { rerender } = render(
+      <PropertyOverrideSheet
+        open={true}
+        onOpenChange={() => {}}
+        kind="effort"
+        slug="rowing"
+        label="Rowing"
+        rawContent={sampleDoc}
+        storageOverride={storage}
+        onRemoved={(target) => {
+          removedTargets.push(target);
+        }}
+      />,
+    );
+
+    // 1. Activate personal notebook/custom override
+    const customRow = await screen.findByTestId('override-target-notebook/custom');
+    fireEvent.click(customRow);
+
+    await waitFor(async () => {
+      const overrides = await listScopedPropertyOverrides(storage, {
+        notebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: 'rowing',
+      });
+      expect(overrides).toHaveLength(1);
+    });
+
+    // Reopen sheet so it reloads active status
+    rerender(
+      <PropertyOverrideSheet
+        open={false}
+        onOpenChange={() => {}}
+        kind="effort"
+        slug="rowing"
+        label="Rowing"
+        rawContent={sampleDoc}
+        storageOverride={storage}
+        onRemoved={(target) => {
+          removedTargets.push(target);
+        }}
+      />,
+    );
+    rerender(
+      <PropertyOverrideSheet
+        open={true}
+        onOpenChange={() => {}}
+        kind="effort"
+        slug="rowing"
+        label="Rowing"
+        rawContent={sampleDoc}
+        storageOverride={storage}
+        onRemoved={(target) => {
+          removedTargets.push(target);
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Active');
+      expect(screen.getByTestId('override-remove-notebook/custom')).toBeDefined();
+    });
+
+    // Clicking the active custom row toggles it OFF
+    fireEvent.click(screen.getByTestId('override-target-notebook/custom'));
+
+    await waitFor(() => {
+      expect(removedTargets).toEqual(['notebook/custom']);
+    });
+    expect(
+      await listScopedPropertyOverrides(storage, {
+        notebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: 'rowing',
+      }),
+    ).toHaveLength(0);
+
+    // 2. Activate a shared Notebook override, then remove via explicit Remove button
+    fireEvent.click(await screen.findByTestId('override-target-notebook/barbell-club'));
+    await waitFor(async () => {
+      expect(
+        await listScopedPropertyOverrides(storage, {
+          notebookId: 'notebook/barbell-club',
+          kind: 'effort',
+          slug: 'rowing',
+        }),
+      ).toHaveLength(1);
+    });
+
+    rerender(
+      <PropertyOverrideSheet
+        open={false}
+        onOpenChange={() => {}}
+        kind="effort"
+        slug="rowing"
+        label="Rowing"
+        rawContent={sampleDoc}
+        storageOverride={storage}
+        onRemoved={(target) => {
+          removedTargets.push(target);
+        }}
+      />,
+    );
+    rerender(
+      <PropertyOverrideSheet
+        open={true}
+        onOpenChange={() => {}}
+        kind="effort"
+        slug="rowing"
+        label="Rowing"
+        rawContent={sampleDoc}
+        storageOverride={storage}
+        onRemoved={(target) => {
+          removedTargets.push(target);
+        }}
+      />,
+    );
+
+    const removeSharedBtn = await screen.findByTestId('override-remove-notebook/barbell-club');
+    fireEvent.click(removeSharedBtn);
+
+    await waitFor(() => {
+      expect(removedTargets).toEqual(['notebook/custom', 'notebook/barbell-club']);
+    });
+    expect(
+      await listScopedPropertyOverrides(storage, {
+        notebookId: 'notebook/barbell-club',
+        kind: 'effort',
+        slug: 'rowing',
+      }),
+    ).toHaveLength(0);
+
+    await storage.close();
+  });
 });

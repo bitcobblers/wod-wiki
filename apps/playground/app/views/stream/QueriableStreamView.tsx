@@ -1542,7 +1542,7 @@ export function QueriableStreamView({
         }
         return
       }
-      const name = regMatch?.name || landing?.title || catMatch?.label || builtinSpec?.name || cleanSlug
+      const name = builtinSpec?.name || regMatch?.name || landing?.title || catMatch?.label || cleanSlug
       registerNotebookTitle(notebookSlugParam, name)
       setResolvedNotebookTitle(name)
       const resolvedNbId = toNotebookId(regMatch?.notebookId ?? landing?.id ?? `notebook/${cleanSlug}`)

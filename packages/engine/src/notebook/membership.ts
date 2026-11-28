@@ -18,6 +18,7 @@
  */
 
 import {
+  BUILTIN_NOTEBOOKS,
   isNonPublishableNotebook,
   isSystemReadOnlyNotebook,
   notebookSlugFromId,
@@ -110,24 +111,47 @@ async function ensureUserNotebookLanding(
   });
 }
 
+const RESERVED_NOTEBOOK_SLUGS: ReadonlySet<string> = new Set(
+  BUILTIN_NOTEBOOKS.map((b) => b.slug),
+);
+
+/**
+ * Resolve a safe slug for a user-created Notebook.
+ *
+ * Names that collide with built-in / reserved notebook slugs (`journal`,
+ * `playground`, `custom`, `defaults`, `guides`, `efforts`, `equipment`,
+ * `dashboards`) redirect to `<slug>-user` first (WW-172), then disambiguate
+ * with `-2`, `-3`, ... when `takenSlugs` already contains the candidate.
+ */
+export function resolveUserNotebookSlug(
+  rawName: string,
+  takenSlugs?: ReadonlySet<string>,
+): string {
+  const trimmed = rawName.trim();
+  let baseSlug =
+    trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'notebook';
+  if (RESERVED_NOTEBOOK_SLUGS.has(baseSlug) || isNonPublishableNotebook(baseSlug)) {
+    baseSlug = `${baseSlug}-user`;
+  }
+  if (!takenSlugs || !takenSlugs.has(baseSlug)) {
+    return baseSlug;
+  }
+  let slug = baseSlug;
+  for (let i = 2; takenSlugs.has(slug); i++) {
+    slug = `${baseSlug}-${i}`;
+  }
+  return slug;
+}
+
 export async function createUserNotebookLanding(
   storage: IStorage,
   rawName: string,
 ): Promise<NotebookId> {
   const trimmed = rawName.trim();
-  let slug =
-    trimmed
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'notebook';
-  if (
-    isNonPublishableNotebook(slug) ||
-    slug === 'journal' ||
-    slug === 'playground' ||
-    slug === 'custom'
-  ) {
-    slug = `${slug}-user`;
-  }
+  const slug = resolveUserNotebookSlug(trimmed);
   const nbId = toNotebookId(slug);
   await storage.transaction(['notes'], 'readwrite', async (tx) => {
     const existing = await tx.readonly('notes').get(nbId);

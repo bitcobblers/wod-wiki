@@ -949,6 +949,12 @@ export function EffortDetailPage() {
             void navigate(`${effortPath(effort.slug)}?notebook=${encodeURIComponent(targetNotebookId)}`);
           }
         }}
+        onRemoved={(targetNotebookId) => {
+          void refresh();
+          if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
+            void navigate(effortPath(effort.slug), { replace: true });
+          }
+        }}
       />
       <AlertDialog
         open={confirmDeleteOpen}

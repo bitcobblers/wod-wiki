@@ -5,12 +5,14 @@
  */
 
 import {
+  BUILTIN_NOTEBOOKS,
   KNOWN_SECTION_WIDGETS,
   blockContentId,
   derivePublicationVisibility,
   isNonPublishableNotebook,
   isPublishableNotebookLanding,
   isSystemReadOnlyNotebook,
+  notebookSlugFromId,
   parseDocumentSections,
   parseNoteBundleFromJsonl,
   reconcileNoteBlocks,
@@ -159,16 +161,37 @@ export async function setNotebookPublic(
     if (existing && (existing.feedOrigin === 'feed' || existing.seedOrigin === 'seed')) {
       throw new Error(`Subscribed feed notebooks cannot be published directly (${notebookId}). Clone into a user notebook first.`);
     }
-    const base: Note = existing ?? {
-      id: notebookId,
-      title: notebookId.slice('notebook/'.length),
-      rawContent: `# ${notebookId.slice('notebook/'.length)}\n`,
-      sourceRevision: 1,
-      blocks: {},
-      createdAt: Date.now(),
-      notebookId,
-      seedOrigin: 'user',
-    };
+    const slug = notebookSlugFromId(notebookId);
+    const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
+    const canonicalTitle = builtin?.name ?? slug;
+    const canonicalRawContent = builtin
+      ? `---\ndescription: ${JSON.stringify(builtin.description)}\nicon: ${JSON.stringify(builtin.icon)}\n---\n\n# ${builtin.name}\n`
+      : `# ${slug}\n`;
+    const needsTitleHeal = Boolean(builtin && (!existing?.title || existing.title === builtin.slug));
+    const needsRawHeal = Boolean(
+      existing && needsTitleHeal && existing.rawContent.trim() === `# ${builtin!.slug}`,
+    );
+    const base: Note = existing
+      ? {
+          ...existing,
+          ...(needsTitleHeal ? { title: builtin!.name } : {}),
+          ...(needsRawHeal
+            ? {
+                rawContent: canonicalRawContent,
+                sourceRevision: (existing.sourceRevision ?? 0) + 1,
+              }
+            : {}),
+        }
+      : {
+          id: notebookId,
+          title: canonicalTitle,
+          rawContent: canonicalRawContent,
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: Date.now(),
+          notebookId,
+          seedOrigin: 'user',
+        };
     const updated: Note = {
       ...base,
       notebookId,

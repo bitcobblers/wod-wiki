@@ -28,11 +28,12 @@ import {
     notebooksOfItem,
     promoteNoteToNotebooks as enginePromoteNote,
     removeNoteFromNotebook as engineRemoveFromNotebook,
+    resolveUserNotebookSlug,
     seedNoteId,
     setNoteNotebooks as engineSetNoteNotebooks,
     type PromoteNoteResult,
 } from '@bitcobblers/wod-wiki-engine';
-import { notebookSlugFromId, slugifyNotebookName, toNotebookId, type Notebook } from '@/types/notebook';
+import { notebookSlugFromId, toNotebookId, type Notebook } from '@/types/notebook';
 import { StorageService } from './storage/StorageService';
 import { storageService } from './storage';
 import { listNotebooks } from './feed/feedSources';
@@ -183,16 +184,12 @@ export class NotebookService {
 
     private async createNow(name: string, description: string, icon: string): Promise<Notebook> {
         const existing = await this.getAll();
-        const baseSlug = slugifyNotebookName(name);
         const taken = new Set([
             ...RESERVED_SLUGS,
             ...this.getFeedNotebooks().map((n) => n.slug),
             ...existing.map((n) => n.slug),
         ]);
-        let slug = baseSlug;
-        for (let i = 2; taken.has(slug); i++) {
-            slug = `${baseSlug}-${i}`;
-        }
+        const slug = resolveUserNotebookSlug(name, taken);
         const canonicalId = toNotebookId(slug);
         const note = await this.saveLanding(canonicalId, name, description, icon);
         return landingToNotebook(note);
@@ -522,14 +519,16 @@ function readLandingMeta(note: Note): { description: string; icon: string } {
 
 function landingToNotebook(note: Note): Notebook {
     const { description, icon } = readLandingMeta(note);
+    const slug = note.id.slice('notebook/'.length);
+    const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
     return {
         id: note.id,
-        slug: note.id.slice('notebook/'.length),
+        slug,
         notebookId: toNotebookId(note.id),
-        name: note.title,
-        description,
-        icon,
-        origin: 'user',
+        name: builtin ? builtin.name : note.title,
+        description: description || builtin?.description || '',
+        icon: (icon && icon !== '📓' ? icon : builtin?.icon) || icon,
+        origin: builtin ? 'default' : 'user',
         createdAt: note.createdAt,
     };
 }

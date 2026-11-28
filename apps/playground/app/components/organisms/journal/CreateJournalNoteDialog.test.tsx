@@ -387,4 +387,63 @@ describe('CreateJournalNoteDialog unified wizard', () => {
       'src:race-logs::2025/10k.md',
     ])
   })
+
+  it('WW-173: defaults new journal notes to notebook/journal so they appear in /journal and /plan, while still allowing explicit Unfiled selection', async () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-01"
+        />
+      </MemoryRouter>,
+    )
+
+    const targetSelect = screen.getByTestId('journal-create-target-notebook') as HTMLSelectElement
+    expect(targetSelect.value).toBe('notebook/journal')
+
+    fireEvent.change(screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT), {
+      target: { value: 'Morning Session' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createNoteMock).toHaveBeenCalledTimes(1)
+    })
+    expect(createNoteMock.mock.calls[0]?.[0]).toMatchObject({
+      journalDate: '2099-08-01',
+      title: 'Morning Session',
+      type: 'journal',
+      notebookIds: ['notebook/journal'],
+    })
+    unmount()
+
+    // Explicitly switching Place in to Unfiled (no notebook) creates notebookIds: []
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-01"
+        />
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByTestId('journal-create-target-notebook'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT), {
+      target: { value: 'Unfiled Scratch Note' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createNoteMock).toHaveBeenCalledTimes(2)
+    })
+    expect(createNoteMock.mock.calls[1]?.[0]).toMatchObject({
+      journalDate: '2099-08-01',
+      title: 'Unfiled Scratch Note',
+      type: 'journal',
+      notebookIds: [],
+    })
+  })
 })
