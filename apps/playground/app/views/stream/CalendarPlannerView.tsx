@@ -30,11 +30,13 @@ import {
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { LibraryRow } from '../library/LibraryRow'
 import {
+  CalendarEmptyOverlay,
   CalendarEntryChip,
   CalendarMonthBar,
   CalendarUndatedShelf,
   findNearestPopulatedMonth,
   useCalendarMonth,
+  type CalendarEmptyRemedy,
   type OverlayFilterMode,
 } from './CalendarChrome'
 
@@ -61,6 +63,10 @@ export interface CalendarPlannerViewProps {
   onOverlayModeChange?: (mode: OverlayFilterMode) => void
   onInspectEntry?: (entry: Entry) => void
   onInspectDay?: (dateKey: string) => void
+  /** Optional message shown in the floating overlay when `entries` is empty. */
+  emptyMessage?: string
+  /** Optional recovery actions shown in the floating overlay when `entries` is empty. */
+  emptyRemedies?: readonly CalendarEmptyRemedy[]
 }
 
 /** How many entries one board cell shows before it counts the rest. */
@@ -251,6 +257,7 @@ function PlannerPhone({
   onMoveNotebook,
   onCreateOnDay,
   onInspectDay,
+  hideEmptyFallback,
 }: {
   weeks: CalendarWeek[]
   visibleFieldIds?: readonly string[]
@@ -260,9 +267,13 @@ function PlannerPhone({
   onMoveNotebook?: (entry: Entry, notebookId: string) => void
   onCreateOnDay: (dateKey: string) => void
   onInspectDay?: (dateKey: string) => void
+  hideEmptyFallback?: boolean
 }) {
   const weeksWithEntries = weeks.filter(week => week.days.some(day => day.entries.length > 0))
   if (weeksWithEntries.length === 0) {
+    if (hideEmptyFallback) {
+      return <div className="min-h-[16rem] flex-1" />
+    }
     return (
       <p className="px-4 py-16 text-center text-xs text-muted-foreground">
         No dated entries in this month.
@@ -372,6 +383,8 @@ export function CalendarPlannerView({
   onOverlayModeChange,
   onInspectEntry,
   onInspectDay,
+  emptyMessage,
+  emptyRemedies,
 }: CalendarPlannerViewProps) {
   const isMobile = useIsMobile()
   const nav = useCalendarMonth(monthParam, onMonthChange)
@@ -388,19 +401,7 @@ export function CalendarPlannerView({
     () => findNearestPopulatedMonth(monthPrefix, buckets.byDay.keys()),
     [monthPrefix, buckets],
   )
-
-  if (entries.length === 0) {
-    return (
-      <div className="flex flex-1 flex-col bg-background" data-testid="calendar-planner-view">
-        <CalendarMonthBar
-          nav={nav}
-          overlayMode={overlayMode}
-          onOverlayModeChange={onOverlayModeChange}
-        />
-        <p className="px-4 py-16 text-center text-xs text-muted-foreground">No entries match your search.</p>
-      </div>
-    )
-  }
+  const isEmpty = entries.length === 0
 
   return (
     <div className="flex flex-1 flex-col bg-background" data-testid="calendar-planner-view">
@@ -410,7 +411,7 @@ export function CalendarPlannerView({
         overlayMode={overlayMode}
         onOverlayModeChange={onOverlayModeChange}
       />
-      {inMonth === 0 && nearestPopulated && (
+      {!isEmpty && inMonth === 0 && nearestPopulated && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
           <span>No dated entries in {nav.label}.</span>
           <Button
@@ -425,43 +426,49 @@ export function CalendarPlannerView({
         </div>
       )}
 
-      {isMobile ? (
-        <PlannerPhone
-          weeks={weeks}
-          visibleFieldIds={visibleFieldIds}
-          onAddToToday={onAddToToday}
-          onRunStart={onRunStart}
-          moveNotebookTargets={moveNotebookTargets}
-          onMoveNotebook={onMoveNotebook}
-          onCreateOnDay={onCreateOnDay ?? (() => {})}
-          onInspectDay={onInspectDay}
-        />
-      ) : (
-        <div className="flex-1 overflow-x-auto pb-6">
-          <div className="min-w-[52rem]">
-            <div className="grid grid-cols-[3.75rem_repeat(7,minmax(0,1fr))] bg-muted/40">
-              <div />
-              {WEEKDAY_SHORT.map(day => (
-                <div
-                  key={day}
-                  className="border-l border-border/50 px-1.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground first:border-l-0"
-                >
-                  {day}
-                </div>
+      <div className="relative flex flex-1 flex-col">
+        {isMobile ? (
+          <PlannerPhone
+            weeks={weeks}
+            visibleFieldIds={visibleFieldIds}
+            onAddToToday={onAddToToday}
+            onRunStart={onRunStart}
+            moveNotebookTargets={moveNotebookTargets}
+            onMoveNotebook={onMoveNotebook}
+            onCreateOnDay={onCreateOnDay ?? (() => {})}
+            onInspectDay={onInspectDay}
+            hideEmptyFallback={isEmpty}
+          />
+        ) : (
+          <div className="flex-1 overflow-x-auto pb-6">
+            <div className="min-w-[52rem]">
+              <div className="grid grid-cols-[3.75rem_repeat(7,minmax(0,1fr))] bg-muted/40">
+                <div />
+                {WEEKDAY_SHORT.map(day => (
+                  <div
+                    key={day}
+                    className="border-l border-border/50 px-1.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground first:border-l-0"
+                  >
+                    {day}
+                  </div>
+                ))}
+              </div>
+              {weeks.map(week => (
+                <PlannerWeek
+                  key={week.label}
+                  week={week}
+                  onCreateOnDay={onCreateOnDay ?? (() => {})}
+                  onInspectEntry={onInspectEntry}
+                  onInspectDay={onInspectDay}
+                />
               ))}
             </div>
-            {weeks.map(week => (
-              <PlannerWeek
-                key={week.label}
-                week={week}
-                onCreateOnDay={onCreateOnDay ?? (() => {})}
-                onInspectEntry={onInspectEntry}
-                onInspectDay={onInspectDay}
-              />
-            ))}
           </div>
-        </div>
-      )}
+        )}
+        {isEmpty && (
+          <CalendarEmptyOverlay message={emptyMessage} remedies={emptyRemedies} />
+        )}
+      </div>
 
       <CalendarUndatedShelf entries={buckets.undated} />
     </div>

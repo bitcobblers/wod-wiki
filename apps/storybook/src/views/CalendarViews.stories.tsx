@@ -142,6 +142,31 @@ function CalendarChromeSpecimen() {
 }
 
 /**
+ * Empty Search Overlay (`CalendarPlannerView`) — when a search matches zero
+ * entries, the full calendar grid stays rendered underneath and the empty
+ * message + recovery remedies float centered on top.
+ */
+export const EmptySearchPlannerOverlay: Story = {
+  render: (args) => (
+    <div className="max-w-6xl rounded-xl border border-border bg-card overflow-hidden shadow-xs" data-testid="calendar-planner-empty-story">
+      <CalendarPlannerView
+        entries={[]}
+        monthParam="2026-11"
+        onCreateOnDay={args.onCreateOnDay}
+        emptyMessage="No entries match your search."
+        emptyRemedies={[{ id: 'clear-filters', label: 'Clear filters (2)', apply: fn() }]}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('calendar-planner-empty-story')).toBeVisible();
+    await expect(canvas.getAllByTestId('calendar-planner-week').length).toBeGreaterThanOrEqual(4);
+    await expect(canvas.getByTestId('calendar-empty-overlay')).toBeVisible();
+  },
+};
+
+/**
  * Calendar Chrome & Entry Chips — isolated showcase of `CalendarMonthBar` and
  * `CalendarEntryChip` across different source notebooks and entry types.
  */

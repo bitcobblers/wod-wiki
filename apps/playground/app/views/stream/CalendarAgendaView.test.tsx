@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from 'bun:test'
-import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, mock } from 'bun:test'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { Entry } from '../../lib/entryMapper'
 import { shortMonthLabel } from '../../lib/calendarModel'
 import { CalendarAgendaView, formatEntryCount } from './CalendarAgendaView'
+import { CalendarPlannerView } from './CalendarPlannerView'
 
 afterEach(cleanup)
 
@@ -58,5 +59,58 @@ describe('CalendarAgendaView entry-count pluralization (WW-011)', () => {
     expect(day1Button?.getAttribute('title')).toBe(`1 ${shortMonth} — 0 entries`)
 
     expect(container.querySelector('[aria-label*="— 1 entries"]')).toBeNull()
+  })
+})
+
+describe('Calendar empty-search floating overlay', () => {
+  it('keeps the Planner calendar grid rendered and floats the empty-search card on top', () => {
+    const clearFilters = mock(() => {})
+    render(
+      <MemoryRouter>
+        <CalendarPlannerView
+          entries={[]}
+          monthParam="2026-11"
+          emptyMessage="No entries match your search."
+          emptyRemedies={[{ id: 'clear-filters', label: 'Clear filters (2)', apply: clearFilters }]}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByTestId('calendar-planner-view')).toBeDefined()
+    expect(screen.getAllByTestId('calendar-planner-week').length).toBeGreaterThanOrEqual(4)
+    expect(screen.getAllByTestId('calendar-planner-cell').length % 7).toBe(0)
+
+    const overlay = screen.getByTestId('calendar-empty-overlay')
+    expect(overlay.textContent).toContain('No entries match your search.')
+
+    const clearBtn = screen.getByRole('button', { name: 'Clear filters (2)' })
+    fireEvent.click(clearBtn)
+    expect(clearFilters).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the Agenda calendar chrome and density ribbon rendered and floats the empty-search card on top', () => {
+    const clearFilters = mock(() => {})
+    const { container } = render(
+      <MemoryRouter>
+        <CalendarAgendaView
+          entries={[]}
+          stickyOffset={0}
+          monthParam="2026-11"
+          emptyMessage="No entries match your search."
+          emptyRemedies={[{ id: 'clear-filters', label: 'Clear filters (2)', apply: clearFilters }]}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByTestId('calendar-agenda-view')).toBeDefined()
+    // Density ribbon remains rendered for the 30 days of November 2026
+    expect(container.querySelector('button[aria-label="1 Nov — 0 entries"]')).not.toBeNull()
+    expect(container.querySelector('button[aria-label="30 Nov — 0 entries"]')).not.toBeNull()
+
+    const overlay = screen.getByTestId('calendar-empty-overlay')
+    expect(overlay.textContent).toContain('No entries match your search.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters (2)' }))
+    expect(clearFilters).toHaveBeenCalledTimes(1)
   })
 })

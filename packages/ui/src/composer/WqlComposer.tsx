@@ -1,10 +1,11 @@
-import { type ReactNode } from 'react';
-import { Code2, Plus } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Code2, Plus, X } from 'lucide-react';
 import { isPipelineQuery, type AnyParsedQuery } from '@bitcobblers/wod-wiki-wql';
 import { cn } from '../utils/cn';
-import { TokenSlotPill } from './QueryPalette';
+import { ClauseIcon } from './ClauseIcon';
 import { resolveQueryDraft } from './queryAst';
-import type { ClauseType } from './queryClauses';
+import { getClauseMeta, type ClauseType } from './queryClauses';
+import type { EnrichedQueryClause } from './queryZones';
 import {
   useWqlComposerController,
   type WqlSegmentEditRequest,
@@ -101,6 +102,140 @@ export function WqlComposer({
     onScopeOpenChange,
   });
 
+  const [quickText, setQuickText] = useState('');
+  const [barFocused, setBarFocused] = useState(false);
+  const quickInputRef = useRef<HTMLInputElement>(null);
+
+  const commitQuickText = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const existing = ctrl.visiblePills.find((pill) => pill.type === 'text');
+    ctrl.updateClause(
+      existing ?? { id: 'inline-text', type: 'text', value: '' },
+      trimmed,
+    );
+    setQuickText('');
+  };
+
+  // Group multiple clauses of the same filter type (and polarity) into a single pill
+  const restPills = ctrl.visiblePills.filter(
+    (pill) => !['time', 'groupby'].includes(pill.type) || Boolean(pill.value),
+  );
+  const groupedPills = (() => {
+    const groups: {
+      key: string;
+      primary: EnrichedQueryClause;
+      clauses: EnrichedQueryClause[];
+      values: string[];
+    }[] = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+    for (const pill of restPills) {
+      const k = `${pill.type}:${pill.negate ? 'neg' : 'pos'}`;
+      const existing = byKey.get(k);
+      if (existing) {
+        existing.clauses.push(pill);
+        if (pill.value) existing.values.push(pill.value);
+      } else {
+        const entry = {
+          key: k,
+          primary: pill,
+          clauses: [pill],
+          values: pill.value ? [pill.value] : [],
+        };
+        byKey.set(k, entry);
+        groups.push(entry);
+      }
+    }
+    return groups;
+  })();
+
+  const removePillGroup = (clauses: EnrichedQueryClause[]) => {
+    // Remove from end to start so filter indices don't shift mid-removal
+    for (let i = clauses.length - 1; i >= 0; i--) {
+      ctrl.removeClause(clauses[i]!);
+    }
+  };
+
+  const renderInlineInput = (inputPlaceholder: string) => (
+    <div
+      data-testid="wql-inline-text-wrap"
+      onClick={() => quickInputRef.current?.focus()}
+      className="flex min-w-[6.5rem] flex-1 items-center gap-1.5 px-1 py-0.5"
+    >
+      {quickText.length > 0 && (
+        <span
+          data-testid="wql-text-cue"
+          className="shrink-0 rounded bg-primary/12 px-1 py-0.5 font-mono text-[10px] font-semibold text-primary"
+        >
+          text:
+        </span>
+      )}
+      <input
+        ref={quickInputRef}
+        type="text"
+        value={quickText}
+        aria-label="Filter text or type + to add a filter"
+        data-testid="wql-inline-text-input"
+        placeholder={inputPlaceholder}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (next.startsWith('+')) {
+            const queryAfterPlus = next.slice(1);
+            setQuickText('');
+            ctrl.openAddFilter(true);
+            if (queryAfterPlus) ctrl.setSearch(queryAfterPlus);
+            return;
+          }
+          setQuickText(next);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.stopPropagation();
+            commitQuickText(quickText);
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            setQuickText('');
+            event.currentTarget.blur();
+          } else if (event.key === 'Backspace' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.stopPropagation();
+          }
+        }}
+        className="min-w-0 flex-1 bg-transparent text-sm sm:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
+      />
+    </div>
+  );
+
+  const renderSplitActions = () => (
+    <div
+      data-testid="wql-split-actions"
+      className="ml-auto inline-flex shrink-0 items-stretch overflow-hidden rounded-lg border border-primary/45 bg-primary/10 divide-x divide-primary/25"
+    >
+      <button
+        type="button"
+        data-testid="wql-add-filter-btn"
+        onClick={() => ctrl.openAddFilter(true)}
+        className="inline-flex min-h-11 sm:min-h-7 items-center gap-1 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <Plus aria-hidden="true" className="size-3" />
+        <span>Filter</span>
+      </button>
+      <button
+        type="button"
+        ref={ctrl.scopeToggleRef}
+        data-testid="wql-scope-toggle"
+        aria-expanded="false"
+        aria-label="Edit WQL and Scope Map"
+        title="Edit WQL & Scope Map"
+        onClick={() => ctrl.openScope(true)}
+        className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-8 items-center justify-center px-2 text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <Code2 aria-hidden="true" className="size-3.5" />
+      </button>
+    </div>
+  );
+
   const action = (
     <>
       {actionLabel && (
@@ -193,42 +328,83 @@ export function WqlComposer({
         />
       )}
 
-      {/* Single top bar: Split-Pills at rest <-> Single live WqlTextEditor when open */}
+      {/* Single top bar: Combined single-line pill rail (wraps on focus) + inline text/+ input + [ + Filter | </> ] split button <-> Single live WqlTextEditor when open */}
       {!ctrl.isScopeOpen ? (
         <div
           data-testid="wql-composer"
           onKeyDown={ctrl.handlePillRailKeyDown}
+          onFocus={() => setBarFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setBarFocused(false);
+            }
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              quickInputRef.current?.focus();
+            }
+          }}
           className={cn(
-            'flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-1 shadow-xs',
+            'flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
             !compact && 'p-2',
           )}
         >
-          {ctrl.visiblePills
-            .filter((pill) => !['time', 'groupby'].includes(pill.type) || Boolean(pill.value))
-            .map((pill) => (
-            <TokenSlotPill
-              key={pill.id}
-              clause={pill}
-              compact={compact}
-              invalid={pill.invalid}
-              invalidReason={pill.invalidReason}
-              onClick={() => ctrl.openEditor(pill, undefined, true)}
-              onRemove={
-                ['kind', 'target', 'agg', 'metric'].includes(pill.type)
-                  ? undefined
-                  : () => ctrl.removeClause(pill)
-              }
-            />
-          ))}
-          <button
-            type="button"
-            data-testid="wql-add-filter-btn"
-            onClick={() => ctrl.openAddFilter(true)}
-            className="inline-flex min-h-11 sm:min-h-7 items-center gap-1 rounded-full border border-dashed border-primary/60 bg-background px-2.5 py-0.5 text-xs font-semibold text-primary transition-colors hover:border-solid hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-1.5',
+              barFocused
+                ? 'flex-wrap overflow-visible max-w-full'
+                : 'flex-nowrap overflow-x-auto max-w-[68%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            )}
           >
-            <Plus aria-hidden="true" className="size-3" />
-            <span>Filter</span>
-          </button>
+            {groupedPills.map((group) => {
+              const meta = getClauseMeta(group.primary.type);
+              const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
+              return (
+                <span
+                  key={group.key}
+                  title={`${meta.label}: ${group.values.join(', ')}`}
+                  className={cn(
+                    'inline-flex shrink-0 items-stretch overflow-hidden rounded-full border transition-colors',
+                    group.primary.negate
+                      ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                      : 'border-border bg-muted/70 text-foreground hover:border-foreground/35',
+                  )}
+                >
+                  <button
+                    type="button"
+                    data-testid={`token-slot-${group.primary.type}`}
+                    onClick={() => ctrl.openEditor(group.primary, undefined, true)}
+                    className="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-[11.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <ClauseIcon type={group.primary.type} className="size-3 shrink-0 opacity-75" />
+                    <span className="font-sans text-[11px] font-medium whitespace-nowrap text-muted-foreground">
+                      {group.primary.negate ? `Not ${meta.label}:` : `${meta.label}:`}
+                    </span>
+                    <span
+                      data-testid={`token-slot-value-${group.primary.type}`}
+                      className="max-w-36 truncate font-semibold"
+                    >
+                      {group.values.join(', ') || 'all'}
+                    </span>
+                  </button>
+                  {!isHead && (
+                    <button
+                      type="button"
+                      data-testid={`token-slot-remove-${group.primary.type}`}
+                      aria-label={`Remove ${meta.label}`}
+                      title={`Remove ${meta.label}`}
+                      onClick={() => removePillGroup(group.clauses)}
+                      className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+          {renderInlineInput(barFocused ? placeholder : 'Search or +…')}
           {customSlots}
           {ctrl.undo && (
             <button
@@ -237,23 +413,12 @@ export function WqlComposer({
                 ctrl.commit(resolveQueryDraft(ctrl.undo!));
                 ctrl.setUndo(undefined);
               }}
-              className="min-h-11 sm:min-h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="min-h-11 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               Undo removal
             </button>
           )}
-          <button
-            type="button"
-            ref={ctrl.scopeToggleRef}
-            data-testid="wql-scope-toggle"
-            aria-expanded="false"
-            aria-label="Edit WQL and Scope Map"
-            title="Edit WQL & Scope Map"
-            onClick={() => ctrl.openScope(true)}
-            className="ml-auto inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center rounded-md border border-border/80 bg-background px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Code2 aria-hidden="true" className="size-3.5" />
-          </button>
+          {renderSplitActions()}
         </div>
       ) : (
         <div

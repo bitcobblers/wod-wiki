@@ -78,6 +78,21 @@ export function InlineClauseEditor({
     onReorder(next);
   };
 
+  const needle = typedValue.trim().toLowerCase();
+  const renderHighlighted = (text: string) => {
+    if (!needle) return text;
+    const idx = text.toLowerCase().indexOf(needle);
+    if (idx < 0) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark className="rounded-xs bg-primary/20 px-0.5 text-foreground font-semibold">{text.slice(idx, idx + needle.length)}</mark>
+        {text.slice(idx + needle.length)}
+      </>
+    );
+  };
+  const clausePrefix = meta.prefix || `${clause.type}:`;
+
   return (
     <div
       className="min-w-0 pt-0.5"
@@ -142,62 +157,101 @@ export function InlineClauseEditor({
         role="listbox"
         aria-label={`${meta.label} options`}
         aria-multiselectable={isMulti || undefined}
-        className="max-h-[min(38svh,16rem)] sm:max-h-36 overflow-y-auto overscroll-contain touch-pan-y flex flex-col gap-0.5 pt-1"
+        className="mt-1.5 flex flex-col gap-1.5 rounded-lg border border-border/80 bg-muted/20 p-1.5"
       >
-        {canCommitTyped && (
-          <button
-            type="button"
-            role="option"
-            aria-selected={false}
-            id={clauseOptionId(listId, typedIdx)}
-            data-active={highlightIdx === typedIdx || undefined}
-            onMouseEnter={() => onHighlight(typedIdx)}
-            onClick={() => onCommitTyped(typedValue)}
-            data-testid={`clause-commit-typed-${clause.type}`}
-            className={cn(
-              'flex items-center justify-between px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs text-left rounded-md hover:bg-muted/60 transition-colors font-mono min-h-11 sm:min-h-0',
-              highlightIdx === typedIdx && 'bg-muted/70 ring-1 ring-border',
+        <div className="flex items-center justify-between gap-2 border-b border-border/50 px-1.5 pb-1.5 pt-0.5 text-xs text-muted-foreground">
+          <span className="truncate">
+            {needle ? (
+              <>
+                Filtering <span className="font-mono text-foreground">{meta.label}</span> by{' '}
+                <span className="font-mono font-semibold text-primary">&ldquo;{typedValue}&rdquo;</span>
+              </>
+            ) : (
+              <>
+                Type in the bar above to filter <span className="font-medium text-foreground">{meta.label}</span>
+              </>
             )}
-          >
-            <span className="truncate">
-              Search for <span className="font-semibold text-foreground">&ldquo;{typedValue}&rdquo;</span>
-            </span>
-            <span className="text-muted-foreground ml-1 shrink-0 font-sans text-xs">↵</span>
-          </button>
-        )}
-        {filteredItems.map((item, idx) => {
-          const selected = selectedValues.includes(item.value) || (!isMulti && current === item.value);
-          const active = idx === highlightIdx;
-          return (
+          </span>
+          <span className="shrink-0 font-mono text-[11px] tabular-nums">
+            {filteredItems.length} match{filteredItems.length === 1 ? '' : 'es'}
+          </span>
+        </div>
+
+        <div className="grid max-h-[min(38svh,15rem)] grid-cols-1 gap-1 overflow-y-auto overscroll-contain touch-pan-y sm:grid-cols-2 lg:grid-cols-3">
+          {canCommitTyped && (
             <button
-              key={item.value}
               type="button"
               role="option"
-              aria-selected={selected}
-              id={clauseOptionId(listId, idx)}
-              data-active={active || undefined}
-              data-testid={`wql-clause-editor-${clause.type}-opt-${idx}`}
-              onMouseEnter={() => onHighlight(idx)}
-              onClick={() => onCommitValue(item.value)}
+              aria-selected={false}
+              id={clauseOptionId(listId, typedIdx)}
+              data-active={highlightIdx === typedIdx || undefined}
+              onMouseEnter={() => onHighlight(typedIdx)}
+              onClick={() => onCommitTyped(typedValue)}
+              data-testid={`clause-commit-typed-${clause.type}`}
               className={cn(
-                'flex items-center justify-between px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs text-left rounded-md transition-colors min-h-11 sm:min-h-0',
-                active ? 'bg-primary/10 text-foreground font-medium' : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground',
-                selected && 'text-primary font-medium',
+                'col-span-full flex min-h-11 sm:min-h-8 items-center justify-between gap-2 rounded-md border border-dashed border-primary/60 bg-card px-2.5 py-2 sm:py-1.5 text-left font-mono text-sm sm:text-xs transition-colors hover:border-primary hover:bg-background',
+                highlightIdx === typedIdx && 'border-primary bg-primary/10',
               )}
             >
-              <div className="flex items-baseline justify-between gap-2 min-w-0 flex-1">
-                <span className="truncate">{item.label}</span>
-                {item.label !== item.value && (
-                  <span aria-hidden="true" className="font-mono text-[11px] text-muted-foreground shrink-0">{item.value}</span>
-                )}
-              </div>
-              {selected && <Check className="w-3.5 h-3.5 text-primary shrink-0 ml-1.5" />}
+              <span className="truncate">
+                <span className="text-primary">{clausePrefix}</span>
+                <span className="font-semibold text-foreground">{typedValue}</span>
+              </span>
+              <span className="shrink-0 font-sans text-xs text-muted-foreground">Enter ↵</span>
             </button>
-          );
-        })}
-        {emptyText && (
-          <div className="px-2.5 py-2 text-sm sm:text-xs text-muted-foreground italic">{emptyText}</div>
-        )}
+          )}
+          {filteredItems.map((item, idx) => {
+            const selected = selectedValues.includes(item.value) || (!isMulti && current === item.value);
+            const active = idx === highlightIdx;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                id={clauseOptionId(listId, idx)}
+                data-active={active || undefined}
+                data-testid={`wql-clause-editor-${clause.type}-opt-${idx}`}
+                onMouseEnter={() => onHighlight(idx)}
+                onClick={() => onCommitValue(item.value)}
+                className={cn(
+                  'flex min-h-11 sm:min-h-8 items-center justify-between gap-2 rounded-md border px-2.5 py-2 sm:px-2 sm:py-1.5 text-left text-sm sm:text-xs transition-colors',
+                  selected
+                    ? 'border-primary bg-primary/15 font-semibold text-primary'
+                    : active
+                      ? 'border-primary/70 bg-primary/10 text-foreground font-medium'
+                      : 'border-transparent bg-card text-foreground hover:border-border hover:bg-background',
+                )}
+              >
+                <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+                  <span className="truncate">
+                    <span className="mr-0.5 font-mono text-[11px] text-muted-foreground">
+                      {clausePrefix}
+                    </span>
+                    <span>{renderHighlighted(item.label)}</span>
+                  </span>
+                  {item.label !== item.value && (
+                    <span aria-hidden="true" className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {item.value}
+                    </span>
+                  )}
+                </div>
+                {selected ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+                ) : active ? (
+                  <span aria-hidden="true" className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                    ↵
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+          {emptyText && (
+            <div className="col-span-full px-2.5 py-2 text-sm sm:text-xs italic text-muted-foreground">
+              {emptyText}
+            </div>
+          )}
+        </div>
       </div>
 
       {(filteredItems.length > 0 || canCommitTyped) && (

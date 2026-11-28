@@ -1813,6 +1813,12 @@ export function QueriableStreamView({
     return remedies
   }, [parsed, query, setQuery, execute, defaultImpliedFilters, libraryNotImported, openLibraryManager])
 
+  const emptyStateMessage = libraryNotImported
+    ? `No ${profile.title.toLowerCase()} are imported yet.`
+    : profile.emptyMessage ?? (parsed.window
+      ? 'No entries found within the selected time window.'
+      : 'No entries match your search.')
+
   // Shared empty state for the grouped layouts (Cards / Feed) — same query,
   // same remedies, whichever mode is active. An unknown /notebook/:slug gets
   // the explicit not-found state instead (WW-032).
@@ -1840,11 +1846,7 @@ export function QueriableStreamView({
       ) : (
         <>
           <p className="text-sm font-medium">
-            {libraryNotImported
-              ? `No ${profile.title.toLowerCase()} are imported yet.`
-              : profile.emptyMessage ?? (parsed.window
-                ? 'No entries found within the selected time window.'
-                : 'No entries match your search.')}
+            {emptyStateMessage}
           </p>
           {emptyStateRemedies.length > 0 && (
             <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
@@ -2369,6 +2371,8 @@ export function QueriableStreamView({
             onOverlayModeChange={setOverlayMode}
             onInspectEntry={handleInspectEntry}
             onInspectDay={handleInspectDay}
+            emptyMessage={emptyStateMessage}
+            emptyRemedies={emptyStateRemedies}
           />
         </div>
       ) : layout === 'planner' ? (
@@ -2387,6 +2391,8 @@ export function QueriableStreamView({
             onOverlayModeChange={setOverlayMode}
             onInspectEntry={handleInspectEntry}
             onInspectDay={handleInspectDay}
+            emptyMessage={emptyStateMessage}
+            emptyRemedies={emptyStateRemedies}
           />
         </div>
       ) : layout === 'feed' ? (

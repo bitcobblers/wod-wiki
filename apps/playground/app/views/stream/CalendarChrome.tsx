@@ -29,6 +29,57 @@ import {
 
 export type OverlayFilterMode = 'all' | 'planned' | 'logged'
 
+export interface CalendarEmptyRemedy {
+  id: string
+  label: string
+  apply: () => void
+}
+
+/**
+ * Floating empty-state card rendered over the calendar surface when a search
+ * yields zero entries, so the calendar grid/chrome remains visible underneath.
+ */
+export function CalendarEmptyOverlay({
+  message = 'No entries match your search.',
+  remedies,
+  testId = 'calendar-empty-overlay',
+}: {
+  message?: string
+  remedies?: readonly CalendarEmptyRemedy[]
+  testId?: string
+}) {
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4"
+      data-testid={testId}
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-xl border border-border bg-card/95 px-6 py-5 text-center shadow-lg backdrop-blur-sm"
+      >
+        <p className="text-sm font-medium text-foreground">{message}</p>
+        {remedies && remedies.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {remedies.map((remedy) => (
+              <Button
+                key={remedy.id}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={remedy.apply}
+                className="text-xs"
+              >
+                {remedy.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ── Month navigator ────────────────────────────────────────────────────────
 
 export interface CalendarMonthNav {
