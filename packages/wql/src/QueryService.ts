@@ -4825,7 +4825,7 @@ export class QueryService {
       for (const e of events) {
         if (e.noteId) sessionNoteIds.add(e.noteId);
         if (e.blockContentId) sessionBlockContentIds.add(e.blockContentId);
-        const eqTag = e.tags?.['equipment'];
+        const eqTag = (e as { tags?: Record<string, unknown> }).tags?.['equipment'];
         if (typeof eqTag === 'string' && eqTag.trim()) {
           usedEquipmentSlugs.add(eqTag.trim().toLowerCase());
         } else if (Array.isArray(eqTag)) {
