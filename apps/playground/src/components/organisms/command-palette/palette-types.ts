@@ -64,8 +64,8 @@ export interface PaletteSettingsSlot {
 export interface PaletteRequest {
   placeholder?: string;
   initialQuery?: string;
-  /** Optional contextual UI rendered below the search input (e.g. breadcrumbs, segment display). */
-  header?: React.ReactNode;
+  /** Optional contextual UI rendered below the search input (e.g. breadcrumbs, guided facets bound to staged draft). */
+  header?: React.ReactNode | ((ctx: { query: string; onQueryChange: (wql: string) => void }) => React.ReactNode);
   /** WQL mode: embed the WqlComposer and feed composed WQL to the sources. */
   wql?: PaletteWqlConfig;
   sources: PaletteDataSource[];

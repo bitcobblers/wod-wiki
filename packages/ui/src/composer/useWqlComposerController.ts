@@ -152,9 +152,11 @@ export function useWqlComposerController({
 
   const factTarget =
     resolved.ast.family === 'aggregate' || (resolved.ast.family === 'find' && ['segment', 'event'].includes(resolved.ast.target));
+  const supportsDynamicTagTypes =
+    factTarget || (resolved.ast.family === 'find' && ['note', 'tag'].includes(resolved.ast.target));
   const dynamicTypes = useMemo(
-    () => (factTarget ? boundTypes.filter((type) => !(type in CLAUSE_META)) : []),
-    [factTarget, boundTypes],
+    () => (supportsDynamicTagTypes ? boundTypes.filter((type) => !(type in CLAUSE_META)) : []),
+    [supportsDynamicTagTypes, boundTypes],
   );
   const customSlotTypes = useMemo(() => new Set(slots.map((s) => s.type)), [slots]);
 
@@ -370,7 +372,7 @@ export function useWqlComposerController({
 
   const activateWqlSlot = (slot: WqlSlotActivation) => {
     const clause = matchSlotToPill(slot, pills);
-    if (clause) openEditor(clause, { from: slot.from, to: slot.to }, false);
+    if (clause) setCaretClauseId(clause.id);
   };
 
   const moveEditor = (direction: 1 | -1): boolean => {
@@ -458,6 +460,10 @@ export function useWqlComposerController({
       const picked = wildcard && !value.endsWith('*') ? `${value}*` : value;
       const nextList = selected.includes(picked) ? selected.filter((item) => item !== picked) : [...selected, picked];
       updateClause(active.clause, nextList.join('|'));
+      if (search.trim()) {
+        setSearch('');
+        setHighlight(-1);
+      }
       return;
     }
     const next = editQueryClause(currentRef.current.wql, active.clause, value);
@@ -480,14 +486,19 @@ export function useWqlComposerController({
   };
 
   const handleKeys = (event: KeyboardEvent<HTMLElement>) => {
-    if (active.kind === 'value' && event.key === 'Tab' && !event.nativeEvent.isComposing) {
-      if (moveEditor(event.shiftKey ? -1 : 1)) {
+    if (event.nativeEvent.isComposing) return;
+    if (
+      active.kind === 'value' &&
+      ((event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) ||
+        (event.ctrlKey && event.key === 'Tab'))
+    ) {
+      const dir: 1 | -1 = event.key === 'ArrowLeft' || event.shiftKey ? -1 : 1;
+      if (moveEditor(dir)) {
         event.preventDefault();
         event.stopPropagation();
       }
       return;
     }
-    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       event.stopPropagation();
@@ -522,14 +533,23 @@ export function useWqlComposerController({
           ? flatAddable.length
           : 0;
 
-    if (optionTotal > 0 && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    if (optionTotal > 0 && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(event.key)) {
       event.preventDefault();
       event.stopPropagation();
-      setHighlight((index) => (event.key === 'ArrowDown' ? (index + 1) % optionTotal : index <= 0 ? optionTotal - 1 : index - 1));
+      if (event.key === 'PageDown') {
+        setHighlight((index) => Math.min(optionTotal - 1, (index < 0 ? 0 : index) + 5));
+      } else if (event.key === 'PageUp') {
+        setHighlight((index) => Math.max(0, (index < 0 ? 0 : index) - 5));
+      } else {
+        setHighlight((index) => (event.key === 'ArrowDown' ? (index + 1) % optionTotal : index <= 0 ? optionTotal - 1 : index - 1));
+      }
       return;
     }
 
     if (event.key === 'Enter') {
+      if (event.target instanceof HTMLButtonElement && event.target.getAttribute('role') === 'option') {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (active.kind === 'add-filter') {
@@ -569,8 +589,19 @@ export function useWqlComposerController({
       const index = buttons.indexOf(event.target);
       if (index >= 0 && buttons.length > 0) {
         event.preventDefault();
-        const next = buttons[(index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length];
-        next?.focus();
+        if (event.key === 'ArrowRight' && index === buttons.length - 1) {
+          const inlineInput = rootRef.current?.querySelector<HTMLElement>(
+            '[data-testid="wql-picker-search"], [data-testid="wql-inline-text-input"]',
+          );
+          if (inlineInput) {
+            inlineInput.focus();
+            return;
+          }
+        }
+        const nextIdx = event.key === 'ArrowRight'
+          ? Math.min(buttons.length - 1, index + 1)
+          : Math.max(0, index - 1);
+        buttons[nextIdx]?.focus();
       }
       return;
     }

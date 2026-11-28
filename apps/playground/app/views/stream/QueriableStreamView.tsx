@@ -299,7 +299,7 @@ function StreamQueryStatus({
       <span
         data-testid="stream-excluded-catalog"
         title="Reference catalog records (efforts, equipment, guides, dashboards) are excluded from :note{} by default. Browse Efforts, Equipment, Guides, or Dashboards to view them."
-        className="text-muted-foreground"
+        className="text-muted-foreground tabular-nums"
       >
         {excludedCatalog.toLocaleString()} catalog {excludedCatalog === 1 ? 'item' : 'items'} excluded
       </span>
@@ -313,7 +313,7 @@ function StreamQueryStatus({
         data-testid="stream-query-status"
         className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
       >
-        <span data-testid="stream-query-counts">
+        <span data-testid="stream-query-counts" className="tabular-nums">
           {countsPending
             ? 'Searching…'
             : `${matched.toLocaleString()} ${matched === 1 ? itemNoun.singular : itemNoun.plural}`}
@@ -338,16 +338,24 @@ function StreamQueryStatus({
       className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
     >
       {error ? (
-        <span className="font-semibold text-destructive">Invalid query — showing previous results</span>
+        <span
+          role="alert"
+          data-testid="stream-query-error"
+          className="inline-flex flex-wrap items-center gap-1 font-semibold text-destructive"
+          title={error}
+        >
+          <span>Invalid query — showing previous results</span>
+          <span className="font-mono font-normal opacity-90">({error})</span>
+        </span>
       ) : target ? (
         <span className="font-mono">:{target}</span>
       ) : null}
       <span aria-hidden="true">·</span>
-      <span data-testid="stream-query-counts">
+      <span data-testid="stream-query-counts" className="tabular-nums">
         {countsPending ? 'Searching…' : `${matched} of ${total}`}
       </span>
       <span aria-hidden="true">·</span>
-      <span data-testid="stream-query-filters">
+      <span data-testid="stream-query-filters" className="tabular-nums">
         {applied} applied{ignored > 0 ? `, ${ignored} ignored` : ''}
       </span>
       {groupDims.length > 0 && (
@@ -362,7 +370,7 @@ function StreamQueryStatus({
       )}
       {catalogNote}
       {advisories.map(advisory => (
-        <p key={advisory} className="w-full break-words text-amber-700 dark:text-amber-400">
+        <p key={advisory} className="w-full break-words text-warning">
           {advisory}
         </p>
       ))}
@@ -2262,21 +2270,6 @@ export function QueriableStreamView({
           />,
           mobileSlot,
         )
-      )}
-
-      {/* Query error banner */}
-      {queryError && (
-        <div
-          role="alert"
-          className="mx-6 mt-4 flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-destructive"
-          data-testid="stream-query-error"
-        >
-          <TriangleAlertIcon className="size-5 flex-shrink-0 mt-0.5" />
-          <div className="flex-1 text-xs">
-            <p className="font-bold">Query error</p>
-            <p className="mt-1 font-mono text-[11px] opacity-90">{queryError}</p>
-          </div>
-        </div>
       )}
 
       {/* Action error banner (e.g. playground intake persistence failure —

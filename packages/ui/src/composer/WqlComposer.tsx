@@ -103,7 +103,6 @@ export function WqlComposer({
   });
 
   const [quickText, setQuickText] = useState('');
-  const [editDrawerOpen, setEditDrawerOpen] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   const quickInputRef = useRef<HTMLInputElement>(null);
 
@@ -295,7 +294,7 @@ export function WqlComposer({
         {cueLabel && (
           <span
             data-testid="wql-text-cue"
-            className="shrink-0 rounded bg-primary/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
+            className="shrink-0 rounded bg-primary/12 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary"
           >
             {cueLabel}
           </span>
@@ -319,11 +318,6 @@ export function WqlComposer({
           }
           data-testid={isInlineDrivenPicker ? 'wql-picker-search' : 'wql-inline-text-input'}
           placeholder={effectivePlaceholder}
-          onFocus={() => {
-            if (compact && ctrl.guided && ctrl.active.kind === 'closed') {
-              setEditDrawerOpen(true);
-            }
-          }}
           onChange={(event) => {
             const next = event.target.value;
 
@@ -400,7 +394,7 @@ export function WqlComposer({
           }}
           onKeyDown={(event) => {
             const atStart = event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0;
-            if (event.key === 'ArrowLeft' && atStart) {
+            if (!isInlineDrivenPicker && event.key === 'ArrowLeft' && atStart) {
               const buttons = getBarPillButtons();
               if (buttons.length > 0) {
                 event.preventDefault();
@@ -410,10 +404,25 @@ export function WqlComposer({
                 return;
               }
             }
+            if (!isInlineDrivenPicker && event.key === 'ArrowDown') {
+              const firstResult = document.querySelector<HTMLElement>(
+                '[data-testid^="library-row-"] a[href], [data-testid="stream-feed"] a[href]',
+              );
+              if (firstResult) {
+                event.preventDefault();
+                firstResult.focus();
+                return;
+              }
+            }
             if (isInlineDrivenPicker) {
               if (event.key === 'Backspace' && ctrl.search === '') {
                 event.preventDefault();
                 event.stopPropagation();
+                if (isValuePicker && ctrl.values.isMulti && ctrl.values.selectedValues.length > 0) {
+                  const lastSelected = ctrl.values.selectedValues[ctrl.values.selectedValues.length - 1]!;
+                  ctrl.chooseValue(lastSelected);
+                  return;
+                }
                 if (isValuePicker && ctrl.activeClause && !ctrl.activeClause.value.trim()) {
                   const removable = !['kind', 'target', 'agg', 'metric'].includes(ctrl.activeClause.type);
                   if (removable) ctrl.removeClause(ctrl.activeClause);
@@ -445,35 +454,70 @@ export function WqlComposer({
               event.preventDefault();
               event.stopPropagation();
               setQuickText('');
-              setEditDrawerOpen(false);
               event.currentTarget.blur();
             } else if (event.key === 'Backspace' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
               event.stopPropagation();
             }
           }}
-          className="min-w-0 flex-1 bg-transparent text-sm sm:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-base lg:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
         />
       </div>
     );
   };
 
-  const renderCodeToggle = (showLabel = false) => (
-    <button
-      type="button"
-      ref={ctrl.scopeToggleRef}
-      data-testid="wql-scope-toggle"
-      aria-expanded={ctrl.active.kind === 'scope'}
-      aria-label="Edit WQL and Scope Map"
-      title="Edit raw WQL & Scope Map"
-      onClick={() => {
-        setEditDrawerOpen(false);
-        ctrl.openScope(true);
-      }}
-      className="ml-auto inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-border/80 bg-background px-2 text-xs font-mono font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  const renderModeToggle = (mode: 'composer' | 'wql') => (
+    <div
+      role="group"
+      aria-label="Query mode"
+      data-testid="wql-mode-toggle"
+      className="ml-auto inline-flex shrink-0 items-center rounded-lg border border-border bg-muted/50 p-0.5"
     >
-      <Code2 aria-hidden="true" className="size-3.5" />
-      {showLabel && <span>WQL</span>}
-    </button>
+      <button
+        type="button"
+        data-testid={mode === 'wql' ? 'wql-scope-close' : 'wql-mode-composer'}
+        aria-pressed={mode === 'composer'}
+        aria-expanded={mode === 'wql' ? true : undefined}
+        title="Guided Composer mode (Alt+/)"
+        onClick={() => {
+          if (mode === 'wql') {
+            ctrl.closeScope(true);
+          } else {
+            focusInlineInput();
+          }
+        }}
+        className={cn(
+          'inline-flex min-h-11 sm:min-h-7 items-center justify-center rounded-md px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          mode === 'composer'
+            ? 'bg-card text-foreground shadow-2xs'
+            : 'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        Composer
+      </button>
+      <button
+        type="button"
+        ref={mode === 'composer' ? ctrl.scopeToggleRef : undefined}
+        data-testid="wql-scope-toggle"
+        aria-pressed={mode === 'wql'}
+        aria-expanded={mode === 'wql'}
+        aria-label="Raw WQL mode"
+        title="Switch to raw WQL mode (Alt+/)"
+        onClick={() => {
+          if (mode === 'composer') {
+            ctrl.openScope(true);
+          }
+        }}
+        className={cn(
+          'inline-flex min-h-11 sm:min-h-7 items-center justify-center gap-1 rounded-md px-2 font-mono text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          mode === 'wql'
+            ? 'bg-primary text-primary-foreground shadow-2xs'
+            : 'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        <Code2 aria-hidden="true" className="size-3.5" />
+        <span>WQL</span>
+      </button>
+    </div>
   );
 
   const action = (
@@ -506,7 +550,7 @@ export function WqlComposer({
     );
 
   const scopeMapNode = ctrl.guided && (
-    <div data-testid="wql-composer">
+    <div data-testid={showPillBar ? undefined : 'wql-composer'}>
       <WqlScopeMap
         surface={ctrl.effectiveSurface}
         zones={ctrl.zones}
@@ -545,8 +589,8 @@ export function WqlComposer({
     </div>
   );
 
-  const showEditPopover = (ctrl.isScopeOpen || editDrawerOpen) && ctrl.guided;
-  const activeBarExpanded = isInlineDrivenPicker || editDrawerOpen;
+  const showEditPopover = ctrl.isScopeOpen && ctrl.guided;
+  const activeBarExpanded = isInlineDrivenPicker;
   const isAttachedPopover = showEditPopover && ctrl.effectiveSurface === 'popover' && !hideScopeMap;
 
   const renderPillStrip = () => (
@@ -563,7 +607,7 @@ export function WqlComposer({
         isAttachedPopover ? 'rounded-t-xl rounded-b-none' : 'rounded-xl',
         activeBarExpanded
           ? 'h-auto flex-wrap overflow-visible border-primary/75 ring-2 ring-ring/20'
-          : 'h-11 sm:h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
+          : 'min-h-11 sm:min-h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
         !compact && 'p-2',
       )}
     >
@@ -590,12 +634,12 @@ export function WqlComposer({
               data-testid={`token-slot-${group.primary.type}`}
               onKeyDown={(event) => handlePillKeyDown(event, idx, group, isHead)}
               onClick={() => ctrl.openEditor(group.primary, undefined, true)}
-              className="inline-flex min-h-9 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-[11.5px] cursor-pointer focus:outline-none"
+              className="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 px-2.5 py-0.5 font-mono text-xs cursor-pointer focus:outline-none"
             >
               <ClauseIcon type={group.primary.type} className="size-3 shrink-0 opacity-75" />
               <span
                 className={cn(
-                  'font-sans text-[11px] font-medium whitespace-nowrap text-muted-foreground',
+                  'font-sans text-xs font-medium whitespace-nowrap text-muted-foreground',
                   activeBarExpanded ? 'inline' : 'hidden group-focus-within/bar:inline',
                 )}
               >
@@ -616,9 +660,9 @@ export function WqlComposer({
                 aria-label={`Remove ${meta.label}`}
                 title={`Remove ${meta.label}`}
                 onClick={() => removePillGroup(group.clauses)}
-                className="inline-flex min-h-9 min-w-9 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                className="inline-flex min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 items-center justify-center border-l border-border px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <X className="size-3" />
+                <X aria-hidden="true" className="size-3" />
               </button>
             )}
           </span>
@@ -630,7 +674,7 @@ export function WqlComposer({
           data-testid="wql-overflow-pills-btn"
           aria-label={`Show ${groupedPills.length - 3} more filters`}
           onClick={() => quickInputRef.current?.focus()}
-          className="inline-flex group-focus-within/bar:hidden shrink-0 min-h-9 sm:min-h-7 items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-mono font-semibold text-secondary-foreground hover:bg-secondary/80 tabular-nums"
+          className="inline-flex group-focus-within/bar:hidden shrink-0 min-h-11 sm:min-h-7 items-center rounded-full border border-border bg-secondary px-2 text-xs font-mono font-semibold text-secondary-foreground hover:bg-secondary/80 tabular-nums"
         >
           +{groupedPills.length - 3}
         </button>
@@ -644,24 +688,24 @@ export function WqlComposer({
             ctrl.commit(resolveQueryDraft(ctrl.undo!));
             ctrl.setUndo(undefined);
           }}
-          className="min-h-9 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="min-h-11 sm:min-h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           Undo removal
         </button>
       )}
-      {renderCodeToggle(false)}
+      {renderModeToggle('composer')}
     </div>
   );
 
   const unifiedHintFooter = (
     <div
       data-testid="wql-keyboard-hints"
-      className="hidden sm:flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] text-muted-foreground"
+      className="hidden sm:flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-xs text-muted-foreground"
     >
       <span>
-        ←→ pills · Del/Bksp remove · ↑↓ choose · Enter {ctrl.values.isMulti ? 'toggle' : 'set'}
+        ←→ pills · ↑↓ choose · Enter {ctrl.values.isMulti ? 'toggle' : 'set'} · Alt+←→ clauses
       </span>
-      <span>+ or : add filter · Tab next · Esc close</span>
+      <span>+ / : add filter · Tab controls · Alt+/ WQL · Esc close</span>
     </div>
   );
 
@@ -670,21 +714,24 @@ export function WqlComposer({
       ref={ctrl.rootRef}
       className={cn('relative min-w-0', !compact && 'space-y-2', className)}
       data-testid="wql-composer-root"
-      onFocus={() => {
-        if (compact && ctrl.guided && ctrl.active.kind === 'closed') {
-          setEditDrawerOpen(true);
-        }
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setEditDrawerOpen(false);
-        }
-      }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.defaultPrevented && (ctrl.isScopeOpen || editDrawerOpen) && !ctrl.expandedByDefault) {
+        if (
+          !ctrl.expandedByDefault &&
+          ctrl.guided &&
+          ((event.altKey && event.key === '/') || ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'e'))
+        ) {
           event.preventDefault();
           event.stopPropagation();
-          setEditDrawerOpen(false);
+          if (showPillBar) {
+            ctrl.openScope(true);
+          } else {
+            ctrl.closeScope(true);
+          }
+          return;
+        }
+        if (event.key === 'Escape' && !event.defaultPrevented && ctrl.isScopeOpen && !ctrl.expandedByDefault) {
+          event.preventDefault();
+          event.stopPropagation();
           ctrl.closeScope(true);
         }
       }}
@@ -754,17 +801,7 @@ export function WqlComposer({
             </button>
           )}
           {customSlots}
-          {!ctrl.expandedByDefault && ctrl.guided && (
-            <button
-              type="button"
-              data-testid="wql-scope-close"
-              aria-expanded="true"
-              onClick={() => ctrl.closeScope(true)}
-              className="min-h-11 sm:min-h-7 shrink-0 rounded-md border border-border bg-muted/60 px-2.5 text-xs font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Done
-            </button>
-          )}
+          {!ctrl.expandedByDefault && ctrl.guided && renderModeToggle('wql')}
         </div>
       )}
 

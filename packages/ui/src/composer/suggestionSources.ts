@@ -8,6 +8,8 @@ export interface SuggestionItem {
   label?: string;
   description?: string;
   icon?: string;
+  /** Optional grouping heading (e.g. Tag Category label for `tags:` suggestions). */
+  group?: string;
 }
 
 export type SuggestionCachePolicy = 'static' | { ttlMs: number };

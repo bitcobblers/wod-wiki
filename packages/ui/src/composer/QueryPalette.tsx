@@ -45,8 +45,8 @@ export function TokenSlotPill({
         'inline-flex max-w-full min-w-0 items-stretch overflow-hidden rounded-full border transition-colors',
         invalid
           ? isActive
-            ? 'border-amber-700 bg-amber-700 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-zinc-950'
-            : 'border-amber-500/70 bg-amber-50 text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200'
+            ? 'border-warning bg-warning text-warning-foreground'
+            : 'border-warning/60 bg-warning/15 text-warning'
           : isActive
             ? 'border-primary bg-primary text-primary-foreground shadow-xs'
             : isCaretMatch
@@ -64,9 +64,9 @@ export function TokenSlotPill({
         aria-invalid={invalid || undefined}
         title={displayTitle}
         className={cn(
-          'inline-flex min-w-0 items-center gap-1.5 font-mono transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'inline-flex min-w-0 items-center gap-1.5 font-mono text-xs transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           'min-h-11 sm:min-h-7',
-          compact ? 'px-2.5 py-0.5 text-[11.5px]' : 'px-2.5 py-1 text-xs',
+          compact ? 'px-2.5 py-0.5' : 'px-2.5 py-1',
           isActive && 'text-primary-foreground',
         )}
       >
@@ -80,7 +80,7 @@ export function TokenSlotPill({
         )}
         <span
           className={cn(
-            'font-sans text-[11px] font-medium whitespace-nowrap',
+            'font-sans text-xs font-medium whitespace-nowrap',
             isActive ? 'text-primary-foreground/90' : 'text-muted-foreground',
           )}
         >
@@ -93,6 +93,7 @@ export function TokenSlotPill({
       {onRemove && (
         <button
           type="button"
+          tabIndex={-1}
           data-testid={`token-slot-remove-${clause.type}`}
           onClick={onRemove}
           aria-label={removeLabel}
@@ -102,11 +103,11 @@ export function TokenSlotPill({
             'min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 px-1.5',
             invalid
               ? isActive
-                ? 'border-white/30 hover:bg-white/15'
-                : 'border-amber-500/40 hover:bg-amber-200/50 dark:hover:bg-amber-900/40'
+                ? 'border-warning-foreground/30 hover:bg-warning-foreground/15'
+                : 'border-warning/40 hover:bg-warning/25'
               : isActive
                 ? 'border-primary-foreground/25 text-primary-foreground hover:bg-primary-foreground/15'
-                : 'border-border text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10',
+                : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
           <X aria-hidden="true" className="size-3" />

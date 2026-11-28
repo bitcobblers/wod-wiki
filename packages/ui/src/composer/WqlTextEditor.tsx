@@ -474,6 +474,9 @@ export function WqlTextEditor({
           }),
           EditorView.theme({
             '&': { width: '100%', fontSize: '14px', backgroundColor: 'transparent' },
+            '@media (max-width: 1023px)': {
+              '&': { fontSize: '16px' },
+            },
             '&.cm-focused': { outline: 'none' },
             '.cm-content': {
               fontFamily: 'var(--font-mono, ui-monospace, monospace)',
