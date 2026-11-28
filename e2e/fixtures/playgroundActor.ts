@@ -734,7 +734,10 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
         async openScopeMap(): Promise<void> {
           const bar = page.getByTestId(TEST_IDS.STREAM_QUERY_BAR);
-          await bar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE).click();
+          const toggle = bar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE);
+          // Focusing first settles `focus-within:flex-wrap` before click coordinates are computed.
+          await toggle.focus();
+          await toggle.click();
           await expect(bar.getByTestId(TEST_IDS.WQL_SCOPE_MAP)).toBeVisible();
         },
 

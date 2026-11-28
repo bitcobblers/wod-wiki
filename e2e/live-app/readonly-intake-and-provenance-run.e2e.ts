@@ -432,7 +432,8 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     const journalStream = page.getByTestId(TEST_IDS.STREAM_VIEW);
     await expect(journalStream.getByText('Local Tempo Time').first()).toBeVisible({ timeout: 15_000 });
     const rowRunBtn = journalStream
-      .locator('[role="button"]', { hasText: 'Local Tempo Time' })
+      .getByTestId('library-row-note')
+      .filter({ hasText: 'Local Tempo Time' })
       .first()
       .getByTestId(TEST_IDS.LIBRARY_ACTION_RUN);
     await expect(rowRunBtn).toBeVisible({ timeout: 10_000 });

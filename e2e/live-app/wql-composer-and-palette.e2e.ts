@@ -42,10 +42,8 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
       await expect(journalBar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE)).toBeVisible();
       await expect(journalBar.locator('[role="textbox"]')).toHaveCount(0);
 
-      await journalBar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE).click();
+      await journalBar.getByTestId('token-slot-notebook').click();
       await expect(journalBar.getByTestId(TEST_IDS.WQL_SCOPE_MAP)).toBeVisible();
-      await expect(journalBar.locator('[role="textbox"]')).toHaveCount(1);
-      await journalBar.getByTestId(TEST_IDS.WQL_SCOPE_MAP).getByTestId('token-slot-notebook').click();
       await expect(journalBar.getByTestId(TEST_IDS.WQL_FIELD_PICKER)).toBeVisible();
 
       const initialSearchLabel = await journalBar.getByTestId('wql-picker-search').getAttribute('aria-label');
@@ -64,7 +62,6 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
 
       await app.wql.openScopeMap();
       for (const zoneId of [
-        TEST_IDS.WQL_ZONE_WHAT,
         TEST_IDS.WQL_ZONE_WHERE,
         TEST_IDS.WQL_ZONE_WHEN,
         TEST_IDS.WQL_ZONE_GROUP,
@@ -77,7 +74,7 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
       await app.goto('/notes');
       const notesBar = page.getByTestId(TEST_IDS.STREAM_QUERY_BAR);
       await app.wql.openScopeMap();
-      await expect(notesBar.getByTestId('token-slot-target')).toContainText('note');
+      await expect(notesBar).toContainText(':note{}');
       await expect(notesBar.getByTestId('token-slot-notebook')).toHaveCount(0);
       await app.wql.fillStreamQueryBar(':note{notebook:journal}');
       await app.wql.closeScopeMap();

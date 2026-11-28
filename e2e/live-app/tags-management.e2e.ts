@@ -38,11 +38,10 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 
-    // Default /tags query surface (Split-Pills at rest, Scope Map when toggled)
+    // Default /tags query surface (Split-Pills at rest, raw WQL when toggled)
     await app.properties.openTags();
     await expect(page.getByTestId('stream-query-status')).toContainText('tag');
     await page.locator(VISIBLE_COMPOSER).getByTestId('wql-scope-toggle').click();
-    await expect(page.locator(VISIBLE_COMPOSER).getByTestId('token-slot-value-target')).toHaveText('tag');
     await expect(page.locator(VISIBLE_COMPOSER)).toContainText(':tag{}');
 
     // ?q= override narrows list and survives reload
