@@ -59,12 +59,12 @@ test.describe('JRN-03 — Contextual New Entry Creation & Title Persistence', ()
 
     await app.goto('/playgrounds');
     await page.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER).click();
-    await expect(page.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)).toHaveText('+ Add');
+    await expect(page.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)).toHaveText('Add');
     await page.keyboard.press('Escape');
 
     await app.notebooks.openLibrary();
     await page.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER).click();
-    await expect(page.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)).toHaveText('+ New notebook');
+    await expect(page.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)).toHaveText('New notebook');
     await page.keyboard.press('Escape');
 
     await app.goto('/pages');
