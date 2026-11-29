@@ -9607,7 +9607,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/journey/RUN-03/beat/Sense> .
 
 <https://wod.wiki/qa/journey/RUN-03/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: clock-rep-plus, timer-next-block, timer-play-pause, timer-stack-drawer-toggle, timer-surface-general, timer-surface-minimal" ;
+    rdfs:label "Sense: clock-entry-overlay, timer-next-block, timer-play-pause, timer-stack-drawer-toggle, timer-surface-general, timer-surface-minimal" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/RUN-03/beat/Drive> .
@@ -60550,14 +60550,6 @@ code:linksToStory a owl:ObjectProperty ;
 <https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-key-check-dialog> .
 <https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-command-board> .
 <https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-error> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-rep-counter> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-rep-value> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-rep-minus> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-rep-plus> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-draft-chip> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-rep-select> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-values-button> .
-<https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-key-check-button> .
 <https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-stop-confirm> .
 <https://wod.wiki/code/file/apps/playground/src/clock/ClockCommandBoard.tsx> code:usesTestId <https://wod.wiki/code/testid/clock-stop-confirm-cancel> .
@@ -61322,7 +61314,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/atoms/VisualStateComponents.tsx#getOutputsForHistoryBlock" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/atoms/VisualStateComponents.tsx> ;
-    code:lineHint 327 .
+    code:lineHint 386 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/atoms/VisualStateComponents.tsx#RuntimeStackView> a code:Symbol ;
     rdfs:label "RuntimeStackView" ;
@@ -61330,7 +61322,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/atoms/VisualStateComponents.tsx#RuntimeStackView" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/atoms/VisualStateComponents.tsx> ;
-    code:lineHint 342 .
+    code:lineHint 401 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/atoms/VisualStateComponents.tsx#LookaheadView> a code:Symbol ;
     rdfs:label "LookaheadView" ;
@@ -61338,7 +61330,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/atoms/VisualStateComponents.tsx#LookaheadView" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/atoms/VisualStateComponents.tsx> ;
-    code:lineHint 439 .
+    code:lineHint 626 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/atoms/WhiteboardPlaygroundButton.tsx> a code:File ;
     rdfs:label "WhiteboardPlaygroundButton.tsx" ;
@@ -62175,13 +62167,21 @@ code:linksToStory a owl:ObjectProperty ;
     code:packageName "apps/playground" ;
     code:isTestFile false .
 
+<https://wod.wiki/code/symbol/apps/playground/src/components/molecules/FocusedDialog.tsx#FocusedDialogHeaderCenterContext> a code:Symbol ;
+    rdfs:label "FocusedDialogHeaderCenterContext" ;
+    code:symbolName "FocusedDialogHeaderCenterContext" ;
+    code:scipId "apps/playground/src/components/molecules/FocusedDialog.tsx#FocusedDialogHeaderCenterContext" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/molecules/FocusedDialog.tsx> ;
+    code:lineHint 15 .
+
 <https://wod.wiki/code/symbol/apps/playground/src/components/molecules/FocusedDialog.tsx#FocusedDialogProps> a code:Symbol ;
     rdfs:label "FocusedDialogProps" ;
     code:symbolName "FocusedDialogProps" ;
     code:scipId "apps/playground/src/components/molecules/FocusedDialog.tsx#FocusedDialogProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/molecules/FocusedDialog.tsx> ;
-    code:lineHint 11 .
+    code:lineHint 17 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/molecules/FocusedDialog.tsx#FocusedDialog> a code:Symbol ;
     rdfs:label "FocusedDialog" ;
@@ -62189,7 +62189,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/molecules/FocusedDialog.tsx#FocusedDialog" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/molecules/FocusedDialog.tsx> ;
-    code:lineHint 23 .
+    code:lineHint 29 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/molecules/FocusedDialog.tsx> code:usesTestId <https://wod.wiki/code/testid/focused-dialog-close> .
 <https://wod.wiki/code/file/apps/playground/src/components/molecules/MemoryValuePopover.tsx> a code:File ;
@@ -64756,7 +64756,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/track/MetricTrackerCard.tsx#MetricTrackerCardProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/track/MetricTrackerCard.tsx> ;
-    code:lineHint 8 .
+    code:lineHint 9 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/track/MetricTrackerCard.tsx#formatTrackerValue> a code:Symbol ;
     rdfs:label "formatTrackerValue" ;
@@ -64764,7 +64764,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/track/MetricTrackerCard.tsx#formatTrackerValue" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/track/MetricTrackerCard.tsx> ;
-    code:lineHint 26 .
+    code:lineHint 27 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/track/MetricTrackerCard.tsx#MetricTrackerCard> a code:Symbol ;
     rdfs:label "MetricTrackerCard" ;
@@ -64772,7 +64772,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/track/MetricTrackerCard.tsx#MetricTrackerCard" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/track/MetricTrackerCard.tsx> ;
-    code:lineHint 56 .
+    code:lineHint 57 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/track/VisualStateComponents.test.tsx> a code:File ;
     rdfs:label "VisualStateComponents.test.tsx" ;
@@ -64990,7 +64990,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/workout/TimerCore.tsx#TimerControlsProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerCore.tsx> ;
-    code:lineHint 193 .
+    code:lineHint 221 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/workout/TimerCore.tsx#TimerControls> a code:Symbol ;
     rdfs:label "TimerControls" ;
@@ -64998,7 +64998,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/workout/TimerCore.tsx#TimerControls" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerCore.tsx> ;
-    code:lineHint 203 .
+    code:lineHint 231 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/workout/TimerCore.tsx#SwipeHandlers> a code:Symbol ;
     rdfs:label "SwipeHandlers" ;
@@ -65006,7 +65006,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/workout/TimerCore.tsx#SwipeHandlers" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerCore.tsx> ;
-    code:lineHint 334 .
+    code:lineHint 362 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/workout/TimerCore.tsx#useTimerSwipeGestures> a code:Symbol ;
     rdfs:label "useTimerSwipeGestures" ;
@@ -65014,7 +65014,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/workout/TimerCore.tsx#useTimerSwipeGestures" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerCore.tsx> ;
-    code:lineHint 340 .
+    code:lineHint 368 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerCore.tsx> code:usesTestId <https://wod.wiki/code/testid/timer-display> .
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerCore.tsx> code:usesTestId <https://wod.wiki/code/testid/timer-stop-session> .
@@ -65049,13 +65049,29 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx> ;
     code:lineHint 17 .
 
+<https://wod.wiki/code/symbol/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx#ResolvedTimerHeroLabels> a code:Symbol ;
+    rdfs:label "ResolvedTimerHeroLabels" ;
+    code:symbolName "ResolvedTimerHeroLabels" ;
+    code:scipId "apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx#ResolvedTimerHeroLabels" ;
+    code:symbolKind "interface" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx> ;
+    code:lineHint 60 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx#resolveTimerHeroLabels> a code:Symbol ;
+    rdfs:label "resolveTimerHeroLabels" ;
+    code:symbolName "resolveTimerHeroLabels" ;
+    code:scipId "apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx#resolveTimerHeroLabels" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx> ;
+    code:lineHint 83 .
+
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx#TimerPolarityBadges> a code:Symbol ;
     rdfs:label "TimerPolarityBadges" ;
     code:symbolName "TimerPolarityBadges" ;
     code:scipId "apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx#TimerPolarityBadges" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/timerPolarityVisuals.tsx> ;
-    code:lineHint 60 .
+    code:lineHint 143 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/workout/TimerStackView.a11y.test.tsx> a code:File ;
     rdfs:label "TimerStackView.a11y.test.tsx" ;
@@ -68096,7 +68112,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/panels/visual-state-panel.tsx#VisualStatePanel" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/panels/visual-state-panel.tsx> ;
-    code:lineHint 13 .
+    code:lineHint 12 .
 
 <https://wod.wiki/code/file/apps/playground/src/panels/wallclock-panel-chromecast.tsx> a code:File ;
     rdfs:label "wallclock-panel-chromecast.tsx" ;
@@ -80026,14 +80042,12 @@ code:linksToStory a owl:ObjectProperty ;
     code:isTestFile true .
 
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/clock-command-board> .
-<https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/clock-rep-value> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-surface-general> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-surface-minimal> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-play-pause> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-stack-drawer-toggle> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-stack-drawer> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-next-block> .
-<https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/clock-stop-confirm> .
 <https://wod.wiki/code/file/e2e/live-app/timer-surfaces-and-keypad.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/clock-stop-confirm-cancel> .
@@ -87587,7 +87601,6 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-03> bridge:touches <https://wod.wiki/code/file/e2e/utils/sessionsDb.ts> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:touches <https://wod.wiki/code/file/e2e/helpers/wodwikiDb.ts> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-command-board> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-value> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-general> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-minimal> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-play-pause> .
@@ -87600,17 +87613,14 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-minimal> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-general> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-next-block> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm-cancel> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm-accept> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/focused-dialog-close> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/focused-dialog-close> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-minimal> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm-accept> .
@@ -87618,7 +87628,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-03> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:route <https://wod.wiki/code/route/playground__id> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:route <https://wod.wiki/code/route/run__runtimeId> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
+<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-next-block> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-play-pause> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-stack-drawer-toggle> .

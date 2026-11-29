@@ -337,43 +337,28 @@ export function SessionSummaryCard({
       data-testid="session-summary-card"
       data-result-id={run.resultId}
       className={cn(
-        !bare && 'rounded-xl border border-border bg-card text-card-foreground shadow-sm p-3.5 sm:p-4',
+        !bare && 'rounded-xl border border-border bg-card text-card-foreground p-3.5 sm:p-4',
         bare && 'p-2.5 sm:p-3',
         className,
       )}
     >
-      {/* Top header + non-colliding flex action cluster */}
-      <header className="flex flex-wrap items-start justify-between gap-2.5">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm sm:text-base font-semibold tracking-tight text-foreground truncate">
-              {title}
-            </h3>
-            {prCount > 0 && (
-              <PRBadge label={prCount > 1 ? `${prCount} PRs` : undefined} />
-            )}
-            {summary.completed === false && (
-              <span className="inline-flex items-center rounded-full border border-amber-400/50 bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                Partial
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+      <header className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/60">
+        <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <h3 className="text-base font-semibold tracking-tight text-foreground truncate">{title}</h3>
+          {prCount > 0 && <PRBadge label={prCount > 1 ? `${prCount} PRs` : undefined} />}
+          {summary.completed === false && (
+            <span className="inline-flex items-center rounded-full border border-amber-400/50 bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+              Partial
+            </span>
+          )}
+          <span className="text-xs text-muted-foreground">
             <time dateTime={new Date(run.timestamp).toISOString()}>{dateLabel}</time>
-            {summary.roundsCompleted > 0 && (
-              <span>
-                {summary.roundsCompleted} {summary.roundsCompleted === 1 ? 'round' : 'rounds'}
-              </span>
-            )}
-            {summary.splitCount > 0 && (
-              <span>
-                {summary.splitCount} {summary.splitCount === 1 ? 'split' : 'splits'}
-              </span>
-            )}
-          </div>
+            {summary.roundsCompleted > 0 ? ` · ${summary.roundsCompleted} rds` : ''}
+            {summary.splitCount > 0 ? ` · ${summary.splitCount} splits` : ''}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1 shrink-0">
           <RpePopoverControl
             rpe={summary.rpe ?? null}
             resultId={run.resultId}
@@ -386,7 +371,7 @@ export function SessionSummaryCard({
               type="button"
               data-testid="session-summary-edit-source"
               onClick={onEditSource}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Edit query source"
             >
               <Code2 className="size-3.5" aria-hidden="true" />
@@ -398,10 +383,10 @@ export function SessionSummaryCard({
               type="button"
               data-testid="session-summary-add-dashboard"
               onClick={() => onAddToDashboard(actionContext)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <BarChart3 className="size-3.5 text-primary" aria-hidden="true" />
-              <span>Add to Dashboard</span>
+              <span>Dashboard</span>
             </button>
           )}
           {!hideDrillActions && onOpenResults && (
@@ -409,128 +394,106 @@ export function SessionSummaryCard({
               type="button"
               data-testid="session-summary-open-results"
               onClick={() => onOpenResults(actionContext)}
-              className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span>Open Results</span>
+              <span>Results</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
       </header>
 
-      {/* 4-KPI responsive strip */}
-      <dl
-        data-testid="session-summary-kpis"
-        className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2"
-      >
-        <div className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
-          <dt className="text-[11px] font-medium text-muted-foreground">Duration</dt>
-          <dd className="mt-0.5 text-base sm:text-lg font-semibold font-mono tabular-nums text-foreground">
-            {formatSummaryDurationMMSS(summary.elapsedMs)}
-          </dd>
-          {summary.roundsCompleted > 0 && (
-            <dd className="text-[11px] text-muted-foreground tabular-nums">
-              {summary.roundsCompleted} {summary.roundsCompleted === 1 ? 'rd' : 'rds'} completed
+      <div className={cn("pt-3 grid grid-cols-1 gap-4", rollups.length > 0 && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:divide-x divide-border/60")}>
+        <dl
+          data-testid="session-summary-kpis"
+          className="grid grid-cols-2 gap-x-6 gap-y-3 lg:pr-5"
+        >
+          <div>
+            <dt className="text-[11px] font-medium text-muted-foreground">Duration</dt>
+            <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
+              {formatSummaryDurationMMSS(summary.elapsedMs)}
             </dd>
-          )}
-        </div>
-
-        <div className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
-          <dt className="text-[11px] font-medium text-muted-foreground">{primaryWorkLabel}</dt>
-          <dd className="mt-0.5 text-base sm:text-lg font-semibold font-mono tabular-nums text-foreground">
-            {primaryWorkValue}
-          </dd>
-          {primaryWorkSub && (
-            <dd className="text-[11px] text-muted-foreground tabular-nums">{primaryWorkSub}</dd>
-          )}
-        </div>
-
-        <div className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
-          <dt className="text-[11px] font-medium text-muted-foreground">Total Reps</dt>
-          <dd className="mt-0.5 text-base sm:text-lg font-semibold font-mono tabular-nums text-foreground">
-            {summary.totalReps > 0 ? formatCompactNum(summary.totalReps) : '—'}
-          </dd>
-          {summary.splitCount > 0 && (
-            <dd className="text-[11px] text-muted-foreground tabular-nums">
-              across {summary.splitCount} {summary.splitCount === 1 ? 'segment' : 'segments'}
-            </dd>
-          )}
-        </div>
-
-        <div className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
-          <dt className="text-[11px] font-medium text-muted-foreground">{intensityLabel}</dt>
-          <dd className="mt-0.5 text-base sm:text-lg font-semibold font-mono tabular-nums text-foreground">
-            {intensityValue}
-          </dd>
-          {intensitySub && (
-            <dd className="text-[11px] text-muted-foreground tabular-nums">{intensitySub}</dd>
-          )}
-        </div>
-      </dl>
-
-      {/* Collapsible Movement Rollup */}
-      {rollups.length > 0 && (
-        <section className="mt-3 border-t border-border/60 pt-2.5" aria-label="Movement breakdown">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Movement Rollup ({rollups.length})
-            </span>
-            {rollups.length > (compactMobile ? 2 : 3) && (
-              <button
-                type="button"
-                data-testid="session-summary-movements-toggle"
-                aria-expanded={rollupExpanded}
-                onClick={() => setRollupExpanded((v) => !v)}
-                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
-              >
-                <span>{rollupExpanded ? 'Show fewer' : `Show all ${rollups.length}`}</span>
-                {rollupExpanded ? <ChevronUp className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
-              </button>
+            {summary.roundsCompleted > 0 && (
+              <dd className="text-[11px] text-muted-foreground tabular-nums">
+                {summary.roundsCompleted} {summary.roundsCompleted === 1 ? 'rd' : 'rds'} completed
+              </dd>
             )}
           </div>
-          <ul
-            data-testid="session-summary-movements"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"
-          >
-            {visibleRollups.map((item) => {
-              const prHit = effortPrMap.get(item.effortSlug.trim().toLowerCase());
-              const volStr =
-                item.totalVolume > 0
-                  ? `${formatCompactNum(item.totalVolume)}${item.volumeUnit ? ` ${item.volumeUnit}` : ''}`
-                  : item.totalDistance > 0
-                    ? `${formatCompactNum(item.totalDistance)}${item.distanceUnit ? ` ${item.distanceUnit}` : ''}`
-                    : item.totalElapsedMs > 0
-                      ? formatSummaryDurationMMSS(item.totalElapsedMs)
-                      : '—';
-              return (
-                <li
-                  key={item.effortSlug}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 text-xs"
+          <div>
+            <dt className="text-[11px] font-medium text-muted-foreground">{primaryWorkLabel}</dt>
+            <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
+              {primaryWorkValue}
+            </dd>
+            {primaryWorkSub && <dd className="text-[11px] text-muted-foreground tabular-nums">{primaryWorkSub}</dd>}
+          </div>
+          <div>
+            <dt className="text-[11px] font-medium text-muted-foreground">Total Reps</dt>
+            <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
+              {summary.totalReps > 0 ? formatCompactNum(summary.totalReps) : '—'}
+            </dd>
+            {summary.splitCount > 0 && (
+              <dd className="text-[11px] text-muted-foreground tabular-nums">
+                across {summary.splitCount} {summary.splitCount === 1 ? 'segment' : 'segments'}
+              </dd>
+            )}
+          </div>
+          <div>
+            <dt className="text-[11px] font-medium text-muted-foreground">{intensityLabel}</dt>
+            <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
+              {intensityValue}
+            </dd>
+            {intensitySub && <dd className="text-[11px] text-muted-foreground tabular-nums">{intensitySub}</dd>}
+          </div>
+        </dl>
+
+        {rollups.length > 0 && (
+          <section className="lg:pl-5 flex flex-col" aria-label="Movement breakdown">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Movements ({rollups.length})
+              </span>
+              {rollups.length > (compactMobile ? 2 : 3) && (
+                <button
+                  type="button"
+                  data-testid="session-summary-movements-toggle"
+                  aria-expanded={rollupExpanded}
+                  onClick={() => setRollupExpanded((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                  <span>{rollupExpanded ? 'Fewer' : `All ${rollups.length}`}</span>
+                  {rollupExpanded ? <ChevronUp className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
+                </button>
+              )}
+            </div>
+            <ul data-testid="session-summary-movements" className="divide-y divide-border/50">
+              {visibleRollups.map((item) => {
+                const prHit = effortPrMap.get(item.effortSlug.trim().toLowerCase());
+                const volStr =
+                  item.totalVolume > 0
+                    ? `${formatCompactNum(item.totalVolume)}${item.volumeUnit ? ` ${item.volumeUnit}` : ''}`
+                    : item.totalDistance > 0
+                      ? `${formatCompactNum(item.totalDistance)}${item.distanceUnit ? ` ${item.distanceUnit}` : ''}`
+                      : item.totalElapsedMs > 0
+                        ? formatSummaryDurationMMSS(item.totalElapsedMs)
+                        : '—';
+                return (
+                  <li key={item.effortSlug} className="flex items-center justify-between gap-3 py-1.5 text-xs">
+                    <div className="min-w-0 flex items-baseline gap-2">
                       <span className="font-medium text-foreground truncate">{item.label}</span>
                       {prHit && <PRBadge improvement={prHit.improvement} unit={prHit.unit} />}
+                      <span className="text-[11px] text-muted-foreground tabular-nums">
+                        {item.splits} {item.splits === 1 ? 'set' : 'sets'}
+                        {item.totalReps > 0 ? ` · ${formatCompactNum(item.totalReps)} reps` : ''}
+                      </span>
                     </div>
-                    <div className="text-[11px] text-muted-foreground tabular-nums">
-                      {item.splits} {item.splits === 1 ? 'set' : 'sets'}
-                      {item.totalReps > 0 ? ` · ${formatCompactNum(item.totalReps)} reps` : ''}
-                      {item.bestE1rm
-                        ? ` · e1RM ${formatCompactNum(item.bestE1rm)}${item.volumeUnit ? ` ${item.volumeUnit}` : ''}`
-                        : item.bestWeight
-                          ? ` · ${formatCompactNum(item.bestWeight)}${item.volumeUnit ? ` ${item.volumeUnit}` : ''}`
-                          : ''}
-                    </div>
-                  </div>
-                  <span className="shrink-0 font-mono font-semibold tabular-nums text-foreground">
-                    {volStr}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+                    <span className="shrink-0 font-mono font-semibold tabular-nums text-foreground">{volStr}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </div>
     </article>
   );
 }

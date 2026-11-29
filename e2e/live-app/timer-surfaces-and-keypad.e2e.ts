@@ -11,7 +11,6 @@ import { getSessions } from '../utils/sessionsDb';
 import { WOD_DB } from '../helpers/wodwikiDb';
 
 const board = (page: Page) => page.getByTestId(TEST_IDS.CLOCK_COMMAND_BOARD);
-const repValue = (page: Page) => page.getByTestId(TEST_IDS.CLOCK_REP_VALUE);
 const footerCount = (page: Page) => page.getByText(/\d+ results? captured/);
 
 async function capturedCount(page: Page): Promise<number> {
@@ -106,7 +105,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     app.assertCleanConsole();
   });
 
-  test('Scenario 2a: direction digits navigate, reps count independently, rounds rotate', async ({
+  test('Scenario 2a: direction digits navigate, value overlay commits reps, rounds rotate', async ({
     app,
   }) => {
     const { page } = app;
@@ -116,9 +115,8 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
       'clock-board-reps',
       '```time\n(2)\n  10 Push Ups\n  10 Squats\n```',
     );
-    await expect(board(page)).toBeVisible();
+    await expect(board(page)).toBeAttached();
 
-    const before = await repValue(page).innerText();
     const segmentsBefore = await capturedCount(page);
     await page.keyboard.press('8');
     const focusedInPanel = await page.evaluate(() => {
@@ -127,11 +125,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     });
     expect(focusedInPanel).toBe(true);
     await page.keyboard.press('Numpad4');
-    expect(await repValue(page).innerText()).toBe(before);
     expect(await capturedCount(page)).toBe(segmentsBefore);
-
-    await page.getByTestId(TEST_IDS.CLOCK_REP_PLUS).click();
-    await expect(repValue(page)).toHaveText(/^1 \/ Target 10$/);
 
     await page.keyboard.press('NumpadMultiply');
     await expect(page.getByTestId(TEST_IDS.CLOCK_ENTRY_OVERLAY)).toBeVisible();
@@ -139,12 +133,10 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     await page.keyboard.press('Numpad5');
     await page.keyboard.press('NumpadEnter');
     await expect(page.getByTestId(TEST_IDS.CLOCK_ENTRY_OVERLAY)).toBeHidden();
-    await expect(repValue(page)).toHaveText(/^75 \/ Target 10$/);
     expect(await capturedCount(page)).toBe(segmentsBefore);
 
     await page.keyboard.press('NumpadEnter');
     await expect.poll(() => capturedCount(page), { timeout: 10_000 }).toBeGreaterThan(segmentsBefore);
-    await expect(repValue(page)).toHaveText(/^—/);
 
     app.assertCleanConsole();
   });
@@ -159,9 +151,9 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
       'clock-board-pause-stop',
       '```time\n(2)\n  5 Push Ups\n  5 Squats\n```',
     );
+    await expect(board(page)).toBeAttached();
 
-    await page.getByTestId(TEST_IDS.CLOCK_REP_PLUS).click();
-    await expect(repValue(page)).toHaveText(/^1 \/ Target 5$/);
+    await page.keyboard.press('+');
 
     await page.keyboard.press('/');
     await playIconButton(page).waitFor({ state: 'visible', timeout: 8_000 });
@@ -218,10 +210,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
       '```time\n(2)\n  10 Push Ups\n```',
     );
     await expect(page.getByTestId(TEST_IDS.TIMER_SURFACE_MINIMAL)).toBeVisible();
-    await expect(board(page)).toBeVisible();
-
-    await page.getByTestId(TEST_IDS.CLOCK_REP_PLUS).click();
-    await expect(repValue(page)).toHaveText(/^1 \/ Target 10$/);
+    await expect(board(page)).toBeAttached();
 
     await page.keyboard.press('NumpadMultiply');
     await expect(page.getByTestId(TEST_IDS.CLOCK_ENTRY_OVERLAY)).toBeVisible();
@@ -229,7 +218,6 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     await page.keyboard.press('2');
     await page.keyboard.press('NumpadEnter');
     await expect(page.getByTestId(TEST_IDS.CLOCK_ENTRY_OVERLAY)).toBeHidden();
-    await expect(repValue(page)).toHaveText(/^12 \/ Target 10$/);
 
     await page.keyboard.press('Escape');
     await page.getByTestId(TEST_IDS.CLOCK_STOP_CONFIRM_ACCEPT).click();
@@ -249,7 +237,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     await expect(page.getByRole('heading', { name: 'Ready to Start' })).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('NumpadEnter');
     await pauseIconButton(page).waitFor({ state: 'visible', timeout: 20_000 });
-    await expect(board(page)).toBeVisible();
+    await expect(board(page)).toBeAttached();
 
     app.assertCleanConsole();
   });

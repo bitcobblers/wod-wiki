@@ -567,7 +567,7 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
           mobileSlot,
         )}
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-5 pb-32 sm:px-6 lg:px-8 lg:pb-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-5 pb-32 sm:px-6 lg:px-8 lg:pb-8">
         {queryError && (
           <div
             role="alert"
@@ -633,8 +633,6 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
                 />
               </div>
 
-              <SessionAttributionPanel sessionId={sessionId} onAttributed={() => setRefreshTick((t) => t + 1)} />
-
               <div id="results-spreadsheet-section">
                 <ResultsSpreadsheetGrid
                   run={gridRun ?? baseRun}
@@ -642,7 +640,7 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
                   prHighlights={prHighlights}
                   noteTitle={summary?.noteTitle}
                   tableTestId={TEST_IDS.PROPERTY_TABLE}
-                  showCustomSummariesStrip
+                  showCustomSummariesStrip={false}
                   activeTab={activeTab}
                   onTabChange={setActiveTab}
                   mobileViewMode={mobileViewMode}
@@ -655,6 +653,8 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
                   renderEditSheet={renderClockEditSheet}
                 />
               </div>
+
+              <SessionAttributionPanel sessionId={sessionId} onAttributed={() => setRefreshTick((t) => t + 1)} />
             </>
           )
         )}
