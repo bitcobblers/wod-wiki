@@ -128,13 +128,7 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
       {/* Label band — reserved height, FitArea scales content */}
       <div className={`flex w-full items-center justify-center overflow-hidden ${isTv ? 'h-[8.6cqw]' : 'h-[72px]'}`}>
         <FitArea>
-          {heroLabels.subLines.length === 0 ? (
-            heroLabels.heading ? (
-              <h2 className={`font-semibold tracking-tight text-foreground ${isTv ? 'text-[3.4cqw]' : 'text-xl'}`}>
-                {heroLabels.heading}
-              </h2>
-            ) : null
-          ) : (
+          {heroLabels.isPeerGroup ? (
             <div className={`flex flex-wrap items-center justify-center ${isTv ? 'gap-[0.8cqw]' : 'gap-2'}`}>
               {[heroLabels.heading, ...heroLabels.subLines]
                 .filter((line): line is string => Boolean(line))
@@ -147,6 +141,23 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
                   </span>
                 ))}
             </div>
+          ) : (
+            <>
+              {heroLabels.heading && (
+                <h2 className={`font-semibold tracking-tight text-foreground ${isTv ? 'text-[3.4cqw]' : 'text-xl'}`}>
+                  {heroLabels.heading}
+                </h2>
+              )}
+              {heroLabels.subLines.length > 0 && (
+                <div className={`${isTv ? 'mt-[0.6cqw] space-y-[0.4cqw]' : 'mt-1 space-y-0.5'}`}>
+                  {heroLabels.subLines.map((line, i) => (
+                    <p key={i} className={`text-muted-foreground ${isTv ? 'text-[2cqw]' : 'text-[13.5px]'}`}>
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </FitArea>
       </div>

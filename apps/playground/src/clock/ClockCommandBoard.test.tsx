@@ -3,11 +3,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 import { MemoryLocation, MetricType, type IRuntimeBlock, type IScriptRuntime } from '@bitcobblers/wod-wiki-engine';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TEST_IDS } from '@/lib/testIds';
-import { ClockCommandBoard } from './ClockCommandBoard';
+import { ClockCommandBoard, ClockControlModeToggle } from './ClockCommandBoard';
+import { setClockKeyMode } from './clockCommands';
 import { useLiveClockAuthority } from './useLiveClockAuthority';
 import type { ClockSnapshot } from './clockCommands';
 
 afterEach(() => {
+  setClockKeyMode('navigation');
   cleanup();
 });
 
@@ -32,27 +34,25 @@ function makeSnapshot(overrides: Partial<ClockSnapshot> = {}): ClockSnapshot {
 }
 
 describe('WW-096: ClockCommandBoard >=44px touch targets & keypad accessibility', () => {
-  it('enforces min-h-11 and min-w-11 classes on toggles, pills, Values, and all 12 keypad keys with digit labels', () => {
+  it('enforces min-h-11 and min-w-11 classes on mode toggles and all 12 keypad keys with digit labels', () => {
+    setClockKeyMode('keypad');
     render(
-      <ClockCommandBoard
-        snapshot={makeSnapshot()}
-        dispatch={() => true}
-      />,
+      <>
+        <ClockControlModeToggle />
+        <ClockCommandBoard
+          snapshot={makeSnapshot()}
+          dispatch={() => true}
+        />
+      </>,
     );
 
     const navBtn = screen.getByRole('button', { name: 'Nav' });
     const keypadBtn = screen.getByRole('button', { name: 'Keypad' });
-    const keysCheckBtn = screen.getByTestId(TEST_IDS.CLOCK_KEY_CHECK_BUTTON);
-    const valuesBtn = screen.getByTestId(TEST_IDS.CLOCK_VALUES_BUTTON);
-    const pill1 = screen.getByTestId(`${TEST_IDS.CLOCK_REP_SELECT}-occ-1`);
-    const pill2 = screen.getByTestId(`${TEST_IDS.CLOCK_REP_SELECT}-occ-2`);
 
-    for (const control of [navBtn, keypadBtn, keysCheckBtn, valuesBtn, pill1, pill2]) {
+    for (const control of [navBtn, keypadBtn]) {
       expect(control.className).toContain('min-h-11');
       expect(control.className).toContain('min-w-11');
     }
-
-    fireEvent.click(keypadBtn);
 
     const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
     for (const d of digits) {
@@ -75,7 +75,8 @@ describe('WW-096: ClockCommandBoard >=44px touch targets & keypad accessibility'
 });
 
 describe('WW-097: Completed / inactive rep controls expose disabled state and feedback', () => {
-  it('sets descriptive titles on +/- and disables rep controls when completed or unselected', () => {
+  it('disables keypad rep controls when completed or unselected', () => {
+    setClockKeyMode('keypad');
     const { rerender } = render(
       <ClockCommandBoard
         snapshot={makeSnapshot({ status: 'completed' })}
@@ -83,24 +84,6 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
       />,
     );
 
-    const minusBtn = screen.getByTestId(TEST_IDS.CLOCK_REP_MINUS) as HTMLButtonElement;
-    const plusBtn = screen.getByTestId(TEST_IDS.CLOCK_REP_PLUS) as HTMLButtonElement;
-    const valuesBtn = screen.getByTestId(TEST_IDS.CLOCK_VALUES_BUTTON) as HTMLButtonElement;
-    const pill1 = screen.getByTestId(`${TEST_IDS.CLOCK_REP_SELECT}-occ-1`) as HTMLButtonElement;
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).toBe('Complete');
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).not.toContain('Target');
-    expect(minusBtn.getAttribute('title')).toBe('Subtract one rep');
-    expect(plusBtn.getAttribute('title')).toBe('Add one rep');
-    expect(minusBtn.disabled).toBe(true);
-    expect(plusBtn.disabled).toBe(true);
-    expect(valuesBtn.disabled).toBe(true);
-    expect(pill1.disabled).toBe(true);
-    expect(minusBtn.getAttribute('aria-disabled')).toBe('true');
-    expect(plusBtn.getAttribute('aria-disabled')).toBe('true');
-    expect(valuesBtn.getAttribute('aria-disabled')).toBe('true');
-    expect(pill1.getAttribute('aria-disabled')).toBe('true');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Keypad' }));
     const digit1 = screen.getByRole('button', { name: 'Digit 1' }) as HTMLButtonElement;
     expect(digit1.disabled).toBe(true);
     expect(digit1.getAttribute('aria-disabled')).toBe('true');
@@ -111,7 +94,8 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
         dispatch={() => false}
       />,
     );
-    expect((screen.getByTestId(TEST_IDS.CLOCK_REP_PLUS) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Digit 1' })).toBeNull();
+    expect(screen.getByText(/Select a movement above to enter reps/i)).toBeDefined();
   });
 
   it('useLiveClockAuthority surfaces an explicit error and clears stale selection when target is completed or missing', async () => {
@@ -173,9 +157,10 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
     expect(authorityRef.snapshot?.error).toBeTruthy();
   });
 
-  it('tracks FOR TIME 21 -> 15 -> 9 rungs with working controls and clears stale target on completion', () => {
-    const dispatched: Array<{ kind: string; occurrenceId?: string; delta?: number }> = [];
-    const dispatch = (cmd: { kind: string; occurrenceId?: string; delta?: number }) => {
+  it('dispatches reps-set from the numeric keypad and disables controls on completion', () => {
+    setClockKeyMode('keypad');
+    const dispatched: Array<{ kind: string; occurrenceId?: string; value?: number }> = [];
+    const dispatch = (cmd: { kind: string; occurrenceId?: string; value?: number }) => {
       dispatched.push(cmd);
       return true;
     };
@@ -190,33 +175,11 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
       />,
     );
 
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).toBe('— / Target 21');
-    fireEvent.click(screen.getByTestId(TEST_IDS.CLOCK_REP_PLUS));
-    expect(dispatched).toContainEqual({ kind: 'reps-adjust', occurrenceId: 'rung-21', delta: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Digit 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Digit 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set reps' }));
+    expect(dispatched).toContainEqual({ kind: 'reps-set', occurrenceId: 'rung-21', value: 21 });
 
-    rerender(
-      <ClockCommandBoard
-        snapshot={makeSnapshot({
-          reps: [{ occurrenceId: 'rung-15', label: 'Thrusters 15', actual: null, target: 15 }],
-          selectedOccurrenceId: 'rung-15',
-        })}
-        dispatch={dispatch as never}
-      />,
-    );
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).toBe('— / Target 15');
-
-    rerender(
-      <ClockCommandBoard
-        snapshot={makeSnapshot({
-          reps: [{ occurrenceId: 'rung-9', label: 'Thrusters 9', actual: 9, target: 9 }],
-          selectedOccurrenceId: 'rung-9',
-        })}
-        dispatch={dispatch as never}
-      />,
-    );
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).toBe('9 / Target 9');
-
-    // Completed ladder: even if stale reps linger on snapshot, no stale Target 21/9 appears
     rerender(
       <ClockCommandBoard
         snapshot={makeSnapshot({
@@ -227,9 +190,7 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
         dispatch={dispatch as never}
       />,
     );
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).toBe('Complete');
-    expect(screen.getByTestId(TEST_IDS.CLOCK_REP_VALUE).textContent).not.toContain('Target');
-    expect((screen.getByTestId(TEST_IDS.CLOCK_REP_PLUS) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId(TEST_IDS.CLOCK_REP_MINUS) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Digit 2' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Set reps' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -7106,7 +7106,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/RUN-03/beat/Sense> .
 
 <https://wod.wiki/qa/journey/RUN-03/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: clock-rep-plus, timer-next-block, timer-play-pause, timer-stack-drawer-toggle, timer-surface-general, timer-surface-minimal" ;
+    rdfs:label "Sense: clock-entry-overlay, timer-next-block, timer-play-pause, timer-stack-drawer-toggle, timer-surface-general, timer-surface-minimal" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/RUN-03/beat/Drive> .

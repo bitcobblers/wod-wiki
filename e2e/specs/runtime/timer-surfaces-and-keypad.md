@@ -22,8 +22,8 @@ Given an Athlete starting a timed workout from `/playground/timer-tier-e2e` at `
 
 Given an active multi-round workout on `/run/:runtimeId` across `1280×900` desktop and `375×812` mobile:
 
-1. Athlete navigates focus inside `[data-clock-panel]` with direction keys (`8`, `Numpad4`), increments reps (`clock-rep-plus`) and commits numeric entry via `NumpadMultiply` + digits + `NumpadEnter`, and advances rounds (`NumpadEnter`).
-2. Athlete pauses via `/`, verifies `NumpadEnter` while paused does not advance segments, opens stop confirmation via `Escape` (cancel then confirm), closes `Workout Complete`, and inspects persisted user-origin rep `EventRecord`s and partial `Session`.
-3. Athlete repeats entry-digit commit and stop confirmation on the `375×812` `Minimal` tier, and resolves a pre-run `? Push Ups` wizard before starting with `NumpadEnter`.
-- expect: Step 1 navigates focus without mutating counts, commits `75 / Target 10`, and resets the next round's count to `—`.
+1. Athlete navigates focus inside `[data-clock-panel]` with direction keys (`8`, `Numpad4`), opens numeric value entry via `NumpadMultiply` + digits + `NumpadEnter` without prematurely advancing segments, and advances rounds (`NumpadEnter`).
+2. Athlete records actual reps via keyboard (`+`), pauses via `/`, verifies `NumpadEnter` while paused does not advance segments, opens stop confirmation via `Escape` (cancel then confirm), closes `Workout Complete`, and inspects persisted user-origin rep `EventRecord`s and partial `Session`.
+3. Athlete repeats entry-digit commit (`NumpadMultiply` + digits + `NumpadEnter`) and stop confirmation on the `375×812` `Minimal` tier, and resolves a pre-run `? Push Ups` wizard before starting with `NumpadEnter`.
+- expect: Step 1 navigates focus without advancing segments, commits `75` via `clock-entry-overlay` without prematurely completing the segment, and advances cleanly on `NumpadEnter`.
 - expect: Step 2 preserves the paused run when `NumpadEnter` is pressed, preserves partial `EventRecord` (`rep`, `origin: 'user'`) and partial `Session` on stop confirm, and completes `? Push Ups` pre-run intake cleanly with a clean browser console.

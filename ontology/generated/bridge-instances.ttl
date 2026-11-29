@@ -2379,7 +2379,6 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-03> bridge:touches <https://wod.wiki/code/file/e2e/utils/sessionsDb.ts> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:touches <https://wod.wiki/code/file/e2e/helpers/wodwikiDb.ts> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-command-board> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-value> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-general> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-minimal> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-play-pause> .
@@ -2392,17 +2391,14 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-minimal> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-general> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-next-block> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm-cancel> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm-accept> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/focused-dialog-close> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/focused-dialog-close> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-surface-minimal> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-stop-confirm-accept> .
@@ -2410,7 +2406,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-03> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:route <https://wod.wiki/code/route/playground__id> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:route <https://wod.wiki/code/route/run__runtimeId> .
-<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-rep-plus> .
+<https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/clock-entry-overlay> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-next-block> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-play-pause> .
 <https://wod.wiki/qa/journey/RUN-03> bridge:testId <https://wod.wiki/code/testid/timer-stack-drawer-toggle> .

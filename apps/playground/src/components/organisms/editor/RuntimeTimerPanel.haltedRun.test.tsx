@@ -439,25 +439,26 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it('WW-067: toggling Keypad in ClockCommandBoard renders the numeric keypad group', async () => {
-    render(
-      <RuntimeTimerPanel
-        block={makeBlock('10:00 AMRAP\n  5 Pullups')}
-        resultId="sess-ww067-keypad"
-        noteId="note-ww067-keypad"
-        autoStart={true}
-        onClose={() => {}}
-      />,
-    );
+  it('WW-067: ClockCommandBoard renders numeric keypad group when keypad mode is active', async () => {
+    const { setClockKeyMode } = await import('@/clock/clockCommands');
+    setClockKeyMode('keypad');
+    try {
+      render(
+        <RuntimeTimerPanel
+          block={makeBlock('10:00 AMRAP\n  5 Pullups')}
+          resultId="sess-ww067-keypad"
+          noteId="note-ww067-keypad"
+          autoStart={true}
+          onClose={() => {}}
+        />,
+      );
 
-    await waitFor(() => {
-      expect(screen.getByTestId(TEST_IDS.CLOCK_KEY_MODE_TOGGLE)).toBeDefined();
-    });
-
-    const keypadBtn = screen.getByRole('button', { name: 'Keypad' });
-    fireEvent.click(keypadBtn);
-    expect(keypadBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('group', { name: 'Numeric keypad' })).toBeDefined();
+      await waitFor(() => {
+        expect(screen.getByRole('group', { name: 'Numeric keypad' })).toBeDefined();
+      });
+    } finally {
+      setClockKeyMode('navigation');
+    }
   });
 
   it('WW-120: HaltedRunNotice waits until staged unload persistence succeeds before showing /results/:id link', async () => {

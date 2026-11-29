@@ -92,7 +92,7 @@ describe('TimerViewPolicy and unified Minimal/General/Detail behavior (Seam 4b)'
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes slide-over Stack & Splits drawer with static script outline on 768px portrait iPad General tier', () => {
+  it('exposes slide-over Stack & Splits drawer with active stack context on 768px portrait iPad General tier', () => {
     const harness = new RuntimeTestBuilder()
       .withScript('20:00 AMRAP\n  5 Pullups\n  10 Pushups')
       .build();
@@ -121,8 +121,9 @@ describe('TimerViewPolicy and unified Minimal/General/Detail behavior (Seam 4b)'
     expect(screen.queryByTestId(TEST_IDS.TIMER_STACK_DRAWER)).toBeNull();
 
     fireEvent.click(drawerToggle);
-    expect(screen.getByTestId(TEST_IDS.TIMER_STACK_DRAWER)).toBeDefined();
-    expect(screen.getAllByText(/Pullups/i).length).toBeGreaterThan(0);
+    const drawer = screen.getByTestId(TEST_IDS.TIMER_STACK_DRAWER);
+    expect(drawer).toBeDefined();
+    expect(drawer.textContent).toContain('No Active Blocks');
 
     harness.dispose();
   });

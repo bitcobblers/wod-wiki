@@ -189,9 +189,14 @@ const StackBlockItem: React.FC<{
         </button>
     );
 
-    const extraDisplayRows = isRoundLevel
+    const extraDisplayRows: MetricContainer[] = isRoundLevel
         ? displayRows
-              .map((row) => row.filter((m) => m.type !== MetricType.Rounds))
+              .map((row) =>
+                  MetricContainer.from(
+                      [...row].filter((m) => m.type !== MetricType.Rounds),
+                      row.id,
+                  ),
+              )
               .filter((row) => row.length > 0)
         : displayRows;
     const roundCurrent = roundDisplay?.current ?? 0;
@@ -446,7 +451,7 @@ export const RuntimeStackView: React.FC<{
 
     const partitionByRound = (items: IOutputStatement[], currentRound?: number) => {
         const described = items.map((o) => {
-            const rawR = o.getMetric(MetricType.Round)?.value;
+            const rawR = o.getMetric(MetricType.Rounds)?.value;
             const rNum =
                 typeof rawR === 'number'
                     ? rawR

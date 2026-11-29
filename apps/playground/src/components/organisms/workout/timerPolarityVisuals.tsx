@@ -62,6 +62,8 @@ export interface ResolvedTimerHeroLabels {
   readonly subLines: readonly string[];
   readonly roundChip: string | undefined;
   readonly badgeRedundant: boolean;
+  /** True when heading + subLines are equal-weight peer statements from a grouped set. */
+  readonly isPeerGroup: boolean;
 }
 
 function normalizeHeroLabel(value?: string | null): string {
@@ -113,11 +115,13 @@ export function resolveTimerHeroLabels(input: {
   let heading: string | undefined = rawMain;
   let subLines: string[] = nonRoundSubs;
   let roundChip: string | undefined = showBand ? rawRound : undefined;
+  let isPeerGroup = false;
 
   if (showBand && mainIsRound) {
     if (nonRoundSubs.length > 0) {
       heading = nonRoundSubs[0];
       subLines = nonRoundSubs.slice(1);
+      isPeerGroup = nonRoundSubs.length > 1;
     } else {
       heading = rawMain;
       roundChip = undefined;
@@ -133,7 +137,7 @@ export function resolveTimerHeroLabels(input: {
         (badgeNorm.startsWith('rest') && headingNorm.includes('rest'))),
   );
 
-  return { heading, subLines, roundChip, badgeRedundant };
+  return { heading, subLines, roundChip, badgeRedundant, isPeerGroup };
 }
 
 export const TimerPolarityBadges: React.FC<{

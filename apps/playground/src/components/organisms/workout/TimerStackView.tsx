@@ -334,15 +334,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
 
                     <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'h-8 min-h-0 shrink' : 'h-[56px] shrink-0'}`}>
                         <FitArea>
-                            {heroLabels.subLines.length === 0 ? (
-                                <div className="flex flex-col items-center">
-                                    {heroLabels.heading && (
-                                        <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
-                                            {heroLabels.heading}
-                                        </h2>
-                                    )}
-                                </div>
-                            ) : (
+                            {heroLabels.isPeerGroup ? (
                                 <div className="flex flex-wrap items-center justify-center gap-2">
                                     {[heroLabels.heading, ...heroLabels.subLines]
                                         .filter((line): line is string => Boolean(line))
@@ -354,6 +346,19 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                                                 {line}
                                             </span>
                                         ))}
+                                </div>
+                            ) : (
+                                <div className="flex flex-col items-center">
+                                    {heroLabels.heading && (
+                                        <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
+                                            {heroLabels.heading}
+                                        </h2>
+                                    )}
+                                    {heroLabels.subLines.length > 0 && (
+                                        <p className={`text-muted-foreground ${dense ? 'text-xs' : 'mt-1 text-base lg:text-lg'}`}>
+                                            {heroLabels.subLines.join(' · ')}
+                                        </p>
+                                    )}
                                 </div>
                             )}
                         </FitArea>
