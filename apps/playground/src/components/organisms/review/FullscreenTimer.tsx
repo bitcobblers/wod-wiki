@@ -73,6 +73,8 @@ export interface FullscreenTimerProps {
   initialStartedAt?: number;
   /** Status to restore ('running' | 'paused') after mid-run reload (WW-142). */
   initialResumeStatus?: 'running' | 'paused';
+  /** Completed Next transitions to replay on resume after reload (WW-184). */
+  initialAdvanceCount?: number;
   /** Called when the inner runtime is created — host can send gate-popping events (e.g. Next to clear WaitingToStart). */
   onRuntimeReady?: (runtime: IScriptRuntime) => void;
   /** Called once when the inner runtime transitions from idle to running. */
@@ -117,6 +119,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
   initialElapsedMs,
   initialStartedAt,
   initialResumeStatus,
+  initialAdvanceCount,
   onRuntimeReady,
   onRunStarted,
   externalStop,
@@ -664,6 +667,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
             initialElapsedMs={initialElapsedMs}
             initialStartedAt={initialStartedAt}
             initialResumeStatus={initialResumeStatus}
+            initialAdvanceCount={initialAdvanceCount}
             onRuntimeReady={onRuntimeReady}
             onRunStarted={handleRunStarted}
             externalStop={externalStop || haltRequested}

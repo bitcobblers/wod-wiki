@@ -38,7 +38,7 @@ import { refreshPageSources } from '@/services/queryService';
 import { storageService } from '@/services/storage';
 import { useNav } from '../nav/NavContext';
 import { useStreamResults } from '../views/stream/streamResults';
-import { requestAgentConfirmation } from './AgentConfirmHost';
+import { isAgentConfirmHostMounted, requestAgentConfirmation } from './AgentConfirmHost';
 import { EditorAgentTools, PeekAgentTools } from './EditorAgentTools';
 import { ExplorerAgentTools } from './ExplorerAgentTools';
 import { LiveClockAgentTools } from './LiveClockAgentTools';
@@ -289,7 +289,8 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
             return { sourceId, deleted: true, deletedNotes: deleted };
           },
         },
-        confirmDestructive: (req) => requestAgentConfirmation(req, options),
+        confirmDestructive: (req, signal) => requestAgentConfirmation(req, options, signal),
+        confirmTimeoutMs: isAgentConfirmHostMounted() ? 120_000 : 1_500,
         onMutated: async () => {
           invalidateSeedContent();
           await refreshPageSources().catch(() => {});

@@ -63,7 +63,7 @@ export interface AgentDomainContext {
   /** Optional runtime-specific feed subscription/source adapter (e.g. Playground WebMCP). */
   feedLifecycle?: AgentFeedLifecycleAdapter;
   /** Surface-specific Tier 2 gate (Radix modal in WebMCP, elicitation in MCP, --yes in CLI). */
-  confirmDestructive?: (req: AgentConfirmationRequest) => Promise<boolean>;
+  confirmDestructive?: (req: AgentConfirmationRequest, signal?: AbortSignal) => Promise<boolean>;
   /** Optional timeout (ms) before an unresolved `confirmDestructive` rejects with `AgentConfirmationRequiredError`. */
   confirmTimeoutMs?: number;
   /** Optional hook run after writes (e.g. cache invalidation in Playground, domain refresh in SQL). */
@@ -102,13 +102,17 @@ export async function requireDestructiveConfirmation(
   }
   if (ctx.confirmDestructive) {
     const timeoutMs = ctx.confirmTimeoutMs ?? 1_500;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const approved = await Promise.race([
-      ctx.confirmDestructive(req).finally(() => {
+      ctx.confirmDestructive(req, controller.signal).finally(() => {
         if (timer !== undefined) clearTimeout(timer);
       }),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), timeoutMs);
+        timer = setTimeout(() => {
+          controller.abort();
+          resolve(false);
+        }, timeoutMs);
       }),
     ]);
     if (approved) return;

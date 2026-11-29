@@ -44,6 +44,48 @@ export function patchPropertyCloneSource(
 export const buildTagNoteDocument = tagRecordToDocument;
 export const buildTagCategoryNoteDocument = tagCategoryRecordToDocument;
 
+/**
+ * Guarantee at least one editable Markdown line after closing YAML frontmatter
+ * so CodeMirror's `frontmatterPreview` widget never traps clicks with zero `.cm-line` body rows (WW-186).
+ */
+export function ensureEditableBodyLine(raw: string): string {
+  if (/^---\r?\n[\s\S]*?\r?\n---\s*$/.test(raw)) {
+    return `${raw.trimEnd()}\n\n`;
+  }
+  return raw;
+}
+
+const createDraftKey = (kind: 'effort' | 'equipment', slug?: string) =>
+  `wodwiki:create-draft:${kind}:${slug && slug.trim() ? slug.trim() : 'new'}`;
+
+export function readCreateDraft(kind: 'effort' | 'equipment', slug?: string): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(createDraftKey(kind, slug)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCreateDraft(kind: 'effort' | 'equipment', slug: string | undefined, raw: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(createDraftKey(kind, slug), raw);
+    }
+  } catch {
+    // Ignore storage quota/restriction errors
+  }
+}
+
+export function clearCreateDraft(kind: 'effort' | 'equipment', slug?: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(createDraftKey(kind, slug));
+    }
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
 export interface RegistryEntityBase {
   id: string;
   slug: string;
@@ -208,7 +250,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
         setItem(resolved);
         setIsAliasMatch(!direct);
         committedNote.current = { id: noteId, revision: note?.sourceRevision ?? 0 };
-        setDocumentState(note?.rawContent ?? toDocument(resolved));
+        setDocumentState(ensureEditableBodyLine(note?.rawContent ?? toDocument(resolved)));
         setNotFound(false);
         setIsLoading(false);
       } catch (err) {
@@ -281,6 +323,31 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       }
 
       try {
+        const isOverrideOwned =
+          !autoCloned &&
+          (item?.sourceId === 'notebook/custom' || Boolean(item?.ownerNoteId?.startsWith('override/')));
+        if (isOverrideOwned) {
+          const targetNotebookId =
+            item?.sourceId && item.sourceId.startsWith('notebook/') ? item.sourceId : 'notebook/custom';
+          const savedOverride = await saveScopedPropertyOverride(storageService.storage, {
+            targetNotebookId,
+            kind,
+            slug: parsed.slug,
+            rawContent: source,
+            title: parsed.label,
+          });
+          const savedNote = await storageService.getNote(savedOverride.ownerNoteId);
+          committedNote.current = {
+            id: savedOverride.ownerNoteId,
+            revision: savedNote?.sourceRevision ?? 1,
+          };
+          parsed.ownerNoteId = savedOverride.ownerNoteId;
+          parsed.sourceId = targetNotebookId;
+          setItem(parsed);
+          await refresh();
+          return parsed;
+        }
+
         const noteId = parsed.ownerNoteId ?? committedNote.current?.id ?? `${kind}/${parsed.slug}`;
         const expectedSourceRevision = committedNote.current?.id === noteId ? committedNote.current.revision : 0;
         const saved = await commitReferenceNote({
@@ -289,14 +356,14 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
           rawContent: source,
           title: parsed.label,
           expectedSourceRevision,
-          ...(kind === 'equipment' ? { noteId } : {}),
+          noteId,
         });
         committedNote.current = { id: saved.id, revision: saved.sourceRevision };
         if (autoCloned) {
           if (slug && slug !== parsed.slug) {
             autoClonedFromSlug.current = slug;
           }
-          setDocumentState(source);
+          setDocumentState(ensureEditableBodyLine(source));
         }
         setItem(parsed);
         await refresh();

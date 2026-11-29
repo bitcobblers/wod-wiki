@@ -49,6 +49,7 @@ import type { ScriptBlock } from '@/components/Editor/types';
 import type { Session } from '@/types/storage';
 import { storageService } from '@/services/storage';
 import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
+import { ensureEditableBodyLine, readCreateDraft, writeCreateDraft, clearCreateDraft } from '../hooks/usePropertyNote';
 import { useEffortContent } from '../hooks/useEffortContent';
 import { useEditorSave } from '../hooks/useEditorSave';
 import { useNotePageNav } from './shared/useNotePageNav';
@@ -179,11 +180,11 @@ export function EffortDetailPage() {
         if (cancelled) return;
         const row = rows[0];
         if (row) {
-          setScopedDocumentState(row.rawContent);
+          setScopedDocumentState(ensureEditableBodyLine(row.rawContent));
           setScopedOwnerNoteId(row.ownerNoteId);
           setScopedLoadedKey(expectedScopedKey);
         } else if (document) {
-          setScopedDocumentState(document);
+          setScopedDocumentState(ensureEditableBodyLine(document));
           setScopedOwnerNoteId(`override/${notebookSlugFromId(scopedNotebookId)}/effort/${slug}`);
           setScopedLoadedKey(expectedScopedKey);
         }
@@ -353,7 +354,8 @@ export function EffortDetailPage() {
     };
     return `${effortToDocument(blank)}\n\n`;
   }, []);
-  const [createDocument, setCreateDocument] = useState(() => buildBlankCreateDoc(slug));
+  const initialCreateDocRef = useRef(buildBlankCreateDoc(slug));
+  const [createDocument, setCreateDocument] = useState(() => readCreateDraft('effort', slug) ?? initialCreateDocRef.current);
   const createDocumentRef = useRef(createDocument);
   const createEditorViewRef = useRef<EditorView | null>(null);
   const createSeedSlugRef = useRef<string | undefined>(slug);
@@ -365,14 +367,27 @@ export function EffortDetailPage() {
     if (createSeedSlugRef.current !== slug) {
       createSeedSlugRef.current = slug;
       const fresh = buildBlankCreateDoc(slug);
-      createDocumentRef.current = fresh;
-      setCreateDocument(fresh);
+      initialCreateDocRef.current = fresh;
+      const restored = readCreateDraft('effort', slug) ?? fresh;
+      createDocumentRef.current = restored;
+      setCreateDocument(restored);
     }
   }, [isCreateMode, slug, buildBlankCreateDoc]);
+  const isCreateDirty = isCreateMode && createDocument !== initialCreateDocRef.current;
+  useEffect(() => {
+    if (!isCreateDirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isCreateDirty]);
   const handleCreateDocumentChange = useCallback((next: string) => {
     createDocumentRef.current = next;
     setCreateDocument(next);
-  }, []);
+    writeCreateDraft('effort', slug, next);
+  }, [slug]);
   const [showAliasLinking, setShowAliasLinking] = useState(false);
   const [selectedTargetSlug, setSelectedTargetSlug] = useState<string>('');
   const { isSettling } = useColdRouteResolution({
@@ -446,6 +461,8 @@ export function EffortDetailPage() {
         expectedSourceRevision: 0,
       });
       await refresh();
+      clearCreateDraft('effort', slug);
+      clearCreateDraft('effort', slugValue);
       void navigate(effortPath(slugValue), { replace: true });
     } catch (err) {
       // Draft stays intact and editable on failure.
@@ -455,7 +472,7 @@ export function EffortDetailPage() {
         variant: 'destructive',
       });
     }
-  }, [createDocument, refresh, navigate]);
+  }, [slug, refresh, navigate]);
 
   // Resolve effort for the inline "resolved" widget
   const resolver = useMemo(() => new EffortResolver(registry), [registry]);
@@ -691,7 +708,18 @@ export function EffortDetailPage() {
           Create Effort
         </Button>
       )}>
-        <Button variant="outline" onClick={() => navigate(effortsPath())}>
+        {isCreateDirty && (
+          <Badge variant="outline" data-testid="create-draft-unsaved-badge">
+            Unsaved draft
+          </Badge>
+        )}
+        <Button
+          variant="outline"
+          onClick={() => {
+            clearCreateDraft('effort', slug);
+            void navigate(effortsPath());
+          }}
+        >
           Cancel
         </Button>
       </ResponsiveActions>

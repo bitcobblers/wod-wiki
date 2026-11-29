@@ -220,4 +220,46 @@ describe('useEffortContent — an effort written after hydration resolves withou
     expect(latest?.isEditable).toBe(true);
     expect(latest?.document).toContain('met: 9');
   });
+
+  it('WW-186: hydrates frontmatter-only catalog notes with a trailing editable body line and persists override-owned edits back to override storage', async () => {
+    const frontmatterOnlyDoc = [
+      '---',
+      'id: effort-custom-qa-fm-only',
+      'slug: qa-fm-only',
+      'label: QA Frontmatter Only',
+      'baseAttributes:',
+      '  met: 6',
+      '---',
+    ].join('\n');
+
+    await act(async () => {
+      await saveScopedPropertyOverride(storageService.storage, {
+        targetNotebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: 'qa-fm-only',
+        rawContent: frontmatterOnlyDoc,
+        title: 'QA Frontmatter Only',
+      });
+    });
+
+    let latest: UseEffortContentResult | undefined;
+    render(
+      createElement(
+        EffortRegistryProvider,
+        null,
+        createElement(EffortProbe, { slug: 'qa-fm-only', expose: (result: UseEffortContentResult) => { latest = result; } }),
+      ),
+    );
+
+    await waitFor(() => expect(latest?.effort?.slug).toBe('qa-fm-only'), { timeout: 5000 });
+    expect(latest?.document.endsWith('\n\n')).toBe(true);
+
+    const updatedDoc = `${latest!.document}Custom coaching cues ZZ9MARKER\n`;
+    await act(async () => {
+      await latest!.save(updatedDoc);
+    });
+
+    const persistedNote = await storageService.getNote('override/custom/effort/qa-fm-only');
+    expect(persistedNote?.rawContent).toContain('Custom coaching cues ZZ9MARKER');
+  });
 });

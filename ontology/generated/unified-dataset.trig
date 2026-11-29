@@ -9988,6 +9988,13 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
 
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> a qa:HostSuite ;
+    rdfs:label "EquipmentDetailPage.lifecycle" ;
+    qa:suitePath "apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx> a qa:HostSuite ;
     rdfs:label "ShellPeekIntegration.host" ;
     qa:suitePath "apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx" ;
@@ -40160,7 +40167,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/ClauseIcon.tsx#ClauseIconProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/ClauseIcon.tsx> ;
-    code:lineHint 73 .
+    code:lineHint 78 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/ClauseIcon.tsx#ClauseIcon> a code:Symbol ;
     rdfs:label "ClauseIcon" ;
@@ -40168,7 +40175,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/ClauseIcon.tsx#ClauseIcon" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/ClauseIcon.tsx> ;
-    code:lineHint 80 .
+    code:lineHint 85 .
 
 <https://wod.wiki/code/file/packages/ui/src/composer/clauseItems.ts> a code:File ;
     rdfs:label "clauseItems.ts" ;
@@ -40212,7 +40219,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/clauseVocab.ts#MULTI_VALUE_TYPES" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/clauseVocab.ts> ;
-    code:lineHint 25 .
+    code:lineHint 28 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/clauseVocab.ts#STATIC_OPTIONS> a code:Symbol ;
     rdfs:label "STATIC_OPTIONS" ;
@@ -40220,7 +40227,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/clauseVocab.ts#STATIC_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/clauseVocab.ts> ;
-    code:lineHint 43 .
+    code:lineHint 47 .
 
 <https://wod.wiki/code/file/packages/ui/src/composer/ComposerRegistry.ts> a code:File ;
     rdfs:label "ComposerRegistry.ts" ;
@@ -40509,7 +40516,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#ClauseType" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 38 .
+    code:lineHint 40 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#QueryClause> a code:Symbol ;
     rdfs:label "QueryClause" ;
@@ -40517,7 +40524,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#QueryClause" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 73 .
+    code:lineHint 78 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#KIND_OPTIONS> a code:Symbol ;
     rdfs:label "KIND_OPTIONS" ;
@@ -40525,7 +40532,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#KIND_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 95 .
+    code:lineHint 100 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#TARGET_OPTIONS> a code:Symbol ;
     rdfs:label "TARGET_OPTIONS" ;
@@ -40533,7 +40540,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#TARGET_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 101 .
+    code:lineHint 106 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#SOURCE_OPTIONS> a code:Symbol ;
     rdfs:label "SOURCE_OPTIONS" ;
@@ -40541,7 +40548,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#SOURCE_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 122 .
+    code:lineHint 127 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#PLANE_OPTIONS> a code:Symbol ;
     rdfs:label "PLANE_OPTIONS" ;
@@ -40549,7 +40556,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#PLANE_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 138 .
+    code:lineHint 143 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#TIME_OPTIONS> a code:Symbol ;
     rdfs:label "TIME_OPTIONS" ;
@@ -40557,7 +40564,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#TIME_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 143 .
+    code:lineHint 148 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#AGG_OPTIONS> a code:Symbol ;
     rdfs:label "AGG_OPTIONS" ;
@@ -40565,7 +40572,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#AGG_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 154 .
+    code:lineHint 159 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#ROLLUP_OPTIONS> a code:Symbol ;
     rdfs:label "ROLLUP_OPTIONS" ;
@@ -40573,7 +40580,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#ROLLUP_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 158 .
+    code:lineHint 163 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#GROUPBY_OPTIONS> a code:Symbol ;
     rdfs:label "GROUPBY_OPTIONS" ;
@@ -40581,7 +40588,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#GROUPBY_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 168 .
+    code:lineHint 173 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#METRIC_OPTIONS> a code:Symbol ;
     rdfs:label "METRIC_OPTIONS" ;
@@ -40589,7 +40596,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#METRIC_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 169 .
+    code:lineHint 174 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#UNIT_OPTIONS> a code:Symbol ;
     rdfs:label "UNIT_OPTIONS" ;
@@ -40597,7 +40604,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#UNIT_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 171 .
+    code:lineHint 176 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#SUBSCRIBED_OPTIONS> a code:Symbol ;
     rdfs:label "SUBSCRIBED_OPTIONS" ;
@@ -40605,7 +40612,31 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#SUBSCRIBED_OPTIONS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 172 .
+    code:lineHint 177 .
+
+<https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#OWNER_OPTIONS> a code:Symbol ;
+    rdfs:label "OWNER_OPTIONS" ;
+    code:symbolName "OWNER_OPTIONS" ;
+    code:scipId "packages/ui/src/composer/queryClauses.ts#OWNER_OPTIONS" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
+    code:lineHint 186 .
+
+<https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#PUBLISHED_OPTIONS> a code:Symbol ;
+    rdfs:label "PUBLISHED_OPTIONS" ;
+    code:symbolName "PUBLISHED_OPTIONS" ;
+    code:scipId "packages/ui/src/composer/queryClauses.ts#PUBLISHED_OPTIONS" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
+    code:lineHint 187 .
+
+<https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#HAS_OPTIONS> a code:Symbol ;
+    rdfs:label "HAS_OPTIONS" ;
+    code:symbolName "HAS_OPTIONS" ;
+    code:scipId "packages/ui/src/composer/queryClauses.ts#HAS_OPTIONS" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
+    code:lineHint 194 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#WHERE_AGGREGATORS> a code:Symbol ;
     rdfs:label "WHERE_AGGREGATORS" ;
@@ -40613,7 +40644,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#WHERE_AGGREGATORS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 182 .
+    code:lineHint 201 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#WHERE_METRICS> a code:Symbol ;
     rdfs:label "WHERE_METRICS" ;
@@ -40621,7 +40652,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#WHERE_METRICS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 183 .
+    code:lineHint 202 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#ClauseMeta> a code:Symbol ;
     rdfs:label "ClauseMeta" ;
@@ -40629,7 +40660,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#ClauseMeta" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 187 .
+    code:lineHint 206 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#CLEAR_ONLY_TYPES> a code:Symbol ;
     rdfs:label "CLEAR_ONLY_TYPES" ;
@@ -40637,7 +40668,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#CLEAR_ONLY_TYPES" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 200 .
+    code:lineHint 219 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#CLAUSE_META> a code:Symbol ;
     rdfs:label "CLAUSE_META" ;
@@ -40645,7 +40676,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#CLAUSE_META" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 202 .
+    code:lineHint 221 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/queryClauses.ts#getClauseMeta> a code:Symbol ;
     rdfs:label "getClauseMeta" ;
@@ -40653,7 +40684,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/composer/queryClauses.ts#getClauseMeta" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/queryClauses.ts> ;
-    code:lineHint 245 .
+    code:lineHint 267 .
 
 <https://wod.wiki/code/file/packages/ui/src/composer/QueryObjectBuilder.tsx> a code:File ;
     rdfs:label "QueryObjectBuilder.tsx" ;
@@ -41731,7 +41762,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/extensions/frontmatter-preview.ts#frontmatterPreview" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-preview.ts> ;
-    code:lineHint 2484 .
+    code:lineHint 2505 .
 
 <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-suggestions.ts> a code:File ;
     rdfs:label "frontmatter-suggestions.ts" ;
@@ -47817,13 +47848,21 @@ code:linksToStory a owl:ObjectProperty ;
     code:packageName "apps/playground" ;
     code:isTestFile false .
 
+<https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#isAgentConfirmHostMounted> a code:Symbol ;
+    rdfs:label "isAgentConfirmHostMounted" ;
+    code:symbolName "isAgentConfirmHostMounted" ;
+    code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#isAgentConfirmHostMounted" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
+    code:lineHint 63 .
+
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpInteractionClientLike> a code:Symbol ;
     rdfs:label "WebMcpInteractionClientLike" ;
     code:symbolName "WebMcpInteractionClientLike" ;
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpInteractionClientLike" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 50 .
+    code:lineHint 67 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpExecuteOptionsLike> a code:Symbol ;
     rdfs:label "WebMcpExecuteOptionsLike" ;
@@ -47831,7 +47870,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpExecuteOptionsLike" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 54 .
+    code:lineHint 71 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#requestAgentConfirmation> a code:Symbol ;
     rdfs:label "requestAgentConfirmation" ;
@@ -47839,7 +47878,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#requestAgentConfirmation" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 60 .
+    code:lineHint 77 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#AgentConfirmHost> a code:Symbol ;
     rdfs:label "AgentConfirmHost" ;
@@ -47847,7 +47886,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#AgentConfirmHost" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 75 .
+    code:lineHint 97 .
 
 <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> code:usesTestId <https://wod.wiki/code/testid/agent-confirm-dialog> .
 <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> code:usesTestId <https://wod.wiki/code/testid/agent-confirm-cancel> .
@@ -47980,7 +48019,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/agent/PlaygroundAgentProvider.tsx#PlaygroundAgentProvider" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/PlaygroundAgentProvider.tsx> ;
-    code:lineHint 335 .
+    code:lineHint 336 .
 
 <https://wod.wiki/code/file/apps/playground/app/agent/ResultsAgentTools.tsx> a code:File ;
     rdfs:label "ResultsAgentTools.tsx" ;
@@ -51531,13 +51570,45 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
     code:lineHint 45 .
 
+<https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#ensureEditableBodyLine> a code:Symbol ;
+    rdfs:label "ensureEditableBodyLine" ;
+    code:symbolName "ensureEditableBodyLine" ;
+    code:scipId "apps/playground/app/hooks/usePropertyNote.ts#ensureEditableBodyLine" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
+    code:lineHint 51 .
+
+<https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#readCreateDraft> a code:Symbol ;
+    rdfs:label "readCreateDraft" ;
+    code:symbolName "readCreateDraft" ;
+    code:scipId "apps/playground/app/hooks/usePropertyNote.ts#readCreateDraft" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
+    code:lineHint 61 .
+
+<https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#writeCreateDraft> a code:Symbol ;
+    rdfs:label "writeCreateDraft" ;
+    code:symbolName "writeCreateDraft" ;
+    code:scipId "apps/playground/app/hooks/usePropertyNote.ts#writeCreateDraft" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
+    code:lineHint 69 .
+
+<https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#clearCreateDraft> a code:Symbol ;
+    rdfs:label "clearCreateDraft" ;
+    code:symbolName "clearCreateDraft" ;
+    code:scipId "apps/playground/app/hooks/usePropertyNote.ts#clearCreateDraft" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
+    code:lineHint 79 .
+
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#RegistryEntityBase> a code:Symbol ;
     rdfs:label "RegistryEntityBase" ;
     code:symbolName "RegistryEntityBase" ;
     code:scipId "apps/playground/app/hooks/usePropertyNote.ts#RegistryEntityBase" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
-    code:lineHint 47 .
+    code:lineHint 89 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#UseRegistryPropertyNoteAdapter> a code:Symbol ;
     rdfs:label "UseRegistryPropertyNoteAdapter" ;
@@ -51545,7 +51616,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/usePropertyNote.ts#UseRegistryPropertyNoteAdapter" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
-    code:lineHint 59 .
+    code:lineHint 101 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#UseRegistryPropertyNoteResult> a code:Symbol ;
     rdfs:label "UseRegistryPropertyNoteResult" ;
@@ -51553,7 +51624,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/usePropertyNote.ts#UseRegistryPropertyNoteResult" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
-    code:lineHint 72 .
+    code:lineHint 114 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#useRegistryPropertyNote> a code:Symbol ;
     rdfs:label "useRegistryPropertyNote" ;
@@ -51561,7 +51632,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/usePropertyNote.ts#useRegistryPropertyNote" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
-    code:lineHint 90 .
+    code:lineHint 132 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#UsePropertyNoteResult> a code:Symbol ;
     rdfs:label "UsePropertyNoteResult" ;
@@ -51569,7 +51640,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/usePropertyNote.ts#UsePropertyNoteResult" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
-    code:lineHint 434 .
+    code:lineHint 501 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/usePropertyNote.ts#usePropertyNote> a code:Symbol ;
     rdfs:label "usePropertyNote" ;
@@ -51577,7 +51648,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/usePropertyNote.ts#usePropertyNote" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/usePropertyNote.ts> ;
-    code:lineHint 442 .
+    code:lineHint 509 .
 
 <https://wod.wiki/code/file/apps/playground/app/hooks/useQuickStartAutoComplete.test.ts> a code:File ;
     rdfs:label "useQuickStartAutoComplete.test.ts" ;
@@ -54696,6 +54767,12 @@ code:linksToStory a owl:ObjectProperty ;
     code:packageName "apps/playground" ;
     code:isTestFile true .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> a code:File ;
+    rdfs:label "EquipmentDetailPage.lifecycle.test.tsx" ;
+    code:filePath "apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile true .
+
 <https://wod.wiki/code/file/apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx> a code:File ;
     rdfs:label "ShellPeekIntegration.host.test.tsx" ;
     code:filePath "apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx" ;
@@ -54758,7 +54835,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/EffortDetailPage.tsx#EffortDetailPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> ;
-    code:lineHint 129 .
+    code:lineHint 130 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-effort-override> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-effort-show-resolved> .
@@ -54785,10 +54862,11 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/EquipmentDetailPage.tsx#EquipmentDetailPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> ;
-    code:lineHint 49 .
+    code:lineHint 63 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-equipment-override> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/equipment-detail-clone-btn> .
+<https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/equipment-detail-delete-btn> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/equipment-create-btn> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/equipment-detail-root> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/equipment-load-error> .
@@ -61260,7 +61338,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/atoms/VisualStateComponents.tsx#LookaheadView" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/atoms/VisualStateComponents.tsx> ;
-    code:lineHint 438 .
+    code:lineHint 439 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/atoms/WhiteboardPlaygroundButton.tsx> a code:File ;
     rdfs:label "WhiteboardPlaygroundButton.tsx" ;
@@ -63526,7 +63604,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx#HaltedRunNoticeProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx> ;
-    code:lineHint 141 .
+    code:lineHint 143 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx#HaltedRunNotice> a code:Symbol ;
     rdfs:label "HaltedRunNotice" ;
@@ -63534,7 +63612,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx#HaltedRunNotice" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx> ;
-    code:lineHint 153 .
+    code:lineHint 155 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx#RuntimeTimerPanel> a code:Symbol ;
     rdfs:label "RuntimeTimerPanel" ;
@@ -63542,7 +63620,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx#RuntimeTimerPanel" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx> ;
-    code:lineHint 617 .
+    code:lineHint 620 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx> code:usesTestId <https://wod.wiki/code/testid/live-run-resume> .
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/editor/RuntimeTimerPanel.tsx> code:usesTestId <https://wod.wiki/code/testid/live-run-save-partial> .
@@ -64592,7 +64670,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/review/FullscreenTimer.tsx#FullscreenTimer" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/review/FullscreenTimer.tsx> ;
-    code:lineHint 107 .
+    code:lineHint 109 .
 
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/review/FullscreenTimer.tsx> code:usesTestId <https://wod.wiki/code/testid/timer-fullscreen-overlay> .
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/review/FullscreenTimer.tsx> code:usesTestId <https://wod.wiki/code/testid/output-statements-table> .
@@ -66839,7 +66917,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 458 .
+    code:lineHint 459 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -74618,7 +74696,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#ParkedRun" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 44 .
+    code:lineHint 46 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#pendingRuntimes> a code:Symbol ;
     rdfs:label "pendingRuntimes" ;
@@ -74626,7 +74704,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#pendingRuntimes" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 57 .
+    code:lineHint 59 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#parkedRuns> a code:Symbol ;
     rdfs:label "parkedRuns" ;
@@ -74634,7 +74712,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#parkedRuns" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 58 .
+    code:lineHint 60 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#activeRuntimes> a code:Symbol ;
     rdfs:label "activeRuntimes" ;
@@ -74642,7 +74720,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#activeRuntimes" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 59 .
+    code:lineHint 61 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#parkRun> a code:Symbol ;
     rdfs:label "parkRun" ;
@@ -74650,7 +74728,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#parkRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 61 .
+    code:lineHint 63 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#takeParkedRun> a code:Symbol ;
     rdfs:label "takeParkedRun" ;
@@ -74658,7 +74736,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#takeParkedRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 65 .
+    code:lineHint 67 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#peekParkedRun> a code:Symbol ;
     rdfs:label "peekParkedRun" ;
@@ -74666,7 +74744,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#peekParkedRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 71 .
+    code:lineHint 73 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#findParkedRunByDate> a code:Symbol ;
     rdfs:label "findParkedRunByDate" ;
@@ -74674,7 +74752,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#findParkedRunByDate" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 75 .
+    code:lineHint 77 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#clearParkedRun> a code:Symbol ;
     rdfs:label "clearParkedRun" ;
@@ -74682,7 +74760,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#clearParkedRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 82 .
+    code:lineHint 84 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#HaltedRunMarker> a code:Symbol ;
     rdfs:label "HaltedRunMarker" ;
@@ -74690,7 +74768,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#HaltedRunMarker" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 86 .
+    code:lineHint 88 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#LiveRunCheckpoint> a code:Symbol ;
     rdfs:label "LiveRunCheckpoint" ;
@@ -74698,7 +74776,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#LiveRunCheckpoint" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 95 .
+    code:lineHint 97 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#sameRunNoteId> a code:Symbol ;
     rdfs:label "sameRunNoteId" ;
@@ -74706,7 +74784,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#sameRunNoteId" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 116 .
+    code:lineHint 120 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#ActiveRunState> a code:Symbol ;
     rdfs:label "ActiveRunState" ;
@@ -74714,7 +74792,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#ActiveRunState" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 244 .
+    code:lineHint 251 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#useActiveRunStore> a code:Symbol ;
     rdfs:label "useActiveRunStore" ;
@@ -74722,7 +74800,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#useActiveRunStore" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 272 .
+    code:lineHint 279 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#recordHaltedRun> a code:Symbol ;
     rdfs:label "recordHaltedRun" ;
@@ -74730,7 +74808,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#recordHaltedRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 331 .
+    code:lineHint 338 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#getHaltedRun> a code:Symbol ;
     rdfs:label "getHaltedRun" ;
@@ -74738,7 +74816,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#getHaltedRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 336 .
+    code:lineHint 343 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#clearHaltedRun> a code:Symbol ;
     rdfs:label "clearHaltedRun" ;
@@ -74746,7 +74824,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#clearHaltedRun" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 345 .
+    code:lineHint 352 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#saveLiveRunCheckpoint> a code:Symbol ;
     rdfs:label "saveLiveRunCheckpoint" ;
@@ -74754,7 +74832,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#saveLiveRunCheckpoint" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 354 .
+    code:lineHint 361 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#getLiveRunCheckpoint> a code:Symbol ;
     rdfs:label "getLiveRunCheckpoint" ;
@@ -74762,7 +74840,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#getLiveRunCheckpoint" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 359 .
+    code:lineHint 366 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/stores/activeRunStore.ts#clearLiveRunCheckpoint> a code:Symbol ;
     rdfs:label "clearLiveRunCheckpoint" ;
@@ -74770,7 +74848,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/stores/activeRunStore.ts#clearLiveRunCheckpoint" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/stores/activeRunStore.ts> ;
-    code:lineHint 368 .
+    code:lineHint 375 .
 
 <https://wod.wiki/code/file/apps/playground/src/stores/userCalcStore.ts> a code:File ;
     rdfs:label "userCalcStore.ts" ;
@@ -81437,6 +81515,12 @@ code:linksToStory a owl:ObjectProperty ;
     code:testIdValue "equipment-detail-clone-btn" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
+<https://wod.wiki/code/testid/equipment-detail-delete-btn> a code:TestId ;
+    rdfs:label "equipment-detail-delete-btn" ;
+    code:testIdKey "EQUIPMENT_DETAIL_DELETE_BTN" ;
+    code:testIdValue "equipment-detail-delete-btn" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
 <https://wod.wiki/code/testid/equipment-detail-notebook-editor> a code:TestId ;
     rdfs:label "equipment-detail-notebook-editor" ;
     code:testIdKey "EQUIPMENT_DETAIL_NOTEBOOK_EDITOR" ;
@@ -87746,6 +87830,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:route <https://wod.wiki/code/route/efforts> .
 <https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:route <https://wod.wiki/code/route/dashboards> .
 <https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:route <https://wod.wiki/code/route/settings_system> .
+<https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/wod_note_delete> .
+<https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/wod_notebook_delete> .
 <https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/wod_notebook_list> .
 <https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/agent/PlaygroundAgentProvider.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
@@ -87858,6 +87944,13 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx> bridge:route <https://wod.wiki/code/route/equipment_new> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:touches <https://wod.wiki/code/file/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:seedNoun wod:Page .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:seedNoun wod:Equipment .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:route <https://wod.wiki/code/route/equipment> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:route <https://wod.wiki/code/route/equipment__slug> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.lifecycle.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx> bridge:touches <https://wod.wiki/code/file/apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx> bridge:seedNoun wod:Note .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/ShellPeekIntegration.host.test.tsx> bridge:seedNoun wod:Page .

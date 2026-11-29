@@ -5,10 +5,11 @@
  */
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { requireDestructiveConfirmation, wodNoteDeleteTool, wodNotebookDeleteTool, wodNotebookSaveTool } from '@bitcobblers/wod-wiki-engine/agent';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
 import { SettingsPage } from '../pages/SettingsPage';
-import { AgentConfirmHost } from './AgentConfirmHost';
+import { AgentConfirmHost, requestAgentConfirmation, isAgentConfirmHostMounted } from './AgentConfirmHost';
 import {
   PlaygroundAgentProvider,
   installModelContextExecuteToolAdapter,
@@ -306,6 +307,76 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
       const approvedResult = await approvedPromise;
       expect(approvedResult.ok, approvedResult.error?.message).toBe(true);
       expect(onDanger).toHaveBeenCalledTimes(1);
+    } finally {
+      await host?.cleanup();
+    }
+  });
+
+  it('WW-182/WW-179: AgentConfirmHost awaits human Approve beyond 1.5s for wod_note_delete and wod_notebook_delete, and dismisses dialog on timeout abort', async () => {
+    expect(isAgentConfirmHostMounted()).toBe(false);
+    let host: PlaygroundRenderResult | undefined;
+    try {
+      host = await renderWithPlaygroundHost(
+        <>
+          <PlaygroundAgentProvider />
+          <AgentConfirmHost />
+        </>,
+        {
+          route: '/journal',
+          world: {
+            notes: [
+              { id: 'qa-del-note', title: 'QA Delete Note', rawContent: '# QA Delete Note' },
+            ],
+          },
+        },
+      );
+
+      expect(isAgentConfirmHostMounted()).toBe(true);
+      const createdNb = await wodNotebookSaveTool.execute(
+        { action: 'create', name: 'QA Delete Nb' },
+        { storage: host.storage },
+      );
+
+      // 1. Timeout aborts cleanly and closes AgentConfirmHost dialog (no orphaned Approve button)
+      await expect(
+        requireDestructiveConfirmation(
+          {
+            storage: host.storage,
+            confirmTimeoutMs: 40,
+            confirmDestructive: (req, signal) => requestAgentConfirmation(req, undefined, signal),
+          },
+          { action: 'wod_note_delete', targetId: 'qa-del-note', summary: 'Delete timeout check' },
+        ),
+      ).rejects.toThrow(/User declined or did not confirm/);
+      expect(screen.queryByTestId('agent-confirm-dialog')).toBeNull();
+
+      // 2. Approval on wod_note_delete after slow human pause deletes the note cleanly
+      const deleteNotePromise = wodNoteDeleteTool.execute(
+        { noteId: 'qa-del-note' },
+        {
+          storage: host.storage,
+          confirmTimeoutMs: 120_000,
+          confirmDestructive: (req, signal) => requestAgentConfirmation(req, undefined, signal),
+        },
+      );
+      const approveNoteBtn = await screen.findByTestId('agent-confirm-approve');
+      fireEvent.click(approveNoteBtn);
+      await expect(deleteNotePromise).resolves.toMatchObject({ noteId: 'qa-del-note', deleted: true });
+      expect(await host.storageService.getNote('qa-del-note')).toBeUndefined();
+
+      // 3. Approval on wod_notebook_delete deletes user notebook cleanly
+      const targetNbId = (createdNb as { notebookId: string }).notebookId;
+      const deleteNbPromise = wodNotebookDeleteTool.execute(
+        { notebookId: targetNbId },
+        {
+          storage: host.storage,
+          confirmTimeoutMs: 120_000,
+          confirmDestructive: (req, signal) => requestAgentConfirmation(req, undefined, signal),
+        },
+      );
+      const approveNbBtn = await screen.findByTestId('agent-confirm-approve');
+      fireEvent.click(approveNbBtn);
+      await expect(deleteNbPromise).resolves.toMatchObject({ notebookId: targetNbId, deleted: true });
     } finally {
       await host?.cleanup();
     }

@@ -139,6 +139,7 @@ export const TEST_IDS = {
   EQUIPMENT_DETAIL_LABEL: 'equipment-detail-label',
   EQUIPMENT_DETAIL_SOURCE: 'equipment-detail-source',
   EQUIPMENT_DETAIL_CLONE_BTN: 'equipment-detail-clone-btn',
+  EQUIPMENT_DETAIL_DELETE_BTN: 'equipment-detail-delete-btn',
   EQUIPMENT_DETAIL_NOTEBOOK_EDITOR: 'equipment-detail-notebook-editor',
   EQUIPMENT_NOT_FOUND: 'equipment-not-found',
   EQUIPMENT_NOT_FOUND_CREATE_BTN: 'equipment-not-found-create-btn',

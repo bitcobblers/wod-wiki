@@ -136,6 +136,8 @@ export interface RuntimeTimerPanelProps {
   initialStartedAt?: number;
   /** Status to restore ('running' | 'paused') after mid-run reload (WW-142). */
   initialResumeStatus?: 'running' | 'paused';
+  /** Completed Next transitions to replay on resume after reload (WW-184). */
+  initialAdvanceCount?: number;
 }
 
 export interface HaltedRunNoticeProps {
@@ -221,6 +223,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId }) => {
       ...(cp.elapsedMs > 0 ? { resumeElapsedMs: cp.elapsedMs } : {}),
       ...(cp.startedAt > 0 ? { resumeStartedAt: cp.startedAt } : {}),
       resumeStatus: cp.status,
+      ...(cp.advanceCount && cp.advanceCount > 0 ? { resumeAdvanceCount: cp.advanceCount } : {}),
     });
     clearLiveRunCheckpoint(cp.sessionId);
     clearHaltedRun(cp.sessionId);
@@ -635,6 +638,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   initialElapsedMs,
   initialStartedAt,
   initialResumeStatus,
+  initialAdvanceCount,
 }) => {
   const [runtimeBlock] = useState(() => prepareRuntimeBlock(block));
   const [preRunScript] = useState(() => ({ statements: runtimeBlock.statements }));
@@ -794,6 +798,8 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     initialElapsedMs,
     initialStartTime: initialStartedAt,
   });
+  // Tracks completed Next transitions past WaitingToStart so resuming after reload restores movement cursor (WW-184).
+  const advanceCountRef = useRef<number>(initialAdvanceCount ?? 0);
   const hasAppliedResumeRef = useRef(false);
 
   // Sync the inline runtime's execution status into the active Workbench
@@ -818,18 +824,28 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   // elapsed span, and resume directly into running/paused state.
   useEffect(() => {
     if (!ready || !runtime) return;
-    const resumingElapsed =
-      typeof initialElapsedMs === 'number' &&
-      Number.isFinite(initialElapsedMs) &&
-      initialElapsedMs > 0 &&
+    const resumeAdvanceCount =
+      typeof initialAdvanceCount === 'number' && Number.isFinite(initialAdvanceCount)
+        ? Math.max(0, Math.trunc(initialAdvanceCount))
+        : 0;
+    const resumingCheckpoint =
+      ((typeof initialElapsedMs === 'number' &&
+        Number.isFinite(initialElapsedMs) &&
+        initialElapsedMs > 0) ||
+        resumeAdvanceCount > 0) &&
       !hasAppliedResumeRef.current;
 
-    if (resumingElapsed && execution.status === 'idle') {
+    if (resumingCheckpoint && execution.status === 'idle') {
       hasAppliedResumeRef.current = true;
       if (runtime.stack.current?.blockType === 'WaitingToStart') {
         runtime.handle(new NextEvent(undefined, runtime.nowProvider));
       }
-      seedRuntimeElapsed(runtime, initialElapsedMs);
+      for (let i = 0; i < resumeAdvanceCount && runtime.stack.count > 0; i++) {
+        runtime.handle(new NextEvent(undefined, runtime.nowProvider));
+      }
+      if (typeof initialElapsedMs === 'number' && Number.isFinite(initialElapsedMs) && initialElapsedMs > 0) {
+        seedRuntimeElapsed(runtime, initialElapsedMs);
+      }
       if (runtime.stack.count > 0) {
         if (initialResumeStatus === 'paused') {
           execution.pause();
@@ -858,7 +874,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
       setPendingStart(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- execution identity is unstable each render; field deps avoid a setExecution loop
-  }, [autoStart, pendingStart, ready, execution.status, execution.start, execution.pause, runtime, initialElapsedMs, initialResumeStatus]);
+  }, [autoStart, pendingStart, ready, execution.status, execution.start, execution.pause, runtime, initialElapsedMs, initialResumeStatus, initialAdvanceCount]);
 
   // Surface the first transition to running so tour quest gating can observe
   // an actual run signal rather than just stage visibility.
@@ -1029,6 +1045,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
       elapsedMs: execution.getElapsedTime(),
       status: execution.status === 'paused' ? 'paused' : 'running',
       stepCount: execution.stepCount,
+      advanceCount: advanceCountRef.current,
       ...(typeof window !== 'undefined' ? { returnTo: window.location.pathname } : {}),
     });
   }, [
@@ -1174,12 +1191,17 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     // Sender-side paused gate: paused Next is rejected before the runtime
     // (the runtime remains the final authority for required timers).
     if (execution.status === 'paused' || !runtime) return;
+    const wasWaiting = runtime.stack.current?.blockType === 'WaitingToStart';
     const wasIdle = execution.status === 'idle';
     runtime.handle(new NextEvent(undefined, runtime.nowProvider));
+    if (!wasWaiting) {
+      advanceCountRef.current += 1;
+      persistCheckpointNow();
+    }
     if (wasIdle && runtime.stack.count > 0) {
       execution.start();
     }
-  }, [runtime, execution]);
+  }, [runtime, execution, persistCheckpointNow]);
 
   // ── Live clock authority (priority 0) ── keyboard, touch and Cast commands
   // funnel through one gated handler; disabled while the wizard owns the
