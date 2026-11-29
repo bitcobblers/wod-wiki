@@ -689,4 +689,76 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
       expect(exec.elapsedTime).toBeGreaterThanOrEqual(51_342);
     });
   });
+
+  it('WW-184: checkpoints advanceCount on Next, forwards resumeAdvanceCount on Resume, and restores movement cursor position', async () => {
+    const { pendingRuntimes } = await import('../../../../app/runtimeStore');
+    pendingRuntimes.clear();
+
+    const script = '3 rounds\n  5 Pushups\n  5 Squats';
+    useActiveRunStore.getState().setActiveSessionMeta('sess-ww184-live', 'note-ww184');
+    render(
+      <RuntimeTimerPanel
+        block={makeBlock(script)}
+        resultId="sess-ww184-live"
+        noteId="note-ww184"
+        autoStart
+        onClose={() => undefined}
+      />,
+    );
+
+    await startFromReadyGate();
+
+    // Advance past 5 Pushups into 5 Squats (WW-184)
+    const runtime1 = useActiveRunStore.getState().runtime;
+    expect(runtime1).not.toBeNull();
+    expect(runtime1?.stack.current?.label).toContain('Pushups');
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+
+    await waitFor(() => {
+      expect(useActiveRunStore.getState().runtime?.stack.current?.label).toContain('Squats');
+    });
+
+    const cp = getLiveRunCheckpoint('note-ww184');
+    expect(cp?.advanceCount).toBe(1);
+    cleanup();
+
+    // Simulate reload + HaltedRunNotice Resume workout
+    useActiveRunStore.getState().setRuntime(null);
+    render(
+      <MemoryRouter initialEntries={['/note/note-ww184']}>
+        <Routes>
+          <Route path="/note/:noteId" element={<HaltedRunNotice noteId="note-ww184" />} />
+          <Route path="/run/:runtimeId" element={<div data-testid="ww184-resumed-route" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId(TEST_IDS.LIVE_RUN_RESUME));
+    await waitFor(() => expect(screen.getByTestId('ww184-resumed-route')).toBeDefined());
+
+    const [[, pending]] = Array.from(pendingRuntimes.entries());
+    expect(pending.resumeAdvanceCount).toBe(1);
+    cleanup();
+    pendingRuntimes.clear();
+
+    // Mount resumed RuntimeTimerPanel with initialAdvanceCount=1 -> lands directly on 5 Squats
+    render(
+      <RuntimeTimerPanel
+        block={makeBlock(script)}
+        resultId="sess-ww184-resumed"
+        noteId="note-ww184"
+        autoStart
+        initialElapsedMs={pending.resumeElapsedMs ?? 12_000}
+        initialStartedAt={pending.resumeStartedAt ?? Date.now() - 12_000}
+        initialResumeStatus="running"
+        initialAdvanceCount={pending.resumeAdvanceCount}
+        onClose={() => undefined}
+      />,
+    );
+
+    await waitFor(() => {
+      const rt = useActiveRunStore.getState().runtime;
+      expect(rt?.stack.current?.label).toContain('Squats');
+      expect(useActiveRunStore.getState().execution.status).toBe('running');
+    });
+  });
 });

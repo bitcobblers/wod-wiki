@@ -85,7 +85,7 @@ const StackBlockItem: React.FC<{
     isLeaf: boolean;
     isRoot?: boolean;
     debug?: boolean;
-}> = ({ block, isLeaf, debug: debugProp }) => {
+}> = ({ block, isLeaf, isRoot = false, debug: debugProp }) => {
     // Consume debug context directly as fallback if prop not passed
     const { isDebugMode } = useDebugMode();
     const debug = debugProp ?? isDebugMode;
@@ -161,7 +161,7 @@ const StackBlockItem: React.FC<{
 
     // Counts-first labels: a round level reads "Round 2 / 3", every other
     // level keeps its plain label (session root always block.label).
-    const isRoundLevel = !isLeaf && roundDisplay != null;
+    const isRoundLevel = !isLeaf && !isRoot && block.blockType !== 'SessionRoot' && roundDisplay != null;
 
     // Leaf metric chips — prototype .mt-chip: small mono chips tinted by the
     // metric hue (themed presentation tokens carry the metric-* classes).
@@ -419,6 +419,7 @@ export const RuntimeStackView: React.FC<{
                         <StackBlockItem
                             block={block}
                             isLeaf={isLeaf}
+                            isRoot={index === 0 || block.blockType === 'SessionRoot'}
                             debug={debug}
                         />
 

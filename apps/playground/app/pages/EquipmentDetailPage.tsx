@@ -12,16 +12,30 @@
  */
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import type { EditorView } from '@codemirror/view';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { notebookSlugFromId, toNotebookId } from '@bitcobblers/wod-wiki-engine';
+import { Trash2 } from 'lucide-react';
+import { makeScopedOverrideId, notebookSlugFromId, toNotebookId } from '@bitcobblers/wod-wiki-engine';
 import { DocumentDuplicateIcon } from '@heroicons/react/20/solid';
-import { Button, Badge } from "@bitcobblers/wod-wiki-ui/primitives";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Badge,
+  Button,
+  DialogFooter,
+  DialogHeader,
+} from "@bitcobblers/wod-wiki-ui/primitives";
 import { NoteEditor } from '@/components/organisms/editor/NoteEditor';
 import { useTheme } from '@/contexts/ThemeProvider';
 import { JournalPageShell } from '@/panels/page-shells';
 import type { ScriptBlock } from '@/components/Editor/types';
 import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
 import { useEquipmentContent, useEquipmentLinks, blankEquipmentDocument } from '../hooks/useEquipmentContent';
+import { readCreateDraft, writeCreateDraft, clearCreateDraft } from '../hooks/usePropertyNote';
 import { useNotePageNav } from './shared/useNotePageNav';
 import {
   NoteContextNav,
@@ -69,6 +83,7 @@ export function EquipmentDetailPage() {
     equipment,
     isEditable,
     notFound,
+    remove,
     cloneForEdit,
     error,
     onLineChange,
@@ -92,25 +107,128 @@ export function EquipmentDetailPage() {
   const [scriptBlocks, setScriptBlocks] = useState<ScriptBlock[]>([]);
   const [widgetComposerOpen, setWidgetComposerOpen] = useState(false);
   const [overrideSheetOpen, setOverrideSheetOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingEquipment, setDeletingEquipment] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const isDeletingRef = useRef(false);
   const equipmentScope = useMemo(
     () => (slug ? resolveEntityScope({ kind: 'equipment', slug, label: equipment?.label ?? slug }) : null),
     [slug, equipment?.label],
   );
+  // Prevent unmount autosave flush from racing with deletion (WW-183).
+  const activeSetDocument = useCallback((next: string) => {
+    if (isDeletingRef.current) return;
+    setDocument(next);
+  }, [setDocument]);
+  const activeOnBlur = useCallback(() => {
+    if (isDeletingRef.current) return;
+    onBlur();
+  }, [onBlur]);
+  const activeFlush = useCallback(() => {
+    if (isDeletingRef.current) return Promise.resolve();
+    return flush();
+  }, [flush]);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!equipment || deletingEquipment) return;
+    setDeletingEquipment(true);
+    setDeleteError(null);
+    isDeletingRef.current = true;
+    try {
+      if (scopedNotebookId) {
+        const overrideId = makeScopedOverrideId(scopedNotebookId, 'equipment', equipment.slug);
+        const targetOwnerNoteId = `override/${notebookSlugFromId(scopedNotebookId)}/equipment/${equipment.slug}`;
+        await storageService.storage.transaction(
+          ['notes', 'property_overrides'],
+          'readwrite',
+          async (tx) => {
+            await tx.readwrite('property_overrides').delete(overrideId);
+            await tx.readwrite('notes').delete(targetOwnerNoteId);
+          },
+        );
+        await refresh();
+        setConfirmDeleteOpen(false);
+        toast({
+          title: 'Override deleted',
+          description: `Removed the ${notebookSlugFromId(scopedNotebookId)} override for "${equipment.label}".`,
+        });
+        void navigate(equipmentPath(equipment.slug), { replace: true });
+        return;
+      }
+
+      if (equipment.sourceId === 'notebook/custom' || equipment.ownerNoteId?.startsWith('override/')) {
+        const overrideId = makeScopedOverrideId('notebook/custom', 'equipment', equipment.slug);
+        const targetOwnerNoteId = equipment.ownerNoteId ?? `override/custom/equipment/${equipment.slug}`;
+        await storageService.storage.transaction(
+          ['notes', 'property_overrides'],
+          'readwrite',
+          async (tx) => {
+            await tx.readwrite('property_overrides').delete(overrideId);
+            await tx.readwrite('notes').delete(targetOwnerNoteId);
+          },
+        );
+        await refresh();
+      } else {
+        await remove();
+      }
+      setConfirmDeleteOpen(false);
+      toast({
+        title: 'Equipment deleted',
+        description: `Deleted custom equipment "${equipment.label}".`,
+      });
+      void navigate(ROUTE_PATTERNS.equipment, { replace: true });
+    } catch (err) {
+      isDeletingRef.current = false;
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete equipment.');
+    } finally {
+      setDeletingEquipment(false);
+    }
+  }, [equipment, deletingEquipment, scopedNotebookId, refresh, remove, navigate]);
+
   // ── Create mode ("/equipment/new?mode=create" or "?mode=create" on any slug) ──
-  const [createDocument, setCreateDocument] = useState(() => {
+  const buildBlankCreateDoc = useCallback((targetSlug: string | undefined): string => {
     const doc = blankEquipmentDocument(
-      slug && slug !== 'new' ? slug.trim().toLowerCase().replace(/\s+/g, '-') : '',
+      targetSlug && targetSlug !== 'new' ? targetSlug.trim().toLowerCase().replace(/\s+/g, '-') : '',
     );
     return doc.endsWith('\n\n') ? doc : `${doc}\n\n`;
-  });
+  }, []);
+  const initialCreateDocRef = useRef(buildBlankCreateDoc(slug));
+  const [createDocument, setCreateDocument] = useState(() => readCreateDraft('equipment', slug) ?? initialCreateDocRef.current);
   const createDocumentRef = useRef(createDocument);
+  const createEditorViewRef = useRef<EditorView | null>(null);
+  const createSeedSlugRef = useRef<string | undefined>(slug);
+  useEffect(() => {
+    if (!isCreateMode) {
+      createEditorViewRef.current = null;
+      return;
+    }
+    if (createSeedSlugRef.current !== slug) {
+      createSeedSlugRef.current = slug;
+      const fresh = buildBlankCreateDoc(slug);
+      initialCreateDocRef.current = fresh;
+      const restored = readCreateDraft('equipment', slug) ?? fresh;
+      createDocumentRef.current = restored;
+      setCreateDocument(restored);
+    }
+  }, [isCreateMode, slug, buildBlankCreateDoc]);
+  const isCreateDirty = isCreateMode && createDocument !== initialCreateDocRef.current;
+  useEffect(() => {
+    if (!isCreateDirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isCreateDirty]);
   const handleCreateDocumentChange = useCallback((next: string) => {
     createDocumentRef.current = next;
     setCreateDocument(next);
-  }, []);
+    writeCreateDraft('equipment', slug, next);
+  }, [slug]);
 
   const handleCreateSubmit = useCallback(async () => {
-    const activeCreateDoc = createDocumentRef.current;
+    const activeCreateDoc = createEditorViewRef.current?.state.doc.toString() ?? createDocumentRef.current;
     const { equipment: parsed, errors } = documentToEquipment(activeCreateDoc);
     if (errors.length > 0) {
       toast({ title: 'Invalid YAML', description: errors.join('\n'), variant: 'destructive' });
@@ -140,6 +258,8 @@ export function EquipmentDetailPage() {
         expectedSourceRevision: 0,
       });
       await refresh();
+      clearCreateDraft('equipment', slug);
+      clearCreateDraft('equipment', slugValue);
       void navigate(equipmentPath(slugValue), { replace: true });
     } catch (err) {
       // Draft state is untouched — the document stays editable in the editor.
@@ -149,7 +269,7 @@ export function EquipmentDetailPage() {
         variant: 'destructive',
       });
     }
-  }, [refresh, navigate]);
+  }, [slug, refresh, navigate]);
 
   // ── L3 nav from document content (display-only links — equipment bodies
   // are reference material, not runnable workouts) ──────────────────────────
@@ -200,6 +320,22 @@ export function EquipmentDetailPage() {
           ]
         : []),
       { id: 'copy-link', label: 'Copy link', group: 'share' as const, onRun: handleCopyLink },
+      ...(equipment && (Boolean(scopedNotebookId) || isEditable)
+        ? [
+            {
+              id: 'delete',
+              label: 'Delete equipment',
+              icon: Trash2,
+              testId: TEST_IDS.EQUIPMENT_DETAIL_DELETE_BTN,
+              group: 'danger' as const,
+              onRun: () => {
+                setDeleteError(null);
+                setConfirmDeleteOpen(true);
+              },
+              key: `${equipment.slug}:delete`,
+            },
+          ]
+        : []),
     ],
   });
 
@@ -295,7 +431,18 @@ export function EquipmentDetailPage() {
           </Button>
         }
       >
-        <Button variant="outline" onClick={() => navigate(ROUTE_PATTERNS.equipment)}>
+        {isCreateDirty && (
+          <Badge variant="outline" data-testid="create-draft-unsaved-badge">
+            Unsaved draft
+          </Badge>
+        )}
+        <Button
+          variant="outline"
+          onClick={() => {
+            clearCreateDraft('equipment', slug);
+            void navigate(ROUTE_PATTERNS.equipment);
+          }}
+        >
           Cancel
         </Button>
       </ResponsiveActions>
@@ -309,8 +456,12 @@ export function EquipmentDetailPage() {
           editor={
             <div className="relative" data-testid="equipment-create-editor">
               <NoteEditor
+                key={`equipment-create-${slug ?? 'new'}`}
                 value={createDocument}
                 onChange={handleCreateDocumentChange}
+                onViewCreated={(view) => {
+                  createEditorViewRef.current = view;
+                }}
                 theme={actualTheme}
                 readonly={false}
                 showLineNumbers={true}
@@ -398,13 +549,14 @@ export function EquipmentDetailPage() {
               </Badge>
             </div>
             <NoteEditor
+              key={`equipment-detail-${ownerNoteId}`}
               noteId={ownerNoteId}
               value={document}
-              onChange={setDocument}
+              onChange={activeSetDocument}
               onCursorPositionChange={onLineChange}
-              onBlur={onBlur}
-              onSaveRequest={flush}
-              onCommitChange={flush}
+              onBlur={activeOnBlur}
+              onSaveRequest={activeFlush}
+              onCommitChange={activeFlush}
               theme={actualTheme}
               readonly={false}
               showLineNumbers={true}
@@ -525,6 +677,51 @@ export function EquipmentDetailPage() {
           }
         }}
       />
+      <AlertDialog
+        open={confirmDeleteOpen}
+        onOpenChange={(open) => {
+          if (!deletingEquipment) {
+            setConfirmDeleteOpen(open);
+            if (!open) setDeleteError(null);
+          }
+        }}
+      >
+        <AlertDialogBackdrop />
+        <AlertDialogContent data-testid="equipment-delete-dialog">
+          <DialogHeader>
+            <AlertDialogTitle>{scopedNotebookId ? 'Delete scoped override?' : 'Delete custom equipment?'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {scopedNotebookId
+                ? `Remove the ${notebookSlugFromId(scopedNotebookId)} override for "${equipment.label}"? The bundled catalog definition remains untouched.`
+                : `Permanently delete custom equipment "${equipment.label}"? Bundled equipment and your workout sessions remain untouched.`}
+            </AlertDialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-destructive">
+              {deleteError}
+            </p>
+          )}
+          <DialogFooter>
+            <AlertDialogClose
+              disabled={deletingEquipment}
+              onClick={() => setDeleteError(null)}
+              data-testid="equipment-delete-cancel"
+            >
+              Cancel
+            </AlertDialogClose>
+            <AlertDialogClose
+              value="confirm"
+              data-variant="destructive"
+              disabled={deletingEquipment}
+              data-agent-confirm={`Deletes equipment "${equipment.label}"`}
+              action={() => handleConfirmDelete()}
+              data-testid="equipment-delete-confirm"
+            >
+              {deletingEquipment ? 'Deleting…' : scopedNotebookId ? 'Delete override' : 'Delete equipment'}
+            </AlertDialogClose>
+          </DialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

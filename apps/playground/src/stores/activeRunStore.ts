@@ -39,6 +39,8 @@ export interface PendingRuntime {
   resumeStartedAt?: number;
   /** Execution state captured at checkpoint time (WW-142). */
   resumeStatus?: 'running' | 'paused';
+  /** Completed Next transitions to replay on resume after reload (WW-184). */
+  resumeAdvanceCount?: number;
 }
 
 export interface ParkedRun {
@@ -107,6 +109,8 @@ export interface LiveRunCheckpoint {
   elapsedMs: number;
   status: 'running' | 'paused';
   stepCount: number;
+  /** Number of Next transitions past WaitingToStart at checkpoint time (WW-184). */
+  advanceCount?: number;
   returnTo?: string;
 }
 
@@ -159,6 +163,9 @@ function readLiveCheckpointFromStorage(): LiveRunCheckpoint | null {
       elapsedMs: typeof parsed.elapsedMs === 'number' && Number.isFinite(parsed.elapsedMs) ? parsed.elapsedMs : 0,
       status: parsed.status === 'paused' ? 'paused' : 'running',
       stepCount: typeof parsed.stepCount === 'number' && Number.isFinite(parsed.stepCount) ? parsed.stepCount : 0,
+      ...(typeof parsed.advanceCount === 'number' && Number.isFinite(parsed.advanceCount)
+        ? { advanceCount: parsed.advanceCount }
+        : {}),
       ...(typeof parsed.returnTo === 'string' ? { returnTo: parsed.returnTo } : {}),
     };
   } catch {

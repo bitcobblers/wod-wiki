@@ -26,25 +26,42 @@ function notify(): void {
   for (const l of listeners) l();
 }
 
-function promptModal(request: AgentConfirmationRequest): Promise<boolean> {
+function promptModal(
+  request: AgentConfirmationRequest,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted) {
+    return Promise.resolve(false);
+  }
   if (activeConfirm) {
     activeConfirm.resolve(false);
   }
   return new Promise<boolean>((resolve) => {
     const id = confirmSeq++;
+    let settled = false;
+    const finish = (approved: boolean) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      if (activeConfirm?.id === id) {
+        activeConfirm = null;
+        notify();
+      }
+      resolve(approved);
+    };
+    const onAbort = () => finish(false);
+    signal?.addEventListener('abort', onAbort, { once: true });
     activeConfirm = {
       id,
       request,
-      resolve: (approved: boolean) => {
-        if (activeConfirm?.id === id) {
-          activeConfirm = null;
-          notify();
-        }
-        resolve(approved);
-      },
+      resolve: finish,
     };
     notify();
   });
+}
+
+export function isAgentConfirmHostMounted(): boolean {
+  return listeners.size > 0;
 }
 
 export interface WebMcpInteractionClientLike {
@@ -60,16 +77,21 @@ export interface WebMcpExecuteOptionsLike {
 export async function requestAgentConfirmation(
   request: AgentConfirmationRequest,
   executeOptions?: unknown,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const opts =
     executeOptions && typeof executeOptions === 'object'
       ? (executeOptions as WebMcpExecuteOptionsLike)
       : undefined;
+  const combinedSignal =
+    signal && opts?.signal
+      ? AbortSignal.any([signal, opts.signal])
+      : signal ?? opts?.signal;
   const interactionFn = opts?.client?.requestUserInteraction ?? opts?.requestUserInteraction;
   if (typeof interactionFn === 'function') {
-    return interactionFn(() => promptModal(request));
+    return interactionFn(() => promptModal(request, combinedSignal));
   }
-  return promptModal(request);
+  return promptModal(request, combinedSignal);
 }
 
 export const AgentConfirmHost: React.FC = () => {

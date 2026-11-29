@@ -1,9 +1,11 @@
 import React from 'react';
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { render, screen } from '@testing-library/react';
-import { getOutputsForHistoryBlock, HistorySummaryView } from '@/components/atoms/VisualStateComponents';
-import { MetricType, OutputStatement, OutputStatementType } from '@bitcobblers/wod-wiki-engine';
+import { getOutputsForHistoryBlock, HistorySummaryView, RuntimeStackView } from '@/components/atoms/VisualStateComponents';
+import { MetricType, OutputStatement, OutputStatementType, createParser, NextEvent } from '@bitcobblers/wod-wiki-engine';
 import { TimeSpan } from '@bitcobblers/wod-wiki-engine';
+import { ScriptRuntimeProvider } from '@bitcobblers/wod-wiki-engine/react';
+import { createRuntimeForBlock } from '@/app/editor/runtimeTimerModel';
 
 function makeOutput(type: OutputStatementType, stackLevel: number): OutputStatement {
     return new OutputStatement({
@@ -139,5 +141,41 @@ describe('getOutputsForHistoryBlock', () => {
         });
 
         expect(getOutputsForHistoryBlock([quickSet], 1, 2)).toHaveLength(1);
+    });
+});
+
+describe('WW-165 — RuntimeStackView root vs rounds badge', () => {
+    it('renders SessionRoot with its plain label instead of Round 1 / 1 while keeping Round 1 / 3 on the Rounds block', () => {
+        const content = '3 rounds\n  5 Pushups\n  5 Squats';
+        const script = createParser().read(content);
+        const rt = createRuntimeForBlock({
+            id: 'ww165-block',
+            dialect: 'time',
+            startLine: 0,
+            endLine: 2,
+            content,
+            statements: script.statements,
+            state: 'idle',
+            version: 1,
+            createdAt: 0,
+            widgetIds: {},
+        });
+        expect(rt).not.toBeNull();
+        // Advance past WaitingToStart into 5 Pushups inside Round 1 of 3
+        rt!.handle(new NextEvent(undefined, rt!.nowProvider));
+
+        const { container } = render(
+            <ScriptRuntimeProvider runtime={rt!}>
+                <RuntimeStackView runtime={rt!} outputs={[]} />
+            </ScriptRuntimeProvider>,
+        );
+        const text = container.textContent ?? '';
+        expect(text).not.toContain('1 / 1');
+        expect(text).toContain('Session');
+        expect(text).toContain('Round');
+        expect(text).toContain('1 / 3');
+        expect(text).toContain('5 Pushups');
+
+        rt!.dispose();
     });
 });

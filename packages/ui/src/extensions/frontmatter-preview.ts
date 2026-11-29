@@ -2481,6 +2481,27 @@ export const frontmatterKeymap = Prec.highest(
   ]),
 );
 
+const frontmatterBodyClick = EditorView.domEventHandlers({
+  mousedown(event, view) {
+    if (view.state.readOnly) return false;
+    if (view.state.field(frontmatterSource)) return false;
+    const target = event.target;
+    if (!(target instanceof Node)) return false;
+    if (target instanceof Element && target.closest('.cm-frontmatter-preview')) return false;
+    const { sections } = view.state.field(sectionField);
+    const fm = sections.find((s) => s.type === 'frontmatter');
+    if (fm && fm.to === view.state.doc.length) {
+      view.dispatch({
+        changes: { from: fm.to, insert: '\n\n' },
+        selection: { anchor: fm.to + 2 },
+      });
+      view.focus();
+      return true;
+    }
+    return false;
+  },
+});
+
 export const frontmatterPreview: Extension = [
   referenceReloadVersion,
   frontmatterDetailed,
@@ -2488,4 +2509,5 @@ export const frontmatterPreview: Extension = [
   frontmatterPreviewField,
   frontmatterDetailSync,
   frontmatterKeymap,
+  frontmatterBodyClick,
 ];

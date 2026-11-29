@@ -1334,4 +1334,25 @@ summaries.totalWork: sum(work)
       container.remove();
     }
   });
+
+  it('WW-186: appends an editable body line and focuses when clicking a frontmatter-only document', () => {
+    const doc = '---\nslug: kb-only\nlabel: KB Only\n---';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+    });
+
+    try {
+      const contentEl = container.querySelector('.cm-content') as HTMLElement;
+      expect(contentEl).toBeTruthy();
+      contentEl.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      expect(view.state.doc.toString()).toBe('---\nslug: kb-only\nlabel: KB Only\n---\n\n');
+      expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
 });

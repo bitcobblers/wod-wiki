@@ -409,6 +409,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         initialElapsedMs={pending.resumeElapsedMs}
         initialStartedAt={pending.resumeStartedAt}
         initialResumeStatus={pending.resumeStatus}
+        initialAdvanceCount={pending.resumeAdvanceCount}
         adoptRuntime={initial.adoptedRuntime}
         parkOnUnmount
         onPark={handlePark}

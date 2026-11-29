@@ -51,4 +51,35 @@ describe('WW-049 — wod_note_delete without confirmId settles promptly', () => 
     const stillExists = await storage.readonly('notes').get(noteId);
     expect(stillExists).toBeDefined();
   });
+
+  it('WW-182: aborts pending confirmation signal on timeout so UI confirm modals dismiss cleanly', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    let aborted = false;
+    const ctx: AgentDomainContext = {
+      storage,
+      baseUrl: 'https://wod.wiki',
+      feedTree: new MemoryFeedTree(),
+      confirmTimeoutMs: 50,
+      confirmDestructive: (_req, signal) =>
+        new Promise<boolean>((resolve) => {
+          signal?.addEventListener('abort', () => {
+            aborted = true;
+            resolve(false);
+          });
+        }),
+    };
+
+    const upserted = await wodNoteUpsertTool.execute(
+      {
+        title: 'WW182 Timeout Signal Note',
+        content: '# WW182 Note',
+      },
+      ctx,
+    );
+
+    await expect(
+      wodNoteDeleteTool.execute({ noteId: upserted.noteId }, ctx),
+    ).rejects.toBeInstanceOf(AgentConfirmationRequiredError);
+    expect(aborted).toBe(true);
+  });
 });
