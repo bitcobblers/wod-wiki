@@ -2803,6 +2803,47 @@
     qa:stepIndex 5 ;
     qa:beatOrder 5 .
 
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder> a qa:StoryTest ;
+    rdfs:label "Workbench/Runtime Scenarios / ScenarioBuilder" ;
+    qa:tier "T2" ;
+    qa:seam "T2b-story" ;
+    qa:hasPlayTest true ;
+    qa:hasStep <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Seed>, <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Enter>, <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Sense>, <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Drive>, <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Prove> .
+
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Seed> a qa:Step ;
+    rdfs:label "Seed: props/args" ;
+    qa:hasBeat qa:Seed ;
+    qa:stepIndex 1 ;
+    qa:beatOrder 1 ;
+    qa:nextStep <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Enter> .
+
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Enter> a qa:Step ;
+    rdfs:label "Enter: RuntimeScenarioBuilder" ;
+    qa:hasBeat qa:Enter ;
+    qa:stepIndex 2 ;
+    qa:beatOrder 2 ;
+    qa:nextStep <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Sense> .
+
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Sense> a qa:Step ;
+    rdfs:label "Sense: rendered DOM" ;
+    qa:hasBeat qa:Sense ;
+    qa:stepIndex 3 ;
+    qa:beatOrder 3 ;
+    qa:nextStep <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Drive> .
+
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Drive> a qa:Step ;
+    rdfs:label "Drive: click, keyboard" ;
+    qa:hasBeat qa:Drive ;
+    qa:stepIndex 4 ;
+    qa:beatOrder 4 ;
+    qa:nextStep <https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Prove> .
+
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder/beat/Prove> a qa:Step ;
+    rdfs:label "Prove: 6 expect() assertion(s)" ;
+    qa:hasBeat qa:Prove ;
+    qa:stepIndex 5 ;
+    qa:beatOrder 5 .
+
 <https://wod.wiki/qa/story/track-runtime-debug-panel--embedded-debugger> a qa:StoryTest ;
     rdfs:label "Track/Runtime Debug Panel / EmbeddedDebugger" ;
     qa:tier "T2" ;

@@ -72,7 +72,6 @@ import { ProgressBar } from '../../components/atoms/ProgressBar'
 import { parseQuery, isFindQuery, isPipelineQuery, notebookSlugFromId, serialize, type NoteUsageCounts, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine'
 import { suggestWqlSyntaxHint, wqlFilterKeys, wqlGroupingDimensions } from '@bitcobblers/wod-wiki-wql'
 import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui'
-import { toggleGroupDimension } from '../../nav/panels/conditionsFacets'
 import { createPortal } from 'react-dom'
 import {
   StickyPageHeader,
@@ -89,7 +88,6 @@ import {
 } from '../../lib/entryGrouping'
 import {
   resolveFallbackGroupDimension,
-  resolveGroupByOptions,
 } from '../../lib/groupByOptions'
 import { queryConfigSurface } from '../../lib/queryConfigSurfaces'
 import { QuerySettingsDialog } from '../../components/organisms/wql/QuerySettingsDialog'
@@ -111,7 +109,7 @@ import { useViewSettings, type LayoutMode } from '../../lib/viewSettingsStorage'
 import { resolveAvailableLayouts } from './layoutMeta'
 import { LIBRARY_BATCH_SIZE, useBatchedItems, type BatchedItems } from '../../hooks/useBatchedItems'
 import { todayKey } from '@/lib/dateFormat'
-import { currentMonthKey, monthWindowClause, withoutWindow, withGroupBy, withWindow } from '../../lib/wqlEdits'
+import { currentMonthKey, monthWindowClause, withoutWindow, withWindow } from '../../lib/wqlEdits'
 import { LibraryRow } from '../library/LibraryRow'
 import { PropertyTable } from './PropertyTable'
 import { StreamFeed } from './StreamFeed'
@@ -127,7 +125,6 @@ import { startEntryRun } from '../../lib/entryRun'
 import { playgroundPath } from '../../lib/routes'
 import { StreamViewPopover } from './StreamViewPopover'
 import { SchedulePeekDrawer } from './SchedulePeekDrawer'
-import { type OverlayFilterMode } from './CalendarChrome'
 import type { Note as StoredNote, Session as StoredSession, ScheduleItem } from '@/types/storage'
 import { storageService } from '@/services/storage'
 import { toEntry } from '../../lib/entryMapper'
@@ -541,7 +538,6 @@ export function QueriableStreamView({
   // The calendar layouts start a new entry on a given day; the dialog lives
   // here so the calendar never owns a creation flow of its own.
   const [createOnDate, setCreateOnDate] = useState<string | null>(null)
-  const [overlayMode, setOverlayMode] = useState<OverlayFilterMode>('all')
   const [inspectedEntry, setInspectedEntry] = useState<Entry | null>(null)
   const [inspectedDay, setInspectedDay] = useState<string | null>(null)
   const handleInspectEntry = useCallback((entry: Entry) => {
@@ -631,7 +627,6 @@ export function QueriableStreamView({
       availableLayouts,
       groupBy: settings.groupBy,
       month: urlMonthParam,
-      overlayMode,
       ...(notebookSlugParam && activeNotebookMeta
         ? {
             notebookDetail: {
@@ -651,9 +646,8 @@ export function QueriableStreamView({
       },
       setGroupBy,
       setMonth: handleMonthChange,
-      setOverlayMode,
     })
-  }, [profile.route, profile.defaultWql, query, streamBusy, layout, availableLayouts, settings.groupBy, urlMonthParam, overlayMode, notebookSlugParam, activeNotebookMeta, setQuery, setLayout, setGroupBy, handleMonthChange, setOverlayMode])
+  }, [profile.route, profile.defaultWql, query, streamBusy, layout, availableLayouts, settings.groupBy, urlMonthParam, notebookSlugParam, activeNotebookMeta, setQuery, setLayout, setGroupBy, handleMonthChange])
   const [actionError, setActionError] = useState<string | null>(null)
   // Mobile: the query bar portals into the app navbar (no page header).
   const isMobile = useIsMobile()
@@ -1435,7 +1429,7 @@ export function QueriableStreamView({
       return enrichedEntries
     }
     if (allScheduleItems.length === 0 && overlaySessions.length === 0) {
-      return overlayMode === 'all' ? enrichedEntries : overlayMode === 'planned' ? enrichedEntries : []
+      return enrichedEntries
     }
     const matchingNoteIds = new Set(enrichedEntries.map((e) => e.id))
     const enforceNoteFilter =
@@ -1479,47 +1473,41 @@ export function QueriableStreamView({
           startTime: s.startTime,
         })),
       }
-      if (overlayMode === 'all' || (overlayMode === 'planned' && paired.length === 0) || (overlayMode === 'logged' && paired.length > 0)) {
-        overlay.push(itemEntry)
-      }
+      overlay.push(itemEntry)
     }
 
-    if (overlayMode === 'all' || overlayMode === 'logged') {
-      for (const sess of adhocSessions) {
-        const sessDate = sess.sessionDate ?? journalSchedule.todayKey(sess.startTime || sess.createdAt)
-        const note = overlayNotesById.get(sess.noteId)
-        const base = note ? toEntry(note) : enrichedEntries.find((e) => e.id === sess.noteId)
-        if (!base) continue
-        coveredNoteDates.add(`${base.id}:${sessDate}`)
-        overlay.push({
-          ...base,
-          id: base.id,
-          date: sessDate,
-          scheduledDates: [sessDate],
-          overlayKind: 'logged',
-          adHocSessionId: sess.id,
-          adHocSessionDate: sessDate,
-          noteSourceRevision: sess.noteSourceRevision,
-          pairedSessions: [{
-            sessionId: sess.id,
-            duration: sess.duration,
-            completed: sess.completed,
-            startTime: sess.startTime,
-          }],
-        })
-      }
+    for (const sess of adhocSessions) {
+      const sessDate = sess.sessionDate ?? journalSchedule.todayKey(sess.startTime || sess.createdAt)
+      const note = overlayNotesById.get(sess.noteId)
+      const base = note ? toEntry(note) : enrichedEntries.find((e) => e.id === sess.noteId)
+      if (!base) continue
+      coveredNoteDates.add(`${base.id}:${sessDate}`)
+      overlay.push({
+        ...base,
+        id: base.id,
+        date: sessDate,
+        scheduledDates: [sessDate],
+        overlayKind: 'logged',
+        adHocSessionId: sess.id,
+        adHocSessionDate: sessDate,
+        noteSourceRevision: sess.noteSourceRevision,
+        pairedSessions: [{
+          sessionId: sess.id,
+          duration: sess.duration,
+          completed: sess.completed,
+          startTime: sess.startTime,
+        }],
+      })
     }
 
     // Preserve any legacy dated or undated entries that didn't map through
     // ScheduleItems or ad-hoc sessions yet (WW-143).
-    if (overlayMode === 'all' || overlayMode === 'planned') {
-      for (const entry of enrichedEntries) {
-        if (entry.date && coveredNoteDates.has(`${entry.id}:${entry.date}`)) continue
-        overlay.push(entry)
-      }
+    for (const entry of enrichedEntries) {
+      if (entry.date && coveredNoteDates.has(`${entry.id}:${entry.date}`)) continue
+      overlay.push(entry)
     }
     return overlay
-  }, [profile.calendarCapable, profile.route, profile.defaultWql, effectiveQuery, layout, enrichedEntries, allScheduleItems, overlaySessions, overlayNotesById, overlayMode])
+  }, [profile.calendarCapable, profile.route, profile.defaultWql, effectiveQuery, layout, enrichedEntries, allScheduleItems, overlaySessions, overlayNotesById])
 
   // Grouping: the committed run's query `by {}` dimensions win; otherwise
   // the view setting, then the surface's Group-By favorite, then the level
@@ -1680,9 +1668,8 @@ export function QueriableStreamView({
   )
   const groupCountMap = useMemo(() => new Map(allGroups.map(g => [g.id, g.entries.length])), [allGroups])
 
-  // Streams retire resting L3 (0px right rail) — filters live inside
-  // StreamQueryBar's `+ Filter` popover and layout/fields/group-by/actions
-  // live inside StreamViewPopover.
+  // Streams retire resting L3 (0px right rail) — filters and grouping live in
+  // WqlComposer, while layout/fields/actions live inside StreamViewPopover.
   const { setL3Items, setL3Actions, scrollToSection, navState, openCreateJournal } = useNav()
   useEffect(() => {
     setL3Items([])
@@ -1692,34 +1679,6 @@ export function QueriableStreamView({
       setL3Actions?.([])
     }
   }, [setL3Items, setL3Actions])
-
-  const availableGroupDims = useMemo(() => {
-    const target = parsed.error || !isFindQuery(parsed) ? (profile.level === 'effort' ? 'effort' : 'note') : parsed.target
-    const supported = wqlGroupingDimensions(target, 'find')
-    return resolveGroupByOptions(supported, profile.groupByOptions)
-  }, [parsed, profile.level, profile.groupByOptions])
-
-  const handleGroupByChange = useCallback(
-    (newGroup: string) => {
-      const next = withGroupBy(query, newGroup)
-      if (next !== query) setQuery(next)
-      else setGroupBy(newGroup)
-    },
-    [query, setQuery, setGroupBy],
-  )
-
-  const handleToggleGroupDim = useCallback(
-    (dim: string) => {
-      const isCurrentlyActive = groupDims.some(d => d.toLowerCase() === dim.toLowerCase())
-      const next = toggleGroupDimension(query, dim, !isCurrentlyActive)
-      setQuery(next)
-      const nextParsed = parseQuery(next)
-      if (!nextParsed.error && isFindQuery(nextParsed)) {
-        handleGroupByChange(nextParsed.groupBy?.[0] ?? '')
-      }
-    },
-    [groupDims, query, setQuery, handleGroupByChange],
-  )
 
   const saveDisabled = Boolean(parsed.error) || query.trim() === ''
 
@@ -2120,14 +2079,8 @@ export function QueriableStreamView({
               settings={settings}
               layout={layout}
               availableLayouts={availableLayouts}
-              availableGroupDims={availableGroupDims.map((opt) => opt.id)}
-              groupDims={groupDims}
               onLayoutChange={setLayout}
-              onToggleGroupDim={handleToggleGroupDim}
               onToggleField={toggleField}
-              calendarCapable={Boolean(profile.calendarCapable)}
-              query={query}
-              onQueryChange={setQuery}
               addActionLabel={addActionLabel}
               onAddAction={canCreateOnRoute ? handleStreamAddAction : undefined}
               onAddToDashboard={profile.dashboardEnabled ? () => setDashboardOpen(true) : undefined}
@@ -2398,8 +2351,6 @@ export function QueriableStreamView({
             onCreateOnDay={setCreateOnDate}
             monthParam={urlMonthParam}
             onMonthChange={handleMonthChange}
-            overlayMode={overlayMode}
-            onOverlayModeChange={setOverlayMode}
             onInspectEntry={handleInspectEntry}
             onInspectDay={handleInspectDay}
             emptyMessage={emptyStateMessage}
@@ -2418,8 +2369,6 @@ export function QueriableStreamView({
             onCreateOnDay={setCreateOnDate}
             monthParam={urlMonthParam}
             onMonthChange={handleMonthChange}
-            overlayMode={overlayMode}
-            onOverlayModeChange={setOverlayMode}
             onInspectEntry={handleInspectEntry}
             onInspectDay={handleInspectDay}
             emptyMessage={emptyStateMessage}

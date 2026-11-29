@@ -18815,13 +18815,21 @@
     code:packageName "packages/ui" ;
     code:isTestFile false .
 
+<https://wod.wiki/code/symbol/packages/ui/src/composer/clauseItems.ts#ClauseOptionItem> a code:Symbol ;
+    rdfs:label "ClauseOptionItem" ;
+    code:symbolName "ClauseOptionItem" ;
+    code:scipId "packages/ui/src/composer/clauseItems.ts#ClauseOptionItem" ;
+    code:symbolKind "interface" ;
+    code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/clauseItems.ts> ;
+    code:lineHint 17 .
+
 <https://wod.wiki/code/symbol/packages/ui/src/composer/clauseItems.ts#ClauseItemsResult> a code:Symbol ;
     rdfs:label "ClauseItemsResult" ;
     code:symbolName "ClauseItemsResult" ;
     code:scipId "packages/ui/src/composer/clauseItems.ts#ClauseItemsResult" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/clauseItems.ts> ;
-    code:lineHint 17 .
+    code:lineHint 23 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/clauseItems.ts#useClauseItems> a code:Symbol ;
     rdfs:label "useClauseItems" ;
@@ -18829,7 +18837,7 @@
     code:scipId "packages/ui/src/composer/clauseItems.ts#useClauseItems" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/clauseItems.ts> ;
-    code:lineHint 63 .
+    code:lineHint 69 .
 
 <https://wod.wiki/code/file/packages/ui/src/composer/clauseVocab.ts> a code:File ;
     rdfs:label "clauseVocab.ts" ;
@@ -19031,7 +19039,7 @@
     code:scipId "packages/ui/src/composer/InlineClauseEditor.tsx#clauseOptionId" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/InlineClauseEditor.tsx> ;
-    code:lineHint 24 .
+    code:lineHint 25 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/InlineClauseEditor.tsx#InlineClauseEditorProps> a code:Symbol ;
     rdfs:label "InlineClauseEditorProps" ;
@@ -19039,7 +19047,7 @@
     code:scipId "packages/ui/src/composer/InlineClauseEditor.tsx#InlineClauseEditorProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/InlineClauseEditor.tsx> ;
-    code:lineHint 28 .
+    code:lineHint 29 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/InlineClauseEditor.tsx#InlineClauseEditor> a code:Symbol ;
     rdfs:label "InlineClauseEditor" ;
@@ -19047,7 +19055,7 @@
     code:scipId "packages/ui/src/composer/InlineClauseEditor.tsx#InlineClauseEditor" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/InlineClauseEditor.tsx> ;
-    code:lineHint 53 .
+    code:lineHint 54 .
 
 <https://wod.wiki/code/file/packages/ui/src/composer/InlineClauseEditor.tsx> code:usesTestId <https://wod.wiki/code/testid/wql-clause-editor-done> .
 <https://wod.wiki/code/file/packages/ui/src/composer/queryAst.ts> a code:File ;
@@ -19558,7 +19566,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#SuggestionCachePolicy" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 13 .
+    code:lineHint 15 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#SuggestionBinding> a code:Symbol ;
     rdfs:label "SuggestionBinding" ;
@@ -19566,7 +19574,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#SuggestionBinding" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 15 .
+    code:lineHint 17 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#tagsFromStaticBlocks> a code:Symbol ;
     rdfs:label "tagsFromStaticBlocks" ;
@@ -19574,7 +19582,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#tagsFromStaticBlocks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 22 .
+    code:lineHint 24 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#notebookSlugsFromBlocks> a code:Symbol ;
     rdfs:label "notebookSlugsFromBlocks" ;
@@ -19582,7 +19590,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#notebookSlugsFromBlocks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 35 .
+    code:lineHint 37 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#blockTypesFromBlocks> a code:Symbol ;
     rdfs:label "blockTypesFromBlocks" ;
@@ -19590,7 +19598,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#blockTypesFromBlocks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 44 .
+    code:lineHint 46 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#mergeTagSuggestions> a code:Symbol ;
     rdfs:label "mergeTagSuggestions" ;
@@ -19598,7 +19606,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#mergeTagSuggestions" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 54 .
+    code:lineHint 56 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#CANONICAL_BLOCK_TYPES> a code:Symbol ;
     rdfs:label "CANONICAL_BLOCK_TYPES" ;
@@ -19606,7 +19614,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#CANONICAL_BLOCK_TYPES" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 62 .
+    code:lineHint 64 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#canonicalSuggestionItems> a code:Symbol ;
     rdfs:label "canonicalSuggestionItems" ;
@@ -19614,7 +19622,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#canonicalSuggestionItems" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 65 .
+    code:lineHint 67 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#mergeSuggestionItems> a code:Symbol ;
     rdfs:label "mergeSuggestionItems" ;
@@ -19622,7 +19630,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#mergeSuggestionItems" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 72 .
+    code:lineHint 74 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#SUGGESTION_BINDINGS> a code:Symbol ;
     rdfs:label "SUGGESTION_BINDINGS" ;
@@ -19630,7 +19638,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#SUGGESTION_BINDINGS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 121 .
+    code:lineHint 123 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#suggestionBoundTypes> a code:Symbol ;
     rdfs:label "suggestionBoundTypes" ;
@@ -19638,7 +19646,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#suggestionBoundTypes" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 125 .
+    code:lineHint 127 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#subscribeSuggestionBoundTypes> a code:Symbol ;
     rdfs:label "subscribeSuggestionBoundTypes" ;
@@ -19646,7 +19654,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#subscribeSuggestionBoundTypes" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 135 .
+    code:lineHint 137 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#useSuggestionBoundTypes> a code:Symbol ;
     rdfs:label "useSuggestionBoundTypes" ;
@@ -19654,7 +19662,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#useSuggestionBoundTypes" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 143 .
+    code:lineHint 145 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#setSuggestionBinding> a code:Symbol ;
     rdfs:label "setSuggestionBinding" ;
@@ -19662,7 +19670,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#setSuggestionBinding" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 147 .
+    code:lineHint 149 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#getSuggestionBinding> a code:Symbol ;
     rdfs:label "getSuggestionBinding" ;
@@ -19670,7 +19678,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#getSuggestionBinding" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 160 .
+    code:lineHint 162 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#loadSuggestions> a code:Symbol ;
     rdfs:label "loadSuggestions" ;
@@ -19678,7 +19686,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#loadSuggestions" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 171 .
+    code:lineHint 173 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/composer/suggestionSources.ts#invalidateSuggestions> a code:Symbol ;
     rdfs:label "invalidateSuggestions" ;
@@ -19686,7 +19694,7 @@
     code:scipId "packages/ui/src/composer/suggestionSources.ts#invalidateSuggestions" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/composer/suggestionSources.ts> ;
-    code:lineHint 193 .
+    code:lineHint 195 .
 
 <https://wod.wiki/code/file/packages/ui/src/composer/useSuggestions.ts> a code:File ;
     rdfs:label "useSuggestions.ts" ;
@@ -19823,7 +19831,6 @@
 <https://wod.wiki/code/file/packages/ui/src/composer/WqlComposer.tsx> code:usesTestId <https://wod.wiki/code/testid/wql-scope-toggle> .
 <https://wod.wiki/code/file/packages/ui/src/composer/WqlComposer.tsx> code:usesTestId <https://wod.wiki/code/testid/wql-composer> .
 <https://wod.wiki/code/file/packages/ui/src/composer/WqlComposer.tsx> code:usesTestId <https://wod.wiki/code/testid/wql-composer-root> .
-<https://wod.wiki/code/file/packages/ui/src/composer/WqlComposer.tsx> code:usesTestId <https://wod.wiki/code/testid/wql-scope-close> .
 <https://wod.wiki/code/file/packages/ui/src/composer/WqlDiagnosticsStrip.tsx> a code:File ;
     rdfs:label "WqlDiagnosticsStrip.tsx" ;
     code:filePath "packages/ui/src/composer/WqlDiagnosticsStrip.tsx" ;
@@ -26762,7 +26769,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiEditorDraftSchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 60 .
+    code:lineHint 56 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiStartLiveWorkoutSchema> a code:Symbol ;
     rdfs:label "uiStartLiveWorkoutSchema" ;
@@ -26770,7 +26777,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiStartLiveWorkoutSchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 74 .
+    code:lineHint 70 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiClockControlSchema> a code:Symbol ;
     rdfs:label "uiClockControlSchema" ;
@@ -26778,7 +26785,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiClockControlSchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 85 .
+    code:lineHint 81 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiPreferencesSchema> a code:Symbol ;
     rdfs:label "uiPreferencesSchema" ;
@@ -26786,7 +26793,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiPreferencesSchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 119 .
+    code:lineHint 115 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiSetExplorerQuerySchema> a code:Symbol ;
     rdfs:label "uiSetExplorerQuerySchema" ;
@@ -26794,7 +26801,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiSetExplorerQuerySchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 149 .
+    code:lineHint 145 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiEditorInspectorSchema> a code:Symbol ;
     rdfs:label "uiEditorInspectorSchema" ;
@@ -26802,7 +26809,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiEditorInspectorSchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 172 .
+    code:lineHint 168 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiResultsControlSchema> a code:Symbol ;
     rdfs:label "uiResultsControlSchema" ;
@@ -26810,7 +26817,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiResultsControlSchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 188 .
+    code:lineHint 184 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#uiPeekEntitySchema> a code:Symbol ;
     rdfs:label "uiPeekEntitySchema" ;
@@ -26818,7 +26825,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#uiPeekEntitySchema" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 211 .
+    code:lineHint 207 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/uiToolSpecs.ts#exportPlaygroundUiToolsManifest> a code:Symbol ;
     rdfs:label "exportPlaygroundUiToolsManifest" ;
@@ -26826,7 +26833,7 @@
     code:scipId "apps/playground/app/agent/uiToolSpecs.ts#exportPlaygroundUiToolsManifest" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/uiToolSpecs.ts> ;
-    code:lineHint 250 .
+    code:lineHint 246 .
 
 <https://wod.wiki/code/file/apps/playground/app/App.tsx> a code:File ;
     rdfs:label "App.tsx" ;
@@ -37071,7 +37078,7 @@
     code:scipId "apps/playground/app/views/dashboards/DashboardViewPage.tsx#DashboardViewPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/dashboards/DashboardViewPage.tsx> ;
-    code:lineHint 101 .
+    code:lineHint 100 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/dashboards/DashboardViewPage.tsx> code:usesTestId <https://wod.wiki/code/testid/dashboard-edit-toggle> .
 <https://wod.wiki/code/file/apps/playground/app/views/dashboards/DashboardViewPage.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-dashboard-delete> .
@@ -37165,7 +37172,7 @@
     code:scipId "apps/playground/app/views/library/LibraryRow.tsx#MoveNotebookTarget" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/library/LibraryRow.tsx> ;
-    code:lineHint 673 .
+    code:lineHint 668 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/library/LibraryRow.tsx#MoveToNotebookMenu> a code:Symbol ;
     rdfs:label "MoveToNotebookMenu" ;
@@ -37173,7 +37180,7 @@
     code:scipId "apps/playground/app/views/library/LibraryRow.tsx#MoveToNotebookMenu" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/library/LibraryRow.tsx> ;
-    code:lineHint 682 .
+    code:lineHint 677 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/library/LibraryRow.tsx> code:usesTestId <https://wod.wiki/code/testid/row-publish-local-feed> .
 <https://wod.wiki/code/file/apps/playground/app/views/library/LibraryRow.tsx> code:usesTestId <https://wod.wiki/code/testid/action-run> .
@@ -37552,7 +37559,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarAgendaView.tsx#CalendarAgendaViewProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarAgendaView.tsx> ;
-    code:lineHint 42 .
+    code:lineHint 41 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarAgendaView.tsx#formatEntryCount> a code:Symbol ;
     rdfs:label "formatEntryCount" ;
@@ -37560,7 +37567,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarAgendaView.tsx#formatEntryCount" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarAgendaView.tsx> ;
-    code:lineHint 74 .
+    code:lineHint 71 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarAgendaView.tsx#CalendarAgendaView> a code:Symbol ;
     rdfs:label "CalendarAgendaView" ;
@@ -37568,7 +37575,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarAgendaView.tsx#CalendarAgendaView" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarAgendaView.tsx> ;
-    code:lineHint 194 .
+    code:lineHint 191 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarAgendaView.tsx> code:usesTestId <https://wod.wiki/code/testid/calendar-day-header> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarAgendaView.tsx> code:usesTestId <https://wod.wiki/code/testid/calendar-jump-populated-month> .
@@ -37578,21 +37585,13 @@
     code:packageName "apps/playground" ;
     code:isTestFile false .
 
-<https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#OverlayFilterMode> a code:Symbol ;
-    rdfs:label "OverlayFilterMode" ;
-    code:symbolName "OverlayFilterMode" ;
-    code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#OverlayFilterMode" ;
-    code:symbolKind "type" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 30 .
-
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#CalendarEmptyRemedy> a code:Symbol ;
     rdfs:label "CalendarEmptyRemedy" ;
     code:symbolName "CalendarEmptyRemedy" ;
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#CalendarEmptyRemedy" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 32 .
+    code:lineHint 30 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#CalendarEmptyOverlay> a code:Symbol ;
     rdfs:label "CalendarEmptyOverlay" ;
@@ -37600,7 +37599,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#CalendarEmptyOverlay" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 42 .
+    code:lineHint 40 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#CalendarMonthNav> a code:Symbol ;
     rdfs:label "CalendarMonthNav" ;
@@ -37608,7 +37607,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#CalendarMonthNav" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 85 .
+    code:lineHint 83 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#findNearestPopulatedMonth> a code:Symbol ;
     rdfs:label "findNearestPopulatedMonth" ;
@@ -37616,7 +37615,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#findNearestPopulatedMonth" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 121 .
+    code:lineHint 119 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#useCalendarMonth> a code:Symbol ;
     rdfs:label "useCalendarMonth" ;
@@ -37624,7 +37623,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#useCalendarMonth" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 152 .
+    code:lineHint 150 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#CalendarMonthBar> a code:Symbol ;
     rdfs:label "CalendarMonthBar" ;
@@ -37632,7 +37631,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#CalendarMonthBar" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 199 .
+    code:lineHint 197 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#calendarDayLabel> a code:Symbol ;
     rdfs:label "calendarDayLabel" ;
@@ -37640,7 +37639,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#calendarDayLabel" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 278 .
+    code:lineHint 274 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#CalendarEntryChip> a code:Symbol ;
     rdfs:label "CalendarEntryChip" ;
@@ -37648,7 +37647,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#CalendarEntryChip" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 300 .
+    code:lineHint 296 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarChrome.tsx#CalendarUndatedShelf> a code:Symbol ;
     rdfs:label "CalendarUndatedShelf" ;
@@ -37656,7 +37655,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarChrome.tsx#CalendarUndatedShelf" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> ;
-    code:lineHint 403 .
+    code:lineHint 399 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> code:usesTestId <https://wod.wiki/code/testid/calendar-month-picker> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarChrome.tsx> code:usesTestId <https://wod.wiki/code/testid/calendar-undated-toggle> .
@@ -37672,7 +37671,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarPlannerView.tsx#CalendarPlannerViewProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarPlannerView.tsx> ;
-    code:lineHint 43 .
+    code:lineHint 42 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/CalendarPlannerView.tsx#CalendarPlannerView> a code:Symbol ;
     rdfs:label "CalendarPlannerView" ;
@@ -37680,7 +37679,7 @@
     code:scipId "apps/playground/app/views/stream/CalendarPlannerView.tsx#CalendarPlannerView" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarPlannerView.tsx> ;
-    code:lineHint 373 .
+    code:lineHint 370 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarPlannerView.tsx> code:usesTestId <https://wod.wiki/code/testid/calendar-day-header> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/CalendarPlannerView.tsx> code:usesTestId <https://wod.wiki/code/testid/calendar-more-popover> .
@@ -37770,7 +37769,7 @@
     code:scipId "apps/playground/app/views/stream/QueriableStreamView.tsx#plainTextFallbackQuery" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> ;
-    code:lineHint 178 .
+    code:lineHint 175 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/QueriableStreamView.tsx#QueriableStreamViewProps> a code:Symbol ;
     rdfs:label "QueriableStreamViewProps" ;
@@ -37778,7 +37777,7 @@
     code:scipId "apps/playground/app/views/stream/QueriableStreamView.tsx#QueriableStreamViewProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> ;
-    code:lineHint 378 .
+    code:lineHint 383 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/QueriableStreamView.tsx#QueriableStreamView> a code:Symbol ;
     rdfs:label "QueriableStreamView" ;
@@ -37786,7 +37785,7 @@
     code:scipId "apps/playground/app/views/stream/QueriableStreamView.tsx#QueriableStreamView" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> ;
-    code:lineHint 397 .
+    code:lineHint 402 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/notebooks-create-button> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/efforts-create-btn> .
@@ -37799,10 +37798,10 @@
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/notebook-batch-schedule-submit> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/notebook-delete-dialog> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-query-status> .
+<https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-query-error> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-query-syntax-hint> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/notebook-not-found> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/queriable-stream-view> .
-<https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-query-error> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.tsx> code:usesTestId <https://wod.wiki/code/testid/remote-notebook-preview-banner> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/ReadmeQueryBlock.test.tsx> a code:File ;
     rdfs:label "ReadmeQueryBlock.test.tsx" ;
@@ -38156,7 +38155,7 @@
     code:scipId "apps/playground/app/views/stream/StreamQueryBar.tsx#StreamQueryBarProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> ;
-    code:lineHint 66 .
+    code:lineHint 57 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/StreamQueryBar.tsx#openStreamQueryEditor> a code:Symbol ;
     rdfs:label "openStreamQueryEditor" ;
@@ -38164,7 +38163,7 @@
     code:scipId "apps/playground/app/views/stream/StreamQueryBar.tsx#openStreamQueryEditor" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> ;
-    code:lineHint 91 .
+    code:lineHint 82 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/StreamQueryBar.tsx#StreamQueryBar> a code:Symbol ;
     rdfs:label "StreamQueryBar" ;
@@ -38172,7 +38171,7 @@
     code:scipId "apps/playground/app/views/stream/StreamQueryBar.tsx#StreamQueryBar" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> ;
-    code:lineHint 111 .
+    code:lineHint 104 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-mobile-facets> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-query-bar-dock> .
@@ -38229,7 +38228,7 @@
     code:scipId "apps/playground/app/views/stream/StreamViewPopover.tsx#StreamViewPopover" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamViewPopover.tsx> ;
-    code:lineHint 46 .
+    code:lineHint 38 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamViewPopover.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-view-popover-trigger> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamViewPopover.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-view-popover-content> .
@@ -38335,7 +38334,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#ActiveExplorerBridge" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 72 .
+    code:lineHint 70 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#ActiveResultsBridge> a code:Symbol ;
     rdfs:label "ActiveResultsBridge" ;
@@ -38343,7 +38342,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#ActiveResultsBridge" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 85 .
+    code:lineHint 83 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#registerActiveEditorBridge> a code:Symbol ;
     rdfs:label "registerActiveEditorBridge" ;
@@ -38351,7 +38350,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#registerActiveEditorBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 101 .
+    code:lineHint 99 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#getActiveEditorBridge> a code:Symbol ;
     rdfs:label "getActiveEditorBridge" ;
@@ -38359,7 +38358,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#getActiveEditorBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 112 .
+    code:lineHint 110 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#subscribeActiveEditorBridge> a code:Symbol ;
     rdfs:label "subscribeActiveEditorBridge" ;
@@ -38367,7 +38366,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#subscribeActiveEditorBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 116 .
+    code:lineHint 114 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#useActiveEditorBridge> a code:Symbol ;
     rdfs:label "useActiveEditorBridge" ;
@@ -38375,7 +38374,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#useActiveEditorBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 123 .
+    code:lineHint 121 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#registerActiveStreamBridge> a code:Symbol ;
     rdfs:label "registerActiveStreamBridge" ;
@@ -38383,7 +38382,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#registerActiveStreamBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 130 .
+    code:lineHint 128 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#getActiveStreamBridge> a code:Symbol ;
     rdfs:label "getActiveStreamBridge" ;
@@ -38391,7 +38390,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#getActiveStreamBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 141 .
+    code:lineHint 139 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#subscribeActiveStreamBridge> a code:Symbol ;
     rdfs:label "subscribeActiveStreamBridge" ;
@@ -38399,7 +38398,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#subscribeActiveStreamBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 145 .
+    code:lineHint 143 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#useActiveStreamBridge> a code:Symbol ;
     rdfs:label "useActiveStreamBridge" ;
@@ -38407,7 +38406,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#useActiveStreamBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 152 .
+    code:lineHint 150 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#registerActiveExplorerBridge> a code:Symbol ;
     rdfs:label "registerActiveExplorerBridge" ;
@@ -38415,7 +38414,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#registerActiveExplorerBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 159 .
+    code:lineHint 157 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#getActiveExplorerBridge> a code:Symbol ;
     rdfs:label "getActiveExplorerBridge" ;
@@ -38423,7 +38422,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#getActiveExplorerBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 170 .
+    code:lineHint 168 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#subscribeActiveExplorerBridge> a code:Symbol ;
     rdfs:label "subscribeActiveExplorerBridge" ;
@@ -38431,7 +38430,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#subscribeActiveExplorerBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 174 .
+    code:lineHint 172 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#useActiveExplorerBridge> a code:Symbol ;
     rdfs:label "useActiveExplorerBridge" ;
@@ -38439,7 +38438,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#useActiveExplorerBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 181 .
+    code:lineHint 179 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#registerActiveResultsBridge> a code:Symbol ;
     rdfs:label "registerActiveResultsBridge" ;
@@ -38447,7 +38446,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#registerActiveResultsBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 188 .
+    code:lineHint 186 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#getActiveResultsBridge> a code:Symbol ;
     rdfs:label "getActiveResultsBridge" ;
@@ -38455,7 +38454,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#getActiveResultsBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 199 .
+    code:lineHint 197 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#subscribeActiveResultsBridge> a code:Symbol ;
     rdfs:label "subscribeActiveResultsBridge" ;
@@ -38463,7 +38462,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#subscribeActiveResultsBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 203 .
+    code:lineHint 201 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#useActiveResultsBridge> a code:Symbol ;
     rdfs:label "useActiveResultsBridge" ;
@@ -38471,7 +38470,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#useActiveResultsBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 210 .
+    code:lineHint 208 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#registerActivePeekBridge> a code:Symbol ;
     rdfs:label "registerActivePeekBridge" ;
@@ -38479,7 +38478,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#registerActivePeekBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 245 .
+    code:lineHint 243 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#registerRenderedPeekState> a code:Symbol ;
     rdfs:label "registerRenderedPeekState" ;
@@ -38487,7 +38486,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#registerRenderedPeekState" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 257 .
+    code:lineHint 255 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#getActivePeekBridge> a code:Symbol ;
     rdfs:label "getActivePeekBridge" ;
@@ -38495,7 +38494,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#getActivePeekBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 273 .
+    code:lineHint 271 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#subscribeActivePeekBridge> a code:Symbol ;
     rdfs:label "subscribeActivePeekBridge" ;
@@ -38503,7 +38502,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#subscribeActivePeekBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 277 .
+    code:lineHint 275 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#useActivePeekBridge> a code:Symbol ;
     rdfs:label "useActivePeekBridge" ;
@@ -38511,7 +38510,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#useActivePeekBridge" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 284 .
+    code:lineHint 282 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#setSurfaceBusy> a code:Symbol ;
     rdfs:label "setSurfaceBusy" ;
@@ -38519,7 +38518,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#setSurfaceBusy" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 291 .
+    code:lineHint 289 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#getSurfaceBusy> a code:Symbol ;
     rdfs:label "getSurfaceBusy" ;
@@ -38527,7 +38526,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#getSurfaceBusy" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 305 .
+    code:lineHint 303 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#subscribeSurfaceBusy> a code:Symbol ;
     rdfs:label "subscribeSurfaceBusy" ;
@@ -38535,7 +38534,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#subscribeSurfaceBusy" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 309 .
+    code:lineHint 307 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/agent/surfaceBridges.ts#useSurfaceBusy> a code:Symbol ;
     rdfs:label "useSurfaceBusy" ;
@@ -38543,7 +38542,7 @@
     code:scipId "apps/playground/src/agent/surfaceBridges.ts#useSurfaceBusy" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/agent/surfaceBridges.ts> ;
-    code:lineHint 316 .
+    code:lineHint 314 .
 
 <https://wod.wiki/code/file/apps/playground/src/app/cast/workbenchModeResolver.test.ts> a code:File ;
     rdfs:label "workbenchModeResolver.test.ts" ;
@@ -45479,7 +45478,7 @@
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 461 .
+    code:lineHint 458 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -56786,7 +56785,7 @@
     code:scipId "apps/storybook/src/views/LibraryRow.stories.tsx#AllTwelveContentTypesCatalog" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/views/LibraryRow.stories.tsx> ;
-    code:lineHint 145 .
+    code:lineHint 146 .
 
 <https://wod.wiki/code/symbol/apps/storybook/src/views/LibraryRow.stories.tsx#ActionableBlockHitRow> a code:Symbol ;
     rdfs:label "ActionableBlockHitRow" ;
@@ -56794,7 +56793,7 @@
     code:scipId "apps/storybook/src/views/LibraryRow.stories.tsx#ActionableBlockHitRow" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/views/LibraryRow.stories.tsx> ;
-    code:lineHint 181 .
+    code:lineHint 182 .
 
 <https://wod.wiki/code/symbol/apps/storybook/src/views/LibraryRow.stories.tsx#ExecutedResultRow> a code:Symbol ;
     rdfs:label "ExecutedResultRow" ;
@@ -56802,7 +56801,7 @@
     code:scipId "apps/storybook/src/views/LibraryRow.stories.tsx#ExecutedResultRow" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/views/LibraryRow.stories.tsx> ;
-    code:lineHint 189 .
+    code:lineHint 190 .
 
 <https://wod.wiki/code/file/apps/storybook/src/views/NavigationMenus.stories.tsx> a code:File ;
     rdfs:label "NavigationMenus.stories.tsx" ;
@@ -58047,7 +58046,7 @@
     code:scipId "e2e/fixtures/playgroundActor.ts#clickStreamAdd" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> ;
-    code:lineHint 866 .
+    code:lineHint 869 .
 
 <https://wod.wiki/code/symbol/e2e/fixtures/playgroundActor.ts#openL3Surface> a code:Symbol ;
     rdfs:label "openL3Surface" ;
@@ -58055,7 +58054,7 @@
     code:scipId "e2e/fixtures/playgroundActor.ts#openL3Surface" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> ;
-    code:lineHint 884 .
+    code:lineHint 887 .
 
 <https://wod.wiki/code/symbol/e2e/fixtures/playgroundActor.ts#openL3Action> a code:Symbol ;
     rdfs:label "openL3Action" ;
@@ -58063,7 +58062,7 @@
     code:scipId "e2e/fixtures/playgroundActor.ts#openL3Action" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> ;
-    code:lineHint 920 .
+    code:lineHint 923 .
 
 <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> code:usesTestId <https://wod.wiki/code/testid/library-row-overflow> .
 <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> code:usesTestId <https://wod.wiki/code/testid/queriable-stream-view> .
@@ -58456,6 +58455,8 @@
 
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/unknown-feed-intake-banner> .
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-intake-subscribe> .
+<https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/mobile-nav-open> .
+<https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/mobile-nav-drawer> .
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-intake-once> .
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-subscription-intake> .
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-detail-subscribe-button> .
@@ -58622,7 +58623,6 @@
 <https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-field-picker> .
 <https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-segment-next> .
 <https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-segment-previous> .
-<https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-zone-what> .
 <https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-zone-where> .
 <https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-zone-when> .
 <https://wod.wiki/code/file/e2e/live-app/wql-composer-and-palette.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-zone-group> .
@@ -61264,12 +61264,6 @@
     code:testIdValue "stream-view-popover-content" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
-<https://wod.wiki/code/testid/calendar-overlay-filter> a code:TestId ;
-    rdfs:label "calendar-overlay-filter" ;
-    code:testIdKey "CALENDAR_OVERLAY_FILTER" ;
-    code:testIdValue "calendar-overlay-filter" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
-
 <https://wod.wiki/code/testid/calendar-month-picker> a code:TestId ;
     rdfs:label "calendar-month-picker" ;
     code:testIdKey "CALENDAR_MONTH_PICKER" ;
@@ -61624,22 +61618,10 @@
     code:testIdValue "day-plan-fork-btn" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
-<https://wod.wiki/code/testid/stream-facet-filter-trigger> a code:TestId ;
-    rdfs:label "stream-facet-filter-trigger" ;
-    code:testIdKey "STREAM_FACET_FILTER_TRIGGER" ;
-    code:testIdValue "stream-facet-filter-trigger" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
-
 <https://wod.wiki/code/testid/stream-facet-filter-badge> a code:TestId ;
     rdfs:label "stream-facet-filter-badge" ;
     code:testIdKey "STREAM_FACET_FILTER_BADGE" ;
     code:testIdValue "stream-facet-filter-badge" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
-
-<https://wod.wiki/code/testid/stream-facet-filter-popover> a code:TestId ;
-    rdfs:label "stream-facet-filter-popover" ;
-    code:testIdKey "STREAM_FACET_FILTER_POPOVER" ;
-    code:testIdValue "stream-facet-filter-popover" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/stream-mobile-facets> a code:TestId ;
@@ -63026,6 +63008,14 @@
     code:storyName "MobileCardsPreview" ;
     code:storyComponent <https://wod.wiki/code/symbol/packages/ui/src/widgets/ResultsSpreadsheetGrid.tsx#ResultsSpreadsheetGrid> ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/ResultsSpreadsheetGrid.stories.tsx> .
+
+<https://wod.wiki/code/story/workbench-runtime-scenarios--scenario-builder> a code:Story ;
+    rdfs:label "Workbench/Runtime Scenarios / ScenarioBuilder" ;
+    code:storyId "workbench-runtime-scenarios--scenario-builder" ;
+    code:storyTitle "Workbench/Runtime Scenarios" ;
+    code:storyName "ScenarioBuilder" ;
+    code:storyComponent <https://wod.wiki/code/symbol/apps/storybook/src/runtime-scenarios/RuntimeScenarioBuilder.tsx#RuntimeScenarioBuilder> ;
+    code:definedIn <https://wod.wiki/code/file/apps/storybook/src/runtime-scenarios/RuntimeScenarios.stories.tsx> .
 
 <https://wod.wiki/code/story/track-runtime-debug-panel--embedded-debugger> a code:Story ;
     rdfs:label "Track/Runtime Debug Panel / EmbeddedDebugger" ;

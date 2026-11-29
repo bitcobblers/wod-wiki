@@ -183,15 +183,16 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
       );
     });
 
+    const notebooksSection = document.getElementById('feed-notebooks')!;
     await waitFor(() => {
-      expect(screen.getByText('Strength Cycle')).toBeTruthy();
-      expect(screen.getByText('GPP Conditioning')).toBeTruthy();
+      expect(within(notebooksSection).getByText('Strength Cycle')).toBeTruthy();
+      expect(within(notebooksSection).getByText('GPP Conditioning')).toBeTruthy();
     });
-    expect(screen.getByText('12 items')).toBeTruthy();
-    expect(screen.getByText('9 items')).toBeTruthy();
+    expect(within(notebooksSection).getByText('12 items')).toBeTruthy();
+    expect(within(notebooksSection).getByText('9 items')).toBeTruthy();
 
     // Card links must opt out of link underlines cleanly
-    const strengthLink = screen.getByText('Strength Cycle').closest('a')!;
+    const strengthLink = within(notebooksSection).getByText('Strength Cycle').closest('a')!;
     expect(strengthLink.className).toContain('no-underline');
     expect(strengthLink.getAttribute('href')).toContain(`/notebook/strength-cycle?feed=${added.id}`);
 

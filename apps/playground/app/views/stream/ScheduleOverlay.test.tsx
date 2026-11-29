@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core'
@@ -107,12 +107,14 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     cleanup()
     resetStorageForTesting()
   })
 
-  it('renders 4-state chips, overlay filter, interactive +N more popover, and collapsible undated shelf', async () => {
-    let currentMode: 'all' | 'planned' | 'logged' = 'all'
+  it('renders 4-state chips, interactive +N more popover, and collapsible undated shelf', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-22T12:00:00'))
     let inspected: Entry | null = null
 
     render(
@@ -120,22 +122,12 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
         <CalendarPlannerView
           entries={makeCalendarEntries()}
           monthParam="2026-11"
-          overlayMode={currentMode}
-          onOverlayModeChange={(m) => {
-            currentMode = m
-          }}
           onInspectEntry={(entry) => {
             inspected = entry
           }}
         />
       </MemoryRouter>,
     )
-
-    // Overlay filter switch renders All | Planned | Logged
-    const filterGroup = screen.getByTestId(TEST_IDS.CALENDAR_OVERLAY_FILTER)
-    expect(filterGroup).toBeDefined()
-    fireEvent.click(screen.getByText('Planned'))
-    expect(currentMode).toBe('planned')
 
     // Chip overlay states
     const chips = screen.getAllByTestId('calendar-entry-chip')
@@ -211,24 +203,21 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     expect(await storageService.getNote('note-cindy-peek')).toBeDefined()
   })
 
-  it('renders Doc B StreamViewPopover and switches layouts & grouping dimensions', async () => {
+  it('renders Doc B StreamViewPopover and switches layouts & toggles visible fields', async () => {
     let layout: 'cards' | 'planner' = 'cards'
-    let toggledDim = ''
+    let toggledField = ''
 
     render(
       <StreamViewPopover
         level="note"
         settings={{ level: 'note', layout: 'cards', visibleFields: ['title', 'date'] }}
         availableLayouts={['cards', 'rows', 'agenda', 'planner']}
-        availableGroupDims={['date', 'notebook']}
-        groupDims={['date']}
         onLayoutChange={(next) => {
           layout = next as 'cards' | 'planner'
         }}
-        onToggleGroupDim={(dim) => {
-          toggledDim = dim
+        onToggleField={(fieldId) => {
+          toggledField = fieldId
         }}
-        onToggleField={() => {}}
       />,
     )
 
@@ -238,8 +227,8 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     })
     fireEvent.click(screen.getByRole('button', { name: 'Planner' }))
     expect(layout).toBe('planner')
-    fireEvent.click(screen.getByRole('button', { name: 'notebook' }))
-    expect(toggledDim).toBe('notebook')
+    fireEvent.click(screen.getByRole('button', { name: 'Title' }))
+    expect(toggledField).toBe('title')
   })
 
   it('snapshots NoteRevision via StorageService.saveNoteSource when editing a session-bearing Note & discovers unfiled orphaned notes', async () => {
@@ -590,20 +579,14 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     expect(plannedDate).toBe('2026-11-23')
   })
 
-  it('hides Date window and calendar grouping options on undated StreamViewPopover routes', async () => {
+  it('shows only route-available layouts and footer add action on undated StreamViewPopover routes', async () => {
     let added = false
     render(
       <StreamViewPopover
         level="effort"
         settings={{ level: 'effort', layout: 'cards', visibleFields: ['label'] }}
         availableLayouts={['cards', 'rows']}
-        availableGroupDims={['date', 'week', 'discipline']}
-        groupDims={['discipline']}
-        calendarCapable={false}
-        query=":effort"
-        onQueryChange={() => {}}
         onLayoutChange={() => {}}
-        onToggleGroupDim={() => {}}
         onToggleField={() => {}}
         addActionLabel="+ New effort"
         onAddAction={() => {
@@ -615,9 +598,10 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     fireEvent.click(screen.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER))
     const popover = await waitFor(() => screen.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_CONTENT))
     expect(popover.textContent).not.toContain('Date window')
-    expect(screen.queryByRole('button', { name: 'date' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'week' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'discipline' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Agenda' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Planner' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cards' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Table' })).toBeDefined()
 
     fireEvent.click(screen.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION))
     expect(added).toBe(true)

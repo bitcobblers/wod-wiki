@@ -769,6 +769,9 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-queryblockview--
 <https://wod.wiki/qa/story/analyze-sessions-resultsspreadsheetgrid--mobile-cards-preview> bridge:story <https://wod.wiki/code/story/analyze-sessions-resultsspreadsheetgrid--mobile-cards-preview> .
 <https://wod.wiki/qa/story/analyze-sessions-resultsspreadsheetgrid--mobile-cards-preview> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/ResultsSpreadsheetGrid.stories.tsx> .
 <https://wod.wiki/qa/story/analyze-sessions-resultsspreadsheetgrid--mobile-cards-preview> bridge:touches <https://wod.wiki/code/file/packages/ui/src/widgets/ResultsSpreadsheetGrid.tsx> .
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder> bridge:story <https://wod.wiki/code/story/workbench-runtime-scenarios--scenario-builder> .
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/runtime-scenarios/RuntimeScenarios.stories.tsx> .
+<https://wod.wiki/qa/story/workbench-runtime-scenarios--scenario-builder> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/runtime-scenarios/RuntimeScenarioBuilder.tsx> .
 <https://wod.wiki/qa/story/track-runtime-debug-panel--embedded-debugger> bridge:story <https://wod.wiki/code/story/track-runtime-debug-panel--embedded-debugger> .
 <https://wod.wiki/qa/story/track-runtime-debug-panel--embedded-debugger> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/RuntimeDebugPanel.stories.tsx> .
 <https://wod.wiki/qa/story/track-runtime-debug-panel--context-panel-modes> bridge:story <https://wod.wiki/code/story/track-runtime-debug-panel--context-panel-modes> .
@@ -1753,7 +1756,6 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-field-picker> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-scope-map> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-scope-map> .
-<https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-zone-what> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-zone-where> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-zone-when> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-zone-group> .
@@ -1762,6 +1764,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-filter-typeahead> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-clause-editor-done> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-scope-close> .
+<https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-scope-map> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/stream-query-bar> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-add-filter-btn> .
 <https://wod.wiki/qa/journey/ANL-06> bridge:testId <https://wod.wiki/code/testid/wql-composer-root> .
@@ -1824,6 +1827,9 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/FED-01> bridge:touches <https://wod.wiki/code/file/e2e/helpers/wodwikiDb.ts> .
 <https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/unknown-feed-intake-banner> .
 <https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/feed-intake-subscribe> .
+<https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/mobile-nav-open> .
+<https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/mobile-nav-drawer> .
+<https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/mobile-nav-open> .
 <https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/unknown-feed-intake-banner> .
 <https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/feed-intake-once> .
 <https://wod.wiki/qa/journey/FED-01> bridge:testId <https://wod.wiki/code/testid/feed-intake-subscribe> .

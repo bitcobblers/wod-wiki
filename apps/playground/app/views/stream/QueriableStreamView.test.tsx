@@ -823,7 +823,7 @@ describe('QueriableStreamView component', () => {
     }
   })
 
-  it('StreamViewPopover Group by writes through to the WQL line without publishing L3 streamControls', async () => {
+  it('WQL grouping writes through to the WQL line without publishing L3 streamControls', async () => {
     const engine = createMockEngine(sampleEffortEntries)
     const setStreamControls = mock((_c: StreamNavControls | null) => {})
     render(
@@ -855,9 +855,14 @@ describe('QueriableStreamView component', () => {
 
     fireEvent.click(screen.getByTestId('stream-view-popover-trigger'))
     const popover = await waitFor(() => screen.getByTestId('stream-view-popover-content'))
-    // Undated route hides Date window & date grouping
+    // Undated route hides Date window
     expect(popover.textContent).not.toContain('Date window')
-    fireEvent.click(within(popover).getByRole('button', { name: 'tag' }))
+
+    fireEvent.click(screen.getByTestId('wql-scope-toggle'))
+    const cm = EditorView.findFromDOM(screen.getByTestId('wql-text-input'))!
+    act(() => {
+      cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: ':effort{} by {tag}' } })
+    })
 
     await waitFor(() => {
       expect(screen.getByTestId('stream-query-status').textContent).toContain('by tag')
@@ -2086,7 +2091,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       </MemoryRouter>,
     )
     const notebooksCreateBtn = screen.getByTestId(TEST_IDS.NOTEBOOKS_CREATE_BUTTON)
-    expect(notebooksCreateBtn.textContent).toBe('+ New notebook')
+    expect(notebooksCreateBtn.getAttribute('aria-label')).toBe('+ New notebook')
     fireEvent.click(notebooksCreateBtn)
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeDefined()
@@ -2119,7 +2124,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       </NavContext.Provider>,
     )
     const effortsCreateBtn = screen.getByTestId(TEST_IDS.EFFORTS_CREATE_BTN)
-    expect(effortsCreateBtn.textContent).toBe('+ Add')
+    expect(effortsCreateBtn.getAttribute('aria-label')).toBe('+ Add')
     fireEvent.click(effortsCreateBtn)
     expect(openCreateEffort).toHaveBeenCalledWith({
       kind: 'effort',
@@ -2154,7 +2159,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       </NavContext.Provider>,
     )
     const equipmentCreateBtn = screen.getByTestId(TEST_IDS.NEW_ENTRY_PRIMARY)
-    expect(equipmentCreateBtn.textContent).toBe('+ Add')
+    expect(equipmentCreateBtn.getAttribute('aria-label')).toBe('+ Add')
     fireEvent.click(equipmentCreateBtn)
     expect(openCreateEquipment).toHaveBeenCalledWith({
       kind: 'equipment',

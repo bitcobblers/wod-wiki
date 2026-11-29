@@ -27,8 +27,6 @@ import {
   type CalendarDay,
 } from '../../lib/calendarModel'
 
-export type OverlayFilterMode = 'all' | 'planned' | 'logged'
-
 export interface CalendarEmptyRemedy {
   id: string
   label: string
@@ -205,12 +203,10 @@ export function CalendarMonthBar({
   /** Context line — e.g. "12 of 45 notes in October". */
   meta?: ReactNode
   right?: ReactNode
-  overlayMode?: OverlayFilterMode
-  onOverlayModeChange?: (mode: OverlayFilterMode) => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-2.5 border-b border-border/60 bg-background px-5 py-[7px]">
-      <div className="inline-flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 border-b border-border/60 bg-background px-3 sm:px-5 py-[7px]">
+      <div className="inline-flex min-w-0 flex-1 sm:flex-initial items-center gap-1.5 sm:gap-2">
         <input
           type="month"
           aria-label="Jump to month"
@@ -219,10 +215,10 @@ export function CalendarMonthBar({
           onChange={(e) => {
             if (e.target.value) nav.goToMonth(e.target.value)
           }}
-          className="h-[34px] max-lg:min-h-11 cursor-pointer rounded-lg border border-border/85 bg-card px-2.5 text-[13px] font-bold tracking-[-0.01em] tabular-nums text-foreground outline-none transition-colors hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="h-[34px] max-lg:min-h-11 min-w-0 max-w-full flex-1 sm:flex-initial cursor-pointer rounded-lg border border-border/85 bg-card px-2 sm:px-2.5 text-[13px] font-bold tracking-[-0.01em] tabular-nums text-foreground outline-none transition-colors hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/20"
         />
         <div
-          className="inline-flex items-center overflow-hidden rounded-lg border border-border/85 bg-card"
+          className="inline-flex shrink-0 items-center overflow-hidden rounded-lg border border-border/85 bg-card"
           role="group"
           aria-label="Step month"
         >
@@ -244,11 +240,11 @@ export function CalendarMonthBar({
           </button>
         </div>
       </div>
-      <div className="inline-flex items-center gap-2">
+      <div className="inline-flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={nav.today}
-          className="inline-flex h-[34px] max-lg:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/25 bg-secondary/75 px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex h-[34px] max-lg:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/25 bg-secondary/75 px-2.5 sm:px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <svg
             width="13"

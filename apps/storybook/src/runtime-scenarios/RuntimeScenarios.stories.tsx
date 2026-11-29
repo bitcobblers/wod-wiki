@@ -9,7 +9,7 @@ const meta: Meta<typeof RuntimeScenarioBuilder> = {
 };
 export default meta;
 
-type BuilderStory = StoryObj<typeof RuntimeScenarioBuilder>;
+type Story = StoryObj<typeof RuntimeScenarioBuilder>;
 
 /**
  * Interactive Runtime Scenario Builder:
@@ -18,7 +18,7 @@ type BuilderStory = StoryObj<typeof RuntimeScenarioBuilder>;
  * `packages/lang/tests/fixtures/runtime/*.md` (where each `.md` file automatically
  * becomes its own story under `Workbench/Runtime Scenarios/Fixtures`).
  */
-export const ScenarioBuilder: BuilderStory = {
+export const ScenarioBuilder: Story = {
   name: 'Scenario Builder (MockClock Stepper)',
   args: { initialPreset: 'emom-basic' },
   play: async ({ canvasElement }) => {

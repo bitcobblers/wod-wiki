@@ -129,9 +129,10 @@ export const InteractiveEntryRow: Story = {
     const row = canvas.getByTestId('library-row-note');
     await expect(row).toBeVisible();
 
-    // Parity gate: keyboard navigation focuses row and actions can be triggered
+    // Parity gate: keyboard navigation focuses the stretched primary link and actions can be triggered
     await userEvent.tab();
-    await expect(document.activeElement).toBe(row);
+    const primaryLink = within(row).getByRole('link', { name: 'Morning Benchmark — Fran' });
+    await expect(document.activeElement).toBe(primaryLink);
 
     const addBtn = canvas.queryByTestId('action-add');
     if (addBtn) {

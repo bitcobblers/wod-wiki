@@ -36,23 +36,20 @@ describe('WW-131: StreamViewPopover human layout label & URL sync', () => {
         settings={settings}
         layout="rows"
         availableLayouts={['cards', 'rows', 'agenda', 'planner']}
-        availableGroupDims={[]}
-        groupDims={[]}
         onLayoutChange={vi.fn()}
-        onToggleGroupDim={vi.fn()}
         onToggleField={vi.fn()}
       />,
     );
 
     const trigger = screen.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER);
-    expect(trigger.textContent).toContain('Rows');
+    expect(trigger.textContent).toContain('Table');
     expect(trigger.textContent).not.toContain('AGD');
     expect(trigger.textContent).not.toContain('ROW');
 
     fireEvent.click(trigger);
-    const rowsBtn = screen.getByRole('button', { name: 'Rows' });
+    const tableBtn = screen.getByRole('button', { name: 'Table' });
     const agendaBtn = screen.getByRole('button', { name: 'Agenda' });
-    expect(rowsBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(tableBtn.getAttribute('aria-pressed')).toBe('true');
     expect(agendaBtn.getAttribute('aria-pressed')).toBe('false');
   });
 });

@@ -24,17 +24,9 @@ export interface StreamViewPopoverProps {
   /** Effective URL/route-resolved layout; falls back to persisted `settings.layout`. */
   layout?: LayoutMode
   availableLayouts: readonly LayoutMode[]
-  availableGroupDims: readonly string[]
-  groupDims: readonly string[]
   onLayoutChange: (layout: LayoutMode) => void
-  onToggleGroupDim: (dim: string) => void
   onToggleField: (fieldId: string) => void
   onOpenQuerySettings?: () => void
-  /** When false (undated routes), hides Date window & calendar grouping dimensions. */
-  calendarCapable?: boolean
-  /** Current WQL query (used by Date window picker when `calendarCapable`). */
-  query?: string
-  onQueryChange?: (wql: string) => void
   /** Optional creation action inside the View menu (avoids duplicating standalone header chrome). */
   addActionLabel?: string
   onAddAction?: () => void

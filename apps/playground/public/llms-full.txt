@@ -105,7 +105,6 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     "kind",
     "type",
     "tag",
-    "equipment",
     "feed"
   ],
   "comparisonOperators": [
@@ -132,9 +131,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "source",
       "note",
       "feed",
-      "subscribed",
-      "owner",
-      "has"
+      "subscribed"
     ],
     "block": [
       "text",
@@ -152,8 +149,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "discipline",
       "intensity",
       "origin",
-      "text",
-      "has"
+      "text"
     ],
     "session": [
       "result",
@@ -230,17 +226,13 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "source",
       "note",
       "feed",
-      "subscribed",
-      "owner",
-      "published"
+      "subscribed"
     ],
     "page": [
       "page",
       "notebook",
       "text",
-      "note",
-      "owner",
-      "type"
+      "note"
     ],
     "tag": [
       "tags",
@@ -252,8 +244,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "tags",
       "text",
-      "notebook",
-      "has"
+      "notebook"
     ],
     "feed": [
       "feed",
@@ -1451,7 +1442,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 ### `ui_set_stream_query` (Tier 1 — WebMCP UI)
 - **Title**: Set Live Stream WQL Query or Layout
 - **Mount Scope**: mounted stream routes (/journal, /notes, /notebooks, /sessions, /efforts, /tags, /feeds)
-- **Description**: Update the live WQL query, layout (`cards`, `rows`, `feed`, `agenda`, `planner`), grouping, calendar `month` (`YYYY-MM`), or calendar `overlayMode` (`all`, `planned`, `logged`) on the currently mounted stream view, or reset to the route default.
+- **Description**: Update the live WQL query, layout (`cards`, `rows`, `feed`, `agenda`, `planner`), grouping, or calendar `month` (`YYYY-MM`) on the currently mounted stream view, or reset to the route default.
 - **Input Schema**:
 ```json
 {
@@ -1484,15 +1475,6 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "description": "Calendar month anchor in YYYY-MM format (syncs ?month= on calendar/journal views).",
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}$"
-    },
-    "overlayMode": {
-      "description": "Calendar schedule/session overlay filter (`all`, `planned`, or `logged`).",
-      "type": "string",
-      "enum": [
-        "all",
-        "planned",
-        "logged"
-      ]
     },
     "resetToDefault": {
       "description": "Undo custom stream filter and restore the route default WQL query.",

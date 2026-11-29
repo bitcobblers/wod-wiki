@@ -36,7 +36,6 @@ import {
   findNearestPopulatedMonth,
   useCalendarMonth,
   type CalendarEmptyRemedy,
-  type OverlayFilterMode,
 } from './CalendarChrome'
 
 export interface CalendarAgendaViewProps {
@@ -60,8 +59,6 @@ export interface CalendarAgendaViewProps {
   onCreateOnDay?: (dateKey: string) => void
   monthParam?: string
   onMonthChange?: (monthKey: string) => void
-  overlayMode?: OverlayFilterMode
-  onOverlayModeChange?: (mode: OverlayFilterMode) => void
   onInspectEntry?: (entry: Entry) => void
   onInspectDay?: (dateKey: string) => void
   /** Optional message shown in the floating overlay when `entries` is empty. */
@@ -202,8 +199,6 @@ export function CalendarAgendaView({
   onCreateOnDay,
   monthParam,
   onMonthChange,
-  overlayMode,
-  onOverlayModeChange,
   onInspectEntry,
   onInspectDay,
   emptyMessage,
@@ -234,8 +229,6 @@ export function CalendarAgendaView({
       <CalendarMonthBar
         nav={nav}
         meta={`${inMonth.length} of ${formatEntryCount(dated, 'dated')} in ${nav.label}`}
-        overlayMode={overlayMode}
-        onOverlayModeChange={onOverlayModeChange}
       />
       <DensityRibbon days={grid.flatMap(week => week.days)} />
 

@@ -37,7 +37,6 @@ import {
   findNearestPopulatedMonth,
   useCalendarMonth,
   type CalendarEmptyRemedy,
-  type OverlayFilterMode,
 } from './CalendarChrome'
 
 export interface CalendarPlannerViewProps {
@@ -59,8 +58,6 @@ export interface CalendarPlannerViewProps {
   onCreateOnDay?: (dateKey: string) => void
   monthParam?: string
   onMonthChange?: (monthKey: string) => void
-  overlayMode?: OverlayFilterMode
-  onOverlayModeChange?: (mode: OverlayFilterMode) => void
   onInspectEntry?: (entry: Entry) => void
   onInspectDay?: (dateKey: string) => void
   /** Optional message shown in the floating overlay when `entries` is empty. */
@@ -380,8 +377,6 @@ export function CalendarPlannerView({
   onCreateOnDay,
   monthParam,
   onMonthChange,
-  overlayMode,
-  onOverlayModeChange,
   onInspectEntry,
   onInspectDay,
   emptyMessage,
@@ -409,8 +404,6 @@ export function CalendarPlannerView({
       <CalendarMonthBar
         nav={nav}
         meta={`${inMonth} dated ${inMonth === 1 ? 'entry' : 'entries'} in ${nav.label}`}
-        overlayMode={overlayMode}
-        onOverlayModeChange={onOverlayModeChange}
       />
       {!isEmpty && inMonth === 0 && nearestPopulated && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-4 py-2 text-xs text-muted-foreground">

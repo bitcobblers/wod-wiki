@@ -12,6 +12,7 @@
  *    onQueryChange.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
+import type { ReactElement } from 'react'
 import { render, screen, fireEvent, cleanup, act, waitFor } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
 import { MemoryRouter } from 'react-router-dom'
@@ -105,7 +106,7 @@ describe('StreamQueryBar', () => {
     expect(summary.getAttribute('data-wql')).toBe(':note{source:journal} last 2w')
   })
 
-  it('hides structural boilerplate pills (kind, target, route-implied source) at rest and exposes guided FacetProperties with Include/Exclude/Off pills', async () => {
+  it('hides structural boilerplate pills (kind, target, route-implied source) at rest and exposes guided FacetProperties in the mobile filter sheet', async () => {
     setStorageForTesting(new InMemoryStorage())
     try {
       publishStreamResults({
@@ -146,17 +147,36 @@ describe('StreamQueryBar', () => {
         </MemoryRouter>,
       )
 
-      // Structural boilerplate pills hidden at rest
+      // Structural boilerplate pills hidden at rest and unified Composer | WQL controls present
       expect(screen.queryByTestId('token-slot-kind')).toBeNull()
       expect(screen.queryByTestId('token-slot-target')).toBeNull()
       expect(screen.queryByTestId(TEST_IDS.STREAM_FACET_FILTER_BADGE)).toBeNull()
+      expect(screen.getByTestId('wql-inline-text-input')).toBeDefined()
+      expect(screen.getByTestId('wql-mode-toggle')).toBeDefined()
+      expect(screen.getByTestId('wql-mode-composer')).toBeDefined()
+      expect(screen.getByTestId('wql-scope-toggle')).toBeDefined()
 
-      // Open guided + Filter popover hosting FacetProperties
-      fireEvent.click(screen.getByTestId(TEST_IDS.STREAM_FACET_FILTER_TRIGGER))
-      await waitFor(() => {
-        expect(screen.getByTestId(TEST_IDS.STREAM_FACET_FILTER_POPOVER)).toBeDefined()
-      })
+      // Switch to mobile Filter Sheet and render its guided FacetProperties header
+      cleanup()
+      render(<Bar compact query=":effort" defaultQuery=":effort" />)
+      fireEvent.click(screen.getByTestId('stream-query-bar'))
+      const req = usePaletteStore.getState().request
+      expect(req?.wql?.hideResults).toBe(true)
+      expect(typeof req?.header).toBe('function')
 
+      const renderHeader = req!.header as (ctx: { query: string; onQueryChange: (w: string) => void }) => ReactElement
+      render(
+        <MemoryRouter initialEntries={['/efforts']}>
+          {renderHeader({
+            query: ':effort',
+            onQueryChange: (w) => {
+              lastQuery = w
+            },
+          })}
+        </MemoryRouter>,
+      )
+
+      expect(screen.getByTestId(TEST_IDS.STREAM_MOBILE_FACETS)).toBeDefined()
       // "Edit in WQL bar" is retired from FacetProperties
       expect(screen.queryByText('Edit in WQL bar')).toBeNull()
       expect(screen.queryByTestId('conditions-jump-wql-text')).toBeNull()
