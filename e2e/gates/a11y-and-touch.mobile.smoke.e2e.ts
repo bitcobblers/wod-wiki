@@ -251,9 +251,12 @@ test('Mobile navigation & page-options drawers expose 44x44px rail/close/apply t
   await expectTouchable(navDrawer.getByTestId('nav-l1-notebooks'), 'Rail Notebooks');
   await expectTouchable(navDrawer.getByTestId('nav-l1-efforts'), 'Rail Efforts');
   await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_DASHBOARDS), 'Rail Dashboards');
-  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_SEARCH), 'Rail Search');
-  await expectTouchable(navDrawer.getByTestId('nav-profile'), 'Rail Profile');
+  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_SEARCH), 'Rail Find');
+  await expect(navDrawer.getByTestId('nav-profile')).toHaveCount(0);
   await expectTouchable(navDrawer.getByTestId('nav-settings'), 'Rail Settings');
+  await expect(navDrawer.getByTestId('nav-l1-divider-home')).toBeVisible();
+  await expect(navDrawer.getByTestId('nav-l1-divider-analytics')).toBeVisible();
+  await expect(navDrawer.getByTestId('nav-l1-divider-catalog')).toBeVisible();
 
   const railResults = await new AxeBuilder({ page })
     .include('[data-testid="mobile-nav-drawer"] nav[aria-label="Primary"]')

@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wave 3 Whiteboard — 13 Open Issues Impact &amp; Fix Paths</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #121722;
+      --surface-2: #171e2c;
+      --surface-3: #1f293d;
+      --border: #263147;
+      --border-hi: #3d5075;
+      --text: #e6edf7;
+      --muted: #8d9db6;
+      --dim: #5e6e88;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      background-image:
+        linear-gradient(to right, rgba(38, 49, 71, 0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(38, 49, 71, 0.16) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 14, 20, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.16rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .b-high { background: var(--red-soft); color: var(--red); border-color: rgba(248,113,113,0.32); }
+    .b-med  { background: var(--amber-soft); color: var(--amber); border-color: rgba(251,191,36,0.32); }
+    .b-low  { background: var(--accent-soft); color: var(--accent); border-color: rgba(96,165,250,0.32); }
+    .b-green { background: var(--green-soft); color: var(--green); border-color: rgba(52,211,153,0.32); }
+    .b-purple { background: var(--purple-soft); color: var(--purple); border-color: rgba(167,139,250,0.32); }
+    .b-cyan { background: var(--cyan-soft); color: var(--cyan); border-color: rgba(34,211,238,0.32); }
+
+    .nav-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .nav-tab {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.38rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-tab:hover { border-color: var(--border-hi); color: var(--text); }
+    .nav-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+
+    main { max-width: 1360px; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
+    section.panel { display: none; animation: fadeIn 0.16s ease; }
+    section.panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .hero {
+      background: linear-gradient(135deg, rgba(23, 30, 44, 0.96), rgba(18, 23, 34, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.3rem 1.5rem;
+      margin-bottom: 1.35rem;
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 1.4rem;
+      align-items: center;
+    }
+    @media (max-width: 920px) { .hero { grid-template-columns: 1fr; } }
+    .hero h1 { margin: 0 0 0.4rem; font-size: 1.4rem; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.65rem 0.85rem; }
+    .kpi-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi-val { font-size: 1.2rem; font-weight: 700; font-family: var(--mono); margin-top: 0.1rem; }
+    .kpi-sub { font-size: 0.73rem; color: var(--dim); margin-top: 0.08rem; }
+
+    h2 { font-size: 1.1rem; margin: 1.5rem 0 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+    h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.81em;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.06rem 0.3rem;
+      border-radius: 4px;
+      color: #c7dcff;
+    }
+
+    /* Filter Bar + Split View */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+      align-items: center;
+    }
+    .pill-btn {
+      padding: 0.32rem 0.68rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover { border-color: var(--border-hi); color: var(--text); }
+    .pill-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+
+    .split-board {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 1.1rem;
+      align-items: start;
+    }
+    @media (max-width: 1020px) { .split-board { grid-template-columns: 1fr; } }
+
+    .issue-list { display: flex; flex-direction: column; gap: 0.55rem; }
+    .issue-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.85rem 1rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .issue-card:hover { border-color: var(--border-hi); background: var(--surface-2); }
+    .issue-card.selected { border-color: var(--accent); background: var(--surface-3); box-shadow: 0 0 0 1px var(--accent); }
+    .issue-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+    .issue-id { font-family: var(--mono); font-weight: 700; font-size: 0.86rem; color: var(--text); }
+    .issue-title { font-size: 0.9rem; font-weight: 600; margin: 0.3rem 0 0.2rem; color: var(--text); }
+    .issue-sub { font-size: 0.79rem; color: var(--muted); }
+
+    .detail-pane {
+      position: sticky;
+      top: 72px;
+      background: var(--surface);
+      border: 1px solid var(--border-hi);
+      border-radius: 13px;
+      padding: 1.2rem 1.3rem;
+    }
+    .detail-section { margin-top: 0.95rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+    .detail-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); font-weight: 700; margin-bottom: 0.35rem; }
+    .detail-pane p, .detail-pane li { font-size: 0.86rem; color: var(--muted); margin: 0.25rem 0; }
+    .detail-pane ul { padding-left: 1.15rem; margin: 0.25rem 0; }
+    .detail-pane strong { color: var(--text); }
+
+    /* Quadrant Chart */
+    .quad-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+    }
+    .quad-grid {
+      position: relative;
+      height: 440px;
+      background:
+        linear-gradient(to right, transparent 49.8%, var(--border-hi) 49.8%, var(--border-hi) 50.2%, transparent 50.2%),
+        linear-gradient(to bottom, transparent 49.8%, var(--border-hi) 49.8%, var(--border-hi) 50.2%, transparent 50.2%),
+        var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .quad-label {
+      position: absolute;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 700;
+      padding: 0.35rem 0.55rem;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .quad-dot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 0.25rem 0.55rem;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
+    }
+    .quad-dot:hover { transform: translate(-50%, -50%) scale(1.1); z-index: 10; box-shadow: 0 4px 18px rgba(0,0,0,0.5); }
+
+    /* Cards & Tables */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.05rem 1.2rem;
+    }
+    .card p, .card li { font-size: 0.86rem; color: var(--muted); }
+    .card ul { padding-left: 1.1rem; margin: 0.4rem 0 0; }
+    .card li { margin: 0.28rem 0; }
+    .card strong { color: var(--text); }
+
+    .callout {
+      background: rgba(52, 211, 153, 0.08);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+      font-size: 0.87rem;
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="badge b-purple">Wave 3</span>
+      <strong>13 Open Issues — Impact, Code Status &amp; Fix Paths</strong>
+      <span class="badge b-low">Verified against main @ fd25940f0</span>
+    </div>
+    <nav class="nav-tabs">
+      <button class="nav-tab active" data-tab="board">1. Issue Explorer (13)</button>
+      <button class="nav-tab" data-tab="quadrant">2. Impact vs Effort</button>
+      <button class="nav-tab" data-tab="precheck">3. Already Fixed in #1149? (3)</button>
+      <button class="nav-tab" data-tab="swarm">4. Parallel Swarm Plan</button>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Wave 3 Triage Whiteboard — What Actually Needs Code vs Verification</h1>
+        <p>
+          Auditing all 13 remaining Wave 3 issues against <code>main</code> revealed an important finding:
+          <strong>3 issues (<code>WW-105</code>, <code>WW-030</code>, and the deterministic starter ID leg of <code>WW-107</code>) already have fixes landed in PR #1149</strong> that simply haven't been re-tested yet in the nightly dogfood rotation.
+          The other <strong>10 issues</strong> are clean, self-contained code fixes that split cleanly into 4 zero-collision parallel tracks.
+        </p>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Total Wave 3 Scope</div>
+          <div class="kpi-val">13 issues</div>
+          <div class="kpi-sub">1 High · 7 Medium · 5 Low</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Verify-First (PR #1149)</div>
+          <div class="kpi-val" style="color:var(--green)">3 issues</div>
+          <div class="kpi-sub">WW-105 · WW-030 · WW-107 (partial)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Active Code Fixes</div>
+          <div class="kpi-val" style="color:var(--amber)">10 issues</div>
+          <div class="kpi-sub">Across 4 isolated domains</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Parallel Tracks</div>
+          <div class="kpi-val" style="color:var(--cyan)">4 tracks</div>
+          <div class="kpi-sub">0 overlapping files</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 1: ISSUE EXPLORER -->
+    <section id="tab-board" class="panel active">
+      <div class="filter-bar" id="filter-bar">
+        <span style="font-size:0.78rem; color:var(--dim); font-weight:600;">Filter:</span>
+        <button class="pill-btn active" data-filter="all">All (13)</button>
+        <button class="pill-btn" data-filter="journal-nb">Journal &amp; Notebooks (5)</button>
+        <button class="pill-btn" data-filter="runtime">Runtime &amp; Clock (2)</button>
+        <button class="pill-btn" data-filter="analytics">Analytics &amp; Charts (3)</button>
+        <button class="pill-btn" data-filter="polish">Notebook Polish (3)</button>
+        <button class="pill-btn" data-filter="verify" style="border-color:rgba(52,211,153,0.4); color:var(--green);">Verify-First (#1149) (3)</button>
+      </div>
+
+      <div class="split-board">
+        <div class="issue-list" id="issue-list"></div>
+        <div class="detail-pane" id="detail-pane"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: QUADRANT -->
+    <section id="tab-quadrant" class="panel">
+      <h2>Impact vs Implementation Effort (Click any pill to open its fix path)</h2>
+      <div class="quad-wrap">
+        <div class="quad-grid" id="quad-grid">
+          <div class="quad-label" style="top:10px; left:12px; color:var(--green); background:var(--green-soft);">High Impact · Quick Win (Do First)</div>
+          <div class="quad-label" style="top:10px; right:12px; color:var(--amber); background:var(--amber-soft);">High Impact · Deeper Fix</div>
+          <div class="quad-label" style="bottom:10px; left:12px; color:var(--accent); background:var(--accent-soft);">Polish · Quick Win</div>
+          <div class="quad-label" style="bottom:10px; right:12px; color:var(--dim); background:rgba(255,255,255,0.04);">Lower Impact · Higher Effort</div>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-top:0.55rem; font-size:0.76rem; color:var(--dim); font-family:var(--mono);">
+          <span>← Smaller / Localized Change</span>
+          <span>Effort &amp; Blast Radius</span>
+          <span>Larger / Multi-File Change →</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ALREADY LANDED IN #1149 -->
+    <section id="tab-precheck" class="panel">
+      <div class="callout">
+        <strong>Why check this before coding?</strong> Today's dogfood run only ran <code>feeds</code>, <code>properties</code>, and <code>runtime</code> (AMRAP only). Several issues last seen on Nov 19–22 already received targeted fixes inside PR #1149 — auditing them first avoids duplicate work.
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="issue-top">
+            <span class="issue-id">WW-105 · Runtime</span>
+            <span class="badge b-green">Code Already Landed in #1149</span>
+          </div>
+          <h3 style="margin-top:0.4rem;">Partial stops fabricate 'Completed N Round(s)'</h3>
+          <p><strong>Verified at <code>HEAD</code>:</strong> <code>packages/lang/src/runtime/behaviors/ReportOutputBehavior.ts:90-110</code> now explicitly checks <code>completionReason === 'user-abort' | 'forced-pop' | 'timer-expired'</code> and subtracts 1 from <code>round.current</code> (emitting <code>Completed 0 Round(s)</code> if aborted in round 1).</p>
+          <ul>
+            <li><strong>Path:</strong> Add/verify a Tier 1 unit test + check whether <code>SessionResultsPage</code> / <code>entryMapper</code> still reads raw <code>round.current</code> anywhere else.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="issue-top">
+            <span class="issue-id">WW-030 · Analytics</span>
+            <span class="badge b-green">Code Already Landed in #1149</span>
+          </div>
+          <h3 style="margin-top:0.4rem;">Chart tick unit formatting inconsistent</h3>
+          <p><strong>Verified at <code>HEAD</code>:</strong> Both <code>StackedBar.tsx:18,73</code> and <code>WqlBars.tsx:26,88</code> now route their Y-axis through the unified <code>SingleLineYAxisTick</code> + <code>computeYAxisWidth</code> + <code>formatMetricValue</code> from <code>packages/ui/src/widgets/chartFormat.ts</code>.</p>
+          <ul>
+            <li><strong>Path:</strong> Verify <code>WqlTimeseries.tsx</code> and <code>chartFormat.ts</code> handle <code>ratio</code> (unitless vs <code>0.5ratio</code>) and space before <code>kg</code> consistently; add a 1-file unit test to lock it down.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="issue-top">
+            <span class="issue-id">WW-107 · Journal / Agent</span>
+            <span class="badge b-med">Partially Landed — Verify Remaining Leg</span>
+          </div>
+          <h3 style="margin-top:0.4rem;">wod_note_list / ensureNotebooks ephemeral 'My Workout' ID</h3>
+          <p><strong>Verified at <code>HEAD</code>:</strong> <code>NotebookService.ts:390</code> now uses deterministic <code>await seedNoteId('onboarding/my-workout')</code> instead of minting a fresh UUID per call!</p>
+          <ul>
+            <li><strong>Remaining check:</strong> Verify <code>packages/engine/src/agent/tools/noteTools.ts:91</code> (<code>includeSeed</code> filter) and check whether any other code path (e.g. <code>JournalDatePage</code> or <code>wod_note_list</code>) still synthesizes an unpersisted Today note ID.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SWARM PLAN -->
+    <section id="tab-swarm" class="panel">
+      <h2>Recommended Wave 3 Parallel Swarm Plan (4 Non-Overlapping Tracks)</h2>
+      <p style="color:var(--muted); margin-top:0; font-size:0.9rem;">
+        Every track owns disjoint files so all 4 can run in parallel worktrees (<code>workspace: "share"</code>) and merge cleanly onto a single <code>qa-wave3</code> branch.
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="issue-top">
+            <h3>Track A — Journal &amp; Notebook Core</h3>
+            <span class="badge b-high">High Priority</span>
+          </div>
+          <p><strong>Issues:</strong> <code>WW-107</code>, <code>WW-111</code>, <code>WW-059</code>, <code>WW-108</code></p>
+          <ul>
+            <li><strong>Owns:</strong> <code>NotebookService.ts</code>, <code>packages/engine/src/agent/tools/noteTools.ts</code>, <code>JournalDatePage.tsx</code>, <code>CreateJournalNoteDialog.tsx</code></li>
+            <li><strong>Deliverables:</strong> Verify deterministic starter ID &amp; <code>wod_note_list</code> consistency; fix <code>moveNote</code> so moving removes the note from the source notebook (no duplicate); expose Page options on empty <code>/day/:date</code>; rank starter/user templates ahead of imported athletics race results.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="issue-top">
+            <h3>Track B — Mobile Create &amp; Notebook Metadata</h3>
+            <span class="badge b-med">Medium / Low</span>
+          </div>
+          <p><strong>Issues:</strong> <code>WW-109</code>, <code>WW-047</code>, <code>WW-048</code>, <code>WW-101</code></p>
+          <ul>
+            <li><strong>Owns:</strong> <code>QueriableStreamView.tsx</code> / <code>ResponsiveActions.tsx</code> / <code>NewEntryCombo.tsx</code>, <code>feedCatalog.ts</code>, <code>noteContextLinks.tsx</code>, <code>streamProfile.ts</code></li>
+            <li><strong>Deliverables:</strong> Ensure mobile 375×812 <code>/notebooks</code> exposes <code>+ New notebook</code>; align library card count with landing note policy; join N:M <code>notebookIds</code> into note header chips; render stored notebook title (not humanized slug) in H1/breadcrumb.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="issue-top">
+            <h3>Track C — Runtime Clock &amp; Round Honesty</h3>
+            <span class="badge b-med">Medium</span>
+          </div>
+          <p><strong>Issues:</strong> <code>WW-097</code> + verify <code>WW-105</code></p>
+          <ul>
+            <li><strong>Owns:</strong> <code>ClockCommandBoard.tsx</code>, <code>actuals.ts</code>, <code>ReportOutputBehavior.ts</code> (verify/tests)</li>
+            <li><strong>Deliverables:</strong> Keep rep +/- controls active and footer target synced on completed <code>FOR TIME</code> ladders; add Tier 1 regression tests confirming partial-stop round counts never fabricate completed rounds.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="issue-top">
+            <h3>Track D — Analytics Grouping &amp; Widgets</h3>
+            <span class="badge b-med">Medium / Low</span>
+          </div>
+          <p><strong>Issues:</strong> <code>WW-094</code>, <code>WW-106</code> + verify <code>WW-030</code></p>
+          <ul>
+            <li><strong>Owns:</strong> <code>AnalyticsExplorerPage.tsx</code>, <code>WqlBars.tsx</code>, <code>WqlEmptyState.tsx</code>, <code>chartFormat.ts</code>, <code>markdown/dashboards/recovery-readiness.md</code></li>
+            <li><strong>Deliverables:</strong> Either group <code>:note{} by {week}</code> in Explorer or surface an explicit advisory banner instead of silently dropping grouping; fix Recovery &amp; Readiness Soreness + Sleep blank widget shape/query; lock down unified tick formatting for <code>ratio</code> &amp; <code>kg</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ISSUES = [
+      {
+        id: 'WW-107', sev: 'high', group: 'journal-nb', status: 'verify',
+        title: 'wod_note_list / ensureNotebooks ephemeral "My Workout" starter IDs 404',
+        impact: 'Agents and users clicking deep links from wod_note_list hit permanent 404s if a fresh synthetic ID is minted per call.',
+        codeStatus: 'Partially landed in #1149: NotebookService.ts:390 now uses deterministic seedNoteId("onboarding/my-workout"). Still need to verify noteTools.ts:91 (includeSeed filter) and ensure no other call path synthesizes an unpersisted Today note ID.',
+        files: ['apps/playground/src/services/NotebookService.ts:386', 'packages/engine/src/agent/tools/noteTools.ts:91'],
+        fixPath: [
+          'Trace wod_note_list in noteTools.ts to confirm every returned note ID exists in IndexedDB and resolves via wod_note_get / /note/:id.',
+          'Verify ensureNotebooks() is idempotent across repeated boots/calls and never re-mints a new UUID.',
+          'Add Tier 1c DomainScenarioHarness test: call wod_note_list twice -> assert identical IDs and wod_note_get succeeds for every returned ID.'
+        ],
+        effort: 'Low–Med', tier: 'Tier 1c + JRN-06', x: 35, y: 18
+      },
+      {
+        id: 'WW-111', sev: 'med', group: 'journal-nb', status: 'fix',
+        title: '"Move to notebook" leaves a full-content duplicate in the source notebook',
+        impact: 'Users trying to organize notes between notebooks end up with confusing duplicates left behind in the original notebook.',
+        codeStatus: 'Confirmed in NotebookService.ts:327-341: moveNote() delegates to engineSetNoteNotebooks({ noteId, notebookIds: [target] }), which explicitly keeps notebook/journal membership or leaves legacy notebookId / starter copy behind.',
+        files: ['apps/playground/src/services/NotebookService.ts:327', 'packages/engine/src/notebook/membership.ts'],
+        fixPath: [
+          'Distinguish true Move (remove source user-notebook link + update primary notebookId) from Promote (add additional N:M notebook link).',
+          'Ensure moving a starter/custom note does not cause ensureNotebooks() to re-mint a duplicate in the source notebook on next boot.',
+          'Add Tier 1 unit test: move note A -> B -> assert count in A drops by 1 and count in B increments by 1 (and stays clean after ensureNotebooks).'
+        ],
+        effort: 'Medium', tier: 'Tier 1 + NBK-02', x: 52, y: 26
+      },
+      {
+        id: 'WW-059', sev: 'med', group: 'journal-nb', status: 'fix',
+        title: 'Empty /day/:date view has no Page options panel',
+        impact: 'When landing on an empty date page, users cannot access day-level Page options (Export, Notebooks, etc.) without first creating a note.',
+        codeStatus: 'JournalDatePage.tsx only registers/mounts the L3 Page options actions when notes.length > 0.',
+        files: ['apps/playground/app/pages/JournalDatePage.tsx'],
+        fixPath: [
+          'Always mount the Page options / L3 action registration on /day/:date regardless of whether notes is empty, showing date-level actions (and disabling note-specific Delete/Clone when empty).',
+          'Add Tier 2a host test mounting /day/2099-09-01 with 0 notes and asserting the L3 Page options trigger is rendered and interactive.'
+        ],
+        effort: 'Low', tier: 'Tier 2a + JRN-02', x: 24, y: 42
+      },
+      {
+        id: 'WW-109', sev: 'med', group: 'journal-nb', status: 'fix',
+        title: 'Mobile (375×812) /notebooks has no reachable "+ New notebook" control',
+        impact: 'Mobile athletes cannot create a new notebook at all (desktop was fixed in PR #1150, but mobile still relies on MobileNewEntryCombo / ResponsiveActions dock).',
+        codeStatus: 'QueriableStreamView.tsx:1751 renders MobileNewEntryCombo in ResponsiveActions primary on mobile — check whether MobileNewEntryCombo exposes "+ New notebook" when on /notebooks or hides it.',
+        files: ['apps/playground/app/views/stream/QueriableStreamView.tsx:1751', 'apps/playground/app/pages/shared/NewEntryCombo.tsx:61', 'apps/playground/app/nav/ResponsiveActions.tsx:456'],
+        fixPath: [
+          'On mobile /notebooks, render a direct "+ New notebook" button (or include it as the primary action in the mobile dock) wired to handleStreamAddAction.',
+          'Add Tier 2a test at mobile viewport (isMobile = true) on /notebooks verifying the create button is rendered and opens the Create Notebook dialog.'
+        ],
+        effort: 'Low', tier: 'Tier 2a + NBK-01', x: 26, y: 22
+      },
+      {
+        id: 'WW-108', sev: 'low', group: 'journal-nb', status: 'fix',
+        title: 'Create-note template picker shortlist dominated by imported athletics race-result notes',
+        impact: 'When creating a new workout note, the top suggested templates are noisy imported track race results instead of clean reusable workout templates.',
+        codeStatus: 'CreateJournalNoteDialog.tsx:319 builds visibleTemplateOptions without filtering out imported historical race-result / non-template notes or prioritizing user/starter templates.',
+        files: ['apps/playground/app/components/organisms/journal/CreateJournalNoteDialog.tsx:231,319'],
+        fixPath: [
+          'Rank user-authored templates & curated core starter templates first, and exclude dated historical race-result log notes from the default curated shortlist (still searchable via filter).',
+          'Add Tier 2a test with mixed user + core + athletics race notes verifying curated shortlist surfaces workout templates first.'
+        ],
+        effort: 'Low', tier: 'Tier 2a', x: 20, y: 66
+      },
+      {
+        id: 'WW-105', sev: 'med', group: 'runtime', status: 'verify',
+        title: 'Partial stops fabricate "Completed N Round(s)" analytics',
+        impact: 'Stopping a 5-round workout partway through Round 1 falsely logged "Completed 1 Round(s)", corrupting athlete history.',
+        codeStatus: 'Already landed in #1149! ReportOutputBehavior.ts:90-110 checks earlyTermination (user-abort | forced-pop | timer-expired) and decrements round.current (flooring at 0).',
+        files: ['packages/lang/src/runtime/behaviors/ReportOutputBehavior.ts:90-111'],
+        fixPath: [
+          'Audit downstream display (entryMapper.ts / SessionSummaryCard.tsx) to make sure nothing else reads raw round.current on partial stops.',
+          'Add/confirm Tier 1 runtime test: abort multi-round block mid-Round 1 -> assert label is "Completed 0 Round(s)" and abort mid-Round 3 -> "Completed 2 Round(s)".'
+        ],
+        effort: 'Low', tier: 'Tier 1a + RUN-01', x: 18, y: 30
+      },
+      {
+        id: 'WW-097', sev: 'med', group: 'runtime', status: 'fix',
+        title: 'FOR TIME completed ladder: rep controls dead and footer target stale',
+        impact: 'After finishing a FOR TIME rep ladder (e.g. 21-15-9), athletes cannot adjust actual reps and the footer shows a stale rep target.',
+        codeStatus: 'ClockCommandBoard.tsx:250-290 disables rep +/- buttons when !canEditReps (selectedOccurrenceId null or completed phase) and actuals.ts:176 lastRepTarget stops tracking once the ladder completes.',
+        files: ['apps/playground/src/clock/ClockCommandBoard.tsx:250,337', 'apps/playground/src/services/actuals.ts:176'],
+        fixPath: [
+          'Keep the last completed occurrence selectable (or allow editing reps on the final completed rung before dismissing results) and clear/update the footer target once the ladder is complete.',
+          'Add Tier 1/2a clock test covering a 21-15-9 FOR TIME ladder reaching completion.'
+        ],
+        effort: 'Medium', tier: 'Tier 2a + RUN-03', x: 64, y: 38
+      },
+      {
+        id: 'WW-094', sev: 'med', group: 'analytics', status: 'fix',
+        title: 'Note-plane grouping (":note{} by {week}") silently drops grouping with no notice',
+        impact: 'Power users writing ":note{} by {week}" in Analytics Explorer get a flat ungrouped list with zero explanation, eroding trust in WQL.',
+        codeStatus: 'AnalyticsExplorerPage.tsx:290-330 routes :note{} find queries to flat searchEntries() without grouping by the parsed by {} dimension or showing an advisory notice.',
+        files: ['apps/playground/app/views/analytics/AnalyticsExplorerPage.tsx:294', 'packages/wql/src/QueryService.ts'],
+        fixPath: [
+          'Either render grouped sections by the requested by {week|month|notebook|tag} dimension in AnalyticsExplorerPage (reusing entryGrouping.ts!), OR emit a clear WQL advisory banner explaining that note-plane grouping requires a stream view / aggregate.',
+          'Preferred: actually group the displayed entries using entryGrouping.ts when by {} is present, with an honest badge!',
+          'Add Tier 2a test for ":note{} by {week}" verifying grouped headers render.'
+        ],
+        effort: 'Medium', tier: 'Tier 2a + ANL-08', x: 56, y: 34
+      },
+      {
+        id: 'WW-106', sev: 'med', group: 'analytics', status: 'fix',
+        title: 'Recovery & Readiness: Soreness + Sleep duration widgets render silently blank',
+        impact: 'Two headline cards on the built-in Recovery & Readiness dashboard appear completely empty even when sample recovery data is loaded.',
+        codeStatus: 'WqlBars.tsx:39 shape guard + markdown/dashboards/recovery-readiness.md queries: check whether the Soreness/Sleep queries return empty series or a shape WqlBars rejects without rendering WqlEmptyState.',
+        files: ['packages/ui/src/widgets/WqlBars.tsx:36-70', 'packages/ui/src/widgets/WqlEmptyState.tsx:21', 'markdown/dashboards/recovery-readiness.md:30'],
+        fixPath: [
+          'Run the exact Soreness and Sleep WQL queries from recovery-readiness.md against the sample corpus in a Tier 1 test to see whether the data shape, metric key (calc.sleep / calc.soreness), or WqlBars shape guard drops them.',
+          'Fix the query/shape mismatch and ensure WqlBars NEVER renders a silent blank box (always renders bars or explicit WqlEmptyState).'
+        ],
+        effort: 'Low–Med', tier: 'Tier 1c + ANL-05', x: 38, y: 24
+      },
+      {
+        id: 'WW-030', sev: 'low', group: 'analytics', status: 'verify',
+        title: 'Chart tick unit formatting inconsistent ("0 kg" vs "6,500kg", "0.5ratio")',
+        impact: 'Visual polish papercut on analytics charts where Y-axis ticks mix spacing and raw "ratio" units.',
+        codeStatus: 'Mostly landed in #1149! StackedBar.tsx:73 and WqlBars.tsx:88 both now use SingleLineYAxisTick from chartFormat.ts. Need to verify WqlTimeseries.tsx and chartFormat.ts spacing/ratio handling.',
+        files: ['packages/ui/src/widgets/chartFormat.ts', 'packages/ui/src/widgets/WqlTimeseries.tsx:40', 'packages/ui/src/widgets/StackedBar.tsx:73'],
+        fixPath: [
+          'Inspect chartFormat.ts for ratio/unitless formatting and consistent spacing between value and unit.',
+          'Add Tier 1 unit tests across WqlBars, StackedBar, and WqlTimeseries asserting consistent tick labels.'
+        ],
+        effort: 'Low', tier: 'Tier 1', x: 16, y: 78
+      },
+      {
+        id: 'WW-047', sev: 'low', group: 'polish', status: 'fix',
+        title: 'Notebook library card count excludes the notebook\'s own landing note',
+        impact: 'Minor count discrepancy when a user creates a notebook with content in its landing note and sees "0 notes" on /notebooks.',
+        codeStatus: 'feedCatalog.ts:228 skips landing notes when counting notes per notebook.',
+        files: ['apps/playground/src/services/feed/feedCatalog.ts:228,241'],
+        fixPath: [
+          'Clarify & align the count contract across /notebooks cards and /notebook/:slug header (either consistently exclude empty structural landing notes while counting authored content, or display "X notes" consistently in both places).',
+          'Add Tier 1 unit test in feedCatalog.test.ts.'
+        ],
+        effort: 'Low', tier: 'Tier 1 + NBK-01', x: 24, y: 80
+      },
+      {
+        id: 'WW-048', sev: 'low', group: 'polish', status: 'fix',
+        title: 'Note header chips only render legacy notebookId (N:M memberships omitted)',
+        impact: 'After promoting a note into multiple notebooks, opening the note only shows one notebook chip in the header.',
+        codeStatus: 'noteContextLinks.tsx:234 reads entry.notebookId instead of joining all notebookIds / notebook_links.',
+        files: ['apps/playground/app/pages/shared/noteContextLinks.tsx:234,607'],
+        fixPath: [
+          'Read entry.notebookIds (deduped, falling back to notebookId) in collectionLinks so every notebook the note belongs to renders as a clickable chip in the header.',
+          'Add Tier 2a unit test with a note in 2 notebooks verifying both chips render.'
+        ],
+        effort: 'Low', tier: 'Tier 2a + NBK-02', x: 22, y: 58
+      },
+      {
+        id: 'WW-101', sev: 'low', group: 'polish', status: 'fix',
+        title: 'Notebook detail H1/breadcrumb humanizes slug (mangles acronyms, ignores renames)',
+        impact: 'Renaming a notebook to "GPP / Oly Lifting" still shows "Gpp Oly Lifting" in the breadcrumb and H1.',
+        codeStatus: 'streamProfile.ts:273 / entryMapper.ts:531 falls back to humanized slug instead of using the stored landing note title (resolvedNotebookTitle).',
+        files: ['apps/playground/app/views/stream/streamProfile.ts:273', 'apps/playground/app/views/stream/QueriableStreamView.tsx:1343'],
+        fixPath: [
+          'Pass resolvedNotebookTitle (from the notebook landing note or feed catalog entry) into both the StickyPageHeader H1 and breadcrumb trail, falling back to humanized slug only when no title is stored.',
+          'Add Tier 2a test verifying renamed/acronym notebook titles render verbatim in H1 and breadcrumb.'
+        ],
+        effort: 'Low', tier: 'Tier 2a + NBK-01', x: 28, y: 70
+      }
+    ];
+
+    let activeFilter = 'all';
+    let selectedId = 'WW-107';
+
+    const sevBadge = s => s === 'high' ? '<span class="badge b-high">High</span>' : s === 'med' ? '<span class="badge b-med">Medium</span>' : '<span class="badge b-low">Low</span>';
+    const statusBadge = st => st === 'verify' ? '<span class="badge b-green">Verify (#1149)</span>' : '<span class="badge b-purple">Needs Fix</span>';
+
+    function renderList() {
+      const filtered = ISSUES.filter(i => {
+        if (activeFilter === 'all') return true;
+        if (activeFilter === 'verify') return i.status === 'verify';
+        return i.group === activeFilter;
+      });
+      if (!filtered.some(i => i.id === selectedId) && filtered.length) selectedId = filtered[0].id;
+      document.getElementById('issue-list').innerHTML = filtered.map(i => `
+        <div class="issue-card ${i.id === selectedId ? 'selected' : ''}" data-id="${i.id}">
+          <div class="issue-top">
+            <span class="issue-id">${i.id}</span>
+            <div style="display:flex; gap:0.35rem;">${sevBadge(i.sev)} ${statusBadge(i.status)}</div>
+          </div>
+          <div class="issue-title">${i.title}</div>
+          <div class="issue-sub">${i.impact}</div>
+        </div>
+      `).join('');
+      document.querySelectorAll('.issue-card').forEach(el => {
+        el.addEventListener('click', () => { selectedId = el.dataset.id; renderList(); renderDetail(); });
+      });
+    }
+
+    function renderDetail() {
+      const i = ISSUES.find(x => x.id === selectedId) || ISSUES[0];
+      document.getElementById('detail-pane').innerHTML = `
+        <div class="issue-top">
+          <span class="issue-id" style="font-size:1.05rem;">${i.id}</span>
+          <div style="display:flex; gap:0.4rem;">${sevBadge(i.sev)} ${statusBadge(i.status)} <span class="badge b-cyan">${i.effort}</span></div>
+        </div>
+        <h3 style="margin-top:0.5rem; font-size:1.02rem;">${i.title}</h3>
+
+        <div class="detail-section">
+          <div class="detail-label">User Impact</div>
+          <p>${i.impact}</p>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-label">Verified Code Status (HEAD)</div>
+          <p>${i.codeStatus}</p>
+          <div style="margin-top:0.4rem; display:flex; flex-wrap:wrap; gap:0.35rem;">
+            ${i.files.map(f => `<code>${f}</code>`).join('')}
+          </div>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-label">Path to Fix</div>
+          <ul>${i.fixPath.map(s => `<li>${s}</li>`).join('')}</ul>
+        </div>
+
+        <div class="detail-section" style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="detail-label" style="margin:0;">Verification Tier</span>
+          <span class="badge b-low">${i.tier}</span>
+        </div>
+      `;
+    }
+
+    document.querySelectorAll('#filter-bar .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#filter-bar .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeFilter = btn.dataset.filter;
+        renderList();
+        renderDetail();
+      });
+    });
+
+    // Quadrant dots
+    const quad = document.getElementById('quad-grid');
+    ISSUES.forEach(i => {
+      const dot = document.createElement('button');
+      dot.className = 'quad-dot ' + (i.status === 'verify' ? 'b-green' : i.sev === 'high' ? 'b-high' : i.sev === 'med' ? 'b-med' : 'b-low');
+      dot.style.left = i.x + '%';
+      dot.style.top = i.y + '%';
+      dot.textContent = i.id;
+      dot.title = `${i.id}: ${i.title}`;
+      dot.addEventListener('click', () => {
+        selectedId = i.id;
+        activeFilter = 'all';
+        document.querySelectorAll('#filter-bar .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
+        document.querySelectorAll('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'board'));
+        document.querySelectorAll('section.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-board'));
+        renderList();
+        renderDetail();
+      });
+      quad.appendChild(dot);
+    });
+
+    // Nav tabs
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('section.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    renderList();
+    renderDetail();
+  </script>
+</body>
+</html>

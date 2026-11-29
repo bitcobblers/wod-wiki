@@ -91,6 +91,8 @@ export interface StreamProfile {
   notebookSlug?: string
   /** Preferred initial layout mode (defaults to level standard if omitted). */
   defaultLayout?: LayoutMode
+  /** Explicit ordered list of layouts offered on this route (overrides calendarCapable default). */
+  availableLayouts?: readonly LayoutMode[]
   /** Offer the current WQL as a dashboard widget through the shared composer. */
   dashboardEnabled?: boolean
   /**
@@ -167,29 +169,28 @@ export function createContentLegacyConfig(
 export const JOURNAL_STREAM_PROFILE: StreamProfile = {
   route: '/journal',
   title: 'Journal',
-  // The journal landing is a plain note-plane query anyone can copy: the
-  // journal notebook narrowed with `notebook:journal`, grouped by date in
-  // the query itself (a copied URL reproduces the same list — the grouping
-  // rides the query, never a view setting).
-  defaultWql: ':note{notebook:journal} by {date} last 4w',
+  defaultWql: ':note{owner:user}',
   level: 'note',
   target: 'note',
   scopeOptions: ['journal', 'playground'],
   defaultLayout: 'agenda',
-  // Journal notes carry a journal date — the calendar/agenda layout is the default view.
+  // Journal notes carry a journal date — calendar/agenda is default, flat views exclude Feed.
   calendarCapable: true,
+  availableLayouts: ['agenda', 'planner', 'cards', 'rows'],
   legacy: createContentLegacyConfig('journal'),
 }
 
 export const NOTEBOOKS_STREAM_PROFILE: StreamProfile = {
   route: '/notebooks',
   title: 'Notebooks',
-  // The notebook plane: displays subscribed notebooks by default
-  defaultWql: ':notebook{subscribed:true} by {feed}',
+  // The notebook plane: displays notebook container records by default
+  defaultWql: ':notebook{}',
   level: 'note',
-  target: 'note',
+  target: 'notebook',
   scopeOptions: ['notebooks'],
   shelfVisible: false,
+  defaultLayout: 'cards',
+  availableLayouts: ['cards', 'rows'],
   // Corpus comes from subscribed feeds — surface the core-only notice.
   feedNotice: true,
   legacy: createContentLegacyConfig('notebooks'),
@@ -226,7 +227,7 @@ export const FEEDS_STREAM_PROFILE: StreamProfile = {
 export const PAGES_STREAM_PROFILE: StreamProfile = {
   route: '/pages',
   title: 'Pages',
-  defaultWql: ':page{}',
+  defaultWql: ':page{owner:user}',
   level: 'note',
   target: 'page',
   scopeOptions: [],
@@ -236,7 +237,7 @@ export const PAGES_STREAM_PROFILE: StreamProfile = {
 export const EFFORTS_STREAM_PROFILE: StreamProfile = {
   route: '/efforts',
   title: 'Efforts',
-  defaultWql: ':effort',
+  defaultWql: ':effort{}',
   level: 'effort',
   target: 'effort',
   scopeOptions: [],

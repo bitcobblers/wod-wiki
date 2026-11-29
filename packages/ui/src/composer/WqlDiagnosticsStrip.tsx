@@ -35,7 +35,7 @@ function SummaryChip({ label, value, testId, warnTitle, active, stageRole }: { l
       )}
     >
       <span className="text-muted-foreground">{label}:</span>
-      <span data-testid={legacyTestId} className={cn('font-semibold text-foreground', warnTitle && 'text-amber-700 dark:text-amber-400 underline decoration-wavy underline-offset-2')}>{value}</span>
+      <span data-testid={legacyTestId} className={cn('font-semibold text-foreground', warnTitle && 'text-warning underline decoration-wavy underline-offset-2')}>{value}</span>
     </span>
   );
 }
@@ -82,19 +82,19 @@ export function WqlDiagnosticsStrip({
           {valid ? (
             warning ? (
               <>
-                <AlertTriangle className="mt-0.5 w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-                <span className="shrink-0 text-amber-700 dark:text-amber-400">Warning</span>
+                <AlertTriangle aria-hidden="true" className="mt-0.5 w-3.5 h-3.5 text-warning shrink-0" />
+                <span className="shrink-0 text-warning">Warning</span>
                 <span className="min-w-0 break-words text-foreground/85">{warningMessage}</span>
               </>
             ) : (
               <>
-                <CheckCircle2 className="mt-0.5 w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                <span className="text-emerald-700 dark:text-emerald-400">Valid</span>
+                <CheckCircle2 aria-hidden="true" className="mt-0.5 w-3.5 h-3.5 text-success shrink-0" />
+                <span className="text-success">Valid</span>
               </>
             )
           ) : (
             <>
-              <AlertCircle className="mt-0.5 w-3.5 h-3.5 text-destructive shrink-0" />
+              <AlertCircle aria-hidden="true" className="mt-0.5 w-3.5 h-3.5 text-destructive shrink-0" />
               <span className="shrink-0">Invalid</span>
               <span className="min-w-0 break-words">
                 {offendingLabel ? `${offendingLabel}: ` : ''}
@@ -208,7 +208,7 @@ export function WqlDiagnosticsStrip({
         {valid && stages && (
           <div
             data-testid="diag-stage-counts"
-            className="text-[11px] font-semibold text-primary border-l border-border/50 pl-3"
+            className="text-xs font-semibold text-primary border-l border-border/50 pl-3 tabular-nums"
           >
             {stages.kind === 'find' ? (
               <span>{stages.matched} matched of {stages.selected}</span>

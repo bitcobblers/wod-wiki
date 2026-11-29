@@ -38,7 +38,6 @@ import {
   useAnalyticsUnitPreference,
   DashboardView,
   type DashboardHeadingAnchor,
-  WqlComposer,
 } from '@bitcobblers/wod-wiki-ui';
 import { useAnalyticsRange } from '../../hooks/useAnalyticsRange';
 import { journalNotes } from '../../services/journalNotes';
@@ -611,13 +610,12 @@ export function DashboardViewPage() {
           queryBar={
             !isMobile ? (
               <div className="flex min-w-0 flex-1 items-center gap-2 text-xs" data-testid="dashboard-scope-query-bar">
-                <WqlComposer
+                <StreamQueryBar
                   query={scopeQueryDraft}
                   onQueryChange={handleScopeQueryChange}
-                  compact
-                  surface="popover"
-                  showDiagnostics={false}
-                  placeholder="Filter dashboard scope (e.g. :note{domain:crossfit} or effort:snatch)…"
+                  scopeOptions={[]}
+                  execute={paletteExecute}
+                  defaultQuery=""
                   className="min-w-0 flex-1"
                 />
               </div>

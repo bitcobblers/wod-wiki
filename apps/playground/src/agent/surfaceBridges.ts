@@ -53,7 +53,6 @@ export interface ActiveStreamBridge {
   availableLayouts: readonly string[];
   groupBy?: string;
   month?: string;
-  overlayMode?: 'all' | 'planned' | 'logged';
   /** Active `/notebook/:slug` detail metadata & capabilities (WW-128). */
   notebookDetail?: {
     slug: string;
@@ -66,7 +65,6 @@ export interface ActiveStreamBridge {
   setLayout: (layout: string) => void;
   setGroupBy: (groupBy?: string) => void;
   setMonth?: (month: string) => void;
-  setOverlayMode?: (mode: 'all' | 'planned' | 'logged') => void;
 }
 
 export interface ActiveExplorerBridge {

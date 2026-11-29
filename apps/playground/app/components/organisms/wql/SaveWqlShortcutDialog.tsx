@@ -13,6 +13,7 @@
 import { useEffect, useState, type SyntheticEvent } from 'react'
 import { EditorDialog, resolveQueryDraft } from '@bitcobblers/wod-wiki-ui'
 import { remotePrefsMode } from '@/services/storage/metaStore'
+import { TEST_IDS } from '@/lib/testIds'
 import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
 
 import {
@@ -23,6 +24,13 @@ import {
   writeRouteShortcuts,
   type WqlShortcut,
 } from '../../../lib/routeWqlShortcuts'
+import type { LayoutMode } from '../../../lib/viewSettingsStorage'
+import {
+  LAYOUT_LABEL,
+  LayoutIcon,
+  resolveAvailableLayouts,
+} from '../../../views/stream/layoutMeta'
+import { resolveStreamProfile } from '../../../views/stream/streamProfile'
 
 export interface SaveWqlShortcutDialogProps {
   open: boolean
@@ -33,6 +41,10 @@ export interface SaveWqlShortcutDialogProps {
   editing?: WqlShortcut | null
   /** Query prefilled for a new shortcut (the WQL line's current draft). */
   initialQuery?: string
+  /** Optional layout prefilled for a new shortcut. */
+  initialLayout?: LayoutMode
+  /** Optional explicit layout list (defaults to the route profile's available layouts). */
+  availableLayouts?: readonly LayoutMode[]
 }
 
 const fieldClass =
@@ -44,12 +56,23 @@ export function SaveWqlShortcutDialog({
   route,
   editing = null,
   initialQuery = '',
+  initialLayout,
+  availableLayouts: explicitLayouts,
 }: SaveWqlShortcutDialogProps) {
   const [label, setLabel] = useState(editing?.label ?? '')
   const [icon, setIcon] = useState(editing?.icon ?? 'bookmark')
   const [wql, setWql] = useState(editing ? editing.wql : initialQuery)
+  const [layout, setLayout] = useState<LayoutMode | undefined>(
+    editing ? editing.layout : initialLayout,
+  )
   const [storageError, setStorageError] = useState<string | null>(null)
   const builtins = useBuiltinRouteShortcuts(route)
+  const routeProfile = resolveStreamProfile(route)
+  const availableLayouts =
+    explicitLayouts ??
+    resolveAvailableLayouts(
+      routeProfile as { availableLayouts?: readonly LayoutMode[]; calendarCapable?: boolean } | undefined,
+    )
 
   // Re-seed the draft each time the editor opens — callers reuse one mounted
   // dialog with different prefill (WQL line vs panel Custom row vs Settings).
@@ -58,9 +81,10 @@ export function SaveWqlShortcutDialog({
       setLabel(editing?.label ?? '')
       setIcon(editing?.icon ?? 'bookmark')
       setWql(editing ? editing.wql : initialQuery)
+      setLayout(editing ? editing.layout : initialLayout)
       setStorageError(null)
     }
-  }, [open, editing, initialQuery])
+  }, [open, editing, initialQuery, initialLayout])
 
   // A route action has fixed behaviour — only label/icon edit. A plain
   // shortcut must route a query ('' is legal only for the built-in landing
@@ -82,6 +106,7 @@ export function SaveWqlShortcutDialog({
       icon,
       wql: fixedBehaviour ? editing!.wql : trimmedWql,
       ...(editing?.to !== undefined ? { to: editing.to } : {}),
+      ...(!fixedBehaviour && layout ? { layout } : {}),
     }
     // Resolve (built-ins included) so a first save never drops them.
     const others = resolveRouteShortcuts(route, undefined, builtins).filter(s => s.id !== next.id)
@@ -166,6 +191,53 @@ export function SaveWqlShortcutDialog({
               )
             )}
           </div>
+        )}
+
+        {!fixedBehaviour && (
+          <fieldset className="space-y-1.5">
+            <legend className="text-xs font-semibold text-muted-foreground">View layout</legend>
+            <div
+              role="radiogroup"
+              aria-label="View layout"
+              className="flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={layout === undefined}
+                data-testid={TEST_IDS.SHORTCUT_LAYOUT_DEFAULT}
+                onClick={() => setLayout(undefined)}
+                className={
+                  layout === undefined
+                    ? 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary max-lg:min-h-11'
+                    : 'inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground max-lg:min-h-11'
+                }
+              >
+                <span>Default</span>
+              </button>
+              {availableLayouts.map((mode) => {
+                const selected = layout === mode
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    data-testid={`shortcut-layout-${mode}`}
+                    onClick={() => setLayout(mode)}
+                    className={
+                      selected
+                        ? 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary max-lg:min-h-11'
+                        : 'inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground max-lg:min-h-11'
+                    }
+                  >
+                    <LayoutIcon mode={mode} className="size-3.5 shrink-0" />
+                    <span>{LAYOUT_LABEL[mode]}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
         )}
 
         <fieldset className="space-y-1.5">

@@ -53,7 +53,7 @@ function collectValidIds(): Set<string> {
       const prefix = explicitId ?? (title ? sanitize(title) : null);
       if (!prefix) continue;
       valid.add(`/docs/${prefix}--docs`);
-      for (const m of txt.matchAll(/export\s+const\s+(\w+)\s*(?::\s*Story(?:Obj)?[^=]*)?=/g)) {
+      for (const m of txt.matchAll(/export\s+const\s+([A-Z]\w*)\s*(?::\s*[^=]+)?=/g)) {
         const name = m[1];
         if (name === 'meta') continue;
         valid.add(`/story/${prefix}--${storyExportToSlug(name)}`);

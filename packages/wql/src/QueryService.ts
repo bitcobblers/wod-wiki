@@ -534,34 +534,139 @@ interface CompiledContentRead {
   scopeResidual: boolean;
 }
 
-const ENTITY_CATALOG_SOURCE_IDS = new Set(['efforts', 'equipment', 'dashboards', 'guides']);
-const ENTITY_CATALOG_CHUNK_IDS = new Set(['efforts', 'equipment', 'dashboards', 'canvas']);
-const ENTITY_CATALOG_PATH_RE = /^markdown\/(efforts|equipment|dashboards|canvas)\//;
-const ENTITY_CATALOG_TYPES = new Set(['dashboard']);
+const ENTITY_CATALOG_SOURCE_IDS = new Set(['efforts', 'equipment', 'dashboards', 'guides', 'tags']);
+const ENTITY_CATALOG_CHUNK_IDS = new Set(['efforts', 'equipment', 'dashboards', 'canvas', 'tags']);
+const ENTITY_CATALOG_PATH_RE = /^markdown\/(efforts|equipment|dashboards|canvas|tags)\//;
+const ENTITY_CATALOG_TYPES = new Set(['dashboard', 'effort', 'equipment', 'tag']);
 const MIN_VALID_NOTE_TIMESTAMP = Date.UTC(2000, 0, 1);
 
 /**
+ * Ownership classification for notes and pages (`owner:user|feed|default`).
+ * User-owned local, journal, personal-notebook, and user-cloned notes resolve
+ * to `'user'`; core default library primitives resolve to `'default'`; external
+ * or seeded feed notes resolve to `'feed'`.
+ */
+export function ownerOfNote(note: {
+  id?: string;
+  sourceId?: string;
+  sourcePath?: string;
+  type?: string;
+  seedOrigin?: string;
+  seedChunkId?: string;
+  feedOrigin?: string;
+  feedSourceId?: string;
+  notebookId?: string;
+  notebookIds?: readonly string[];
+  tags?: readonly string[];
+}): 'user' | 'feed' | 'default' {
+  const nb = notebookOfItem(note);
+  if (nb === 'notebook/defaults') return 'default';
+  const isFeedBacked =
+    note.feedOrigin === 'feed' ||
+    note.seedOrigin === 'seed' ||
+    (Boolean(note.feedSourceId) && note.feedSourceId !== 'local') ||
+    Boolean(note.sourcePath && note.sourcePath.startsWith('markdown/'));
+  if (isFeedBacked) return 'feed';
+  return 'user';
+}
+
+/**
+ * True when a note belongs to the Playground scratchpad.
+ * Excluded from `:note{}` by default unless explicitly requested via
+ * `:playground{}`, `source:playground`, `notebook:playground`, or `type:playground`.
+ */
+export function isPlaygroundNote(note: {
+  id?: string;
+  sourceId?: string;
+  type?: string;
+  notebookId?: string;
+  notebookIds?: readonly string[];
+}): boolean {
+  if (note.type === 'playground') return true;
+  if (note.sourceId === 'playground') return true;
+  if (note.id?.startsWith('playground/')) return true;
+  if (note.notebookId === 'notebook/playground' || note.notebookId === 'playground') return true;
+  if (
+    note.notebookIds?.length &&
+    note.notebookIds.every((id) => id === 'notebook/playground' || id === 'playground')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * True when a note is a property/catalog reference note for an effort,
+ * equipment item, or tag (used by `:page{}` and `:note{}` exclusion).
+ */
+export function isPropertyReferenceNote(note: {
+  id?: string;
+  sourceId?: string;
+  sourcePath?: string;
+  type?: string;
+  seedChunkId?: string;
+}): boolean {
+  if (note.type === 'effort' || note.type === 'equipment' || note.type === 'tag') return true;
+  const id = note.id ?? '';
+  if (
+    id.startsWith('effort/') ||
+    id.startsWith('equipment/') ||
+    id.startsWith('t/') ||
+    id.startsWith('tag/')
+  ) {
+    return true;
+  }
+  const sid = note.sourceId ?? '';
+  if (sid === 'efforts' || sid === 'equipment' || sid === 'tags') return true;
+  if (note.sourcePath && /^markdown\/(efforts|equipment|tags)\//.test(note.sourcePath)) return true;
+  if (note.seedChunkId && (note.seedChunkId === 'efforts' || note.seedChunkId === 'equipment' || note.seedChunkId === 'tags')) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * True when a note row belongs to the built-in entity/reference catalog
- * (efforts, equipment, guides/canvas, dashboards) rather than user/workout notes.
+ * (efforts, equipment, tags, guides/canvas, dashboards) rather than user/workout notes.
  * Unscoped `:note{}` / `count:note{}` queries exclude these catalog rows by
  * default (WW-094) while dedicated heads (`:effort{}`, `:equipment{}`,
- * `:dashboard{}`, `:notebook{}`) and explicit `source:`/`type:`/`notebook:`
+ * `:dashboard{}`, `:notebook{}`) and explicit positive `source:`/`type:`/`notebook:`
  * filters remain unrestricted.
  */
 export function isEntityCatalogNote(note: {
+  id?: string;
   sourceId?: string;
   sourcePath?: string;
   type?: string;
   seedChunkId?: string;
   notebookId?: string;
 }): boolean {
-  if (note.notebookId?.trim()) return false;
+  if (isPropertyReferenceNote(note)) return true;
   if (note.type && ENTITY_CATALOG_TYPES.has(note.type)) return true;
+  if (note.notebookId?.trim()) return false;
   const sid = note.sourceId ?? '';
   if (ENTITY_CATALOG_SOURCE_IDS.has(sid) || sid.startsWith('guides:')) return true;
   if (note.sourcePath && ENTITY_CATALOG_PATH_RE.test(note.sourcePath)) return true;
   if (note.seedChunkId && ENTITY_CATALOG_CHUNK_IDS.has(note.seedChunkId)) return true;
   return false;
+}
+
+function shouldExcludePlayground(parsed: ParsedFindQuery): boolean {
+  if (parsed.target !== 'note') return false;
+  if (/^:notebook\b/i.test(parsed.raw.trim())) return false;
+  if (parsed.sourceScope?.includes('playground')) return false;
+  if (
+    parsed.filters.some(
+      (f) =>
+        f.key === 'note' ||
+        (f.key === 'source' && !f.negate && f.values.some((v) => v.value === 'playground' || v.value === 'all')) ||
+        (f.key === 'notebook' && !f.negate && f.values.some((v) => v.value === 'playground' || v.value === 'notebook/playground')) ||
+        (f.key === 'type' && !f.negate && f.values.some((v) => v.value === 'playground')),
+    )
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function shouldExcludeEntityCatalog(parsed: ParsedFindQuery): boolean {
@@ -571,11 +676,11 @@ function shouldExcludeEntityCatalog(parsed: ParsedFindQuery): boolean {
   if (
     parsed.filters.some(
       (f) =>
-        f.key === 'source' ||
-        f.key === 'type' ||
-        f.key === 'notebook' ||
         f.key === 'note' ||
-        f.key === 'page',
+        f.key === 'page' ||
+        (f.key === 'source' && !f.negate) ||
+        (f.key === 'type' && !f.negate) ||
+        (f.key === 'notebook' && !f.negate),
     )
   ) {
     return false;
@@ -670,8 +775,14 @@ function applyNoteSelectionStagesWithStats(
   }
   const isNotebookHead = /^:notebook\b/i.test(parsed.raw.trim());
   const hasExplicitNoteId = parsed.filters.some((f) => f.key === 'note');
-  if (parsed.target === 'note' && !isNotebookHead && !hasExplicitNoteId) {
+  const wantsNotebookLanding = parsed.filters.some(
+    (f) => f.key === 'type' && !f.negate && f.values.some((v) => v.value === 'notebook-readme' || v.value === 'notebook'),
+  );
+  if (parsed.target === 'note' && !isNotebookHead && !hasExplicitNoteId && !wantsNotebookLanding) {
     rows = rows.filter((n) => !isNotebookLanding(n));
+  }
+  if (shouldExcludePlayground(parsed)) {
+    rows = rows.filter((n) => !isPlaygroundNote(n));
   }
   let excludedCatalog = 0;
   if (shouldExcludeEntityCatalog(parsed)) {
@@ -2657,11 +2768,14 @@ export class QueryService {
       }
     }
 
-    // Type filter — note kind (wod, note, etc.)
+    // Type filter — note kind (wod, note, notebook-readme, etc.)
     for (const filter of parsed.filters) {
       if (filter.key === 'type' && !filter.negate) {
         const wanted = new Set(filter.values.map(v => v.value));
-        notes = notes.filter(n => n.type && wanted.has(n.type));
+        notes = notes.filter(n => {
+          if (wanted.has('notebook-readme') && isNotebookLanding(n)) return true;
+          return Boolean(n.type && wanted.has(n.type));
+        });
       }
     }
 
@@ -2718,27 +2832,57 @@ export class QueryService {
       }
     }
 
-    // subscribed: filter
+    // owner: filter (user | feed | default)
+    for (const filter of parsed.filters) {
+      if (filter.key === 'owner') {
+        const wanted = new Set(filter.values.map((v) => v.value));
+        notes = notes.filter((n) => {
+          const hit = wanted.has(ownerOfNote(n));
+          return filter.negate ? !hit : hit;
+        });
+      }
+    }
+
+    // subscribed: filter — strictly matches feed-backed notes (never user/personal notes)
     const subscribedFilter = parsed.filters.find(f => f.key === 'subscribed');
     if (subscribedFilter) {
       const wantedValues = new Set(subscribedFilter.values.map(v => v.value));
       const wantsTrue = wantedValues.has('true');
       const wantsFalse = wantedValues.has('false');
       notes = notes.filter(n => {
-        const isSub = isItemSubscribed(n, isSubscribedFn);
+        const isFeed = ownerOfNote(n) === 'feed';
+        const isSub = isFeed && isItemSubscribed(n, isSubscribedFn);
         let match = false;
         if (wantsTrue && wantsFalse) {
           match = true;
         } else if (wantsTrue) {
           match = isSub;
         } else if (wantsFalse) {
-          match = !isSub;
+          match = isFeed && !isItemSubscribed(n, isSubscribedFn);
         }
         return subscribedFilter.negate ? !match : match;
       });
     } else if (parsed.target === 'notebook' || parsed.raw.startsWith(':notebook')) {
-      // Default visibility predicate on :notebook{}: origin === 'user' || origin === 'default' || subscribed === true
+      // Default visibility predicate on :notebook{} (notes plane): origin === 'user' || origin === 'default' || subscribed === true
       notes = notes.filter(n => isItemSubscribed(n, isSubscribedFn));
+    }
+
+    // has:session filter — notes with at least one associated recorded session
+    const hasFilter = parsed.filters.find((f) => f.key === 'has');
+    if (hasFilter && hasFilter.values.some((v) => v.value === 'session')) {
+      const sessionNoteIds = new Set<string>();
+      if (this.sessionStore) {
+        const sessions = await this.sessionStore.getAll();
+        for (const s of sessions) {
+          if (s.noteId) sessionNoteIds.add(s.noteId);
+        }
+      } else {
+        const events = await this.store.scanAll();
+        for (const e of events) {
+          if (e.noteId) sessionNoteIds.add(e.noteId);
+        }
+      }
+      notes = notes.filter((n) => (hasFilter.negate ? !sessionNoteIds.has(n.id) : sessionNoteIds.has(n.id)));
     }
 
 
@@ -3128,6 +3272,34 @@ export class QueryService {
       efforts = efforts.filter(effort => {
         const hit = filter.values.some(v => matches(effort, filter.key, v.value, v.wildcard));
         return filter.negate ? !hit : hit;
+      });
+    }
+
+    // has:session filter — efforts referenced in at least one recorded session/event
+    const hasEffortSession = parsed.filters.find((f) => f.key === 'has');
+    if (hasEffortSession && hasEffortSession.values.some((v) => v.value === 'session')) {
+      const usedSlugs = new Set<string>();
+      const events = await this.store.scanAll();
+      for (const e of events) {
+        if (e.effortSlug) usedSlugs.add(e.effortSlug.toLowerCase());
+        if (e.summaryCoverage?.effortSlug) usedSlugs.add(e.summaryCoverage.effortSlug.toLowerCase());
+      }
+      if (this.sessionStore && this.blockEffortsStore) {
+        const sessions = await this.sessionStore.getAll();
+        const sessionNoteIds = new Set(sessions.map((s) => s.noteId).filter(Boolean));
+        if (sessionNoteIds.size > 0) {
+          for (const effort of efforts) {
+            if (usedSlugs.has(effort.slug.toLowerCase())) continue;
+            const rows = await this.blockEffortsStore.getAllFromIndex('by-effort', effort.slug).catch(() => []);
+            if (rows.some((r) => sessionNoteIds.has(r.noteId))) {
+              usedSlugs.add(effort.slug.toLowerCase());
+            }
+          }
+        }
+      }
+      efforts = efforts.filter((effort) => {
+        const hit = usedSlugs.has(effort.slug.toLowerCase());
+        return hasEffortSession.negate ? !hit : hit;
       });
     }
 
@@ -4213,23 +4385,13 @@ export class QueryService {
   }
 
   /**
-   * Execute a :notebook query (ticket 08) — the notebook plane is a NOTE
-   * plane (ticket 05 semantics preserved): bare `:notebook{}` returns the
-   * notes of every notebook — journal, playground, defaults, user-created,
-   * feed-delivered. `notebook:{slug}` narrows to members of those
-   * notebooks and `!notebook:` excludes them; the result shape never
-   * changes with polarity, and container criteria (tags:, effort:, typed
-   * tags, text:) narrow the members exactly like the note plane — this
-   * delegates to it. The notebook CONTAINER listing (the /notebooks
-   * management surface) is the app's NotebookService model, not WQL rows.
+   * Execute a :notebook query — defaults to notebook container records when
+   * `feedCatalogStore` is available, unless `options.notebookPlane === 'notes'`
+   * is explicitly requested.
    */
   async runFindNotebook(parsed: ParsedFindQuery, options: FindOptions = {}): Promise<FindQueryResult> {
-    const wantsContainers =
-      options.notebookPlane === 'containers' ||
-      parsed.filters.some(
-        (f) => f.key === 'type' && !f.negate && f.values.some((v) => v.value === 'notebook'),
-      );
-    if (wantsContainers && this.feedCatalogStore) {
+    const wantsNotes = options.notebookPlane === 'notes';
+    if (!wantsNotes && this.feedCatalogStore) {
       return this.runFindNotebookContainers(parsed);
     }
     return this.runFind({ ...parsed, target: 'note' }, options);
@@ -4352,6 +4514,21 @@ export class QueryService {
             nb.feedLabel.toLowerCase().includes(search);
           return filter.negate ? !hit : hit;
         });
+      } else if (filter.key === 'owner') {
+        const wanted = new Set(filter.values.map((v) => v.value));
+        matched = matched.filter((nb) => {
+          const hit = wanted.has(nb.origin);
+          return filter.negate ? !hit : hit;
+        });
+      } else if (filter.key === 'published') {
+        const vals = new Set(filter.values.map((v) => v.value));
+        const wantsTrue = vals.has('true');
+        const wantsFalse = vals.has('false');
+        matched = matched.filter((nb) => {
+          const isPub = Boolean(nb.public);
+          const hit = wantsTrue && wantsFalse ? true : wantsTrue ? isPub : wantsFalse ? !isPub : false;
+          return filter.negate ? !hit : hit;
+        });
       }
     }
 
@@ -4361,8 +4538,14 @@ export class QueryService {
       const wantsTrue = vals.has('true');
       const wantsFalse = vals.has('false');
       matched = matched.filter((nb) => {
-        const isSub = nb.origin === 'user' || nb.origin === 'default' || nb.subscribed;
-        const hit = wantsTrue && wantsFalse ? true : wantsTrue ? isSub : wantsFalse ? !isSub : false;
+        const isFeed = nb.origin === 'feed';
+        const hit = wantsTrue && wantsFalse
+          ? true
+          : wantsTrue
+            ? (isFeed && nb.subscribed)
+            : wantsFalse
+              ? (isFeed && !nb.subscribed)
+              : false;
         return subFilter.negate ? !hit : hit;
       });
     } else {
@@ -4413,10 +4596,47 @@ export class QueryService {
    */
   async runFindPage(parsed: ParsedFindQuery, options: FindOptions = {}): Promise<FindQueryResult> {
     const empty: FindQueryResult = { parsed, notes: [], blocks: [], stages: { selected: 0, matched: 0 } };
-    if (!this.pageStore?.getAllPages || !this.pageStore?.getAllLinks) return empty;
     const ctx = runContext(options);
+
+    // Explicit `:page{type:notebook}` returns stored notebook README / landing notes (`isNotebookLanding`).
+    const typeFilter = parsed.filters.find((f) => f.key === 'type');
+    if (typeFilter && !typeFilter.negate && typeFilter.values.some((v) => v.value === 'notebook' || v.value === 'notebook-readme')) {
+      const allNotes = await this.noteStore.getAllNotes();
+      let notes = allNotes.filter((n) => isNotebookLanding(n));
+      const selected = notes.length;
+      for (const filter of parsed.filters) {
+        if (filter.key === 'owner') {
+          const wanted = new Set(filter.values.map((v) => v.value));
+          notes = notes.filter((n) => (filter.negate ? !wanted.has(ownerOfNote(n)) : wanted.has(ownerOfNote(n))));
+        } else if (filter.key === 'note') {
+          const wanted = new Set(filter.values.map((v) => v.value));
+          notes = notes.filter((n) => (filter.negate ? !wanted.has(n.id) : wanted.has(n.id)));
+        } else if (filter.key === 'text') {
+          const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+          notes = notes.filter((n) => {
+            const hit = n.title.toLowerCase().includes(search) || n.rawContent.toLowerCase().includes(search);
+            return filter.negate ? !hit : hit;
+          });
+        }
+      }
+      notes = applyNotebookFilter(notes, parsed.filters, false);
+      if (parsed.window || options.range) {
+        notes = notes.filter((n) => effectiveTimeWindow(n.date ?? n.createdAt, parsed.window, options.range, ctx));
+      }
+      notes = applyOrderAndPage(notes, parsed);
+      return { parsed, notes, blocks: [], stages: { selected, matched: notes.length } };
+    }
+
+    if (!this.pageStore?.getAllPages || !this.pageStore?.getAllLinks) return empty;
     const [pages, links] = await Promise.all([this.pageStore.getAllPages(), this.pageStore.getAllLinks()]);
     let placements = resolvePlacements(links, pages);
+
+    // By default `:page{}` shows slugged pages only (excluding non-slugged journal date pages),
+    // unless an explicit `page:` filter targets a specific page id or date.
+    const hasExplicitPageFilter = parsed.filters.some((f) => f.key === 'page' && !f.negate);
+    if (!hasExplicitPageFilter) {
+      placements = placements.filter((p) => Boolean(p.slug && p.slug.trim()));
+    }
     const selected = new Set(placements.map((p) => p.noteId)).size;
 
     for (const filter of parsed.filters) {
@@ -4432,8 +4652,24 @@ export class QueryService {
     let notes = this.noteStore.getNotesByIds
       ? await this.noteStore.getNotesByIds(placedIds)
       : (await this.noteStore.getAllNotes()).filter((n) => placedIds.includes(n.id));
+
+    // Exclude efforts, equipment, and tags reference notes from `:page{}`.
+    notes = notes.filter((n) => !isPropertyReferenceNote(n));
+
     for (const filter of parsed.filters) {
-      if (filter.key === 'note') {
+      if (filter.key === 'owner') {
+        const wanted = new Set(filter.values.map((v) => v.value));
+        notes = notes.filter((n) => {
+          const hit = wanted.has(ownerOfNote(n));
+          return filter.negate ? !hit : hit;
+        });
+      } else if (filter.key === 'type') {
+        const wanted = new Set(filter.values.map((v) => v.value));
+        notes = notes.filter((n) => {
+          const hit = Boolean(n.type && wanted.has(n.type));
+          return filter.negate ? !hit : hit;
+        });
+      } else if (filter.key === 'note') {
         const wanted = new Set(filter.values.map((v) => v.value));
         notes = notes.filter((n) => (filter.negate ? !wanted.has(n.id) : wanted.has(n.id)));
       }
@@ -4578,6 +4814,66 @@ export class QueryService {
       }
     }
     notes = applyNotebookFilter(notes, parsed.filters);
+
+    // has:session filter — equipment referenced in at least one recorded session/event
+    const hasEquipSession = parsed.filters.find((f) => f.key === 'has');
+    if (hasEquipSession && hasEquipSession.values.some((v) => v.value === 'session')) {
+      const events = await this.store.scanAll();
+      const sessionNoteIds = new Set<string>();
+      const sessionBlockContentIds = new Set<string>();
+      const usedEquipmentSlugs = new Set<string>();
+      for (const e of events) {
+        if (e.noteId) sessionNoteIds.add(e.noteId);
+        if (e.blockContentId) sessionBlockContentIds.add(e.blockContentId);
+        const eqTag = (e as { tags?: Record<string, unknown> }).tags?.['equipment'];
+        if (typeof eqTag === 'string' && eqTag.trim()) {
+          usedEquipmentSlugs.add(eqTag.trim().toLowerCase());
+        } else if (Array.isArray(eqTag)) {
+          for (const val of eqTag) {
+            if (typeof val === 'string' && val.trim()) usedEquipmentSlugs.add(val.trim().toLowerCase());
+          }
+        }
+      }
+      if (this.sessionStore) {
+        const sessions = await this.sessionStore.getAll();
+        for (const s of sessions) {
+          if (s.noteId) sessionNoteIds.add(s.noteId);
+          if (s.blockContentId) sessionBlockContentIds.add(s.blockContentId);
+        }
+      }
+      const equipmentSlugOfNote = (n: Note): string => {
+        if (n.id.startsWith('equipment/')) return n.id.slice('equipment/'.length).toLowerCase();
+        const pathMatch = /^markdown\/equipment\/(.+?)\.md$/i.exec(n.sourcePath ?? '');
+        if (pathMatch?.[1]) return pathMatch[1].toLowerCase();
+        return n.title.trim().toLowerCase().replace(/\s+/g, '-');
+      };
+      const matchedIds = new Set<string>();
+      for (const n of notes) {
+        const slug = equipmentSlugOfNote(n);
+        if (usedEquipmentSlugs.has(slug)) {
+          matchedIds.add(n.id);
+          continue;
+        }
+        if (this.blockEquipmentStore && (sessionNoteIds.size > 0 || sessionBlockContentIds.size > 0)) {
+          const rows = await this.blockEquipmentStore.getAllFromIndex('by-equipment', slug).catch(() => []);
+          if (rows.some((r) => sessionNoteIds.has(r.noteId) || (r.blockContentId && sessionBlockContentIds.has(r.blockContentId)))) {
+            matchedIds.add(n.id);
+            continue;
+          }
+        }
+        if (sessionNoteIds.size > 0) {
+          const taggedNotes = await this.getNoteIdsForTypedTag('equipment', slug);
+          for (const nid of taggedNotes) {
+            if (sessionNoteIds.has(nid)) {
+              matchedIds.add(n.id);
+              break;
+            }
+          }
+        }
+      }
+      notes = notes.filter((n) => (hasEquipSession.negate ? !matchedIds.has(n.id) : matchedIds.has(n.id)));
+    }
+
     if (parsed.window || options.range) {
       notes = notes.filter((n) => effectiveTimeWindow(n.date ?? n.createdAt, parsed.window, options.range, ctx));
     }

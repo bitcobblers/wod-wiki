@@ -93,15 +93,17 @@ describe('source: filter — runFind (Note[])', () => {
     expect(parseQuery(':note{source:feed}').error).toBeDefined();
   });
 
-  it(':note excludes entity-catalog rows (efforts, equipment, guides, dashboards) by default (WW-094)', async () => {
+  it(':note excludes entity-catalog rows (efforts, equipment, guides, dashboards) and playground by default (WW-094)', async () => {
     const service = makeService();
     const result = await service.runFind(parseQuery(':note') as ParsedFindQuery);
     expect(result.notes.map(n => n.id).sort()).toEqual([
-      'jrnl-1', 'nb-girls', 'nb-prog', 'page-1', 'pg-1', 'pg-legacy', 'user-note',
+      'jrnl-1', 'nb-girls', 'nb-prog', 'page-1', 'user-note',
     ]);
-    // Explicit source: / type: filters still access catalog rows cleanly.
+    // Explicit source: / type: filters still access catalog and playground rows cleanly.
     const efforts = await service.runFind(parseQuery(':note{source:efforts}') as ParsedFindQuery);
     expect(efforts.notes.map(n => n.id)).toEqual(['seed-effort']);
+    const playgrounds = await service.runFind(parseQuery(':playground{}') as ParsedFindQuery);
+    expect(playgrounds.notes.map(n => n.id).sort()).toEqual(['pg-1', 'pg-legacy']);
   });
 
   it('keeps only guide notes when source:guides is set', async () => {
@@ -115,20 +117,20 @@ describe('source: filter — runFind (Note[])', () => {
     expect(parsed.error).toBeUndefined();
   });
 
-  it(':note{!source:playground} includes every note kind/source except playground', async () => {
+  it(':note{!source:playground} excludes playground and keeps entity-catalog rows excluded', async () => {
     const service = makeService();
     const result = await service.runFind(parseQuery(':note{!source:playground}') as ParsedFindQuery);
     const ids = result.notes.map(n => n.id);
     expect(ids).toContain('jrnl-1');           // journal
     expect(ids).toContain('nb-girls');         // notebooks
-    expect(ids).toContain('guide-1');          // guides
     expect(ids).toContain('nb-prog');          // notebooks (inclusive plane)
     expect(ids).toContain('page-1');           // typed pages survive
-    expect(ids).toContain('seed-effort');      // attributed seed efforts
-    expect(ids).toContain('legacy-effort');    // sourceless legacy seed rows
-    expect(ids).toContain('legacy-equipment'); // path-classified equipment rows
-    expect(ids).toContain('seed-dash');        // typed dashboards (seeded + user)
-    expect(ids).toContain('user-dash');
+    expect(ids).not.toContain('guide-1');      // catalog guides excluded
+    expect(ids).not.toContain('seed-effort');  // catalog efforts excluded
+    expect(ids).not.toContain('legacy-effort');
+    expect(ids).not.toContain('legacy-equipment');
+    expect(ids).not.toContain('seed-dash');    // dashboards excluded
+    expect(ids).not.toContain('user-dash');
     expect(ids).not.toContain('pg-1');
     expect(ids).not.toContain('pg-legacy');
   });

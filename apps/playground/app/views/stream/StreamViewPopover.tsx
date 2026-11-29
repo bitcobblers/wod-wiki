@@ -1,4 +1,9 @@
-import { Plus, Save, SlidersHorizontal } from 'lucide-react'
+import {
+  Check,
+  Plus,
+  Save,
+  SlidersHorizontal,
+} from 'lucide-react'
 import {
   Button,
   Popover,
@@ -11,17 +16,7 @@ import {
   type EntityLevel,
 } from '../../lib/fieldProjection'
 import type { LayoutMode, ViewSettings } from '../../lib/viewSettingsStorage'
-import { WqlWindowPicker } from './WqlWindowPicker'
-
-const LAYOUT_LABEL: Record<LayoutMode, string> = {
-  cards: 'Cards',
-  rows: 'Rows',
-  feed: 'Feed',
-  agenda: 'Agenda',
-  planner: 'Planner',
-}
-
-const CALENDAR_GROUP_DIMS = new Set(['date', 'day', 'week', 'month', 'year'])
+import { LAYOUT_LABEL, LayoutIcon } from './layoutMeta'
 
 export interface StreamViewPopoverProps {
   level: EntityLevel
@@ -29,17 +24,9 @@ export interface StreamViewPopoverProps {
   /** Effective URL/route-resolved layout; falls back to persisted `settings.layout`. */
   layout?: LayoutMode
   availableLayouts: readonly LayoutMode[]
-  availableGroupDims: readonly string[]
-  groupDims: readonly string[]
   onLayoutChange: (layout: LayoutMode) => void
-  onToggleGroupDim: (dim: string) => void
   onToggleField: (fieldId: string) => void
   onOpenQuerySettings?: () => void
-  /** When false (undated routes), hides Date window & calendar grouping dimensions. */
-  calendarCapable?: boolean
-  /** Current WQL query (used by Date window picker when `calendarCapable`). */
-  query?: string
-  onQueryChange?: (wql: string) => void
   /** Optional creation action inside the View menu (avoids duplicating standalone header chrome). */
   addActionLabel?: string
   onAddAction?: () => void
@@ -53,15 +40,9 @@ export function StreamViewPopover({
   settings,
   layout,
   availableLayouts,
-  availableGroupDims,
-  groupDims,
   onLayoutChange,
-  onToggleGroupDim,
   onToggleField,
   onOpenQuerySettings,
-  calendarCapable = true,
-  query,
-  onQueryChange,
   addActionLabel,
   onAddAction,
   onAddToDashboard,
@@ -70,10 +51,7 @@ export function StreamViewPopover({
   const activeLayout = layout ?? settings.layout
   const fields = getFieldsForLevel(level)
   const visibleSet = new Set(settings.visibleFields)
-  const filteredGroupDims = calendarCapable
-    ? availableGroupDims
-    : availableGroupDims.filter((dim) => !CALENDAR_GROUP_DIMS.has(dim.toLowerCase()))
-  const showDateWindow = calendarCapable && query !== undefined && Boolean(onQueryChange)
+  const visibleCount = fields.filter((f) => visibleSet.has(f.id)).length
   const hasFooterActions = Boolean(onAddAction || onAddToDashboard || onOpenQuerySettings)
 
   return (
@@ -84,29 +62,31 @@ export function StreamViewPopover({
             type="button"
             variant="outline"
             size="sm"
+            aria-label={`View: ${LAYOUT_LABEL[activeLayout]}`}
             data-testid={TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER}
-            className="h-8 gap-1.5 px-2.5 text-xs font-semibold"
+            className="h-8 gap-1.5 px-2 text-xs font-semibold"
           />
         }
       >
-        <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-        <span>View</span>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-          {LAYOUT_LABEL[activeLayout]}
-        </span>
+        <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        <span>{LAYOUT_LABEL[activeLayout]}</span>
       </PopoverTrigger>
 
       <PopoverContent
         align="end"
         sideOffset={6}
         data-testid={TEST_IDS.STREAM_VIEW_POPOVER_CONTENT}
-        className="w-72 space-y-3 p-3"
+        className="w-80 space-y-3 p-3"
       >
         <div>
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Layout
           </p>
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Stream layout">
+          <div
+            className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:flex sm:flex-wrap"
+            role="group"
+            aria-label="Stream layout"
+          >
             {availableLayouts.map((mode) => {
               const active = activeLayout === mode
               return (
@@ -115,66 +95,31 @@ export function StreamViewPopover({
                   type="button"
                   onClick={() => onLayoutChange(mode)}
                   aria-pressed={active}
-                  className={`rounded-md border px-2 py-1 text-xs font-medium max-lg:min-h-11 transition-colors ${
+                  className={`inline-flex flex-1 min-w-[4.5rem] items-center justify-center gap-1.5 px-2 py-1.5 text-xs transition-colors max-lg:min-h-11 ${
                     active
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-card text-foreground hover:bg-muted'
+                      ? 'bg-primary/12 font-semibold text-primary'
+                      : 'bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground'
                   }`}
                 >
-                  {LAYOUT_LABEL[mode]}
+                  <LayoutIcon mode={mode} className="size-3.5 shrink-0" />
+                  <span>{LAYOUT_LABEL[mode]}</span>
                 </button>
               )
             })}
           </div>
         </div>
 
-        {showDateWindow && (
-          <div>
-            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-              Date window
-            </p>
-            <WqlWindowPicker
-              query={query!}
-              onQueryChange={onQueryChange!}
-              className="w-full"
-            />
-          </div>
-        )}
-
-        {filteredGroupDims.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-              Group by
-            </p>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Group by dimension">
-              {filteredGroupDims.map((dim) => {
-                const active = groupDims.some((d) => d.toLowerCase() === dim.toLowerCase())
-                return (
-                  <button
-                    key={dim}
-                    type="button"
-                    onClick={() => onToggleGroupDim(dim)}
-                    aria-pressed={active}
-                    className={`rounded-md border px-2 py-1 text-xs font-medium max-lg:min-h-11 transition-colors ${
-                      active
-                        ? 'border-primary bg-primary/15 text-primary'
-                        : 'border-border bg-card text-foreground hover:bg-muted'
-                    }`}
-                  >
-                    {dim}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
         <div>
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            Visible fields
-          </p>
-          <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
-            <div className="flex flex-wrap gap-1">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+              Visible fields
+            </p>
+            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+              {visibleCount}/{fields.length}
+            </span>
+          </div>
+          <div className="max-h-48 overflow-y-auto rounded-md border border-border/80 bg-muted/15 p-1">
+            <div className="grid grid-cols-2 gap-0.5">
               {fields.map((field) => {
                 const active = visibleSet.has(field.id)
                 return (
@@ -183,13 +128,22 @@ export function StreamViewPopover({
                     type="button"
                     onClick={() => onToggleField(field.id)}
                     aria-pressed={active}
-                    className={`rounded border px-2 py-0.5 text-xs max-lg:min-h-11 transition-colors ${
+                    className={`flex items-center justify-between gap-1.5 rounded-sm px-2 py-1.5 text-left text-xs transition-colors max-lg:min-h-11 ${
                       active
-                        ? 'border-primary/40 bg-primary/10 font-medium text-primary'
-                        : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                        ? 'bg-card font-medium text-foreground'
+                        : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
                     }`}
                   >
-                    {field.label}
+                    <span className="truncate">{field.label}</span>
+                    <span
+                      className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border ${
+                        active
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-background'
+                      }`}
+                    >
+                      {active && <Check className="size-2.5" aria-hidden="true" />}
+                    </span>
                   </button>
                 )
               })}
@@ -198,7 +152,7 @@ export function StreamViewPopover({
         </div>
 
         {hasFooterActions && (
-          <div className="space-y-1 border-t border-border/60 pt-2">
+          <div className="space-y-0.5 border-t border-border/60 pt-2">
             {onAddAction && (
               <Button
                 type="button"
@@ -206,7 +160,7 @@ export function StreamViewPopover({
                 size="sm"
                 onClick={onAddAction}
                 data-testid={TEST_IDS.STREAM_VIEW_ADD_ACTION}
-                className="h-8 max-lg:min-h-11 w-full justify-start gap-2 text-xs font-medium"
+                className="h-8 max-lg:min-h-11 w-full justify-start gap-2 rounded-sm text-xs font-medium"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
                 <span>{addActionLabel ?? '+ Add'}</span>
@@ -220,7 +174,7 @@ export function StreamViewPopover({
                 disabled={addToDashboardDisabled}
                 onClick={onAddToDashboard}
                 data-testid={TEST_IDS.SAVE_STREAM_QUERY}
-                className="h-8 max-lg:min-h-11 w-full justify-start gap-2 text-xs font-medium"
+                className="h-8 max-lg:min-h-11 w-full justify-start gap-2 rounded-sm text-xs font-medium"
               >
                 <Save className="size-3.5" aria-hidden="true" />
                 <span>Add to dashboard</span>
@@ -232,7 +186,7 @@ export function StreamViewPopover({
                 variant="ghost"
                 size="sm"
                 onClick={onOpenQuerySettings}
-                className="h-8 max-lg:min-h-11 w-full justify-start text-xs"
+                className="h-8 max-lg:min-h-11 w-full justify-start rounded-sm text-xs"
               >
                 Configure view defaults…
               </Button>

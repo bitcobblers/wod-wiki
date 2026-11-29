@@ -267,6 +267,10 @@ arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/re
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/react/index.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/registry/Registry.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/registry/index.ts> .
+arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/index.ts> .
+arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/markdown.ts> .
+arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/runner.ts> .
+arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/types.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime/BehaviorContext.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime/BlockContext.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime/ExecutionContext.ts> .

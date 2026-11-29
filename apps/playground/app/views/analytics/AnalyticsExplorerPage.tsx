@@ -641,14 +641,14 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
             vocabulary chips that replaced the sidebar (issue #897). */}
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid="explorer-meta">
           {draft.trim().length > 0 && (
-            <span data-testid="draft-validity" className="mr-1 inline-flex items-center gap-1 text-[11px]">
+            <span data-testid="draft-validity" className="mr-1 inline-flex items-center gap-1 text-xs">
               {liveParsed.error ? (
-                <span className="inline-flex items-center gap-1 font-mono text-red-600">
-                  <AlertCircle size={11} className="shrink-0" /> {liveParsed.error}
+                <span className="inline-flex items-center gap-1 font-mono text-destructive">
+                  <AlertCircle aria-hidden="true" size={12} className="shrink-0" /> {liveParsed.error}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 size={11} className="shrink-0" /> valid
+                <span className="inline-flex items-center gap-1 text-success">
+                  <CheckCircle2 aria-hidden="true" size={12} className="shrink-0" /> valid
                 </span>
               )}
             </span>

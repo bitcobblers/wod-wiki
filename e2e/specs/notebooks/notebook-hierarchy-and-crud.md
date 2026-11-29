@@ -11,9 +11,8 @@ priority: P0-gate
 
 The Notebooks library (`/notebooks`) is the management surface: the always-present
 built-in notebooks, plus create / rename / delete for user-owned notebooks. A user
-notebook is a landing note titled like the notebook, addressed at `/notebook/:slug`.
-The `:notebook{}` WQL plane answers with the NOTES of every notebook — never synthetic
-container rows — and `notebook:<slug>` narrows those notes.
+notebook is addressed at `/notebook/:slug`. The `:notebook{}` WQL plane answers with
+notebook container records, and `notebook:<slug>` narrows those notebooks.
 
 ### Scenario 1: The library always shows the built-in notebooks
 

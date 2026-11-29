@@ -30,11 +30,12 @@ import {
 } from '../../lib/calendarModel'
 import { LibraryRow } from '../library/LibraryRow'
 import {
+  CalendarEmptyOverlay,
   CalendarMonthBar,
   CalendarUndatedShelf,
   findNearestPopulatedMonth,
   useCalendarMonth,
-  type OverlayFilterMode,
+  type CalendarEmptyRemedy,
 } from './CalendarChrome'
 
 export interface CalendarAgendaViewProps {
@@ -58,10 +59,12 @@ export interface CalendarAgendaViewProps {
   onCreateOnDay?: (dateKey: string) => void
   monthParam?: string
   onMonthChange?: (monthKey: string) => void
-  overlayMode?: OverlayFilterMode
-  onOverlayModeChange?: (mode: OverlayFilterMode) => void
   onInspectEntry?: (entry: Entry) => void
   onInspectDay?: (dateKey: string) => void
+  /** Optional message shown in the floating overlay when `entries` is empty. */
+  emptyMessage?: string
+  /** Optional recovery actions shown in the floating overlay when `entries` is empty. */
+  emptyRemedies?: readonly CalendarEmptyRemedy[]
 }
 
 /** Singular/plural entry-count copy shared across agenda headers, day cells, and month meta. */
@@ -196,10 +199,10 @@ export function CalendarAgendaView({
   onCreateOnDay,
   monthParam,
   onMonthChange,
-  overlayMode,
-  onOverlayModeChange,
   onInspectEntry,
   onInspectDay,
+  emptyMessage,
+  emptyRemedies,
 }: CalendarAgendaViewProps) {
   const nav = useCalendarMonth(monthParam, onMonthChange)
   const buckets = useMemo(() => buildDayBuckets(entries), [entries])
@@ -219,80 +222,70 @@ export function CalendarAgendaView({
     () => findNearestPopulatedMonth(monthPrefix, buckets.byDay.keys()),
     [monthPrefix, buckets],
   )
-
-  if (entries.length === 0) {
-    return (
-      <div className="flex flex-1 flex-col bg-background" data-testid="calendar-agenda-view">
-        <CalendarMonthBar
-          nav={nav}
-          overlayMode={overlayMode}
-          onOverlayModeChange={onOverlayModeChange}
-        />
-        <p className="px-4 py-16 text-center text-xs text-muted-foreground">No entries match your search.</p>
-      </div>
-    )
-  }
+  const isEmpty = entries.length === 0
 
   return (
     <div className="flex flex-1 flex-col bg-background" data-testid="calendar-agenda-view">
       <CalendarMonthBar
         nav={nav}
         meta={`${inMonth.length} of ${formatEntryCount(dated, 'dated')} in ${nav.label}`}
-        overlayMode={overlayMode}
-        onOverlayModeChange={onOverlayModeChange}
       />
       <DensityRibbon days={grid.flatMap(week => week.days)} />
 
-      {agenda.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 px-4 py-16 text-center">
-          <p className="text-xs text-muted-foreground">
-            Nothing dated in {nav.label}. Step to another month, jump with the month picker, or widen the date window.
-          </p>
-          {nearestPopulated && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid={TEST_IDS.CALENDAR_JUMP_POPULATED_MONTH}
-              onClick={() => nav.goToMonth(nearestPopulated.monthKey)}
-            >
-              Jump to {nearestPopulated.label}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="flex-1 pb-6">
-          {agenda.map(day => (
-            <section key={day.key}>
-              <AgendaDayHeader
-                day={day}
-                top={stickyOffset}
-                onCreateOnDay={onCreateOnDay ?? (() => {})}
-                onInspectDay={onInspectDay}
-              />
-              <div className="divide-y divide-border/30">
-                {day.entries.map((entry, idx) => (
-                  <div
-                    key={entry.scheduleItemId ?? `${entry.id}-${idx}`}
-                    onClick={onInspectEntry ? () => onInspectEntry(entry) : undefined}
-                    className={onInspectEntry ? 'cursor-pointer' : undefined}
-                  >
-                    <LibraryRow
-                      entry={entry}
-                      visibleFieldIds={visibleFieldIds}
-                      tone={day.isToday ? 'primary' : 'secondary'}
-                      onAddToToday={onAddToToday}
-                      onRunStart={onRunStart}
-                      moveNotebookTargets={moveNotebookTargets}
-                      onMoveNotebook={onMoveNotebook}
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+      <div className="relative flex flex-1 flex-col min-h-[16rem]">
+        {isEmpty ? (
+          <CalendarEmptyOverlay message={emptyMessage} remedies={emptyRemedies} />
+        ) : agenda.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-16 text-center">
+            <p className="text-xs text-muted-foreground">
+              Nothing dated in {nav.label}. Step to another month, jump with the month picker, or widen the date window.
+            </p>
+            {nearestPopulated && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid={TEST_IDS.CALENDAR_JUMP_POPULATED_MONTH}
+                onClick={() => nav.goToMonth(nearestPopulated.monthKey)}
+              >
+                Jump to {nearestPopulated.label}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex-1 pb-6">
+            {agenda.map(day => (
+              <section key={day.key}>
+                <AgendaDayHeader
+                  day={day}
+                  top={stickyOffset}
+                  onCreateOnDay={onCreateOnDay ?? (() => {})}
+                  onInspectDay={onInspectDay}
+                />
+                <div className="divide-y divide-border/30">
+                  {day.entries.map((entry, idx) => (
+                    <div
+                      key={entry.scheduleItemId ?? `${entry.id}-${idx}`}
+                      onClick={onInspectEntry ? () => onInspectEntry(entry) : undefined}
+                      className={onInspectEntry ? 'cursor-pointer' : undefined}
+                    >
+                      <LibraryRow
+                        entry={entry}
+                        visibleFieldIds={visibleFieldIds}
+                        tone={day.isToday ? 'primary' : 'secondary'}
+                        onAddToToday={onAddToToday}
+                        onRunStart={onRunStart}
+                        moveNotebookTargets={moveNotebookTargets}
+                        onMoveNotebook={onMoveNotebook}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
 
       <CalendarUndatedShelf entries={buckets.undated} />
     </div>

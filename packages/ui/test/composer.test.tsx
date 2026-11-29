@@ -78,16 +78,16 @@ describe('current visible draft actions', () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  it('moves the lower writer across zones with Tab and Shift-Tab', () => {
+  it('moves the lower writer across zones with Alt+ArrowRight and Alt+ArrowLeft while keeping Tab free for Left Rail controls', () => {
     render(<WqlComposer initialQuery=':note{text:snatch} by {week}' />);
     fireEvent.click(screen.getByTestId('token-slot-text'));
-    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'Tab' });
+    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'ArrowRight', altKey: true });
     expect(screen.getByTestId('token-slot-time').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'Tab' });
+    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'ArrowRight', altKey: true });
     expect(screen.getByTestId('token-slot-groupby').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'ArrowLeft', altKey: true });
     expect(screen.getByTestId('token-slot-time').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(screen.getByTestId('wql-picker-search'), { key: 'ArrowLeft', altKey: true });
     expect(screen.getByTestId('token-slot-text').getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -459,5 +459,37 @@ describe('WQL text editor keyboard and lint', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByTestId('wql-scope-map')).toBeNull();
     expect(screen.queryByTestId('wql-text-input')).toBeNull();
+  });
+
+  it('keeps compact bar collapsed on passive focus and toggles Composer | WQL cleanly via Alt+/', () => {
+    render(<WqlComposer compact surface="popover" initialQuery=":note{tags:crossfit}" />);
+    const tagPill = screen.getByTestId('token-slot-tag');
+    fireEvent.focus(tagPill);
+    // Passive focus must not auto-open the Scope Map or unmount the bar pill
+    expect(screen.queryByTestId('wql-scope-map')).toBeNull();
+    expect(screen.getByTestId('token-slot-tag')).toBeDefined();
+
+    // Alt+/ toggles to raw WQL mode
+    fireEvent.keyDown(screen.getByTestId('wql-composer-root'), { key: '/', altKey: true });
+    expect(screen.getByTestId('wql-text-input')).toBeDefined();
+    expect(screen.getByTestId('wql-scope-toggle').getAttribute('aria-pressed')).toBe('true');
+
+    // Alt+/ toggles back to Composer mode cleanly without reopening
+    fireEvent.keyDown(screen.getByTestId('wql-composer-root'), { key: '/', altKey: true });
+    expect(screen.queryByTestId('wql-text-input')).toBeNull();
+    expect(screen.queryByTestId('wql-scope-map')).toBeNull();
+  });
+
+  it('pops only the last selected tag sub-item on Backspace in compact multi-select mode and keeps option tabIndex=-1', () => {
+    const change = vi.fn();
+    render(<WqlComposer compact surface="popover" initialQuery=":note{tags:kettlebell|emom}" onQueryChange={change} />);
+    fireEvent.click(screen.getByTestId('token-slot-tag'));
+    const picker = screen.getByTestId('wql-picker-search');
+    for (const opt of screen.queryAllByRole('option')) {
+      expect(opt.getAttribute('tabindex')).toBe('-1');
+    }
+    // First Backspace pops `emom`, keeping `kettlebell`
+    fireEvent.keyDown(picker, { key: 'Backspace' });
+    expect(change).toHaveBeenLastCalledWith(':note{tags:kettlebell}');
   });
 });

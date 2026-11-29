@@ -14,14 +14,20 @@ import { useSuggestions } from './useSuggestions';
 import { getClauseMeta, type QueryClause } from './queryClauses';
 import { parseQuery } from '@bitcobblers/wod-wiki-wql';
 
+export interface ClauseOptionItem {
+  value: string;
+  label: string;
+  group?: string;
+}
+
 export interface ClauseItemsResult {
   isMulti: boolean;
   selectedValues: string[];
   /** All options (selected values preserved), unfiltered. */
-  items: { value: string; label: string }[];
+  items: ClauseOptionItem[];
   /** Options after the typed filter; the exact typed value (when
    *  committable) is selectable at index `filteredItems.length`. */
-  filteredItems: { value: string; label: string }[];
+  filteredItems: ClauseOptionItem[];
   /** The typed filter text, trimmed — a verbatim value when the slot is open. */
   typedValue: string;
   canCommitTyped: boolean;
@@ -81,11 +87,11 @@ export function useClauseItems(
   // no typed exact-value action is offered; unsupported existing values stay
   // Advanced-editable, never silently replaced.
   const supplied = options?.supportedValues !== undefined;
-  const rawItems: { value: string; label: string }[] = supplied
+  const rawItems: ClauseOptionItem[] = supplied
     ? options!.supportedValues!.map((v) => ({ value: v, label: v }))
     : binding
-      ? dynamicItems.map((s) => ({ value: s.value, label: s.label ?? s.value }))
-      : (staticItems ?? dynamicItems.map((s) => ({ value: s.value, label: s.label ?? s.value })));
+      ? dynamicItems.map((s) => ({ value: s.value, label: s.label ?? s.value, group: s.group }))
+      : (staticItems ?? dynamicItems.map((s) => ({ value: s.value, label: s.label ?? s.value, group: s.group })));
 
   // Wildcard alignment: when every selected value carries the `*` flag,
   // base suggestions are compared/toggled in wildcard form so existing
@@ -100,17 +106,18 @@ export function useClauseItems(
   // missing from a vocab-backed list is merged back so it stays visible and
   // toggleable. Pure freetext slots (no vocab, no binding) keep no rows.
   const present = new Set(baseItems.map((i) => i.value.toLowerCase()));
-  const missing = (supplied || staticItems || binding) && !options?.dropSelected
+  const missing: ClauseOptionItem[] = (supplied || staticItems || binding) && !options?.dropSelected
     ? selectedValues.filter((v) => !present.has(v.toLowerCase())).map((v) => ({ value: v, label: v }))
     : [];
-  const items = missing.length ? [...baseItems, ...missing] : baseItems;
+  const items: ClauseOptionItem[] = missing.length ? [...baseItems, ...missing] : baseItems;
 
   const query = filterQuery.trim().toLowerCase();
   const filteredItems = query
     ? items.filter(
         (item) =>
           item.value.toLowerCase().includes(query) ||
-          item.label.toLowerCase().includes(query),
+          item.label.toLowerCase().includes(query) ||
+          (item.group?.toLowerCase().includes(query) ?? false),
       )
     : items;
 

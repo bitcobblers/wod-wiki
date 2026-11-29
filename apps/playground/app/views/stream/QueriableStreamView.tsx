@@ -17,6 +17,7 @@ import {
   Globe,
   Lock,
   Pencil,
+  Plus,
   RefreshCw,
   Rss,
   Settings2,
@@ -71,7 +72,6 @@ import { ProgressBar } from '../../components/atoms/ProgressBar'
 import { parseQuery, isFindQuery, isPipelineQuery, notebookSlugFromId, serialize, type NoteUsageCounts, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine'
 import { suggestWqlSyntaxHint, wqlFilterKeys, wqlGroupingDimensions } from '@bitcobblers/wod-wiki-wql'
 import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui'
-import { toggleGroupDimension } from '../../nav/panels/conditionsFacets'
 import { createPortal } from 'react-dom'
 import {
   StickyPageHeader,
@@ -88,7 +88,6 @@ import {
 } from '../../lib/entryGrouping'
 import {
   resolveFallbackGroupDimension,
-  resolveGroupByOptions,
 } from '../../lib/groupByOptions'
 import { queryConfigSurface } from '../../lib/queryConfigSurfaces'
 import { QuerySettingsDialog } from '../../components/organisms/wql/QuerySettingsDialog'
@@ -106,10 +105,11 @@ import { OUTCOME_LABEL } from '../../pages/SyncSection'
 import { notebookPath, ROUTE_PATTERNS } from '../../lib/routes'
 import { MobileNewEntryCombo, resolveNewEntryRoute, routeSupportsCreation } from '../../pages/shared/NewEntryCombo'
 import { salvagePlainTextQuery, useComposerQueryState } from '../../hooks/useComposerQueryState'
-import { useViewSettings, LAYOUT_MODES, type LayoutMode } from '../../lib/viewSettingsStorage'
+import { useViewSettings, type LayoutMode } from '../../lib/viewSettingsStorage'
+import { resolveAvailableLayouts } from './layoutMeta'
 import { LIBRARY_BATCH_SIZE, useBatchedItems, type BatchedItems } from '../../hooks/useBatchedItems'
 import { todayKey } from '@/lib/dateFormat'
-import { withoutWindow, withGroupBy } from '../../lib/wqlEdits'
+import { currentMonthKey, monthWindowClause, withoutWindow, withWindow } from '../../lib/wqlEdits'
 import { LibraryRow } from '../library/LibraryRow'
 import { PropertyTable } from './PropertyTable'
 import { StreamFeed } from './StreamFeed'
@@ -125,7 +125,6 @@ import { startEntryRun } from '../../lib/entryRun'
 import { playgroundPath } from '../../lib/routes'
 import { StreamViewPopover } from './StreamViewPopover'
 import { SchedulePeekDrawer } from './SchedulePeekDrawer'
-import { type OverlayFilterMode } from './CalendarChrome'
 import type { Note as StoredNote, Session as StoredSession, ScheduleItem } from '@/types/storage'
 import { storageService } from '@/services/storage'
 import { toEntry } from '../../lib/entryMapper'
@@ -297,7 +296,7 @@ function StreamQueryStatus({
       <span
         data-testid="stream-excluded-catalog"
         title="Reference catalog records (efforts, equipment, guides, dashboards) are excluded from :note{} by default. Browse Efforts, Equipment, Guides, or Dashboards to view them."
-        className="text-muted-foreground/80"
+        className="text-muted-foreground tabular-nums"
       >
         {excludedCatalog.toLocaleString()} catalog {excludedCatalog === 1 ? 'item' : 'items'} excluded
       </span>
@@ -311,7 +310,7 @@ function StreamQueryStatus({
         data-testid="stream-query-status"
         className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
       >
-        <span data-testid="stream-query-counts">
+        <span data-testid="stream-query-counts" className="tabular-nums">
           {countsPending
             ? 'Searching…'
             : `${matched.toLocaleString()} ${matched === 1 ? itemNoun.singular : itemNoun.plural}`}
@@ -336,16 +335,24 @@ function StreamQueryStatus({
       className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
     >
       {error ? (
-        <span className="font-semibold text-destructive">Invalid query — showing previous results</span>
+        <span
+          role="alert"
+          data-testid="stream-query-error"
+          className="inline-flex flex-wrap items-center gap-1 font-semibold text-destructive"
+          title={error}
+        >
+          <span>Invalid query — showing previous results</span>
+          <span className="font-mono font-normal opacity-90">({error})</span>
+        </span>
       ) : target ? (
         <span className="font-mono">:{target}</span>
       ) : null}
       <span aria-hidden="true">·</span>
-      <span data-testid="stream-query-counts">
+      <span data-testid="stream-query-counts" className="tabular-nums">
         {countsPending ? 'Searching…' : `${matched} of ${total}`}
       </span>
       <span aria-hidden="true">·</span>
-      <span data-testid="stream-query-filters">
+      <span data-testid="stream-query-filters" className="tabular-nums">
         {applied} applied{ignored > 0 ? `, ${ignored} ignored` : ''}
       </span>
       {groupDims.length > 0 && (
@@ -360,7 +367,7 @@ function StreamQueryStatus({
       )}
       {catalogNote}
       {advisories.map(advisory => (
-        <p key={advisory} className="w-full break-words text-amber-700 dark:text-amber-400">
+        <p key={advisory} className="w-full break-words text-warning">
           {advisory}
         </p>
       ))}
@@ -455,14 +462,24 @@ export function QueriableStreamView({
    * rather than rendering an empty time axis.
    */
   const availableLayouts = useMemo<readonly LayoutMode[]>(
-    () => (profile.calendarCapable ? LAYOUT_MODES : LAYOUT_MODES.filter(mode => mode !== 'agenda' && mode !== 'planner')),
-    [profile.calendarCapable],
+    () => resolveAvailableLayouts(profile as { availableLayouts?: readonly LayoutMode[]; calendarCapable?: boolean }),
+    [profile],
   )
+  const isCalendarSyncedRoute = Boolean(profile.calendarCapable || profile.route === '/journal')
+  const isCalendarLayout = (mode: LayoutMode): boolean => mode === 'agenda' || mode === 'planner'
   const urlLayoutParam = useMemo(() => {
     const raw = new URLSearchParams(location.search).get('layout')
     return raw && availableLayouts.includes(raw as LayoutMode) ? (raw as LayoutMode) : null
   }, [location.search, availableLayouts])
-  const layout = urlLayoutParam ?? (availableLayouts.includes(settings.layout) ? settings.layout : 'cards')
+  const fallbackLayout =
+    profile.defaultLayout && availableLayouts.includes(profile.defaultLayout)
+      ? profile.defaultLayout
+      : (availableLayouts[0] ?? 'cards')
+  const layout = urlLayoutParam ?? (availableLayouts.includes(settings.layout) ? settings.layout : fallbackLayout)
+  const urlMonthParam = useMemo(() => {
+    const raw = new URLSearchParams(location.search).get('month')
+    return raw && /^\d{4}-\d{2}$/.test(raw) ? raw : undefined
+  }, [location.search])
   const setLayout = useCallback(
     (nextLayout: LayoutMode) => {
       setPersistedLayout(nextLayout)
@@ -472,13 +489,39 @@ export function QueriableStreamView({
       } else {
         params.set('layout', nextLayout)
       }
+      if (isCalendarSyncedRoute) {
+        const wasCalendar = isCalendarLayout(layout)
+        const willBeCalendar = isCalendarLayout(nextLayout)
+        if (wasCalendar && !willBeCalendar) {
+          // Agenda/Planner -> Cards/Table: keep active calendar time span in WQL,
+          // or derive from active ?month=, else default to `last 4w`.
+          const parsedCurrent = parseQuery(query)
+          const hasWindow = !parsedCurrent.error && parsedCurrent.family !== 'pipeline' && Boolean(parsedCurrent.window)
+          if (!hasWindow) {
+            const monthClause = urlMonthParam ? monthWindowClause(urlMonthParam) : null
+            const nextQuery = withWindow(query, monthClause ?? 'last 4w')
+            if (nextQuery !== query || !params.get('q')) {
+              params.set('q', nextQuery)
+            }
+          }
+        } else if (!wasCalendar && willBeCalendar) {
+          // Cards/Table -> Agenda/Planner: reset WQL time filter to match the calendar month.
+          const clause = monthWindowClause(urlMonthParam ?? currentMonthKey())
+          if (clause) {
+            const nextQuery = withWindow(query, clause)
+            if (nextQuery !== query || !params.get('q')) {
+              params.set('q', nextQuery)
+            }
+          }
+        }
+      }
       const nextSearch = params.toString()
       void navigate(
         { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
         { replace: true },
       )
     },
-    [setPersistedLayout, location.pathname, location.search, navigate, profile.defaultLayout],
+    [setPersistedLayout, location.pathname, location.search, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
   )
 
   // This page's own query settings — the landing default, the Where-stored
@@ -495,7 +538,6 @@ export function QueriableStreamView({
   // The calendar layouts start a new entry on a given day; the dialog lives
   // here so the calendar never owns a creation flow of its own.
   const [createOnDate, setCreateOnDate] = useState<string | null>(null)
-  const [overlayMode, setOverlayMode] = useState<OverlayFilterMode>('all')
   const [inspectedEntry, setInspectedEntry] = useState<Entry | null>(null)
   const [inspectedDay, setInspectedDay] = useState<string | null>(null)
   const handleInspectEntry = useCallback((entry: Entry) => {
@@ -513,21 +555,26 @@ export function QueriableStreamView({
   const [selectedBatchNoteIds, setSelectedBatchNoteIds] = useState<Set<string>>(() => new Set())
   const [batchScheduleDate, setBatchScheduleDate] = useState(() => todayKey())
   const [batchScheduling, setBatchScheduling] = useState(false)
-  const urlMonthParam = useMemo(() => {
-    const raw = new URLSearchParams(location.search).get('month')
-    return raw && /^\d{4}-\d{2}$/.test(raw) ? raw : undefined
-  }, [location.search])
   const handleMonthChange = useCallback(
     (nextMonth: string) => {
       const params = new URLSearchParams(location.search)
       params.set('month', nextMonth)
+      if (isCalendarSyncedRoute && isCalendarLayout(layout)) {
+        const clause = monthWindowClause(nextMonth)
+        if (clause) {
+          const nextQuery = withWindow(query, clause)
+          if (nextQuery !== query || !params.get('q')) {
+            params.set('q', nextQuery)
+          }
+        }
+      }
       const nextSearch = params.toString()
       void navigate(
         { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
         { replace: true },
       )
     },
-    [location.pathname, location.search, navigate],
+    [location.pathname, location.search, navigate, isCalendarSyncedRoute, layout, query],
   )
   // The run's own stage counts (scope population vs matches) — captured from
   // the engine's stage callback, never a second scan.
@@ -580,7 +627,6 @@ export function QueriableStreamView({
       availableLayouts,
       groupBy: settings.groupBy,
       month: urlMonthParam,
-      overlayMode,
       ...(notebookSlugParam && activeNotebookMeta
         ? {
             notebookDetail: {
@@ -600,9 +646,8 @@ export function QueriableStreamView({
       },
       setGroupBy,
       setMonth: handleMonthChange,
-      setOverlayMode,
     })
-  }, [profile.route, profile.defaultWql, query, streamBusy, layout, availableLayouts, settings.groupBy, urlMonthParam, overlayMode, notebookSlugParam, activeNotebookMeta, setQuery, setLayout, setGroupBy, handleMonthChange, setOverlayMode])
+  }, [profile.route, profile.defaultWql, query, streamBusy, layout, availableLayouts, settings.groupBy, urlMonthParam, notebookSlugParam, activeNotebookMeta, setQuery, setLayout, setGroupBy, handleMonthChange])
   const [actionError, setActionError] = useState<string | null>(null)
   // Mobile: the query bar portals into the app navbar (no page header).
   const isMobile = useIsMobile()
@@ -1270,14 +1315,7 @@ export function QueriableStreamView({
           },
           {
             notebookPlane:
-              isNotebooksRoute &&
-              isFindQuery(parsed) &&
-              parsed.filters.some(
-                f =>
-                  f.key === 'subscribed' ||
-                  f.key === 'feed' ||
-                  (f.key === 'type' && f.values.some(v => v.value === 'notebook')),
-              )
+              isFindQuery(parsed) && parsed.target === 'notebook'
                 ? 'containers'
                 : 'notes',
           },
@@ -1391,7 +1429,7 @@ export function QueriableStreamView({
       return enrichedEntries
     }
     if (allScheduleItems.length === 0 && overlaySessions.length === 0) {
-      return overlayMode === 'all' ? enrichedEntries : overlayMode === 'planned' ? enrichedEntries : []
+      return enrichedEntries
     }
     const matchingNoteIds = new Set(enrichedEntries.map((e) => e.id))
     const enforceNoteFilter =
@@ -1435,47 +1473,41 @@ export function QueriableStreamView({
           startTime: s.startTime,
         })),
       }
-      if (overlayMode === 'all' || (overlayMode === 'planned' && paired.length === 0) || (overlayMode === 'logged' && paired.length > 0)) {
-        overlay.push(itemEntry)
-      }
+      overlay.push(itemEntry)
     }
 
-    if (overlayMode === 'all' || overlayMode === 'logged') {
-      for (const sess of adhocSessions) {
-        const sessDate = sess.sessionDate ?? journalSchedule.todayKey(sess.startTime || sess.createdAt)
-        const note = overlayNotesById.get(sess.noteId)
-        const base = note ? toEntry(note) : enrichedEntries.find((e) => e.id === sess.noteId)
-        if (!base) continue
-        coveredNoteDates.add(`${base.id}:${sessDate}`)
-        overlay.push({
-          ...base,
-          id: base.id,
-          date: sessDate,
-          scheduledDates: [sessDate],
-          overlayKind: 'logged',
-          adHocSessionId: sess.id,
-          adHocSessionDate: sessDate,
-          noteSourceRevision: sess.noteSourceRevision,
-          pairedSessions: [{
-            sessionId: sess.id,
-            duration: sess.duration,
-            completed: sess.completed,
-            startTime: sess.startTime,
-          }],
-        })
-      }
+    for (const sess of adhocSessions) {
+      const sessDate = sess.sessionDate ?? journalSchedule.todayKey(sess.startTime || sess.createdAt)
+      const note = overlayNotesById.get(sess.noteId)
+      const base = note ? toEntry(note) : enrichedEntries.find((e) => e.id === sess.noteId)
+      if (!base) continue
+      coveredNoteDates.add(`${base.id}:${sessDate}`)
+      overlay.push({
+        ...base,
+        id: base.id,
+        date: sessDate,
+        scheduledDates: [sessDate],
+        overlayKind: 'logged',
+        adHocSessionId: sess.id,
+        adHocSessionDate: sessDate,
+        noteSourceRevision: sess.noteSourceRevision,
+        pairedSessions: [{
+          sessionId: sess.id,
+          duration: sess.duration,
+          completed: sess.completed,
+          startTime: sess.startTime,
+        }],
+      })
     }
 
     // Preserve any legacy dated or undated entries that didn't map through
     // ScheduleItems or ad-hoc sessions yet (WW-143).
-    if (overlayMode === 'all' || overlayMode === 'planned') {
-      for (const entry of enrichedEntries) {
-        if (entry.date && coveredNoteDates.has(`${entry.id}:${entry.date}`)) continue
-        overlay.push(entry)
-      }
+    for (const entry of enrichedEntries) {
+      if (entry.date && coveredNoteDates.has(`${entry.id}:${entry.date}`)) continue
+      overlay.push(entry)
     }
     return overlay
-  }, [profile.calendarCapable, profile.route, profile.defaultWql, effectiveQuery, layout, enrichedEntries, allScheduleItems, overlaySessions, overlayNotesById, overlayMode])
+  }, [profile.calendarCapable, profile.route, profile.defaultWql, effectiveQuery, layout, enrichedEntries, allScheduleItems, overlaySessions, overlayNotesById])
 
   // Grouping: the committed run's query `by {}` dimensions win; otherwise
   // the view setting, then the surface's Group-By favorite, then the level
@@ -1636,9 +1668,8 @@ export function QueriableStreamView({
   )
   const groupCountMap = useMemo(() => new Map(allGroups.map(g => [g.id, g.entries.length])), [allGroups])
 
-  // Streams retire resting L3 (0px right rail) — filters live inside
-  // StreamQueryBar's `+ Filter` popover and layout/fields/group-by/actions
-  // live inside StreamViewPopover.
+  // Streams retire resting L3 (0px right rail) — filters and grouping live in
+  // WqlComposer, while layout/fields/actions live inside StreamViewPopover.
   const { setL3Items, setL3Actions, scrollToSection, navState, openCreateJournal } = useNav()
   useEffect(() => {
     setL3Items([])
@@ -1648,34 +1679,6 @@ export function QueriableStreamView({
       setL3Actions?.([])
     }
   }, [setL3Items, setL3Actions])
-
-  const availableGroupDims = useMemo(() => {
-    const target = parsed.error || !isFindQuery(parsed) ? (profile.level === 'effort' ? 'effort' : 'note') : parsed.target
-    const supported = wqlGroupingDimensions(target, 'find')
-    return resolveGroupByOptions(supported, profile.groupByOptions)
-  }, [parsed, profile.level, profile.groupByOptions])
-
-  const handleGroupByChange = useCallback(
-    (newGroup: string) => {
-      const next = withGroupBy(query, newGroup)
-      if (next !== query) setQuery(next)
-      else setGroupBy(newGroup)
-    },
-    [query, setQuery, setGroupBy],
-  )
-
-  const handleToggleGroupDim = useCallback(
-    (dim: string) => {
-      const isCurrentlyActive = groupDims.some(d => d.toLowerCase() === dim.toLowerCase())
-      const next = toggleGroupDimension(query, dim, !isCurrentlyActive)
-      setQuery(next)
-      const nextParsed = parseQuery(next)
-      if (!nextParsed.error && isFindQuery(nextParsed)) {
-        handleGroupByChange(nextParsed.groupBy?.[0] ?? '')
-      }
-    },
-    [groupDims, query, setQuery, handleGroupByChange],
-  )
 
   const saveDisabled = Boolean(parsed.error) || query.trim() === ''
 
@@ -1813,6 +1816,12 @@ export function QueriableStreamView({
     return remedies
   }, [parsed, query, setQuery, execute, defaultImpliedFilters, libraryNotImported, openLibraryManager])
 
+  const emptyStateMessage = libraryNotImported
+    ? `No ${profile.title.toLowerCase()} are imported yet.`
+    : profile.emptyMessage ?? (parsed.window
+      ? 'No entries found within the selected time window.'
+      : 'No entries match your search.')
+
   // Shared empty state for the grouped layouts (Cards / Feed) — same query,
   // same remedies, whichever mode is active. An unknown /notebook/:slug gets
   // the explicit not-found state instead (WW-032).
@@ -1840,11 +1849,7 @@ export function QueriableStreamView({
       ) : (
         <>
           <p className="text-sm font-medium">
-            {libraryNotImported
-              ? `No ${profile.title.toLowerCase()} are imported yet.`
-              : profile.emptyMessage ?? (parsed.window
-                ? 'No entries found within the selected time window.'
-                : 'No entries match your search.')}
+            {emptyStateMessage}
           </p>
           {emptyStateRemedies.length > 0 && (
             <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
@@ -2056,10 +2061,12 @@ export function QueriableStreamView({
                     type="button"
                     size="sm"
                     onClick={handleStreamAddAction}
+                    aria-label={addActionLabel}
+                    title={addActionLabel}
                     data-testid={desktopCreateTestId}
-                    className="h-8 gap-1.5 px-2.5 text-xs font-semibold whitespace-nowrap"
+                    className="size-8 p-0"
                   >
-                    <span>{addActionLabel}</span>
+                    <Plus className="size-4" strokeWidth={2.25} aria-hidden="true" />
                   </Button>
                 )
               ) : undefined
@@ -2072,14 +2079,8 @@ export function QueriableStreamView({
               settings={settings}
               layout={layout}
               availableLayouts={availableLayouts}
-              availableGroupDims={availableGroupDims.map((opt) => opt.id)}
-              groupDims={groupDims}
               onLayoutChange={setLayout}
-              onToggleGroupDim={handleToggleGroupDim}
               onToggleField={toggleField}
-              calendarCapable={Boolean(profile.calendarCapable)}
-              query={query}
-              onQueryChange={setQuery}
               addActionLabel={addActionLabel}
               onAddAction={canCreateOnRoute ? handleStreamAddAction : undefined}
               onAddToDashboard={profile.dashboardEnabled ? () => setDashboardOpen(true) : undefined}
@@ -2224,21 +2225,6 @@ export function QueriableStreamView({
         )
       )}
 
-      {/* Query error banner */}
-      {queryError && (
-        <div
-          role="alert"
-          className="mx-6 mt-4 flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-destructive"
-          data-testid="stream-query-error"
-        >
-          <TriangleAlertIcon className="size-5 flex-shrink-0 mt-0.5" />
-          <div className="flex-1 text-xs">
-            <p className="font-bold">Query error</p>
-            <p className="mt-1 font-mono text-[11px] opacity-90">{queryError}</p>
-          </div>
-        </div>
-      )}
-
       {/* Action error banner (e.g. playground intake persistence failure —
           no silent fallback) */}
       {actionError && (
@@ -2365,10 +2351,10 @@ export function QueriableStreamView({
             onCreateOnDay={setCreateOnDate}
             monthParam={urlMonthParam}
             onMonthChange={handleMonthChange}
-            overlayMode={overlayMode}
-            onOverlayModeChange={setOverlayMode}
             onInspectEntry={handleInspectEntry}
             onInspectDay={handleInspectDay}
+            emptyMessage={emptyStateMessage}
+            emptyRemedies={emptyStateRemedies}
           />
         </div>
       ) : layout === 'planner' ? (
@@ -2383,10 +2369,10 @@ export function QueriableStreamView({
             onCreateOnDay={setCreateOnDate}
             monthParam={urlMonthParam}
             onMonthChange={handleMonthChange}
-            overlayMode={overlayMode}
-            onOverlayModeChange={setOverlayMode}
             onInspectEntry={handleInspectEntry}
             onInspectDay={handleInspectDay}
+            emptyMessage={emptyStateMessage}
+            emptyRemedies={emptyStateRemedies}
           />
         </div>
       ) : layout === 'feed' ? (

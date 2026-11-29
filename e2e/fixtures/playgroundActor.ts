@@ -561,7 +561,15 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
         async rename(slug: string, newName: string): Promise<void> {
           const clean = slug.replace(/^notebook\//, '');
-          await page.getByTestId(`notebook-edit-${clean}`).click();
+          const editBtn = page.getByTestId(`notebook-edit-${clean}`);
+          if (!(await editBtn.isVisible().catch(() => false))) {
+            const row = page
+              .getByTestId('library-row-notebook')
+              .filter({ has: page.locator(`a[href="/notebook/${clean}"]`) })
+              .first();
+            await row.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW).click();
+          }
+          await editBtn.click();
           const dialog = page.locator('[role="dialog"]');
           await dialog.getByPlaceholder('e.g., Morning Routines').fill(newName);
           await dialog.getByRole('button', { name: 'Save' }).click();
@@ -570,7 +578,15 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
         async delete(slug: string): Promise<void> {
           const clean = slug.replace(/^notebook\//, '');
-          await page.getByTestId(`notebook-delete-${clean}`).click();
+          const deleteBtn = page.getByTestId(`notebook-delete-${clean}`);
+          if (!(await deleteBtn.isVisible().catch(() => false))) {
+            const row = page
+              .getByTestId('library-row-notebook')
+              .filter({ has: page.locator(`a[href="/notebook/${clean}"]`) })
+              .first();
+            await row.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW).click();
+          }
+          await deleteBtn.click();
           await page.getByTestId(`notebook-delete-confirm-${clean}`).click();
         },
 
@@ -718,7 +734,10 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
         async openScopeMap(): Promise<void> {
           const bar = page.getByTestId(TEST_IDS.STREAM_QUERY_BAR);
-          await bar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE).click();
+          const toggle = bar.getByTestId(TEST_IDS.WQL_SCOPE_TOGGLE);
+          // Focusing first settles `focus-within:flex-wrap` before click coordinates are computed.
+          await toggle.focus();
+          await toggle.click();
           await expect(bar.getByTestId(TEST_IDS.WQL_SCOPE_MAP)).toBeVisible();
         },
 

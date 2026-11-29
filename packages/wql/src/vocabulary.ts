@@ -46,11 +46,19 @@ export type WqlTagKey = (typeof WQL_TAG_KEYS)[number];
  *  they are a category error (a fact row has no note text or source);
  *  every other non-structural key is a candidate custom dimension.
  *  `notebook:` is now supported natively across facts, sessions, and tables. */
-export const WQL_CONTENT_ONLY_KEYS = ['type', 'text', 'source', 'contributes', 'feed', 'subscribed'] as const;
+export const WQL_CONTENT_ONLY_KEYS = ['type', 'text', 'source', 'contributes', 'feed', 'subscribed', 'owner', 'published', 'has'] as const;
+
+/** Canonical ownership filter values for `owner:` on notes, notebooks, and pages. */
+export const WQL_OWNER_VALUES = ['user', 'feed', 'default'] as const;
+export type WqlOwnerValue = (typeof WQL_OWNER_VALUES)[number];
+
+/** Canonical `has:` filter values (e.g. `has:session` for recorded-session association). */
+export const WQL_HAS_VALUES = ['session'] as const;
+export type WqlHasValue = (typeof WQL_HAS_VALUES)[number];
 
 /** Filter keys the effort registry can resolve (runFindEffort) — anything
  *  else on find:effort is ignored and reported as an advisory. */
-export const WQL_EFFORT_FILTER_KEYS = ['effort', 'discipline', 'intensity', 'origin', 'text'] as const;
+export const WQL_EFFORT_FILTER_KEYS = ['effort', 'discipline', 'intensity', 'origin', 'text', 'has'] as const;
 
 /** Virtual dimensions — time buckets and stream positions, not fact fields. */
 export const WQL_VIRTUAL_DIMS = ['day', 'week', 'month', 'session', 'round', 'split', 'attempt', 'notebook'] as const;
@@ -180,10 +188,11 @@ export const WQL_RESULT_PLANES = KNOWN_OUTPUT_TYPES;
 export type WqlResultPlane = (typeof WQL_RESULT_PLANES)[number];
 
 /** Content-specific filter keys (beyond the analytics tag keys). `catalog:`
- *  and `has:` are gone (ticket 08): `catalog:` → `notebook:`, `has:` had no
- *  executor. `contributes:` is the tag plane's contribution filter — a
- *  contribution is never a `tags:` label filter. */
-export const WQL_CONTENT_FILTER_KEYS = ['type', 'text', 'source', 'notebook', 'page', 'contributes', 'feed', 'subscribed', ...WQL_TAG_KEYS] as const;
+ *  is gone (ticket 08): `catalog:` → `notebook:`. `contributes:` is the tag
+ *  plane's contribution filter — a contribution is never a `tags:` label filter.
+ *  `owner:`, `published:`, and `has:` narrow ownership, publication visibility,
+ *  and session association. */
+export const WQL_CONTENT_FILTER_KEYS = ['type', 'text', 'source', 'notebook', 'page', 'contributes', 'feed', 'subscribed', 'owner', 'published', 'has', ...WQL_TAG_KEYS] as const;
 export type WqlContentFilterKey = (typeof WQL_CONTENT_FILTER_KEYS)[number];
 
 /**

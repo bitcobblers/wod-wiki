@@ -34,6 +34,7 @@ import { TEST_IDS } from '@/lib/testIds'
 import { storageService } from '@/services/storage'
 
 import { useAppliedRouteWqlConfig } from '../../lib/routeWqlConfig'
+import type { LayoutMode } from '../../lib/viewSettingsStorage'
 import { resolveStreamProfile } from '../../views/stream/streamProfile'
 import { useStreamResults, type StreamResultSnapshot } from '../../views/stream/streamResults'
 import type { Entry } from '../../lib/entryMapper'
@@ -84,16 +85,35 @@ async function loadTagMembership(): Promise<TagMembership> {
   return byNote
 }
 
-/** Push a query-only navigation: every selection is its own history entry;
- *  unrelated URL params ride along untouched. */
+export interface NavigateToQueryOptions {
+  /** Set `?layout=<mode>` when provided, or delete `?layout=` when `null`. */
+  layout?: LayoutMode | null
+  /** Navigate to a canonical list route instead of `location.pathname` (e.g. from a detail sub-route). */
+  targetRoute?: string
+}
+
+/** Push a query navigation: every selection is its own history entry;
+ *  unrelated URL params ride along untouched unless explicitly updated via `opts`. */
 export function navigateToQuery(
   location: Location,
   navigate: (to: string) => void | Promise<void>,
   wql: string,
+  opts?: NavigateToQueryOptions,
 ): void {
   const params = new URLSearchParams(location.search)
-  params.set('q', wql)
-  void navigate(`${location.pathname}?${params.toString()}`)
+  if (wql.trim()) {
+    params.set('q', wql)
+  } else {
+    params.delete('q')
+  }
+  if (opts?.layout) {
+    params.set('layout', opts.layout)
+  } else if (opts?.layout === null) {
+    params.delete('layout')
+  }
+  const pathname = opts?.targetRoute ?? location.pathname
+  const search = params.toString()
+  void navigate(search ? `${pathname}?${search}` : pathname)
 }
 
 export interface FacetPropertiesProps {

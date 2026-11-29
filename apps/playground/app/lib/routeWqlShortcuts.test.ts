@@ -23,6 +23,8 @@ import {
   resolveRouteShortcuts,
   writeRouteShortcuts,
   resetRouteShortcuts,
+  matchShortcut,
+  normalizeShortcutLayout,
   shortcutMatches,
   shortcutMatchesQuery,
   subscribeRouteShortcuts,
@@ -71,9 +73,13 @@ describe('routeWqlShortcuts — persistence', () => {
 })
 
 describe('routeWqlShortcuts — built-in library-group links', () => {
-  it('derive the landing link per surface (Feeds zone: All feeds)', () => {
+  it('derive the predefined links per surface', () => {
     expect(builtinShortcuts('/journal')).toEqual([
-      { id: ALL_SHORTCUT_ID, label: 'All entries', icon: 'calendar', wql: '' },
+      { id: ALL_SHORTCUT_ID, label: 'My Notes', icon: 'calendar', wql: '' },
+      { id: 'all-notes', label: 'All Notes', icon: 'library', wql: ':note{}' },
+      { id: 'playgrounds', label: 'Playgrounds', icon: 'flask-conical', wql: ':playground{}' },
+      { id: 'completed', label: 'Completed', icon: 'activity', wql: ':note{has:session}' },
+      { id: 'subscribed', label: 'Subscribed', icon: 'rss', wql: ':note{subscribed:true}' },
     ])
     expect(builtinShortcuts('/feeds')).toEqual([
       { id: ALL_SHORTCUT_ID, label: 'All feeds', icon: 'rss', wql: '' },
@@ -82,10 +88,35 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
       { id: ALL_SHORTCUT_ID, label: 'All notes', icon: 'rss', wql: '' },
     ])
     expect(builtinShortcuts('/notebooks')).toEqual([
-      { id: ALL_SHORTCUT_ID, label: 'Subscribed notebooks', icon: 'library', wql: '' },
-      { id: 'all-configured', label: 'All configured', icon: 'bookmark', wql: ':notebook{subscribed:true,false}' },
-      { id: 'available', label: 'Available to subscribe', icon: 'plus', wql: ':notebook{subscribed:false}' },
+      { id: ALL_SHORTCUT_ID, label: 'All notebooks', icon: 'library', wql: '' },
+      { id: 'personal', label: 'Personal', icon: 'folder', wql: ':notebook{owner:user,published:false}' },
+      { id: 'published', label: 'Published', icon: 'star', wql: ':notebook{owner:user,published:true}' },
+      { id: 'subscribed', label: 'Subscribed', icon: 'bookmark', wql: ':notebook{subscribed:true}' },
     ])
+    expect(builtinShortcuts('/pages')).toEqual([
+      { id: ALL_SHORTCUT_ID, label: 'My Pages', icon: 'clipboard-list', wql: '' },
+      { id: 'guides', label: 'Guides', icon: 'bookmark', wql: ':note{source:guides}' },
+      { id: 'notebooks', label: 'Notebooks', icon: 'library', wql: ':page{type:notebook}' },
+    ])
+    expect(builtinShortcuts('/efforts')).toEqual([
+      { id: ALL_SHORTCUT_ID, label: 'All Efforts', icon: 'flame', wql: '' },
+      { id: 'my-efforts', label: 'My Efforts', icon: 'activity', wql: ':effort{has:session}' },
+      { id: 'by-tags', label: 'By Tags', icon: 'tag', wql: ':effort{} by {tag}' },
+      { id: 'by-equipment', label: 'By Equipment', icon: 'dumbbell', wql: ':effort{} by {equipment}' },
+    ])
+    expect(builtinShortcuts('/equipment')).toEqual([
+      { id: ALL_SHORTCUT_ID, label: 'All Equipment', icon: 'dumbbell', wql: '' },
+      { id: 'my-equipment', label: 'My Equipment', icon: 'activity', wql: ':equipment{has:session}' },
+      { id: 'by-tags', label: 'By Tags', icon: 'tag', wql: ':equipment{} by {tag}' },
+      { id: 'by-equipment', label: 'By Equipment', icon: 'dumbbell', wql: ':equipment{} by {equipment}' },
+    ])
+    const tagsBuiltins = builtinShortcuts('/tags')
+    expect(tagsBuiltins[0]).toEqual({ id: ALL_SHORTCUT_ID, label: 'All Tags', icon: 'tag', wql: '' })
+    expect(tagsBuiltins[1]?.id).toBe('defaults')
+    expect(tagsBuiltins[1]?.label).toBe('Defaults')
+    expect(tagsBuiltins[1]?.wql).toContain(':tag{type:')
+    expect(tagsBuiltins[1]?.wql).toContain('domain')
+    expect(tagsBuiltins[1]?.wql).toContain('equipment')
   })
 
   it('creates one tag catalogue filter per registered tag type', () => {
@@ -98,12 +129,13 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
     ])
   })
 
-  it('gives every built-in landing icon a rendering in the icon vocabulary', () => {
+  it('gives every built-in shortcut icon a rendering in the icon vocabulary', () => {
     // A built-in icon outside SHORTCUT_ICONS renders as `undefined` — the
-    // shortcut list would blank the page. Every landing icon must resolve.
-    for (const route of ['/journal', '/notes', '/notebooks', '/feeds', '/playgrounds', '/efforts', '/equipment', '/sessions']) {
-      const icon = builtinShortcuts(route)[0]!.icon
-      expect(SHORTCUT_ICONS[icon]).toBeDefined()
+    // shortcut list would blank the page. Every built-in icon must resolve.
+    for (const route of ['/journal', '/notes', '/notebooks', '/feeds', '/pages', '/playgrounds', '/efforts', '/equipment', '/sessions', '/tags']) {
+      for (const shortcut of builtinShortcuts(route)) {
+        expect(SHORTCUT_ICONS[shortcut.icon]).toBeDefined()
+      }
     }
   })
 
@@ -114,7 +146,7 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
 
     // Even a delete-all stored list keeps the permanent landing link.
     expect(await writeRouteShortcuts('/journal', [], store)).toBe(true)
-    expect(resolveRouteShortcuts('/journal', store)).toEqual([defaultLandingShortcut('All entries', 'calendar')])
+    expect(resolveRouteShortcuts('/journal', store)).toEqual([defaultLandingShortcut('My Notes', 'calendar')])
 
     await resetRouteShortcuts('/journal', store)
     expect(resolveRouteShortcuts('/journal', store)).toEqual(builtinShortcuts('/journal'))
@@ -128,7 +160,7 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
     expect(resolveRouteShortcuts('/journal', store).map(s => s.id)).toEqual([ALL_SHORTCUT_ID, SC.id])
     expect(resolveRouteShortcuts('/journal', store)[0]).toEqual({
       id: ALL_SHORTCUT_ID,
-      label: 'All entries',
+      label: 'My Notes',
       icon: 'calendar',
       wql: '',
     })
@@ -147,6 +179,7 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
     expect(await writeRouteShortcuts('/tags', next, store)).toBe(true)
     expect(resolveRouteShortcuts('/tags', store, builtins).map(s => s.id)).toEqual([
       ALL_SHORTCUT_ID,
+      'defaults',
       'tag-type-domain',
       'custom-tags',
     ])
@@ -165,7 +198,10 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
     const store = storeOn(backend)
     const next = [...resolveRouteShortcuts('/journal', store), SC]
     expect(await writeRouteShortcuts('/journal', next, store)).toBe(true)
-    expect(resolveRouteShortcuts('/journal', store).map(s => s.id)).toEqual([ALL_SHORTCUT_ID, SC.id])
+    expect(resolveRouteShortcuts('/journal', store).map(s => s.id)).toEqual([
+      ...builtinShortcuts('/journal').map(s => s.id),
+      SC.id,
+    ])
   })
 })
 
@@ -301,5 +337,43 @@ describe('routeWqlShortcuts — permutation-insensitive full-query matching', ()
     const grouped = ':effort{discipline:bodyweight,intensity:high} by {discipline,intensity}'
     const shuffled = ':effort{intensity:high,discipline:bodyweight} by {intensity,discipline}'
     expect(shortcutMatches({ ...SC, wql: grouped }, { ...CTX, query: shuffled })).toBe(true)
+  })
+})
+
+describe('routeWqlShortcuts — layout binding & 3-state matching', () => {
+  it('persists valid layouts, normalizes legacy table/stream aliases, and strips invalid layouts', async () => {
+    const store = storeOn(new InMemoryBackend())
+    await writeRouteShortcuts(
+      '/journal',
+      [
+        { ...SC, id: 'bound', layout: 'rows' },
+        { ...SC, id: 'legacy-table', layout: 'table' as unknown as 'rows' },
+        { ...SC, id: 'legacy-stream', layout: 'stream' as unknown as 'cards' },
+        { ...SC, id: 'bad-layout', layout: 'grid-99' as unknown as 'cards' },
+      ],
+      store,
+    )
+    const read = readRouteShortcuts('/journal', store)
+    expect(read.find(s => s.id === 'bound')?.layout).toBe('rows')
+    expect(read.find(s => s.id === 'legacy-table')?.layout).toBe('rows')
+    expect(read.find(s => s.id === 'legacy-stream')?.layout).toBe('cards')
+    expect(read.find(s => s.id === 'bad-layout')?.layout).toBeUndefined()
+    expect(normalizeShortcutLayout('TABLE')).toBe('rows')
+    expect(normalizeShortcutLayout('planner')).toBe('planner')
+    expect(normalizeShortcutLayout('bogus')).toBeUndefined()
+  })
+
+  it('distinguishes exact, layout-dirty, and none in matchShortcut while keeping shortcutMatches compatible', () => {
+    const bound: WqlShortcut = { ...SC, layout: 'rows' }
+    const unbound: WqlShortcut = { ...SC }
+
+    expect(matchShortcut(bound, { ...CTX, query: SC.wql, layout: 'rows' })).toBe('exact')
+    expect(matchShortcut(bound, { ...CTX, query: SC.wql, layout: 'cards' })).toBe('layout-dirty')
+    expect(shortcutMatches(bound, { ...CTX, query: SC.wql, layout: 'cards' })).toBe(true)
+    expect(matchShortcut(bound, { ...CTX, query: ':note{tags:other}', layout: 'rows' })).toBe('none')
+
+    // Unbound shortcut is exact at rest, layout-dirty when user sets an explicit ?layout= override
+    expect(matchShortcut(unbound, { ...CTX, query: SC.wql, layout: 'cards', hasExplicitUrlLayout: false })).toBe('exact')
+    expect(matchShortcut(unbound, { ...CTX, query: SC.wql, layout: 'rows', hasExplicitUrlLayout: true })).toBe('layout-dirty')
   })
 })

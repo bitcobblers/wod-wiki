@@ -20,24 +20,34 @@
 import { useEffect, useState, type SyntheticEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
-import { BookmarkPlus, Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { BookmarkPlus, Check, ChevronDown, ChevronUp, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 
 import { parseQuery } from '@bitcobblers/wod-wiki-wql'
 import { resolveQueryDraft } from '@bitcobblers/wod-wiki-ui'
 
 import { SidebarItem, SidebarLabel, SidebarSection, SidebarHeading } from '@/components/organisms/layout/Sidebar'
+import { TEST_IDS } from '@/lib/testIds'
 
 import { useAppliedRouteWqlConfig } from '../../lib/routeWqlConfig'
 import {
   ALL_SHORTCUT_ID,
   SHORTCUT_ICONS,
+  matchShortcut,
+  normalizeShortcutLayout,
   resolveRouteShortcuts,
   shortcutMatches,
   useBuiltinRouteShortcuts,
   useRouteShortcuts,
   writeRouteShortcuts,
+  type ShortcutMatchContext,
   type WqlShortcut,
 } from '../../lib/routeWqlShortcuts'
+import { readViewSettings, type LayoutMode } from '../../lib/viewSettingsStorage'
+import {
+  LAYOUT_LABEL,
+  LayoutIcon,
+  resolveAvailableLayouts,
+} from '../../views/stream/layoutMeta'
 import type { StreamProfile } from '../../views/stream/streamProfile'
 import { useStreamResults } from '../../views/stream/streamResults'
 import { entryOpenHref } from '../../lib/entryActions'
@@ -117,6 +127,7 @@ interface InlineEditorDraft {
   label: string
   icon: string
   wql: string
+  layout?: LayoutMode
   fixedRoute?: string
 }
 
@@ -128,11 +139,35 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
     // agree on the fallback — and a save in the page's own query settings
     // is reflected here without a reload.
     const profile = useAppliedRouteWqlConfig(spec.profile)
+    const availableLayouts = resolveAvailableLayouts(
+      profile as { availableLayouts?: readonly LayoutMode[]; calendarCapable?: boolean },
+    )
+    const rawUrlLayout = new URLSearchParams(location.search).get('layout')
+    const normalizedUrlLayout = normalizeShortcutLayout(rawUrlLayout)
+    const urlLayoutParam =
+      normalizedUrlLayout && availableLayouts.includes(normalizedUrlLayout)
+        ? normalizedUrlLayout
+        : null
+    const persistedLayout = readViewSettings(
+      profile.route,
+      profile.level,
+      undefined,
+      profile.defaultLayout,
+    ).layout
+    const activeLayout: LayoutMode =
+      urlLayoutParam ??
+      (availableLayouts.includes(persistedLayout)
+        ? persistedLayout
+        : (profile.defaultLayout ?? availableLayouts[0] ?? 'cards'))
 
     const rawQ = urlQuery(location)
     const effectiveQuery = rawQ && !parseQuery(rawQ).error ? rawQ : profile.defaultWql
 
-    const apply = (wql: string) => navigateToQuery(location, navigate, wql)
+    const apply = (wql: string, layout?: LayoutMode | null) =>
+      navigateToQuery(location, navigate, wql, {
+        targetRoute: spec.route,
+        layout,
+      })
     // Full-query shortcuts (landing row, grouping presets, page actions)
     // replace the whole query/page — the drawer closes after navigating.
     // Facet edits and inline saved-link management keep it open.
@@ -176,7 +211,12 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
     // Settings) land here live via useRouteShortcuts.
     const shortcuts = useRouteShortcuts(spec.route)
     const builtins = useBuiltinRouteShortcuts(spec.route)
-    const matchCtx = { pathname: location.pathname, query: urlQuery(location) }
+    const matchCtx: ShortcutMatchContext = {
+      pathname: location.pathname,
+      query: urlQuery(location),
+      layout: activeLayout,
+      hasExplicitUrlLayout: Boolean(urlLayoutParam),
+    }
     const allShortcut = shortcuts.find(s => s.id === ALL_SHORTCUT_ID) ?? null
     const userShortcuts = shortcuts.filter(s => s.to === undefined && s.id !== ALL_SHORTCUT_ID)
     const landingWql = allShortcut?.wql ?? ''
@@ -194,6 +234,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
     const [manageMode, setManageMode] = useState(false)
     const [editorDraft, setEditorDraft] = useState<InlineEditorDraft | null>(null)
     const [storageError, setStorageError] = useState<string | null>(null)
+    const [statusAnnouncement, setStatusAnnouncement] = useState('')
 
     const openCreateEditor = (seedWql: string) => {
       setStorageError(null)
@@ -202,6 +243,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
         label: '',
         icon: 'bookmark',
         wql: seedWql,
+        layout: urlLayoutParam ?? undefined,
       })
     }
 
@@ -213,8 +255,24 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
         label: s.label,
         icon: s.icon,
         wql: s.wql,
+        layout: s.layout,
         fixedRoute: s.to,
       })
+    }
+
+    const handleQuickSaveLayout = async (shortcut: WqlShortcut) => {
+      const current = resolveRouteShortcuts(spec.route, undefined, builtins)
+      const exists = current.some(s => s.id === shortcut.id)
+      const updated: WqlShortcut = { ...shortcut, layout: activeLayout }
+      const nextList = exists
+        ? current.map(s => (s.id === shortcut.id ? updated : s))
+        : [updated, ...current]
+      if (!(await writeRouteShortcuts(spec.route, nextList))) {
+        setStorageError('Couldn\u2019t save — storage is unavailable.')
+        return
+      }
+      setStorageError(null)
+      setStatusAnnouncement(`Saved ${LAYOUT_LABEL[activeLayout]} layout to ${shortcut.label}`)
     }
 
     const handleReorder = async (shortcutId: string, direction: -1 | 1) => {
@@ -244,8 +302,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
           setEditorDraft(null)
         }
         if (wasActive) {
-          if (landingWql) apply(landingWql)
-          else void navigate(spec.route)
+          apply(landingWql, allShortcut?.layout ?? null)
         }
       }
     }
@@ -277,6 +334,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
         icon: editorDraft.icon,
         wql: isFixedRouteEdit ? (existing?.wql ?? '') : trimmedWql,
         ...(existing?.to ? { to: existing.to } : {}),
+        ...(!isFixedRouteEdit && editorDraft.layout ? { layout: editorDraft.layout } : {}),
       }
       const nextList = existing
         ? current.map(s => (s.id === existing.id ? nextItem : s))
@@ -288,10 +346,9 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
       setStorageError(null)
       setEditorDraft(null)
       if (existing && wasActive && !nextItem.to) {
-        if (nextItem.wql) apply(nextItem.wql)
-        else void navigate(spec.route)
-      } else if (!existing && nextItem.wql && nextItem.wql !== effectiveQuery) {
-        apply(nextItem.wql)
+        apply(nextItem.wql, nextItem.layout ?? null)
+      } else if (!existing && (nextItem.wql !== effectiveQuery || nextItem.layout)) {
+        apply(nextItem.wql, nextItem.layout ?? null)
       }
     }
 
@@ -353,6 +410,53 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 </p>
               )}
             </div>
+          )}
+
+          {!isFixedRouteEdit && (
+            <fieldset className="space-y-1">
+              <legend className="text-[11px] font-semibold text-muted-foreground">Layout</legend>
+              <div
+                role="radiogroup"
+                aria-label="View layout"
+                className="flex flex-wrap gap-1"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={editorDraft.layout === undefined}
+                  data-testid={TEST_IDS.CONDITIONS_NAV_EDITOR_LAYOUT_DEFAULT}
+                  onClick={() => setEditorDraft(prev => (prev ? { ...prev, layout: undefined } : prev))}
+                  className={
+                    editorDraft.layout === undefined
+                      ? 'inline-flex items-center gap-1 rounded-md border border-primary bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary max-lg:min-h-11'
+                      : 'inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground max-lg:min-h-11'
+                  }
+                >
+                  <span>Default</span>
+                </button>
+                {availableLayouts.map((mode) => {
+                  const selected = editorDraft.layout === mode
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      data-testid={`conditions-nav-editor-layout-${mode}`}
+                      onClick={() => setEditorDraft(prev => (prev ? { ...prev, layout: mode } : prev))}
+                      className={
+                        selected
+                          ? 'inline-flex items-center gap-1 rounded-md border border-primary bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary max-lg:min-h-11'
+                          : 'inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground max-lg:min-h-11'
+                      }
+                    >
+                      <LayoutIcon mode={mode} className="size-3 shrink-0" />
+                      <span>{LAYOUT_LABEL[mode]}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
           )}
 
           <fieldset className="space-y-1">
@@ -475,6 +579,12 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 <div className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-foreground">
                   {LandingIcon && <LandingIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
                   <span className="min-w-0 flex-1 truncate text-xs font-medium">{landingLabel}</span>
+                  {resolvedLandingShortcut.layout && (
+                    <LayoutIcon
+                      mode={resolvedLandingShortcut.layout}
+                      className="size-3.5 shrink-0 text-muted-foreground/60"
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => openEditShortcut(resolvedLandingShortcut)}
@@ -499,6 +609,12 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                     >
                       <Icon className="mr-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate text-xs font-medium">{s.label}</span>
+                      {s.layout && (
+                        <LayoutIcon
+                          mode={s.layout}
+                          className="mr-0.5 size-3.5 shrink-0 text-muted-foreground/60"
+                        />
+                      )}
                       {userShortcuts.length > 1 && (
                         <>
                           <button
@@ -581,11 +697,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (landingWql) {
-                        apply(landingWql)
-                      } else {
-                        void navigate(spec.route)
-                      }
+                      apply(landingWql, allShortcut?.layout ?? null)
                       closeNavigationDrawer()
                     }}
                     aria-label="Clear query"
@@ -596,44 +708,114 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                     <X className="size-4" aria-hidden="true" />
                   </button>
                 </div>
-              ) : (
-                <SidebarItem
-                  onClick={() => {
-                    if (landingWql) {
-                      apply(landingWql)
-                    } else {
-                      void navigate(spec.route)
-                    }
-                    closeNavigationDrawer()
-                  }}
-                  current={
-                    landingWql && allShortcut
-                      ? shortcutMatches(allShortcut, matchCtx)
-                      : spec.familyActive(location) && urlQuery(location).trim() === ''
-                  }
-                >
-                  {LandingIcon && <LandingIcon data-slot="icon" />}
-                  <SidebarLabel>{landingLabel}</SidebarLabel>
-                </SidebarItem>
-              )}
-              {userShortcuts.map(s => {
-                const Icon = SHORTCUT_ICONS[s.icon]!
-                return (
+              ) : (() => {
+                const landingMatch = matchShortcut(resolvedLandingShortcut, matchCtx)
+                const landingCurrent =
+                  landingWql && allShortcut
+                    ? landingMatch !== 'none'
+                    : spec.familyActive(location) && urlQuery(location).trim() === ''
+                const landingDirty = landingCurrent && landingMatch === 'layout-dirty'
+                const landingButton = (
                   <SidebarItem
-                    key={`shortcut-${s.id}`}
+                    className={landingDirty ? 'min-w-0 flex-1' : undefined}
                     onClick={() => {
-                      if (s.wql) apply(s.wql)
-                      else void navigate(spec.route)
+                      apply(landingWql, resolvedLandingShortcut.layout ?? null)
                       closeNavigationDrawer()
                     }}
-                    current={shortcutMatches(s, matchCtx)}
+                    current={landingCurrent}
+                    aria-label={
+                      resolvedLandingShortcut.layout
+                        ? `${landingLabel} (${LAYOUT_LABEL[resolvedLandingShortcut.layout]} view)`
+                        : undefined
+                    }
+                    title={
+                      resolvedLandingShortcut.layout
+                        ? `${landingLabel} · ${LAYOUT_LABEL[resolvedLandingShortcut.layout]}`
+                        : undefined
+                    }
+                  >
+                    {LandingIcon && <LandingIcon data-slot="icon" />}
+                    <SidebarLabel>{landingLabel}</SidebarLabel>
+                    {!landingDirty && resolvedLandingShortcut.layout && (
+                      <LayoutIcon
+                        mode={resolvedLandingShortcut.layout}
+                        className="ml-auto size-3.5 shrink-0 text-muted-foreground/60 group-hover:text-muted-foreground"
+                      />
+                    )}
+                  </SidebarItem>
+                )
+                return landingDirty ? (
+                  <div className="flex items-center gap-1">
+                    {landingButton}
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickSaveLayout(resolvedLandingShortcut)}
+                      aria-label={`Update ${landingLabel} to ${LAYOUT_LABEL[activeLayout]} layout`}
+                      title={`Save ${LAYOUT_LABEL[activeLayout]} layout to ${landingLabel}`}
+                      data-testid={TEST_IDS.CONDITIONS_NAV_SHORTCUT_SAVE_LAYOUT}
+                      className="grid size-7 max-lg:min-h-11 max-lg:min-w-11 shrink-0 place-items-center rounded-md text-primary transition-colors hover:bg-primary/10"
+                    >
+                      <Save className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  landingButton
+                )
+              })()}
+              {userShortcuts.map(s => {
+                const Icon = SHORTCUT_ICONS[s.icon]!
+                const match = matchShortcut(s, matchCtx)
+                const isCurrent = match !== 'none'
+                const isDirty = match === 'layout-dirty'
+                const rowItem = (
+                  <SidebarItem
+                    key={isDirty ? undefined : `shortcut-${s.id}`}
+                    className={isDirty ? 'min-w-0 flex-1' : undefined}
+                    onClick={() => {
+                      apply(s.wql, s.layout ?? null)
+                      closeNavigationDrawer()
+                    }}
+                    current={isCurrent}
+                    aria-label={s.layout ? `${s.label} (${LAYOUT_LABEL[s.layout]} view)` : undefined}
+                    title={s.layout ? `${s.label} · ${LAYOUT_LABEL[s.layout]}` : undefined}
                     data-testid={`nav-shortcut-${s.id}`}
                   >
                     <Icon data-slot="icon" />
                     <SidebarLabel>{s.label}</SidebarLabel>
+                    {!isDirty && s.layout && (
+                      <LayoutIcon
+                        mode={s.layout}
+                        className="ml-auto size-3.5 shrink-0 text-muted-foreground/60 group-hover:text-muted-foreground"
+                      />
+                    )}
                   </SidebarItem>
                 )
+                return isDirty ? (
+                  <div key={`shortcut-${s.id}`} className="flex items-center gap-1">
+                    {rowItem}
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickSaveLayout(s)}
+                      aria-label={`Update ${s.label} to ${LAYOUT_LABEL[activeLayout]} layout`}
+                      title={`Save ${LAYOUT_LABEL[activeLayout]} layout to ${s.label}`}
+                      data-testid={TEST_IDS.CONDITIONS_NAV_SHORTCUT_SAVE_LAYOUT}
+                      className="grid size-7 max-lg:min-h-11 max-lg:min-w-11 shrink-0 place-items-center rounded-md text-primary transition-colors hover:bg-primary/10"
+                    >
+                      <Save className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  rowItem
+                )
               })}
+              {!editorDraft && storageError && (
+                <p role="alert" className="px-2 pt-1 text-[11px] text-destructive">
+                  {storageError}
+                </p>
+              )}
+              <span role="status" aria-live="polite" className="sr-only">
+                {statusAnnouncement}
+              </span>
               {(spec.extraChildren ?? []).map(child => {
                 const target = child.action.type === 'route' ? child.action.to : null
                 const override = target ? shortcuts.find(s => s.to === target) : null

@@ -113,6 +113,46 @@ export function withoutWindow(query: string): string {
   return serialize({ ...parsed, window: undefined } as AnyParsedQuery);
 }
 
+/**
+ * Set or replace the query's time-selection window (e.g. `'last 4w'`,
+ * `'from 2026-04-01 to 2026-04-30'`), or drop it when `windowClause` is null/empty.
+ * Preserves filters, grouping, display unit, joins, and presentation pipes.
+ * Unparseable queries or invalid window clauses return `query` unchanged.
+ */
+export function withWindow(query: string, windowClause: string | null): string {
+  const parsed = parseQuery(query);
+  if (parsed.error || parsed.family === 'pipeline') return query;
+  const trimmed = windowClause?.trim() ?? '';
+  if (!trimmed) {
+    return serialize({ ...parsed, window: undefined } as AnyParsedQuery);
+  }
+  const probe = parseQuery(`:note{} ${trimmed}`);
+  if (probe.error || !isFindQuery(probe) || !probe.window) return query;
+  return serialize({ ...parsed, window: probe.window } as AnyParsedQuery);
+}
+
+/**
+ * Build a civil-date WQL range window for a `YYYY-MM` month key
+ * (e.g. `'2026-02'` -> `'from 2026-02-01 to 2026-02-28'`).
+ * Returns null for invalid month strings.
+ */
+export function monthWindowClause(yyyyMm: string): string | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(yyyyMm.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return null;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const mm = String(month).padStart(2, '0');
+  const dd = String(lastDay).padStart(2, '0');
+  return `from ${year}-${mm}-01 to ${year}-${mm}-${dd}`;
+}
+
+/** Format a local Date as `YYYY-MM` (matching CalendarAgendaView / CalendarPlannerView). */
+export function currentMonthKey(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
 /** Point the query's grouping at one dimension (View ▸ Arrange-cards-by
  *  write-through: the WQL line, URL and grid follow the dialog). Replaces
  *  any existing `by {}`; unparseable input is returned unchanged — the

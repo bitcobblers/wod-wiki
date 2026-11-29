@@ -46,9 +46,11 @@ import {
 } from 'lucide-react'
 import { isFindQuery, parseQuery, serialize, type AnyParsedQuery } from '@bitcobblers/wod-wiki-engine'
 import { migrateLegacyStoredWql } from './routeWqlConfig'
+import { LAYOUT_MODES, type LayoutMode } from './viewSettingsStorage'
 import { LocalStore } from '@/services/storage/LocalStore'
 import { remotePrefsMode, metaPrefBackend, metaSetPref } from '@/services/storage/metaStore'
 import { storageService } from '@/services/storage'
+import { DEFAULT_TAG_TYPES } from '@/services/storage/StorageService'
 
 export interface WqlShortcut {
   id: string
@@ -59,6 +61,21 @@ export interface WqlShortcut {
   wql: string
   /** Route action: navigate to this path instead of applying a query. */
   to?: string
+  /** Optional target stream layout bound to this saved view. */
+  layout?: LayoutMode
+}
+
+const LEGACY_SHORTCUT_LAYOUTS: Record<string, LayoutMode> = {
+  table: 'rows',
+  stream: 'cards',
+}
+
+/** Validate/normalize a persisted or URL layout token. Unknown values return undefined. */
+export function normalizeShortcutLayout(raw: unknown): LayoutMode | undefined {
+  if (typeof raw !== 'string') return undefined
+  const key = raw.trim().toLowerCase()
+  if ((LAYOUT_MODES as readonly string[]).includes(key)) return key as LayoutMode
+  return LEGACY_SHORTCUT_LAYOUTS[key]
 }
 
 /** Built-in landing link id — overridden in storage once customized. */
@@ -100,11 +117,11 @@ export function defaultLandingShortcut(label: string, icon: string): WqlShortcut
 // (upgrade path: lift the labels into streamProfile and read them).
 
 const LANDING_LABELS: Record<string, string> = {
-  '/journal': 'All entries',
-  '/notebooks': 'Subscribed notebooks',
+  '/journal': 'My Notes',
+  '/notebooks': 'All notebooks',
   '/notes': 'All notes',
   '/feeds': 'All feeds',
-  '/pages': 'All pages',
+  '/pages': 'My Pages',
   '/playgrounds': 'All playgrounds',
   '/efforts': 'All Efforts',
   '/equipment': 'All Equipment',
@@ -125,14 +142,55 @@ const LANDING_ICONS: Record<string, string> = {
   '/tags': 'tag',
 }
 
-/** The built-in links for a route: the landing link. */
+const DEFAULT_TAG_TYPES_WQL = `:tag{type:${DEFAULT_TAG_TYPES.map(t => t.name).join(',')}}`
+
+/** The built-in links for a route: the landing link plus route-specific presets. */
 export function builtinShortcuts(routeId: string): WqlShortcut[] {
   const id = normalizeRouteId(routeId)
   if (id === '/notebooks') {
     return [
-      defaultLandingShortcut('Subscribed notebooks', 'library'),
-      { id: 'all-configured', label: 'All configured', icon: 'bookmark', wql: ':notebook{subscribed:true,false}' },
-      { id: 'available', label: 'Available to subscribe', icon: 'plus', wql: ':notebook{subscribed:false}' },
+      defaultLandingShortcut('All notebooks', 'library'),
+      { id: 'personal', label: 'Personal', icon: 'folder', wql: ':notebook{owner:user,published:false}' },
+      { id: 'published', label: 'Published', icon: 'star', wql: ':notebook{owner:user,published:true}' },
+      { id: 'subscribed', label: 'Subscribed', icon: 'bookmark', wql: ':notebook{subscribed:true}' },
+    ]
+  }
+  if (id === '/journal') {
+    return [
+      defaultLandingShortcut('My Notes', 'calendar'),
+      { id: 'all-notes', label: 'All Notes', icon: 'library', wql: ':note{}' },
+      { id: 'playgrounds', label: 'Playgrounds', icon: 'flask-conical', wql: ':playground{}' },
+      { id: 'completed', label: 'Completed', icon: 'activity', wql: ':note{has:session}' },
+      { id: 'subscribed', label: 'Subscribed', icon: 'rss', wql: ':note{subscribed:true}' },
+    ]
+  }
+  if (id === '/pages') {
+    return [
+      defaultLandingShortcut('My Pages', 'clipboard-list'),
+      { id: 'guides', label: 'Guides', icon: 'bookmark', wql: ':note{source:guides}' },
+      { id: 'notebooks', label: 'Notebooks', icon: 'library', wql: ':page{type:notebook}' },
+    ]
+  }
+  if (id === '/efforts') {
+    return [
+      defaultLandingShortcut('All Efforts', 'flame'),
+      { id: 'my-efforts', label: 'My Efforts', icon: 'activity', wql: ':effort{has:session}' },
+      { id: 'by-tags', label: 'By Tags', icon: 'tag', wql: ':effort{} by {tag}' },
+      { id: 'by-equipment', label: 'By Equipment', icon: 'dumbbell', wql: ':effort{} by {equipment}' },
+    ]
+  }
+  if (id === '/equipment') {
+    return [
+      defaultLandingShortcut('All Equipment', 'dumbbell'),
+      { id: 'my-equipment', label: 'My Equipment', icon: 'activity', wql: ':equipment{has:session}' },
+      { id: 'by-tags', label: 'By Tags', icon: 'tag', wql: ':equipment{} by {tag}' },
+      { id: 'by-equipment', label: 'By Equipment', icon: 'dumbbell', wql: ':equipment{} by {equipment}' },
+    ]
+  }
+  if (id === '/tags') {
+    return [
+      defaultLandingShortcut('All Tags', 'tag'),
+      { id: 'defaults', label: 'Defaults', icon: 'star', wql: DEFAULT_TAG_TYPES_WQL },
     ]
   }
   if (id === '/sessions') {
@@ -229,6 +287,7 @@ function sanitizeShortcuts(value: unknown): WqlShortcut[] {
     if (typeof s.wql !== 'string') continue
     if (s.to !== undefined && (typeof s.to !== 'string' || !/^\/(?!\/)/.test(s.to))) continue
     seen.add(s.id.trim())
+    const layout = normalizeShortcutLayout(s.layout)
     out.push({
       id: s.id.trim(),
       label: s.label.trim(),
@@ -237,6 +296,7 @@ function sanitizeShortcuts(value: unknown): WqlShortcut[] {
       // the user's scope instead of failing to parse.
       wql: migrateLegacyStoredWql(s.wql.trim()),
       ...(typeof s.to === 'string' ? { to: s.to } : {}),
+      ...(layout ? { layout } : {}),
     })
   }
   return out
@@ -348,7 +408,13 @@ export interface ShortcutMatchContext {
   pathname: string
   /** Explicit routed query ('' on a landing — only the landing link matches). */
   query: string
+  /** Effective active layout on the surface (URL override or persisted/default). */
+  layout?: LayoutMode
+  /** True when `?layout=` is explicitly set in the URL. */
+  hasExplicitUrlLayout?: boolean
 }
+
+export type ShortcutMatchKind = 'exact' | 'layout-dirty' | 'none'
 
 /** Order-insensitive WHERE + GROUP BY while negation, windows and pipes
  *  keep their identity: sort the find AST's filter items (and each
@@ -367,15 +433,33 @@ function canonicalForm(parsed: AnyParsedQuery): string {
 }
 
 /**
- * Full-query shortcut match. Plain shortcuts: '' matches only the landing
- * state; otherwise raw equality first, then semantic equality through the
- * canonical form — reordered WHERE items, occurrence values and GROUP BY
- * dimensions are the same query; negation, windows and pipes are not.
- * Route actions match by pathname.
+ * 3-state shortcut match:
+ *   - `'exact'`: query matches AND layout matches (or unbound with no explicit URL `?layout=`).
+ *   - `'layout-dirty'`: query matches, but active layout differs from `s.layout`
+ *     (or an unbound shortcut has an explicit `?layout=` URL override) — keeps
+ *     the saved view active while surfacing a 1-click "Save layout" update.
+ *   - `'none'`: query (or route action pathname) does not match.
+ */
+export function matchShortcut(s: WqlShortcut, ctx: ShortcutMatchContext): ShortcutMatchKind {
+  if (s.to) {
+    return ctx.pathname === s.to || ctx.pathname.startsWith(`${s.to}/`) ? 'exact' : 'none'
+  }
+  if (!shortcutMatchesQuery(s.wql, ctx.query)) return 'none'
+  if (s.layout) {
+    return ctx.layout && ctx.layout !== s.layout ? 'layout-dirty' : 'exact'
+  }
+  if (ctx.hasExplicitUrlLayout && ctx.layout) {
+    return 'layout-dirty'
+  }
+  return 'exact'
+}
+
+/**
+ * Full-query shortcut match (boolean convenience over `matchShortcut`).
+ * Returns true for both `'exact'` and `'layout-dirty'` matches.
  */
 export function shortcutMatches(s: WqlShortcut, ctx: ShortcutMatchContext): boolean {
-  if (s.to) return ctx.pathname === s.to || ctx.pathname.startsWith(`${s.to}/`)
-  return shortcutMatchesQuery(s.wql, ctx.query)
+  return matchShortcut(s, ctx) !== 'none'
 }
 
 /**

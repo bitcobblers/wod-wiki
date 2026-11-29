@@ -187,15 +187,34 @@ setSuggestionBinding('tag', {
     load: async () => {
         const tagIndex = await loadStaticTagIndex();
         const staticTags = Array.from(tagIndex.keys());
+        const groupByTag = new Map<string, string>();
         let userTags: string[] = [];
         try {
-            userTags = (await storageService.getAllTags()).map((t) => t.label);
+            const [allTags, allTagTypes] = await Promise.all([
+                storageService.getAllTags(),
+                storageService.getAllTagTypes(),
+            ]);
+            const typeLabelByName = new Map(allTagTypes.map((tt) => [tt.name.toLowerCase(), tt.label]));
+            userTags = allTags.map((t) => {
+                const rawType = t.type?.trim().toLowerCase();
+                if (rawType) {
+                    const label =
+                        typeLabelByName.get(rawType) ??
+                        rawType.charAt(0).toUpperCase() + rawType.slice(1);
+                    groupByTag.set(t.label.trim().toLowerCase(), label);
+                }
+                return t.label;
+            });
         } catch {
             // IndexedDB not ready in isolated test environments
         }
         // User tags first, corpus after, case-insensitive dedup keeping the
-        // user's spelling.
-        return mergeTagSuggestions(userTags, staticTags).map((t) => ({ value: t, label: t }));
+        // user's spelling, grouped by Tag Category when known.
+        return mergeTagSuggestions(userTags, staticTags).map((t) => ({
+            value: t,
+            label: t,
+            group: groupByTag.get(t.trim().toLowerCase()) ?? 'General',
+        }));
     },
     cache: { ttlMs: 30_000 },
     open: true,

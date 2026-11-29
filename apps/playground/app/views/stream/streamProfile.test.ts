@@ -58,16 +58,22 @@ describe('streamProfile', () => {
     expect(PLAYGROUNDS_STREAM_PROFILE.title).toBe('Playgrounds')
   })
 
-  it('the journal default is a copyable note-plane query grouped by date', () => {
-    // The landing query is plain `:note{…} by {date}` — anyone can copy the
-    // URL's `?q=` and reproduce the same list, grouping included.
+  it('the journal default targets user notes with calendar + cards/rows layouts', () => {
     const parsed = parseQuery(JOURNAL_STREAM_PROFILE.defaultWql)
     if (!isFindQuery(parsed)) throw new Error('journal default must be a find query')
     expect(parsed.target).toBe('note')
-    expect(parsed.groupBy).toEqual(['date'])
-    expect(JOURNAL_STREAM_PROFILE.defaultWql).toContain('notebook:journal')
+    expect(JOURNAL_STREAM_PROFILE.defaultWql).toBe(':note{owner:user}')
     expect(JOURNAL_STREAM_PROFILE.defaultLayout).toBe('agenda')
+    expect(JOURNAL_STREAM_PROFILE.calendarCapable).toBe(true)
+    expect(JOURNAL_STREAM_PROFILE.availableLayouts).toEqual(['agenda', 'planner', 'cards', 'rows'])
     expect(JOURNAL_STREAM_PROFILE.scopeOptions).toEqual(['journal', 'playground'])
+  })
+
+  it('pages, efforts, equipment, and tags defaults match canonical WQL', () => {
+    expect(PAGES_STREAM_PROFILE.defaultWql).toBe(':page{owner:user}')
+    expect(EFFORTS_STREAM_PROFILE.defaultWql).toBe(':effort{}')
+    expect(EQUIPMENT_STREAM_PROFILE.defaultWql).toBe(':equipment{}')
+    expect(TAGS_STREAM_PROFILE.defaultWql).toBe(':tag{}')
   })
 
   it('the tags surface binds the tag plane — one row per tag, no storage scope', () => {
@@ -224,32 +230,41 @@ describe('streamProfile', () => {
 })
 
 describe('NOTEBOOKS_STREAM_PROFILE default query (ticket 08)', () => {
-  it('defaults to subscribed notebooks grouped by feed', () => {
-    expect(NOTEBOOKS_STREAM_PROFILE.defaultWql).toBe(':notebook{subscribed:true} by {feed}')
-    expect(NOTEBOOKS_STREAM_PROFILE.target).toBe('note')
+  it('defaults to the notebook container plane with cards and rows layouts', () => {
+    expect(NOTEBOOKS_STREAM_PROFILE.defaultWql).toBe(':notebook{}')
+    expect(NOTEBOOKS_STREAM_PROFILE.target).toBe('notebook')
+    expect(NOTEBOOKS_STREAM_PROFILE.defaultLayout).toBe('cards')
+    expect(NOTEBOOKS_STREAM_PROFILE.availableLayouts).toEqual(['cards', 'rows'])
     const parsed = parseQuery(NOTEBOOKS_STREAM_PROFILE.defaultWql)
     expect(parsed.error).toBeUndefined()
-    // The grouping dimension the stream view consumes.
-    expect(isFindQuery(parsed) && parsed.groupBy).toEqual(['feed'])
+    expect(parsed.advisories).toBeUndefined()
   })
 
-  it('the default query runs against the notebook plane and returns notes', async () => {
+  it('the default query runs against the notebook container plane when feedCatalogStore is wired', async () => {
     const { QueryService } = await import('@bitcobblers/wod-wiki-engine')
-    const notes = [
-      { id: 'journal/2026-10-26', title: 'Morning', seedOrigin: 'user', sourceId: 'journal', tags: ['benchmark'], createdAt: 1, rawContent: '', sourceRevision: 1, blocks: {} },
-      { id: 'crossfit-girls/fran', title: 'Fran', seedOrigin: 'seed', sourceId: 'notebook:crossfit-girls/fran', tags: ['benchmark'], createdAt: 2, rawContent: '', sourceRevision: 1, blocks: {} },
-      { id: 'pg-1', title: 'Draft', seedOrigin: 'user', sourceId: 'playground', tags: ['emom'], createdAt: 3, rawContent: '', sourceRevision: 1, blocks: {} },
-    ]
     const service = new QueryService({
       eventStore: { getEventsByTimeRange: async () => [], getEventsByResult: async () => [] },
-      noteStore: { getAllNotes: async () => notes, getNoteIdsForTag: async () => new Set() },
+      noteStore: { getAllNotes: async () => [], getNoteIdsForTag: async () => new Set() },
       blockStore: { getAllBlocks: async () => [] },
+      feedCatalogStore: {
+        getAllFeeds: async () => [],
+        getAllNotebooks: async () => [
+          {
+            id: 'notebook/open-prep',
+            slug: 'open-prep',
+            label: 'Open Prep',
+            feedId: 'local',
+            feedLabel: 'Local',
+            origin: 'user',
+            subscribed: true,
+            count: 3,
+            chunkId: 'notebook.open-prep',
+          },
+        ],
+      },
     } as never)
     const result = await service.runFind(parseQuery(NOTEBOOKS_STREAM_PROFILE.defaultWql) as never)
-    // Notes from every notebook, tagged so the stream view can group them —
-    // never synthetic notebook/container rows.
-    expect(result.notes.map((n) => n.id).sort()).toEqual(['crossfit-girls/fran', 'journal/2026-10-26', 'pg-1'])
-    expect(result.notes.every((n) => !n.id.startsWith('notebook/'))).toBe(true)
+    expect(result.notes.map((n) => n.id)).toEqual(['notebook/open-prep'])
   })
 })
 

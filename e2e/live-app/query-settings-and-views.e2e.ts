@@ -45,7 +45,7 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
     await openQuerySettings(page);
     await expect(page.getByRole('heading', { name: 'Journal query settings' })).toBeVisible();
     await expect(
-      page.getByTestId('query-settings-panel').getByText(':note{notebook:journal} by {date} last 4w'),
+      page.getByTestId('query-settings-panel').getByText(':note{owner:user}'),
     ).toBeVisible();
 
     // 2. Save landing default -> immediate re-seed + survives reload

@@ -199,6 +199,13 @@ export function buildQueryServiceStoresFromStorage(
           memberCount.set(link.notebookId, (memberCount.get(link.notebookId) ?? 0) + 1);
         }
       }
+      // Include empty user/feed notebooks that have a landing note (`notebook/<slug>`)
+      // even when they do not yet have any `notebook_links` rows.
+      for (const note of notes) {
+        if (note.id.startsWith('notebook/') && !note.id.slice('notebook/'.length).includes('/')) {
+          if (!memberCount.has(note.id)) memberCount.set(note.id, 0);
+        }
+      }
       const rows: Array<{
         id: string;
         feedId: string;

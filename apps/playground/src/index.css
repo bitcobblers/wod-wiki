@@ -702,3 +702,48 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+/* StickyPageHeader action ordering: View adjacent to WQL composer with hairline divider, Cast in middle, + rightmost.
+ * Leave [data-testid="wql-composer"] height & border-radius untouched so focus-within:h-auto,
+ * multi-line pill wrapping, and the attached rounded-t-xl/rounded-b-none popout stay intact. */
+.sph-actions > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sph-actions > div > * {
+  order: 5;
+}
+.sph-actions > div > [data-testid="stream-view-popover-trigger"] {
+  order: 1;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  border-radius: 0.625rem;
+  position: relative;
+}
+.sph-actions > div:has(> :nth-child(2)) > [data-testid="stream-view-popover-trigger"] {
+  margin-right: 0.5rem;
+}
+.sph-actions > div:has(> :nth-child(2)) > [data-testid="stream-view-popover-trigger"]::after {
+  content: "";
+  position: absolute;
+  right: -0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 1.25rem;
+  background: hsl(var(--border) / 0.75);
+  pointer-events: none;
+}
+.sph-actions > div > [data-testid="notebooks-create-button"],
+.sph-actions > div > [data-variant="solid"][data-slot="button"] {
+  order: 10;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border-radius: 0.625rem;
+}

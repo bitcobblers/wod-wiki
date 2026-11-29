@@ -2,25 +2,20 @@
  * StreamQueryBar — the compact WQL query bar that lives IN the header.
  *
  * Desktop: `<WqlComposer compact surface="popover" />` hiding structural
- * boilerplate pills (`kind`, `target`, route-implied `source`) at rest, paired
- * with a guided `+ Filter` facet popover (`FacetProperties` with explicit
- * Include / Exclude / Off pills). Clicking `[</>]` expands the full raw WQL
- * editor and 4-zone `WHAT/WHERE/WHEN/GROUP` Scope Map cleanly over the page.
+ * boilerplate pills (`kind`, `target`, route-implied `source`) consistently,
+ * with an inline clickable text-filter input (type `+` or `:` to open the
+ * filter catalog) and a unified `Composer | WQL` mode switch (`Alt+/`).
  *
  * Mobile (`compact`): renders a human-readable thumb-footer trigger that opens
- * `PaletteShell` as a dedicated Filter Sheet embedding guided `FacetProperties`.
+ * `PaletteShell` as a dedicated Filter Sheet where guided `FacetProperties`
+ * and `WqlComposer` share the same staged draft (`Apply` commits both,
+ * `Cancel` discards both).
  */
 
-import { useCallback, useMemo, useState } from 'react'
-import { ChevronUp, Filter, SlidersHorizontal } from 'lucide-react'
+import { useCallback, useMemo } from 'react'
+import { ChevronUp, SlidersHorizontal } from 'lucide-react'
 import { isFindQuery, parseQuery } from '@bitcobblers/wod-wiki-wql'
 import { formatHumanQuerySummary, WqlComposer, type ClauseType, type WqlExecutor } from '@bitcobblers/wod-wiki-ui'
-import {
-  Button,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@bitcobblers/wod-wiki-ui/primitives'
 import { TEST_IDS } from '@/lib/testIds'
 import { cn } from '@/lib/utils'
 import { usePaletteStore } from '@/components/organisms/command-palette/palette-store'
@@ -43,27 +38,18 @@ function singlePositiveSource(wql: string): string | null {
 }
 
 function MobileFacetFilterSheet({
-  initialQuery,
-  onApply,
+  query,
+  onQueryChange,
 }: {
-  initialQuery: string
-  onApply: (wql: string) => void
+  query: string
+  onQueryChange: (wql: string) => void
 }) {
-  const [draft, setDraft] = useState(initialQuery)
-  const handleChange = useCallback(
-    (next: string) => {
-      setDraft(next)
-      onApply(next)
-    },
-    [onApply],
-  )
-
   return (
     <div
       data-testid={TEST_IDS.STREAM_MOBILE_FACETS}
       className="max-h-[42vh] overflow-y-auto border-t border-border/60 bg-background/60 px-3 py-2"
     >
-      <FacetProperties query={draft} onQueryChange={handleChange} heading="Guided filters" />
+      <FacetProperties query={query} onQueryChange={onQueryChange} heading="Guided filters" />
     </div>
   )
 }
@@ -101,7 +87,9 @@ export function openStreamQueryEditor(
 ): void {
   void usePaletteStore.getState().open({
     placeholder: 'Craft the query…',
-    header: <MobileFacetFilterSheet initialQuery={query} onApply={onApply} />,
+    header: ({ query: stagedQuery, onQueryChange: setStagedQuery }) => (
+      <MobileFacetFilterSheet query={stagedQuery} onQueryChange={setStagedQuery} />
+    ),
     wql: {
       initialQuery: query,
       execute,
@@ -124,7 +112,6 @@ export function StreamQueryBar({
   activeFilterCount = 0,
   className,
 }: StreamQueryBarProps) {
-  const [scopeOpen, setScopeOpen] = useState(false)
   const effectiveWql = query || defaultQuery || ''
   const humanSummary = useMemo(
     () => formatHumanQuerySummary(effectiveWql, 'Filter or search…'),
@@ -132,7 +119,6 @@ export function StreamQueryBar({
   )
 
   const hiddenClauseTypes = useMemo<ClauseType[]>(() => {
-    if (scopeOpen) return BASE_HIDDEN_CLAUSES
     const hidden: ClauseType[] = ['kind', 'target', ...BASE_HIDDEN_CLAUSES]
     if (defaultQuery) {
       const defaultSource = singlePositiveSource(defaultQuery)
@@ -142,7 +128,7 @@ export function StreamQueryBar({
       }
     }
     return hidden
-  }, [scopeOpen, defaultQuery, effectiveWql])
+  }, [defaultQuery, effectiveWql])
 
   const openEditor = useCallback(
     () => openStreamQueryEditor(effectiveWql, execute, onQueryChange, scopeOptions),
@@ -176,7 +162,7 @@ export function StreamQueryBar({
           {hasAppliedFilters && activeFilterCount > 0 && (
             <span
               data-testid={TEST_IDS.STREAM_FACET_FILTER_BADGE}
-              className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground"
+              className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold tabular-nums text-primary-foreground"
             >
               {activeFilterCount}
             </span>
@@ -190,61 +176,19 @@ export function StreamQueryBar({
   return (
     <div
       data-testid={TEST_IDS.STREAM_QUERY_BAR}
-      className={cn('flex min-w-0 flex-1 items-center gap-1.5 text-xs', className)}
+      className={cn('flex min-w-0 flex-1 items-center text-xs', className)}
     >
       <WqlComposer
         query={query}
         onQueryChange={onQueryChange}
-        onScopeOpenChange={setScopeOpen}
         compact
         surface="popover"
         showDiagnostics={false}
         hiddenClauseTypes={hiddenClauseTypes}
         preferredChoices={scopeOptions}
-        placeholder="Filter or search…"
+        placeholder="Search text… (type + or : to add filter)"
         className="min-w-0 flex-1"
       />
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button
-              type="button"
-              variant={hasAppliedFilters ? 'secondary' : 'outline'}
-              size="sm"
-              data-testid={TEST_IDS.STREAM_FACET_FILTER_TRIGGER}
-              aria-label={
-                hasAppliedFilters && activeFilterCount > 0
-                  ? `Guided filters (${activeFilterCount} active)`
-                  : 'Open guided filters'
-              }
-              className="h-8 shrink-0 gap-1.5 px-2.5 text-xs font-semibold"
-            />
-          }
-        >
-          <Filter className="size-3.5" aria-hidden="true" />
-          <span>Filters</span>
-          {hasAppliedFilters && activeFilterCount > 0 && (
-            <span
-              data-testid={TEST_IDS.STREAM_FACET_FILTER_BADGE}
-              className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-primary-foreground"
-            >
-              {activeFilterCount}
-            </span>
-          )}
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          sideOffset={6}
-          data-testid={TEST_IDS.STREAM_FACET_FILTER_POPOVER}
-          className="w-80 max-h-[70vh] overflow-y-auto p-3"
-        >
-          <FacetProperties
-            query={effectiveWql}
-            onQueryChange={onQueryChange}
-            heading="Filter facets"
-          />
-        </PopoverContent>
-      </Popover>
     </div>
   )
 }

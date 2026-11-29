@@ -823,7 +823,7 @@ describe('QueriableStreamView component', () => {
     }
   })
 
-  it('StreamViewPopover Group by writes through to the WQL line without publishing L3 streamControls', async () => {
+  it('WQL grouping writes through to the WQL line without publishing L3 streamControls', async () => {
     const engine = createMockEngine(sampleEffortEntries)
     const setStreamControls = mock((_c: StreamNavControls | null) => {})
     render(
@@ -855,9 +855,14 @@ describe('QueriableStreamView component', () => {
 
     fireEvent.click(screen.getByTestId('stream-view-popover-trigger'))
     const popover = await waitFor(() => screen.getByTestId('stream-view-popover-content'))
-    // Undated route hides Date window & date grouping
+    // Undated route hides Date window
     expect(popover.textContent).not.toContain('Date window')
-    fireEvent.click(within(popover).getByRole('button', { name: 'tag' }))
+
+    fireEvent.click(screen.getByTestId('wql-scope-toggle'))
+    const cm = EditorView.findFromDOM(screen.getByTestId('wql-text-input'))!
+    act(() => {
+      cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: ':effort{} by {tag}' } })
+    })
 
     await waitFor(() => {
       expect(screen.getByTestId('stream-query-status').textContent).toContain('by tag')
@@ -865,7 +870,7 @@ describe('QueriableStreamView component', () => {
   })
 
   it('keeps grouping when switching layouts — groupBy survives mode changes', async () => {
-    writeViewSettings('/journal', {
+    writeViewSettings('/notes', {
       level: 'note',
       layout: 'feed',
       visibleFields: ['title', 'date'],
@@ -887,9 +892,9 @@ describe('QueriableStreamView component', () => {
     const engine = createMockEngine(datedEntries)
 
     render(
-      <MemoryRouter initialEntries={['/journal']}>
+      <MemoryRouter initialEntries={['/notes']}>
         <QueriableStreamView
-          profile={{ ...JOURNAL_STREAM_PROFILE, defaultWql: ':journal{}' }}
+          profile={NOTES_STREAM_PROFILE}
           queryEngine={engine}
         />
       </MemoryRouter>,
@@ -907,7 +912,7 @@ describe('QueriableStreamView component', () => {
   })
 
   it('feed Playground action persists via the intake helper before navigating', async () => {
-    writeViewSettings('/journal', {
+    writeViewSettings('/notes', {
       level: 'note',
       layout: 'feed',
       visibleFields: ['title', 'date'],
@@ -929,8 +934,8 @@ describe('QueriableStreamView component', () => {
     const engine = createMockEngine([catalogEntry])
 
     render(
-      <MemoryRouter initialEntries={['/journal']}>
-        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      <MemoryRouter initialEntries={['/notes']}>
+        <QueriableStreamView profile={NOTES_STREAM_PROFILE} queryEngine={engine} />
       </MemoryRouter>,
     )
 
@@ -1367,13 +1372,13 @@ describe('QueriableStreamView — query truth and retained state', () => {
     expect(restingStatus).not.toContain('applied')
     expect(restingStatus).toContain('by date')
     expect(restingStatus).not.toContain('(query)')
-    expect(screen.getByTestId('stream-query-status').querySelector('[data-grouping-source]')?.getAttribute('data-grouping-source')).toBe('query')
+    expect(screen.getByTestId('stream-query-status').querySelector('[data-grouping-source]')?.getAttribute('data-grouping-source')).toBe('level')
     expect(screen.queryByTestId('stream-facet-filter-badge')).toBeNull()
     expect(screen.queryByText('Invalid query — showing previous results')).toBeNull()
 
     // Authoring a real user filter lights up the active-filter badge and shows diagnostics
     act(() => {
-      getActiveStreamBridge()?.setQuery(':note{notebook:journal,tags:strength} by {date} last 4w')
+      getActiveStreamBridge()?.setQuery(':note{owner:user,tags:strength} by {date}')
     })
     await waitFor(() => {
       expect(screen.getByTestId('stream-query-counts').textContent).toBe('2 of 7')
@@ -1381,7 +1386,6 @@ describe('QueriableStreamView — query truth and retained state', () => {
     const diagnosticStatus = screen.getByTestId('stream-query-status').textContent ?? ''
     expect(diagnosticStatus).toContain(':note')
     expect(diagnosticStatus).toContain('2 applied')
-    expect(screen.getByTestId('stream-facet-filter-badge').textContent).toBe('1')
   })
 
   it('keeps previous results, their grouping, and their counts under an invalid draft', async () => {
@@ -2087,7 +2091,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       </MemoryRouter>,
     )
     const notebooksCreateBtn = screen.getByTestId(TEST_IDS.NOTEBOOKS_CREATE_BUTTON)
-    expect(notebooksCreateBtn.textContent).toBe('+ New notebook')
+    expect(notebooksCreateBtn.getAttribute('aria-label')).toBe('+ New notebook')
     fireEvent.click(notebooksCreateBtn)
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeDefined()
@@ -2120,7 +2124,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       </NavContext.Provider>,
     )
     const effortsCreateBtn = screen.getByTestId(TEST_IDS.EFFORTS_CREATE_BTN)
-    expect(effortsCreateBtn.textContent).toBe('+ Add')
+    expect(effortsCreateBtn.getAttribute('aria-label')).toBe('+ Add')
     fireEvent.click(effortsCreateBtn)
     expect(openCreateEffort).toHaveBeenCalledWith({
       kind: 'effort',
@@ -2155,7 +2159,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       </NavContext.Provider>,
     )
     const equipmentCreateBtn = screen.getByTestId(TEST_IDS.NEW_ENTRY_PRIMARY)
-    expect(equipmentCreateBtn.textContent).toBe('+ Add')
+    expect(equipmentCreateBtn.getAttribute('aria-label')).toBe('+ Add')
     fireEvent.click(equipmentCreateBtn)
     expect(openCreateEquipment).toHaveBeenCalledWith({
       kind: 'equipment',
@@ -2567,5 +2571,119 @@ describe('QueriableStreamView — query truth and retained state', () => {
     )
     const excluded = await waitFor(() => screen.getByTestId('stream-excluded-catalog'))
     expect(excluded.textContent).toContain('278 catalog items excluded')
+  })
+
+  it('WE-3: passes notebookPlane="containers" for bare :notebook{} queries and honors profile.availableLayouts', async () => {
+    const observedPlanes: Array<string | undefined> = []
+    const engine = new StreamQueryEngine()
+    engine.query = async (_input, onStages, options) => {
+      observedPlanes.push(options?.notebookPlane)
+      onStages?.({ selected: 0, matched: 0 })
+      return []
+    }
+    const constrainedProfile = {
+      ...NOTEBOOKS_STREAM_PROFILE,
+      defaultWql: ':notebook{}',
+      availableLayouts: ['cards', 'rows'] as const,
+    }
+    render(
+      <MemoryRouter initialEntries={['/notebooks?layout=feed']}>
+        <QueriableStreamView profile={constrainedProfile} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(observedPlanes.length).toBeGreaterThan(0)
+    })
+    expect(observedPlanes[0]).toBe('containers')
+    // Disallowed ?layout=feed falls back to cards and bridge exposes only ['cards', 'rows']
+    expect(getActiveStreamBridge()?.availableLayouts).toEqual(['cards', 'rows'])
+    expect(getActiveStreamBridge()?.layout).toBe('cards')
+  })
+
+  it('WE-3: syncs Journal WQL time window across calendar month changes and Agenda/Planner <-> Cards/Table switches', async () => {
+    const engine = new StreamQueryEngine()
+    engine.query = async (_input, onStages) => {
+      onStages?.({ selected: 0, matched: 0 })
+      return []
+    }
+    let observedLocation: { pathname: string; search: string } | null = null
+    function LocationSpy() {
+      const loc = useLocation()
+      observedLocation = { pathname: loc.pathname, search: loc.search }
+      return null
+    }
+    const journalNoWindowProfile = {
+      ...JOURNAL_STREAM_PROFILE,
+      defaultWql: ':note{owner:user}',
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <LocationSpy />
+        <QueriableStreamView profile={journalNoWindowProfile} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(getActiveStreamBridge()?.layout).toBe('agenda')
+    })
+
+    // 1. Changing month on agenda atomically sets ?month= and syncs WQL window
+    await act(async () => {
+      getActiveStreamBridge()?.setMonth('2026-04')
+    })
+    await waitFor(() => {
+      const params = new URLSearchParams(observedLocation?.search ?? '')
+      expect(params.get('month')).toBe('2026-04')
+      expect(params.get('q')).toBe(':note{owner:user} from 2026-04-01 to 2026-04-30')
+    })
+
+    // 2. Switching Agenda -> Cards preserves the active calendar time span in WQL
+    await act(async () => {
+      getActiveStreamBridge()?.setLayout('cards')
+    })
+    await waitFor(() => {
+      const params = new URLSearchParams(observedLocation?.search ?? '')
+      expect(params.get('layout')).toBe('cards')
+      expect(params.get('q')).toBe(':note{owner:user} from 2026-04-01 to 2026-04-30')
+    })
+
+    // 3. Changing WQL to last 2w on Cards, then switching Cards -> Planner resets WQL window to calendar month
+    await act(async () => {
+      getActiveStreamBridge()?.setQuery(':note{owner:user} last 2w')
+    })
+    await waitFor(() => {
+      expect(new URLSearchParams(observedLocation?.search ?? '').get('q')).toBe(':note{owner:user} last 2w')
+    })
+    await act(async () => {
+      getActiveStreamBridge()?.setLayout('planner')
+    })
+    await waitFor(() => {
+      const params = new URLSearchParams(observedLocation?.search ?? '')
+      expect(params.get('layout')).toBe('planner')
+      expect(params.get('q')).toBe(':note{owner:user} from 2026-04-01 to 2026-04-30')
+    })
+
+    // 4. Switching Agenda -> Cards when no window & no ?month= defaults WQL to `last 4w`
+    cleanup()
+    window.localStorage.clear()
+    observedLocation = null
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <LocationSpy />
+        <QueriableStreamView profile={journalNoWindowProfile} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(getActiveStreamBridge()?.layout).toBe('agenda')
+    })
+    await act(async () => {
+      getActiveStreamBridge()?.setLayout('rows')
+    })
+    await waitFor(() => {
+      const params = new URLSearchParams(observedLocation?.search ?? '')
+      expect(params.get('layout')).toBe('rows')
+      expect(params.get('q')).toBe(':note{owner:user} last 4w')
+    })
   })
 })

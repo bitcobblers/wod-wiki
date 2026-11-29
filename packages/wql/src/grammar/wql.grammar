@@ -68,12 +68,14 @@ Filter { Negate? TagKey colon TagValue | ParamRef }
 TagKey { Word }
 
 // Multi-value tag values: alternatives are OR-ed within the key; each
-// alternative carries its own trailing wildcard star.
+// alternative carries its own trailing wildcard star. Empty `|` separators
+// (trailing, leading, or doubled `||`) are ignored so hand-crafted queries
+// stay valid while typing.
 // A value is one or more OR-ed atoms; each atom is `Word(:Word)*` — dotted
 // and catalog-id forms like `calc.acwr` / `collection:crossfit-girls` —
 // a `$param` reference, a bare `Word`, or a double-quoted phrase for multi-word
 // text (`text:"300 Air Squats"`, #867). Quoted atoms carry no colon/wildcard forms.
-TagValue { Value (pipe Value)* }
+TagValue { pipe* Value (pipe+ Value)* pipe* }
 
 Value { Star | ParamRef | Word ((colon | dot) Word)* Star? | Quoted Star? }
 

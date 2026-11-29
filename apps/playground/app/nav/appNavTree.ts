@@ -5,8 +5,8 @@
  * component via useSetNavL3() or AppContent's setL3Items() call.
  *
  * Structure:
- *   L1: Home, Journal, Notebooks, Pages, Efforts, Equipment, Tags,
- *       Dashboards, Sessions, Settings
+ *   L1: Home | Notebooks, Journal, Pages | Dashboards, Sessions |
+ *       Efforts, Equipment, Tags | Settings
  *   L2 of Home:        the consolidated Guide chapters (markdown/canvas/guide/**;
  *                      the old syntax/behaviors/analytics pillars are folded in)
  *   L2 of the list routes: the shared ConditionsNavPanel with the landing
@@ -122,6 +122,7 @@ interface ListingZoneSpec {
   icon: NavItem['icon']
   route: string
   profile: StreamProfile
+  railGroup?: NavItem['railGroup']
   /** Extra panel rows appended after the presets (e.g. the notebook views). */
   extraChildren?: NavItem[]
   /** Whole zone route family (L1 activation). */
@@ -146,6 +147,7 @@ function listingZone(spec: ListingZoneSpec): NavItem {
     id: listRouteId(spec.route),
     label: listRouteLabel(spec.route),
     level: 1,
+    railGroup: spec.railGroup,
     icon: spec.icon,
     action: { type: 'route', to: spec.route },
     isActive: (loc: Location) => spec.familyActive(loc),
@@ -189,21 +191,12 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       children: homeChildren,
     },
 
-    
-    {
-      id: listRouteId(ROUTE_PATTERNS.journal),
-      label: listRouteLabel(ROUTE_PATTERNS.journal),
-      level: 1,
-      icon: Calendar,
-      action: { type: 'route', to: ROUTE_PATTERNS.journal },
-      isActive: (loc: Location) => startsWithAny(loc.pathname, '/journal', '/day'),
-      applyFooter: true,
-      panel: JournalViewConditionsPanel,
-    },
+    // Workspace group: Notebooks, Journal, Pages
     {
       id: listRouteId(ROUTE_PATTERNS.notebooks),
       label: listRouteLabel(ROUTE_PATTERNS.notebooks),
       level: 1,
+      railGroup: 'workspace',
       icon: Library,
       action: { type: 'route', to: ROUTE_PATTERNS.notebooks },
       isActive: (loc: Location) =>
@@ -211,11 +204,22 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       applyFooter: true,
       panel: NotebookZonePanel,
     },
-    
+    {
+      id: listRouteId(ROUTE_PATTERNS.journal),
+      label: listRouteLabel(ROUTE_PATTERNS.journal),
+      level: 1,
+      railGroup: 'workspace',
+      icon: Calendar,
+      action: { type: 'route', to: ROUTE_PATTERNS.journal },
+      isActive: (loc: Location) => startsWithAny(loc.pathname, '/journal', '/day'),
+      applyFooter: true,
+      panel: JournalViewConditionsPanel,
+    },
     {
       id: listRouteId(ROUTE_PATTERNS.pages),
       label: listRouteLabel(ROUTE_PATTERNS.pages),
       level: 1,
+      railGroup: 'workspace',
       icon: File,
       action: { type: 'route', to: ROUTE_PATTERNS.pages },
       isActive: (loc: Location) =>
@@ -231,32 +235,12 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       panel: pagesPanel,
     },
 
-    listingZone({
-      landingLabel: 'All Efforts',
-      icon: Flame,
-      route: ROUTE_PATTERNS.efforts,
-      profile: EFFORTS_STREAM_PROFILE,
-      familyActive: (loc: Location) => isEffortsPath(loc.pathname),
-    }),
-    listingZone({
-      landingLabel: 'All Equipment',
-      icon: Dumbbell,
-      route: ROUTE_PATTERNS.equipment,
-      profile: EQUIPMENT_STREAM_PROFILE,
-      familyActive: (loc: Location) => isEquipmentPath(loc.pathname),
-    }),
-    listingZone({
-      landingLabel: 'All Tags',
-      icon: Tag,
-      route: ROUTE_PATTERNS.tags,
-      profile: TAGS_STREAM_PROFILE,
-      familyActive: (loc: Location) => startsWithAny(loc.pathname, '/tags', '/t'),
-    }),
-
+    // Analytics & activity group: Dashboards, Sessions
     {
       id: listRouteId(ROUTE_PATTERNS.dashboards),
       label: listRouteLabel(ROUTE_PATTERNS.dashboards),
       level: 1,
+      railGroup: 'analytics',
       icon: ChartBarIcon,
       action: { type: 'route', to: ROUTE_PATTERNS.dashboards },
       isActive: (loc: Location) =>
@@ -268,7 +252,34 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       icon: ClipboardList,
       route: ROUTE_PATTERNS.sessions,
       profile: SESSIONS_STREAM_PROFILE,
+      railGroup: 'analytics',
       familyActive: (loc: Location) => startsWithAny(loc.pathname, '/sessions', '/session', '/results'),
+    }),
+
+    // Catalog group: Efforts, Equipment, Tags
+    listingZone({
+      landingLabel: 'All Efforts',
+      icon: Flame,
+      route: ROUTE_PATTERNS.efforts,
+      profile: EFFORTS_STREAM_PROFILE,
+      railGroup: 'catalog',
+      familyActive: (loc: Location) => isEffortsPath(loc.pathname),
+    }),
+    listingZone({
+      landingLabel: 'All Equipment',
+      icon: Dumbbell,
+      route: ROUTE_PATTERNS.equipment,
+      profile: EQUIPMENT_STREAM_PROFILE,
+      railGroup: 'catalog',
+      familyActive: (loc: Location) => isEquipmentPath(loc.pathname),
+    }),
+    listingZone({
+      landingLabel: 'All Tags',
+      icon: Tag,
+      route: ROUTE_PATTERNS.tags,
+      profile: TAGS_STREAM_PROFILE,
+      railGroup: 'catalog',
+      familyActive: (loc: Location) => startsWithAny(loc.pathname, '/tags', '/t'),
     }),
     {
       id: 'settings',

@@ -27,7 +27,56 @@ import {
   type CalendarDay,
 } from '../../lib/calendarModel'
 
-export type OverlayFilterMode = 'all' | 'planned' | 'logged'
+export interface CalendarEmptyRemedy {
+  id: string
+  label: string
+  apply: () => void
+}
+
+/**
+ * Floating empty-state card rendered over the calendar surface when a search
+ * yields zero entries, so the calendar grid/chrome remains visible underneath.
+ */
+export function CalendarEmptyOverlay({
+  message = 'No entries match your search.',
+  remedies,
+  testId = 'calendar-empty-overlay',
+}: {
+  message?: string
+  remedies?: readonly CalendarEmptyRemedy[]
+  testId?: string
+}) {
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4"
+      data-testid={testId}
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-xl border border-border bg-card/95 px-6 py-5 text-center shadow-lg backdrop-blur-sm"
+      >
+        <p className="text-sm font-medium text-foreground">{message}</p>
+        {remedies && remedies.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {remedies.map((remedy) => (
+              <Button
+                key={remedy.id}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={remedy.apply}
+                className="text-xs"
+              >
+                {remedy.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
 
 // ── Month navigator ────────────────────────────────────────────────────────
 
@@ -140,12 +189,6 @@ export function useCalendarMonth(
 
 // ── Month bar ──────────────────────────────────────────────────────────────
 
-const OVERLAY_OPTIONS: ReadonlyArray<{ id: OverlayFilterMode; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'planned', label: 'Planned' },
-  { id: 'logged', label: 'Logged' },
-]
-
 /**
  * The calendar's own toolbar. The stream surfaces have no page header below
  * `lg` (the app navbar is the only header there), so the calendar owns its
@@ -153,58 +196,17 @@ const OVERLAY_OPTIONS: ReadonlyArray<{ id: OverlayFilterMode; label: string }> =
  */
 export function CalendarMonthBar({
   nav,
-  meta,
+  meta: _meta,
   right,
-  overlayMode,
-  onOverlayModeChange,
 }: {
   nav: CalendarMonthNav
   /** Context line — e.g. "12 of 45 notes in October". */
   meta?: ReactNode
   right?: ReactNode
-  overlayMode?: OverlayFilterMode
-  onOverlayModeChange?: (mode: OverlayFilterMode) => void
 }) {
   return (
-    <div className="border-b border-border/60 px-4 py-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="ghost" size="icon" onClick={nav.previous} aria-label="Previous month" className="size-11 shrink-0">
-          <ChevronLeft className="size-4" aria-hidden />
-        </Button>
-        <div className="min-w-[9rem] flex-1 px-1">
-          <div className="truncate text-sm font-bold text-foreground">{nav.label}</div>
-          {meta && <div className="truncate text-xs text-muted-foreground">{meta}</div>}
-        </div>
-        {onOverlayModeChange && (
-          <div
-            data-testid={TEST_IDS.CALENDAR_OVERLAY_FILTER}
-            role="group"
-            aria-label="Overlay filter"
-            className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 max-sm:order-last max-sm:w-full max-sm:justify-center"
-          >
-            {OVERLAY_OPTIONS.map((opt) => {
-              const active = (overlayMode ?? 'all') === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onOverlayModeChange(opt.id)}
-                  aria-pressed={active}
-                  className={`rounded px-2.5 py-1 text-xs font-semibold max-lg:min-h-11 max-sm:flex-1 transition-colors ${
-                    active
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        )}
-        <Button variant="ghost" size="icon" onClick={nav.next} aria-label="Next month" className="size-11 shrink-0">
-          <ChevronRight className="size-4" aria-hidden />
-        </Button>
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 border-b border-border/60 bg-background px-3 sm:px-5 py-[7px]">
+      <div className="inline-flex min-w-0 flex-1 sm:flex-initial items-center gap-1.5 sm:gap-2">
         <input
           type="month"
           aria-label="Jump to month"
@@ -213,11 +215,53 @@ export function CalendarMonthBar({
           onChange={(e) => {
             if (e.target.value) nav.goToMonth(e.target.value)
           }}
-          className="h-9 max-lg:min-h-11 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground outline-none focus:border-primary shrink-0"
+          className="h-[34px] max-lg:min-h-11 min-w-0 max-w-full flex-1 sm:flex-initial cursor-pointer rounded-lg border border-border/85 bg-card px-2 sm:px-2.5 text-[13px] font-bold tracking-[-0.01em] tabular-nums text-foreground outline-none transition-colors hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/20"
         />
-        <Button variant="outline" size="sm" onClick={nav.today} className="min-h-11 shrink-0">
-          Today
-        </Button>
+        <div
+          className="inline-flex shrink-0 items-center overflow-hidden rounded-lg border border-border/85 bg-card"
+          role="group"
+          aria-label="Step month"
+        >
+          <button
+            type="button"
+            onClick={nav.previous}
+            aria-label="Previous month"
+            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            <ChevronLeft className="size-3.5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={nav.next}
+            aria-label="Next month"
+            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center border-l border-border/65 bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            <ChevronRight className="size-3.5" aria-hidden />
+          </button>
+        </div>
+      </div>
+      <div className="inline-flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={nav.today}
+          className="inline-flex h-[34px] max-lg:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/25 bg-secondary/75 px-2.5 sm:px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Today</span>
+        </button>
         {right}
       </div>
     </div>
@@ -233,41 +277,72 @@ export function calendarDayLabel(day: CalendarDay): string {
 
 // ── Compact entry chip (planner cells) ─────────────────────────────────────
 
+function todayDayKey(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
 /**
  * A planner cell holds a handful of entries in a seventh of the width, so
  * the entry is a chip: a notebook-colored bar and a truncated title. The
  * whole chip is the link to the entry.
+ *
+ * Visual state semantics:
+ * - Logged / completed (including today with a session): green background.
+ * - Planned in the past with no session (missed): slight red tint.
+ * - Planned for today or the future with no session: light blue tint.
+ * - Skipped: muted with line-through.
  */
 export function CalendarEntryChip({
   entry,
+  dayKey,
   onInspect,
 }: {
   entry: Entry
+  /** Canonical YYYY-MM-DD key of the calendar cell holding this chip. */
+  dayKey?: string
   onInspect?: (entry: Entry) => void
 }) {
   const accent = notebookAccent(calendarNotebookKey(entry))
   const pairedDuration = entry.pairedSessions?.[0]?.duration
-  const isCompleted = entry.scheduleStatus === 'completed' || (entry.pairedSessions?.length ?? 0) > 0
+  const hasSession =
+    entry.scheduleStatus === 'completed' ||
+    (entry.pairedSessions?.length ?? 0) > 0 ||
+    entry.overlayKind === 'logged' ||
+    (entry.sessionCount ?? 0) > 0
   const isSkipped = entry.scheduleStatus === 'skipped'
-  const isAdhocLogged = entry.overlayKind === 'logged' && !entry.scheduleItemId
-  const isPlannedOnly = entry.overlayKind === 'planned' && !isCompleted && !isSkipped
+  const isLogged = !isSkipped && hasSession
+  const effectiveDayKey = dayKey ?? (entry.date ? entry.date.slice(0, 10) : undefined)
+  const isPast = Boolean(effectiveDayKey && effectiveDayKey < todayDayKey())
+  const isMissed = !isSkipped && !isLogged && isPast
+  const isPlanned = !isSkipped && !isLogged && !isPast
 
   const chipTone = isSkipped
     ? 'border-border/50 bg-muted/40 text-muted-foreground line-through'
-    : isCompleted
+    : isLogged
       ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground hover:bg-emerald-500/15'
-      : isPlannedOnly
-        ? 'border-dashed border-border bg-card/70 text-foreground hover:bg-muted/60'
-        : isAdhocLogged
-          ? 'border-sky-500/40 bg-sky-500/10 text-foreground hover:bg-sky-500/15'
+      : isMissed
+        ? 'border-destructive/35 bg-destructive/10 text-foreground hover:bg-destructive/15'
+        : isPlanned
+          ? 'border-sky-500/35 bg-sky-500/10 text-foreground hover:bg-sky-500/15'
           : 'border-border/60 bg-card text-foreground hover:bg-muted/60'
+
+  const overlayState = isSkipped
+    ? 'skipped'
+    : isLogged
+      ? entry.overlayKind === 'logged' && !entry.scheduleItemId
+        ? 'logged'
+        : 'completed'
+      : isMissed
+        ? 'missed'
+        : 'planned'
 
   const chipBody = (
     <>
       <span className={`h-3 w-0.5 shrink-0 rounded-full ${accent.bar}`} aria-hidden />
-      {isCompleted && <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />}
+      {isLogged && <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />}
       {isSkipped && <SkipForward className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
-      {isAdhocLogged && <CircleDot className="size-3 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden />}
+      {isPlanned && <CircleDot className="size-3 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden />}
       <span className="min-w-0 flex-1 truncate">{entry.title || 'Untitled'}</span>
       {entry.scheduleSlot && (
         <span className="shrink-0 rounded bg-muted px-1 text-[11px] font-bold uppercase text-muted-foreground">
@@ -293,9 +368,7 @@ export function CalendarEntryChip({
         className={`flex min-h-6 w-full items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[11px] transition-colors ${chipTone}`}
         title={`${entry.title} — ${calendarNotebookKey(entry)}`}
         data-testid="calendar-entry-chip"
-        data-overlay-state={
-          isSkipped ? 'skipped' : isCompleted ? 'completed' : isAdhocLogged ? 'logged' : isPlannedOnly ? 'planned' : 'note'
-        }
+        data-overlay-state={overlayState}
       >
         {chipBody}
       </button>
@@ -306,9 +379,10 @@ export function CalendarEntryChip({
     <Link
       to={entryOpenHref(entry)}
       onClick={(e) => e.stopPropagation()}
-      className={`flex min-h-6 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition-colors ${chipTone}`}
+      className={`flex min-h-6 items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[11px] transition-colors ${chipTone}`}
       title={`${entry.title} — ${calendarNotebookKey(entry)}`}
       data-testid="calendar-entry-chip"
+      data-overlay-state={overlayState}
     >
       {chipBody}
     </Link>
