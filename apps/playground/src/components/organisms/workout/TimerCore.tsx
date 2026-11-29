@@ -22,7 +22,7 @@ import type { AudioContextType } from '@/contexts/AudioContext';
 import { TEST_IDS } from '@/lib/testIds';
 import { FitArea } from '@/components/organisms/workout/TimerStackView';
 import type { TimerSurfaceModel } from './useTimerSurfaceModel';
-import { resolvePolarityVisuals, TimerPolarityBadges } from './timerPolarityVisuals';
+import { resolvePolarityVisuals, resolveTimerHeroLabels, TimerPolarityBadges } from './timerPolarityVisuals';
 
 const formatTime = formatTimeMMSS;
 
@@ -102,6 +102,13 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
 
   const isTv = size === 'tv';
   const polarityVisuals = resolvePolarityVisuals(model.polarity);
+  const heroLabels = resolveTimerHeroLabels({
+    mainLabel: model.mainLabel,
+    subLabels: model.subLabels,
+    roundLabel: model.roundLabel,
+    badgeLabel: polarityVisuals.badgeLabel,
+    showRoundChipBand: showChips,
+  });
 
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden text-center">
@@ -112,23 +119,33 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
           label band reserves two sub-lines of height (FitArea shrinks longer
           content) so segment swaps never move the clock. */}
       <div className={`flex min-h-0 w-full flex-col items-center justify-center px-2 py-1 ${polarityVisuals.containerTintClassName} ${isTv ? 'gap-[1.2cqw]' : 'gap-2'}`}>
-      <TimerPolarityBadges
-        polarityVisuals={polarityVisuals}
-        isRequiredLockActive={model.isRequiredLockActive}
-      />
+      {(!heroLabels.badgeRedundant || model.isRequiredLockActive) && (
+        <TimerPolarityBadges
+          polarityVisuals={heroLabels.badgeRedundant ? { ...polarityVisuals, badgeLabel: null } : polarityVisuals}
+          isRequiredLockActive={model.isRequiredLockActive}
+        />
+      )}
       {/* Label band — reserved height, FitArea scales content */}
       <div className={`flex w-full items-center justify-center overflow-hidden ${isTv ? 'h-[8.6cqw]' : 'h-[72px]'}`}>
         <FitArea>
-          <h2 className={`font-semibold tracking-tight text-foreground ${isTv ? 'text-[3.4cqw]' : 'text-xl'}`}>
-            {model.mainLabel}
-          </h2>
-          {model.subLabels && model.subLabels.length > 0 && (
-            <div className={`${isTv ? 'mt-[0.6cqw] space-y-[0.4cqw]' : 'mt-1 space-y-0.5'}`}>
-              {model.subLabels.map((line, i) => (
-                <p key={i} className={`text-muted-foreground ${isTv ? 'text-[2cqw]' : 'text-[13.5px]'}`}>
-                  {line}
-                </p>
-              ))}
+          {heroLabels.subLines.length === 0 ? (
+            heroLabels.heading ? (
+              <h2 className={`font-semibold tracking-tight text-foreground ${isTv ? 'text-[3.4cqw]' : 'text-xl'}`}>
+                {heroLabels.heading}
+              </h2>
+            ) : null
+          ) : (
+            <div className={`flex flex-wrap items-center justify-center ${isTv ? 'gap-[0.8cqw]' : 'gap-2'}`}>
+              {[heroLabels.heading, ...heroLabels.subLines]
+                .filter((line): line is string => Boolean(line))
+                .map((line, i) => (
+                  <span
+                    key={i}
+                    className={`rounded-md border border-border/65 bg-muted/40 font-semibold tracking-tight text-foreground whitespace-nowrap ${isTv ? 'px-[1.2cqw] py-[0.4cqw] text-[2cqw]' : 'px-3 py-1 text-sm'}`}
+                  >
+                    {line}
+                  </span>
+                ))}
             </div>
           )}
         </FitArea>
@@ -157,7 +174,7 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
       </button>
 
       {/* Secondary chips band — collapses on Minimal when showChips is false */}
-      {showChips && (
+      {showChips && (model.secondaryTimers.length > 0 || Boolean(heroLabels.roundChip)) && (
         <div className={`flex w-full items-center justify-center overflow-hidden ${isTv ? 'h-[4.4cqw]' : 'h-8'}`}>
           <div className={`flex items-center justify-center ${isTv ? 'gap-[1cqw]' : 'gap-2'}`}>
             {model.secondaryTimers.map(st => (
@@ -173,13 +190,13 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
                 <span className="font-mono font-semibold tabular-nums">{formatTime(st.displayMs)}</span>
               </div>
             ))}
-            {model.roundLabel && (
+            {heroLabels.roundChip && (
               <div
                 className={`flex items-center gap-[0.6em] rounded-lg border border-border bg-muted/40 text-muted-foreground ${isTv ? 'px-[1.4cqw] py-[0.8cqw] text-[1.7cqw]' : 'px-2.5 py-1.5 text-xs'}`}
-                aria-label={model.roundLabel}
+                aria-label={heroLabels.roundChip}
               >
                 <Layers className={`shrink-0 text-metric-rounds ${isTv ? 'w-[1.8cqw] h-[1.8cqw]' : 'w-3 h-3'}`} />
-                <span className="font-medium">{model.roundLabel}</span>
+                <span className="font-medium">{heroLabels.roundChip}</span>
               </div>
             )}
           </div>

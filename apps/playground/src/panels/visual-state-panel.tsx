@@ -1,11 +1,10 @@
 import React from 'react';
 import {
+    useNextPreview,
     useOutputStatements,
-    useScriptOutline,
     useScriptRuntime,
 } from '@bitcobblers/wod-wiki-engine/react';
 import { RuntimeStackView, LookaheadView } from '@/components/atoms/VisualStateComponents';
-import { Card, CardContent, CardHeader, CardTitle } from "@bitcobblers/wod-wiki-ui/primitives";
 import { useDebugMode } from '@/contexts/DebugModeContext';
 import { usePanelSize } from '@/panels/panel-system/PanelSizeContext';
 import { cn } from '@/lib/utils';
@@ -13,65 +12,84 @@ import { cn } from '@/lib/utils';
 export const VisualStatePanel: React.FC = () => {
     const runtime = useScriptRuntime();
     const { outputs } = useOutputStatements(runtime);
-    const outline = useScriptOutline(runtime);
+    const preview = useNextPreview();
     const { isDebugMode } = useDebugMode();
     const { isCompact } = usePanelSize();
     if (!runtime) return null;
 
+    const visibleBlocks = [...runtime.stack.blocks].reverse();
+    const ownerIndex = preview
+        ? visibleBlocks.findIndex((b) => b.key.toString() === preview.block.key.toString())
+        : -1;
+    const ownerBlock = ownerIndex >= 0 ? visibleBlocks[ownerIndex] : undefined;
+    const ownerRoundRaw = ownerBlock?.getMemoryByTag('round')[0]?.metrics[0] as unknown as
+        | { current?: number; total?: number; value?: { current?: number; total?: number } }
+        | undefined;
+    const ownerRound = typeof ownerRoundRaw?.current === 'number' ? ownerRoundRaw : ownerRoundRaw?.value;
+    const activeLeaf = visibleBlocks[visibleBlocks.length - 1];
+    const isNextRound = Boolean(
+        preview &&
+        ownerRound?.current &&
+        (ownerRound.total === undefined || ownerRound.current < ownerRound.total) &&
+        (activeLeaf?.blockType === 'Rest' || (activeLeaf?.label?.toLowerCase().includes('rest') ?? false))
+    );
+    const nextRoundNumber = isNextRound && ownerRound?.current ? ownerRound.current + 1 : undefined;
+    const nextRoundTotal = ownerRound?.total;
+    const nextDepth = ownerIndex < 0 ? 1 : ownerIndex + 1;
+
+    const wrapIndent = (depth: number, railClass: string, node: React.ReactNode): React.ReactNode => {
+        let content = node;
+        for (let i = 0; i < depth; i++) {
+            content = <div className={railClass}>{content}</div>;
+        }
+        return content;
+    };
+
+    const dashedRailClassName =
+        "ml-2.5 pl-3 border-l-[1.5px] border-dashed border-border/70 flex flex-col gap-1.5";
+
     return (
         <div className={cn(
             "h-full flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-900/50",
-            isCompact ? "gap-2 p-2" : "gap-4 p-4"
+            isCompact ? "p-2" : "p-4"
         )}>
-            {/* 1. Active Stack Context (with Interleaved History) — scrolls
-                internally so a long stack can never spill over the pinned
-                Up Next card below in bounded panels. */}
-            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
+            <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto">
                 <RuntimeStackView runtime={runtime} outputs={outputs} debug={isDebugMode} />
-            </div>
-            {outline.length > 1 && (
-                <div className="shrink-0 rounded-lg border border-border/70 bg-card/60 p-2.5">
-                    <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Script Outline
-                    </div>
-                    <ul className="max-h-28 space-y-1 overflow-y-auto text-xs">
-                        {outline.map((node) => (
-                            <li
-                                key={node.statementId}
-                                style={{ paddingLeft: `${node.depth * 10}px` }}
-                                className={cn(
-                                    "flex items-center gap-1.5 truncate",
-                                    node.status === 'active'
-                                        ? "font-semibold text-primary"
-                                        : node.status === 'completed'
-                                            ? "text-muted-foreground line-through opacity-75"
-                                            : "text-muted-foreground",
-                                )}
-                            >
-                                <span className="font-mono text-[10px]">
-                                    {node.status === 'completed' ? '✓' : node.status === 'active' ? '●' : '·'}
-                                </span>
-                                <span className="truncate">{node.label}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-            )}
 
-            {/* 3. Up Next */}
-            <Card className="shrink-0 bg-muted/30 border-dashed">
-                <CardHeader className={cn(isCompact ? "p-2 pb-0" : "p-3 pb-0")}>
-                    <CardTitle className={cn(
-                        "font-mono font-semibold text-muted-foreground uppercase tracking-[0.14em]",
-                        isCompact ? "text-[10px]" : "text-[11px]"
-                    )}>
-                        Up Next
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className={cn(isCompact ? "p-2" : "p-3")}>
-                    <LookaheadView runtime={runtime} />
-                </CardContent>
-            </Card>
+                {preview && (
+                    isNextRound && nextRoundNumber !== undefined ? (
+                        wrapIndent(
+                            Math.max(1, nextDepth - 1),
+                            dashedRailClassName,
+                            <div className="flex flex-col gap-1.5">
+                                <div className="rounded-md border border-dashed border-border/70 bg-muted/25 px-3 py-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                    <span className="font-medium">
+                                        Round <span className="font-mono font-bold text-foreground/80">{nextRoundNumber}</span>
+                                        {nextRoundTotal !== undefined && <span className="font-mono"> / {nextRoundTotal}</span>}
+                                    </span>
+                                    <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground/80">
+                                        Up next
+                                    </span>
+                                </div>
+                                <div className={dashedRailClassName}>
+                                    <LookaheadView runtime={runtime} />
+                                </div>
+                            </div>
+                        )
+                    ) : (
+                        wrapIndent(
+                            nextDepth,
+                            dashedRailClassName,
+                            <div className="flex flex-col gap-1">
+                                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                    Up Next
+                                </span>
+                                <LookaheadView runtime={runtime} />
+                            </div>
+                        )
+                    )
+                )}
+            </div>
         </div>
     );
 };

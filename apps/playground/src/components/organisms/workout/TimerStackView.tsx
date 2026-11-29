@@ -7,7 +7,7 @@ import { useAudio } from '@/contexts/AudioContext';
 import type { AudioContextType } from '@/contexts/AudioContext';
 import { usePanelSize } from '@/panels/panel-system/PanelSizeContext';
 import { TEST_IDS } from '@/lib/testIds';
-import { resolvePolarityVisuals, TimerPolarityBadges } from './timerPolarityVisuals';
+import { resolvePolarityVisuals, resolveTimerHeroLabels, TimerPolarityBadges } from './timerPolarityVisuals';
 
 export interface TimerStackViewProps {
     elapsedMs: number;
@@ -286,6 +286,21 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
         });
     }, [secondaryTimers, timerStates]);
 
+    // Deduplicate context labels across all timer block types (work, rest, rounds)
+    // so Round and polarity/phase text never double up.
+    const heroLabels = useMemo(
+        () =>
+            resolveTimerHeroLabels({
+                mainLabel: primaryTimer?.label,
+                subLabels,
+                subLabel,
+                roundLabel,
+                badgeLabel: polarityVisuals.badgeLabel,
+                showRoundChipBand: true,
+            }),
+        [primaryTimer?.label, subLabels, subLabel, roundLabel, polarityVisuals.badgeLabel],
+    );
+
     // --- Responsive layout classes ---
     // compact = mobile/narrow container (from PanelSizeContext)
     // We use different layouts for compact vs wide
@@ -299,14 +314,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
         >
             {/* Main Content Area */}
             <div className={`flex-1 min-h-0 flex flex-col items-center justify-center overflow-hidden ${dense ? 'px-4 py-1' : 'p-4'} ${tight ? 'min-w-0' : ''}`}>
-
-                {/* Timer & Controls Container — prototype .dt-now-body: label,
-                    clock and chips read as ONE vertically centered group, not
-                    as bands sprawling across the hero. Reserved label/chips
-                    band heights keep the layout-stability contract (FitArea
-                    scales content; segment swaps never move the clock). */}
-                <div className={`flex flex-col items-center justify-center relative w-full px-3 py-1 ${polarityVisuals.containerTintClassName} ${dense ? 'h-full' : 'min-h-0 gap-2.5'}`}>
-                    {/* Skip-attempt flash message — appears above the timer */}
+                <div className={`flex flex-col items-center justify-center relative w-full px-4 py-3 gap-2.5 ${polarityVisuals.containerTintClassName} ${dense ? 'h-full' : 'min-h-0'}`}>
                     {skipFlash && (
                         <div
                             key={skipFlashKey}
@@ -317,45 +325,40 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                             Timer can&#39;t be skipped!
                         </div>
                     )}
-                    <TimerPolarityBadges
-                        polarityVisuals={polarityVisuals}
-                        isRequiredLockActive={isRequiredLockActive}
-                    />
+                    {(!heroLabels.badgeRedundant || isRequiredLockActive) && (
+                        <TimerPolarityBadges
+                            polarityVisuals={heroLabels.badgeRedundant ? { ...polarityVisuals, badgeLabel: null } : polarityVisuals}
+                            isRequiredLockActive={isRequiredLockActive}
+                        />
+                    )}
 
-                    {/* Labels above timer — reserved fixed-height band. The band
-                        renders identically in every state; FitArea scales the
-                        content to fit, so label/summary churn never shifts the
-                        clock or controls. */}
-                    <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'h-8 min-h-0 shrink mb-1' : 'h-[76px] shrink-0'}`}>
+                    <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'h-8 min-h-0 shrink' : 'h-[56px] shrink-0'}`}>
                         <FitArea>
-                            {primaryTimer?.label && (
-                                <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
-                                    {primaryTimer.label}
-                                </h2>
-                            )}
-                            {subLabels && subLabels.length > 0 && (
-                                <div className={`${dense ? 'mt-1 space-y-0.5' : 'mt-2 space-y-1'}`}>
-                                    {subLabels.map((line, i) => (
-                                        <p key={i} className={`text-muted-foreground ${dense ? 'text-xs' : 'text-lg lg:text-xl'}`}>
-                                            {line}
-                                        </p>
-                                    ))}
+                            {heroLabels.subLines.length === 0 ? (
+                                <div className="flex flex-col items-center">
+                                    {heroLabels.heading && (
+                                        <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
+                                            {heroLabels.heading}
+                                        </h2>
+                                    )}
                                 </div>
-                            )}
-                            {subLabels === undefined && subLabel && (
-                                <p className={`text-muted-foreground ${dense ? 'mt-1 text-xs' : 'mt-2 text-lg lg:text-xl'}`}>
-                                    {subLabel}
-                                </p>
+                            ) : (
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                    {[heroLabels.heading, ...heroLabels.subLines]
+                                        .filter((line): line is string => Boolean(line))
+                                        .map((line, i) => (
+                                            <span
+                                                key={i}
+                                                className={`rounded-md border border-border/65 bg-muted/40 font-semibold text-foreground tracking-tight whitespace-nowrap ${dense ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm lg:text-base'}`}
+                                            >
+                                                {line}
+                                            </span>
+                                        ))}
+                                </div>
                             )}
                         </FitArea>
                     </div>
 
-                    {/* Very Large Timer Number (no circle) — the clock sits in
-                        the centered group between the reserved bands; its size
-                        comes from getPrimaryTimerFontSizePx (height-capped) and
-                        FitArea scales the digits to the measured width, so
-                        bounded embedded contexts shrink digits instead of
-                        clipping them. */}
                     <div className={`relative flex w-full items-center justify-center ${dense ? 'min-h-12 flex-1' : 'min-h-12'}`}>
                         <button
                             type="button"
@@ -380,40 +383,37 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                         </button>
                     </div>
 
-                    {/* Secondary Timers — smaller context clocks for parent
-                        intervals. Reserved fixed-height band renders identically
-                        when empty, so chips appearing never shifts the clock. */}
-                    {(secondaryTimerData.length > 0 || Boolean(roundLabel)) && (
-                    <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'mt-1 h-6 min-h-0 shrink' : 'h-8 shrink-0'}`}>
-                        <div className={`flex items-center justify-center gap-2 ${dense ? 'flex-wrap' : 'gap-4'}`}>
-                            {secondaryTimerData.map((st, index) => (
-                                <div
-                                    key={st.id}
-                                    {...(getFocusProps ? getFocusProps(`secondary-timer-${index}`) : {})}
-                                    className={`tv-focusable flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
-                                    title={st.label}
-                                    role="timer"
-                                    aria-label={`${st.label} ${formatTime(st.displayMs)}`}
-                                    aria-atomic="true"
-                                >
-                                    <Timer className={`shrink-0 ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
-                                    <span className="font-medium truncate max-w-[120px]">{st.label}</span>
-                                    <span className="font-mono font-semibold tabular-nums">
-                                        {formatTime(st.displayMs)}
-                                    </span>
-                                </div>
-                            ))}
-                            {roundLabel && (
-                                <div
-                                    className={`flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
-                                    aria-label={roundLabel}
-                                >
-                                    <Layers className={`shrink-0 text-metric-rounds ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
-                                    <span className="font-medium">{roundLabel}</span>
-                                </div>
-                            )}
+                    {(secondaryTimerData.length > 0 || Boolean(heroLabels.roundChip)) && (
+                        <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'mt-1 h-6 min-h-0 shrink' : 'h-8 shrink-0'}`}>
+                            <div className={`flex items-center justify-center gap-2 ${dense ? 'flex-wrap' : 'gap-4'}`}>
+                                {secondaryTimerData.map((st, index) => (
+                                    <div
+                                        key={st.id}
+                                        {...(getFocusProps ? getFocusProps(`secondary-timer-${index}`) : {})}
+                                        className={`tv-focusable flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
+                                        title={st.label}
+                                        role="timer"
+                                        aria-label={`${st.label} ${formatTime(st.displayMs)}`}
+                                        aria-atomic="true"
+                                    >
+                                        <Timer className={`shrink-0 ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
+                                        <span className="font-medium truncate max-w-[120px]">{st.label}</span>
+                                        <span className="font-mono font-semibold tabular-nums">
+                                            {formatTime(st.displayMs)}
+                                        </span>
+                                    </div>
+                                ))}
+                                {heroLabels.roundChip && (
+                                    <div
+                                        className={`flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
+                                        aria-label={heroLabels.roundChip}
+                                    >
+                                        <Layers className={`shrink-0 text-metric-rounds ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
+                                        <span className="font-medium">{heroLabels.roundChip}</span>
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </div>
                     )}
                 </div>
             </div>

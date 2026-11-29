@@ -57,6 +57,85 @@ export function resolvePolarityVisuals(
   }
 }
 
+export interface ResolvedTimerHeroLabels {
+  readonly heading: string | undefined;
+  readonly subLines: readonly string[];
+  readonly roundChip: string | undefined;
+  readonly badgeRedundant: boolean;
+}
+
+function normalizeHeroLabel(value?: string | null): string {
+  return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function heroLabelsOverlap(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
+/**
+ * Deduplicates hero heading, sub-lines, round chip, and polarity badge so
+ * every timer block type (work, rest, rounds, EMOM, AMRAP) follows one
+ * consistent hierarchy without doubling up Round or phase text.
+ */
+export function resolveTimerHeroLabels(input: {
+  readonly mainLabel?: string;
+  readonly subLabels?: readonly string[];
+  readonly subLabel?: string;
+  readonly roundLabel?: string;
+  readonly badgeLabel?: string | null;
+  readonly showRoundChipBand?: boolean;
+}): ResolvedTimerHeroLabels {
+  const showBand = input.showRoundChipBand ?? true;
+  const rawMain = input.mainLabel?.trim() || undefined;
+  const rawRound = input.roundLabel?.trim() || undefined;
+  const rawSubs = (
+    input.subLabels && input.subLabels.length > 0
+      ? input.subLabels
+      : input.subLabel
+        ? [input.subLabel]
+        : []
+  )
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const roundNorm = normalizeHeroLabel(rawRound);
+  const mainNorm = normalizeHeroLabel(rawMain);
+  const mainIsRound = Boolean(roundNorm && mainNorm && heroLabelsOverlap(mainNorm, roundNorm));
+
+  const nonRoundSubs = rawSubs.filter((line) => {
+    const n = normalizeHeroLabel(line);
+    if (roundNorm && showBand && heroLabelsOverlap(n, roundNorm)) return false;
+    if (mainNorm && n === mainNorm) return false;
+    return true;
+  });
+
+  let heading: string | undefined = rawMain;
+  let subLines: string[] = nonRoundSubs;
+  let roundChip: string | undefined = showBand ? rawRound : undefined;
+
+  if (showBand && mainIsRound) {
+    if (nonRoundSubs.length > 0) {
+      heading = nonRoundSubs[0];
+      subLines = nonRoundSubs.slice(1);
+    } else {
+      heading = rawMain;
+      roundChip = undefined;
+    }
+  }
+
+  const headingNorm = normalizeHeroLabel(heading);
+  const badgeNorm = normalizeHeroLabel(input.badgeLabel);
+  const badgeRedundant = Boolean(
+    badgeNorm &&
+      headingNorm &&
+      (headingNorm.includes(badgeNorm) ||
+        (badgeNorm.startsWith('rest') && headingNorm.includes('rest'))),
+  );
+
+  return { heading, subLines, roundChip, badgeRedundant };
+}
+
 export const TimerPolarityBadges: React.FC<{
   readonly polarityVisuals: PolarityVisualTokens;
   readonly isRequiredLockActive?: boolean;

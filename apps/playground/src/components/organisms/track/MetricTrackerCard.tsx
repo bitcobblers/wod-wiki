@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveSessionTelemetry, type LiveSummaryMetric } from '@/hooks/useRuntimeTimer';
-import { Sigma } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { computeColumnLabel, formatDurationSmart } from '@bitcobblers/wod-wiki-engine';
-import { getMetricColorClasses, getMetricIcon } from '@/views/runtime/metricColorMap';
+import { getMetricColorClasses } from '@/views/runtime/metricColorMap';
+import { FocusedDialogHeaderCenterContext } from '@/components/molecules/FocusedDialog';
 
 export interface MetricTrackerCardProps {
     className?: string;
@@ -59,6 +60,7 @@ export const MetricTrackerCard: React.FC<MetricTrackerCardProps> = ({
     entriesOverride,
 }) => {
     const liveTelemetry = useLiveSessionTelemetry();
+    const headerCenterSlot = useContext(FocusedDialogHeaderCenterContext);
 
     const items: Array<{ key: string; label: string; value: unknown; unit?: string; metricType: string }> =
         summariesOverride
@@ -89,44 +91,34 @@ export const MetricTrackerCard: React.FC<MetricTrackerCardProps> = ({
         return null;
     }
 
-    return (
-        <div className={cn("flex min-h-11 flex-shrink-0 flex-wrap items-center justify-center gap-2 overflow-hidden px-4 py-1", className)}>
-            {items.map((item) => {
+    const content = (
+        <div className={cn("flex flex-wrap items-center justify-center gap-3.5 overflow-hidden px-2 py-0.5 text-xs", className)}>
+            {items.map((item, idx) => {
                 const colorClasses = getMetricColorClasses(item.metricType);
-                const icon = getMetricIcon(item.metricType);
+                const textColorClass = colorClasses.split(' ').find((c) => c.startsWith('text-')) ?? 'text-foreground';
                 const formattedValue = formatTrackerValue(item.value, item.metricType, item.unit);
 
                 return (
-                    <div
-                        key={`bubble-${item.key}`}
-                        className={cn(
-                            "flex flex-col items-center backdrop-blur-md border rounded-xl px-3 py-1.5 shadow-sm ring-1 ring-black/5 dark:ring-white/5 group transition-colors",
-                            colorClasses
-                        )}
-                    >
-                        <div className="flex items-center gap-1.5 opacity-70">
-                            {icon && (
-                                <span className="text-[10px] leading-none" aria-hidden="true">{icon}</span>
-                            )}
-                            <span className="text-[8px] font-black uppercase tracking-tighter group-hover:opacity-100 transition-opacity">
-                                {item.label}
-                            </span>
-                        </div>
-                        <div className="flex items-baseline gap-0.5">
-                            <span className="text-sm font-black tabular-nums tracking-tight">
+                    <React.Fragment key={`tick-${item.key}`}>
+                        {idx > 0 && <span className="h-3 w-px bg-border/80" aria-hidden="true" />}
+                        <div className="inline-flex items-baseline gap-1" title={item.label}>
+                            <span className="text-[10.5px] font-medium text-muted-foreground">{item.label}</span>
+                            <span className={cn("font-mono text-xs font-bold tabular-nums", textColorClass)}>
                                 {formattedValue}
                             </span>
                             {item.unit && !TIME_LIKE_TYPES[item.metricType] && (
-                                <span className="text-[9px] font-bold opacity-60 uppercase">{item.unit}</span>
+                                <span className="font-mono text-[10px] text-muted-foreground/80">{item.unit}</span>
                             )}
                         </div>
-                    </div>
+                    </React.Fragment>
                 );
             })}
-
-            <div className="self-center bg-primary/10 border border-primary/20 rounded-full p-1.5 shadow-inner opacity-40 hover:opacity-100 transition-opacity cursor-help" title="Session Aggregates">
-                <Sigma className="h-3 w-3 text-primary" />
-            </div>
         </div>
     );
+
+    if (headerCenterSlot && !summariesOverride && !entriesOverride) {
+        return createPortal(content, headerCenterSlot);
+    }
+
+    return content;
 };

@@ -207,8 +207,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
 }) => {
   const draft = useClockDraft();
   const draftError = useClockDraftError();
-  const [mode, setMode] = useState<ClockKeyMode>(() => getClockKeyMode());
-  const [keyCheckOpen, setKeyCheckOpen] = useState(false);
+  const [mode] = useState<ClockKeyMode>(() => getClockKeyMode());
 
   const focus = (id: string) => getFocusProps?.(id);
   const entry = snapshot.entry;
@@ -228,8 +227,6 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
     !isCompleted &&
     snapshot.selectedOccurrenceId !== null &&
     rep !== null;
-  const showReps =
-    snapshot.reps.length > 0 && (snapshot.phase === 'live' || snapshot.phase === 'collection');
 
   return (
     <div data-testid={TEST_IDS.CLOCK_COMMAND_BOARD} className={className}>
@@ -248,112 +245,6 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
           Start Workout
         </button>
       )}
-
-
-      {showReps && (
-        <div
-          data-testid={TEST_IDS.CLOCK_REP_COUNTER}
-          className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-sm"
-        >
-          <span className="text-xs text-muted-foreground">Actual reps</span>
-          <span data-testid={TEST_IDS.CLOCK_REP_VALUE} className="font-mono text-sm font-semibold">
-            {isCompleted
-              ? 'Complete'
-              : `${rep?.actual ?? '—'}${rep?.target != null ? ` / Target ${rep.target}` : ''}`}
-          </span>
-          <button
-            type="button"
-            data-testid={TEST_IDS.CLOCK_REP_MINUS}
-            aria-label="Remove one rep"
-            title="Subtract one rep"
-            disabled={!canEditReps}
-            aria-disabled={!canEditReps}
-            className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-border text-base font-semibold hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed"
-            {...focus(`board-reps-minus-${snapshot.selectedOccurrenceId ?? ''}`)}
-            onClick={() =>
-              dispatch({ kind: 'reps-adjust', occurrenceId: snapshot.selectedOccurrenceId ?? '', delta: -1 })
-            }
-          >
-            −
-          </button>
-          <button
-            type="button"
-            data-testid={TEST_IDS.CLOCK_REP_PLUS}
-            aria-label="Add one rep"
-            title="Add one rep"
-            disabled={!canEditReps}
-            aria-disabled={!canEditReps}
-            className="h-11 w-11 min-h-11 min-w-11 rounded-full border border-border text-base font-semibold hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed"
-            {...focus(`board-reps-plus-${snapshot.selectedOccurrenceId ?? ''}`)}
-            onClick={() =>
-              dispatch({ kind: 'reps-adjust', occurrenceId: snapshot.selectedOccurrenceId ?? '', delta: 1 })
-            }
-          >
-            +
-          </button>
-          {draft !== '' && entry === null && (
-            <span
-              data-testid={TEST_IDS.CLOCK_DRAFT_CHIP}
-              className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
-            >
-              {draft} <span className="text-muted-foreground">⏎ to set</span>
-            </span>
-          )}
-          {snapshot.reps.length > 1 && (
-            <span className="flex flex-wrap items-center gap-1" role="group" aria-label="Counted movement">
-              {snapshot.reps.map((r) => (
-                <button
-                  key={r.occurrenceId}
-                  type="button"
-                  data-testid={`${TEST_IDS.CLOCK_REP_SELECT}-${r.occurrenceId}`}
-                  aria-pressed={!isCompleted && r.occurrenceId === snapshot.selectedOccurrenceId}
-                  disabled={isCompleted}
-                  aria-disabled={isCompleted}
-                  {...focus(`board-reps-${r.occurrenceId}`)}
-                  onClick={() => dispatch({ kind: 'reps-select', occurrenceId: r.occurrenceId })}
-                  className={`min-h-11 min-w-11 max-w-[9rem] truncate rounded-full border px-3 py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed ${
-                    !isCompleted && r.occurrenceId === snapshot.selectedOccurrenceId
-                      ? 'border-foreground bg-foreground text-background'
-                      : 'border-border text-muted-foreground hover:bg-accent'
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </span>
-          )}
-          <button
-            type="button"
-            data-testid={TEST_IDS.CLOCK_VALUES_BUTTON}
-            disabled={isCompleted}
-            aria-disabled={isCompleted}
-            className="ml-auto min-h-11 min-w-11 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed"
-            {...focus('board-values')}
-            onClick={() => dispatch({ kind: 'values-open' })}
-          >
-            Values *
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5 px-3 py-1">
-        <ClockKeyLegend mode={mode} className="min-w-0 flex-1 truncate px-0" />
-        <ClockControlModeToggle
-          mode={mode}
-          onModeChange={setMode}
-          getFocusProps={getFocusProps}
-          className="shrink-0"
-        />
-        <button
-          type="button"
-          data-testid={TEST_IDS.CLOCK_KEY_CHECK_BUTTON}
-          className="min-h-11 min-w-11 shrink-0 rounded-full border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-          {...focus('board-key-check')}
-          onClick={() => setKeyCheckOpen(true)}
-        >
-          Keys?
-        </button>
-      </div>
 
       {mode === 'keypad' && entry === null && snapshot.phase !== 'review' && (
         <div
@@ -500,8 +391,6 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
           </div>
         </div>
       )}
-
-      <ClockKeyCheckDialog open={keyCheckOpen} onClose={() => setKeyCheckOpen(false)} getFocusProps={getFocusProps} />
     </div>
   );
 };
