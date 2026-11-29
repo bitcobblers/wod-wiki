@@ -2686,4 +2686,79 @@ describe('QueriableStreamView — query truth and retained state', () => {
       expect(params.get('q')).toBe(':note{owner:user} last 4w')
     })
   })
+
+  it('StickyGroupHeader Hide/Show collapses and expands date group rows in Cards layout', async () => {
+    const { engine } = stubEngine(() => DATED_NOTE_ENTRIES)
+    render(
+      <MemoryRouter initialEntries={['/journal?layout=cards']}>
+        <QueriableStreamView profile={{ ...JOURNAL_STREAM_PROFILE, defaultLayout: 'cards' }} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Workout 1')).toBeDefined()
+    })
+
+    const group = screen.getByTestId('date-group-2026-09-04')
+    const hideBtn = within(group).getByRole('button', { name: 'Hide' })
+    fireEvent.click(hideBtn)
+
+    await waitFor(() => {
+      expect(within(group).getByRole('button', { name: 'Show' })).toBeDefined()
+      expect(screen.queryByText('Workout 1')).toBeNull()
+    })
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Show' }))
+    await waitFor(() => {
+      expect(screen.getByText('Workout 1')).toBeDefined()
+    })
+  })
+
+  it('CalendarEmptyOverlay Remove time window and Clear filter remedies update URL query and restore entries', async () => {
+    const { engine } = stubEngine((q) => {
+      if (q.includes('zzzznonexistent999')) return []
+      return [
+        {
+          id: 'my-workout',
+          kind: 'note',
+          sourceNotebook: 'journal',
+          sourceNote: 'my-workout',
+          title: 'My Workout',
+          date: '2026-11-28',
+          editable: true,
+        },
+      ]
+    })
+
+    let observedSearch = ''
+    function LocationSpy() {
+      const loc = useLocation()
+      observedSearch = loc.search
+      return null
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal?q=' + encodeURIComponent(':note{owner:user,text:zzzznonexistent999} from 2026-11-01 to 2026-11-30')]}>
+        <LocationSpy />
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    const overlay = await waitFor(() => screen.getByTestId('calendar-empty-overlay'))
+    const removeWindowBtn = within(overlay).getByRole('button', { name: /Remove time window/i })
+    fireEvent.click(removeWindowBtn)
+
+    await waitFor(() => {
+      expect(new URLSearchParams(observedSearch).get('q')).toBe(':note{owner:user,text:zzzznonexistent999}')
+    })
+
+    const overlay2 = await waitFor(() => screen.getByTestId('calendar-empty-overlay'))
+    const clearBtn = within(overlay2).getByRole('button', { name: /Clear filter/i })
+    fireEvent.click(clearBtn)
+
+    await waitFor(() => {
+      expect(new URLSearchParams(observedSearch).get('q')).toBe(':note{owner:user}')
+      expect(screen.getByText('My Workout')).toBeDefined()
+    })
+  })
 })

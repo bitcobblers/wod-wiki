@@ -37,7 +37,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
         await expect(app.page.getByText('All Equipment').first()).toBeVisible();
         await expect(app.page.getByTestId('equipment-create-equipment')).toHaveCount(0);
         await app.page.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER).click();
-        await expect(app.page.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)).toHaveText('+ Add');
+        await expect(app.page.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)).toHaveText('Add');
         await app.page.keyboard.press('Escape');
       }
 

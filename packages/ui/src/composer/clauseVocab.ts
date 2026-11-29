@@ -16,6 +16,9 @@ import {
   GROUPBY_OPTIONS,
   METRIC_OPTIONS,
   UNIT_OPTIONS,
+  OWNER_OPTIONS,
+  PUBLISHED_OPTIONS,
+  HAS_OPTIONS,
 } from './queryClauses';
 import { WQL_INTENSITY_TIERS } from '@bitcobblers/wod-wiki-wql';
 
@@ -37,6 +40,7 @@ export const MULTI_VALUE_TYPES: Record<string, true> = {
   origin: true,
   type: true,
   source: true,
+  owner: true,
   groupby: true,
 };
 
@@ -56,4 +60,7 @@ export const STATIC_OPTIONS: Record<string, { value: string; label: string }[]> 
     { value: 'true', label: 'Subscribed' },
     { value: 'false', label: 'All / unsubscribed' },
   ],
+  owner: OWNER_OPTIONS,
+  published: PUBLISHED_OPTIONS,
+  has: HAS_OPTIONS,
 };

@@ -603,7 +603,9 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     expect(screen.getByRole('button', { name: 'Cards' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Table' })).toBeDefined()
 
-    fireEvent.click(screen.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION))
+    const addBtn = screen.getByTestId(TEST_IDS.STREAM_VIEW_ADD_ACTION)
+    expect(addBtn.textContent?.trim()).toBe('New effort')
+    fireEvent.click(addBtn)
     expect(added).toBe(true)
   })
 

@@ -6,8 +6,8 @@
  *      (inline `top` — the one thing jsdom can observe without CSS).
  *   2. Label, icon, badge, and right-aligned meta render in one row.
  */
-import { describe, expect, it } from 'bun:test'
-import { render, screen, cleanup } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 
 import { StickyGroupHeader } from './StickyGroupHeader'
 
@@ -36,6 +36,33 @@ describe('StickyGroupHeader', () => {
     expect(screen.getByTestId('hdr-icon')).toBeTruthy()
     expect(screen.getByTestId('hdr-badge')).toBeTruthy()
     expect(screen.getByText('2 entries')).toBeTruthy()
+    cleanup()
+  })
+
+  it('supports controlled collapse callbacks and uncontrolled sibling hiding', () => {
+    const onChange = vi.fn()
+    render(
+      <div>
+        <StickyGroupHeader top={40} label="Group A" collapsed={false} onCollapsedChange={onChange} />
+        <div data-testid="group-a-body">Row A</div>
+      </div>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(onChange).toHaveBeenCalledWith(true)
+    cleanup()
+
+    render(
+      <div>
+        <StickyGroupHeader top={40} label="Group B" />
+        <div data-testid="group-b-body">Row B</div>
+      </div>,
+    )
+    const body = screen.getByTestId('group-b-body')
+    expect(body.style.display).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(screen.getByRole('button', { name: 'Show' })).toBeTruthy()
+    expect(body.hidden).toBe(true)
+    expect(body.style.display).toBe('none')
     cleanup()
   })
 })

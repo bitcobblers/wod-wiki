@@ -592,6 +592,7 @@ export function WqlComposer({
   const showEditPopover = ctrl.isScopeOpen && ctrl.guided;
   const activeBarExpanded = isInlineDrivenPicker;
   const isAttachedPopover = showEditPopover && ctrl.effectiveSurface === 'popover' && !hideScopeMap;
+  const isFloatingHeaderBar = compact && ctrl.effectiveSurface === 'popover' && !showDiagnostics;
 
   const renderPillStrip = () => (
     <div
@@ -606,8 +607,14 @@ export function WqlComposer({
         'group/bar flex min-w-0 items-center gap-1.5 border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors',
         isAttachedPopover ? 'rounded-t-xl rounded-b-none' : 'rounded-xl',
         activeBarExpanded
-          ? 'h-auto flex-wrap overflow-visible border-primary/75 ring-2 ring-ring/20'
-          : 'min-h-11 sm:min-h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
+          ? cn(
+              'h-auto flex-wrap overflow-visible border-primary/75 ring-2 ring-ring/20',
+              isFloatingHeaderBar && 'shadow-md',
+            )
+          : cn(
+              'min-h-11 sm:min-h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
+              isFloatingHeaderBar && 'focus-within:shadow-md',
+            ),
         !compact && 'p-2',
       )}
     >
@@ -709,44 +716,8 @@ export function WqlComposer({
     </div>
   );
 
-  return (
-    <div
-      ref={ctrl.rootRef}
-      className={cn('relative min-w-0', !compact && 'space-y-2', className)}
-      data-testid="wql-composer-root"
-      onKeyDown={(event) => {
-        if (
-          !ctrl.expandedByDefault &&
-          ctrl.guided &&
-          ((event.altKey && event.key === '/') || ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'e'))
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          if (showPillBar) {
-            ctrl.openScope(true);
-          } else {
-            ctrl.closeScope(true);
-          }
-          return;
-        }
-        if (event.key === 'Escape' && !event.defaultPrevented && ctrl.isScopeOpen && !ctrl.expandedByDefault) {
-          event.preventDefault();
-          event.stopPropagation();
-          ctrl.closeScope(true);
-        }
-      }}
-    >
-      {diagnosticsPosition === 'top' && showDiagnostics && (
-        <WqlDiagnosticsStrip
-          diagnostics={diagnostics}
-          stages={ctrl.stages}
-          activeStage={ctrl.cursorStage}
-          actions={action}
-          variant="header"
-          hideSummary={ctrl.guided}
-        />
-      )}
-
+  const floatingBarSection = (
+    <>
       {showPillBar ? renderPillStrip() : (
         <div
           className={cn(
@@ -859,6 +830,59 @@ export function WqlComposer({
           {ctrl.error ?? ctrl.resolved.error}
         </p>
       )}
+    </>
+  );
+
+  return (
+    <div
+      ref={ctrl.rootRef}
+      className={cn(
+        'relative min-w-0',
+        isFloatingHeaderBar ? 'h-[3.5rem] sm:h-11' : !compact && 'space-y-2',
+        className,
+      )}
+      data-testid="wql-composer-root"
+      onKeyDown={(event) => {
+        if (
+          !ctrl.expandedByDefault &&
+          ctrl.guided &&
+          ((event.altKey && event.key === '/') || ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'e'))
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (showPillBar) {
+            ctrl.openScope(true);
+          } else {
+            ctrl.closeScope(true);
+          }
+          return;
+        }
+        if (event.key === 'Escape' && !event.defaultPrevented && ctrl.isScopeOpen && !ctrl.expandedByDefault) {
+          event.preventDefault();
+          event.stopPropagation();
+          ctrl.closeScope(true);
+        }
+      }}
+    >
+      {diagnosticsPosition === 'top' && showDiagnostics && (
+        <WqlDiagnosticsStrip
+          diagnostics={diagnostics}
+          stages={ctrl.stages}
+          activeStage={ctrl.cursorStage}
+          actions={action}
+          variant="header"
+          hideSummary={ctrl.guided}
+        />
+      )}
+
+      {isFloatingHeaderBar ? (
+        <div
+          data-testid="wql-floating-header-bar"
+          className="absolute inset-x-0 top-0 z-40"
+        >
+          {floatingBarSection}
+        </div>
+      ) : floatingBarSection}
 
       {showDiagnostics && diagnosticsPosition === 'bottom' ? (
         <WqlDiagnosticsStrip

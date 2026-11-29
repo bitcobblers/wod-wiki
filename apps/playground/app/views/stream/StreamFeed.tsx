@@ -169,9 +169,12 @@ export interface StreamFeedProps {
 }
 
 export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAddToToday, moveNotebookTargets, onMoveNotebook, onEditNotebook, onDeleteNotebook, stickyOffset }: StreamFeedProps) {
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
   return (
     <div className="flex-1 divide-y divide-border/40" data-testid="stream-feed">
-      {groups.map(group => (
+      {groups.map(group => {
+        const isCollapsed = collapsedGroups.has(group.id)
+        return (
         <section key={group.id} id={group.id} data-testid={`stream-feed-group-${group.key}`}>
           <StickyGroupHeader
             top={stickyOffset}
@@ -183,7 +186,17 @@ export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAd
               </span>
             ) : undefined}
             meta={`${group.entries.length} ${group.entries.length === 1 ? 'entry' : 'entries'}`}
+            collapsed={isCollapsed}
+            onCollapsedChange={(nextCollapsed) =>
+              setCollapsedGroups((prev) => {
+                const next = new Set(prev)
+                if (nextCollapsed) next.add(group.id)
+                else next.delete(group.id)
+                return next
+              })
+            }
           />
+          {!isCollapsed && (
           <div className="divide-y divide-border/30">
             {group.entries.map(entry => {
               // Same note-flavor rule as LibraryRow: guides/playground notes
@@ -339,8 +352,10 @@ export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAd
               )
             })}
           </div>
+          )}
         </section>
-      ))}
+        )
+      })}
       {batch.hasMore && (
         <div
           ref={batch.sentinelRef}

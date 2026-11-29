@@ -163,7 +163,7 @@ export function StreamViewPopover({
                 className="h-8 max-lg:min-h-11 w-full justify-start gap-2 rounded-sm text-xs font-medium"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
-                <span>{addActionLabel ?? '+ Add'}</span>
+                <span>{(addActionLabel ?? 'Add').replace(/^\+\s*/, '')}</span>
               </Button>
             )}
             {onAddToDashboard && (
