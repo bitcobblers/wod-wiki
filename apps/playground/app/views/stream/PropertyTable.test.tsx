@@ -43,7 +43,7 @@ afterEach(() => {
     },
   ]
 
-  it('sticks the column-header row under the page sticky boundary', () => {
+  it('sticks the column-header row to top-0 inside its horizontal scroll container and truncates wide text cells', () => {
     const { container } = render(
       <MemoryRouter>
         <PropertyTable entries={sampleEntries} level="effort" stickyHeaderTop={61} />
@@ -51,7 +51,11 @@ afterEach(() => {
     )
     const thead = container.querySelector('thead') as HTMLElement
     expect(thead.className).toContain('sticky')
-    expect(thead.style.top).toBe('61px')
+    expect(thead.className).toContain('top-0')
+    expect(thead.style.top).toBe('')
+    const aliasesCell = screen.getAllByTestId('property-table-cell-aliases')[0]!
+    expect(aliasesCell.className).toContain('truncate')
+    expect(aliasesCell.className).toContain('max-w-[20rem]')
   })
 
   it('keeps the header non-sticky without stickyHeaderTop', () => {

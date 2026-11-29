@@ -585,6 +585,10 @@ export function QueriableStreamView({
   const [settledRoute, setSettledRoute] = useState<string | null>(null)
   const hasSettledRun = settledRoute === profile.route
   const [shelfOpen, setShelfOpen] = useState(true)
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    setCollapsedGroups(new Set())
+  }, [profile.route])
   const [loading, setLoading] = useState(false)
   const [queryPending, setQueryPending] = useState(false)
   const notebookSlugParam = useMemo(() => {
@@ -2454,6 +2458,7 @@ export function QueriableStreamView({
                   )
                 }
 
+                const groupCollapsed = collapsedGroups.has(group.id)
                 return (
                   <div key={group.id} id={group.id} className="group/date" data-testid={`date-group-${group.key}`}>
                     <StickyGroupHeader
@@ -2466,7 +2471,17 @@ export function QueriableStreamView({
                         </span>
                       ) : undefined}
                       meta={`${totalInGroup} ${totalInGroup === 1 ? 'entry' : 'entries'}`}
+                      collapsed={groupCollapsed}
+                      onCollapsedChange={(nextCollapsed) =>
+                        setCollapsedGroups((prev) => {
+                          const next = new Set(prev)
+                          if (nextCollapsed) next.add(group.id)
+                          else next.delete(group.id)
+                          return next
+                        })
+                      }
                     />
+                    {!groupCollapsed && (
                     <div className="divide-y divide-border/30">
                       {group.entries.map(entry => (
                         <LibraryRow
@@ -2491,6 +2506,7 @@ export function QueriableStreamView({
                         />
                       ))}
                     </div>
+                    )}
                   </div>
                 )
               })}

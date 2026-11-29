@@ -124,8 +124,7 @@ export function PropertyTable({
     >
       <table className="w-full text-left border-collapse text-xs">
         <thead
-          className={stickyHeaderTop !== undefined ? 'sticky z-10' : undefined}
-          style={stickyHeaderTop !== undefined ? { top: `${stickyHeaderTop}px` } : undefined}
+          className={stickyHeaderTop !== undefined ? 'sticky top-0 z-10' : undefined}
         >
           <tr className="border-b border-border">
             {activeFields.map(field => {
@@ -193,10 +192,16 @@ export function PropertyTable({
                     : field.align === 'center'
                       ? 'text-center'
                       : 'text-left'
+                const isPrimaryCell =
+                  field.id === 'title' ||
+                  field.id === 'label' ||
+                  (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label'))
+                const isTruncatedTextCell = !isPrimaryCell && field.id !== 'pacingTier' && field.align !== 'right'
                 return (
                   <td
                     key={field.id}
-                    className={`px-4 py-3 whitespace-nowrap text-foreground/90 ${alignClass}`}
+                    title={isTruncatedTextCell && formatted ? formatted : undefined}
+                    className={`px-4 py-3 whitespace-nowrap text-foreground/90 ${isTruncatedTextCell ? 'max-w-[20rem] truncate' : ''} ${alignClass}`}
                     data-testid={`property-table-cell-${field.id}`}
                   >
                     {field.id === 'pacingTier' && entry.execution?.effortSlug ? (

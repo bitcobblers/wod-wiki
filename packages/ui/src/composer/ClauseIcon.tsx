@@ -5,6 +5,7 @@ import {
   Bookmark,
   Box,
   CalendarRange,
+  CheckCircle2,
   Clock,
   Compass,
   Database,
@@ -28,6 +29,7 @@ import {
   Tag,
   Target,
   TrendingUp,
+  User,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -67,6 +69,9 @@ const CLAUSE_ICON_MAP: Record<string, LucideIcon> = {
   pipes: ArrowRightToLine,
   feed: Rss,
   subscribed: Star,
+  owner: User,
+  published: Globe,
+  has: CheckCircle2,
   scope: Link2,
 };
 

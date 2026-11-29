@@ -105,6 +105,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     "kind",
     "type",
     "tag",
+    "equipment",
     "feed"
   ],
   "comparisonOperators": [
@@ -131,7 +132,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "source",
       "note",
       "feed",
-      "subscribed"
+      "subscribed",
+      "owner",
+      "has"
     ],
     "block": [
       "text",
@@ -149,7 +152,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "discipline",
       "intensity",
       "origin",
-      "text"
+      "text",
+      "has"
     ],
     "session": [
       "result",
@@ -226,13 +230,17 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "source",
       "note",
       "feed",
-      "subscribed"
+      "subscribed",
+      "owner",
+      "published"
     ],
     "page": [
       "page",
       "notebook",
       "text",
-      "note"
+      "note",
+      "owner",
+      "type"
     ],
     "tag": [
       "tags",
@@ -244,7 +252,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "tags",
       "text",
-      "notebook"
+      "notebook",
+      "has"
     ],
     "feed": [
       "feed",

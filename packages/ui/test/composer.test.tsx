@@ -492,4 +492,49 @@ describe('WQL text editor keyboard and lint', () => {
     fireEvent.keyDown(picker, { key: 'Backspace' });
     expect(change).toHaveBeenLastCalledWith(':note{tags:kettlebell}');
   });
+
+  it('exposes owner, has, and published filters in the + catalog for matching targets', () => {
+    const noteChange = vi.fn();
+    const { unmount } = render(<WqlComposer initialQuery=":note" onQueryChange={noteChange} />);
+    fireEvent.click(screen.getByTestId('wql-add-filter-btn'));
+    expect(screen.getByTestId('wql-filter-typeahead-owner')).toBeDefined();
+    expect(screen.getByTestId('wql-filter-typeahead-has')).toBeDefined();
+    expect(screen.queryByTestId('wql-filter-typeahead-published')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('wql-filter-typeahead-owner'));
+    fireEvent.click(screen.getByRole('option', { name: /Personal \(user\)/i }));
+    expect(noteChange).toHaveBeenLastCalledWith(':note{owner:user}');
+    unmount();
+
+    const notebookChange = vi.fn();
+    render(<WqlComposer initialQuery=":notebook" onQueryChange={notebookChange} />);
+    fireEvent.click(screen.getByTestId('wql-add-filter-btn'));
+    expect(screen.getByTestId('wql-filter-typeahead-owner')).toBeDefined();
+    expect(screen.getByTestId('wql-filter-typeahead-published')).toBeDefined();
+    expect(screen.queryByTestId('wql-filter-typeahead-has')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('wql-filter-typeahead-published'));
+    fireEvent.click(screen.getByRole('option', { name: /Private/i }));
+    expect(notebookChange).toHaveBeenLastCalledWith(':notebook{published:false}');
+  });
+
+  it('floats compact popover header bar in an absolute slot so pill wrapping does not shift layout', () => {
+    render(
+      <WqlComposer
+        compact
+        surface="popover"
+        showDiagnostics={false}
+        initialQuery=":note{owner:user,text:snatch}"
+      />,
+    );
+    const root = screen.getByTestId('wql-composer-root');
+    expect(root.className).toContain('h-[3.5rem]');
+    expect(root.className).toContain('sm:h-11');
+
+    const floating = screen.getByTestId('wql-floating-header-bar');
+    expect(floating.className).toContain('absolute');
+    expect(floating.className).toContain('inset-x-0');
+    expect(floating.className).toContain('top-0');
+    expect(floating.contains(screen.getByTestId('wql-composer'))).toBe(true);
+  });
 });

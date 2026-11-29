@@ -62,6 +62,7 @@ export function StickyGroupHeader({
     if (!collapsible || isControlled) return;
     const sibling = headerRef.current?.nextElementSibling;
     if (sibling instanceof HTMLElement) {
+      sibling.hidden = isCollapsed;
       sibling.style.display = isCollapsed ? 'none' : '';
     }
   }, [collapsible, isControlled, isCollapsed]);

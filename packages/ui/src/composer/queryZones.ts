@@ -139,7 +139,7 @@ export function buildScopeZones(
   });
 }
 
-const SCOPE_CATALOG_TYPES = new Set(['source', 'notebook', 'tag', 'feed', 'subscribed', 'page', 'scope']);
+const SCOPE_CATALOG_TYPES = new Set(['source', 'notebook', 'tag', 'feed', 'subscribed', 'owner', 'published', 'has', 'page', 'scope']);
 const SHAPE_CATALOG_TYPES = new Set(['time', 'groupby', 'rollup', 'unit', 'where', 'pipes']);
 
 /** Group allowed clause types into <=4-item scannable categories for the + Filter catalog. */

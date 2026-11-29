@@ -8,7 +8,7 @@
  * `source` storage scope (`Where stored` — WQL_SOURCE_VALUES; all sources =
  * no source filter). Filter capability sets mirror what the QueryService
  * executors actually apply — parser acceptance alone never advertises a
- * clause (`has:` parses but no executor applies it, so it is not offered).
+ * clause.
  *
  * Static option lists live here; dynamic typeahead data sources live in
  * ./suggestionSources (issue #831). All vocab is sourced from the canonical
@@ -25,8 +25,10 @@ import {
   WQL_CALC_TARGETS,
   WQL_DISPLAY_UNITS,
   WQL_FIND_TARGETS,
+  WQL_HAS_VALUES,
   WQL_METRIC_AGGREGATES,
   WQL_METRIC_FAMILIES,
+  WQL_OWNER_VALUES,
   WQL_RESULT_PLANES,
   WQL_SOURCE_VALUES,
   WQL_TAG_KEYS,
@@ -68,6 +70,9 @@ export type ClauseType =
   | 'pipes'
   | 'feed'
   | 'subscribed'
+  | 'owner'
+  | 'published'
+  | 'has'
   | 'scope';
 
 export interface QueryClause {
@@ -173,6 +178,20 @@ export const SUBSCRIBED_OPTIONS = [
   { value: 'true', label: 'true' },
   { value: 'false', label: 'false' },
 ];
+const OWNER_LABELS: Record<string, string> = {
+  user: 'Personal (user)',
+  feed: 'Feed',
+  default: 'Default',
+};
+export const OWNER_OPTIONS = WQL_OWNER_VALUES.map((v) => ({ value: v, label: OWNER_LABELS[v] ?? v }));
+export const PUBLISHED_OPTIONS = [
+  { value: 'true', label: 'Published' },
+  { value: 'false', label: 'Private' },
+];
+const HAS_LABELS: Record<string, string> = {
+  session: 'Recorded session',
+};
+export const HAS_OPTIONS = WQL_HAS_VALUES.map((v) => ({ value: v, label: HAS_LABELS[v] ?? v }));
 
 /**
  * Where-join editor vocab — the same source of truth the analytics composer
@@ -232,6 +251,9 @@ export const CLAUSE_META: Record<ClauseType, ClauseMeta> = {
   pipes:     { label: 'Pipes',      inputType: 'freetext', placeholder: '| order by date | limit 10',  placeholderText: '| select | order | limit', icon: '⇥', description: 'Presentation pipes — select/order/limit/offset' },
   feed:       { label: 'Feed',        inputType: 'select',   placeholder: 'core, local, feed id…',       placeholderText: 'feed: [id]',              icon: '📡', description: 'Filter by publishing feed source', prefix: 'feed:' },
   subscribed: { label: 'Subscribed',  inputType: 'select',   placeholder: 'true, false',                 placeholderText: 'subscribed: [true|false]', icon: '⭐', description: 'Filter by notebook subscription state', prefix: 'subscribed:' },
+  owner:      { label: 'Owner',       inputType: 'select',   placeholder: 'user, feed, default',         placeholderText: 'owner: [user|feed|default]', icon: '👤', description: 'Filter by ownership (personal, feed, or default)', prefix: 'owner:' },
+  published:  { label: 'Published',   inputType: 'select',   placeholder: 'true, false',                 placeholderText: 'published: [true|false]',  icon: '🌐', description: 'Filter notebooks by publication visibility', prefix: 'published:' },
+  has:        { label: 'Has',         inputType: 'select',   placeholder: 'session',                     placeholderText: 'has: [session]',           icon: '✓', description: 'Filter items that have recorded sessions', prefix: 'has:' },
   scope:      { label: 'Scope Token', inputType: 'freetext', placeholder: '$scope',                      placeholderText: '$scope',                   icon: '🔗', description: 'Dashboard or note scope parameter ($scope)' },
 };
 
