@@ -1019,7 +1019,7 @@ export async function logSessionAgainstExternalWorkout(
         pageId: page.id,
         sessionDate: journalDate,
         ...(input.scheduleItemId ? { scheduleItemId: input.scheduleItemId } : {}),
-        status: 'completed',
+        status: (input.completed ?? true) ? 'completed' : 'partial',
         startTime: startedAt,
         endTime,
         duration,

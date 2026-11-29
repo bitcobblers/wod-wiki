@@ -47,7 +47,7 @@ export const FocusedDialog: React.FC<FocusedDialogProps> = ({
   const closeBtnClass =
     closeButtonClassName ??
     `rounded-pill border-0 transition-colors shadow-[rgba(0,0,0,0.06)_0px_1px_2px] ${isMinimal ? 'bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground' : 'bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground'} ${
-      closeLabel ? 'flex h-11 min-w-[44px] items-center justify-center px-4 text-sm font-medium hover:text-foreground' : 'flex h-11 min-w-[44px] items-center justify-center p-2'
+      closeLabel ? 'flex h-11 min-w-[44px] items-center justify-center px-3 sm:px-4 text-sm font-medium hover:text-foreground' : 'flex h-11 min-w-[44px] items-center justify-center p-2'
     }`;
 
   const closeBtn = isImpeccableLive ? (
@@ -73,7 +73,7 @@ export const FocusedDialog: React.FC<FocusedDialogProps> = ({
   );
 
   const shellClassName =
-    'fixed inset-0 z-[100] m-0 w-screen max-w-none h-dvh max-h-none p-0 gap-0 rounded-none border-0 shadow-none flex flex-col bg-background text-foreground outline-none';
+    'fixed inset-0 z-[100] m-0 w-full max-w-none h-dvh max-h-none p-0 gap-0 rounded-none border-0 shadow-none flex flex-col overflow-x-hidden bg-background text-foreground outline-none';
 
   const headerAndBody = (
     <>
@@ -86,13 +86,13 @@ export const FocusedDialog: React.FC<FocusedDialogProps> = ({
           </div>
         </>
       ) : title ? (
-        <div className={`flex items-center justify-between gap-4 px-6 py-4 border-b border-border ${isMinimal ? 'bg-muted/10' : 'bg-muted/30'} shrink-0`}>
+        <div className={`flex min-w-0 items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 py-3 sm:py-4 border-b border-border overflow-hidden ${isMinimal ? 'bg-muted/10' : 'bg-muted/30'} shrink-0`}>
           {isImpeccableLive ? (
-            <h2 className={`shrink-0 text-lg ${isMinimal ? 'font-black tracking-tight uppercase text-[11px] text-muted-foreground' : 'font-semibold'}`}>
+            <h2 className={`min-w-0 flex-1 md:flex-initial truncate text-lg ${isMinimal ? 'font-black tracking-tight uppercase text-[11px] text-muted-foreground' : 'font-semibold'}`}>
               {title}
             </h2>
           ) : (
-            <DialogTitle className={`shrink-0 text-lg ${isMinimal ? 'font-black tracking-tight uppercase text-[11px] text-muted-foreground' : 'font-semibold'}`}>
+            <DialogTitle className={`min-w-0 flex-1 md:flex-initial truncate text-lg ${isMinimal ? 'font-black tracking-tight uppercase text-[11px] text-muted-foreground' : 'font-semibold'}`}>
               {title}
             </DialogTitle>
           )}
@@ -100,7 +100,7 @@ export const FocusedDialog: React.FC<FocusedDialogProps> = ({
             ref={setHeaderCenterSlot}
             className="hidden md:flex flex-1 min-w-0 items-center justify-center px-2"
           />
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {actions}
             {closeBtn}
           </div>

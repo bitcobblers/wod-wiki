@@ -42,6 +42,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { getNotebookCapabilities } from '@bitcobblers/wod-wiki-core'
+import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
 import { formatDuration } from '../../lib/entryMapper'
 import type { StreamGroup } from '../../lib/entryGrouping'
@@ -162,13 +163,14 @@ export interface StreamFeedProps {
   onMoveNotebook?: (entry: Entry, notebookId: string) => void
   onEditNotebook?: (entry: Entry) => void
   onDeleteNotebook?: (entry: Entry) => void
+  onDeleteSession?: (entry: Entry) => void
   /** Viewport `top` for the sticky section header — the live bottom of the
    *  page's sticky boundary (StickyPageHeader on desktop, navbar on mobile),
    *  measured via useStickyBoundaryOffset in the caller. */
   stickyOffset: number
 }
 
-export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAddToToday, moveNotebookTargets, onMoveNotebook, onEditNotebook, onDeleteNotebook, stickyOffset }: StreamFeedProps) {
+export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAddToToday, moveNotebookTargets, onMoveNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession, stickyOffset }: StreamFeedProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
   return (
     <div className="flex-1 divide-y divide-border/40" data-testid="stream-feed">
@@ -343,6 +345,18 @@ export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAd
                           >
                             <Trash2 className="size-3" />
                             Delete
+                          </button>
+                        )}
+                        {entry.kind === 'result' && onDeleteSession && (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${entry.title}`}
+                            onClick={() => onDeleteSession(entry)}
+                            data-testid={TEST_IDS.LIBRARY_ACTION_DELETE_SESSION}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border px-3 text-[10px] font-black uppercase tracking-widest text-muted-foreground hover:text-destructive hover:border-destructive/50 transition-colors"
+                          >
+                            <Trash2 className="size-3" />
+                            Delete session
                           </button>
                         )}
                       </div>

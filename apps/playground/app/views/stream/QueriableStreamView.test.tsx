@@ -24,6 +24,7 @@ import {
   EQUIPMENT_STREAM_PROFILE,
   FEEDS_STREAM_PROFILE,
   JOURNAL_STREAM_PROFILE,
+  PAGES_STREAM_PROFILE,
   PLAYGROUNDS_STREAM_PROFILE,
   SESSIONS_STREAM_PROFILE,
   TAGS_STREAM_PROFILE,
@@ -2760,5 +2761,100 @@ describe('QueriableStreamView — query truth and retained state', () => {
       expect(new URLSearchParams(observedSearch).get('q')).toBe(':note{owner:user}')
       expect(screen.getByText('My Workout')).toBeDefined()
     })
+  })
+
+  it('WW-166: exposes Delete session in /sessions Actions menu, opens confirmation dialog, and removes the session on confirm', async () => {
+    const storage = new InMemoryStorage()
+    setStorageForTesting(storage)
+    try {
+      const { upsertNoteInStorage } = await import('@bitcobblers/wod-wiki-engine/agent')
+      const now = Date.now()
+      const saved = await upsertNoteInStorage(storage, {
+        noteId: 'note-del-ww166',
+        title: 'Cindy Session',
+        rawContent: '# Cindy Session\n\n```wod\n20:00 AMRAP\n  5 Pull Ups\n```',
+      })
+      const blockId = Object.keys(saved.note.blocks ?? {})[0]!
+      await storage.transaction(['sessions'], 'readwrite', async (tx) => {
+        await tx.readwrite('sessions').put({
+          id: 'sess-del-ww166',
+          noteId: saved.note.id,
+          blockId,
+          blockVersion: 1,
+          status: 'partial',
+          completed: false,
+          startTime: now - 30_000,
+          endTime: now,
+          duration: 30_000,
+          createdAt: now,
+        })
+      })
+
+      let alive = true
+      const { engine } = stubEngine(() =>
+        alive
+          ? [
+              {
+                id: 'sess-del-ww166',
+                kind: 'result',
+                sourceNotebook: 'results',
+                sourceNote: 'sess-del-ww166',
+                title: 'Cindy Session',
+                date: '2026-11-29',
+                execution: {
+                  resultId: 'sess-del-ww166',
+                  noteId: 'note-del-ww166',
+                  timestamp: now,
+                  outputType: 'all',
+                },
+              },
+            ]
+          : [],
+      )
+
+      render(
+        <MemoryRouter initialEntries={['/sessions']}>
+          <QueriableStreamView profile={SESSIONS_STREAM_PROFILE} queryEngine={engine} />
+        </MemoryRouter>,
+      )
+
+      const overflowBtn = await waitFor(() => screen.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW))
+      fireEvent.click(overflowBtn)
+
+      const delMenuItem = await waitFor(() => screen.getByTestId(TEST_IDS.LIBRARY_ACTION_DELETE_SESSION))
+      fireEvent.click(delMenuItem)
+
+      const dialog = await waitFor(() => screen.getByTestId(TEST_IDS.SESSION_DELETE_DIALOG))
+      expect(dialog.textContent).toContain('Cindy Session')
+
+      alive = false
+      const confirmBtn = within(dialog).getByTestId('session-delete-confirm')
+      await act(async () => {
+        fireEvent.click(confirmBtn)
+      })
+
+      await waitFor(async () => {
+        expect(await storage.readonly('sessions').get('sess-del-ww166')).toBeUndefined()
+      })
+      expect(screen.queryByTestId(TEST_IDS.SESSION_DELETE_DIALOG)).toBeNull()
+    } finally {
+      resetStorageForTesting()
+    }
+  })
+
+  it('WW-191: suppresses route-wql-empty-options on /pages and displays calm resting empty copy without Owner:user pill', async () => {
+    const { engine } = stubEngine(() => [])
+    render(
+      <MemoryRouter initialEntries={['/pages']}>
+        <QueriableStreamView profile={PAGES_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-empty-state').textContent).toContain('No pages yet.')
+    })
+    expect(screen.queryByTestId('route-wql-empty-options')).toBeNull()
+    expect(screen.queryByTestId('token-slot-owner')).toBeNull()
+    expect(screen.queryByText(/No pages match your search/i)).toBeNull()
   })
 })

@@ -280,6 +280,12 @@ export const wodSessionRunHeadlessTool = defineAgentTool({
   },
 });
 
+function resolveSessionStatus(session: Pick<Session, 'status' | 'completed'>): 'in-progress' | 'completed' | 'partial' {
+  if (session.status === 'in-progress') return 'in-progress';
+  if (session.completed === false) return 'partial';
+  return session.status ?? 'completed';
+}
+
 const sessionListInputSchema = z.strictObject({
   noteId: z.string().optional().describe('Filter Sessions by owning Note ID.'),
   completedOnly: z.boolean().optional().describe('Filter to completed Sessions only.'),
@@ -336,7 +342,7 @@ export const wodSessionListTool = defineAgentTool({
         noteTitle: titleById.get(s.noteId) ?? s.noteId,
         blockId: s.blockId,
         blockVersion: s.blockVersion,
-        status: s.status,
+        status: resolveSessionStatus(s),
         completed: s.completed,
         duration: s.duration,
         startTime: s.startTime,
@@ -384,7 +390,10 @@ export const wodSessionGetTool = defineAgentTool({
       .sort((a, b) => a.timestamp - b.timestamp);
 
     return {
-      session,
+      session: {
+        ...session,
+        status: resolveSessionStatus(session),
+      },
       noteTitle: note?.title,
       pinnedRevision: revision ?? null,
       eventCount: events.filter((e) => e.grain === 'event').length,

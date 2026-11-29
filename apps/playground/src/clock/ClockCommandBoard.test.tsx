@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'bun:test';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 import { MemoryLocation, MetricType, type IRuntimeBlock, type IScriptRuntime } from '@bitcobblers/wod-wiki-engine';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { TEST_IDS } from '@/lib/testIds';
 import { ClockCommandBoard, ClockControlModeToggle } from './ClockCommandBoard';
 import { setClockKeyMode } from './clockCommands';
 import { useLiveClockAuthority } from './useLiveClockAuthority';

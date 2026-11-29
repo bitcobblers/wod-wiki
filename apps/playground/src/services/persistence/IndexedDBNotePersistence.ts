@@ -620,7 +620,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
         totalRounds: data.totalRounds,
         repsCompleted: data.repsCompleted,
         completed: data.completed,
-        status: 'completed',
+        status: data.completed ? 'completed' : 'partial',
         createdAt: createdAt ?? previous.createdAt,
       };
       await scoped.saveSession(session);

@@ -68,6 +68,7 @@ export interface LibraryRowProps {
   onTogglePublicNotebook?: (entry: Entry) => void
   onEditNotebook?: (entry: Entry) => void
   onDeleteNotebook?: (entry: Entry) => void
+  onDeleteSession?: (entry: Entry) => void
   /** Multi-select checkbox support (used for Notebook batch scheduling). */
   selected?: boolean
   onToggleSelect?: (entry: Entry) => void
@@ -131,6 +132,7 @@ export function LibraryRow({
   onTogglePublicNotebook,
   onEditNotebook,
   onDeleteNotebook,
+  onDeleteSession,
   selected,
   onToggleSelect,
 }: LibraryRowProps) {
@@ -419,6 +421,7 @@ export function LibraryRow({
             onTogglePublicNotebook={onTogglePublicNotebook}
             onEditNotebook={onEditNotebook}
             onDeleteNotebook={onDeleteNotebook}
+            onDeleteSession={onDeleteSession}
           />
         )}
       </div>
@@ -442,12 +445,13 @@ interface RowActionsProps {
   onTogglePublicNotebook?: (entry: Entry) => void
   onEditNotebook?: (entry: Entry) => void
   onDeleteNotebook?: (entry: Entry) => void
+  onDeleteSession?: (entry: Entry) => void
   /** Multi-select checkbox support (used for Notebook batch scheduling). */
   selected?: boolean
   onToggleSelect?: (entry: Entry) => void
 }
 
-function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook }: RowActionsProps) {
+function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession }: RowActionsProps) {
   const navigate = useNavigate()
   const compareHref = entryCompareHref(entry)
   const notebookHref = entryNotebookHref(entry)
@@ -476,6 +480,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
   const canTogglePublicNotebook = Boolean(nbCaps?.canTogglePublic && onTogglePublicNotebook)
   const canEditNotebook = Boolean(nbCaps?.canEdit && onEditNotebook)
   const canDeleteNotebook = Boolean(nbCaps?.canDelete && onDeleteNotebook)
+  const canDeleteSession = entry.kind === 'result' && Boolean(onDeleteSession)
 
   const hasSubscribe = (entry.kind === 'feed' || entry.kind === 'notebook') && entry.feedId !== 'local' && entry.feedId !== 'core' && !!onToggleSubscribe
   const hasPublish = entry.kind === 'feed' && entry.sourceNote === 'local' && !!onPublishFeed
@@ -491,6 +496,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
     || canTogglePublicNotebook
     || canEditNotebook
     || canDeleteNotebook
+    || canDeleteSession
     || (moveable && targets.length > 0)
 
   return (
@@ -636,6 +642,17 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
                 >
                   <Trash2 className="size-4 shrink-0" aria-hidden="true" />
                   <span>Delete notebook</span>
+                </MenuItem>
+              )}
+              {canDeleteSession && (
+                <MenuItem
+                  value="delete-session"
+                  data-testid={TEST_IDS.LIBRARY_ACTION_DELETE_SESSION}
+                  onClick={() => onDeleteSession!(entry)}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Delete session</span>
                 </MenuItem>
               )}
             </MenuGroup>

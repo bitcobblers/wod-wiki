@@ -86,4 +86,13 @@ describe('StickyPageHeader', () => {
     expect(link.textContent).toContain('Efforts');
     expect(screen.getByText('Air Squat')).toBeDefined();
   });
+
+  it('does not crush labeled solid action buttons to 36px square in index.css', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    expect(css).toContain('.sph-actions > div > [data-variant="solid"][data-slot="button"] {\n  order: 10;\n  width: auto;');
+    expect(css).toContain('[data-testid="efforts-create-btn"]');
+    expect(css).toContain('[data-testid="new-entry-primary"]');
+  });
 });

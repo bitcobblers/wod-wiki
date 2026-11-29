@@ -235,4 +235,40 @@ describe('PropertyOverrideSheet', () => {
 
     await storage.close();
   });
+
+  it('WW-189: labels scope Save override pills and surfaces inline validation instead of silently no-oping on empty form submit', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const sampleDoc = ['---', 'slug: rower', 'label: Rower', '---', '# Rower', ''].join('\n');
+
+    render(
+      <PropertyOverrideSheet
+        open={true}
+        onOpenChange={() => {}}
+        kind="equipment"
+        slug="rower"
+        label="Rower"
+        rawContent={sampleDoc}
+        storageOverride={storage}
+      />,
+    );
+
+    const customBtn = await screen.findByTestId('override-target-notebook/custom');
+    expect(customBtn.textContent).toContain('Save override');
+
+    const submitBtn = screen.getByTestId('override-new-notebook-submit');
+    expect(submitBtn.textContent).toContain('Create & Save');
+    expect((submitBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.submit(submitBtn.closest('form')!);
+    const alert = await screen.findByTestId('override-form-error');
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toContain('select a scope above');
+
+    fireEvent.change(screen.getByTestId('override-new-notebook-input'), {
+      target: { value: 'Travel Gym' },
+    });
+    expect(screen.queryByTestId('override-form-error')).toBeNull();
+
+    await storage.close();
+  });
 });

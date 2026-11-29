@@ -71,4 +71,30 @@ describe('FocusedDialog', () => {
 
     expect(document.querySelectorAll('[role="dialog"][aria-label="Page options"]')).toHaveLength(0);
   });
+
+  it('WW-188: truncates long workout titles and constrains header overflow on narrow mobile viewports', () => {
+    const { container } = render(
+      <FocusedDialog
+        title="Very Long Workout Name That Overflowed 375px Mobile Viewports"
+        closeLabel="Exit"
+        actions={<button type="button">Stop</button>}
+        onClose={() => {}}
+      >
+        <div>Timer body</div>
+      </FocusedDialog>,
+    );
+
+    const portalRoot = container.ownerDocument.body.querySelector('.fixed.inset-0');
+    expect(portalRoot?.className).toContain('overflow-x-hidden');
+    expect(portalRoot?.className).not.toContain('w-screen');
+
+    const titleEl = screen.getByText('Very Long Workout Name That Overflowed 375px Mobile Viewports');
+    expect(titleEl.className).toContain('truncate');
+    expect(titleEl.className).toContain('min-w-0');
+    expect(titleEl.className).not.toContain('shrink-0');
+
+    const header = titleEl.closest('div');
+    expect(header?.className).toContain('min-w-0');
+    expect(header?.className).toContain('overflow-hidden');
+  });
 });

@@ -24,17 +24,34 @@ import { FacetProperties } from '../../nav/panels/FacetProperties'
 
 const BASE_HIDDEN_CLAUSES: ClauseType[] = ['agg', 'metric', 'rollup', 'pipes']
 
-function singlePositiveSource(wql: string): string | null {
+function singlePositiveFilterValue(wql: string, key: string): string | null {
   const parsed = parseQuery(wql)
   if (parsed.error || !isFindQuery(parsed)) return null
-  const sources = parsed.filters.filter((f) => f.key === 'source' && !f.negate)
-  if (sources.length === 1 && sources[0]!.values.length === 1) {
-    return sources[0]!.values[0]!.value
+  const matches = parsed.filters.filter((f) => f.key === key && !f.negate)
+  if (matches.length === 1 && matches[0]!.values.length === 1) {
+    return matches[0]!.values[0]!.value
   }
-  if (sources.length === 0 && parsed.sourceScope?.length === 1) {
+  return null
+}
+
+function singlePositiveSource(wql: string): string | null {
+  const direct = singlePositiveFilterValue(wql, 'source')
+  if (direct) return direct
+  const parsed = parseQuery(wql)
+  if (parsed.error || !isFindQuery(parsed)) return null
+  if (parsed.sourceScope?.length === 1 && !parsed.filters.some((f) => f.key === 'source' && !f.negate)) {
     return parsed.sourceScope[0]!
   }
   return null
+}
+
+function stripImpliedClause(wql: string, key: string): string {
+  const re = new RegExp(`\\b${key}:[^\\s,}]+(?:\\s*,\\s*)?`, 'gi')
+  return wql
+    .replace(re, '')
+    .replace(/,\s*\}/g, '}')
+    .replace(/\{\s*\}/g, '')
+    .trim()
 }
 
 function MobileFacetFilterSheet({
@@ -113,9 +130,23 @@ export function StreamQueryBar({
   className,
 }: StreamQueryBarProps) {
   const effectiveWql = query || defaultQuery || ''
+  const defaultResult = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'result') : null
+  const currentResult = singlePositiveFilterValue(effectiveWql, 'result')
+  const hidesRouteResult = Boolean(defaultResult && currentResult === defaultResult)
+  const defaultOwner = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'owner') : null
+  const currentOwner = singlePositiveFilterValue(effectiveWql, 'owner')
+  const hidesRouteOwner = Boolean(defaultOwner && currentOwner === defaultOwner)
+
+  const summaryWql = useMemo(() => {
+    let next = effectiveWql
+    if (hidesRouteResult) next = stripImpliedClause(next, 'result')
+    if (hidesRouteOwner) next = stripImpliedClause(next, 'owner')
+    return next
+  }, [effectiveWql, hidesRouteResult, hidesRouteOwner])
+
   const humanSummary = useMemo(
-    () => formatHumanQuerySummary(effectiveWql, 'Filter or search…'),
-    [effectiveWql],
+    () => formatHumanQuerySummary(summaryWql, 'Filter or search…'),
+    [summaryWql],
   )
 
   const hiddenClauseTypes = useMemo<ClauseType[]>(() => {
@@ -126,9 +157,15 @@ export function StreamQueryBar({
       if (defaultSource && currentSource === defaultSource) {
         hidden.push('source')
       }
+      if (hidesRouteResult) {
+        hidden.push('result')
+      }
+      if (hidesRouteOwner) {
+        hidden.push('owner')
+      }
     }
     return hidden
-  }, [defaultQuery, effectiveWql])
+  }, [defaultQuery, effectiveWql, hidesRouteResult, hidesRouteOwner])
 
   const openEditor = useCallback(
     () => openStreamQueryEditor(effectiveWql, execute, onQueryChange, scopeOptions),

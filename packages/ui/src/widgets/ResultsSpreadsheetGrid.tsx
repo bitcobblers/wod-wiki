@@ -211,6 +211,11 @@ const KNOWN_CANONICAL_KEYS = new Set([
   'sound',
 ]);
 
+const INTERNAL_AUX_CUSTOM_KEYS = new Set([
+  'metminutesestimated',
+  'rpeestimated',
+]);
+
 interface RecordMetricLike {
   name?: string;
   type?: string;
@@ -235,7 +240,16 @@ export function buildSpreadsheetRows(
   prHighlights?: ReadonlyMap<string | number, RowPrHighlight> | Record<string, RowPrHighlight>,
 ): SpreadsheetSplitRow[] {
   const prMap = normalizePrLookup(prHighlights);
-  const segmentEvents = selectSplitSegmentEvents(run.events ?? []);
+  const rawSegments = selectSplitSegmentEvents(run.events ?? []);
+  const segmentEvents = rawSegments
+    .map((event, originalIdx) => ({ event, originalIdx }))
+    .sort((a, b) => {
+      const sa = a.event.timeSpan?.started;
+      const sb = b.event.timeSpan?.started;
+      if (sa !== undefined && sb !== undefined && sa !== sb) return sa - sb;
+      return a.originalIdx - b.originalIdx;
+    })
+    .map((entry) => entry.event);
   const sessionStart = segmentEvents.reduce<number>(
     (min, e) => (e.timeSpan?.started !== undefined ? Math.min(min, e.timeSpan.started) : min),
     run.timestamp,
@@ -353,10 +367,15 @@ export function buildSpreadsheetRows(
         }
       } else if (canon === 'rounds' || canon === 'currentround' || lower === 'current-round') {
         round = Math.round(m.value);
-      } else if (!KNOWN_CANONICAL_KEYS.has(canon) && !KNOWN_CANONICAL_KEYS.has(lower)) {
+      } else if (
+        !KNOWN_CANONICAL_KEYS.has(canon) &&
+        !KNOWN_CANONICAL_KEYS.has(lower) &&
+        !INTERNAL_AUX_CUSTOM_KEYS.has(canon) &&
+        !INTERNAL_AUX_CUSTOM_KEYS.has(lower)
+      ) {
         const key = canon || lower;
         custom[key] = {
-          label: humanizeSlug(mType),
+          label: computeColumnLabel(canon || mType),
           value: m.value,
           ...(m.unit ? { unit: m.unit } : {}),
           modified: isUser,
@@ -631,6 +650,9 @@ function formatCellDisplay(row: SpreadsheetSplitRow, colId: string): string {
     default: {
       const custom = row.custom[colId];
       if (!custom) return '—';
+      if (colId === 'total' || custom.unit === 'ms') {
+        return formatSummaryDurationMMSS(custom.value);
+      }
       const displayVal = Number.isInteger(custom.value)
         ? formatNum(custom.value, 0)
         : formatAnalyticsFloat(custom.value);
@@ -936,6 +958,7 @@ export function ResultsSpreadsheetGrid({
         if (!mType || mType === 'label' || mType === 'hint' || mType === 'diagnostic') continue;
         if (typeof m.value !== 'number' || !Number.isFinite(m.value)) continue;
         const canonKey = String((m.metadata as Record<string, unknown> | undefined)?.canonicalKey ?? mType);
+        if (INTERNAL_AUX_CUSTOM_KEYS.has(canonKey.toLowerCase())) continue;
         if (seen.has(canonKey)) continue;
         seen.add(canonKey);
         const formatted = Number.isInteger(m.value) && (m.unit === 'reps' || m.unit === 'rounds')

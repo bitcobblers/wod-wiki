@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StoredOutputStatement, EventRecord } from '@bitcobblers/wod-wiki-core';
 import { parseQuery, type ParsedFindQuery } from '../src/wql';
 import { toEventRows } from '../src/derivation';
-import { QueryService, type EventStore } from '../src/QueryService';
+import { QueryService, selectSplitSegmentEvents, type EventStore } from '../src/QueryService';
 
 const DAY = 86_400_000;
 const day0 = Math.floor(1_700_000_000_000 / DAY) * DAY;
@@ -129,5 +129,68 @@ describe('QueryService.runFind for :session (#1041/#1042)', () => {
     const events = res.runs!.flatMap((r) => r.events);
     expect(events).toHaveLength(6);
     expect(new Set(events.map((e) => e.id)).size).toBe(6);
+  });
+});
+
+describe('selectSplitSegmentEvents (WW-164)', () => {
+  it('excludes flat Rounds-only R3 container segments when effort leaves are present', () => {
+    const events: EventRecord[] = [
+      {
+        id: 'r3-container',
+        resultId: 'r1',
+        noteId: 'n1',
+        blockContentId: 'bc-1',
+        grain: 'event',
+        outputType: 'segment',
+        sourceBlockKey: 'rounds-block-0',
+        stackLevel: 3,
+        timestamp: day0,
+        timeSpan: { started: day0, ended: day0 + 30_000 },
+        metrics: [
+          { type: 'rounds' as never, value: 3, origin: 'parser' },
+          { type: 'elapsed' as never, value: 30_000, origin: 'runtime' },
+        ],
+      } as EventRecord,
+      {
+        id: 'leaf-1',
+        resultId: 'r1',
+        noteId: 'n1',
+        blockContentId: 'bc-1',
+        grain: 'event',
+        outputType: 'segment',
+        sourceBlockKey: 'leaf-burpees-1',
+        effortSlug: 'burpees',
+        stackLevel: 2,
+        timestamp: day0,
+        timeSpan: { started: day0 + 1000, ended: day0 + 10_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'burpees', origin: 'parser' },
+          { type: 'rep' as never, value: 10, origin: 'parser' },
+        ],
+      } as EventRecord,
+    ];
+
+    const selected = selectSplitSegmentEvents(events);
+    expect(selected.map((e) => e.id)).toEqual(['leaf-1']);
+  });
+
+  it('retains pure timer segments when no effort leaves exist', () => {
+    const events: EventRecord[] = [
+      {
+        id: 'timer-1',
+        resultId: 'r2',
+        noteId: 'n2',
+        blockContentId: 'bc-2',
+        grain: 'event',
+        outputType: 'segment',
+        sourceBlockKey: 'emom-interval-1',
+        stackLevel: 2,
+        timestamp: day0,
+        timeSpan: { started: day0, ended: day0 + 60_000 },
+        metrics: [{ type: 'duration' as never, value: 60_000, origin: 'parser' }],
+      } as EventRecord,
+    ];
+
+    expect(selectSplitSegmentEvents(events).map((e) => e.id)).toEqual(['timer-1']);
   });
 });

@@ -4,14 +4,17 @@ import {
   dispatchClockCommand,
   getClockSnapshot,
   type ClockCommand,
-  type ClockSnapshot,
 } from '@/clock/clockCommands';
 import { requestAgentConfirmation } from './AgentConfirmHost';
 import { recordWebMcpToolInvocation, trackMountedWebMcpTool } from './toolLogStore';
 import { waitForUiCommit } from './uiCommit';
 import { uiClockControlSchema } from './uiToolSpecs';
 
-export const LiveClockAgentTools: React.FC<{ clock: ClockSnapshot }> = () => {
+function toJsonPayload<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export const LiveClockAgentTools: React.FC = () => {
   useEffect(() => {
     return trackMountedWebMcpTool({
       name: 'ui_clock_control',
@@ -44,10 +47,19 @@ export const LiveClockAgentTools: React.FC<{ clock: ClockSnapshot }> = () => {
         }
 
         if (args.command === 'status') {
-          return {
+          const res = toJsonPayload({
             accepted: true,
+            command: 'status' as const,
             snapshot: current,
-          };
+          });
+          recordWebMcpToolInvocation({
+            toolName: 'ui_clock_control',
+            timestamp: Date.now(),
+            durationMs: Math.round(performance.now() - started),
+            ok: true,
+            argsPreview: JSON.stringify(args).slice(0, 120),
+          });
+          return res;
         }
 
         if (args.command === 'stop-confirm') {
@@ -122,11 +134,11 @@ export const LiveClockAgentTools: React.FC<{ clock: ClockSnapshot }> = () => {
         const latestBefore = getClockSnapshot() ?? current;
         const accepted = dispatchClockCommand(latestBefore.runId, cmd);
         await waitForUiCommit();
-        const res = {
+        const res = toJsonPayload({
           accepted,
           command: args.command,
           snapshot: getClockSnapshot(),
-        };
+        });
         recordWebMcpToolInvocation({
           toolName: 'ui_clock_control',
           timestamp: Date.now(),

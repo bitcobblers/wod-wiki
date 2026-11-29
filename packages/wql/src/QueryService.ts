@@ -1159,7 +1159,6 @@ export function selectSplitSegmentEvents(events: readonly EventRecord[]): EventR
   const rawSegments = events.filter(
     (e) => e.grain !== 'summary' && e.outputType === 'segment' && !isStructuralSegmentEvent(e),
   );
-  const maxStackLevel = rawSegments.reduce((max, e) => Math.max(max, e.stackLevel ?? 0), 0);
   const hasEffortLeaves = rawSegments.some((e) => {
     if (e.effortSlug) return true;
     const metrics = visibleRowMetrics(e.metrics);
@@ -1167,12 +1166,11 @@ export function selectSplitSegmentEvents(events: readonly EventRecord[]): EventR
   });
   if (!hasEffortLeaves) return rawSegments;
   return rawSegments.filter((e) => {
-    if ((e.stackLevel ?? 0) >= maxStackLevel) return true;
     if (e.effortSlug) return true;
     const metrics = visibleRowMetrics(e.metrics);
     return metrics.some((m) => {
       const t = String(m.type ?? '').toLowerCase();
-      return t === 'effort' || t === 'rep' || t === 'reps' || t === 'distance';
+      return t === 'effort' || t === 'rep' || t === 'reps' || t === 'distance' || t === 'resistance';
     });
   });
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { autocompletion, completionStatus, selectedCompletionIndex, startCompletion } from '@codemirror/autocomplete';
@@ -536,5 +536,42 @@ describe('WQL text editor keyboard and lint', () => {
     expect(floating.className).toContain('inset-x-0');
     expect(floating.className).toContain('top-0');
     expect(floating.contains(screen.getByTestId('wql-composer'))).toBe(true);
+  });
+
+  it('WW-178: commits bare quickText on blur without pressing Enter', () => {
+    const change = vi.fn();
+    render(<WqlComposer compact surface="popover" initialQuery=":equipment" onQueryChange={change} />);
+    const input = screen.getByTestId('wql-inline-text-input');
+    fireEvent.change(input, { target: { value: 'kettlebell' } });
+    fireEvent.blur(input);
+    expect(change).toHaveBeenLastCalledWith(':equipment{text:kettlebell}');
+  });
+
+  it('WW-178: debounces bare quickText into a text: filter without Enter or blur, while keeping colon filter syntax intact', () => {
+    vi.useFakeTimers();
+    try {
+      const change = vi.fn();
+      render(<WqlComposer compact surface="popover" initialQuery=":effort" onQueryChange={change} />);
+      const input = screen.getByTestId('wql-inline-text-input');
+
+      fireEvent.change(input, { target: { value: 'dumbbell' } });
+      expect(change).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(change).toHaveBeenLastCalledWith(':effort{text:dumbbell}');
+
+      // Typing tags:cardio quickly opens the tags picker rather than committing "tags" as text:
+      fireEvent.change(screen.getByTestId('wql-inline-text-input'), { target: { value: 'tags:cardio' } });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.getByTestId('wql-picker-search')).toBeDefined();
+      expect((screen.getByTestId('wql-picker-search') as HTMLInputElement).value).toBe('tags cardio');
+      expect(change).not.toHaveBeenCalledWith(':effort{text:tags}');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

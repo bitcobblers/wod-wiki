@@ -95,6 +95,12 @@ const CANONICAL_METRIC_UNITS: Record<string, string> = {
   'calc.tis': 'pts',
   totalvolume: 'kg',
   'calc.totalvolume': 'kg',
+  segmentvolume: 'kg',
+  'calc.segmentvolume': 'kg',
+  'calc.pct1rm': '%',
+  pct1rm: '%',
+  'calc.repdensity': 'reps/min',
+  repdensity: 'reps/min',
   totalwork: 'kg',
   'calc.totalwork': 'kg',
   reps: 'reps',
@@ -133,7 +139,7 @@ function isInternalAuxMetric(m: IMetric): boolean {
   return INTERNAL_AUX_METRIC_TYPES.has(String(m.type ?? '').trim().toLowerCase());
 }
 
-function sanitizeMetricForDisplay(m: IMetric): IMetric {
+function sanitizeMetricForDisplay(m: IMetric, opts?: { omitUnit?: boolean }): IMetric {
   if (typeof m.value !== 'number' || !Number.isFinite(m.value) || m.image !== undefined) return m;
   const typeLower = String(m.type ?? '').toLowerCase();
   const inferredUnit = inferCanonicalUnit(m);
@@ -142,9 +148,11 @@ function sanitizeMetricForDisplay(m: IMetric): IMetric {
     const formatted = formatDecimalPace(m.value, unitLower);
     return { ...m, ...(inferredUnit ? { unit: inferredUnit } : {}), image: formatted };
   }
-  const rounded = Math.round(m.value * 100) / 100;
+  const rounded = Math.round(m.value * 10) / 10;
   // Format numeric metrics carrying an explicit or canonical unit so Raw Events
   // & Analytics summary cells never render bare unitless numbers (WW-092).
+  // When a dynamic column already displays the uniform unit in its header,
+  // keep cell text concise by omitting the repeated unit suffix.
   const skipUnitImage =
     typeLower === 'duration' ||
     typeLower === 'time' ||
@@ -154,7 +162,7 @@ function sanitizeMetricForDisplay(m: IMetric): IMetric {
     typeLower === 'rep';
   const formattedImage =
     inferredUnit && !skipUnitImage
-      ? `${rounded} ${inferredUnit}`
+      ? (opts?.omitUnit ? String(rounded) : `${rounded} ${inferredUnit}`)
       : undefined;
   if (rounded === m.value && inferredUnit === m.unit && formattedImage === undefined) return m;
   return {
@@ -166,9 +174,9 @@ function sanitizeMetricForDisplay(m: IMetric): IMetric {
 }
 
 /** Metric badges for a statement/output metric group. */
-export function presentBadges(metrics: Iterable<IMetric>): ReactNode {
+export function presentBadges(metrics: Iterable<IMetric>, opts?: { omitUnit?: boolean }): ReactNode {
   const tokens = metricPresentation.presentGroup(
-    Array.from(metrics, sanitizeMetricForDisplay),
+    Array.from(metrics, (m) => sanitizeMetricForDisplay(m, opts)),
     'runtime-badge',
   );
   return (
@@ -669,6 +677,8 @@ interface SessionColumnDef {
   metricTypeLower?: string;
   /** Default metric type written on inline edit. */
   editableType?: string;
+  /** Uniform unit shared by all values in this dynamic column (displayed once in header). */
+  uniformUnit?: string;
 }
 
 const BASE_COLUMNS: readonly SessionColumnDef[] = [
@@ -748,7 +758,23 @@ function buildActiveColumns(
   // spawning 1-row sparse columns across the whole event table (WW-092).
   const dynamicCols: SessionColumnDef[] = [];
   const seenDynamic = new Set<string>();
+  const unitsByDynamicKey = new Map<string, Set<string>>();
   let hasAnalyticsRows = false;
+  const recordUnit = (key: string, m: IMetric) => {
+    const unit = inferCanonicalUnit(m)?.trim();
+    if (!unit) return;
+    const unitLower = unit.toLowerCase();
+    // Distance-pace values format as `1:05 /km` inline instead of placing `/km` in the header.
+    if (String(m.type ?? '').toLowerCase() === 'pace' && (unitLower === 'min/km' || unitLower === 'min/mi')) {
+      return;
+    }
+    let set = unitsByDynamicKey.get(key);
+    if (!set) {
+      set = new Set<string>();
+      unitsByDynamicKey.set(key, set);
+    }
+    set.add(unit);
+  };
   for (const row of outputs) {
     if (!row.metrics) continue;
     if (String(row.outputType ?? '').toLowerCase() === 'analytics') {
@@ -768,15 +794,36 @@ function buildActiveColumns(
             metricTypeLower: 'metminutes',
           });
         }
+        recordUnit('metminutes', m);
         continue;
       }
       const rawType = String(m.type ?? '').trim();
       if (!rawType) continue;
       const lower = rawType.toLowerCase();
-      if (isBaseBucketType(lower) || seenDynamic.has(lower)) continue;
+      if (isBaseBucketType(lower)) continue;
       if (typeof m.value === 'number' && Number.isFinite(m.value)) {
-        seenDynamic.add(lower);
-        dynamicCols.push(makeCustomMetricColumn(rawType));
+        if (!seenDynamic.has(lower)) {
+          seenDynamic.add(lower);
+          dynamicCols.push(makeCustomMetricColumn(rawType));
+        }
+        recordUnit(lower, m);
+      }
+    }
+  }
+
+  for (const col of dynamicCols) {
+    const key = col.metricTypeLower ?? col.id.toLowerCase();
+    const units = unitsByDynamicKey.get(key);
+    if (units && units.size === 1) {
+      const [onlyUnit] = units;
+      col.uniformUnit = onlyUnit;
+      const escaped = onlyUnit!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const headerAlreadyHasUnit =
+        onlyUnit === '%'
+          ? col.header.includes('%')
+          : new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(col.header);
+      if (!headerAlreadyHasUnit) {
+        col.header = `${col.header} (${onlyUnit})`;
       }
     }
   }
@@ -1576,10 +1623,10 @@ export function OutputStatementsTable({
                                   title={`Click to edit ${col.header}`}
                                   className="inline-flex flex-wrap items-center gap-1 rounded hover:ring-1 hover:ring-primary/50 cursor-pointer text-left"
                                 >
-                                  {presentBadges(badges)}
+                                  {presentBadges(badges, { omitUnit: Boolean(col.uniformUnit) })}
                                 </button>
                               ) : (
-                                presentBadges(badges)
+                                presentBadges(badges, { omitUnit: Boolean(col.uniformUnit) })
                               )
                             ) : isEditableCol ? (
                               <button

@@ -24,6 +24,7 @@ import {
   type QueryServiceStores,
 } from '@bitcobblers/wod-wiki-wql';
 import { seedMetaKey } from '../seed/contract';
+import { listScopedPropertyOverrides } from '../notebook/propertyInheritance';
 
 export type DatasetStore = {
   getDataset(name: string): { events: EventRecord[]; notes: Note[] } | undefined;
@@ -153,10 +154,24 @@ export function buildQueryServiceStoresFromStorage(
 
   const effortStore: EffortQueryStore = options.effortStore ?? {
     getAllEfforts: async () => {
-      const stored = await storage.readonly('efforts').getAll();
+      const [stored, customOverrides] = await Promise.all([
+        storage.readonly('efforts').getAll(),
+        listScopedPropertyOverrides(storage, { notebookId: 'notebook/custom', kind: 'effort' }),
+      ]);
       const bySlug = new Map<string, IEffort>();
       for (const eff of bundledEfforts) bySlug.set(eff.slug, eff);
       for (const eff of stored) bySlug.set(eff.slug, eff);
+      for (const ov of customOverrides) {
+        if (!ov.payload) continue;
+        const entity = ov.payload as unknown as IEffort;
+        bySlug.set(ov.slug, {
+          ...entity,
+          slug: ov.slug,
+          registrySource: 'user',
+          ownerNoteId: ov.ownerNoteId,
+          sourceId: 'notebook/custom',
+        });
+      }
       return [...bySlug.values()];
     },
   };

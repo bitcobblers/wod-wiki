@@ -701,4 +701,109 @@ describe('Results Experience Phase 2 UI components', () => {
     const volCells = Array.from(bodyRows[2]!.querySelectorAll('td')).map((td) => td.textContent ?? '');
     expect(volCells[summaryColIdx]).toContain('360 kg');
   });
+
+  it('WW-164 & WW-092: Splits drops flat R3 container, sorts chronologically, humanizes custom headers, and Raw Events uses 1-decimal uniform-unit headers', () => {
+    const t0 = 1_735_689_600_000;
+    const mixedRun = {
+      resultId: 'res-ww164',
+      noteId: 'note-ww164',
+      timestamp: t0,
+      durationMs: 65_000,
+      events: [
+        {
+          id: 'ev-r3',
+          resultId: 'res-ww164',
+          noteId: 'note-ww164',
+          blockContentId: 'bc-1',
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'rounds-r3',
+          stackLevel: 3,
+          timestamp: t0,
+          timeSpan: { started: t0, ended: t0 + 60_000 },
+          metrics: [{ type: 'rounds' as never, value: 3, origin: 'parser' }],
+        },
+        {
+          id: 'ev-later',
+          resultId: 'res-ww164',
+          noteId: 'note-ww164',
+          blockContentId: 'bc-1',
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'stmt-2',
+          effortSlug: 'thruster',
+          stackLevel: 1,
+          timestamp: t0,
+          timeSpan: { started: t0 + 30_000, ended: t0 + 60_000 },
+          metrics: [
+            { type: 'effort' as never, value: 'thruster', origin: 'parser' },
+            { type: 'rep' as never, value: 10, origin: 'parser' },
+            { type: 'metMinutes' as never, value: 1.47, unit: 'MET-min', origin: 'runtime' },
+            { type: 'segmentVolume' as never, value: 400, unit: 'kg', origin: 'runtime' },
+            { type: 'calc.pct1rm' as never, value: 66.67, unit: '%', origin: 'runtime' },
+            { type: 'metMinutesEstimated' as never, value: 1, origin: 'runtime' },
+          ],
+        },
+        {
+          id: 'ev-earlier',
+          resultId: 'res-ww164',
+          noteId: 'note-ww164',
+          blockContentId: 'bc-1',
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'stmt-1',
+          effortSlug: 'pull-ups',
+          stackLevel: 1,
+          timestamp: t0,
+          timeSpan: { started: t0 + 1_000, ended: t0 + 25_000 },
+          metrics: [
+            { type: 'effort' as never, value: 'pull-ups', origin: 'parser' },
+            { type: 'rep' as never, value: 15, origin: 'parser' },
+            { type: 'metMinutes' as never, value: 0.84, unit: 'MET-min', origin: 'runtime' },
+            { type: 'pace' as never, value: 16.19, unit: 'reps/min', origin: 'runtime' },
+          ],
+        },
+      ],
+    } as never;
+
+    const { container: gridContainer } = render(
+      <ResultsSpreadsheetGrid run={mixedRun} activeTab="splits" />,
+    );
+    fireEvent.click(screen.getByTestId('spreadsheet-preset-all'));
+    const gridText = gridContainer.textContent ?? '';
+    expect(gridText).not.toContain('Split 1');
+    expect(gridText).not.toContain('MetMinutes');
+    expect(gridText).not.toContain('SegmentVolume');
+    expect(gridText).not.toContain('Calc.pct1rm');
+    expect(gridText).not.toContain('MetMinutesEst');
+    expect(gridText).toContain('MET Minutes');
+    expect(gridText).toContain('Segment Volume');
+    expect(gridText).toContain('% 1RM');
+
+    const splitRows = Array.from(gridContainer.querySelectorAll('tbody tr'));
+    expect(splitRows).toHaveLength(2);
+    expect(splitRows[0]!.textContent).toContain('Pull Ups');
+    expect(splitRows[1]!.textContent).toContain('Thruster');
+
+    // OutputStatementsTable: uniform units move into column header + 1-decimal rounding
+    const { container: rawContainer } = render(
+      <OutputStatementsTable
+        timeOrigin={t0}
+        defaultFilter="all"
+        outputs={(mixedRun as { events: never[] }).events}
+      />,
+    );
+    const rawHeaders = Array.from(rawContainer.querySelectorAll('thead th')).map((th) => th.textContent ?? '');
+    expect(rawHeaders.some((h) => h.includes('MET-min'))).toBe(true);
+    expect(rawHeaders.some((h) => h.includes('Pace (reps/min)'))).toBe(true);
+    expect(rawHeaders.some((h) => h.includes('% 1RM'))).toBe(true);
+
+    const rawText = rawContainer.textContent ?? '';
+    expect(rawText).toContain('1.5');
+    expect(rawText).toContain('16.2');
+    expect(rawText).toContain('66.7');
+    expect(rawText).not.toContain('1.47 MET-min');
+    expect(rawText).not.toContain('16.19 reps/min');
+    expect(rawText).not.toContain('66.67 %');
+  });
 });

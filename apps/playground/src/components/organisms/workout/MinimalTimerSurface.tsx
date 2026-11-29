@@ -44,7 +44,7 @@ export const MinimalTimerSurface: React.FC<TimerSurfaceProps> = ({
 
   return (
     <div
-      className="@container flex h-full flex-col bg-background text-foreground"
+      className="@container flex h-full w-full max-w-full flex-col overflow-x-hidden bg-background text-foreground"
       onTouchStart={swipe.onTouchStart}
       onTouchMove={swipe.onTouchMove}
       onTouchEnd={swipe.onTouchEnd}

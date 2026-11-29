@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { buildQueryServiceStoresFromStorage } from '../src/storage/queryServiceStores';
+import { saveScopedPropertyOverride } from '../src/notebook/propertyInheritance';
 
 describe('buildQueryServiceStoresFromStorage — bulk relation batching (WW-036)', () => {
   it('fetches tags, efforts, equipment, placements, and typed tags for multiple notes in a single batch', async () => {
@@ -145,5 +146,37 @@ describe('buildQueryServiceStoresFromStorage — bulk relation batching (WW-036)
     ]);
     expect(indexReads).toBe(1);
     expect(rows.map((r) => r.id).sort()).toEqual(['ev-1', 'ev-3']);
+  });
+
+  it('WW-181: surfaces notebook/custom effort overrides in effortStore and stamps effort/equipment types on override notes', async () => {
+    const client = createClient({ url: ':memory:' });
+    const storage = new SqlStorage(libsqlDatabase(client));
+
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'qa-custom-effort',
+      title: 'QA Custom Effort',
+      rawContent: '---\nslug: qa-custom-effort\nlabel: QA Custom Effort\nbaseAttributes:\n  met: 6\n  discipline: strength\n---\n# QA Custom Effort\n',
+    });
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'equipment',
+      slug: 'qa-custom-equipment',
+      title: 'QA Custom Equipment',
+      rawContent: '---\ntype: equipment\nslug: qa-custom-equipment\nlabel: QA Custom Equipment\n---\n# QA Custom Equipment\n',
+    });
+
+    const effortNote = await storage.readonly('notes').get('override/custom/effort/qa-custom-effort');
+    const equipmentNote = await storage.readonly('notes').get('override/custom/equipment/qa-custom-equipment');
+    expect(effortNote?.type).toBe('effort');
+    expect(equipmentNote?.type).toBe('equipment');
+
+    const stores = buildQueryServiceStoresFromStorage(storage, { coalesce: false });
+    const efforts = await stores.effortStore!.getAllEfforts();
+    const custom = efforts.find((e) => e.slug === 'qa-custom-effort');
+    expect(custom).toBeDefined();
+    expect(custom?.ownerNoteId).toBe('override/custom/effort/qa-custom-effort');
+    expect(custom?.registrySource).toBe('user');
   });
 });
