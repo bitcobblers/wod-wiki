@@ -75,6 +75,10 @@ export interface FullscreenTimerProps {
   initialResumeStatus?: 'running' | 'paused';
   /** Completed Next transitions to replay on resume after reload (WW-184). */
   initialAdvanceCount?: number;
+  /** Per-completed-step elapsed durations (ms) from checkpoint (WW-142). */
+  initialStepDurationsMs?: number[];
+  /** User-committed actual rep counts keyed by step/target (WW-142). */
+  initialStepActualReps?: Record<string, number>;
   /** Called when the inner runtime is created — host can send gate-popping events (e.g. Next to clear WaitingToStart). */
   onRuntimeReady?: (runtime: IScriptRuntime) => void;
   /** Called once when the inner runtime transitions from idle to running. */
@@ -120,6 +124,8 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
   initialStartedAt,
   initialResumeStatus,
   initialAdvanceCount,
+  initialStepDurationsMs,
+  initialStepActualReps,
   onRuntimeReady,
   onRunStarted,
   externalStop,
@@ -638,7 +644,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
             type="button"
             onClick={handleClose}
             title="Stop Session"
-            className="flex h-11 min-w-[44px] items-center justify-center rounded-pill bg-muted/50 px-4 text-sm font-medium text-muted-foreground shadow-[rgba(0,0,0,0.06)_0px_1px_2px] transition-colors hover:bg-muted hover:text-foreground"
+            className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-pill bg-muted/50 px-3 sm:px-4 text-sm font-medium text-muted-foreground shadow-[rgba(0,0,0,0.06)_0px_1px_2px] transition-colors hover:bg-muted hover:text-foreground"
           >
             Stop
           </button>
@@ -668,6 +674,8 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
             initialStartedAt={initialStartedAt}
             initialResumeStatus={initialResumeStatus}
             initialAdvanceCount={initialAdvanceCount}
+            initialStepDurationsMs={initialStepDurationsMs}
+            initialStepActualReps={initialStepActualReps}
             onRuntimeReady={onRuntimeReady}
             onRunStarted={handleRunStarted}
             externalStop={externalStop || haltRequested}

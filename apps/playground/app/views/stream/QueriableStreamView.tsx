@@ -70,6 +70,7 @@ import { subscribeNotebooks } from '@/services/NotebookService'
 import { removeRecentVisit } from '../../nav/panels/ConditionsNavPanel'
 import { ProgressBar } from '../../components/atoms/ProgressBar'
 import { parseQuery, isFindQuery, isPipelineQuery, notebookSlugFromId, serialize, type NoteUsageCounts, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine'
+import { deleteSessionFromStorage } from '@bitcobblers/wod-wiki-engine/agent'
 import { suggestWqlSyntaxHint, wqlFilterKeys, wqlGroupingDimensions } from '@bitcobblers/wod-wiki-wql'
 import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui'
 import { createPortal } from 'react-dom'
@@ -135,7 +136,7 @@ import { QueryToDashboardDialog } from '../analytics/QueryToDashboardDialog'
 import { CanvasProse } from '../../canvas/CanvasProse'
 import { seedNoteId } from '@/services/feed/FeedImporter'
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider'
-import { useSeedContent } from '@/services/content/seedContent'
+import { invalidateSeedContent, useSeedContent } from '@/services/content/seedContent'
 import { registerActiveStreamBridge, setSurfaceBusy } from '@/agent/surfaceBridges'
 
 const contentProvider = new IndexedDBContentProvider()
@@ -751,6 +752,34 @@ export function QueriableStreamView({
       setDeletingNotebook(false)
     }
   }, [pendingDeleteNotebook, deletingNotebook, notebookSlugParam, navigate])
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<Entry | null>(null)
+  const [deletingSession, setDeletingSession] = useState(false)
+  const handleDeleteSessionEntry = useCallback((entry: Entry) => {
+    setActionError(null)
+    setPendingDeleteSession(entry)
+  }, [])
+  const handleConfirmDeleteSession = useCallback(async () => {
+    if (!pendingDeleteSession || deletingSession) return
+    const targetSessionId = pendingDeleteSession.execution?.resultId ?? pendingDeleteSession.id
+    const deletedTitle = pendingDeleteSession.title
+    setActionError(null)
+    setDeletingSession(true)
+    try {
+      await deleteSessionFromStorage(storageService.storage, targetSessionId)
+      invalidateSeedContent()
+      setPendingDeleteSession(null)
+      setSavedTick(t => t + 1)
+      toast({
+        title: 'Deleted session',
+        description: `Deleted “${deletedTitle}” and its recorded events.`,
+      })
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err))
+      setPendingDeleteSession(null)
+    } finally {
+      setDeletingSession(false)
+    }
+  }, [pendingDeleteSession, deletingSession])
   const createNotebookDialog = (isNotebooksRoute || Boolean(notebookSlugParam)) ? (
     <CreateNotebookDialog
       open={createNotebookOpen}
@@ -2392,6 +2421,7 @@ export function QueriableStreamView({
             onMoveNotebook={(entry, notebookId) => void handleMoveNotebook(entry.id, notebookId)}
             onEditNotebook={e => void handleOpenEditNotebook(e)}
             onDeleteNotebook={e => void handleDeleteNotebookEntry(e)}
+            onDeleteSession={e => handleDeleteSessionEntry(e)}
           />
         ) : (loading || awaitingFeedEntries) && entries.length === 0 ? (
           <div className="py-16 text-center text-xs text-muted-foreground" data-testid="stream-loading">
@@ -2450,6 +2480,7 @@ export function QueriableStreamView({
                               onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
                               onEditNotebook={(e) => void handleOpenEditNotebook(e)}
                               onDeleteNotebook={(e) => void handleDeleteNotebookEntry(e)}
+                              onDeleteSession={(e) => handleDeleteSessionEntry(e)}
                             />
                           ))}
                         </div>
@@ -2503,6 +2534,7 @@ export function QueriableStreamView({
                           onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
                           onEditNotebook={(e) => void handleOpenEditNotebook(e)}
                           onDeleteNotebook={(e) => void handleDeleteNotebookEntry(e)}
+                          onDeleteSession={(e) => handleDeleteSessionEntry(e)}
                         />
                       ))}
                     </div>
@@ -2626,6 +2658,38 @@ export function QueriableStreamView({
               onClick={() => void handleConfirmDeleteNotebook()}
             >
               {deletingNotebook ? 'Deleting…' : 'Delete notebook'}
+            </Button>
+          </DialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Safe Session Delete Confirmation Dialog (WW-166) */}
+      <AlertDialog
+        open={pendingDeleteSession !== null}
+        onOpenChange={(open) => { if (!open && !deletingSession) setPendingDeleteSession(null) }}
+      >
+        <AlertDialogBackdrop />
+        <AlertDialogContent className="max-w-sm" data-testid={TEST_IDS.SESSION_DELETE_DIALOG}>
+          <DialogHeader>
+            <AlertDialogTitle>
+              Delete &ldquo;{pendingDeleteSession?.title || 'session'}&rdquo;?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes this recorded workout session and its events. Your underlying workout note stays intact.
+            </AlertDialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <AlertDialogClose disabled={deletingSession}>
+              Cancel
+            </AlertDialogClose>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingSession}
+              data-testid="session-delete-confirm"
+              onClick={() => void handleConfirmDeleteSession()}
+            >
+              {deletingSession ? 'Deleting…' : 'Delete session'}
             </Button>
           </DialogFooter>
         </AlertDialogContent>

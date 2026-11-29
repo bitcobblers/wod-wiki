@@ -762,4 +762,95 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
       expect(useActiveRunStore.getState().execution.status).toBe('running');
     });
   });
+
+  it('WW-142: Resume workout preserves non-zero elapsed time, Session strip clock, and user-committed rep overrides', async () => {
+    const { pendingRuntimes } = await import('../../../../app/runtimeStore');
+    const { dispatchClockCommand, getClockSnapshot } = await import('@/clock/clockCommands');
+    pendingRuntimes.clear();
+
+    const script = '3 rounds\n  5 Pushups\n  10 Squats';
+    useActiveRunStore.getState().setActiveSessionMeta('sess-ww142-override', 'note-ww142-override');
+    render(
+      <RuntimeTimerPanel
+        block={makeBlock(script)}
+        resultId="sess-ww142-override"
+        noteId="note-ww142-override"
+        autoStart
+        onClose={() => undefined}
+      />,
+    );
+
+    await startFromReadyGate();
+
+    const snap = getClockSnapshot();
+    expect(snap).not.toBeNull();
+    const firstOcc = snap!.reps[0]!.occurrenceId;
+    expect(dispatchClockCommand(snap!.runId, { kind: 'reps-set', occurrenceId: firstOcc, value: 8 })).toBe(true);
+
+    // Advance past Pushups (with 8 reps recorded) into 10 Squats
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await waitFor(() => {
+      expect(useActiveRunStore.getState().runtime?.stack.current?.label).toContain('Squats');
+    });
+
+    const cp = getLiveRunCheckpoint('note-ww142-override');
+    expect(cp?.advanceCount).toBe(1);
+    expect(cp?.stepActualReps?.['0:0']).toBe(8);
+    cleanup();
+
+    // Inject realistic elapsed checkpoint (39s total, 27s spent in Pushups) and click Resume
+    useActiveRunStore.getState().setRuntime(null);
+    saveLiveRunCheckpoint({
+      ...cp!,
+      elapsedMs: 39_000,
+      stepDurationsMs: [27_000],
+    });
+    render(
+      <MemoryRouter initialEntries={['/note/note-ww142-override']}>
+        <Routes>
+          <Route path="/note/:noteId" element={<HaltedRunNotice noteId="note-ww142-override" />} />
+          <Route path="/run/:runtimeId" element={<div data-testid="ww142-resumed-route" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId(TEST_IDS.LIVE_RUN_RESUME));
+    await waitFor(() => expect(screen.getByTestId('ww142-resumed-route')).toBeDefined());
+
+    const [[, pending]] = Array.from(pendingRuntimes.entries());
+    expect(pending.resumeElapsedMs).toBe(39_000);
+    expect(pending.resumeStepDurationsMs).toEqual([27_000]);
+    expect(pending.resumeStepActualReps?.['0:0']).toBe(8);
+    cleanup();
+    pendingRuntimes.clear();
+
+    render(
+      <RuntimeTimerPanel
+        block={makeBlock(script)}
+        resultId="sess-ww142-resumed-override"
+        noteId="note-ww142-override"
+        autoStart
+        initialElapsedMs={pending.resumeElapsedMs}
+        initialStartedAt={pending.resumeStartedAt}
+        initialResumeStatus="running"
+        initialAdvanceCount={pending.resumeAdvanceCount}
+        initialStepDurationsMs={pending.resumeStepDurationsMs}
+        initialStepActualReps={pending.resumeStepActualReps}
+        onClose={() => undefined}
+      />,
+    );
+
+    await waitFor(() => {
+      const rt = useActiveRunStore.getState().runtime;
+      expect(rt?.stack.current?.label).toContain('Squats');
+      expect(useActiveRunStore.getState().execution.status).toBe('running');
+    });
+
+    const resumedRt = useActiveRunStore.getState().runtime!;
+    expect(useActiveRunStore.getState().execution.elapsedTime).toBeGreaterThanOrEqual(38_000);
+    const segmentOutputs = resumedRt.getOutputStatements().filter((o) => o.outputType === 'segment' && o.sourceBlockKey !== 'waiting-to-start' && !o.sourceBlockKey.startsWith('session-root'));
+    expect(segmentOutputs.length).toBeGreaterThanOrEqual(1);
+    const firstCompleted = segmentOutputs[0]!;
+    const userRep = firstCompleted.metrics.find((m) => m.origin === 'user' && m.type === 'rep');
+    expect(userRep?.value).toBe(8);
+  });
 });

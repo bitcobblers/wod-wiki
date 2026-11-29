@@ -169,6 +169,7 @@ export const TEST_IDS = {
   LIBRARY_ACTION_ADD: 'action-add',
   LIBRARY_ACTION_RUN: 'action-run',
   LIBRARY_ACTION_COMPARE: 'action-compare',
+  LIBRARY_ACTION_DELETE_SESSION: 'library-action-delete-session',
   LIBRARY_PUBLISH_LOCAL_FEED: 'row-publish-local-feed',
   NEW_ENTRY_PRIMARY: 'new-entry-primary',
 
@@ -264,6 +265,7 @@ export const TEST_IDS = {
   NOTE_DELETE_CONFIRM: 'note-delete-confirm',
   NOTE_LOADING_SETTLING: 'note-loading-settling',
   NOTEBOOK_DELETE_DIALOG: 'notebook-delete-dialog',
+  SESSION_DELETE_DIALOG: 'session-delete-dialog',
   TAG_LOADING_SETTLING: 'tag-loading-settling',
   TAG_NOT_FOUND: 'tag-not-found',
   TAG_NOT_FOUND_CREATE_BTN: 'tag-not-found-create-btn',

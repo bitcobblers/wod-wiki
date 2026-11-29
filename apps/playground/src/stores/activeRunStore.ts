@@ -41,6 +41,10 @@ export interface PendingRuntime {
   resumeStatus?: 'running' | 'paused';
   /** Completed Next transitions to replay on resume after reload (WW-184). */
   resumeAdvanceCount?: number;
+  /** Per-completed-step elapsed durations (ms) from checkpoint (WW-142). */
+  resumeStepDurationsMs?: number[];
+  /** User-committed actual rep counts keyed by step/target (WW-142). */
+  resumeStepActualReps?: Record<string, number>;
 }
 
 export interface ParkedRun {
@@ -111,6 +115,10 @@ export interface LiveRunCheckpoint {
   stepCount: number;
   /** Number of Next transitions past WaitingToStart at checkpoint time (WW-184). */
   advanceCount?: number;
+  /** Per-completed-step elapsed durations (ms) in completion order (WW-142). */
+  stepDurationsMs?: number[];
+  /** User-committed actual rep counts keyed by `${stepIdx}:${targetIdx}` or `active:${targetIdx}` (WW-142). */
+  stepActualReps?: Record<string, number>;
   returnTo?: string;
 }
 
@@ -165,6 +173,22 @@ function readLiveCheckpointFromStorage(): LiveRunCheckpoint | null {
       stepCount: typeof parsed.stepCount === 'number' && Number.isFinite(parsed.stepCount) ? parsed.stepCount : 0,
       ...(typeof parsed.advanceCount === 'number' && Number.isFinite(parsed.advanceCount)
         ? { advanceCount: parsed.advanceCount }
+        : {}),
+      ...(Array.isArray(parsed.stepDurationsMs)
+        ? {
+            stepDurationsMs: parsed.stepDurationsMs.filter(
+              (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0,
+            ),
+          }
+        : {}),
+      ...(parsed.stepActualReps && typeof parsed.stepActualReps === 'object' && !Array.isArray(parsed.stepActualReps)
+        ? {
+            stepActualReps: Object.fromEntries(
+              Object.entries(parsed.stepActualReps).filter(
+                ([, v]) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0,
+              ),
+            ),
+          }
         : {}),
       ...(typeof parsed.returnTo === 'string' ? { returnTo: parsed.returnTo } : {}),
     };

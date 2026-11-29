@@ -3,10 +3,11 @@
  * `modelContext.executeTool` call shapes agents actually use, so arguments
  * reach tool handlers instead of being defaulted to `{}` by the polyfill.
  */
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { requireDestructiveConfirmation, wodNoteDeleteTool, wodNotebookDeleteTool, wodNotebookSaveTool } from '@bitcobblers/wod-wiki-engine/agent';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
+import { useClockController, type ClockCommand, type ClockSnapshot } from '@/clock/clockCommands';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
 import { SettingsPage } from '../pages/SettingsPage';
 import { AgentConfirmHost, requestAgentConfirmation, isAgentConfirmHostMounted } from './AgentConfirmHost';
@@ -183,6 +184,24 @@ describe('installModelContextExecuteToolAdapter (WW-025)', () => {
     expect(viaExecute).toEqual(mcpEnvelope);
     expect(typeof viaCall).toBe('object');
     expect(viaCall).toEqual(mcpEnvelope);
+  });
+
+  it('WW-187: delivers secondArg input when firstArg is a plain listTools() descriptor without origin/window', async () => {
+    const tools = [makeRegisteredTool('ui_clock_control')];
+    const { mc, calls } = makeFakeModelContext(tools);
+    installModelContextExecuteToolAdapter(mc);
+
+    // listTools() entries expose `{ name, title, description, inputSchema }` without `origin`/`window`.
+    const listToolsItem = {
+      name: 'ui_clock_control',
+      title: 'Control Live Workout Clock',
+      description: 'Dispatch clock commands',
+    };
+    await mc.executeTool(listToolsItem, { command: 'status' });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args[0]).toBe(tools[0]);
+    expect(calls[0].args[1]).toEqual({ command: 'status' });
   });
 });
 
@@ -377,6 +396,93 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
       const approveNbBtn = await screen.findByTestId('agent-confirm-approve');
       fireEvent.click(approveNbBtn);
       await expect(deleteNbPromise).resolves.toMatchObject({ notebookId: targetNbId, deleted: true });
+    } finally {
+      await host?.cleanup();
+    }
+  });
+
+  it('WW-187: ui_clock_control returns non-empty structuredContent + snapshot even when entry has undefined optional fields', async () => {
+    const registeredTools = new Map<string, { execute: (args: unknown) => Promise<unknown> }>();
+    const docFake = makeFakeModelContext([]);
+    docFake.mc.registerTool = async (tool?: { name?: string; execute?: (args: unknown) => Promise<unknown> }) => {
+      if (tool?.name && tool.execute) {
+        registeredTools.set(tool.name, { execute: tool.execute });
+      }
+      return { unregister() {} };
+    };
+    (document as unknown as Record<string, unknown>).modelContext = docFake.mc;
+
+    const commandsReceived: ClockCommand[] = [];
+    const baseSnapshot: ClockSnapshot = {
+      runId: 'run-ww187-test',
+      phase: 'live',
+      status: 'running',
+      canNext: true,
+      canStop: true,
+      stopRequested: false,
+      reps: [{ occurrenceId: 'occ-1', label: 'Burpees', actual: null, target: 10 }],
+      selectedOccurrenceId: 'occ-1',
+      entry: {
+        fieldId: 'reps-1',
+        label: 'Burpees',
+        metricType: 'reps',
+        domain: 'integer',
+        intent: 'actual',
+        required: false,
+        value: null,
+        unit: 'reps',
+        index: 0,
+        total: 1,
+        alternatives: undefined,
+        selectedIndex: undefined,
+      },
+      error: null,
+      saving: false,
+    };
+
+    const TestClockHarness: React.FC = () => {
+      useClockController(baseSnapshot, (cmd) => {
+        commandsReceived.push(cmd);
+        return true;
+      });
+      return null;
+    };
+
+    let host: PlaygroundRenderResult | undefined;
+    try {
+      host = await renderWithPlaygroundHost(
+        <>
+          <TestClockHarness />
+          <PlaygroundAgentProvider />
+        </>,
+        { route: '/journal' },
+      );
+
+      await waitFor(() => {
+        expect(registeredTools.has('ui_clock_control')).toBe(true);
+      });
+
+      const clockTool = registeredTools.get('ui_clock_control')!;
+      const statusOut = (await clockTool.execute({ command: 'status' })) as {
+        content?: Array<{ text?: string }>;
+        structuredContent?: { accepted?: boolean; command?: string; snapshot?: ClockSnapshot };
+      };
+      expect(statusOut.structuredContent).toMatchObject({
+        accepted: true,
+        command: 'status',
+        snapshot: { runId: 'run-ww187-test', phase: 'live', status: 'running' },
+      });
+      expect(statusOut.content?.[0]?.text).toContain('run-ww187-test');
+
+      const nextOut = (await clockTool.execute({ command: 'next' })) as {
+        structuredContent?: { accepted?: boolean; command?: string; snapshot?: ClockSnapshot };
+      };
+      expect(commandsReceived).toEqual([{ kind: 'next' }]);
+      expect(nextOut.structuredContent).toMatchObject({
+        accepted: true,
+        command: 'next',
+        snapshot: { runId: 'run-ww187-test' },
+      });
     } finally {
       await host?.cleanup();
     }

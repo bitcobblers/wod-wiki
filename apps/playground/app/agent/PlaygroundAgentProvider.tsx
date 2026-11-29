@@ -133,6 +133,15 @@ function isToolCallEnvelope(value: unknown): value is ToolCallEnvelope {
   return typeof value === 'object' && value !== null && 'name' in value;
 }
 
+function hasEnvelopePayload(envelope: ToolCallEnvelope): boolean {
+  return (
+    envelope.arguments !== undefined ||
+    envelope.input !== undefined ||
+    envelope.params !== undefined ||
+    envelope.args !== undefined
+  );
+}
+
 function unwrapEnvelopeInput(envelope: ToolCallEnvelope): object {
   const raw = envelope.arguments ?? envelope.input ?? envelope.params ?? envelope.args;
   if (typeof raw === 'string') {
@@ -219,9 +228,15 @@ export function installModelContextExecuteToolAdapter(mc: unknown): void {
         );
       }
       if (isToolCallEnvelope(firstArg)) {
-        const input = normalizeToolInput(firstArg.name, unwrapEnvelopeInput(firstArg));
+        // Support `(listToolsEntry, input)` where `firstArg` is a descriptor-like object
+        // without `origin`/`window` and without embedded `arguments`/`input`/`params`/`args`.
+        const rawInput =
+          !hasEnvelopePayload(firstArg) && typeof secondArg === 'object' && secondArg !== null
+            ? (secondArg as object)
+            : unwrapEnvelopeInput(firstArg);
+        const input = normalizeToolInput(firstArg.name, rawInput);
         const descriptor = await resolveDescriptor(getTools, firstArg.name, firstArg);
-        return normalizeMcpToolResult(await original.call(host, descriptor, input));
+        return normalizeMcpToolResult(await original.call(host, descriptor, input, args[2]));
       }
       return normalizeMcpToolResult(await original.apply(host, args));
     };
@@ -711,7 +726,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
       {activeEditor && <EditorAgentTools editor={activeEditor} />}
       {(activePeek || activeEditor) && <PeekAgentTools />}
       {activeResults && <ResultsAgentTools results={activeResults} />}
-      {activeClock && <LiveClockAgentTools clock={activeClock} />}
+      {Boolean(activeClock) && <LiveClockAgentTools />}
     </>
   );
 };

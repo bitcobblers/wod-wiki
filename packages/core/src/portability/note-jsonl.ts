@@ -106,7 +106,7 @@ function validSession(value: Record<string, unknown>): boolean {
     && (value.scheduleItemId === undefined || isString(value.scheduleItemId))
     && (value.pageId === undefined || typeof value.pageId === 'string')
     && hasValidOrigin(value.origin)
-    && (value.status === undefined || value.status === 'in-progress' || value.status === 'completed')
+    && (value.status === undefined || value.status === 'in-progress' || value.status === 'completed' || value.status === 'partial')
     && (value.public === undefined || typeof value.public === 'boolean')
     && isFiniteNumber(value.startTime) && isFiniteNumber(value.endTime)
     && isFiniteNumber(value.duration) && typeof value.completed === 'boolean'

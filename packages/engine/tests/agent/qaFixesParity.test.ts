@@ -9,6 +9,8 @@ import {
   wodNoteGetTool,
   wodNoteListTool,
   wodNoteUpsertTool,
+  wodSessionGetTool,
+  wodSessionListTool,
 } from '../../src/agent';
 import { seedMetaKey } from '../../src/seed/contract';
 
@@ -173,5 +175,67 @@ describe('QA Agent Parity & Lifecycle Fixes (WW-045, WW-046, WW-061, WW-082)', (
 
     const withCatalog = await wodNoteListTool.execute({ includeCatalog: true }, ctx);
     expect(withCatalog.totalCount).toBe(3);
+  });
+
+  it('WW-185: wod_session_list and wod_session_get report status="partial" when completed is false (including legacy status="completed" records)', async () => {
+    const storage = makeTestStorage();
+    const ctx = { storage };
+    const created = await wodNoteUpsertTool.execute(
+      { title: 'Cindy Partial', content: '# Cindy Partial\n\n```wod\n20:00 AMRAP\n  5 Pull Ups\n```' },
+      ctx,
+    );
+    const noteId = (created as { noteId: string }).noteId;
+    const savedNote = await storage.readonly('notes').get(noteId);
+    const blockId = Object.keys(savedNote?.blocks ?? {})[0]!;
+    const now = Date.now();
+
+    await storage.transaction(['sessions'], 'readwrite', async (tx) => {
+      await tx.readwrite('sessions').put({
+        id: 'sess-legacy-partial',
+        noteId,
+        blockId,
+        blockVersion: 1,
+        status: 'completed',
+        completed: false,
+        startTime: now - 30_000,
+        endTime: now,
+        duration: 30_000,
+        createdAt: now,
+      });
+      await tx.readwrite('sessions').put({
+        id: 'sess-full-completed',
+        noteId,
+        blockId,
+        blockVersion: 1,
+        status: 'completed',
+        completed: true,
+        startTime: now - 120_000,
+        endTime: now - 60_000,
+        duration: 60_000,
+        createdAt: now - 60_000,
+      });
+      await tx.readwrite('sessions').put({
+        id: 'sess-running',
+        noteId,
+        blockId,
+        blockVersion: 1,
+        status: 'in-progress',
+        completed: false,
+        startTime: now - 5_000,
+        endTime: now,
+        duration: 5_000,
+        createdAt: now,
+      });
+    });
+
+    const listed = await wodSessionListTool.execute({}, ctx);
+    const byId = new Map(listed.sessions.map((s) => [s.id, s]));
+    expect(byId.get('sess-legacy-partial')?.status).toBe('partial');
+    expect(byId.get('sess-legacy-partial')?.completed).toBe(false);
+    expect(byId.get('sess-full-completed')?.status).toBe('completed');
+    expect(byId.get('sess-running')?.status).toBe('in-progress');
+
+    const detailPartial = await wodSessionGetTool.execute({ sessionId: 'sess-legacy-partial' }, ctx);
+    expect(detailPartial.session.status).toBe('partial');
   });
 });

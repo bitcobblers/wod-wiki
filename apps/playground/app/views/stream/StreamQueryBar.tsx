@@ -37,6 +37,16 @@ function singlePositiveSource(wql: string): string | null {
   return null
 }
 
+function singlePositiveResult(wql: string): string | null {
+  const parsed = parseQuery(wql)
+  if (parsed.error || !isFindQuery(parsed)) return null
+  const results = parsed.filters.filter((f) => f.key === 'result' && !f.negate)
+  if (results.length === 1 && results[0]!.values.length === 1) {
+    return results[0]!.values[0]!.value
+  }
+  return null
+}
+
 function MobileFacetFilterSheet({
   query,
   onQueryChange,
@@ -113,9 +123,22 @@ export function StreamQueryBar({
   className,
 }: StreamQueryBarProps) {
   const effectiveWql = query || defaultQuery || ''
+  const defaultResult = defaultQuery ? singlePositiveResult(defaultQuery) : null
+  const currentResult = singlePositiveResult(effectiveWql)
+  const hidesRouteResult = Boolean(defaultResult && currentResult === defaultResult)
+
+  const summaryWql = useMemo(() => {
+    if (!hidesRouteResult) return effectiveWql
+    return effectiveWql
+      .replace(/\bresult:[^\s,}]+(?:\s*,\s*)?/gi, '')
+      .replace(/,\s*\}/g, '}')
+      .replace(/\{\s*\}/g, '')
+      .trim()
+  }, [effectiveWql, hidesRouteResult])
+
   const humanSummary = useMemo(
-    () => formatHumanQuerySummary(effectiveWql, 'Filter or search…'),
-    [effectiveWql],
+    () => formatHumanQuerySummary(summaryWql, 'Filter or search…'),
+    [summaryWql],
   )
 
   const hiddenClauseTypes = useMemo<ClauseType[]>(() => {
@@ -126,9 +149,12 @@ export function StreamQueryBar({
       if (defaultSource && currentSource === defaultSource) {
         hidden.push('source')
       }
+      if (hidesRouteResult) {
+        hidden.push('result')
+      }
     }
     return hidden
-  }, [defaultQuery, effectiveWql])
+  }, [defaultQuery, effectiveWql, hidesRouteResult])
 
   const openEditor = useCallback(
     () => openStreamQueryEditor(effectiveWql, execute, onQueryChange, scopeOptions),

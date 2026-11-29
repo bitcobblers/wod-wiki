@@ -202,8 +202,8 @@ export interface Session {
   sessionDate?: string;
   /** Optional pairing to a planned ScheduleItem fulfilled by this Session (1:N). */
   scheduleItemId?: string;
-  /** Born in-progress at run start, completed when finalization commits. */
-  status?: 'in-progress' | 'completed';
+  /** Born in-progress at run start, completed or partial when finalization commits. */
+  status?: 'in-progress' | 'completed' | 'partial';
 
   /** When workout started */
   startTime: number;

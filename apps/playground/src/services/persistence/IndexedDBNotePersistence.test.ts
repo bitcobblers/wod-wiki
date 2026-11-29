@@ -362,7 +362,7 @@ describe('Note persistence projections', () => {
       origin: 'journal',
       duration: 15_000,
       completed: false,
-      status: 'completed',
+      status: 'partial',
       createdAt: 25_000,
     });
     const persisted = await service.getSessionById('sess-reloaded-partial');

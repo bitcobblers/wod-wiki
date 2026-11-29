@@ -393,7 +393,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
     <main data-agent-status="ready" aria-busy={false} className="contents">
       <div
         data-testid={TEST_IDS.RUNNER_CONTEXT_PILL}
-        className="pointer-events-none fixed left-1/2 top-2.5 z-50 -translate-x-1/2 rounded-full border border-border/70 bg-background/90 px-3 py-1 text-[11px] font-semibold text-foreground shadow-sm backdrop-blur-sm"
+        className="pointer-events-none fixed left-1/2 top-2.5 z-50 max-w-[calc(100vw-1rem)] -translate-x-1/2 truncate rounded-full border border-border/70 bg-background/90 px-3 py-1 text-[11px] font-semibold text-foreground shadow-sm backdrop-blur-sm"
       >
         {attributionLabel}
       </div>
@@ -410,6 +410,8 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         initialStartedAt={pending.resumeStartedAt}
         initialResumeStatus={pending.resumeStatus}
         initialAdvanceCount={pending.resumeAdvanceCount}
+        initialStepDurationsMs={pending.resumeStepDurationsMs}
+        initialStepActualReps={pending.resumeStepActualReps}
         adoptRuntime={initial.adoptedRuntime}
         parkOnUnmount
         onPark={handlePark}

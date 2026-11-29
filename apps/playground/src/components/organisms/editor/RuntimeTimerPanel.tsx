@@ -53,17 +53,25 @@ import { getActiveCastTransport } from "@/hooks/useCastSignaling";
 import { useSessionCastBridge } from "@/hooks/useSessionCastBridge";
 import type { ScriptBlock, Sessions } from '@/components/Editor/types';
 import { formatDurationMMSS } from '@bitcobblers/wod-wiki-core';
-import { createParser, seedRuntimeElapsed, type IOutputStatement } from '@bitcobblers/wod-wiki-engine';
+import { createParser, MetricType, seedRuntimeElapsed, type IOutputStatement } from '@bitcobblers/wod-wiki-engine';
 import { dispatchGutterHighlights } from '@bitcobblers/wod-wiki-ui/extensions';
 import { buildCompletedRuntimeProjection } from "@/app/cast/workbenchProjection";
 import { useUserOverrides } from '@/components/organisms/review/useUserOverrides';
 import {
   buildSessions,
   countSegmentOutputs,
+  createResumeNowProvider,
   createRuntimeForBlock,
   prepareRuntimeBlock,
   resolveWorkoutRunIdentity,
+  type ResumeNowProvider,
 } from "@/app/editor/runtimeTimerModel";
+import {
+  commitActualReps,
+  findActualRepOccurrence,
+  getActualRepTargets,
+  readActualReps,
+} from "@/hooks/useWorkbenchServices";
 import { sourceIdsToContentLines } from "@/components/organisms/editor/gutterHighlights";
 import { useCollectionMetrics, resolveValueSelection } from "@/hooks/useCollectionMetrics";
 import { CollectionWizard } from "@/components/organisms/review/CollectionWizard";
@@ -138,6 +146,10 @@ export interface RuntimeTimerPanelProps {
   initialResumeStatus?: 'running' | 'paused';
   /** Completed Next transitions to replay on resume after reload (WW-184). */
   initialAdvanceCount?: number;
+  /** Per-completed-step elapsed durations (ms) from checkpoint (WW-142). */
+  initialStepDurationsMs?: number[];
+  /** User-committed actual rep counts keyed by `${stepIdx}:${targetIdx}` (WW-142). */
+  initialStepActualReps?: Record<string, number>;
 }
 
 export interface HaltedRunNoticeProps {
@@ -224,6 +236,12 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId }) => {
       ...(cp.startedAt > 0 ? { resumeStartedAt: cp.startedAt } : {}),
       resumeStatus: cp.status,
       ...(cp.advanceCount && cp.advanceCount > 0 ? { resumeAdvanceCount: cp.advanceCount } : {}),
+      ...(cp.stepDurationsMs && cp.stepDurationsMs.length > 0
+        ? { resumeStepDurationsMs: cp.stepDurationsMs }
+        : {}),
+      ...(cp.stepActualReps && Object.keys(cp.stepActualReps).length > 0
+        ? { resumeStepActualReps: cp.stepActualReps }
+        : {}),
     });
     clearLiveRunCheckpoint(cp.sessionId);
     clearHaltedRun(cp.sessionId);
@@ -639,6 +657,8 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   initialStartedAt,
   initialResumeStatus,
   initialAdvanceCount,
+  initialStepDurationsMs,
+  initialStepActualReps,
 }) => {
   const [runtimeBlock] = useState(() => prepareRuntimeBlock(block));
   const [preRunScript] = useState(() => ({ statements: runtimeBlock.statements }));
@@ -736,14 +756,29 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   // unmount parks the runtime.
   const unmountedRef = useRef(false);
   useEffect(() => () => { unmountedRef.current = true; }, []);
+  const resumeClockRef = useRef<ResumeNowProvider | null>(null);
+  const stepRepsHistoryRef = useRef<Record<string, number>>({ ...(initialStepActualReps ?? {}) });
 
   useEffect(() => {
     // Adopted runs are wired by their own effect below.
     if (adoptRuntime) return;
     if (!wizardDone && (collectionItems.length > 0 || wizardEngagedRef.current)) return;
 
-    const rt = createRuntimeForBlock(runtimeBlock, view?.state.doc.toString() ?? noteContent);
+    const hasResumeElapsed =
+      typeof initialElapsedMs === 'number' &&
+      Number.isFinite(initialElapsedMs) &&
+      initialElapsedMs > 0 &&
+      !hasAppliedResumeRef.current;
+    const resumeClock = hasResumeElapsed ? createResumeNowProvider(initialElapsedMs) : null;
+    resumeClockRef.current = resumeClock;
+
+    const rt = createRuntimeForBlock(
+      runtimeBlock,
+      view?.state.doc.toString() ?? noteContent,
+      resumeClock ?? undefined,
+    );
     if (!rt) {
+      resumeClockRef.current = null;
       // Block has no compilable statements — nothing to run
       setNothingToRun(true);
       return;
@@ -837,14 +872,58 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
 
     if (resumingCheckpoint && execution.status === 'idle') {
       hasAppliedResumeRef.current = true;
+      const resumeClock = resumeClockRef.current;
+      let cursorMs = resumeClock ? resumeClock.nowMs() : 0;
+      const totalElapsedTarget =
+        typeof initialElapsedMs === 'number' && Number.isFinite(initialElapsedMs) && initialElapsedMs > 0
+          ? initialElapsedMs
+          : 0;
+      const rawStepDurations = Array.from(
+        { length: resumeAdvanceCount },
+        (_, idx) => {
+          const d = initialStepDurationsMs?.[idx];
+          return typeof d === 'number' && Number.isFinite(d) && d > 0 ? d : 0;
+        },
+      );
+      const rawDurationSum = rawStepDurations.reduce((acc, d) => acc + d, 0);
+      const scale =
+        totalElapsedTarget > 0 && rawDurationSum > totalElapsedTarget
+          ? totalElapsedTarget / rawDurationSum
+          : 1;
+
+      const applyStepActualReps = (stepIdx: number) => {
+        if (!initialStepActualReps) return;
+        const targets = getActualRepTargets(runtime);
+        targets.forEach((target, targetIdx) => {
+          const saved = initialStepActualReps[`${stepIdx}:${targetIdx}`];
+          if (typeof saved !== 'number' || !Number.isSafeInteger(saved) || saved < 0) return;
+          const found = findActualRepOccurrence(runtime, target.occurrenceId);
+          if (found) {
+            commitActualReps(found.block, saved, found.occurrence);
+          }
+        });
+      };
+
       if (runtime.stack.current?.blockType === 'WaitingToStart') {
         runtime.handle(new NextEvent(undefined, runtime.nowProvider));
       }
       for (let i = 0; i < resumeAdvanceCount && runtime.stack.count > 0; i++) {
+        applyStepActualReps(i);
+        if (resumeClock) {
+          const stepDelta = Math.round(rawStepDurations[i]! * scale);
+          if (stepDelta > 0) {
+            cursorMs += stepDelta;
+            resumeClock.setMs(cursorMs);
+          }
+        }
         runtime.handle(new NextEvent(undefined, runtime.nowProvider));
       }
-      if (typeof initialElapsedMs === 'number' && Number.isFinite(initialElapsedMs) && initialElapsedMs > 0) {
-        seedRuntimeElapsed(runtime, initialElapsedMs);
+      applyStepActualReps(resumeAdvanceCount);
+      if (resumeClock) {
+        resumeClock.unfreeze();
+        resumeClockRef.current = null;
+      } else if (totalElapsedTarget > 0) {
+        seedRuntimeElapsed(runtime, totalElapsedTarget);
       }
       if (runtime.stack.count > 0) {
         if (initialResumeStatus === 'paused') {
@@ -1030,6 +1109,41 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   const persistCheckpointNow = useCallback(() => {
     if (explicitEndRef.current || !isLiveRun) return;
     const sessionId = resolvedSessionId || block.id;
+    const stepDurationsMs: number[] = [];
+    const stepActualReps: Record<string, number> = { ...stepRepsHistoryRef.current };
+    if (runtime) {
+      for (const out of runtime.getOutputStatements()) {
+        if (
+          out.outputType !== 'segment' ||
+          out.sourceBlockKey === 'waiting-to-start' ||
+          out.sourceBlockKey.startsWith('session-root') ||
+          out.completionReason === 'rounds-complete' ||
+          (out.sourceStatementId === undefined && !out.sourceBlockKey.startsWith('rest'))
+        ) {
+          continue;
+        }
+        const elapsedVal = out.getMetric(MetricType.Elapsed)?.value;
+        const fallbackSpan =
+          out.timeSpan.ended !== undefined ? Math.max(0, out.timeSpan.ended - out.timeSpan.started) : 0;
+        stepDurationsMs.push(
+          typeof elapsedVal === 'number' && Number.isFinite(elapsedVal) && elapsedVal >= 0
+            ? elapsedVal
+            : fallbackSpan,
+        );
+      }
+      const activeStep = advanceCountRef.current;
+      const activeTargets = getActualRepTargets(runtime);
+      activeTargets.forEach((target, targetIdx) => {
+        const found = findActualRepOccurrence(runtime, target.occurrenceId);
+        const actual = found ? readActualReps(found.block, found.occurrence) : null;
+        if (actual !== null) {
+          stepActualReps[`${activeStep}:${targetIdx}`] = actual;
+        } else {
+          delete stepActualReps[`${activeStep}:${targetIdx}`];
+        }
+      });
+      stepRepsHistoryRef.current = stepActualReps;
+    }
     saveLiveRunCheckpoint({
       sessionId,
       ...(resolvedNoteId ? { noteId: resolvedNoteId } : {}),
@@ -1046,12 +1160,15 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
       status: execution.status === 'paused' ? 'paused' : 'running',
       stepCount: execution.stepCount,
       advanceCount: advanceCountRef.current,
+      ...(stepDurationsMs.length > 0 ? { stepDurationsMs } : {}),
+      ...(Object.keys(stepActualReps).length > 0 ? { stepActualReps } : {}),
       ...(typeof window !== 'undefined' ? { returnTo: window.location.pathname } : {}),
     });
   }, [
     isLiveRun,
     resolvedSessionId,
     resolvedNoteId,
+    runtime,
     block.id,
     block.version,
     block.contentId,
@@ -1110,7 +1227,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     sessionId: resolvedSessionId,
     noteId: resolvedNoteId,
     workoutTitle: workoutIdentity.workoutTitle,
-    elapsedMs: execution.getElapsedTime(),
+    getElapsedTime: () => execution.getElapsedTime(),
     finalizePartialUnload,
     persistCheckpointNow,
   });
@@ -1119,7 +1236,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     sessionId: resolvedSessionId,
     noteId: resolvedNoteId,
     workoutTitle: workoutIdentity.workoutTitle,
-    elapsedMs: execution.getElapsedTime(),
+    getElapsedTime: () => execution.getElapsedTime(),
     finalizePartialUnload,
     persistCheckpointNow,
   };
@@ -1137,6 +1254,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
       if (!current.isLive) return;
       handled = true;
       const sessionId = current.sessionId || block.id;
+      const liveElapsedMs = current.getElapsedTime();
       current.persistCheckpointNow();
       recordHaltedRun({
         sessionId,
@@ -1144,7 +1262,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
         noteId: current.noteId ?? undefined,
         workoutTitle: current.workoutTitle,
         timestamp: Date.now(),
-        elapsedMs: current.elapsedMs,
+        elapsedMs: liveElapsedMs,
       });
       current.finalizePartialUnload();
     };
@@ -1193,6 +1311,17 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     if (execution.status === 'paused' || !runtime) return;
     const wasWaiting = runtime.stack.current?.blockType === 'WaitingToStart';
     const wasIdle = execution.status === 'idle';
+    if (!wasWaiting) {
+      const stepIdx = advanceCountRef.current;
+      const activeTargets = getActualRepTargets(runtime);
+      activeTargets.forEach((target, targetIdx) => {
+        const found = findActualRepOccurrence(runtime, target.occurrenceId);
+        const actual = found ? readActualReps(found.block, found.occurrence) : null;
+        if (actual !== null) {
+          stepRepsHistoryRef.current[`${stepIdx}:${targetIdx}`] = actual;
+        }
+      });
+    }
     runtime.handle(new NextEvent(undefined, runtime.nowProvider));
     if (!wasWaiting) {
       advanceCountRef.current += 1;

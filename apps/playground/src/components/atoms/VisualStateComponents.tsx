@@ -404,6 +404,14 @@ export const RuntimeStackView: React.FC<{
     debug?: boolean;
 }> = ({ runtime, outputs, debug = false }) => {
     const blocks = runtime.stack.blocks; // Stack is usually Leaf -> Root. We want Root (Top) -> Leaf (Bottom).
+    const visibleBlocks = [...blocks].reverse();
+    const rootBlock = visibleBlocks[0];
+    const isSessionRoot = Boolean(
+        rootBlock &&
+        (rootBlock.blockType === 'SessionRoot' || rootBlock.blockType === 'Root' || visibleBlocks.length > 1)
+    );
+    const isWaitingToStart = visibleBlocks[visibleBlocks.length - 1]?.blockType === 'WaitingToStart';
+    const rootTimer = useTimerElapsed(isSessionRoot && rootBlock ? rootBlock.key.toString() : '');
 
     if (blocks.length === 0) {
         return (
@@ -524,20 +532,13 @@ export const RuntimeStackView: React.FC<{
     };
 
     // Correct Order: Root (Top) -> Leaf (Bottom)
-    // Assuming runtime.stack.blocks is [Leaf, Parent, Root] (Stack order)
-    // We reverse it to get [Root, Parent, Leaf]
-    const visibleBlocks = [...blocks].reverse();
     const allCompleted = outputs.filter(isCompletedWorkSegment);
-    const rootBlock = visibleBlocks[0];
-    const isSessionRoot = Boolean(
-        rootBlock &&
-        (rootBlock.blockType === 'SessionRoot' || rootBlock.blockType === 'Root' || visibleBlocks.length > 1)
-    );
     const sessionRootOutputs = getOutputsForHistoryBlock(outputs, 0, visibleBlocks.length);
-    const totalSessionMs = allCompleted.reduce(
+    const completedOutputSessionMs = allCompleted.reduce(
         (acc, curr) => acc + ((curr.getMetric(MetricType.Elapsed)?.value as number) ?? 0),
         0,
     );
+    const totalSessionMs = Math.max(completedOutputSessionMs, isWaitingToStart ? 0 : rootTimer.elapsed);
     const childBlocks = isSessionRoot ? visibleBlocks.slice(1) : visibleBlocks;
     const activeRoundsInfo = childBlocks.map(readRound).find(Boolean);
     const completedGroupsCount =

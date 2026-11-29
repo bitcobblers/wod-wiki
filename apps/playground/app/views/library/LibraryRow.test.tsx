@@ -408,4 +408,39 @@ describe('LibraryRow — field projection adaptation', () => {
       expect(btn.textContent).toContain('Make Public')
     }
   })
+
+  it('WW-166: renders Delete session in Actions menu for result entries when onDeleteSession is provided', () => {
+    const deleted: Entry[] = []
+    const sessionEntry: Entry = {
+      id: 'sess-ww166',
+      kind: 'result',
+      sourceNotebook: 'results',
+      sourceNote: 'sess-ww166',
+      title: 'Cindy',
+      date: '2026-11-29',
+      execution: {
+        resultId: 'sess-ww166',
+        noteId: 'note-cindy',
+        timestamp: Date.now(),
+        outputType: 'all',
+      },
+    }
+
+    render(
+      <MemoryRouter>
+        <LibraryRow
+          entry={sessionEntry}
+          onAddToToday={() => {}}
+          onDeleteSession={(e) => deleted.push(e)}
+        />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW))
+    const delBtn = screen.getByTestId(TEST_IDS.LIBRARY_ACTION_DELETE_SESSION)
+    expect(delBtn.textContent).toContain('Delete session')
+    fireEvent.click(delBtn)
+    expect(deleted).toHaveLength(1)
+    expect(deleted[0]!.id).toBe('sess-ww166')
+  })
 })

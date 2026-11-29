@@ -11,6 +11,7 @@ import {
   type INowProvider,
   type TagIndex,
 } from '@bitcobblers/wod-wiki-engine';
+import { RuntimeFactory, createCompiler, wallClockNow } from '@bitcobblers/wod-wiki-engine';
 import {
   bundledEfforts,
   EffortResolver,
@@ -133,7 +134,42 @@ export function resolveNotePropertyStack(
   };
 }
 
-export function createRuntimeForBlock(block: ScriptBlock, noteContent?: string): IScriptRuntime | null {
+export interface ResumeNowProvider extends INowProvider {
+  /** Advance frozen replay timestamp forward by `deltaMs` (capped by caller). */
+  setMs: (ms: number) => void;
+  /** Switch from frozen replay timestamps to the underlying live wall clock. */
+  unfreeze: () => void;
+}
+
+/**
+ * Create a mutable `INowProvider` for mid-run reload recovery (WW-142).
+ * Starts frozen at `baseNowMs - initialElapsedMs` so replayed segments record
+ * authentic historical `TimeSpan`s and analytics (`MET-min`, `Session Load`),
+ * then switches cleanly to the live clock once replay reaches the active step.
+ */
+export function createResumeNowProvider(initialElapsedMs: number): ResumeNowProvider {
+  const baseProvider: INowProvider =
+    (typeof window !== 'undefined' ? window.__wod_runtimeNowProvider?.() : undefined) ?? wallClockNow;
+  const targetNowMs = baseProvider.nowMs();
+  let frozen = true;
+  let currentMs = targetNowMs - Math.max(0, initialElapsedMs);
+  return {
+    nowMs: () => (frozen ? currentMs : baseProvider.nowMs()),
+    now: () => (frozen ? new Date(currentMs) : baseProvider.now()),
+    setMs: (ms: number) => {
+      currentMs = ms;
+    },
+    unfreeze: () => {
+      frozen = false;
+    },
+  };
+}
+
+export function createRuntimeForBlock(
+  block: ScriptBlock,
+  noteContent?: string,
+  nowProvider?: INowProvider,
+): IScriptRuntime | null {
   const scoped = getBlockScopedCatalog(block);
   const tags = scoped && scoped.tags.length > 0 ? scoped.tagIndex : getTagIndex();
   const { activeTags, propertySources } = resolveNotePropertyStack(noteContent, { tags });
@@ -158,7 +194,8 @@ export function createRuntimeForBlock(block: ScriptBlock, noteContent?: string):
   // Preserve pre-run wizard mutations (`Choice` / `?` target resolution) when
   // `block` was already run-time-parsed via `prepareRuntimeBlock(block)`.
   const runBlock = preparedBlocks.has(block) && block.statements ? block : prepareRuntimeBlock(block);
-  return factory.createRuntime(runBlock, options) ?? null;
+  const activeFactory = nowProvider ? new RuntimeFactory(createCompiler(), nowProvider) : factory;
+  return activeFactory.createRuntime(runBlock, options) ?? null;
 }
 
 export function buildSessions(

@@ -219,4 +219,18 @@ describe('StreamQueryBar', () => {
     expect(req?.wql?.hideResults).toBe(true)
     expect(req?.header).toBeDefined()
   })
+
+  it('WW-171: hides route-implied result:<uuid> clause pill and omits raw UUID from compact mobile summary', () => {
+    const uuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+    const defaultQuery = `:session{result:${uuid}}`
+    render(<Bar query={defaultQuery} defaultQuery={defaultQuery} />)
+    expect(screen.queryByTestId('token-slot-result')).toBeNull()
+    expect(screen.getByTestId('stream-query-bar').textContent).not.toContain(uuid)
+
+    cleanup()
+    render(<Bar compact query={`:session{result:${uuid},effort:pull-ups}`} defaultQuery={defaultQuery} />)
+    const summary = screen.getByTestId('stream-query-summary')
+    expect(summary.textContent).not.toContain(uuid)
+    expect(summary.textContent).toContain('pull-ups')
+  })
 })

@@ -43,6 +43,14 @@ export {
   stagePendingUnloadResult,
 } from '@/services/resultRecorder';
 
+// ── Live rep actuals ──────────────────────────────────────────────────────
+export {
+  commitActualReps,
+  findActualRepOccurrence,
+  getActualRepTargets,
+  readActualReps,
+} from '@/services/actuals';
+
 // ── React hook ────────────────────────────────────────────────────────────
 
 import { getAnalyticsFromLogs } from '@bitcobblers/wod-wiki-engine';
