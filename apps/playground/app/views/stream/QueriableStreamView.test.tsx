@@ -24,6 +24,7 @@ import {
   EQUIPMENT_STREAM_PROFILE,
   FEEDS_STREAM_PROFILE,
   JOURNAL_STREAM_PROFILE,
+  PAGES_STREAM_PROFILE,
   PLAYGROUNDS_STREAM_PROFILE,
   SESSIONS_STREAM_PROFILE,
   TAGS_STREAM_PROFILE,
@@ -2839,5 +2840,21 @@ describe('QueriableStreamView — query truth and retained state', () => {
     } finally {
       resetStorageForTesting()
     }
+  })
+
+  it('WW-191: suppresses route-wql-empty-options on /pages and displays calm resting empty copy without Owner:user pill', async () => {
+    const { engine } = stubEngine(() => [])
+    render(
+      <MemoryRouter initialEntries={['/pages']}>
+        <QueriableStreamView profile={PAGES_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-empty-state').textContent).toContain('No pages yet.')
+    })
+    expect(screen.queryByTestId('route-wql-empty-options')).toBeNull()
+    expect(screen.queryByTestId('token-slot-owner')).toBeNull()
+    expect(screen.queryByText(/No pages match your search/i)).toBeNull()
   })
 })

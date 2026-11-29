@@ -3989,7 +3989,7 @@
     code:scipId "packages/engine/src/notebook/propertyInheritance.ts#DeleteScopedPropertyOverrideInput" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/notebook/propertyInheritance.ts> ;
-    code:lineHint 284 .
+    code:lineHint 291 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/notebook/propertyInheritance.ts#DeleteScopedPropertyOverrideResult> a code:Symbol ;
     rdfs:label "DeleteScopedPropertyOverrideResult" ;
@@ -3997,7 +3997,7 @@
     code:scipId "packages/engine/src/notebook/propertyInheritance.ts#DeleteScopedPropertyOverrideResult" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/notebook/propertyInheritance.ts> ;
-    code:lineHint 290 .
+    code:lineHint 297 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/notebook/propertyInheritance.ts#deleteScopedPropertyOverride> a code:Symbol ;
     rdfs:label "deleteScopedPropertyOverride" ;
@@ -4005,7 +4005,7 @@
     code:scipId "packages/engine/src/notebook/propertyInheritance.ts#deleteScopedPropertyOverride" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/notebook/propertyInheritance.ts> ;
-    code:lineHint 301 .
+    code:lineHint 308 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/notebook/propertyInheritance.ts#listScopedPropertyOverrides> a code:Symbol ;
     rdfs:label "listScopedPropertyOverrides" ;
@@ -4013,7 +4013,7 @@
     code:scipId "packages/engine/src/notebook/propertyInheritance.ts#listScopedPropertyOverrides" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/notebook/propertyInheritance.ts> ;
-    code:lineHint 362 .
+    code:lineHint 369 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/notebook/propertyInheritance.ts#resolveScopedPropertyCatalog> a code:Symbol ;
     rdfs:label "resolveScopedPropertyCatalog" ;
@@ -4021,7 +4021,7 @@
     code:scipId "packages/engine/src/notebook/propertyInheritance.ts#resolveScopedPropertyCatalog" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/notebook/propertyInheritance.ts> ;
-    code:lineHint 426 .
+    code:lineHint 433 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/notebook/propertyInheritance.ts#promoteReferencedOverridesToNotebook> a code:Symbol ;
     rdfs:label "promoteReferencedOverridesToNotebook" ;
@@ -4029,7 +4029,7 @@
     code:scipId "packages/engine/src/notebook/propertyInheritance.ts#promoteReferencedOverridesToNotebook" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/notebook/propertyInheritance.ts> ;
-    code:lineHint 578 .
+    code:lineHint 585 .
 
 <https://wod.wiki/code/file/packages/engine/src/notebook/schedule.ts> a code:File ;
     rdfs:label "schedule.ts" ;
@@ -4977,7 +4977,7 @@
     code:scipId "packages/engine/src/storage/queryServiceStores.ts#DatasetStore" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/storage/queryServiceStores.ts> ;
-    code:lineHint 28 .
+    code:lineHint 29 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/storage/queryServiceStores.ts#BuildQueryServiceStoresOptions> a code:Symbol ;
     rdfs:label "BuildQueryServiceStoresOptions" ;
@@ -4985,7 +4985,7 @@
     code:scipId "packages/engine/src/storage/queryServiceStores.ts#BuildQueryServiceStoresOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/storage/queryServiceStores.ts> ;
-    code:lineHint 32 .
+    code:lineHint 33 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/storage/queryServiceStores.ts#buildQueryServiceStoresFromStorage> a code:Symbol ;
     rdfs:label "buildQueryServiceStoresFromStorage" ;
@@ -4993,7 +4993,7 @@
     code:scipId "packages/engine/src/storage/queryServiceStores.ts#buildQueryServiceStoresFromStorage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/storage/queryServiceStores.ts> ;
-    code:lineHint 44 .
+    code:lineHint 45 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/storage/queryServiceStores.ts#BuildContextualPageSourceScope> a code:Symbol ;
     rdfs:label "BuildContextualPageSourceScope" ;
@@ -5001,7 +5001,7 @@
     code:scipId "packages/engine/src/storage/queryServiceStores.ts#BuildContextualPageSourceScope" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/storage/queryServiceStores.ts> ;
-    code:lineHint 410 .
+    code:lineHint 425 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/storage/queryServiceStores.ts#buildContextualPageSource> a code:Symbol ;
     rdfs:label "buildContextualPageSource" ;
@@ -5009,7 +5009,7 @@
     code:scipId "packages/engine/src/storage/queryServiceStores.ts#buildContextualPageSource" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/storage/queryServiceStores.ts> ;
-    code:lineHint 422 .
+    code:lineHint 437 .
 
 <https://wod.wiki/code/file/packages/engine/src/store.ts> a code:File ;
     rdfs:label "store.ts" ;
@@ -31008,7 +31008,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#tagRowSegments" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 203 .
+    code:lineHint 218 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#playgroundRouteName> a code:Symbol ;
     rdfs:label "playgroundRouteName" ;
@@ -31016,7 +31016,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#playgroundRouteName" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 254 .
+    code:lineHint 269 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#toEntry> a code:Symbol ;
     rdfs:label "toEntry" ;
@@ -31024,7 +31024,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#toEntry" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 266 .
+    code:lineHint 281 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#noteFromBlock> a code:Symbol ;
     rdfs:label "noteFromBlock" ;
@@ -31032,7 +31032,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#noteFromBlock" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 529 .
+    code:lineHint 551 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#blockPreview> a code:Symbol ;
     rdfs:label "blockPreview" ;
@@ -31040,7 +31040,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#blockPreview" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 554 .
+    code:lineHint 576 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#blockToEntry> a code:Symbol ;
     rdfs:label "blockToEntry" ;
@@ -31048,7 +31048,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#blockToEntry" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 568 .
+    code:lineHint 590 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#formatEffortName> a code:Symbol ;
     rdfs:label "formatEffortName" ;
@@ -31056,7 +31056,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#formatEffortName" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 581 .
+    code:lineHint 603 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#formatDuration> a code:Symbol ;
     rdfs:label "formatDuration" ;
@@ -31064,7 +31064,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#formatDuration" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 596 .
+    code:lineHint 618 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#effortToEntry> a code:Symbol ;
     rdfs:label "effortToEntry" ;
@@ -31072,7 +31072,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#effortToEntry" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 615 .
+    code:lineHint 637 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#rowsRunToEntry> a code:Symbol ;
     rdfs:label "rowsRunToEntry" ;
@@ -31080,7 +31080,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#rowsRunToEntry" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 878 .
+    code:lineHint 900 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#unifiedEventToEntry> a code:Symbol ;
     rdfs:label "unifiedEventToEntry" ;
@@ -31088,7 +31088,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#unifiedEventToEntry" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 991 .
+    code:lineHint 1013 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/lib/entryMapper.ts#rowsQueryResultToEntries> a code:Symbol ;
     rdfs:label "rowsQueryResultToEntries" ;
@@ -31096,7 +31096,7 @@
     code:scipId "apps/playground/app/lib/entryMapper.ts#rowsQueryResultToEntries" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/entryMapper.ts> ;
-    code:lineHint 1081 .
+    code:lineHint 1103 .
 
 <https://wod.wiki/code/file/apps/playground/app/lib/entryRun.test.ts> a code:File ;
     rdfs:label "entryRun.test.ts" ;
@@ -33713,7 +33713,7 @@
     code:scipId "apps/playground/app/pages/NoteByIdPage.tsx#NoteByIdPageProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> ;
-    code:lineHint 60 .
+    code:lineHint 85 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/NoteByIdPage.tsx#NoteByIdPage> a code:Symbol ;
     rdfs:label "NoteByIdPage" ;
@@ -33721,7 +33721,7 @@
     code:scipId "apps/playground/app/pages/NoteByIdPage.tsx#NoteByIdPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> ;
-    code:lineHint 73 .
+    code:lineHint 98 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-loading-settling> .
 <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-shared-banner> .
@@ -38229,7 +38229,7 @@
     code:scipId "apps/playground/app/views/stream/StreamQueryBar.tsx#StreamQueryBarProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> ;
-    code:lineHint 67 .
+    code:lineHint 74 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/StreamQueryBar.tsx#openStreamQueryEditor> a code:Symbol ;
     rdfs:label "openStreamQueryEditor" ;
@@ -38237,7 +38237,7 @@
     code:scipId "apps/playground/app/views/stream/StreamQueryBar.tsx#openStreamQueryEditor" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> ;
-    code:lineHint 92 .
+    code:lineHint 99 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/StreamQueryBar.tsx#StreamQueryBar> a code:Symbol ;
     rdfs:label "StreamQueryBar" ;
@@ -38245,7 +38245,7 @@
     code:scipId "apps/playground/app/views/stream/StreamQueryBar.tsx#StreamQueryBar" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> ;
-    code:lineHint 114 .
+    code:lineHint 121 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-mobile-facets> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.tsx> code:usesTestId <https://wod.wiki/code/testid/stream-query-bar-dock> .
@@ -51777,7 +51777,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#RegistryEffortStore" ;
     code:symbolKind "class" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 53 .
+    code:lineHint 54 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#indexedDbEventStore> a code:Symbol ;
     rdfs:label "indexedDbEventStore" ;
@@ -51785,7 +51785,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#indexedDbEventStore" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 72 .
+    code:lineHint 73 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#indexedDbNoteStore> a code:Symbol ;
     rdfs:label "indexedDbNoteStore" ;
@@ -51793,7 +51793,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#indexedDbNoteStore" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 73 .
+    code:lineHint 74 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#indexedDbBlockStore> a code:Symbol ;
     rdfs:label "indexedDbBlockStore" ;
@@ -51801,7 +51801,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#indexedDbBlockStore" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 74 .
+    code:lineHint 75 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#pageSourceRegistry> a code:Symbol ;
     rdfs:label "pageSourceRegistry" ;
@@ -51809,7 +51809,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#pageSourceRegistry" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 87 .
+    code:lineHint 88 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#ensurePageSources> a code:Symbol ;
     rdfs:label "ensurePageSources" ;
@@ -51817,7 +51817,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#ensurePageSources" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 214 .
+    code:lineHint 215 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#refreshPageSources> a code:Symbol ;
     rdfs:label "refreshPageSources" ;
@@ -51825,7 +51825,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#refreshPageSources" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 224 .
+    code:lineHint 225 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#sourcesReadySnapshot> a code:Symbol ;
     rdfs:label "sourcesReadySnapshot" ;
@@ -51833,7 +51833,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#sourcesReadySnapshot" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 234 .
+    code:lineHint 235 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#subscribePageSourcesReady> a code:Symbol ;
     rdfs:label "subscribePageSourcesReady" ;
@@ -51841,7 +51841,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#subscribePageSourcesReady" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 237 .
+    code:lineHint 238 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#setContextualPageSources> a code:Symbol ;
     rdfs:label "setContextualPageSources" ;
@@ -51849,7 +51849,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#setContextualPageSources" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 319 .
+    code:lineHint 320 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#clearContextualPageSources> a code:Symbol ;
     rdfs:label "clearContextualPageSources" ;
@@ -51857,7 +51857,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#clearContextualPageSources" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 331 .
+    code:lineHint 332 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#getContextualPageSources> a code:Symbol ;
     rdfs:label "getContextualPageSources" ;
@@ -51865,7 +51865,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#getContextualPageSources" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 336 .
+    code:lineHint 337 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#createQueryService> a code:Symbol ;
     rdfs:label "createQueryService" ;
@@ -51873,7 +51873,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#createQueryService" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 340 .
+    code:lineHint 341 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#queryService> a code:Symbol ;
     rdfs:label "queryService" ;
@@ -51881,7 +51881,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#queryService" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 362 .
+    code:lineHint 363 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/queryService.ts#createPlaygroundQueryService> a code:Symbol ;
     rdfs:label "createPlaygroundQueryService" ;
@@ -51889,7 +51889,7 @@
     code:scipId "apps/playground/src/services/queryService.ts#createPlaygroundQueryService" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/queryService.ts> ;
-    code:lineHint 365 .
+    code:lineHint 366 .
 
 <https://wod.wiki/code/file/apps/playground/src/services/resultRecorder.test.ts> a code:File ;
     rdfs:label "resultRecorder.test.ts" ;

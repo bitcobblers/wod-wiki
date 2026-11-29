@@ -57,6 +57,31 @@ import {
 import type { NoteHelpfulAction } from './shared/useNotePageNav'
 const contentProvider = new IndexedDBContentProvider()
 
+function noteToHistoryRecord(
+  note: Note,
+  canonicalId?: string,
+  seedOrigin: HistoryRecord['seedOrigin'] = note.sourceId ? 'seed' : undefined,
+): HistoryRecord {
+  const id = canonicalId ?? note.id
+  return {
+    id,
+    type: 'note',
+    title: note.title,
+    rawContent: note.rawContent,
+    blocks: note.blocks,
+    tags: note.tags ?? [],
+    createdAt: note.createdAt,
+    updatedAt: note.createdAt ?? Date.now(),
+    targetDate: note.date ?? note.createdAt ?? Date.now(),
+    schemaVersion: 1,
+    sourceRevision: note.sourceRevision,
+    sourceId: note.sourceId,
+    seedOrigin,
+    notebookId: note.notebookIds?.[0],
+    notebookIds: note.notebookIds,
+  }
+}
+
 export interface NoteByIdPageProps {
   noteId: string
   theme: string
@@ -172,7 +197,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           storageService.getNote(lookupKey),
         ])
         if (cancelled) return
-        if (!loaded && startedWhileSettling && !isSettlingRef.current && !isColdSettlementActive()) {
+        if (!loaded && !fetchedRaw && startedWhileSettling && !isSettlingRef.current && !isColdSettlementActive()) {
           // Settlement finished while the initial read was in flight — re-read
           // once against the settled vault before deciding not-found.
           await waitForPendingNoteSave(lookupKey)
@@ -182,9 +207,9 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           ])
           if (cancelled) return
         }
-        if (loaded) {
+        if (loaded || fetchedRaw) {
           setRawNote(fetchedRaw ?? null)
-          setEntry(loaded)
+          setEntry(loaded ?? noteToHistoryRecord(fetchedRaw!, lookupKey))
           setMissing(false)
           setTentativeMissing(false)
           setRemoteLoading(false)
@@ -216,26 +241,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           ])
           if (cancelled) return
           setRawNote(afterRaw ?? resolved.note)
-          if (afterRecord) {
-            setEntry(afterRecord)
-          } else {
-            setEntry({
-              id: resolved.canonicalNoteId,
-              type: 'note',
-              title: resolved.note.title,
-              rawContent: resolved.note.rawContent,
-              blocks: resolved.note.blocks,
-              tags: resolved.note.tags ?? [],
-              createdAt: resolved.note.createdAt,
-              updatedAt: resolved.note.createdAt ?? Date.now(),
-              targetDate: resolved.note.date ?? resolved.note.createdAt ?? Date.now(),
-              schemaVersion: 1,
-              sourceRevision: resolved.note.sourceRevision,
-              sourceId: resolved.note.sourceId,
-              seedOrigin: 'seed',
-              notebookId: resolved.note.notebookIds?.[0],
-            })
-          }
+          setEntry(afterRecord ?? noteToHistoryRecord(resolved.note, resolved.canonicalNoteId, 'seed'))
           setMissing(false)
           setTentativeMissing(false)
           setRemoteLoading(false)
@@ -665,19 +671,25 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                   onForked={(forked) => { void navigate(`${notePath(forked.id)}?edit=1`) }}
                   onChanged={handlePublicationChanged}
                 />
-                {!isReadOnly && (noteSchedules.length > 0 || results.length > 0 || (entry.notebookIds?.length ?? 0) > 1 || (entry.notebookIds?.length ?? -1) === 0) && (
+                {!isReadOnly && (noteSchedules.length > 0 || results.length > 0 || Math.max(contextLinks.collections.length, entry.notebookIds?.length ?? (entry.notebookId ? 1 : 0)) > 1 || ((entry.notebookIds?.length ?? -1) === 0 && contextLinks.collections.length === 0)) && (() => {
+                  const notebookCount = Math.max(
+                    contextLinks.collections.length,
+                    entry.notebookIds?.length ?? (entry.notebookId ? 1 : 0),
+                  )
+                  const isUnfiled = entry.notebookIds?.length === 0 && contextLinks.collections.length === 0
+                  return (
                   <div
                     data-testid={TEST_IDS.NOTE_SHARED_BANNER}
                     className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs"
                   >
-                    <div className="space-y-0.5">
+                    <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-                        {entry.notebookIds?.length === 0 ? (
+                        {isUnfiled ? (
                           <span>Unfiled note · not in a Notebook</span>
                         ) : (
                           <span>
-                            In {entry.notebookIds?.length ?? (entry.notebookId ? 1 : 0)} notebook
-                            {(entry.notebookIds?.length ?? (entry.notebookId ? 1 : 0)) === 1 ? '' : 's'}
+                            In {notebookCount} notebook
+                            {notebookCount === 1 ? '' : 's'}
                           </span>
                         )}
                         {noteSchedules.length > 0 && (
@@ -687,6 +699,19 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                           <span>· {results.length} logged session{results.length === 1 ? '' : 's'}</span>
                         )}
                       </div>
+                      {contextLinks.collections.length > 0 && (
+                        <div aria-label="Notebooks" className="flex flex-wrap items-center gap-1.5">
+                          {contextLinks.collections.map((nb) => (
+                            <Link
+                              key={nb.id}
+                              to={nb.to}
+                              className="inline-flex items-center rounded-full border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
+                            >
+                              {nb.title}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
                       {results.length > 0 && (
                         <p data-testid={TEST_IDS.NOTE_REVISIONS_NOTICE} className="text-[11px] text-muted-foreground">
                           Edits create a new version (v{(entry.sourceRevision ?? 1) + 1}). Your {results.length} historical session
@@ -696,7 +721,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {entry.notebookIds?.length === 0 && (
+                      {isUnfiled && (
                         <Button
                           type="button"
                           variant="outline"
@@ -718,7 +743,8 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       </Button>
                     </div>
                   </div>
-                )}
+                  )
+                })()}
                 {ownershipMeta.isNonOwned && !isPageView && (
                   <div className="flex flex-wrap items-center gap-2">
                     {firstRunnableBlock && (

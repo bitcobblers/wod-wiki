@@ -1851,9 +1851,11 @@ export function QueriableStreamView({
 
   const emptyStateMessage = libraryNotImported
     ? `No ${profile.title.toLowerCase()} are imported yet.`
-    : profile.emptyMessage ?? (parsed.window
-      ? 'No entries found within the selected time window.'
-      : 'No entries match your search.')
+    : profile.target === 'page' && !hasAppliedFilters && !isCustomQuery
+      ? 'No pages yet.'
+      : profile.emptyMessage ?? (parsed.window
+        ? 'No entries found within the selected time window.'
+        : 'No entries match your search.')
 
   // Shared empty state for the grouped layouts (Cards / Feed) — same query,
   // same remedies, whichever mode is active. An unknown /notebook/:slug gets
@@ -2166,7 +2168,7 @@ export function QueriableStreamView({
           scopeOptions list is a deliberate Route WQL Config state, shown only
           when a settled query returns zero entries so populated planes
           (/tags, /efforts, /sessions, /pages) never show a dead-end warning. */}
-      {profile.scopeOptions.length === 0 && profile.target !== 'session' && hasSettledRun && !loading && !awaitingFeedEntries && entries.length === 0 && !hasAppliedFilters && !queryError && (
+      {profile.scopeOptions.length === 0 && profile.target !== 'session' && profile.target !== 'page' && hasSettledRun && !loading && !awaitingFeedEntries && entries.length === 0 && !hasAppliedFilters && !queryError && (
         <p
           data-testid="route-wql-empty-options"
           className="px-4 pt-3 text-xs text-muted-foreground sm:px-6 lg:px-8"

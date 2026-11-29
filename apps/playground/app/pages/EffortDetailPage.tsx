@@ -704,7 +704,7 @@ export function EffortDetailPage() {
     // create alias).
     const createActions = (
       <ResponsiveActions primary={(
-        <Button onClick={handleCreateSubmit} data-testid="effort-create-btn">
+        <Button onClick={handleCreateSubmit} data-testid="effort-create-btn" className="shrink-0 whitespace-nowrap">
           Create Effort
         </Button>
       )}>
