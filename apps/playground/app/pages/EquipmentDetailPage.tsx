@@ -425,7 +425,7 @@ export function EquipmentDetailPage() {
           <Button
             onClick={handleCreateSubmit}
             data-testid={TEST_IDS.EQUIPMENT_CREATE_BTN}
-            className="max-lg:min-h-11 max-lg:px-2.5 max-lg:text-xs whitespace-nowrap"
+            className="shrink-0 max-lg:min-h-11 max-lg:px-2.5 max-lg:text-xs whitespace-nowrap"
           >
             Create Equipment
           </Button>

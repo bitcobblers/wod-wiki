@@ -182,14 +182,29 @@ function isDashboardNote(note: Note): boolean {
     || note.sourcePath?.startsWith('markdown/dashboards/') === true
 }
 
+function overridePropertySlug(id: string, kind: 'effort' | 'equipment'): string | undefined {
+  const match = new RegExp(`^override/[^/]+/${kind}/(.+)$`).exec(id)
+  return match?.[1] || undefined
+}
+
 /** Effort-corpus note (the note twin of the IEffort registry entry). */
 function isEffortNote(note: Note): boolean {
-  return note.sourceId === 'efforts' || note.sourcePath?.startsWith('markdown/efforts/') === true
+  return (
+    note.type === 'effort'
+    || note.sourceId === 'efforts'
+    || note.sourcePath?.startsWith('markdown/efforts/') === true
+    || overridePropertySlug(note.id, 'effort') !== undefined
+  )
 }
 
 /** Equipment note (gear definitions; new source — legacy rows are sourceless). */
 function isEquipmentNote(note: Note): boolean {
-  return note.sourceId === 'equipment' || note.sourcePath?.startsWith('markdown/equipment/') === true
+  return (
+    note.type === 'equipment'
+    || note.sourceId === 'equipment'
+    || note.sourcePath?.startsWith('markdown/equipment/') === true
+    || overridePropertySlug(note.id, 'equipment') !== undefined
+  )
 }
 
 /** Synthetic tag-plane row (`:tag{}`) — the tag catalogue record rendered as
@@ -411,9 +426,12 @@ function toEntryBase(note: Note): Entry {
   }
 
   // Effort-corpus note — the note twin of the registry entry; opens at
-  // /e/<slug> like a registry effort. Never classified as journal.
+  // /effort/<slug> like a registry effort. Never classified as journal.
   if (isEffortNote(note)) {
-    const slug = corpusSlug(note, 2) ?? id
+    const slug =
+      overridePropertySlug(id, 'effort')
+      ?? corpusSlug(note, 2)
+      ?? (id.startsWith('effort/') ? id.slice('effort/'.length) : id)
     const discipline = note.sourcePath?.match(/^markdown\/efforts\/([^/]+)\//)?.[1]
     return {
       id,
@@ -426,18 +444,22 @@ function toEntryBase(note: Note): Entry {
       date: null,
       createdAt: note.createdAt,
       subtitle: discipline,
-      effort: { slug },
+      effort: { slug, label: title },
       ...(tags ? { tags } : {}),
     }
   }
 
-  // Equipment note — gear definitions; opens in the canonical note editor.
+  // Equipment note — gear definitions; opens at /equipment/<slug>.
   if (isEquipmentNote(note)) {
+    const slug =
+      overridePropertySlug(id, 'equipment')
+      ?? corpusSlug(note, 1)
+      ?? (id.startsWith('equipment/') ? id.slice('equipment/'.length) : id)
     return {
       id,
       kind: 'equipment',
       sourceNotebook: 'equipment',
-      sourceNote: corpusSlug(note, 1) ?? id,
+      sourceNote: slug,
       sourceId: note.sourceId,
       sourcePath: note.sourcePath,
       title,

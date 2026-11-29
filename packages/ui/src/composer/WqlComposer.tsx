@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Code2, X } from 'lucide-react';
 import { isPipelineQuery, type AnyParsedQuery } from '@bitcobblers/wod-wiki-wql';
 import { cn } from '../utils/cn';
@@ -105,8 +105,18 @@ export function WqlComposer({
   const [quickText, setQuickText] = useState('');
   const barRef = useRef<HTMLDivElement>(null);
   const quickInputRef = useRef<HTMLInputElement>(null);
+  const quickTextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressNextBlurCommitRef = useRef(false);
+
+  const clearQuickTextTimer = () => {
+    if (quickTextTimerRef.current !== null) {
+      clearTimeout(quickTextTimerRef.current);
+      quickTextTimerRef.current = null;
+    }
+  };
 
   const commitQuickText = (raw: string) => {
+    clearQuickTextTimer();
     const trimmed = raw.trim();
     if (!trimmed) return;
     const existing = ctrl.visiblePills.find((pill) => pill.type === 'text');
@@ -116,6 +126,8 @@ export function WqlComposer({
     );
     setQuickText('');
   };
+  const commitQuickTextRef = useRef(commitQuickText);
+  commitQuickTextRef.current = commitQuickText;
 
   // Group multiple clauses of the same filter type (and polarity) into a single pill
   // and split `|`-delimited multi-values so each pill reports clean individual tokens.
@@ -167,6 +179,16 @@ export function WqlComposer({
     ctrl.guided &&
     (ctrl.active.kind === 'add-filter' || ctrl.active.kind === 'value');
   const showPillBar = !ctrl.isScopeOpen || isInlineDrivenPicker;
+
+  useEffect(() => {
+    clearQuickTextTimer();
+    if (isInlineDrivenPicker || !quickText.trim()) return;
+    quickTextTimerRef.current = setTimeout(() => {
+      quickTextTimerRef.current = null;
+      commitQuickTextRef.current(quickText);
+    }, 350);
+    return clearQuickTextTimer;
+  }, [quickText, isInlineDrivenPicker]);
 
   const findCatalogMatch = (rawKey: string) => {
     const key = rawKey.trim().toLowerCase();
@@ -319,6 +341,7 @@ export function WqlComposer({
           data-testid={isInlineDrivenPicker ? 'wql-picker-search' : 'wql-inline-text-input'}
           placeholder={effectivePlaceholder}
           onChange={(event) => {
+            suppressNextBlurCommitRef.current = false;
             const next = event.target.value;
 
             // In active value-picker mode: typing `+` commits any typed value and starts a new filter
@@ -392,7 +415,17 @@ export function WqlComposer({
 
             setQuickText(next);
           }}
+          onBlur={() => {
+            if (suppressNextBlurCommitRef.current) {
+              suppressNextBlurCommitRef.current = false;
+              return;
+            }
+            if (!isInlineDrivenPicker && quickText.trim()) {
+              commitQuickText(quickText);
+            }
+          }}
           onKeyDown={(event) => {
+            suppressNextBlurCommitRef.current = false;
             const atStart = event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0;
             if (!isInlineDrivenPicker && event.key === 'ArrowLeft' && atStart) {
               const buttons = getBarPillButtons();
@@ -453,6 +486,8 @@ export function WqlComposer({
             } else if (event.key === 'Escape') {
               event.preventDefault();
               event.stopPropagation();
+              clearQuickTextTimer();
+              suppressNextBlurCommitRef.current = true;
               setQuickText('');
               event.currentTarget.blur();
             } else if (event.key === 'Backspace' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

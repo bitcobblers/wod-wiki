@@ -1262,3 +1262,38 @@ describe('WW-009: structural segment titles vs real round numbers', () => {
     expect(entry.subtitle).not.toContain('1 reps')
   })
 })
+
+describe('toEntry — WW-181 custom override effort & equipment slugs', () => {
+  it('routes override effort notes through kind "effort" with bare canonical slug', () => {
+    const entry = toEntry({
+      id: 'override/custom/effort/turkish-get-up-qa',
+      title: 'Turkish Get-Up QA',
+      rawContent: '---\nslug: turkish-get-up-qa\n---\n# Turkish Get-Up QA',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1_700_000_000_000,
+      type: 'effort',
+      notebookId: 'notebook/custom',
+      notebookIds: ['notebook/custom'],
+    })
+    expect(entry.kind).toBe<EntryKind>('effort')
+    expect(entry.sourceNote).toBe('turkish-get-up-qa')
+    expect(entry.effort).toEqual({ slug: 'turkish-get-up-qa', label: 'Turkish Get-Up QA' })
+  })
+
+  it('routes override equipment notes through kind "equipment" with bare canonical slug', () => {
+    const entry = toEntry({
+      id: 'override/custom/equipment/sandbag-qa',
+      title: 'Sandbag QA',
+      rawContent: '---\nslug: sandbag-qa\n---\n# Sandbag QA',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1_700_000_000_000,
+      type: 'equipment',
+      notebookId: 'notebook/custom',
+      notebookIds: ['notebook/custom'],
+    })
+    expect(entry.kind).toBe<EntryKind>('equipment')
+    expect(entry.sourceNote).toBe('sandbag-qa')
+  })
+})

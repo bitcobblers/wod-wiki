@@ -690,4 +690,85 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
       resetFeedReadinessForTest();
     }
   });
+
+  it('WW-190: resolves valid note from storageService.getNote when contentProvider.getRecord initially returns null', async () => {
+    const raw = '# Cold Index Race Note\n\n```wod\n0:05 AMRAP\n  5 Pull-ups\n```\n';
+    const spy = vi.spyOn(IndexedDBContentProvider.prototype, 'getRecord').mockResolvedValueOnce(null);
+    try {
+      const host = await renderWithPlaygroundHost(
+        <NoteByIdPage noteId="ww190-cold-index-race" theme="light" />,
+        {
+          route: '/note/ww190-cold-index-race',
+          world: {
+            notes: [
+              {
+                id: 'ww190-cold-index-race',
+                title: 'Cold Index Race Note',
+                rawContent: raw,
+                type: 'note',
+              },
+            ],
+          },
+        },
+      );
+      activeHosts.push(host);
+
+      await waitFor(() => {
+        expect(screen.getByText('Cold Index Race Note')).toBeDefined();
+      });
+      expect(screen.queryByText('Note not found.')).toBeNull();
+      expect(spy).toHaveBeenCalledWith('ww190-cold-index-race');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('WW-048: renders clickable N:M notebook membership chips in NoteByIdPage shared banner', async () => {
+    const raw = '# Shared Benchmark\n\n```wod\n21-15-9\n  Thrusters\n  Pull-ups\n```\n';
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId="ww048-multi-nb" theme="light" />,
+      {
+        route: '/note/ww048-multi-nb',
+        world: {
+          notes: [
+            {
+              id: 'notebook/alpha',
+              title: 'Alpha Block',
+              rawContent: '# Alpha Block\n',
+              type: 'note',
+              notebookId: 'notebook/alpha',
+            },
+            {
+              id: 'notebook/beta',
+              title: 'Beta Block',
+              rawContent: '# Beta Block\n',
+              type: 'note',
+              notebookId: 'notebook/beta',
+            },
+            {
+              id: 'ww048-multi-nb',
+              title: 'Shared Benchmark',
+              rawContent: raw,
+              type: 'note',
+              notebookId: 'notebook/alpha',
+              notebookIds: ['notebook/alpha', 'notebook/beta'],
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      const banner = screen.getByTestId('note-shared-banner');
+      expect(banner.textContent).toContain('In 2 notebooks');
+
+      const links = Array.from(banner.querySelectorAll('a[href]')).map((a) => ({
+        href: a.getAttribute('href'),
+        text: a.textContent?.trim(),
+      }));
+      expect(links).toContainEqual({ href: '/notebook/alpha', text: 'Alpha Block' });
+      expect(links).toContainEqual({ href: '/notebook/beta', text: 'Beta Block' });
+    });
+  });
 });

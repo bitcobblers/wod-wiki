@@ -256,6 +256,13 @@ export async function saveScopedPropertyOverride(
         id: ownerNoteId,
         title: label,
         rawContent,
+        ...(input.kind === 'effort'
+          ? { type: 'effort' as const }
+          : input.kind === 'equipment'
+            ? { type: 'equipment' as const }
+            : priorNote?.type
+              ? { type: priorNote.type }
+              : {}),
         sourceRevision: nextRev,
         blocks,
         createdAt: priorNote?.createdAt ?? now,

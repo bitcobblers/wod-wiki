@@ -40,6 +40,7 @@ import type { IOutputStatement } from '@bitcobblers/wod-wiki-core';
 import { useActiveRunStore } from '@/stores/activeRunStore';
 import { getAppEffortRegistry, hydrateAppEffortRegistry } from '@/services/effortRegistry';
 import { storageService, storage } from '@/services/storage';
+import { mergeCustomOverridesIntoList } from '@/services/db/mergeCustomOverrides';
 import { playgroundFeedCatalogStore } from '@/services/feed/feedCatalog';
 import { isNotebookSubscribed } from '@/services/feed/feedSubscriptions';
 import { waitForAllPendingNoteSaves } from '@/services/persistence/pendingNoteSaves';
@@ -56,7 +57,7 @@ export class RegistryEffortStore implements EffortQueryStore {
     if (!registry.isInitialized()) {
       await hydrateAppEffortRegistry(registry);
     }
-    return [...registry.list()];
+    return mergeCustomOverridesIntoList(storage, 'effort', [...registry.list()]);
   }
 }
 

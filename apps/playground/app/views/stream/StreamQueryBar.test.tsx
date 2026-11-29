@@ -233,4 +233,15 @@ describe('StreamQueryBar', () => {
     expect(summary.textContent).not.toContain(uuid)
     expect(summary.textContent).toContain('pull-ups')
   })
+
+  it('WW-191: hides route-implied owner:user pill on /pages and omits Owner:user from compact summary', () => {
+    render(<Bar query=":page{owner:user}" defaultQuery=":page{owner:user}" />)
+    expect(screen.queryByTestId('token-slot-owner')).toBeNull()
+
+    cleanup()
+    render(<Bar compact query=":page{owner:user}" defaultQuery=":page{owner:user}" />)
+    const summary = screen.getByTestId('stream-query-summary')
+    expect(summary.textContent).toBe('Pages')
+    expect(summary.textContent).not.toContain('user')
+  })
 })

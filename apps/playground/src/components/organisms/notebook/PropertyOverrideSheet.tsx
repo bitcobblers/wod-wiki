@@ -62,6 +62,7 @@ export function PropertyOverrideSheet({
   const [targets, setTargets] = useState<TargetNotebookItem[]>([]);
   const [customHasOverride, setCustomHasOverride] = useState(false);
   const [newNotebookName, setNewNotebookName] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const loadTargets = useCallback(async () => {
@@ -103,6 +104,7 @@ export function PropertyOverrideSheet({
 
   useEffect(() => {
     if (open) {
+      setFormError(null);
       void loadTargets();
     }
   }, [open, loadTargets]);
@@ -177,7 +179,12 @@ export function PropertyOverrideSheet({
   const handleCreateAndOverride = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = newNotebookName.trim();
-    if (!trimmed || busy) return;
+    if (busy) return;
+    if (!trimmed) {
+      setFormError('Enter a new notebook name, or select a scope above to save.');
+      return;
+    }
+    setFormError(null);
     setBusy(true);
     try {
       const nbId = await createUserNotebookLanding(activeStorage, trimmed);
@@ -247,9 +254,13 @@ export function PropertyOverrideSheet({
                     : 'Processes workouts in your personal runtime using this definition on the same canonical slug.'}
                 </div>
               </div>
-              {customHasOverride && (
+              {customHasOverride ? (
                 <span className="shrink-0 rounded-full bg-success/15 text-success px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider">
                   Active
+                </span>
+              ) : (
+                <span className="shrink-0 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[10px] text-foreground">
+                  Save override
                 </span>
               )}
             </button>
@@ -294,9 +305,13 @@ export function PropertyOverrideSheet({
                       <div className="font-medium">{nb.title}</div>
                       <div className="font-mono text-[10px] text-muted-foreground">notebook/{nb.slug}</div>
                     </div>
-                    {nb.hasExistingOverride && (
-                      <span className="rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider">
+                    {nb.hasExistingOverride ? (
+                      <span className="shrink-0 rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider">
                         Overridden
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[10px] text-foreground">
+                        Save override
                       </span>
                     )}
                   </button>
@@ -318,24 +333,35 @@ export function PropertyOverrideSheet({
             </div>
           )}
 
-          <form onSubmit={(e) => void handleCreateAndOverride(e)} className="flex items-center gap-2 pt-1">
-            <Input
-              type="text"
-              value={newNotebookName}
-              onValueChange={setNewNotebookName}
-              placeholder="Override in new Notebook..."
-              aria-label="New shared Notebook name"
-              data-testid="override-new-notebook-input"
-              className="min-h-11 h-11 flex-1 text-xs"
-            />
-            <Button
-              type="submit"
-              disabled={busy || !newNotebookName.trim()}
-              data-testid="override-new-notebook-submit"
-              className="min-h-11 px-3.5 text-xs"
-            >
-              Save
-            </Button>
+          <form onSubmit={(e) => void handleCreateAndOverride(e)} className="space-y-1.5 pt-1">
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                value={newNotebookName}
+                onValueChange={(next) => {
+                  setNewNotebookName(next);
+                  if (formError) setFormError(null);
+                }}
+                placeholder="Override in new Notebook..."
+                aria-label="New shared Notebook name"
+                aria-invalid={Boolean(formError)}
+                data-testid="override-new-notebook-input"
+                className="min-h-11 h-11 flex-1 text-xs"
+              />
+              <Button
+                type="submit"
+                disabled={busy}
+                data-testid="override-new-notebook-submit"
+                className="min-h-11 px-3.5 text-xs shrink-0"
+              >
+                Create &amp; Save
+              </Button>
+            </div>
+            {formError && (
+              <p role="alert" data-testid="override-form-error" className="text-xs text-destructive">
+                {formError}
+              </p>
+            )}
           </form>
         </div>
       </DrawerContent>
