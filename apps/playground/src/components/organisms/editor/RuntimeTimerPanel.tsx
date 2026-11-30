@@ -94,6 +94,8 @@ export interface RuntimeTimerPanelProps {
   noteContent?: string;
   /** Called when the user presses Stop (which also closes the panel). */
   onClose: () => void;
+  /** Called when the user chooses Discard in the Stop confirmation dialog (closes without saving). */
+  onDiscard?: () => void;
   /** Called when a workout is completed or stopped with results. May return a
    * promise; the panel never awaits it — hosts own their commit lifecycle. */
   onComplete?: (blockId: string, results: Sessions) => void | Promise<unknown>;
@@ -154,6 +156,8 @@ export interface RuntimeTimerPanelProps {
 
 export interface HaltedRunNoticeProps {
   noteId?: string | null;
+  /** Optional runtime/session route guard so /run/:id only displays matching markers (WW-202). */
+  runtimeId?: string | null;
 }
 
 function RouterNavigateBridge({ onReady }: { onReady: (nav: (to: string) => void) => void }) {
@@ -164,7 +168,7 @@ function RouterNavigateBridge({ onReady }: { onReady: (nav: (to: string) => void
   return null;
 }
 
-export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId }) => {
+export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtimeId }) => {
   const haltedRun = useActiveRunStore((state) => state.haltedRun);
   const liveCheckpoint = useActiveRunStore((state) => state.liveCheckpoint);
   const activeRuntime = useActiveRunStore((state) => state.runtime);
@@ -200,11 +204,19 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId }) => {
 
   const marker = haltedRun ?? getHaltedRun();
   const markerMatchesNote = Boolean(marker && sameRunNoteId(noteId, marker.noteId));
-  const activeMarker = markerMatchesNote ? marker : null;
+  const markerMatchesRuntime =
+    !runtimeId ||
+    Boolean(marker && (marker.runtimeId === runtimeId || marker.sessionId === runtimeId));
+  const activeMarker = markerMatchesNote && markerMatchesRuntime ? marker : null;
 
   const checkpointCandidate = liveCheckpoint ?? getLiveRunCheckpoint();
+  const checkpointMatchesRuntime =
+    !runtimeId || Boolean(checkpointCandidate && checkpointCandidate.sessionId === runtimeId);
   const activeCheckpoint: LiveRunCheckpoint | null =
-    !activeRuntime && checkpointCandidate && sameRunNoteId(noteId, checkpointCandidate.noteId)
+    !activeRuntime &&
+    checkpointCandidate &&
+    sameRunNoteId(noteId, checkpointCandidate.noteId) &&
+    checkpointMatchesRuntime
       ? checkpointCandidate
       : null;
 
@@ -242,6 +254,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId }) => {
       ...(cp.stepActualReps && Object.keys(cp.stepActualReps).length > 0
         ? { resumeStepActualReps: cp.stepActualReps }
         : {}),
+      supersedesSessionId: cp.sessionId,
     });
     clearLiveRunCheckpoint(cp.sessionId);
     clearHaltedRun(cp.sessionId);
@@ -640,6 +653,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   view,
   noteContent,
   onClose,
+  onDiscard,
   onComplete,
   isExpanded = false,
   onToggleExpand,
@@ -1097,6 +1111,22 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     onClose();
   }, [stopAndReport, onClose, resultId, block.id]);
 
+  const handleDiscard = useCallback(() => {
+    explicitEndRef.current = true;
+    hasReportedCompletionRef.current = true;
+    const sessionId = resultId ?? useActiveRunStore.getState().activeSessionId ?? block.id;
+    clearLiveRunCheckpoint(sessionId);
+    clearHaltedRun(sessionId);
+    clearPendingUnloadResult(sessionId);
+    useActiveRunStore.getState().setActiveSessionMeta(null, null);
+    execution.stop();
+    if (onDiscard) {
+      onDiscard();
+    } else {
+      onClose();
+    }
+  }, [resultId, block.id, execution, onDiscard, onClose]);
+
   const resolvedSessionId = resultId ?? useActiveRunStore.getState().activeSessionId;
   const resolvedNoteId = noteId ?? useActiveRunStore.getState().activeNoteId;
   const isLiveRun =
@@ -1353,6 +1383,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
         }
       },
       stop: handleStop,
+      discard: handleDiscard,
       dismiss: onClose,
     },
   });

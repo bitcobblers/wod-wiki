@@ -568,7 +568,10 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
           mobileSlot,
         )}
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-5 pb-32 sm:px-6 lg:px-8 lg:pb-8">
+      <div
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-5 pb-32 sm:px-6 lg:px-8 lg:pb-8"
+        style={isMobile && baseRun ? { paddingBottom: 'calc(8rem + var(--thumb-dock-lift, 0px))' } : undefined}
+      >
         {queryError && (
           <div
             role="alert"

@@ -1296,4 +1296,21 @@ describe('toEntry — WW-181 custom override effort & equipment slugs', () => {
     expect(entry.kind).toBe<EntryKind>('equipment')
     expect(entry.sourceNote).toBe('sandbag-qa')
   })
+
+  it('WW-203: resolves depth-1 bundled effort note (snatch.md) with UUID id to canonical slug "snatch"', () => {
+    const entry = toEntry({
+      id: 'bf69cbe9-9404-5aa7-974f-fac61a9dd598',
+      title: 'Snatch',
+      rawContent: '---\ntype: effort\nid: effort-bundled-snatch\nslug: snatch\nlabel: Snatch\n---\n',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1_700_000_000_000,
+      type: 'effort',
+      sourceId: 'efforts',
+      sourcePath: 'markdown/efforts/snatch.md',
+    })
+    expect(entry.kind).toBe<EntryKind>('effort')
+    expect(entry.sourceNote).toBe('snatch')
+    expect(entry.effort).toEqual({ slug: 'snatch', label: 'Snatch' })
+  })
 })

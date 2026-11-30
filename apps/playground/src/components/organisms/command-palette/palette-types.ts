@@ -38,6 +38,8 @@ export interface PaletteWqlConfig {
    * results region so the WQL composer and Scope Map own the full scroll body.
    */
   hideResults?: boolean;
+  /** Preferred opening mode when initialQuery is structured WQL (defaults to 'wql'). */
+  defaultMode?: 'find' | 'wql';
   /** Context label shown as a dismissible scope badge in Find mode (e.g. "in Journal"). */
   scopeLabel?: string;
   /**

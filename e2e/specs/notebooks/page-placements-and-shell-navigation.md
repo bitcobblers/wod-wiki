@@ -15,9 +15,9 @@ The global command and WQL search palette (`PaletteShell`) opens from any route 
 
 Given a seeded Note 'NBK03 Atlas Kettlebell Complex' in local storage while viewing `/journal` at 1280×900:
 
-1. Athlete presses the global `ControlOrMeta+/` shortcut on `/journal` to open `PaletteShell`, inspects the WQL composer, toggles the mode chip between `WQL` and `Find`, toggles the inline query settings panel open and closed, and dismisses the dialog.
-2. Athlete reopens `PaletteShell` via the L1 rail Search trigger, enters `:note{text:"NBK03 Atlas"}` in the palette composer, and selects the 'NBK03 Atlas Kettlebell Complex' search result.
-- expect: Step 1 opens the command palette dialog with `palette-composer` visible, flips `palette-mode` `aria-pressed` cleanly between `WQL` and `Find`, mounts and unmounts `palette-settings-panel` via `palette-settings`, and closes cleanly on Cancel.
+1. Athlete presses the global `ControlOrMeta+/` shortcut on `/journal` to open `PaletteShell` in scoped `Find` mode, inspects `palette-find-input` and `palette-scope-chip`, toggles the mode chip between `Find` and `WQL` (revealing `palette-composer`), toggles the inline query settings panel open and closed, and dismisses the dialog.
+2. Athlete reopens `PaletteShell` via the L1 rail Search trigger, switches to `WQL` mode, enters `:note{text:"NBK03 Atlas"}` in the palette composer, and selects the 'NBK03 Atlas Kettlebell Complex' search result.
+- expect: Step 1 opens the command palette dialog in scoped `Find` mode (`palette-find-input` + `palette-scope-chip` visible), flips `palette-mode` `aria-pressed` cleanly between `Find` and `WQL` (revealing `palette-composer`), mounts and unmounts `palette-settings-panel` via `palette-settings`, and closes cleanly on Cancel.
 - expect: Step 2 lists 'NBK03 Atlas Kettlebell Complex' in the palette results, closes the dialog upon selection, navigates in-app to `/note/:noteId` rendering the Note content, and keeps the browser console clean.
 
 ### Scenario 2: Athlete profile settings navigate from desktop rail and mobile 375×812 drawer and persist across reloads without horizontal overflow

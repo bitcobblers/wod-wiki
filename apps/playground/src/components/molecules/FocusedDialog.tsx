@@ -1,7 +1,6 @@
 import React, { createContext, useState } from 'react';
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogTitle,
 } from '@bitcobblers/wod-wiki-ui/primitives';
@@ -50,7 +49,7 @@ export const FocusedDialog: React.FC<FocusedDialogProps> = ({
       closeLabel ? 'flex h-11 min-w-[44px] items-center justify-center px-3 sm:px-4 text-sm font-medium hover:text-foreground' : 'flex h-11 min-w-[44px] items-center justify-center p-2'
     }`;
 
-  const closeBtn = isImpeccableLive ? (
+  const closeBtn = (
     <button
       type="button"
       onClick={onClose}
@@ -61,15 +60,6 @@ export const FocusedDialog: React.FC<FocusedDialogProps> = ({
     >
       {closeLabel ?? <X className="h-5 w-5" aria-hidden="true" />}
     </button>
-  ) : (
-    <DialogClose
-      aria-label={closeLabel ? undefined : 'Close'}
-      title={closeLabel ?? 'Close'}
-      data-testid={TEST_IDS.FOCUSED_DIALOG_CLOSE}
-      className={closeBtnClass}
-    >
-      {closeLabel ?? <X className="h-5 w-5" aria-hidden="true" />}
-    </DialogClose>
   );
 
   const shellClassName =

@@ -60,6 +60,7 @@ export const TEST_IDS = {
   CLOCK_KEY_CHECK_DIALOG: 'clock-key-check-dialog',
   CLOCK_STOP_CONFIRM: 'clock-stop-confirm',
   CLOCK_STOP_CONFIRM_ACCEPT: 'clock-stop-confirm-accept',
+  CLOCK_STOP_CONFIRM_DISCARD: 'clock-stop-confirm-discard',
   CLOCK_STOP_CONFIRM_CANCEL: 'clock-stop-confirm-cancel',
   CLOCK_ENTRY_OVERLAY: 'clock-entry-overlay',
   CLOCK_ERROR: 'clock-error',

@@ -40,6 +40,8 @@ export interface LiveClockActions {
   playback: () => void;
   /** Confirmed stop: halt, persist partial results, host close behavior. */
   stop: () => void;
+  /** Discard stop: exit mid-run without saving partial results. */
+  discard?: () => void;
   /** Review dismiss (optional — false when the host has no dismiss). */
   dismiss?: () => void;
 }
@@ -226,6 +228,11 @@ export function useLiveClockAuthority({
           if (!stopRequested) return false;
           setStopRequested(false);
           act.stop();
+          return true;
+        case 'stop-discard':
+          if (!stopRequested) return false;
+          setStopRequested(false);
+          (act.discard ?? act.dismiss)?.();
           return true;
         case 'values-open': {
           if (entryState !== null || stopRequested) return false;

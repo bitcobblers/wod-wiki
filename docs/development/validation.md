@@ -38,6 +38,26 @@ All commands run from the repo root with `bun`.
 | Static Storybook build | `bun run build-storybook` | Never cancel; can take up to 60 minutes |
 | Docs link check | `bun run docs:check` | Sub-second; must pass before merge |
 
+## Pre-push MR gate
+
+**NEVER run `git push` or update an open MR/PR without running and passing the full MR verification suite locally first.** Run the baseline suite mirroring `.github/workflows/_verify.yml`:
+
+```bash
+bun run lint
+bun run typecheck:package
+bun run typecheck:e2e
+bun run check:skills
+bun run docs:check
+bun scripts/check-e2e-specs.ts
+bun run build:packages
+bun run check:playground-types
+bun run test
+```
+
+Additionally, when modifying:
+- `packages/*` or `apps/api`: also run `bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts`, `bun packages/storage/tests/sql-check.ts && bun run check:server`, and `bun run test:e2e:api`.
+- Playground UI, routes, or E2E specs: also run `bun run build:app` and targeted `E2E_TARGET=preview bun x playwright test --config playwright.journal.config.ts <affected-specs>` (or `bun run test:e2e:preview`).
+
 ## Testing Pyramid & Seam Selection Matrix
 
 WOD Wiki establishes a hardened 4-tier / 7-seam testing pyramid. Every testing layer owns an explicit boundary contract so upper seams can trust it without duplicating combinatorial permutations in full browser tests:

@@ -242,6 +242,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     void usePaletteStore.getState().open({
       wql: {
         initialQuery: streamDraft ?? searchPaletteQuery(),
+        defaultMode: 'find',
         execute: paletteExecute,
         preferredChoices: palettePreferredChoices(),
         scopeLabel: streamDraft ? formatHumanQuerySummary(streamDraft) : undefined,
@@ -526,7 +527,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       />
       <div className="flex flex-col h-full min-h-[calc(100vh-theme(spacing.20))]">
         <div className="flex-1 flex flex-col min-h-0">
-          {view.page !== 'note' && view.page !== 'playground' && view.page !== 'day' && view.page !== 'workout' && (
+          {(view.page === 'home' || location.pathname === '/' || location.pathname === '/journal' || location.pathname === '/sessions') && (
             <HaltedRunNotice />
           )}
           {renderShell(renderInner[view.page]())}

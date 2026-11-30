@@ -130,6 +130,13 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
     await app.goto('/notes');
 
     const dialog = await app.wql.openCommandPalette();
+    await expect(dialog.getByTestId(TEST_IDS.PALETTE_MODE)).toHaveText('Find');
+    await expect(dialog.getByTestId(TEST_IDS.PALETTE_COMPOSER)).toHaveCount(0);
+    await expect(dialog.getByTestId(TEST_IDS.PALETTE_FIND_INPUT)).toBeVisible();
+    await expect(dialog.getByTestId(TEST_IDS.PALETTE_SCOPE_CHIP)).toBeVisible();
+
+    await dialog.getByTestId(TEST_IDS.PALETTE_MODE).click();
+    await expect(dialog.getByTestId(TEST_IDS.PALETTE_MODE)).toHaveText('WQL');
     await expect(dialog.getByTestId(TEST_IDS.PALETTE_COMPOSER)).toBeVisible();
     await expect(dialog.getByTestId(TEST_IDS.WQL_SCOPE_MAP)).toBeVisible();
     await expect(dialog.locator('[role="textbox"]')).toHaveCount(1);
@@ -192,8 +199,14 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
     await dialog.getByTestId(TEST_IDS.PALETTE_CANCEL).click();
     await expect(dialog).toBeHidden();
 
-    // Command Palette (Ctrl/Cmd+K) defaults to Results on mobile and reveals Scope Map on Edit filter
+    // Command Palette (Ctrl/Cmd+K) opens in scoped Find mode; switching to WQL defaults to Results on mobile and reveals Scope Map on Edit filter
     const palette = await app.wql.openCommandPalette();
+    await expect(palette.getByTestId(TEST_IDS.PALETTE_MODE)).toHaveText('Find');
+    await expect(palette.getByTestId(TEST_IDS.PALETTE_FIND_INPUT)).toBeVisible();
+    await assertNoOverflow();
+    await palette.getByTestId(TEST_IDS.PALETTE_MODE).click();
+    await expect(palette.getByTestId(TEST_IDS.PALETTE_MODE)).toHaveText('WQL');
+
     const viewToggle = palette.getByTestId(TEST_IDS.PALETTE_MOBILE_VIEW_TOGGLE);
     await expect(viewToggle).toBeVisible();
     await expect(palette.getByTestId(TEST_IDS.WQL_SCOPE_MAP)).toBeHidden();

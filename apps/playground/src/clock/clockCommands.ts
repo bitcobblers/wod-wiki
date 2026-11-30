@@ -26,6 +26,7 @@ export type ClockCommand =
   | { kind: 'playback' }
   | { kind: 'stop-request' }
   | { kind: 'stop-confirm' }
+  | { kind: 'stop-discard' }
   | { kind: 'stop-cancel' }
   | { kind: 'values-open' }
   | { kind: 'entry-cancel' }
@@ -76,7 +77,7 @@ export interface ClockSnapshot {
 }
 
 const COMMAND_KINDS = [
-  'next', 'playback', 'stop-request', 'stop-confirm', 'stop-cancel',
+  'next', 'playback', 'stop-request', 'stop-confirm', 'stop-discard', 'stop-cancel',
   'values-open', 'entry-cancel', 'entry-save', 'entry-skip',
   'reps-adjust', 'reps-set', 'reps-select', 'choice-select',
   'ready-start', 'dismiss',

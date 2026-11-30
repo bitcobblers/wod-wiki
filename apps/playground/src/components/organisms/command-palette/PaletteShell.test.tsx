@@ -460,6 +460,35 @@ describe('PaletteShell Find mode (plain text default)', () => {
     await waitFor(() => expect(search).toHaveBeenCalledWith('front squat'))
     await screen.findByText('Fran')
   })
+
+  it("opens in Find mode with scoped chip when defaultMode: 'find' wraps structured WQL (:effort), then restores WQL on mode toggle", async () => {
+    const item: PaletteItem = { id: 'effort:kb', label: 'Kettlebell Swing', type: 'entry', payload: { id: 'effort:kb' } }
+    const search = mock(async (q: string): Promise<PaletteItem[]> =>
+      q.includes('kettlebell') ? [item] : [])
+    renderShell()
+    void openPalette({
+      wql: { initialQuery: ':effort', defaultMode: 'find', execute },
+      sources: [{ id: 'wql-search', search }],
+    })
+
+    const chip = await screen.findByTestId('palette-mode')
+    expect(chip.textContent).toBe('Find')
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByTestId('wql-validity-badge')).toBeNull()
+    expect(screen.getByTestId('palette-scope-chip')).toBeDefined()
+
+    const findInput = screen.getByTestId('palette-find-input') as HTMLInputElement
+    expect(findInput.value).toBe('')
+    fireEvent.change(findInput, { target: { value: 'kettlebell' } })
+    await screen.findByText('Kettlebell Swing')
+    expect(search).toHaveBeenCalledWith('kettlebell', { scopeWql: ':effort' })
+
+    // Clear input and switch to WQL mode -> restores stashed :effort WQL
+    fireEvent.change(findInput, { target: { value: '' } })
+    fireEvent.click(chip)
+    expect(screen.getByTestId('palette-mode').textContent).toBe('WQL')
+    expect(await screen.findByTestId('palette-composer')).toBeDefined()
+  })
 })
 
 describe('PaletteShell mobile keyboard adaptation', () => {

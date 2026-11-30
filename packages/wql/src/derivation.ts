@@ -204,13 +204,24 @@ export function normalizeSummaryFacts(
 /** Identity for unified event-row emission — same fields as the fact identity. */
 export type EventRowIdentity = SummaryFactIdentity;
 
+const STRUCTURAL_EFFORT_SLUGS = new Set([
+  'amrap',
+  'emom',
+  'tabata',
+  'for time',
+  'for-time',
+  'rounds',
+]);
+
 function firstEffortSlug(metrics: StoredOutputStatement['metrics']): string | undefined {
   const loose = metrics as readonly { type?: string; value?: unknown; metadata?: Record<string, unknown> }[];
   for (const m of loose) {
     const slug = metadataString(m.metadata, 'effortSlug');
-    if (slug) return slug;
+    if (slug && !STRUCTURAL_EFFORT_SLUGS.has(slug.trim().toLowerCase())) return slug;
     if (m.type === 'effort' || m.type === MetricType.Effort) {
-      if (typeof m.value === 'string' && m.value) return m.value;
+      if (typeof m.value === 'string' && m.value && !STRUCTURAL_EFFORT_SLUGS.has(m.value.trim().toLowerCase())) {
+        return m.value;
+      }
     }
   }
   return undefined;

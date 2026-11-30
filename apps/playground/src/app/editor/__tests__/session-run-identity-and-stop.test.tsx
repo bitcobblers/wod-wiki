@@ -115,4 +115,37 @@ title: Helen Benchmark
 
     await host.cleanup();
   });
+
+  it('WW-201: Discard in Stop workout confirmation closes without saving partial results', async () => {
+    const onClose = vi.fn();
+    const onComplete = vi.fn();
+
+    const host = await renderWithPlaygroundHost(
+      <FullscreenTimer
+        block={makeBlock()}
+        noteContent={NOTE_WITH_HEADINGS}
+        onClose={onClose}
+        onCompleteWorkout={onComplete}
+      />,
+    );
+
+    const nextBtn = await screen.findByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    fireEvent.click(nextBtn);
+    fireEvent.click(nextBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/results? captured/)).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE));
+    expect(await screen.findByTestId(TEST_IDS.CLOCK_STOP_CONFIRM)).toBeDefined();
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.CLOCK_STOP_CONFIRM_DISCARD));
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+
+    await host.cleanup();
+  });
 });

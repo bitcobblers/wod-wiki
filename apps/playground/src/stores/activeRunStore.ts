@@ -45,6 +45,8 @@ export interface PendingRuntime {
   resumeStepDurationsMs?: number[];
   /** User-committed actual rep counts keyed by step/target (WW-142). */
   resumeStepActualReps?: Record<string, number>;
+  /** Checkpoint partial session ID superseded once this resumed run saves (WW-199). */
+  supersedesSessionId?: string;
 }
 
 export interface ParkedRun {

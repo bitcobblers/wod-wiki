@@ -71,6 +71,8 @@ import { removeRecentVisit } from '../../nav/panels/ConditionsNavPanel'
 import { ProgressBar } from '../../components/atoms/ProgressBar'
 import { parseQuery, isFindQuery, isPipelineQuery, notebookSlugFromId, serialize, type NoteUsageCounts, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine'
 import { deleteSessionFromStorage } from '@bitcobblers/wod-wiki-engine/agent'
+import { clearPendingUnloadResult } from '@/hooks/useWorkbenchServices'
+import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore'
 import { suggestWqlSyntaxHint, wqlFilterKeys, wqlGroupingDimensions } from '@bitcobblers/wod-wiki-wql'
 import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui'
 import { createPortal } from 'react-dom'
@@ -766,6 +768,9 @@ export function QueriableStreamView({
     setDeletingSession(true)
     try {
       await deleteSessionFromStorage(storageService.storage, targetSessionId)
+      clearHaltedRun(targetSessionId)
+      clearLiveRunCheckpoint(targetSessionId)
+      clearPendingUnloadResult(targetSessionId)
       invalidateSeedContent()
       setPendingDeleteSession(null)
       setSavedTick(t => t + 1)
