@@ -10,6 +10,9 @@
 
 import { DimVector, DIM_ZERO, DIM_TIME, DIM_LENGTH, DIM_MASS, DIM_COUNT } from './dimensions';
 
+/** Minimum segment elapsed duration (1s) before time-denominated rate metrics derive. */
+export const MIN_DERIVABLE_SEGMENT_DURATION_MS = 1_000;
+
 export interface StreamAtomDef {
   dim: DimVector;
   /** Metric type scanned on the log stream. */

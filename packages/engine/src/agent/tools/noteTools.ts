@@ -464,12 +464,18 @@ export const wodNoteDeleteTool = defineAgentTool({
     if (deleted) {
       await ctx.onMutated?.([
         'notes',
+        'block_revisions',
         'block_index',
         'block_efforts',
         'block_equipment',
         'note_tags',
         'page_notes',
         'notebook_links',
+        'property_overrides',
+        'efforts',
+        'equipment',
+        'tags',
+        'tag_types',
         'meta',
       ]);
     }

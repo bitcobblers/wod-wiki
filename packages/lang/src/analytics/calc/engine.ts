@@ -28,7 +28,7 @@ import type { ISummaryProcessor } from '../ISummaryProcessor';
 import type { ProjectionResult } from '../ProjectionResult';
 import { extractEffortData } from '../effortResolution';
 import { ExprNode } from './ast';
-import { STREAM_ATOMS } from './atoms';
+import { MIN_DERIVABLE_SEGMENT_DURATION_MS, STREAM_ATOMS } from './atoms';
 import { resolveTagContributions, tagMarkerSlugs } from '../../tags/TagContributions';
 import { evaluate, EvalContext } from './evaluator';
 import { LookupRegistry } from './lookup';
@@ -208,7 +208,10 @@ export class CalcEngine implements IRealtimeProcessor, ISummaryProcessor {
       const existingElapsed = output.metrics.rawMetrics
         .map((m) => (m.type === MetricType.Elapsed && typeof m.value === 'number' ? m.value : undefined))
         .reduce<number | undefined>((found, v) => v ?? found, undefined);
-      if (spanMs > 0 && (existingElapsed === undefined || existingElapsed === 0)) {
+      if (
+        spanMs >= MIN_DERIVABLE_SEGMENT_DURATION_MS
+        && (existingElapsed === undefined || existingElapsed < MIN_DERIVABLE_SEGMENT_DURATION_MS)
+      ) {
         output.metrics.add({
           type: MetricType.Elapsed,
           name: 'elapsed',
@@ -602,9 +605,15 @@ function buildSegmentAtoms(output: IOutputStatement, lastEffortSlug?: string): A
   };
 
   const reps = sumNumeric(MetricType.Rep);
-  const elapsed = typeof output.getMetric(MetricType.Elapsed)?.value === 'number'
+  const rawElapsed = typeof output.getMetric(MetricType.Elapsed)?.value === 'number'
     ? (output.getMetric(MetricType.Elapsed)!.value as number)
     : undefined;
+  // Segments under 1s display as 0:00 — suppress rate/power/MET-minute derivation
+  // rather than dividing reps or work by near-zero sub-second durations (WW-192).
+  const elapsed =
+    rawElapsed !== undefined && rawElapsed >= MIN_DERIVABLE_SEGMENT_DURATION_MS
+      ? rawElapsed
+      : undefined;
   const distance = amountOf(MetricType.Distance);
   const resistance = amountOf(MetricType.Resistance);
   const effortData = extractEffortData(raw);

@@ -566,7 +566,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 ) : (
                   <Pencil className="size-3" aria-hidden="true" />
                 )}
-                <span>{manageMode ? 'Done' : 'Edit'}</span>
+                <span>{manageMode ? 'Done' : 'Edit views'}</span>
               </button>
             </div>
           </div>

@@ -11,6 +11,7 @@ import { getClockSnapshot, subscribeClock } from '@/clock/clockCommands';
 import { useFeedImportPending, useFeedReadiness } from '@/services/feed/feedReadiness';
 import { APP_BUILD_INFO } from '../lib/appVersion';
 import { useStreamResults } from '../views/stream/streamResults';
+import { usePendingAgentConfirmation } from './AgentConfirmHost';
 
 function safeJsonForScriptTag(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
@@ -68,6 +69,11 @@ export interface AgentViewState {
     sourceDrawerOpen: boolean;
     addToDashboardOpen: boolean;
   } | null;
+  pendingConfirmation: {
+    action: string;
+    targetId: string;
+    summary: string;
+  } | null;
   clock: unknown;
 }
 
@@ -87,6 +93,7 @@ export const AgentStateScript: React.FC = () => {
   const streamResults = useStreamResults();
   const editorBridge = useActiveEditorBridge();
   const resultsBridge = useActiveResultsBridge();
+  const pendingConfirmation = usePendingAgentConfirmation();
   const clockSnapshot = useSyncExternalStore(subscribeClock, getClockSnapshot, () => null);
 
   const isBusy = surfaceBusy || feedReadiness === 'preparing' || importPending;
@@ -159,6 +166,13 @@ export const AgentStateScript: React.FC = () => {
             addToDashboardOpen: resultsBridge.addToDashboardOpen,
           }
         : null,
+      pendingConfirmation: pendingConfirmation
+        ? {
+            action: pendingConfirmation.action,
+            targetId: pendingConfirmation.targetId,
+            summary: pendingConfirmation.summary,
+          }
+        : null,
       clock: clockSnapshot,
     };
 
@@ -175,6 +189,7 @@ export const AgentStateScript: React.FC = () => {
     streamResults,
     editorBridge,
     resultsBridge,
+    pendingConfirmation,
     clockSnapshot,
   ]);
 

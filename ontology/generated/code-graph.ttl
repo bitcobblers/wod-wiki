@@ -2421,7 +2421,7 @@
     code:scipId "packages/engine/src/agent/helpers.ts#deleteSessionFromStorage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/helpers.ts> ;
-    code:lineHint 607 .
+    code:lineHint 656 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/agent/helpers.ts#noteDeepLink> a code:Symbol ;
     rdfs:label "noteDeepLink" ;
@@ -2429,7 +2429,7 @@
     code:scipId "packages/engine/src/agent/helpers.ts#noteDeepLink" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/helpers.ts> ;
-    code:lineHint 632 .
+    code:lineHint 681 .
 
 <https://wod.wiki/code/file/packages/engine/src/agent/index.ts> a code:File ;
     rdfs:label "index.ts" ;
@@ -2681,7 +2681,7 @@
     code:scipId "packages/engine/src/agent/tools/notebookTools.ts#wodNotebookSaveTool" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/tools/notebookTools.ts> ;
-    code:lineHint 144 .
+    code:lineHint 186 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/agent/tools/notebookTools.ts#wodNotebookDeleteTool> a code:Symbol ;
     rdfs:label "wodNotebookDeleteTool" ;
@@ -2689,7 +2689,7 @@
     code:scipId "packages/engine/src/agent/tools/notebookTools.ts#wodNotebookDeleteTool" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/tools/notebookTools.ts> ;
-    code:lineHint 271 .
+    code:lineHint 315 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/agent/tools/notebookTools.ts#NOTEBOOK_AGENT_TOOLS> a code:Symbol ;
     rdfs:label "NOTEBOOK_AGENT_TOOLS" ;
@@ -2697,7 +2697,7 @@
     code:scipId "packages/engine/src/agent/tools/notebookTools.ts#NOTEBOOK_AGENT_TOOLS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/tools/notebookTools.ts> ;
-    code:lineHint 311 .
+    code:lineHint 355 .
 
 <https://wod.wiki/code/file/packages/engine/src/agent/tools/noteTools.ts> a code:File ;
     rdfs:label "noteTools.ts" ;
@@ -2751,7 +2751,7 @@
     code:scipId "packages/engine/src/agent/tools/noteTools.ts#NOTE_AGENT_TOOLS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/tools/noteTools.ts> ;
-    code:lineHint 480 .
+    code:lineHint 486 .
 
 <https://wod.wiki/code/file/packages/engine/src/agent/tools/scheduleTools.ts> a code:File ;
     rdfs:label "scheduleTools.ts" ;
@@ -2973,7 +2973,7 @@
     code:scipId "packages/engine/src/agent/types.ts#AgentDomainContext" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/types.ts> ;
-    code:lineHint 57 .
+    code:lineHint 72 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/agent/types.ts#AgentToolSpec> a code:Symbol ;
     rdfs:label "AgentToolSpec" ;
@@ -2981,7 +2981,7 @@
     code:scipId "packages/engine/src/agent/types.ts#AgentToolSpec" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/types.ts> ;
-    code:lineHint 73 .
+    code:lineHint 88 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/agent/types.ts#defineAgentTool> a code:Symbol ;
     rdfs:label "defineAgentTool" ;
@@ -2989,7 +2989,7 @@
     code:scipId "packages/engine/src/agent/types.ts#defineAgentTool" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/types.ts> ;
-    code:lineHint 89 .
+    code:lineHint 104 .
 
 <https://wod.wiki/code/symbol/packages/engine/src/agent/types.ts#requireDestructiveConfirmation> a code:Symbol ;
     rdfs:label "requireDestructiveConfirmation" ;
@@ -2997,7 +2997,7 @@
     code:scipId "packages/engine/src/agent/types.ts#requireDestructiveConfirmation" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/engine/src/agent/types.ts> ;
-    code:lineHint 95 .
+    code:lineHint 110 .
 
 <https://wod.wiki/code/file/packages/engine/src/exchange.ts> a code:File ;
     rdfs:label "exchange.ts" ;
@@ -5489,13 +5489,21 @@
     code:packageName "packages/lang" ;
     code:isTestFile false .
 
+<https://wod.wiki/code/symbol/packages/lang/src/analytics/calc/atoms.ts#MIN_DERIVABLE_SEGMENT_DURATION_MS> a code:Symbol ;
+    rdfs:label "MIN_DERIVABLE_SEGMENT_DURATION_MS" ;
+    code:symbolName "MIN_DERIVABLE_SEGMENT_DURATION_MS" ;
+    code:scipId "packages/lang/src/analytics/calc/atoms.ts#MIN_DERIVABLE_SEGMENT_DURATION_MS" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/packages/lang/src/analytics/calc/atoms.ts> ;
+    code:lineHint 14 .
+
 <https://wod.wiki/code/symbol/packages/lang/src/analytics/calc/atoms.ts#StreamAtomDef> a code:Symbol ;
     rdfs:label "StreamAtomDef" ;
     code:symbolName "StreamAtomDef" ;
     code:scipId "packages/lang/src/analytics/calc/atoms.ts#StreamAtomDef" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/packages/lang/src/analytics/calc/atoms.ts> ;
-    code:lineHint 13 .
+    code:lineHint 16 .
 
 <https://wod.wiki/code/symbol/packages/lang/src/analytics/calc/atoms.ts#STREAM_ATOMS> a code:Symbol ;
     rdfs:label "STREAM_ATOMS" ;
@@ -5503,7 +5511,7 @@
     code:scipId "packages/lang/src/analytics/calc/atoms.ts#STREAM_ATOMS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/lang/src/analytics/calc/atoms.ts> ;
-    code:lineHint 21 .
+    code:lineHint 24 .
 
 <https://wod.wiki/code/symbol/packages/lang/src/analytics/calc/atoms.ts#CONTEXT_ATOMS> a code:Symbol ;
     rdfs:label "CONTEXT_ATOMS" ;
@@ -5511,7 +5519,7 @@
     code:scipId "packages/lang/src/analytics/calc/atoms.ts#CONTEXT_ATOMS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/lang/src/analytics/calc/atoms.ts> ;
-    code:lineHint 37 .
+    code:lineHint 40 .
 
 <https://wod.wiki/code/symbol/packages/lang/src/analytics/calc/atoms.ts#AGGREGATE_BUILTINS> a code:Symbol ;
     rdfs:label "AGGREGATE_BUILTINS" ;
@@ -5519,7 +5527,7 @@
     code:scipId "packages/lang/src/analytics/calc/atoms.ts#AGGREGATE_BUILTINS" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/lang/src/analytics/calc/atoms.ts> ;
-    code:lineHint 46 .
+    code:lineHint 49 .
 
 <https://wod.wiki/code/file/packages/lang/src/analytics/calc/check.ts> a code:File ;
     rdfs:label "check.ts" ;
@@ -6123,7 +6131,7 @@
     code:scipId "packages/lang/src/analytics/calc/shakeOutQueue.ts#runMetricShakeOutQueue" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/packages/lang/src/analytics/calc/shakeOutQueue.ts> ;
-    code:lineHint 773 .
+    code:lineHint 779 .
 
 <https://wod.wiki/code/file/packages/lang/src/analytics/calc/tables.ts> a code:File ;
     rdfs:label "tables.ts" ;
@@ -26488,13 +26496,21 @@
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
     code:lineHint 63 .
 
+<https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#usePendingAgentConfirmation> a code:Symbol ;
+    rdfs:label "usePendingAgentConfirmation" ;
+    code:symbolName "usePendingAgentConfirmation" ;
+    code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#usePendingAgentConfirmation" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
+    code:lineHint 67 .
+
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpInteractionClientLike> a code:Symbol ;
     rdfs:label "WebMcpInteractionClientLike" ;
     code:symbolName "WebMcpInteractionClientLike" ;
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpInteractionClientLike" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 67 .
+    code:lineHint 78 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpExecuteOptionsLike> a code:Symbol ;
     rdfs:label "WebMcpExecuteOptionsLike" ;
@@ -26502,7 +26518,7 @@
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#WebMcpExecuteOptionsLike" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 71 .
+    code:lineHint 82 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#requestAgentConfirmation> a code:Symbol ;
     rdfs:label "requestAgentConfirmation" ;
@@ -26510,7 +26526,7 @@
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#requestAgentConfirmation" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 77 .
+    code:lineHint 88 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentConfirmHost.tsx#AgentConfirmHost> a code:Symbol ;
     rdfs:label "AgentConfirmHost" ;
@@ -26518,7 +26534,7 @@
     code:scipId "apps/playground/app/agent/AgentConfirmHost.tsx#AgentConfirmHost" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> ;
-    code:lineHint 97 .
+    code:lineHint 108 .
 
 <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> code:usesTestId <https://wod.wiki/code/testid/agent-confirm-dialog> .
 <https://wod.wiki/code/file/apps/playground/app/agent/AgentConfirmHost.tsx> code:usesTestId <https://wod.wiki/code/testid/agent-confirm-cancel> .
@@ -26541,7 +26557,7 @@
     code:scipId "apps/playground/app/agent/AgentStateScript.tsx#AgentViewState" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentStateScript.tsx> ;
-    code:lineHint 19 .
+    code:lineHint 20 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/AgentStateScript.tsx#AgentStateScript> a code:Symbol ;
     rdfs:label "AgentStateScript" ;
@@ -26549,7 +26565,7 @@
     code:scipId "apps/playground/app/agent/AgentStateScript.tsx#AgentStateScript" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/AgentStateScript.tsx> ;
-    code:lineHint 80 .
+    code:lineHint 86 .
 
 <https://wod.wiki/code/file/apps/playground/app/agent/EditorAgentTools.tsx> a code:File ;
     rdfs:label "EditorAgentTools.tsx" ;
@@ -26627,7 +26643,7 @@
     code:scipId "apps/playground/app/agent/PlaygroundAgentProvider.tsx#uiSdkAgent" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/PlaygroundAgentProvider.tsx> ;
-    code:lineHint 58 .
+    code:lineHint 62 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/PlaygroundAgentProvider.tsx#normalizeMcpToolResult> a code:Symbol ;
     rdfs:label "normalizeMcpToolResult" ;
@@ -26635,7 +26651,7 @@
     code:scipId "apps/playground/app/agent/PlaygroundAgentProvider.tsx#normalizeMcpToolResult" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/PlaygroundAgentProvider.tsx> ;
-    code:lineHint 89 .
+    code:lineHint 93 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/PlaygroundAgentProvider.tsx#installModelContextExecuteToolAdapter> a code:Symbol ;
     rdfs:label "installModelContextExecuteToolAdapter" ;
@@ -26643,7 +26659,7 @@
     code:scipId "apps/playground/app/agent/PlaygroundAgentProvider.tsx#installModelContextExecuteToolAdapter" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/PlaygroundAgentProvider.tsx> ;
-    code:lineHint 197 .
+    code:lineHint 201 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/agent/PlaygroundAgentProvider.tsx#PlaygroundAgentProvider> a code:Symbol ;
     rdfs:label "PlaygroundAgentProvider" ;
@@ -26651,7 +26667,7 @@
     code:scipId "apps/playground/app/agent/PlaygroundAgentProvider.tsx#PlaygroundAgentProvider" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/agent/PlaygroundAgentProvider.tsx> ;
-    code:lineHint 351 .
+    code:lineHint 381 .
 
 <https://wod.wiki/code/file/apps/playground/app/agent/ResultsAgentTools.tsx> a code:File ;
     rdfs:label "ResultsAgentTools.tsx" ;
@@ -28812,7 +28828,7 @@
     code:scipId "apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx#NotePlacementMode" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx> ;
-    code:lineHint 29 .
+    code:lineHint 30 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx#NotePlacementDialogProps> a code:Symbol ;
     rdfs:label "NotePlacementDialogProps" ;
@@ -28820,7 +28836,7 @@
     code:scipId "apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx#NotePlacementDialogProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx> ;
-    code:lineHint 31 .
+    code:lineHint 32 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx#NotePlacementDialog> a code:Symbol ;
     rdfs:label "NotePlacementDialog" ;
@@ -28828,7 +28844,7 @@
     code:scipId "apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx#NotePlacementDialog" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx> ;
-    code:lineHint 52 .
+    code:lineHint 53 .
 
 <https://wod.wiki/code/file/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx> code:usesTestId <https://wod.wiki/code/testid/placement-clone-submit-btn> .
 <https://wod.wiki/code/file/apps/playground/app/components/organisms/journal/NotePlacementDialog.tsx> code:usesTestId <https://wod.wiki/code/testid/placement-move-btn> .

@@ -7,7 +7,7 @@
  * page may hold several notes. The dialog therefore lists every placement
  * and offers three membership operations on it — add, remove, move. It
  * never clones or deletes the note to change where it appears, and the
- * note's canonical route (/notes/<id>) never changes.
+ * note's canonical route (/note/<id>) never changes.
  *
  * Classification (tags, category) is a different axis and is not edited
  * here.
@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import type { HistoryRecord } from '@/types/history';
 import type { IContentProvider } from '@/types/content-provider';
 import type { NotePlacement, ScheduleItem } from '@bitcobblers/wod-wiki-core';
+import { notePath } from '../../../lib/routes'
 import { journalNotes } from '../../../services/journalNotes'
 import { journalSchedule } from '../../../services/journalSchedule'
 import { parseJournalDate } from '../../../services/parseJournalDate'
@@ -286,7 +287,7 @@ export function NotePlacementDialog({
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Note path</span>
             <code className="rounded bg-muted px-2.5 py-1.5 font-mono text-xs text-muted-foreground select-all">
-              /notes/{entry.id}
+              {notePath(entry.id)}
             </code>
             <p className="text-xs text-muted-foreground">
               The note keeps this address wherever it is placed.

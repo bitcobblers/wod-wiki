@@ -366,7 +366,7 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
           },
           { action: 'wod_note_delete', targetId: 'qa-del-note', summary: 'Delete timeout check' },
         ),
-      ).rejects.toThrow(/User declined or did not confirm/);
+      ).rejects.toThrow(/Pass confirmId="qa-del-note"/);
       expect(screen.queryByTestId('agent-confirm-dialog')).toBeNull();
 
       // 2. Approval on wod_note_delete after slow human pause deletes the note cleanly
@@ -374,7 +374,7 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
         { noteId: 'qa-del-note' },
         {
           storage: host.storage,
-          confirmTimeoutMs: 120_000,
+          confirmTimeoutMs: 25_000,
           confirmDestructive: (req, signal) => requestAgentConfirmation(req, undefined, signal),
         },
       );
@@ -383,19 +383,26 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
       await expect(deleteNotePromise).resolves.toMatchObject({ noteId: 'qa-del-note', deleted: true });
       expect(await host.storageService.getNote('qa-del-note')).toBeUndefined();
 
-      // 3. Approval on wod_notebook_delete deletes user notebook cleanly
+      // 3. Approval on wod_notebook_delete deletes user notebook cleanly and clears pendingConfirmation in AgentStateScript
       const targetNbId = (createdNb as { notebookId: string }).notebookId;
       const deleteNbPromise = wodNotebookDeleteTool.execute(
         { notebookId: targetNbId },
         {
           storage: host.storage,
-          confirmTimeoutMs: 120_000,
+          confirmTimeoutMs: 25_000,
           confirmDestructive: (req, signal) => requestAgentConfirmation(req, undefined, signal),
         },
       );
       const approveNbBtn = await screen.findByTestId('agent-confirm-approve');
+      await waitFor(() => {
+        expect((host.readAgentViewState() as { pendingConfirmation?: { targetId: string } | null }).pendingConfirmation).toMatchObject({
+          action: 'wod_notebook_delete',
+          targetId: targetNbId,
+        });
+      });
       fireEvent.click(approveNbBtn);
       await expect(deleteNbPromise).resolves.toMatchObject({ notebookId: targetNbId, deleted: true });
+      expect((host.readAgentViewState() as { pendingConfirmation?: unknown }).pendingConfirmation).toBeNull();
     } finally {
       await host?.cleanup();
     }

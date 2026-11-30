@@ -356,3 +356,47 @@ describe('Tag Category contributions (finding #4 contract)', () => {
     expect(totalWorkProjection(engine.summarize([set]))?.value).toBe(160);
   });
 });
+
+describe('Near-zero segment duration guard (WW-192)', () => {
+  it('suppresses rate/power/metMinutes on sub-second (0:00) splits while preserving volume and e1RM', () => {
+    const note = extractPropertyRulesFromMeta(
+      {
+        'metrics.work': 'reps * resistance',
+        'metrics.power': 'work / convert(elapsed, s) when elapsed > 0',
+      },
+      'note',
+      'note-frontmatter',
+    );
+    const engine = createCalcEngine('wod', { effortResolver: resolver, propertySources: [note] });
+
+    const fastSplit = segment(
+      [
+        reps(9),
+        { type: MetricType.Resistance, value: 42.5, unit: 'kg', origin: 'parser', image: '42.5 kg' },
+        { type: MetricType.Effort, value: 'Thrusters', origin: 'parser' },
+        new ElapsedMetric(65, 'blk', new Date(0)),
+      ],
+      { started: 0, ended: 65 },
+    );
+    engine.process(fastSplit);
+
+    expect(workAnnotationOf(fastSplit)?.value).toBeCloseTo(382.5, 4);
+    expect(fastSplit.metrics.rawMetrics.some((m) => m.type === 'segmentVolume')).toBe(true);
+    expect(fastSplit.metrics.rawMetrics.some((m) => m.type === 'calc.e1rm')).toBe(true);
+    expect(fastSplit.metrics.rawMetrics.find((m) => m.type === 'power')).toBeUndefined();
+    expect(fastSplit.metrics.rawMetrics.find((m) => m.type === 'pace')).toBeUndefined();
+    expect(fastSplit.metrics.rawMetrics.find((m) => m.type === 'metMinutes')).toBeUndefined();
+
+    // A 1,000 ms (0:01) split derives power normally
+    const oneSecSplit = segment(
+      [
+        reps(5),
+        { type: MetricType.Resistance, value: 100, unit: 'kg', origin: 'parser', image: '100 kg' },
+        new ElapsedMetric(1000, 'blk', new Date(0)),
+      ],
+      { started: 0, ended: 1000 },
+    );
+    engine.process(oneSecSplit);
+    expect(oneSecSplit.metrics.rawMetrics.find((m) => m.type === 'power')?.value).toBe(500);
+  });
+});
