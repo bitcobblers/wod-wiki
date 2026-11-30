@@ -25,7 +25,7 @@ import {
 } from '@bitcobblers/wod-wiki-core';
 import { resolveTagContributions } from '../../tags/TagContributions';
 import { type ExprNode } from './ast';
-import { CONTEXT_ATOMS, STREAM_ATOMS } from './atoms';
+import { CONTEXT_ATOMS, MIN_DERIVABLE_SEGMENT_DURATION_MS, STREAM_ATOMS } from './atoms';
 import { addDim, DIM_ZERO, subDim, type DimVector } from './dimensions';
 import { evaluate, type EvalContext } from './evaluator';
 import { compileLineForm } from './lineform';
@@ -703,6 +703,12 @@ function readContainerMetricAtom(
         (unit && UNITS[unit] ? UNITS[unit].dim : undefined) ??
         STREAM_ATOMS[name]?.dim ??
         DIM_ZERO;
+      if (name === 'elapsed') {
+        const ms = unit && UNITS[unit] ? v * UNITS[unit].factor : v;
+        if (ms < MIN_DERIVABLE_SEGMENT_DURATION_MS) {
+          return num(0, dim, unit);
+        }
+      }
       return num(v, dim, unit);
     }
     if (typeof m.value === 'string' && m.value.length > 0) {

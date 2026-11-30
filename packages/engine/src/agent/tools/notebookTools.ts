@@ -105,6 +105,48 @@ export const wodNotebookListTool = defineAgentTool({
       });
     }
 
+    // Also include feed/seed notebooks referenced by stored notes even if no
+    // landing note exists locally yet (WW-169).
+    for (const n of allNotes) {
+      if (n.feedOrigin !== 'feed' && n.seedOrigin !== 'seed') continue;
+      for (const memberNbId of notebooksOfItem(n)) {
+        const canonId = toNotebookId(memberNbId);
+        if (byId.has(canonId)) continue;
+        const slug = notebookSlugFromId(canonId);
+        byId.set(canonId, {
+          notebookId: canonId,
+          slug,
+          name: slug,
+          description: '',
+          icon: '📓',
+          origin: 'feed',
+          writable: false,
+          public: false,
+          noteCount: counts.get(canonId) ?? 0,
+        });
+      }
+    }
+
+    if (ctx.feedLifecycle?.listNotebooks) {
+      const feedNotebooks = await ctx.feedLifecycle.listNotebooks();
+      for (const fn of feedNotebooks) {
+        if (fn.subscribed === false) continue;
+        const canonId = toNotebookId(fn.notebookId || fn.slug);
+        if (byId.has(canonId)) continue;
+        byId.set(canonId, {
+          notebookId: canonId,
+          slug: fn.slug,
+          name: fn.name || fn.slug,
+          description: fn.description ?? '',
+          icon: fn.icon || '📓',
+          origin: fn.origin,
+          writable: fn.writable ?? fn.origin === 'user',
+          public: fn.public === true,
+          noteCount: fn.noteCount ?? counts.get(canonId) ?? 0,
+        });
+      }
+    }
+
     const filterOrigin = args.origin ?? 'all';
     const prefix = (ctx.baseUrl ?? '').replace(/\/+$/, '');
     const notebooks = [...byId.values()]
@@ -191,7 +233,9 @@ export const wodNotebookSaveTool = defineAgentTool({
 
     if (args.action === 'update') {
       if (RESERVED_SLUGS.has(slug)) {
-        throw new Error(`Built-in Notebook '${nbId}' cannot be modified.`);
+        throw new Error(
+          `Built-in Notebook '${nbId}' has a fixed system name and cannot be renamed or modified. Create a custom Notebook with action="create" or promote notes with action="promote" instead.`,
+        );
       }
       const existing = await ctx.storage.readonly('notes').get(nbId);
       if (!existing) throw new Error(`Notebook not found: ${nbId}`);

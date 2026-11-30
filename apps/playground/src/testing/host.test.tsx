@@ -928,6 +928,35 @@ describe('PlaygroundTestHost', () => {
         expect(closed).toBe(false);
       });
 
+      it('WW-197: advertises canonical singular /note/<id> path in NotePlacementDialog rather than broken /notes/<id>', async () => {
+        const provider = new IndexedDBContentProvider();
+        host = await renderWithPlaygroundHost(
+          <NotePlacementDialog
+            open
+            onOpenChange={() => {}}
+            mode="relationships"
+            provider={provider}
+            entry={{
+              id: '784250e6-fbd6-5344-97af-267ae3df6ed1',
+              title: 'My Workout',
+              rawContent: '# My Workout',
+              createdAt: POPULATED_TIMESTAMP,
+              updatedAt: POPULATED_TIMESTAMP,
+              targetDate: POPULATED_TIMESTAMP,
+              tags: [],
+              type: 'journal',
+              schemaVersion: 1,
+              placements: [],
+            }}
+          />,
+          { route: '/note/784250e6-fbd6-5344-97af-267ae3df6ed1', world: POPULATED_WORLD },
+        );
+
+        const displayed = await waitFor(() => screen.getByText('/note/784250e6-fbd6-5344-97af-267ae3df6ed1'));
+        expect(displayed).toBeDefined();
+        expect(document.body.textContent).not.toContain('/notes/784250e6-fbd6-5344-97af-267ae3df6ed1');
+      });
+
       it('navigates L2 Explorer and deep-links Weekly strength volume example on /dashboard/:slug (explore-navigation)', async () => {
         host = await renderWithPlaygroundHost(<HostAppRoutes />, {
           route: '/dashboard/trends',

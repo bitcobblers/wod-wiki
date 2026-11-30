@@ -2,6 +2,7 @@ import React, { useEffect, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useWebMCP } from '@mcp-b/react-webmcp';
 import { agentTools, createAgent, registerTools } from '@ui-sdk/react/agent';
+import { toNotebookId } from '@bitcobblers/wod-wiki-core';
 import {
   DOMAIN_AGENT_TOOLS,
   type AgentDomainContext,
@@ -26,6 +27,9 @@ import {
   sharedCastSessionManager,
 } from '@/hooks/useCastSignaling';
 import { invalidateSeedContent } from '@/services/content/seedContent';
+import { getAppEffortRegistry, hydrateAppEffortRegistry } from '@/services/effortRegistry';
+import { getAppEquipmentRegistry, hydrateAppEquipmentRegistry } from '@/services/equipmentRegistry';
+import { playgroundFeedCatalogStore } from '@/services/feed/feedCatalog';
 import { flushFeedStatePersistence, setFeedSubscribed, setNotebookSubscribed } from '@/services/feed/feedSubscriptions';
 import {
   deleteFeedSource,
@@ -303,12 +307,38 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
             const { deleted } = await deleteFeedSource(sourceId);
             return { sourceId, deleted: true, deletedNotes: deleted };
           },
+          listNotebooks: async () => {
+            const rows = await playgroundFeedCatalogStore.getAllNotebooks();
+            return rows.map((row) => ({
+              notebookId: toNotebookId(row.slug),
+              slug: row.slug,
+              name: row.label,
+              description: row.description,
+              icon: row.icon,
+              origin: row.origin,
+              writable: row.origin === 'user',
+              public: row.public === true,
+              noteCount: row.count,
+              subscribed: row.subscribed,
+              feedId: row.feedId,
+            }));
+          },
         },
         confirmDestructive: (req, signal) => requestAgentConfirmation(req, options, signal),
-        confirmTimeoutMs: isAgentConfirmHostMounted() ? 120_000 : 1_500,
-        onMutated: async () => {
+        confirmTimeoutMs: isAgentConfirmHostMounted() ? 25_000 : 1_500,
+        onMutated: async (stores) => {
           invalidateSeedContent();
           await refreshPageSources().catch(() => {});
+          if (
+            stores.some((s) =>
+              s === 'property_overrides' || s === 'efforts' || s === 'equipment' || s === 'tags' || s === 'tag_types',
+            )
+          ) {
+            await Promise.allSettled([
+              hydrateAppEffortRegistry(getAppEffortRegistry()),
+              hydrateAppEquipmentRegistry(getAppEquipmentRegistry()),
+            ]);
+          }
         },
       };
       try {

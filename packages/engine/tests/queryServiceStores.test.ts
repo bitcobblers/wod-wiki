@@ -3,6 +3,8 @@ import { createClient } from '@libsql/client';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { buildQueryServiceStoresFromStorage } from '../src/storage/queryServiceStores';
 import { saveScopedPropertyOverride } from '../src/notebook/propertyInheritance';
+import { wodNoteDeleteTool } from '../src/agent/tools/noteTools';
+import { wodCatalogLookupTool } from '../src/agent/tools/catalogTools';
 
 describe('buildQueryServiceStoresFromStorage — bulk relation batching (WW-036)', () => {
   it('fetches tags, efforts, equipment, placements, and typed tags for multiple notes in a single batch', async () => {
@@ -178,5 +180,49 @@ describe('buildQueryServiceStoresFromStorage — bulk relation batching (WW-036)
     expect(custom).toBeDefined();
     expect(custom?.ownerNoteId).toBe('override/custom/effort/qa-custom-effort');
     expect(custom?.registrySource).toBe('user');
+  });
+
+  it('WW-196: wodNoteDeleteTool on custom effort/equipment owner note cascades into property_overrides and derived catalog', async () => {
+    const client = createClient({ url: ':memory:' });
+    const storage = new SqlStorage(libsqlDatabase(client));
+
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'qa-cascade-effort',
+      title: 'QA Cascade Effort',
+      rawContent: '---\nslug: qa-cascade-effort\nlabel: QA Cascade Effort\nbaseAttributes:\n  met: 6\n---\n# QA Cascade Effort\n',
+    });
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'equipment',
+      slug: 'qa-cascade-equipment',
+      title: 'QA Cascade Equipment',
+      rawContent: '---\ntype: equipment\nslug: qa-cascade-equipment\nlabel: QA Cascade Equipment\n---\n# QA Cascade Equipment\n',
+    });
+
+    const delEffort = await wodNoteDeleteTool.execute(
+      { noteId: 'override/custom/effort/qa-cascade-effort', confirmId: 'override/custom/effort/qa-cascade-effort' },
+      { storage },
+    );
+    expect(delEffort).toMatchObject({ deleted: true });
+
+    const delEquipment = await wodNoteDeleteTool.execute(
+      { noteId: 'override/custom/equipment/qa-cascade-equipment', confirmId: 'override/custom/equipment/qa-cascade-equipment' },
+      { storage },
+    );
+    expect(delEquipment).toMatchObject({ deleted: true });
+
+    expect(await storage.readonly('property_overrides').getAll()).toEqual([]);
+
+    const lookupEffort = await wodCatalogLookupTool.execute({ kind: 'effort', slug: 'qa-cascade-effort' }, { storage });
+    expect((lookupEffort as { items: unknown[] }).items).toEqual([]);
+
+    const lookupEquipment = await wodCatalogLookupTool.execute({ kind: 'equipment', slug: 'qa-cascade-equipment' }, { storage });
+    expect((lookupEquipment as { items: unknown[] }).items).toEqual([]);
+
+    const stores = buildQueryServiceStoresFromStorage(storage, { coalesce: false });
+    const efforts = await stores.effortStore!.getAllEfforts();
+    expect(efforts.find((e) => e.slug === 'qa-cascade-effort')).toBeUndefined();
   });
 });

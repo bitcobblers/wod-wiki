@@ -52,6 +52,21 @@ export interface AgentFeedLifecycleAdapter {
   ) => Promise<{ sourceId: string; subscribed: boolean; notebookIds?: string[] | null; synced?: boolean }>;
   unsubscribe?: (sourceId: string) => Promise<{ sourceId: string; unsubscribed: boolean; deletedNotes: number }>;
   delete?: (sourceId: string) => Promise<{ sourceId: string; deleted: boolean; deletedNotes: number }>;
+  listNotebooks?: () => Promise<
+    Array<{
+      notebookId: string;
+      slug: string;
+      name: string;
+      description?: string;
+      icon?: string;
+      origin: 'default' | 'user' | 'feed';
+      writable?: boolean;
+      public?: boolean;
+      noteCount: number;
+      subscribed?: boolean;
+      feedId?: string;
+    }>
+  >;
 }
 
 export interface AgentDomainContext {
@@ -118,7 +133,7 @@ export async function requireDestructiveConfirmation(
     if (approved) return;
     throw new AgentConfirmationRequiredError(
       req,
-      `User declined or did not confirm '${req.action}' on '${req.targetId}'.`,
+      `User declined or did not confirm '${req.action}' on '${req.targetId}'. Pass confirmId="${req.targetId}" to confirm non-interactively.`,
     );
   }
   throw new AgentConfirmationRequiredError(

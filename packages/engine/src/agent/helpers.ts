@@ -549,12 +549,18 @@ export async function deleteNoteFromStorage(storage: IStorage, noteId: string): 
       'notes',
       'attachments',
       'note_tags',
+      'block_revisions',
       'block_index',
       'block_efforts',
       'block_equipment',
       'page_notes',
       'schedule_items',
       'notebook_links',
+      'property_overrides',
+      'efforts',
+      'equipment',
+      'tags',
+      'tag_types',
       'meta',
     ],
     'readwrite',
@@ -568,6 +574,13 @@ export async function deleteNoteFromStorage(storage: IStorage, noteId: string): 
       }
       for (const link of await tx.readonly('note_tags').getAllFromIndex('by-note', noteId)) {
         await tx.readwrite('note_tags').delete(link.id);
+      }
+      try {
+        for (const rev of await tx.readonly('block_revisions').getAllFromIndex('by-note', noteId)) {
+          await tx.readwrite('block_revisions').delete([rev.noteId, rev.blockId, rev.version]);
+        }
+      } catch {
+        // Optional store/index on minimal mocks
       }
       for (const row of await tx.readonly('block_index').getAllFromIndex('by-note', noteId)) {
         await tx.readwrite('block_index').delete(row.id);
@@ -594,6 +607,42 @@ export async function deleteNoteFromStorage(storage: IStorage, noteId: string): 
         }
       } catch {
         // Optional index on mocks
+      }
+      try {
+        for (const ov of await tx.readonly('property_overrides').getAll()) {
+          if (ov.ownerNoteId !== noteId) continue;
+          await tx.readwrite('property_overrides').delete(ov.id);
+          if (ov.notebookId === 'notebook/custom') {
+            const payloadId = (ov.payload as { id?: unknown } | undefined)?.id;
+            if (typeof payloadId === 'string') {
+              if (ov.kind === 'tag') {
+                await tx.readwrite('tags').delete(payloadId).catch(() => {});
+              } else if (ov.kind === 'tag-type') {
+                await tx.readwrite('tag_types').delete(payloadId).catch(() => {});
+              }
+            }
+          }
+        }
+      } catch {
+        // Optional store on minimal mocks
+      }
+      try {
+        for (const eff of await tx.readonly('efforts').getAll()) {
+          if (eff.ownerNoteId === noteId && eff.registrySource === 'user') {
+            await tx.readwrite('efforts').delete(eff.slug);
+          }
+        }
+      } catch {
+        // Optional store on minimal mocks
+      }
+      try {
+        for (const eq of await tx.readonly('equipment').getAll()) {
+          if (eq.ownerNoteId === noteId && eq.registrySource === 'user') {
+            await tx.readwrite('equipment').delete(eq.slug);
+          }
+        }
+      } catch {
+        // Optional store on minimal mocks
       }
 
       if (note.seedOrigin === 'seed' || note.seedChunkId !== undefined || note.sourcePath !== undefined) {

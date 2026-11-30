@@ -1982,6 +1982,14 @@ export function QueriableStreamView({
             <span>{activeNotebookMeta.isPublic ? 'Make Private' : 'Make Public'}</span>
           </Button>
         )}
+        {activeNotebookMeta.caps.isBuiltIn && !activeNotebookMeta.caps.canEdit && (
+          <span
+            className="inline-flex items-center rounded-md border border-border/60 bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground"
+            title="Built-in system notebook names cannot be renamed"
+          >
+            Built-in
+          </span>
+        )}
         {activeNotebookMeta.caps.canEdit && (
           <Button
             type="button"

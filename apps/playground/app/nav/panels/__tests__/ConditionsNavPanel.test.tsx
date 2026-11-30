@@ -395,7 +395,10 @@ describe('ConditionsNavPanel', () => {
     expect(screen.getByText('Endurance')).toBeTruthy()
 
     // 3. Toggle Manage mode: reorder Endurance above Strength, rename it, then delete Strength
-    fireEvent.click(screen.getByTestId('conditions-nav-edit-toggle'))
+    const editToggle = screen.getByTestId('conditions-nav-edit-toggle')
+    expect(editToggle.getAttribute('aria-label')?.toLowerCase()).toContain((editToggle.textContent ?? '').trim().toLowerCase())
+    fireEvent.click(editToggle)
+    expect(editToggle.getAttribute('aria-label')?.toLowerCase()).toContain((editToggle.textContent ?? '').trim().toLowerCase())
     expect(screen.getByTestId('conditions-nav-manage-list')).toBeTruthy()
 
     const moveUpButtons = screen.getAllByTitle('Move up')

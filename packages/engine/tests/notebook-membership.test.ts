@@ -15,6 +15,7 @@ import {
 } from '../src/index';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { createClient } from '@libsql/client';
+import { wodNotebookListTool, wodNotebookSaveTool } from '../src/agent/tools/notebookTools';
 
 function createRealSqlStorage(): SqlStorage {
   return new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
@@ -269,6 +270,70 @@ describe('Candidate 02 — Many-to-many Notebook Membership & Private Journal', 
 
     const allNotes = await storage.readonly('notes').getAll();
     expect(allNotes.filter((n) => n.title === 'Starter Workout')).toHaveLength(1);
+
+    await storage.close();
+  });
+
+  it('WW-169 & WW-176: wodNotebookListTool includes subscribed feed notebooks and wodNotebookSaveTool explains fixed built-in names', async () => {
+    const storage = createRealSqlStorage();
+
+    await storage.readwrite('notes').put({
+      id: '01950000-0000-7000-8000-000000000201',
+      title: 'Hyrox Paris WOD',
+      rawContent: '# Hyrox Paris WOD\n',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1000,
+      type: 'note',
+      tags: [],
+      seedOrigin: 'seed',
+      feedOrigin: 'feed',
+      feedSourceId: 'hyrox-feed',
+      notebookId: 'notebook/hyrox-races',
+      notebookIds: ['notebook/hyrox-races'],
+    });
+
+    const listed = await wodNotebookListTool.execute(
+      {},
+      {
+        storage,
+        feedLifecycle: {
+          listNotebooks: async () => [
+            {
+              notebookId: 'notebook/swimming-results',
+              slug: 'swimming-results',
+              name: 'Swimming Results',
+              origin: 'feed',
+              writable: false,
+              public: false,
+              noteCount: 12,
+              subscribed: true,
+            },
+            {
+              notebookId: 'notebook/unsubscribed-feed',
+              slug: 'unsubscribed-feed',
+              name: 'Unsubscribed Feed',
+              origin: 'feed',
+              writable: false,
+              public: false,
+              noteCount: 4,
+              subscribed: false,
+            },
+          ],
+        },
+      },
+    );
+    const slugs = (listed as { notebooks: Array<{ slug: string }> }).notebooks.map((n) => n.slug);
+    expect(slugs).toContain('hyrox-races');
+    expect(slugs).toContain('swimming-results');
+    expect(slugs).not.toContain('unsubscribed-feed');
+
+    await expect(
+      wodNotebookSaveTool.execute(
+        { action: 'update', notebookId: 'notebook/journal', name: 'Training Log' },
+        { storage },
+      ),
+    ).rejects.toThrow(/fixed system name.*action="create".*action="promote"/);
 
     await storage.close();
   });

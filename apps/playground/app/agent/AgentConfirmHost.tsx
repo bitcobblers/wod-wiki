@@ -64,6 +64,17 @@ export function isAgentConfirmHostMounted(): boolean {
   return listeners.size > 0;
 }
 
+export function usePendingAgentConfirmation(): AgentConfirmationRequest | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => activeConfirm?.request ?? null,
+    () => null,
+  );
+}
+
 export interface WebMcpInteractionClientLike {
   requestUserInteraction?: <T>(cb: () => Promise<T>) => Promise<T>;
 }

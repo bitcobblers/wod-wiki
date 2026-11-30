@@ -367,7 +367,7 @@ export class StorageService implements NotePersistenceStorage {
   async deleteNote(id: string): Promise<void> {
     let catalogChanged = false;
     await this.storage.transaction(
-      ['notes', 'attachments', 'note_tags', 'block_index', 'block_efforts', 'block_equipment', 'page_notes', 'notebook_links', 'schedule_items', 'meta', ...CATALOG_MUTATION_STORES],
+      ['notes', 'attachments', 'note_tags', 'block_index', 'block_efforts', 'block_equipment', 'page_notes', 'notebook_links', 'schedule_items', 'property_overrides', 'efforts', 'equipment', 'tags', 'tag_types', 'meta', ...CATALOG_MUTATION_STORES],
       'readwrite',
       async (tx) => {
         const note = await tx.readonly('notes').get(id);
@@ -421,6 +421,48 @@ export class StorageService implements NotePersistenceStorage {
           }
         } catch {
           // Optional store/index on minimal storage mocks
+        }
+
+        try {
+          const overrideStore = tx.readwrite('property_overrides');
+          for (const ov of await overrideStore.getAll()) {
+            if (ov.ownerNoteId !== id) continue;
+            await overrideStore.delete(ov.id);
+            if (ov.notebookId === 'notebook/custom') {
+              const payloadId = (ov.payload as { id?: unknown } | undefined)?.id;
+              if (typeof payloadId === 'string') {
+                if (ov.kind === 'tag') {
+                  await tx.readwrite('tags').delete(payloadId).catch(() => {});
+                } else if (ov.kind === 'tag-type') {
+                  await tx.readwrite('tag_types').delete(payloadId).catch(() => {});
+                }
+              }
+            }
+          }
+        } catch {
+          // Optional store on minimal storage mocks
+        }
+
+        try {
+          const effortStore = tx.readwrite('efforts');
+          for (const eff of await effortStore.getAll()) {
+            if (eff.ownerNoteId === id && eff.registrySource === 'user') {
+              await effortStore.delete(eff.slug);
+            }
+          }
+        } catch {
+          // Optional store on minimal storage mocks
+        }
+
+        try {
+          const equipmentStore = tx.readwrite('equipment');
+          for (const eq of await equipmentStore.getAll()) {
+            if (eq.ownerNoteId === id && eq.registrySource === 'user') {
+              await equipmentStore.delete(eq.slug);
+            }
+          }
+        } catch {
+          // Optional store on minimal storage mocks
         }
 
         // Durable seed-deletion suppression, atomic with the delete and its
