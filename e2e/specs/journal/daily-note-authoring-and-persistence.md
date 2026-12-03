@@ -68,3 +68,11 @@ Given an athlete whose journal holds a Note seeded for 2099-07-06:
 2. Athlete inspects the cloned `/note/:noteId` header and opens `/day/2099-07-06` across a hard reload.
 - expect: Step 1 redirects to a fresh UUID `/note/:noteId` displaying `/page/e2e-clone-<stamp>` and `Cloned from`, never inheriting `/page/e2e-orig-<stamp>`.
 - expect: Step 2 lists `2 notes` on `/day/2099-07-06` across reload with a clean browser console.
+
+### Scenario 7: Dismissing Add property on Escape writes no placeholder property and user-authored Note rename persists across reloads and body edits
+
+Given an athlete with a user-authored workout Note at `/note/:noteId`:
+1. Athlete clicks `Add property` in the frontmatter properties widget and immediately presses `Escape`.
+2. Athlete clicks the Note header `Rename note` control (`note-header-rename-btn`), enters `'Renamed E2E Benchmark'`, submits the rename dialog, reloads the page, and then appends `'Finisher: 20 Air Squats'` and presses `ControlOrMeta+s`.
+- expect: Step 1 dismisses the unpersisted draft property row without writing `property:` into the Markdown document or IndexedDB.
+- expect: Step 2 updates the Note heading to `'Renamed E2E Benchmark'`, retains it across a full page reload, and preserves it after subsequent body edits with a clean browser console.

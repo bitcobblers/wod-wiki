@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { reconcileNoteBlocks, type Note, type Session } from '@bitcobblers/wod-wiki-core';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { createClient } from '@libsql/client';
 import { PublicationPill } from '@/components/molecules/PublicationPill';
+import { TEST_IDS } from '@/lib/testIds';
 
 describe('NotePromotionSheet', () => {
   afterEach(() => {
@@ -221,12 +222,25 @@ describe('NotePromotionSheet', () => {
     // WW-128: notebook/custom is now publishable (public toggle available) and clicking the row removes membership.
     expect(customRow.querySelector('input[type="checkbox"]')).not.toBeNull();
 
-    const toggleBtn = customRow.querySelector('button')!;
-    fireEvent.click(toggleBtn);
+    const toggleBtn = customRow.querySelector('button[role="checkbox"]')!;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn.getAttribute('aria-checked')).toBe('true');
+
+    // WW-215: explicit Remove button is rendered on member rows and detaches cleanly.
+    const removeBtn = screen.getByTestId(`${TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX}custom`);
+    expect(removeBtn.textContent).toContain('Remove');
+    fireEvent.click(removeBtn);
     await waitFor(async () => {
       const updated = await storage.readonly('notes').get('note-with-custom');
       expect(updated?.notebookIds ?? []).not.toContain('notebook/custom');
       expect(updated?.notebookIds ?? []).toContain('notebook/qa-kettlebell');
+    });
+
+    // After removal, row flips back to unchecked + Promote affordance
+    await waitFor(() => {
+      const updatedRow = screen.getByTestId('promotion-notebook-chip-notebook/custom');
+      expect(updatedRow.querySelector('button[role="checkbox"]')?.getAttribute('aria-checked')).toBe('false');
+      expect(screen.getByTestId('promotion-notebook-promote-custom')).toBeDefined();
     });
 
     await storage.close();

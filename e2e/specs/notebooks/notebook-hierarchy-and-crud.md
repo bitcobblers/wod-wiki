@@ -3,7 +3,7 @@ domain: notebooks
 specFile: e2e/live-app/notebook-hierarchy-and-crud.e2e.ts
 routes: [/notebooks, /notebook/:slug]
 personas: [Athlete, Coach]
-viewports: [desktop]
+viewports: [desktop, mobile-375]
 priority: P0-gate
 ---
 
@@ -21,15 +21,15 @@ Given a coach who has not created any notebooks yet:
 - expect: the library lists 'Defaults', 'Custom', 'Efforts', 'Equipment', and 'Dashboards'.
 - expect: the browser console stays clean.
 
-### Scenario 2: A user notebook supports create, rename, and delete
+### Scenario 2: A user notebook supports create, rename, acronym breadcrumb fidelity, and delete
 
 Given an athlete on the Notebooks library:
 1. Athlete creates the notebook 'Alpine Club 2099'.
 - expect: the app lands on the notebook's own '/notebook/...' route.
-2. Athlete returns to '/notebooks' and renames 'Alpine Club 2099' to 'Alpine Collective 2099'.
-- expect: the library shows the new name under the original slug — a rename never re-slugs.
+2. Athlete returns to '/notebooks', renames 'Alpine Club 2099' to 'QA Alpine 2099', opens '/notebook/alpine-club-2099' across a hard reload and 375×812 mobile viewport, and inspects a member Note's `< Parent` breadcrumb (`page-header-parent-breadcrumb`).
+- expect: the library shows 'QA Alpine 2099' under the original slug ('alpine-club-2099'), the notebook heading and mobile `<nav aria-label="Breadcrumb">` display 'QA Alpine 2099' verbatim (never 'Qa Alpine'), and the member Note's `< Parent` breadcrumb displays 'QA Alpine 2099'.
 3. Athlete deletes the renamed notebook ('alpine-club-2099') and confirms.
-- expect: the library no longer lists 'Alpine Collective 2099'.
+- expect: the library no longer lists 'QA Alpine 2099'.
 - expect: the browser console stays clean.
 
 ### Scenario 3: The :notebook{} plane narrows by slug

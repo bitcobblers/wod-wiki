@@ -186,7 +186,7 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
       expect(screen.getByRole('button', { name: 'Add property' })).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-    const keyInput = screen.getByLabelText('Property key: property') as HTMLInputElement;
+    const keyInput = screen.getByLabelText('New property key') as HTMLInputElement;
     fireEvent.change(keyInput, { target: { value: 'stale_draft' } });
 
     act(() => {
@@ -197,6 +197,6 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
     });
     expect(viewRef.state.doc.toString()).toBe(content);
     expect(screen.queryByDisplayValue('stale_draft')).toBeNull();
-    expect(screen.queryByLabelText('Property key: property')).toBeNull();
+    expect(screen.queryByLabelText('New property key')).toBeNull();
   });
 });

@@ -222,6 +222,10 @@ export const TEST_IDS = {
   PLACEMENT_MOVE_BTN: 'placement-move-btn',
   PLACEMENT_REMOVE_BTN: 'placement-remove-btn',
   PLACEMENT_CLONE_SUBMIT_BTN: 'placement-clone-submit-btn',
+  NOTE_RENAME_DIALOG: 'note-rename-dialog',
+  NOTE_RENAME_INPUT: 'note-rename-input',
+  NOTE_RENAME_SUBMIT: 'note-rename-submit',
+  NOTE_RENAME_CANCEL: 'note-rename-cancel',
 
   // ── Publication Visibility, Promotion & Scoped Property Overrides ──────────
   PUBLICATION_PILL: 'publication-pill',
@@ -230,6 +234,7 @@ export const TEST_IDS = {
   PROMOTION_CLONE_READONLY_BTN: 'promotion-clone-readonly-btn',
   PROMOTION_NEW_NOTEBOOK_INPUT: 'promotion-new-notebook-input',
   PROMOTION_NEW_NOTEBOOK_SUBMIT: 'promotion-new-notebook-submit',
+  PROMOTION_NOTEBOOK_REMOVE_PREFIX: 'promotion-notebook-remove-',
   PUBLICATION_NOTEBOOK_PUBLIC_TOGGLE: 'publication-notebook-public-toggle',
   PUBLICATION_EXPORT_REPO_ZIP_BTN: 'publication-export-repo-zip-btn',
   PROPERTY_OVERRIDE_SHEET: 'property-override-sheet',
@@ -374,6 +379,7 @@ export const TEST_IDS = {
   NOTEBOOK_BATCH_SCHEDULE_BAR: 'notebook-batch-schedule-bar',
   NOTEBOOK_BATCH_SCHEDULE_SUBMIT: 'notebook-batch-schedule-submit',
   NOTE_SHARED_BANNER: 'note-shared-banner',
+  NOTE_NOTEBOOK_COUNT_BTN: 'note-notebook-count-btn',
   NOTE_REVISIONS_NOTICE: 'note-revisions-notice',
   NOTE_SCHEDULES_TAB: 'note-schedules-tab',
   RUNNER_CONTEXT_PILL: 'runner-context-pill',
@@ -440,6 +446,8 @@ export const TEST_IDS = {
 
   // ── Detail & Boards ────────────────────────────────────────────────────────
   PAGE_HEADER_PARENT_BREADCRUMB: 'page-header-parent-breadcrumb',
+  NOTE_HEADER_RENAME_BTN: 'note-header-rename-btn',
+  L3_RENAME_NOTE: 'l3-rename-note',
   DASHBOARD_EDIT_TOGGLE: 'dashboard-edit-toggle',
   EXPLORER_INLINE_BAR: 'explorer-inline-bar',
   EXPLORER_EXAMPLES_TRIGGER: 'explorer-examples-trigger',

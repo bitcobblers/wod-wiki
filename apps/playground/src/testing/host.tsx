@@ -30,6 +30,7 @@ import { NavProvider } from '../../app/nav/NavContext';
 import { buildAppNavTree } from '../../app/nav/appNavTree';
 import { AgentStateScript, type AgentViewState } from '../../app/agent/AgentStateScript';
 import { pendingNoteSaves, waitForPendingNoteSave } from '@/lib/pendingNoteSaves';
+import { clearResolvedNotebookTitles } from '@/lib/notebookTitleStore';
 
 export type { AgentViewState };
 
@@ -114,6 +115,7 @@ export async function setupPlaygroundTestHost(
       resetAppEffortRegistryForTesting();
       resetAppEquipmentRegistryForTesting();
       resetTagIndexForTesting();
+      clearResolvedNotebookTitles();
     },
   };
 }

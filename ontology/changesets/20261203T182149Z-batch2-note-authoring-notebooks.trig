@@ -1,0 +1,214 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix wod: <https://wod.wiki/ontology#> .
+@prefix code: <https://wod.wiki/ontology/code#> .
+@prefix bridge: <https://wod.wiki/ontology/bridge#> .
+@prefix qa: <https://wod.wiki/ontology/qa#> .
+@prefix changeset: <https://wod.wiki/ontology/changeset#> .
+
+# Ontology Changeset: 20261203T182149Z-batch2-note-authoring-notebooks
+
+<urn:wod:changeset:20261203T182149Z-batch2-note-authoring-notebooks> {
+  <urn:wod:changeset:20261203T182149Z-batch2-note-authoring-notebooks> a changeset:OntologyChangeset , prov:Activity ;
+    changeset:id "20261203T182149Z-batch2-note-authoring-notebooks" ;
+    changeset:slug "batch2-note-authoring-notebooks" ;
+    changeset:status "pending_approval" ;
+    changeset:baseRef "HEAD" ;
+    prov:generatedAtTime "2026-12-03T18:21:49.387Z"^^xsd:dateTime ;
+    prov:wasAttributedTo "serge" ;
+    changeset:impactSummary "35 changed file(s) impacting ontology/app/, ontology/bridge/, ontology/code/, ontology/qa/, ontology/workflow/" .
+}
+
+# Proposed :code additions
+<urn:wod:changeset:20261203T182149Z-batch2-note-authoring-notebooks:added:code> {
+  code:file_apps_playground_app_App_tsx a code:File ;
+    code:filePath "apps/playground/app/App.tsx" .
+  code:file_apps_playground_app_AppContent_tsx a code:File ;
+    code:filePath "apps/playground/app/AppContent.tsx" .
+  code:file_apps_playground_app_hooks_useNoteDraft_ts a code:File ;
+    code:filePath "apps/playground/app/hooks/useNoteDraft.ts" .
+  code:file_apps_playground_app_lib_useRouteView_ts a code:File ;
+    code:filePath "apps/playground/app/lib/useRouteView.ts" .
+  code:file_apps_playground_app_pages_JournalDatePage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/JournalDatePage.tsx" .
+  code:file_apps_playground_app_pages_NoteByIdPage_host_test_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/NoteByIdPage.host.test.tsx" .
+  code:file_apps_playground_app_pages_NoteByIdPage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/NoteByIdPage.tsx" .
+  code:file_apps_playground_app_pages_NotebookDatePage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/NotebookDatePage.tsx" .
+  code:file_apps_playground_app_pages_NotebookItemPage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/NotebookItemPage.tsx" .
+  code:file_apps_playground_app_pages_WorkoutEditorPage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/WorkoutEditorPage.tsx" .
+  code:file_apps_playground_app_pages_shared_noteContextLinks_test_ts a code:File ;
+    code:filePath "apps/playground/app/pages/shared/noteContextLinks.test.ts" .
+  code:file_apps_playground_app_pages_shared_noteContextLinks_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/shared/noteContextLinks.tsx" .
+  code:file_apps_playground_app_pages_shared_useNoteActions_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/shared/useNoteActions.tsx" .
+  code:file_apps_playground_app_views_stream_streamProfile_ts a code:File ;
+    code:filePath "apps/playground/app/views/stream/streamProfile.ts" .
+  code:file_apps_playground_src_components_organisms_notebook_NotePromotionSheet_test_tsx a code:File ;
+    code:filePath "apps/playground/src/components/organisms/notebook/NotePromotionSheet.test.tsx" .
+  code:file_apps_playground_src_components_organisms_notebook_NotePromotionSheet_tsx a code:File ;
+    code:filePath "apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx" .
+  code:file_apps_playground_src_lib_noteTitle_test_ts a code:File ;
+    code:filePath "apps/playground/src/lib/noteTitle.test.ts" .
+  code:file_apps_playground_src_lib_noteTitle_ts a code:File ;
+    code:filePath "apps/playground/src/lib/noteTitle.ts" .
+  code:sym_apps_playground_src_lib_noteTitle_ts_applyNoteRenameToContent a code:Symbol ;
+    code:symbolName "applyNoteRenameToContent" ;
+    code:scipId "apps/playground/src/lib/noteTitle.ts#applyNoteRenameToContent" ;
+    code:definedIn code:file_apps_playground_src_lib_noteTitle_ts .
+  code:sym_apps_playground_src_lib_noteTitle_ts_deriveNoteTitle a code:Symbol ;
+    code:symbolName "deriveNoteTitle" ;
+    code:scipId "apps/playground/src/lib/noteTitle.ts#deriveNoteTitle" ;
+    code:definedIn code:file_apps_playground_src_lib_noteTitle_ts .
+  code:sym_apps_playground_src_lib_noteTitle_ts_extractFrontmatterTitle a code:Symbol ;
+    code:symbolName "extractFrontmatterTitle" ;
+    code:scipId "apps/playground/src/lib/noteTitle.ts#extractFrontmatterTitle" ;
+    code:definedIn code:file_apps_playground_src_lib_noteTitle_ts .
+  code:file_apps_playground_src_lib_testIds_ts a code:File ;
+    code:filePath "apps/playground/src/lib/testIds.ts" .
+  code:testid_l3-rename-note a code:TestId ;
+    code:testIdKey "TEST_IDS.L3_RENAME_NOTE" ;
+    code:testIdValue "l3-rename-note" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_note-header-rename-btn a code:TestId ;
+    code:testIdKey "TEST_IDS.NOTE_HEADER_RENAME_BTN" ;
+    code:testIdValue "note-header-rename-btn" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_note-notebook-count-btn a code:TestId ;
+    code:testIdKey "TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN" ;
+    code:testIdValue "note-notebook-count-btn" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_note-rename-cancel a code:TestId ;
+    code:testIdKey "TEST_IDS.NOTE_RENAME_CANCEL" ;
+    code:testIdValue "note-rename-cancel" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_note-rename-dialog a code:TestId ;
+    code:testIdKey "TEST_IDS.NOTE_RENAME_DIALOG" ;
+    code:testIdValue "note-rename-dialog" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_note-rename-input a code:TestId ;
+    code:testIdKey "TEST_IDS.NOTE_RENAME_INPUT" ;
+    code:testIdValue "note-rename-input" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_note-rename-submit a code:TestId ;
+    code:testIdKey "TEST_IDS.NOTE_RENAME_SUBMIT" ;
+    code:testIdValue "note-rename-submit" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_promotion-notebook-remove- a code:TestId ;
+    code:testIdKey "TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX" ;
+    code:testIdValue "promotion-notebook-remove-" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:file_apps_playground_src_services_NotebookService_ts a code:File ;
+    code:filePath "apps/playground/src/services/NotebookService.ts" .
+  code:file_apps_playground_src_services_storage_StorageService_ts a code:File ;
+    code:filePath "apps/playground/src/services/storage/StorageService.ts" .
+  code:file_apps_playground_src_testing_host_tsx a code:File ;
+    code:filePath "apps/playground/src/testing/host.tsx" .
+  code:file_apps_storybook_src_NotePromotionSheet_stories_tsx a code:File ;
+    code:filePath "apps/storybook/src/NotePromotionSheet.stories.tsx" .
+  code:file_e2e_live-app_daily-note-authoring-and-persistence_e2e_ts a code:File ;
+    code:filePath "e2e/live-app/daily-note-authoring-and-persistence.e2e.ts" .
+  code:file_e2e_live-app_nm-promotion-and-note-provenance_e2e_ts a code:File ;
+    code:filePath "e2e/live-app/nm-promotion-and-note-provenance.e2e.ts" .
+  code:file_e2e_live-app_notebook-hierarchy-and-crud_e2e_ts a code:File ;
+    code:filePath "e2e/live-app/notebook-hierarchy-and-crud.e2e.ts" .
+  code:file_e2e_specs_journal_daily-note-authoring-and-persistence_md a code:File ;
+    code:filePath "e2e/specs/journal/daily-note-authoring-and-persistence.md" .
+  code:file_e2e_specs_notebooks_nm-promotion-and-note-provenance_md a code:File ;
+    code:filePath "e2e/specs/notebooks/nm-promotion-and-note-provenance.md" .
+  code:file_e2e_specs_notebooks_notebook-hierarchy-and-crud_md a code:File ;
+    code:filePath "e2e/specs/notebooks/notebook-hierarchy-and-crud.md" .
+  code:file_packages_ui_src_extensions_frontmatter-preview_ts a code:File ;
+    code:filePath "packages/ui/src/extensions/frontmatter-preview.ts" .
+  code:file_packages_ui_test_frontmatter-preview_test_ts a code:File ;
+    code:filePath "packages/ui/test/frontmatter-preview.test.ts" .
+  code:file_apps_playground_app_hooks_useEnsureNotebookTitle_ts a code:File ;
+    code:filePath "apps/playground/app/hooks/useEnsureNotebookTitle.ts" .
+  code:sym_apps_playground_app_hooks_useEnsureNotebookTitle_ts_useEnsureNotebookTitle a code:Symbol ;
+    code:symbolName "useEnsureNotebookTitle" ;
+    code:scipId "apps/playground/app/hooks/useEnsureNotebookTitle.ts#useEnsureNotebookTitle" ;
+    code:definedIn code:file_apps_playground_app_hooks_useEnsureNotebookTitle_ts .
+  code:file_apps_playground_app_pages_NotebookDatePage_host_test_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/NotebookDatePage.host.test.tsx" .
+  code:file_apps_playground_src_lib_notebookTitleStore_test_ts a code:File ;
+    code:filePath "apps/playground/src/lib/notebookTitleStore.test.ts" .
+  code:file_apps_playground_src_lib_notebookTitleStore_ts a code:File ;
+    code:filePath "apps/playground/src/lib/notebookTitleStore.ts" .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_clearResolvedNotebookTitles a code:Symbol ;
+    code:symbolName "clearResolvedNotebookTitles" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#clearResolvedNotebookTitles" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_getNotebookTitlesVersion a code:Symbol ;
+    code:symbolName "getNotebookTitlesVersion" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#getNotebookTitlesVersion" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_hasRegisteredNotebookTitle a code:Symbol ;
+    code:symbolName "hasRegisteredNotebookTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#hasRegisteredNotebookTitle" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_hydrateNotebookTitlesFromNotes a code:Symbol ;
+    code:symbolName "hydrateNotebookTitlesFromNotes" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#hydrateNotebookTitlesFromNotes" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_registerNotebookTitle a code:Symbol ;
+    code:symbolName "registerNotebookTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#registerNotebookTitle" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_registerNotebookTitlesBatch a code:Symbol ;
+    code:symbolName "registerNotebookTitlesBatch" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#registerNotebookTitlesBatch" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_resolveNotebookDisplayTitle a code:Symbol ;
+    code:symbolName "resolveNotebookDisplayTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#resolveNotebookDisplayTitle" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_subscribeNotebookTitles a code:Symbol ;
+    code:symbolName "subscribeNotebookTitles" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#subscribeNotebookTitles" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_useNotebookDisplayTitle a code:Symbol ;
+    code:symbolName "useNotebookDisplayTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#useNotebookDisplayTitle" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+  code:sym_apps_playground_src_lib_notebookTitleStore_ts_useNotebookTitlesVersion a code:Symbol ;
+    code:symbolName "useNotebookTitlesVersion" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#useNotebookTitlesVersion" ;
+    code:definedIn code:file_apps_playground_src_lib_notebookTitleStore_ts .
+}
+
+# Proposed :code removals
+<urn:wod:changeset:20261203T182149Z-batch2-note-authoring-notebooks:removed:code> {
+  code:sym_apps_playground_app_views_stream_streamProfile_ts_clearResolvedNotebookTitles a code:Symbol ;
+    code:symbolName "clearResolvedNotebookTitles" ;
+    code:scipId "apps/playground/app/views/stream/streamProfile.ts#clearResolvedNotebookTitles" .
+  code:sym_apps_playground_app_views_stream_streamProfile_ts_registerNotebookTitle a code:Symbol ;
+    code:symbolName "registerNotebookTitle" ;
+    code:scipId "apps/playground/app/views/stream/streamProfile.ts#registerNotebookTitle" .
+  code:sym_apps_playground_app_views_stream_streamProfile_ts_resolveNotebookDisplayTitle a code:Symbol ;
+    code:symbolName "resolveNotebookDisplayTitle" ;
+    code:scipId "apps/playground/app/views/stream/streamProfile.ts#resolveNotebookDisplayTitle" .
+}
+
+# Proposed :bridge additions
+<urn:wod:changeset:20261203T182149Z-batch2-note-authoring-notebooks:added:bridge> {
+  qa:spec_e2e_live-app_daily-note-authoring-and-persistence_e2e_ts bridge:specFile code:file_e2e_live-app_daily-note-authoring-and-persistence_e2e_ts ;
+    bridge:touches code:file_e2e_live-app_daily-note-authoring-and-persistence_e2e_ts .
+  qa:spec_e2e_live-app_nm-promotion-and-note-provenance_e2e_ts bridge:specFile code:file_e2e_live-app_nm-promotion-and-note-provenance_e2e_ts ;
+    bridge:touches code:file_e2e_live-app_nm-promotion-and-note-provenance_e2e_ts .
+  qa:spec_e2e_live-app_notebook-hierarchy-and-crud_e2e_ts bridge:specFile code:file_e2e_live-app_notebook-hierarchy-and-crud_e2e_ts ;
+    bridge:touches code:file_e2e_live-app_notebook-hierarchy-and-crud_e2e_ts .
+  qa:spec_e2e_specs_journal_daily-note-authoring-and-persistence_md bridge:specFile code:file_e2e_specs_journal_daily-note-authoring-and-persistence_md ;
+    bridge:touches code:file_e2e_specs_journal_daily-note-authoring-and-persistence_md .
+  qa:spec_e2e_specs_notebooks_nm-promotion-and-note-provenance_md bridge:specFile code:file_e2e_specs_notebooks_nm-promotion-and-note-provenance_md ;
+    bridge:touches code:file_e2e_specs_notebooks_nm-promotion-and-note-provenance_md .
+  qa:spec_e2e_specs_notebooks_notebook-hierarchy-and-crud_md bridge:specFile code:file_e2e_specs_notebooks_notebook-hierarchy-and-crud_md ;
+    bridge:touches code:file_e2e_specs_notebooks_notebook-hierarchy-and-crud_md .
+}

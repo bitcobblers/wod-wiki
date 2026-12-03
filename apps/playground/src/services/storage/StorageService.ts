@@ -24,7 +24,7 @@ import { rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
 import type { DomainDetail, DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-storage';
 import type { IStorage, IStorageTransaction, StoreName } from './IStorage';
 import { NotePersistenceError, type NotePersistenceStorage, type SaveNoteInput } from '../persistence/types';
-import { extractHeadingTitle } from '@/lib/noteTitle';
+import { deriveNoteTitle } from '@/lib/noteTitle';
 import {
   applyCatalogEventDelete,
   applyCatalogEventUpsert,
@@ -941,7 +941,7 @@ export class StorageService implements NotePersistenceStorage {
             || old.version !== block.version || old.dialect !== block.dialect || old.sport !== block.sport;
         });
       let sourceRevision = (previous?.sourceRevision ?? 0) + (sourceChanged ? 1 : 0);
-      const headingTitle = extractHeadingTitle(input.rawContent);
+      const headingTitle = deriveNoteTitle(input.rawContent);
       const noteTitle = input.metadata?.title ?? headingTitle ?? previous?.title ?? '';
       const nextType = input.metadata?.type ?? previous?.type ?? input.noteType ?? 'note';
       const nextTags = input.metadata?.tags ?? previous?.tags;

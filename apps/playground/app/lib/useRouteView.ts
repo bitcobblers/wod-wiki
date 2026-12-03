@@ -13,6 +13,18 @@ import { useFindCanvasPage } from '../canvas/canvasRoutes'
 import { resolveRouteView, type RouteView } from './routeView'
 import { useRecentResults } from './useRecentResults'
 import { useSelectWorkout } from './useSelectWorkout'
+import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
+import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
+
+function extractNotebookSlug(pathname: string): string | undefined {
+  const match = pathname.match(/^\/notebook\/([^/]+)/)
+  if (!match?.[1]) return undefined
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
 
 export function useRouteView(): RouteView {
   const params = useParams()
@@ -21,9 +33,12 @@ export function useRouteView(): RouteView {
   const canvasPage = useFindCanvasPage(pathname)
   const recentResults = useRecentResults()
   const selectWorkout = useSelectWorkout()
+  const notebookTitlesVersion = useNotebookTitlesVersion()
+  useEnsureNotebookTitle(extractNotebookSlug(pathname))
 
   return useMemo(
     () => {
+      void notebookTitlesVersion;
       return resolveRouteView(pathname, params, {
         workoutItems,
         canvasPage,
@@ -32,6 +47,7 @@ export function useRouteView(): RouteView {
       })
     },
     // `params` is referentially stable across renders for a given route match.
-    [pathname, params, workoutItems, canvasPage, recentResults, selectWorkout],
+    // `notebookTitlesVersion` triggers re-evaluation when stored/renamed notebook titles hydrate.
+    [pathname, params, workoutItems, canvasPage, recentResults, selectWorkout, notebookTitlesVersion],
   )
 }

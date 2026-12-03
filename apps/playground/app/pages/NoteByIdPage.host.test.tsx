@@ -20,6 +20,7 @@ import {
   resetSyncActivityForTest,
 } from '@/services/syncActivity';
 import { storageService } from '@/services/storage';
+import { TEST_IDS } from '@/lib/testIds';
 import { pendingRuntimes } from '../runtimeStore';
 import { journalNotes } from '../services/journalNotes';
 import { useNav, type L3ActionItem } from '../nav/NavContext';
@@ -770,5 +771,225 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
       expect(links).toContainEqual({ href: '/notebook/alpha', text: 'Alpha Block' });
       expect(links).toContainEqual({ href: '/notebook/beta', text: 'Beta Block' });
     });
+
+    // WW-215: 'In 2 notebooks' chip is an interactive button opening NotePromotionSheet
+    const countBtn = screen.getByTestId(TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN);
+    expect(countBtn.textContent).toContain('In 2 notebooks');
+    await act(async () => {
+      fireEvent.click(countBtn);
+    });
+    expect(await screen.findByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER)).toBeDefined();
+  });
+
+  it('WW-101: displays stored acronym notebook title in NoteByIdPage < Parent breadcrumb and updates on rename', async () => {
+    const raw = '# Strength Session\n\n```wod\n5x5 Front Squat\n```\n';
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId="ww101-member-note" theme="light" />,
+      {
+        route: '/note/ww101-member-note',
+        world: {
+          notes: [
+            {
+              id: 'notebook/qa-strength',
+              title: 'QA Strength',
+              rawContent: '---\ndescription: ""\nicon: "📓"\n---\n\n# QA Strength\n',
+              type: 'note',
+              notebookId: 'notebook/qa-strength',
+              seedOrigin: 'user',
+            },
+            {
+              id: 'ww101-member-note',
+              title: 'Strength Session',
+              rawContent: raw,
+              type: 'note',
+              notebookId: 'notebook/qa-strength',
+              notebookIds: ['notebook/qa-strength'],
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      const parent = screen.getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB);
+      expect(parent.textContent).toContain('QA Strength');
+      expect(parent.getAttribute('href')).toBe('/notebook/qa-strength');
+    });
+
+    await act(async () => {
+      await host.notebookService.update('notebook/qa-strength', { name: 'QA Strength — Deload' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB).textContent).toContain(
+        'QA Strength — Deload',
+      );
+    });
+  });
+
+  it('WW-217: renames H1 and headingless user notes via UI, survives subsequent body edits, and hides rename on read-only notes', async () => {
+    let latestActions: L3ActionItem[] = [];
+    const h1Host = await renderWithPlaygroundHost(
+      <>
+        <L3ActionProbe onActions={(items) => { latestActions = items; }} />
+        <NoteByIdPage noteId="ww217-h1-note" theme="light" />
+      </>,
+      {
+        route: '/note/ww217-h1-note',
+        world: {
+          notes: [
+            {
+              id: 'ww217-h1-note',
+              title: 'Initial H1 Title',
+              rawContent: '# Initial H1 Title\n\n```wod\n10 Burpees\n```\n',
+              type: 'note',
+              seedOrigin: 'user',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(h1Host);
+
+    const renameBtn = await waitFor(() => screen.getByTestId(TEST_IDS.NOTE_HEADER_RENAME_BTN));
+    await waitFor(() => {
+      expect(latestActions.some((a) => a.label === 'Rename note')).toBe(true);
+    });
+
+    await act(async () => {
+      fireEvent.click(renameBtn);
+    });
+    const input = await screen.findByTestId(TEST_IDS.NOTE_RENAME_INPUT) as HTMLInputElement;
+    expect(input.value).toBe('Initial H1 Title');
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'Renamed H1 Title' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(TEST_IDS.NOTE_RENAME_SUBMIT));
+    });
+
+    await waitFor(async () => {
+      const saved = await h1Host.storage.readonly('notes').get('ww217-h1-note');
+      expect(saved?.title).toBe('Renamed H1 Title');
+      expect(saved?.rawContent).toContain('# Renamed H1 Title');
+    });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Renamed H1 Title');
+
+    // Subsequent body edit preserves the renamed title
+    const mountNode = document.querySelector('.cm-editor')?.parentElement as {
+      __codemirrorView?: {
+        state: { doc: { length: number } };
+        dispatch: (spec: unknown) => void;
+      };
+    } | null;
+    await act(async () => {
+      const view = mountNode!.__codemirrorView!;
+      view.dispatch({ changes: { from: view.state.doc.length, insert: '\nBonus round' } });
+    });
+    await waitFor(async () => {
+      const afterEdit = await h1Host.storage.readonly('notes').get('ww217-h1-note');
+      expect(afterEdit?.rawContent).toContain('Bonus round');
+      expect(afterEdit?.title).toBe('Renamed H1 Title');
+    });
+
+    await h1Host.cleanup();
+    activeHosts.pop();
+
+    // Headingless user note: rename via L3 action and verify subsequent edit does not revert title
+    let headinglessActions: L3ActionItem[] = [];
+    const headlessHost = await renderWithPlaygroundHost(
+      <>
+        <L3ActionProbe onActions={(items) => { headinglessActions = items; }} />
+        <NoteByIdPage noteId="ww217-headless-note" theme="light" />
+      </>,
+      {
+        route: '/note/ww217-headless-note',
+        world: {
+          notes: [
+            {
+              id: 'ww217-headless-note',
+              title: 'Original Scratch',
+              rawContent: '20 Kettlebell Swings\n',
+              type: 'note',
+              seedOrigin: 'user',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(headlessHost);
+
+    await waitFor(() => {
+      expect(headinglessActions.some((a) => a.label === 'Rename note')).toBe(true);
+    });
+    await act(async () => {
+      headinglessActions.find((a) => a.label === 'Rename note')!.onRun();
+    });
+    const headlessInput = await screen.findByTestId(TEST_IDS.NOTE_RENAME_INPUT) as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(headlessInput, { target: { value: 'Kettlebell Finisher' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(TEST_IDS.NOTE_RENAME_SUBMIT));
+    });
+
+    await waitFor(async () => {
+      const saved = await headlessHost.storage.readonly('notes').get('ww217-headless-note');
+      expect(saved?.title).toBe('Kettlebell Finisher');
+    });
+
+    const headlessMount = document.querySelector('.cm-editor')?.parentElement as {
+      __codemirrorView?: {
+        state: { doc: { length: number } };
+        dispatch: (spec: unknown) => void;
+      };
+    } | null;
+    await act(async () => {
+      const view = headlessMount!.__codemirrorView!;
+      view.dispatch({ changes: { from: view.state.doc.length, insert: '10 Goblet Squats\n' } });
+    });
+    await waitFor(async () => {
+      const afterEdit = await headlessHost.storage.readonly('notes').get('ww217-headless-note');
+      expect(afterEdit?.rawContent).toContain('10 Goblet Squats');
+      expect(afterEdit?.title).toBe('Kettlebell Finisher');
+    });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kettlebell Finisher');
+
+    await headlessHost.cleanup();
+    activeHosts.pop();
+
+    // Read-only seed note must NOT expose rename button or L3 rename action
+    let seedActions: L3ActionItem[] = [];
+    const roHost = await renderWithPlaygroundHost(
+      <>
+        <L3ActionProbe onActions={(items) => { seedActions = items; }} />
+        <NoteByIdPage noteId="ww217-seed-fran" theme="light" />
+      </>,
+      {
+        route: '/note/ww217-seed-fran',
+        world: {
+          notes: [
+            {
+              id: 'ww217-seed-fran',
+              title: 'Fran',
+              rawContent: '# Fran\n\n21-15-9 Thruster / Pull-up\n',
+              seedOrigin: 'seed',
+              feedOrigin: 'feed',
+              feedSourceId: 'sport-crossfit',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(roHost);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Fran');
+      expect(seedActions.some((a) => a.label === 'Clone')).toBe(true);
+    });
+    expect(screen.queryByTestId(TEST_IDS.NOTE_HEADER_RENAME_BTN)).toBeNull();
+    expect(seedActions.some((a) => a.label === 'Rename note')).toBe(false);
   });
 });

@@ -71,6 +71,7 @@ import { MobileNewEntryCombo, resolveNewEntryRoute, routeSupportsCreation } from
 import { PageDownloadAction } from './pages/shared/PageToolbar'
 import { mapIndexToL3 } from './pages/shared/pageUtils'
 import { useWorkoutItems, EMPTY_WOD_FILES } from './lib/workoutIndex'
+import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
 import { createPlaygroundPage } from './services/createPlaygroundPage'
 import { playgroundPath } from './lib/routes'
 import { appendTimerBlock } from './pages/shared/pageUtils'
@@ -165,9 +166,10 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
   // directly. L2 owns navigation/recent items; L3 owns filters and view controls.
   // The user's config is applied LIVE: a save in the page's own query
   // settings updates the open page without a reload.
+  const notebookTitlesVersion = useNotebookTitlesVersion()
   const rawStreamProfile = useMemo(
-    () => (view.page === 'library' ? resolveStreamProfile(location.pathname) : undefined),
-    [view.page, location.pathname],
+    () => (notebookTitlesVersion >= 0 && view.page === 'library' ? resolveStreamProfile(location.pathname) : undefined),
+    [view.page, location.pathname, notebookTitlesVersion],
   )
   const streamProfile = useAppliedRouteWqlConfig(rawStreamProfile)
   // Route-declared secondary spec (canvas pages may declare one).

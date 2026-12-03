@@ -4,6 +4,8 @@ import { reconcileNoteBlocks, KNOWN_SECTION_WIDGETS } from '@bitcobblers/wod-wik
 import { revertBlock } from '@/components/organisms/editor/BlockHistory';
 import { captureRun } from '@/services/runCapture';
 import { notePersistence } from '@/services/persistence';
+import { applyNoteRenameToContent, deriveNoteTitle, normalizeNoteTitle } from '@/lib/noteTitle';
+import type { HistoryRecord } from '@/types/history';
 import type { EditorIdentitySnapshot } from '@/components/organisms/editor/NoteEditor';
 import { useEditorSave } from './useEditorSave';
 
@@ -29,11 +31,10 @@ export {
   type StagedNoteSave,
 };
 
-/** Title derivation shared by live saves and staged replays: a leading H1
- *  wins over the loaded metadata title. */
+/** Title derivation shared by live saves and staged replays: frontmatter `title:`
+ *  and leading H1 take precedence over fallback metadata title. */
 function derivedTitle(rawContent: string, metadata?: { title?: string }): { title?: string } | undefined {
-  const headingMatch = rawContent.match(/^#\s+(.+)$/m);
-  const title = headingMatch ? headingMatch[1].trim() : metadata?.title;
+  const title = deriveNoteTitle(rawContent, metadata?.title);
   return title ? { title } : undefined;
 }
 export interface UseNoteDraftOptions {
@@ -195,6 +196,7 @@ export function useNoteDraft({
     const changed = draftRef.current.rawContent !== snapshot.rawContent || !areBlocksEqual(draftRef.current.blocks, snapshot.blocks);
     draftRef.current = snapshot;
     if (changed) {
+      setRestoredContent(null);
       saves.onChange(snapshot);
       stageDirtyDraft(snapshot);
     }
@@ -247,6 +249,59 @@ export function useNoteDraft({
     await saves.flush();
   }, [saves.flush]);
 
+  const renameTitle = useCallback(async (nextTitle: string): Promise<HistoryRecord> => {
+    const cleanTitle = normalizeNoteTitle(nextTitle);
+    if (!cleanTitle) {
+      throw new Error('Title cannot be empty.');
+    }
+    if (isNoteDeleting(noteId)) {
+      throw new Error('Cannot rename a note that is being deleted.');
+    }
+    await saves.flush();
+    const prevContent = draftRef.current.rawContent;
+    const prevTitle = metadataRef.current?.title;
+    const targetContent = applyNoteRenameToContent(prevContent, cleanTitle, prevTitle);
+    const rev = Math.max(1, committedRevisionRef.current);
+    const nextBlocks = targetContent === prevContent
+      ? draftRef.current.blocks
+      : reconcileNoteBlocks(targetContent, {
+          sourceRevision: rev,
+          blocks: draftRef.current.blocks,
+          registeredWidgets: KNOWN_SECTION_WIDGETS,
+        });
+    const nextMetadata = { ...metadataRef.current, title: cleanTitle };
+    metadataRef.current = nextMetadata;
+    const savePromise = notePersistence.saveNote({
+      noteId,
+      rawContent: targetContent,
+      blocks: nextBlocks,
+      expectedSourceRevision: committedRevisionRef.current,
+      metadata: nextMetadata,
+      noteType,
+    });
+    pendingNoteSaves.set(noteId, savePromise);
+    const updated = await savePromise.finally(() => {
+      if (pendingNoteSaves.get(noteId) === savePromise) {
+        pendingNoteSaves.delete(noteId);
+      }
+    });
+    const staged = readStagedNoteSaves()[noteId];
+    if (staged && staged.rawContent === targetContent) clearStagedNoteSave(noteId);
+    const snapshotSaved: EditorIdentitySnapshot = {
+      rawContent: updated.rawContent,
+      blocks: updated.blocks ?? {},
+      sourceRevision: updated.sourceRevision ?? committedRevisionRef.current,
+    };
+    draftRef.current = snapshotSaved;
+    accept(snapshotSaved);
+    if (targetContent !== prevContent) {
+      setRestoredContent(updated.rawContent);
+      onExternalChangeRef.current?.(updated.rawContent);
+    }
+    setActionError(null);
+    return updated;
+  }, [noteId, noteType, saves.flush, accept]);
+
   const cancel = useCallback((): void => {
     saves.cancel();
     draftRef.current = savedSnapshotRef.current ?? draftRef.current;
@@ -268,6 +323,7 @@ export function useNoteDraft({
     onSourceMutate,
     restoreRevision,
     captureForRun,
+    renameTitle,
     accept,
   };
 }

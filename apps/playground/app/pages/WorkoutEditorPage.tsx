@@ -54,6 +54,8 @@ import { useScriptBlockCommands } from '../hooks/useScriptBlockCommands'
 import { shareBlock, openBlockInPlayground } from '../services/openInPlayground'
 import { useNav } from '../nav/NavContext'
 import { ResponsiveActions } from '../nav/ResponsiveActions'
+import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
+import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
 import {
   INLINE_RUNTIME_CATEGORIES,
   NOTEBOOK_EXCLUDED_CATEGORIES,
@@ -429,9 +431,11 @@ export function WorkoutEditorPage({
   })
   // Contextual links (efforts in script, sibling workouts sharing blocks,
   // journal copies) — only for real notebook items, not journal/syntax ids.
+  const notebookTitlesVersion = useNotebookTitlesVersion()
+  useEnsureNotebookTitle(isNotebookItem ? category : undefined)
   const ownership = useMemo(
     () => (isNotebookItem ? noteOwnership({ id: noteId, type: 'note' }) : null),
-    [isNotebookItem, noteId],
+    [isNotebookItem, noteId, notebookTitlesVersion],
   )
   const contextData = useNoteContextLinks({
     noteId,

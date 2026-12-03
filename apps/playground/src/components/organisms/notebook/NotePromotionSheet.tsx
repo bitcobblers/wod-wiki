@@ -41,6 +41,8 @@ import {
 import { notebookOfItem, notebookOriginOfItem } from '@bitcobblers/wod-wiki-wql';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import { notebookService, storageBackend } from '@/hooks/useBrowserServices';
+import { registerNotebookTitle } from '@/lib/notebookTitleStore';
+import { TEST_IDS } from '@/lib/testIds';
 import {
   listWritableNotebooks,
   resolveOwnershipPresentation,
@@ -241,6 +243,7 @@ export function NotePromotionSheet({
     setBusy(true);
     try {
       const nbId = await createUserNotebookLanding(storageInstance, trimmed);
+      registerNotebookTitle(notebookSlugFromId(nbId), trimmed);
       await promoteNoteToNotebooks(storageInstance, {
         noteId: canonicalNoteId,
         notebookIds: [nbId],
@@ -541,13 +544,16 @@ export function NotePromotionSheet({
                     <div
                       key={nb.id}
                       data-testid={`promotion-notebook-chip-${nb.id}`}
-                      className="flex items-center justify-between gap-2 min-h-11 rounded-lg border border-border px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 min-h-11 rounded-lg border border-border px-3 py-2 text-xs"
                     >
                       <button
                         type="button"
+                        role="checkbox"
+                        aria-checked={isMember}
+                        aria-label={isMember ? `Remove from ${nb.title}` : `Add to ${nb.title}`}
                         disabled={busy}
                         onClick={() => void handleToggleMembership(nb.id)}
-                        className="flex flex-1 items-center gap-2.5 text-left min-h-9"
+                        className="flex flex-1 min-w-[140px] items-center gap-2.5 text-left min-h-9"
                       >
                         <span
                           className={`inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border ${
@@ -569,29 +575,43 @@ export function NotePromotionSheet({
                       </button>
 
                       {isMember ? (
-                        nb.canPublish ? (
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0 min-h-9 px-2 rounded-md border border-border bg-muted/30">
-                            <input
-                              type="checkbox"
-                              className="size-3.5 accent-primary"
-                              checked={nb.isPublic}
-                              disabled={busy}
-                              onChange={(e) => void handleToggleNotebookPublic(nb.id, e.target.checked)}
-                              data-testid={
-                                isPrimaryToggle
-                                  ? 'publication-notebook-public-toggle'
-                                  : `publication-notebook-public-toggle-${nb.slug}`
-                              }
-                            />
-                            <span className="font-mono text-[11px] uppercase tracking-wider">
-                              {nb.isPublic ? 'Public' : 'Private'}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {nb.canPublish ? (
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0 min-h-9 px-2 rounded-md border border-border bg-muted/30">
+                              <input
+                                type="checkbox"
+                                className="size-3.5 accent-primary"
+                                checked={nb.isPublic}
+                                disabled={busy}
+                                onChange={(e) => void handleToggleNotebookPublic(nb.id, e.target.checked)}
+                                data-testid={
+                                  isPrimaryToggle
+                                    ? 'publication-notebook-public-toggle'
+                                    : `publication-notebook-public-toggle-${nb.slug}`
+                                }
+                              />
+                              <span className="font-mono text-[11px] uppercase tracking-wider">
+                                {nb.isPublic ? 'Public' : 'Private'}
+                              </span>
+                            </label>
+                          ) : (
+                            <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground shrink-0">
+                              Private
                             </span>
-                          </label>
-                        ) : (
-                          <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground shrink-0">
-                            Private
-                          </span>
-                        )
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void handleToggleMembership(nb.id)}
+                            aria-label={`Remove from ${nb.title}`}
+                            data-testid={`${TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX}${nb.slug}`}
+                            className="min-h-9 h-9 px-2 text-[11px] text-muted-foreground hover:text-destructive shrink-0"
+                          >
+                            Remove
+                          </Button>
+                        </div>
                       ) : (
                         <Button
                           type="button"

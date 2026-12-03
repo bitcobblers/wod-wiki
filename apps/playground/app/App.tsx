@@ -23,7 +23,9 @@ import { useJournalZipProcessor } from './hooks/useJournalZipProcessor'
 import { isFeedImportEnabled, runFeedSync } from '@/services/feed/feedSync'
 import { startFeedBootstrap, useFeedReadiness, useFeedSyncProgress } from '@/services/feed/feedReadiness'
 import { feedProgressDetail, feedProgressLabel } from '@/services/feed/feedProgress'
-import { profileService } from '@/services/storage'
+import { profileService, storageService } from '@/services/storage'
+import { subscribeNotebooks } from '@/services/NotebookService'
+import { hydrateNotebookTitlesFromNotes } from '@/lib/notebookTitleStore'
 import { initSeedContentBroadcast, invalidateSeedContent } from '@/services/content/seedContent'
 import { loadTagIndex } from '@/services/tags/tagCatalogue'
 import { startFieldCatalogBackfill } from './services/fieldCatalog'
@@ -86,7 +88,15 @@ function GlobalState() {
     const backfillTimer = setTimeout(() => {
       void startFieldCatalogBackfill().catch(() => { /* Field catalog backfill is best-effort. */ })
     }, 1500)
-    return () => clearTimeout(backfillTimer)
+    const hydrateTitles = () => {
+      void storageService.getAllNotes().then(hydrateNotebookTitlesFromNotes).catch(() => {})
+    }
+    hydrateTitles()
+    const unsubNotebooks = subscribeNotebooks(hydrateTitles)
+    return () => {
+      clearTimeout(backfillTimer)
+      unsubNotebooks()
+    }
   }, [])
   return null
 }

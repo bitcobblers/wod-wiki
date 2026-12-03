@@ -246,7 +246,17 @@ metrics.effort: air-bike
 
     addBtn?.click();
 
-    expect(view.state.doc.toString()).toContain('property:');
+    // Clicking Add property opens an unpersisted draft row without mutating the doc.
+    expect(view.state.doc.toString()).toBe(SAMPLE_NOTE);
+    const keyInput = container.querySelector<HTMLInputElement>(
+      '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+    );
+    expect(keyInput).not.toBeNull();
+    keyInput!.value = 'coach';
+    keyInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    expect(view.state.doc.toString()).toContain('coach:');
+    expect(view.state.doc.toString()).not.toContain('property:');
 
     view.destroy();
     container.remove();
@@ -273,9 +283,17 @@ metrics.effort: air-bike
     );
     addBtn?.click();
 
-    expect(view.state.doc.toString()).toContain('property:');
+    expect(view.state.doc.toString()).toBe(SAMPLE_NOTE);
     expect(container.querySelector('[data-frontmatter-summary]')).toBeNull();
-    expect(container.querySelector('[data-frontmatter-row="property"]')).not.toBeNull();
+    const draftRow = container.querySelector('[data-frontmatter-property-draft="true"]');
+    expect(draftRow).not.toBeNull();
+
+    const keyInput = draftRow!.querySelector<HTMLInputElement>('input[data-frontmatter-field="key"]')!;
+    keyInput.value = 'focus';
+    keyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    expect(view.state.doc.toString()).toContain('focus:');
+    expect(container.querySelector('[data-frontmatter-row="focus"]')).not.toBeNull();
 
     view.destroy();
     container.remove();
@@ -530,7 +548,7 @@ title: My Workout
     await vi.advanceTimersByTimeAsync(10);
 
     const keyInput = document.activeElement as HTMLInputElement;
-    expect(keyInput.getAttribute('aria-label')).toBe('Property key: property');
+    expect(keyInput.getAttribute('aria-label')).toBe('New property key');
 
     const list = document.getElementById(keyInput.getAttribute('aria-controls')!) as HTMLElement;
     expect(list.hidden).toBe(false);
@@ -1353,6 +1371,170 @@ summaries.totalWork: sum(work)
     } finally {
       view.destroy();
       container.remove();
+    }
+  });
+
+  it('WW-216: Add property opens an unpersisted draft row on existing frontmatter and discards cleanly on Escape or empty blur', async () => {
+    const doc = '---\ntitle: Bench Day\n---\n# Bench Day\n';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({
+        doc,
+        extensions: [
+          sectionField,
+          frontmatterPreview,
+          frontmatterSuggestions.of(async () => ({ types: ['equipment', 'focus'], tags: [] })),
+        ],
+      }),
+    });
+
+    try {
+      const addBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!;
+      addBtn.click();
+      expect(view.state.doc.toString()).toBe(doc);
+
+      const draftKey1 = container.querySelector<HTMLInputElement>(
+        '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+      )!;
+      expect(draftKey1).not.toBeNull();
+      // Escape discards even if suggestion listbox handles the event too.
+      draftKey1.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(container.querySelector('[data-frontmatter-property-draft]')).toBeNull();
+      expect(view.state.doc.toString()).toBe(doc);
+
+      // Re-open and blur empty -> discards with zero doc changes.
+      container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!.click();
+      const draftKey2 = container.querySelector<HTMLInputElement>(
+        '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+      )!;
+      draftKey2.blur();
+      await Promise.resolve();
+      expect(container.querySelector('[data-frontmatter-property-draft]')).toBeNull();
+      expect(view.state.doc.toString()).toBe(doc);
+
+      // Re-open, type key + value and press Enter -> persists cleanly without writing property: ""
+      container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!.click();
+      const draftRow3 = container.querySelector('[data-frontmatter-property-draft="true"]')!;
+      const draftKey3 = draftRow3.querySelector<HTMLInputElement>('input[data-frontmatter-field="key"]')!;
+      const draftVal3 = draftRow3.querySelector<HTMLInputElement>('input[data-frontmatter-field="value"]')!;
+      draftKey3.value = 'rpe_target';
+      draftVal3.value = '8';
+      draftVal3.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      expect(view.state.doc.toString()).toContain('rpe_target: 8');
+      expect(view.state.doc.toString()).not.toContain('property:');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
+  it('WW-216: Add property on a note without frontmatter creates no --- block until committed, and discards cleanly on Escape or empty blur', async () => {
+    const doc = '# Unframed Note\n\n10 Push-ups\n';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+    });
+
+    try {
+      const addBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!;
+      addBtn.click();
+      expect(view.state.doc.toString()).toBe(doc);
+      expect(container.querySelector('[data-frontmatter-property-draft="true"]')).not.toBeNull();
+      expect(container.querySelector('[data-frontmatter-header="true"]')).not.toBeNull();
+
+      const keyInput1 = container.querySelector<HTMLInputElement>(
+        '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+      )!;
+      keyInput1.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(container.querySelector('[data-frontmatter-property-draft]')).toBeNull();
+      expect(container.querySelector('[data-frontmatter-header="true"]')).toBeNull();
+      expect(view.state.doc.toString()).toBe(doc);
+
+      // Empty blur discards cleanly as well.
+      container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!.click();
+      const keyInput2 = container.querySelector<HTMLInputElement>(
+        '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+      )!;
+      keyInput2.blur();
+      await Promise.resolve();
+      expect(container.querySelector('[data-frontmatter-property-draft]')).toBeNull();
+      expect(view.state.doc.toString()).toBe(doc);
+
+      // Committing a custom key + value creates frontmatter cleanly.
+      container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!.click();
+      const row3 = container.querySelector('[data-frontmatter-property-draft="true"]')!;
+      row3.querySelector<HTMLInputElement>('input[data-frontmatter-field="key"]')!.value = 'coach';
+      const valInput3 = row3.querySelector<HTMLInputElement>('input[data-frontmatter-field="value"]')!;
+      valInput3.value = 'Alex';
+      valInput3.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+      expect(view.state.doc.toString()).toBe('---\ncoach: Alex\n---\n# Unframed Note\n\n10 Push-ups\n');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
+  it('WW-216: Mod-; opens unpersisted property draft on both existing and empty frontmatter without mutating the doc', () => {
+    for (const doc of ['---\ntitle: Existing\n---\n# Body\n', '# No Frontmatter\n']) {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const view = new EditorView({
+        parent: container,
+        state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+      });
+
+      try {
+        view.contentDOM.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ';', ctrlKey: true, bubbles: true, cancelable: true }),
+        );
+        expect(view.state.doc.toString()).toBe(doc);
+        const draftKey = container.querySelector<HTMLInputElement>(
+          '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+        );
+        expect(draftKey).not.toBeNull();
+
+        draftKey!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(container.querySelector('[data-frontmatter-property-draft]')).toBeNull();
+        expect(view.state.doc.toString()).toBe(doc);
+      } finally {
+        view.destroy();
+        container.remove();
+      }
+    }
+  });
+
+  it('WW-216: full document replacement with identical text clears an open unpersisted property draft row', () => {
+    for (const doc of ['---\ntitle: Existing\n---\n# Body\n', '# No Frontmatter\n']) {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const view = new EditorView({
+        parent: container,
+        state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+      });
+
+      try {
+        container.querySelector<HTMLButtonElement>('button[aria-label="Add property"]')!.click();
+        const keyInput = container.querySelector<HTMLInputElement>(
+          '[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]',
+        )!;
+        expect(keyInput).not.toBeNull();
+        keyInput.value = 'stale_draft';
+
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: doc },
+        });
+
+        expect(view.state.doc.toString()).toBe(doc);
+        expect(container.querySelector('[data-frontmatter-property-draft]')).toBeNull();
+      } finally {
+        view.destroy();
+        container.remove();
+      }
     }
   });
 });

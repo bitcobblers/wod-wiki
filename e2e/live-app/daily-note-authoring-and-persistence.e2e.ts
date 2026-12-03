@@ -1,7 +1,7 @@
 // spec: e2e/specs/journal/daily-note-authoring-and-persistence.md
 import type { Page } from '@playwright/test';
 import { test, expect, TEST_IDS, openL3Action } from '../fixtures/playgroundActor';
-import { deleteNoteByRouteId } from '../helpers/wodwikiDb';
+import { deleteNoteByRouteId, getNoteContentByRouteId } from '../helpers/wodwikiDb';
 
 // Stable far-future dates — never collide with real entries; cleared before
 // each test so scenarios start from the intended world.
@@ -223,6 +223,66 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
 
     await deleteNoteByRouteId(page, cloneUuid);
     await app.journal.clearDate(DATE_CLONE);
+    app.assertCleanConsole();
+  });
+
+  test('dismissing Add property on Escape writes no placeholder and user Note rename persists across reload and body edits', async ({
+    app,
+  }) => {
+    const { page } = app;
+    const renameNoteId = '01950000-0000-7000-8000-000000000707';
+    await app.seed.world({
+      notes: [
+        {
+          id: renameNoteId,
+          title: 'Initial Draft Title',
+          rawContent: '# Initial Draft Title\n\n```time\n10 Push-ups\n```\n',
+          type: 'note',
+          seedOrigin: 'user',
+        },
+      ],
+    });
+
+    await app.editor.openNote(renameNoteId);
+
+    // WW-216: Add property opens unpersisted draft and Escape discards without mutating document/IDB
+    const addPropBtn = page.getByRole('button', { name: 'Add property', exact: true });
+    await expect(addPropBtn).toBeVisible({ timeout: 15_000 });
+    await addPropBtn.click();
+    const draftKeyInput = page.locator('[data-frontmatter-property-draft="true"] input[data-frontmatter-field="key"]');
+    await expect(draftKeyInput).toBeVisible();
+    await draftKeyInput.press('Escape');
+    await expect(page.locator('[data-frontmatter-property-draft="true"]')).toHaveCount(0);
+    expect(await getNoteContentByRouteId(page, renameNoteId)).not.toContain('property:');
+
+    // WW-217: Rename via header control -> persists across full reload and subsequent body edit
+    await page.getByTestId(TEST_IDS.NOTE_HEADER_RENAME_BTN).click();
+    await expect(page.getByTestId(TEST_IDS.NOTE_RENAME_DIALOG)).toBeVisible();
+    await page.getByTestId(TEST_IDS.NOTE_RENAME_INPUT).fill('Renamed E2E Benchmark');
+    await page.getByTestId(TEST_IDS.NOTE_RENAME_SUBMIT).click();
+    await expect(page.getByTestId(TEST_IDS.NOTE_RENAME_DIALOG)).toBeHidden();
+    await expect(page.locator('h1').first()).toHaveText('Renamed E2E Benchmark');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(page.locator('h1').first()).toHaveText('Renamed E2E Benchmark', { timeout: 15_000 });
+
+    const editorBody = page.locator('.cm-content').first();
+    await editorBody.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Finisher: 20 Air Squats');
+    await page.keyboard.press('ControlOrMeta+s');
+
+    await expect
+      .poll(() => getNoteContentByRouteId(page, renameNoteId), { timeout: 10_000 })
+      .toContain('Finisher: 20 Air Squats');
+    const finalContent = await getNoteContentByRouteId(page, renameNoteId);
+    expect(finalContent).toContain('# Renamed E2E Benchmark');
+    expect(finalContent).not.toContain('property:');
+    await expect(page.locator('h1').first()).toHaveText('Renamed E2E Benchmark');
+
+    await deleteNoteByRouteId(page, renameNoteId);
     app.assertCleanConsole();
   });
 });

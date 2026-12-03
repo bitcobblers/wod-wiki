@@ -15,6 +15,7 @@ import type { DomainWorldInput } from '@bitcobblers/wod-wiki-core/testing';
 import { getNotePublicationSummary } from '@bitcobblers/wod-wiki-engine';
 import { NotePromotionSheet } from '@/components/organisms/notebook/NotePromotionSheet';
 import { storage, storageService } from '@/hooks/useBrowserServices';
+import { TEST_IDS } from '@/lib/testIds';
 import { storyActions } from './testing/storyActions';
 
 const NOTE_ID = 'note-clean-and-jerk-emom';
@@ -168,11 +169,14 @@ export const PromoteToPublishedNoteWithData: Story = {
     // 1. Start private: no Notebook membership, session not opted in
     await expect(within(sheet).getByText(visibilityHeader('Private'))).toBeVisible();
     const chip = await body.findByTestId('promotion-notebook-chip-notebook/gym-wod');
+    await expect(within(chip).getByRole('checkbox', { name: /Gym WOD/i })).toHaveAttribute('aria-checked', 'false');
     await userEvent.click(within(chip).getByTestId('promotion-notebook-promote-gym-wod'));
 
-    // Membership alone stays Private (the Notebook itself is still private)
+    // Membership alone stays Private (the Notebook itself is still private) and exposes Remove + aria-checked="true"
     const publicToggle = await body.findByTestId('publication-notebook-public-toggle');
     await waitFor(() => expect(publicToggle).toBeEnabled());
+    await expect(within(chip).getByRole('checkbox', { name: /Gym WOD/i })).toHaveAttribute('aria-checked', 'true');
+    await expect(within(chip).getByTestId(`${TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX}gym-wod`)).toBeVisible();
     await waitFor(async () => {
       await expect((await getNotePublicationSummary(storage, NOTE_ID)).visibility).toBe('Private');
     });

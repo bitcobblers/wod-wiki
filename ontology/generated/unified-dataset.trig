@@ -4260,7 +4260,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Sense> .
 
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: publication-pill-popover, publication-notebook-public-toggle" ;
+    rdfs:label "Sense: promotion-notebook-remove-, publication-pill-popover, publication-notebook-public-toggle" ;
     qa:hasBeat qa:Sense ;
     qa:stepIndex 3 ;
     qa:beatOrder 3 ;
@@ -4274,7 +4274,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Prove> .
 
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Prove> a qa:Step ;
-    rdfs:label "Prove: 12 expect() assertion(s)" ;
+    rdfs:label "Prove: 15 expect() assertion(s)" ;
     qa:hasBeat qa:Prove ;
     qa:stepIndex 5 ;
     qa:beatOrder 5 .
@@ -9081,7 +9081,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:hasStep <https://wod.wiki/qa/journey/JRN-02/beat/Seed>, <https://wod.wiki/qa/journey/JRN-02/beat/Enter>, <https://wod.wiki/qa/journey/JRN-02/beat/Sense>, <https://wod.wiki/qa/journey/JRN-02/beat/Drive>, <https://wod.wiki/qa/journey/JRN-02/beat/Prove> .
 
 <https://wod.wiki/qa/journey/JRN-02/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Note, wod:Page, wod:Session" ;
+    rdfs:label "Seed: wod:Dashboard, wod:FieldValue, wod:Note, wod:Page, wod:Session" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-02/beat/Enter> .
@@ -9093,7 +9093,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-02/beat/Sense> .
 
 <https://wod.wiki/qa/journey/JRN-02/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: DOM readiness" ;
+    rdfs:label "Sense: note-header-rename-btn" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-02/beat/Drive> .
@@ -9175,7 +9175,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-02/beat/Sense> .
 
 <https://wod.wiki/qa/journey/NBK-02/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: promotion-provenance-row, remote-notebook-preview-banner" ;
+    rdfs:label "Sense: note-notebook-count-btn, promotion-provenance-row, remote-notebook-preview-banner" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-02/beat/Drive> .
@@ -9248,7 +9248,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:hasStep <https://wod.wiki/qa/journey/NBK-01/beat/Seed>, <https://wod.wiki/qa/journey/NBK-01/beat/Enter>, <https://wod.wiki/qa/journey/NBK-01/beat/Sense>, <https://wod.wiki/qa/journey/NBK-01/beat/Drive>, <https://wod.wiki/qa/journey/NBK-01/beat/Prove> .
 
 <https://wod.wiki/qa/journey/NBK-01/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Dashboard, wod:Effort, wod:Equipment, wod:Note, wod:Notebook, wod:Query, wod:Session" ;
+    rdfs:label "Seed: wod:Dashboard, wod:Effort, wod:Equipment, wod:Note, wod:Notebook, wod:Page, wod:Query, wod:Session" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-01/beat/Enter> .
@@ -9260,7 +9260,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/NBK-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: conditions-nav-recent" ;
+    rdfs:label "Sense: conditions-nav-recent, page-header-parent-breadcrumb" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-01/beat/Drive> .
@@ -10012,6 +10012,13 @@ wod:widgetType a owl:DatatypeProperty ;
 <https://wod.wiki/qa/suite/apps/playground/app/pages/JournalDatePage.host.test.tsx> a qa:HostSuite ;
     rdfs:label "JournalDatePage.host" ;
     qa:suitePath "apps/playground/app/pages/JournalDatePage.host.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> a qa:HostSuite ;
+    rdfs:label "NotebookDatePage.host" ;
+    qa:suitePath "apps/playground/app/pages/NotebookDatePage.host.test.tsx" ;
     qa:tier "T2" ;
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
@@ -41809,7 +41816,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/extensions/frontmatter-preview.ts#DefaultFrontmatterWidget" ;
     code:symbolKind "class" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-preview.ts> ;
-    code:lineHint 1185 .
+    code:lineHint 1357 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/extensions/frontmatter-preview.ts#frontmatterPreviewField> a code:Symbol ;
     rdfs:label "frontmatterPreviewField" ;
@@ -41817,7 +41824,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/extensions/frontmatter-preview.ts#frontmatterPreviewField" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-preview.ts> ;
-    code:lineHint 2363 .
+    code:lineHint 2605 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/extensions/frontmatter-preview.ts#frontmatterKeymap> a code:Symbol ;
     rdfs:label "frontmatterKeymap" ;
@@ -41825,7 +41832,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/extensions/frontmatter-preview.ts#frontmatterKeymap" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-preview.ts> ;
-    code:lineHint 2429 .
+    code:lineHint 2672 .
 
 <https://wod.wiki/code/symbol/packages/ui/src/extensions/frontmatter-preview.ts#frontmatterPreview> a code:Symbol ;
     rdfs:label "frontmatterPreview" ;
@@ -41833,7 +41840,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "packages/ui/src/extensions/frontmatter-preview.ts#frontmatterPreview" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-preview.ts> ;
-    code:lineHint 2505 .
+    code:lineHint 2748 .
 
 <https://wod.wiki/code/file/packages/ui/src/extensions/frontmatter-suggestions.ts> a code:File ;
     rdfs:label "frontmatter-suggestions.ts" ;
@@ -48358,7 +48365,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/App.tsx#App" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/App.tsx> ;
-    code:lineHint 128 .
+    code:lineHint 138 .
 
 <https://wod.wiki/code/file/apps/playground/app/AppContent.tsx> a code:File ;
     rdfs:label "AppContent.tsx" ;
@@ -48372,7 +48379,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/AppContent.tsx#AppContent" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/AppContent.tsx> ;
-    code:lineHint 79 .
+    code:lineHint 80 .
 
 <https://wod.wiki/code/file/apps/playground/app/AppRoutes.tsx> a code:File ;
     rdfs:label "AppRoutes.tsx" ;
@@ -51163,6 +51170,20 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/useEffortsQueryState.ts> ;
     code:lineHint 38 .
 
+<https://wod.wiki/code/file/apps/playground/app/hooks/useEnsureNotebookTitle.ts> a code:File ;
+    rdfs:label "useEnsureNotebookTitle.ts" ;
+    code:filePath "apps/playground/app/hooks/useEnsureNotebookTitle.ts" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile false .
+
+<https://wod.wiki/code/symbol/apps/playground/app/hooks/useEnsureNotebookTitle.ts#useEnsureNotebookTitle> a code:Symbol ;
+    rdfs:label "useEnsureNotebookTitle" ;
+    code:symbolName "useEnsureNotebookTitle" ;
+    code:scipId "apps/playground/app/hooks/useEnsureNotebookTitle.ts#useEnsureNotebookTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/useEnsureNotebookTitle.ts> ;
+    code:lineHint 11 .
+
 <https://wod.wiki/code/file/apps/playground/app/hooks/useEquipmentContent.test.ts> a code:File ;
     rdfs:label "useEquipmentContent.test.ts" ;
     code:filePath "apps/playground/app/hooks/useEquipmentContent.test.ts" ;
@@ -51371,7 +51392,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/useNoteDraft.ts#UseNoteDraftOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/useNoteDraft.ts> ;
-    code:lineHint 39 .
+    code:lineHint 40 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/useNoteDraft.ts#areBlocksEqual> a code:Symbol ;
     rdfs:label "areBlocksEqual" ;
@@ -51379,7 +51400,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/useNoteDraft.ts#areBlocksEqual" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/useNoteDraft.ts> ;
-    code:lineHint 50 .
+    code:lineHint 51 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/hooks/useNoteDraft.ts#useNoteDraft> a code:Symbol ;
     rdfs:label "useNoteDraft" ;
@@ -51387,7 +51408,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/hooks/useNoteDraft.ts#useNoteDraft" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/hooks/useNoteDraft.ts> ;
-    code:lineHint 66 .
+    code:lineHint 67 .
 
 <https://wod.wiki/code/file/apps/playground/app/hooks/useOnboardingEvents.test.ts> a code:File ;
     rdfs:label "useOnboardingEvents.test.ts" ;
@@ -53561,7 +53582,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/lib/useRouteView.ts#useRouteView" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/lib/useRouteView.ts> ;
-    code:lineHint 17 .
+    code:lineHint 29 .
 
 <https://wod.wiki/code/file/apps/playground/app/lib/useSelectWorkout.ts> a code:File ;
     rdfs:label "useSelectWorkout.ts" ;
@@ -55110,6 +55131,12 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NamedPagePage.tsx> ;
     code:lineHint 30 .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/NotebookDatePage.host.test.tsx> a code:File ;
+    rdfs:label "NotebookDatePage.host.test.tsx" ;
+    code:filePath "apps/playground/app/pages/NotebookDatePage.host.test.tsx" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile true .
+
 <https://wod.wiki/code/file/apps/playground/app/pages/NotebookDatePage.tsx> a code:File ;
     rdfs:label "NotebookDatePage.tsx" ;
     code:filePath "apps/playground/app/pages/NotebookDatePage.tsx" ;
@@ -55122,7 +55149,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NotebookDatePage.tsx#NotebookDatePageProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NotebookDatePage.tsx> ;
-    code:lineHint 27 .
+    code:lineHint 29 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/NotebookDatePage.tsx#entryDateKey> a code:Symbol ;
     rdfs:label "entryDateKey" ;
@@ -55130,7 +55157,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NotebookDatePage.tsx#entryDateKey" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NotebookDatePage.tsx> ;
-    code:lineHint 65 .
+    code:lineHint 67 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/NotebookDatePage.tsx#NotebookDatePage> a code:Symbol ;
     rdfs:label "NotebookDatePage" ;
@@ -55138,7 +55165,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NotebookDatePage.tsx#NotebookDatePage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NotebookDatePage.tsx> ;
-    code:lineHint 78 .
+    code:lineHint 80 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/NotebookItemPage.host.test.tsx> a code:File ;
     rdfs:label "NotebookItemPage.host.test.tsx" ;
@@ -55158,7 +55185,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NotebookItemPage.tsx#NotebookItemPageProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NotebookItemPage.tsx> ;
-    code:lineHint 64 .
+    code:lineHint 66 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/NotebookItemPage.tsx#NotebookItemPage> a code:Symbol ;
     rdfs:label "NotebookItemPage" ;
@@ -55166,7 +55193,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NotebookItemPage.tsx#NotebookItemPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NotebookItemPage.tsx> ;
-    code:lineHint 73 .
+    code:lineHint 75 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.host.test.tsx> a code:File ;
     rdfs:label "NoteByIdPage.host.test.tsx" ;
@@ -55192,7 +55219,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NoteByIdPage.tsx#NoteByIdPageProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> ;
-    code:lineHint 85 .
+    code:lineHint 88 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/NoteByIdPage.tsx#NoteByIdPage> a code:Symbol ;
     rdfs:label "NoteByIdPage" ;
@@ -55200,10 +55227,12 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/NoteByIdPage.tsx#NoteByIdPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> ;
-    code:lineHint 98 .
+    code:lineHint 101 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-loading-settling> .
+<https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-header-rename-btn> .
 <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-shared-banner> .
+<https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-notebook-count-btn> .
 <https://wod.wiki/code/file/apps/playground/app/pages/NoteByIdPage.tsx> code:usesTestId <https://wod.wiki/code/testid/note-revisions-notice> .
 <https://wod.wiki/code/file/apps/playground/app/pages/NotFoundPage.test.tsx> a code:File ;
     rdfs:label "NotFoundPage.test.tsx" ;
@@ -55513,7 +55542,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#noteLinkPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 71 .
+    code:lineHint 75 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#notesFacetFilterPath> a code:Symbol ;
     rdfs:label "notesFacetFilterPath" ;
@@ -55521,7 +55550,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#notesFacetFilterPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 85 .
+    code:lineHint 89 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NotePeekTarget> a code:Symbol ;
     rdfs:label "NotePeekTarget" ;
@@ -55529,7 +55558,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NotePeekTarget" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 92 .
+    code:lineHint 96 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#ContextNoteLink> a code:Symbol ;
     rdfs:label "ContextNoteLink" ;
@@ -55537,7 +55566,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#ContextNoteLink" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 94 .
+    code:lineHint 98 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextData> a code:Symbol ;
     rdfs:label "NoteContextData" ;
@@ -55545,7 +55574,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextData" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 104 .
+    code:lineHint 108 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#EMPTY_NOTE_CONTEXT> a code:Symbol ;
     rdfs:label "EMPTY_NOTE_CONTEXT" ;
@@ -55553,7 +55582,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#EMPTY_NOTE_CONTEXT" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 130 .
+    code:lineHint 134 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#MAX_RELATED> a code:Symbol ;
     rdfs:label "MAX_RELATED" ;
@@ -55561,7 +55590,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#MAX_RELATED" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 143 .
+    code:lineHint 147 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NoteZone> a code:Symbol ;
     rdfs:label "NoteZone" ;
@@ -55569,7 +55598,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NoteZone" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 148 .
+    code:lineHint 152 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NoteOwnership> a code:Symbol ;
     rdfs:label "NoteOwnership" ;
@@ -55577,7 +55606,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NoteOwnership" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 150 .
+    code:lineHint 154 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#noteOwnership> a code:Symbol ;
     rdfs:label "noteOwnership" ;
@@ -55585,7 +55614,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#noteOwnership" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 164 .
+    code:lineHint 168 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#provenanceLink> a code:Symbol ;
     rdfs:label "provenanceLink" ;
@@ -55593,7 +55622,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#provenanceLink" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 252 .
+    code:lineHint 256 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#collectionLinks> a code:Symbol ;
     rdfs:label "collectionLinks" ;
@@ -55601,7 +55630,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#collectionLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 271 .
+    code:lineHint 275 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#scheduleLinks> a code:Symbol ;
     rdfs:label "scheduleLinks" ;
@@ -55609,7 +55638,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#scheduleLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 339 .
+    code:lineHint 343 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#pagePlacementLinks> a code:Symbol ;
     rdfs:label "pagePlacementLinks" ;
@@ -55617,7 +55646,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#pagePlacementLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 360 .
+    code:lineHint 364 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#tagLinks> a code:Symbol ;
     rdfs:label "tagLinks" ;
@@ -55625,7 +55654,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#tagLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 404 .
+    code:lineHint 408 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#effortLinks> a code:Symbol ;
     rdfs:label "effortLinks" ;
@@ -55633,7 +55662,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#effortLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 434 .
+    code:lineHint 438 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#equipmentLinks> a code:Symbol ;
     rdfs:label "equipmentLinks" ;
@@ -55641,7 +55670,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#equipmentLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 458 .
+    code:lineHint 462 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#relatedBlockLinks> a code:Symbol ;
     rdfs:label "relatedBlockLinks" ;
@@ -55649,7 +55678,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#relatedBlockLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 487 .
+    code:lineHint 491 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#backlinkNotes> a code:Symbol ;
     rdfs:label "backlinkNotes" ;
@@ -55657,7 +55686,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#backlinkNotes" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 512 .
+    code:lineHint 516 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#effortUsageLinks> a code:Symbol ;
     rdfs:label "effortUsageLinks" ;
@@ -55665,7 +55694,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#effortUsageLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 527 .
+    code:lineHint 531 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#UseNoteContextLinksOptions> a code:Symbol ;
     rdfs:label "UseNoteContextLinksOptions" ;
@@ -55673,7 +55702,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#UseNoteContextLinksOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 563 .
+    code:lineHint 567 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#useNoteContextLinks> a code:Symbol ;
     rdfs:label "useNoteContextLinks" ;
@@ -55681,7 +55710,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#useNoteContextLinks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 576 .
+    code:lineHint 580 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#PartialNoteContextData> a code:Symbol ;
     rdfs:label "PartialNoteContextData" ;
@@ -55689,7 +55718,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#PartialNoteContextData" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 769 .
+    code:lineHint 774 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextSpecOptions> a code:Symbol ;
     rdfs:label "NoteContextSpecOptions" ;
@@ -55697,7 +55726,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextSpecOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 777 .
+    code:lineHint 782 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#buildNoteContextSpec> a code:Symbol ;
     rdfs:label "buildNoteContextSpec" ;
@@ -55705,7 +55734,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#buildNoteContextSpec" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 841 .
+    code:lineHint 846 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextNavProps> a code:Symbol ;
     rdfs:label "NoteContextNavProps" ;
@@ -55713,7 +55742,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextNavProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 986 .
+    code:lineHint 991 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextNav> a code:Symbol ;
     rdfs:label "NoteContextNav" ;
@@ -55721,7 +55750,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#NoteContextNav" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 990 .
+    code:lineHint 995 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#useJournalEntryDates> a code:Symbol ;
     rdfs:label "useJournalEntryDates" ;
@@ -55729,7 +55758,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#useJournalEntryDates" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 1093 .
+    code:lineHint 1098 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/noteContextLinks.tsx#useNotebookEntryDates> a code:Symbol ;
     rdfs:label "useNotebookEntryDates" ;
@@ -55737,7 +55766,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/noteContextLinks.tsx#useNotebookEntryDates" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/noteContextLinks.tsx> ;
-    code:lineHint 1108 .
+    code:lineHint 1113 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/shared/PageActions.tsx> a code:File ;
     rdfs:label "PageActions.tsx" ;
@@ -55991,7 +56020,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/useNoteActions.tsx#UseNoteActionsOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> ;
-    code:lineHint 30 .
+    code:lineHint 38 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/useNoteActions.tsx#buildNoteHelpfulActionsForEntry> a code:Symbol ;
     rdfs:label "buildNoteHelpfulActionsForEntry" ;
@@ -55999,7 +56028,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/useNoteActions.tsx#buildNoteHelpfulActionsForEntry" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> ;
-    code:lineHint 57 .
+    code:lineHint 67 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/shared/useNoteActions.tsx#useNoteActions> a code:Symbol ;
     rdfs:label "useNoteActions" ;
@@ -56007,8 +56036,13 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/shared/useNoteActions.tsx#useNoteActions" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> ;
-    code:lineHint 187 .
+    code:lineHint 211 .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-rename-note> .
+<https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-rename-dialog> .
+<https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-rename-input> .
+<https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-rename-cancel> .
+<https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-rename-submit> .
 <https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-delete-dialog> .
 <https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-delete-cancel> .
 <https://wod.wiki/code/file/apps/playground/app/pages/shared/useNoteActions.tsx> code:usesTestId <https://wod.wiki/code/testid/note-delete-confirm> .
@@ -56217,7 +56251,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/WorkoutEditorPage.tsx#WorkoutEditorPageProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/WorkoutEditorPage.tsx> ;
-    code:lineHint 63 .
+    code:lineHint 65 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/WorkoutEditorPage.tsx#WorkoutEditorPage> a code:Symbol ;
     rdfs:label "WorkoutEditorPage" ;
@@ -56225,7 +56259,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/pages/WorkoutEditorPage.tsx#WorkoutEditorPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/WorkoutEditorPage.tsx> ;
-    code:lineHint 93 .
+    code:lineHint 95 .
 
 <https://wod.wiki/code/file/apps/playground/app/plans/journal-zip-load-plan.md> a code:File ;
     rdfs:label "journal-zip-load-plan.md" ;
@@ -59498,37 +59532,13 @@ code:linksToStory a owl:ObjectProperty ;
     code:packageName "apps/playground" ;
     code:isTestFile false .
 
-<https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#registerNotebookTitle> a code:Symbol ;
-    rdfs:label "registerNotebookTitle" ;
-    code:symbolName "registerNotebookTitle" ;
-    code:scipId "apps/playground/app/views/stream/streamProfile.ts#registerNotebookTitle" ;
-    code:symbolKind "function" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 22 .
-
-<https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#clearResolvedNotebookTitles> a code:Symbol ;
-    rdfs:label "clearResolvedNotebookTitles" ;
-    code:symbolName "clearResolvedNotebookTitles" ;
-    code:scipId "apps/playground/app/views/stream/streamProfile.ts#clearResolvedNotebookTitles" ;
-    code:symbolKind "function" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 33 .
-
-<https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#resolveNotebookDisplayTitle> a code:Symbol ;
-    rdfs:label "resolveNotebookDisplayTitle" ;
-    code:symbolName "resolveNotebookDisplayTitle" ;
-    code:scipId "apps/playground/app/views/stream/streamProfile.ts#resolveNotebookDisplayTitle" ;
-    code:symbolKind "function" ;
-    code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 39 .
-
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#cleanRoutePath> a code:Symbol ;
     rdfs:label "cleanRoutePath" ;
     code:symbolName "cleanRoutePath" ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#cleanRoutePath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 50 .
+    code:lineHint 27 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#StreamProfile> a code:Symbol ;
     rdfs:label "StreamProfile" ;
@@ -59536,7 +59546,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#StreamProfile" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 54 .
+    code:lineHint 31 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#StreamProfileLegacyConfig> a code:Symbol ;
     rdfs:label "StreamProfileLegacyConfig" ;
@@ -59544,7 +59554,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#StreamProfileLegacyConfig" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 111 .
+    code:lineHint 88 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#createContentLegacyConfig> a code:Symbol ;
     rdfs:label "createContentLegacyConfig" ;
@@ -59552,7 +59562,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#createContentLegacyConfig" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 113 .
+    code:lineHint 90 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#JOURNAL_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "JOURNAL_STREAM_PROFILE" ;
@@ -59560,7 +59570,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#JOURNAL_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 169 .
+    code:lineHint 146 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#NOTEBOOKS_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "NOTEBOOKS_STREAM_PROFILE" ;
@@ -59568,7 +59578,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#NOTEBOOKS_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 183 .
+    code:lineHint 160 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#NOTES_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "NOTES_STREAM_PROFILE" ;
@@ -59576,7 +59586,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#NOTES_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 199 .
+    code:lineHint 176 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#FEEDS_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "FEEDS_STREAM_PROFILE" ;
@@ -59584,7 +59594,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#FEEDS_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 213 .
+    code:lineHint 190 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#PAGES_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "PAGES_STREAM_PROFILE" ;
@@ -59592,7 +59602,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#PAGES_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 227 .
+    code:lineHint 204 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#EFFORTS_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "EFFORTS_STREAM_PROFILE" ;
@@ -59600,7 +59610,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#EFFORTS_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 237 .
+    code:lineHint 214 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#EQUIPMENT_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "EQUIPMENT_STREAM_PROFILE" ;
@@ -59608,7 +59618,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#EQUIPMENT_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 248 .
+    code:lineHint 225 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#TAGS_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "TAGS_STREAM_PROFILE" ;
@@ -59616,7 +59626,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#TAGS_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 258 .
+    code:lineHint 235 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#SESSIONS_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "SESSIONS_STREAM_PROFILE" ;
@@ -59624,7 +59634,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#SESSIONS_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 271 .
+    code:lineHint 248 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#PLAYGROUNDS_STREAM_PROFILE> a code:Symbol ;
     rdfs:label "PLAYGROUNDS_STREAM_PROFILE" ;
@@ -59632,7 +59642,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#PLAYGROUNDS_STREAM_PROFILE" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 284 .
+    code:lineHint 261 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#createSessionDateProfile> a code:Symbol ;
     rdfs:label "createSessionDateProfile" ;
@@ -59640,7 +59650,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#createSessionDateProfile" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 297 .
+    code:lineHint 274 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#createResultDetailProfile> a code:Symbol ;
     rdfs:label "createResultDetailProfile" ;
@@ -59648,7 +59658,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#createResultDetailProfile" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 308 .
+    code:lineHint 285 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#createNotebookProfile> a code:Symbol ;
     rdfs:label "createNotebookProfile" ;
@@ -59656,7 +59666,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#createNotebookProfile" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 321 .
+    code:lineHint 298 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#getStreamProfile> a code:Symbol ;
     rdfs:label "getStreamProfile" ;
@@ -59664,7 +59674,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#getStreamProfile" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 353 .
+    code:lineHint 330 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#resolveStreamProfile> a code:Symbol ;
     rdfs:label "resolveStreamProfile" ;
@@ -59672,7 +59682,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#resolveStreamProfile" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 381 .
+    code:lineHint 358 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#streamRouteTitle> a code:Symbol ;
     rdfs:label "streamRouteTitle" ;
@@ -59680,7 +59690,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#streamRouteTitle" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 391 .
+    code:lineHint 368 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/streamProfile.ts#isStreamRoute> a code:Symbol ;
     rdfs:label "isStreamRoute" ;
@@ -59688,7 +59698,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/streamProfile.ts#isStreamRoute" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/streamProfile.ts> ;
-    code:lineHint 410 .
+    code:lineHint 387 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/stream/StreamQueryBar.test.tsx> a code:File ;
     rdfs:label "StreamQueryBar.test.tsx" ;
@@ -64715,7 +64725,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx#NotePromotionSheetProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> ;
-    code:lineHint 58 .
+    code:lineHint 60 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx#NotePromotionSheet> a code:Symbol ;
     rdfs:label "NotePromotionSheet" ;
@@ -64723,8 +64733,9 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx#NotePromotionSheet" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> ;
-    code:lineHint 84 .
+    code:lineHint 86 .
 
+<https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> code:usesTestId <https://wod.wiki/code/testid/promotion-notebook-remove-> .
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> code:usesTestId <https://wod.wiki/code/testid/publication-pill-popover> .
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> code:usesTestId <https://wod.wiki/code/testid/promotion-provenance-row> .
 <https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> code:usesTestId <https://wod.wiki/code/testid/promotion-clone-readonly-btn> .
@@ -66578,6 +66589,98 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/log.ts> ;
     code:lineHint 18 .
 
+<https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.test.ts> a code:File ;
+    rdfs:label "notebookTitleStore.test.ts" ;
+    code:filePath "apps/playground/src/lib/notebookTitleStore.test.ts" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile true .
+
+<https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> a code:File ;
+    rdfs:label "notebookTitleStore.ts" ;
+    code:filePath "apps/playground/src/lib/notebookTitleStore.ts" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile false .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#subscribeNotebookTitles> a code:Symbol ;
+    rdfs:label "subscribeNotebookTitles" ;
+    code:symbolName "subscribeNotebookTitles" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#subscribeNotebookTitles" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 41 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#getNotebookTitlesVersion> a code:Symbol ;
+    rdfs:label "getNotebookTitlesVersion" ;
+    code:symbolName "getNotebookTitlesVersion" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#getNotebookTitlesVersion" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 49 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#registerNotebookTitle> a code:Symbol ;
+    rdfs:label "registerNotebookTitle" ;
+    code:symbolName "registerNotebookTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#registerNotebookTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 57 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#registerNotebookTitlesBatch> a code:Symbol ;
+    rdfs:label "registerNotebookTitlesBatch" ;
+    code:symbolName "registerNotebookTitlesBatch" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#registerNotebookTitlesBatch" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 64 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#hydrateNotebookTitlesFromNotes> a code:Symbol ;
+    rdfs:label "hydrateNotebookTitlesFromNotes" ;
+    code:symbolName "hydrateNotebookTitlesFromNotes" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#hydrateNotebookTitlesFromNotes" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 77 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#clearResolvedNotebookTitles> a code:Symbol ;
+    rdfs:label "clearResolvedNotebookTitles" ;
+    code:symbolName "clearResolvedNotebookTitles" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#clearResolvedNotebookTitles" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 91 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#hasRegisteredNotebookTitle> a code:Symbol ;
+    rdfs:label "hasRegisteredNotebookTitle" ;
+    code:symbolName "hasRegisteredNotebookTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#hasRegisteredNotebookTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 97 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#resolveNotebookDisplayTitle> a code:Symbol ;
+    rdfs:label "resolveNotebookDisplayTitle" ;
+    code:symbolName "resolveNotebookDisplayTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#resolveNotebookDisplayTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 106 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#useNotebookTitlesVersion> a code:Symbol ;
+    rdfs:label "useNotebookTitlesVersion" ;
+    code:symbolName "useNotebookTitlesVersion" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#useNotebookTitlesVersion" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 118 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/notebookTitleStore.ts#useNotebookDisplayTitle> a code:Symbol ;
+    rdfs:label "useNotebookDisplayTitle" ;
+    code:symbolName "useNotebookDisplayTitle" ;
+    code:scipId "apps/playground/src/lib/notebookTitleStore.ts#useNotebookDisplayTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/notebookTitleStore.ts> ;
+    code:lineHint 127 .
+
 <https://wod.wiki/code/file/apps/playground/src/lib/noteIdentity.test.ts> a code:File ;
     rdfs:label "noteIdentity.test.ts" ;
     code:filePath "apps/playground/src/lib/noteIdentity.test.ts" ;
@@ -66646,7 +66749,15 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/lib/noteTitle.ts#normalizeNoteTitle" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/noteTitle.ts> ;
-    code:lineHint 16 .
+    code:lineHint 19 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/noteTitle.ts#extractFrontmatterTitle> a code:Symbol ;
+    rdfs:label "extractFrontmatterTitle" ;
+    code:symbolName "extractFrontmatterTitle" ;
+    code:scipId "apps/playground/src/lib/noteTitle.ts#extractFrontmatterTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/noteTitle.ts> ;
+    code:lineHint 24 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/noteTitle.ts#extractHeadingTitle> a code:Symbol ;
     rdfs:label "extractHeadingTitle" ;
@@ -66654,7 +66765,23 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/lib/noteTitle.ts#extractHeadingTitle" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/noteTitle.ts> ;
-    code:lineHint 21 .
+    code:lineHint 37 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/noteTitle.ts#deriveNoteTitle> a code:Symbol ;
+    rdfs:label "deriveNoteTitle" ;
+    code:symbolName "deriveNoteTitle" ;
+    code:scipId "apps/playground/src/lib/noteTitle.ts#deriveNoteTitle" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/noteTitle.ts> ;
+    code:lineHint 49 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/noteTitle.ts#applyNoteRenameToContent> a code:Symbol ;
+    rdfs:label "applyNoteRenameToContent" ;
+    code:symbolName "applyNoteRenameToContent" ;
+    code:scipId "apps/playground/src/lib/noteTitle.ts#applyNoteRenameToContent" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/noteTitle.ts> ;
+    code:lineHint 74 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/pendingNoteSaves.ts> a code:File ;
     rdfs:label "pendingNoteSaves.ts" ;
@@ -67064,7 +67191,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 462 .
+    code:lineHint 470 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -72793,7 +72920,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/NotebookService.ts#DEFAULTS_NOTEBOOK_ID" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/NotebookService.ts> ;
-    code:lineHint 42 .
+    code:lineHint 43 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/NotebookService.ts#CUSTOM_NOTEBOOK_ID> a code:Symbol ;
     rdfs:label "CUSTOM_NOTEBOOK_ID" ;
@@ -72801,7 +72928,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/NotebookService.ts#CUSTOM_NOTEBOOK_ID" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/NotebookService.ts> ;
-    code:lineHint 44 .
+    code:lineHint 45 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/NotebookService.ts#NotebookService> a code:Symbol ;
     rdfs:label "NotebookService" ;
@@ -72809,7 +72936,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/NotebookService.ts#NotebookService" ;
     code:symbolKind "class" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/NotebookService.ts> ;
-    code:lineHint 47 .
+    code:lineHint 48 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/NotebookService.ts#notebookService> a code:Symbol ;
     rdfs:label "notebookService" ;
@@ -72817,7 +72944,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/NotebookService.ts#notebookService" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/NotebookService.ts> ;
-    code:lineHint 537 .
+    code:lineHint 541 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/NotebookService.ts#subscribeNotebooks> a code:Symbol ;
     rdfs:label "subscribeNotebooks" ;
@@ -72825,7 +72952,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/NotebookService.ts#subscribeNotebooks" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/NotebookService.ts> ;
-    code:lineHint 540 .
+    code:lineHint 544 .
 
 <https://wod.wiki/code/file/apps/playground/src/services/persistence/attachmentInput.ts> a code:File ;
     rdfs:label "attachmentInput.ts" ;
@@ -75182,7 +75309,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#readAgentViewState" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 36 .
+    code:lineHint 37 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#flushAndAwaitDraft> a code:Symbol ;
     rdfs:label "flushAndAwaitDraft" ;
@@ -75190,7 +75317,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#flushAndAwaitDraft" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 50 .
+    code:lineHint 51 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#PlaygroundHostOptions> a code:Symbol ;
     rdfs:label "PlaygroundHostOptions" ;
@@ -75198,7 +75325,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#PlaygroundHostOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 58 .
+    code:lineHint 59 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#PlaygroundHostHandle> a code:Symbol ;
     rdfs:label "PlaygroundHostHandle" ;
@@ -75206,7 +75333,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#PlaygroundHostHandle" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 67 .
+    code:lineHint 68 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#hydratePlaygroundStorage> a code:Symbol ;
     rdfs:label "hydratePlaygroundStorage" ;
@@ -75214,7 +75341,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#hydratePlaygroundStorage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 82 .
+    code:lineHint 83 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#setupPlaygroundTestHost> a code:Symbol ;
     rdfs:label "setupPlaygroundTestHost" ;
@@ -75222,7 +75349,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#setupPlaygroundTestHost" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 92 .
+    code:lineHint 93 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#PlaygroundProviderTreeProps> a code:Symbol ;
     rdfs:label "PlaygroundProviderTreeProps" ;
@@ -75230,7 +75357,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#PlaygroundProviderTreeProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 121 .
+    code:lineHint 123 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#PlaygroundProviderTree> a code:Symbol ;
     rdfs:label "PlaygroundProviderTree" ;
@@ -75238,7 +75365,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#PlaygroundProviderTree" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 139 .
+    code:lineHint 141 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#PlaygroundRenderOptions> a code:Symbol ;
     rdfs:label "PlaygroundRenderOptions" ;
@@ -75246,7 +75373,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#PlaygroundRenderOptions" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 202 .
+    code:lineHint 204 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#PlaygroundRenderResult> a code:Symbol ;
     rdfs:label "PlaygroundRenderResult" ;
@@ -75254,7 +75381,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#PlaygroundRenderResult" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 206 .
+    code:lineHint 208 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/testing/host.tsx#renderWithPlaygroundHost> a code:Symbol ;
     rdfs:label "renderWithPlaygroundHost" ;
@@ -75262,7 +75389,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/testing/host.tsx#renderWithPlaygroundHost" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/testing/host.tsx> ;
-    code:lineHint 213 .
+    code:lineHint 215 .
 
 <https://wod.wiki/code/file/apps/playground/src/testing/index.ts> a code:File ;
     rdfs:label "index.ts" ;
@@ -77058,7 +77185,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/storybook/src/NotePromotionSheet.stories.tsx#PrivateJournalNote" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/NotePromotionSheet.stories.tsx> ;
-    code:lineHint 110 .
+    code:lineHint 111 .
 
 <https://wod.wiki/code/symbol/apps/storybook/src/NotePromotionSheet.stories.tsx#ReadOnlyFeedNoteClonePrompt> a code:Symbol ;
     rdfs:label "ReadOnlyFeedNoteClonePrompt" ;
@@ -77066,7 +77193,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/storybook/src/NotePromotionSheet.stories.tsx#ReadOnlyFeedNoteClonePrompt" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/NotePromotionSheet.stories.tsx> ;
-    code:lineHint 124 .
+    code:lineHint 125 .
 
 <https://wod.wiki/code/symbol/apps/storybook/src/NotePromotionSheet.stories.tsx#PromoteToPublishedNoteWithData> a code:Symbol ;
     rdfs:label "PromoteToPublishedNoteWithData" ;
@@ -77074,8 +77201,9 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/storybook/src/NotePromotionSheet.stories.tsx#PromoteToPublishedNoteWithData" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/NotePromotionSheet.stories.tsx> ;
-    code:lineHint 160 .
+    code:lineHint 161 .
 
+<https://wod.wiki/code/file/apps/storybook/src/NotePromotionSheet.stories.tsx> code:usesTestId <https://wod.wiki/code/testid/promotion-notebook-remove-> .
 <https://wod.wiki/code/file/apps/storybook/src/OutputStatementsTable.stories.tsx> a code:File ;
     rdfs:label "OutputStatementsTable.stories.tsx" ;
     code:filePath "apps/storybook/src/OutputStatementsTable.stories.tsx" ;
@@ -79981,6 +80109,10 @@ code:linksToStory a owl:ObjectProperty ;
 <https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/placement-add-btn> .
 <https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/placement-date-input> .
 <https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/placement-clone-submit-btn> .
+<https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/note-header-rename-btn> .
+<https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/note-rename-dialog> .
+<https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/note-rename-input> .
+<https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/note-rename-submit> .
 <https://wod.wiki/code/file/e2e/live-app/effort-creation-and-tag-mobile-layout.e2e.ts> a code:File ;
     rdfs:label "effort-creation-and-tag-mobile-layout.e2e.ts" ;
     code:filePath "e2e/live-app/effort-creation-and-tag-mobile-layout.e2e.ts" ;
@@ -80063,10 +80195,13 @@ code:linksToStory a owl:ObjectProperty ;
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/promotion-new-notebook-submit> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/l3-effort-override> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/property-override-sheet> .
+<https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/note-notebook-count-btn> .
+<https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/publication-pill-popover> .
+<https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/promotion-notebook-remove-> .
+<https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/note-shared-banner> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/unknown-feed-intake-banner> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-intake-subscribe> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/publication-pill> .
-<https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/publication-pill-popover> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/promotion-provenance-row> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/remote-notebook-preview-banner> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/queriable-stream-view> .
@@ -80087,6 +80222,8 @@ code:linksToStory a owl:ObjectProperty ;
     code:packageName "e2e" ;
     code:isTestFile true .
 
+<https://wod.wiki/code/file/e2e/live-app/notebook-hierarchy-and-crud.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/stream-page-heading> .
+<https://wod.wiki/code/file/e2e/live-app/notebook-hierarchy-and-crud.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/code/file/e2e/live-app/page-placements-and-shell-navigation.e2e.ts> a code:File ;
     rdfs:label "page-placements-and-shell-navigation.e2e.ts" ;
     code:filePath "e2e/live-app/page-placements-and-shell-navigation.e2e.ts" ;
@@ -82114,6 +82251,30 @@ code:linksToStory a owl:ObjectProperty ;
     code:testIdValue "placement-clone-submit-btn" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
+<https://wod.wiki/code/testid/note-rename-dialog> a code:TestId ;
+    rdfs:label "note-rename-dialog" ;
+    code:testIdKey "NOTE_RENAME_DIALOG" ;
+    code:testIdValue "note-rename-dialog" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/note-rename-input> a code:TestId ;
+    rdfs:label "note-rename-input" ;
+    code:testIdKey "NOTE_RENAME_INPUT" ;
+    code:testIdValue "note-rename-input" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/note-rename-submit> a code:TestId ;
+    rdfs:label "note-rename-submit" ;
+    code:testIdKey "NOTE_RENAME_SUBMIT" ;
+    code:testIdValue "note-rename-submit" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/note-rename-cancel> a code:TestId ;
+    rdfs:label "note-rename-cancel" ;
+    code:testIdKey "NOTE_RENAME_CANCEL" ;
+    code:testIdValue "note-rename-cancel" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
 <https://wod.wiki/code/testid/publication-pill> a code:TestId ;
     rdfs:label "publication-pill" ;
     code:testIdKey "PUBLICATION_PILL" ;
@@ -82148,6 +82309,12 @@ code:linksToStory a owl:ObjectProperty ;
     rdfs:label "promotion-new-notebook-submit" ;
     code:testIdKey "PROMOTION_NEW_NOTEBOOK_SUBMIT" ;
     code:testIdValue "promotion-new-notebook-submit" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/promotion-notebook-remove-> a code:TestId ;
+    rdfs:label "promotion-notebook-remove-" ;
+    code:testIdKey "PROMOTION_NOTEBOOK_REMOVE_PREFIX" ;
+    code:testIdValue "promotion-notebook-remove-" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/publication-notebook-public-toggle> a code:TestId ;
@@ -82930,6 +83097,12 @@ code:linksToStory a owl:ObjectProperty ;
     code:testIdValue "note-shared-banner" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
+<https://wod.wiki/code/testid/note-notebook-count-btn> a code:TestId ;
+    rdfs:label "note-notebook-count-btn" ;
+    code:testIdKey "NOTE_NOTEBOOK_COUNT_BTN" ;
+    code:testIdValue "note-notebook-count-btn" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
 <https://wod.wiki/code/testid/note-revisions-notice> a code:TestId ;
     rdfs:label "note-revisions-notice" ;
     code:testIdKey "NOTE_REVISIONS_NOTICE" ;
@@ -83276,6 +83449,18 @@ code:linksToStory a owl:ObjectProperty ;
     rdfs:label "page-header-parent-breadcrumb" ;
     code:testIdKey "PAGE_HEADER_PARENT_BREADCRUMB" ;
     code:testIdValue "page-header-parent-breadcrumb" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/note-header-rename-btn> a code:TestId ;
+    rdfs:label "note-header-rename-btn" ;
+    code:testIdKey "NOTE_HEADER_RENAME_BTN" ;
+    code:testIdValue "note-header-rename-btn" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/l3-rename-note> a code:TestId ;
+    rdfs:label "l3-rename-note" ;
+    code:testIdKey "L3_RENAME_NOTE" ;
+    code:testIdValue "l3-rename-note" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/dashboard-edit-toggle> a code:TestId ;
@@ -85933,6 +86118,7 @@ wod:Notebook bridge:story <https://wod.wiki/code/story/gym-wod--read-only-feed-n
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:story <https://wod.wiki/code/story/gym-wod--promote-to-published-note-with-data> .
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/NotePromotionSheet.stories.tsx> .
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:touches <https://wod.wiki/code/file/apps/playground/src/components/organisms/notebook/NotePromotionSheet.tsx> .
+<https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:testId <https://wod.wiki/code/testid/promotion-notebook-remove-> .
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:testId <https://wod.wiki/code/testid/publication-pill-popover> .
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:testId <https://wod.wiki/code/testid/publication-notebook-public-toggle> .
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data> bridge:seedNoun wod:Note .
@@ -87421,6 +87607,11 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/placement-date-input> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/placement-slug-input> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/placement-clone-submit-btn> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/note-header-rename-btn> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/note-rename-dialog> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/note-rename-input> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/note-rename-submit> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/note-rename-dialog> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:route <https://wod.wiki/code/route/journal> .
@@ -87428,6 +87619,9 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/JRN-02> bridge:route <https://wod.wiki/code/route/plan> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:route <https://wod.wiki/code/route/note__noteId> .
 <https://wod.wiki/qa/journey/JRN-02> bridge:route <https://wod.wiki/code/route/page__slug> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:testId <https://wod.wiki/code/testid/note-header-rename-btn> .
+<https://wod.wiki/qa/journey/JRN-02> bridge:seedNoun wod:Dashboard .
+<https://wod.wiki/qa/journey/JRN-02> bridge:seedNoun wod:FieldValue .
 <https://wod.wiki/qa/journey/JRN-02> bridge:seedNoun wod:Note .
 <https://wod.wiki/qa/journey/JRN-02> bridge:seedNoun wod:Page .
 <https://wod.wiki/qa/journey/JRN-02> bridge:seedNoun wod:Session .
@@ -87458,6 +87652,10 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/promotion-new-notebook-submit> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/l3-effort-override> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/property-override-sheet> .
+<https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/note-notebook-count-btn> .
+<https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/publication-pill-popover> .
+<https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/promotion-notebook-remove-> .
+<https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/note-shared-banner> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/unknown-feed-intake-banner> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/feed-intake-subscribe> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/publication-pill> .
@@ -87470,11 +87668,13 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/queriable-stream-view> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
+<https://wod.wiki/qa/journey/NBK-02> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:route <https://wod.wiki/code/route/note__noteId> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:route <https://wod.wiki/code/route/notebooks> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:route <https://wod.wiki/code/route/notebook__slug> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:route <https://wod.wiki/code/route/subscribe> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:route <https://wod.wiki/code/route/effort__slug> .
+<https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/note-notebook-count-btn> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/promotion-provenance-row> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:testId <https://wod.wiki/code/testid/remote-notebook-preview-banner> .
 <https://wod.wiki/qa/journey/NBK-02> bridge:seedNoun wod:Effort .
@@ -87516,15 +87716,21 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/NBK-01> bridge:playwrightSpec <https://wod.wiki/code/file/e2e/live-app/notebook-hierarchy-and-crud.e2e.ts> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:touches <https://wod.wiki/code/file/e2e/live-app/notebook-hierarchy-and-crud.e2e.ts> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:touches <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> .
+<https://wod.wiki/qa/journey/NBK-01> bridge:touches <https://wod.wiki/code/file/e2e/helpers/wodwikiDb.ts> .
+<https://wod.wiki/qa/journey/NBK-01> bridge:testId <https://wod.wiki/code/testid/stream-page-heading> .
+<https://wod.wiki/qa/journey/NBK-01> bridge:testId <https://wod.wiki/code/testid/stream-page-heading> .
+<https://wod.wiki/qa/journey/NBK-01> bridge:testId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:route <https://wod.wiki/code/route/notebooks> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:route <https://wod.wiki/code/route/notebook__slug> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:testId <https://wod.wiki/code/testid/conditions-nav-recent> .
+<https://wod.wiki/qa/journey/NBK-01> bridge:testId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Dashboard .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Effort .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Equipment .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Note .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Notebook .
+<https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Page .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Query .
 <https://wod.wiki/qa/journey/NBK-01> bridge:seedNoun wod:Session .
 <https://wod.wiki/qa/journey/NBK-03> bridge:specFile <https://wod.wiki/code/file/e2e/specs/notebooks/page-placements-and-shell-navigation.md> .
@@ -88162,6 +88368,14 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/suite/apps/playground/app/pages/JournalDatePage.host.test.tsx> bridge:route <https://wod.wiki/code/route/day__date> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/JournalDatePage.host.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/JournalDatePage.host.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:touches <https://wod.wiki/code/file/apps/playground/app/pages/NotebookDatePage.host.test.tsx> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:seedNoun wod:Note .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:seedNoun wod:Notebook .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:seedNoun wod:Session .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:route <https://wod.wiki/code/route/notebook__slug> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:route <https://wod.wiki/code/route/notebook__slug__target> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:route <https://wod.wiki/code/route/notebook__slug__item> .
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookItemPage.host.test.tsx> bridge:touches <https://wod.wiki/code/file/apps/playground/app/pages/NotebookItemPage.host.test.tsx> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookItemPage.host.test.tsx> bridge:seedNoun wod:Note .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookItemPage.host.test.tsx> bridge:seedNoun wod:Notebook .
