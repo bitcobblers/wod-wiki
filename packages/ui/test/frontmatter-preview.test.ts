@@ -1229,6 +1229,57 @@ summaries.totalWork: sum(work)
     }
   });
 
+  it('WW-124: resolves discipline (#rowing) and intensityTier (#high) chips to /t/discipline/rowing and /t/intensitytier/high when in the tag catalogue', () => {
+    const doc = [
+      '---',
+      'discipline: rowing',
+      'intensityTier: high',
+      'quality: totally-uncatalogued-tag',
+      '---',
+      '# Row',
+    ].join('\n');
+    const mockProvider = {
+      resolve: () => ({ matched: 'none' as const, effortRef: null, equipment: [], diagnostics: [] }),
+      resolveEffort: () => null,
+      resolveEquipment: () => null,
+      resolveTag: (token: string, tagType?: string) => {
+        if (token === 'rowing') return { slug: 'rowing', type: tagType ?? 'discipline' };
+        if (token === 'high') return { slug: 'high', type: tagType ?? 'intensitytier' };
+        return null;
+      },
+      openHref: (kind: 'effort' | 'equipment' | 'tag', slug: string, tagType?: string) =>
+        kind === 'tag' ? `/t/${tagType ?? 'general'}/${slug}` : `/${kind}/${slug}`,
+      createHref: (kind: 'effort' | 'equipment' | 'tag') => `/${kind}/new`,
+    };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({
+        doc,
+        extensions: [sectionField, frontmatterPreview, frontmatterReferenceIndex.of(() => mockProvider)],
+      }),
+    });
+
+    try {
+      const summary = container.querySelector('[data-frontmatter-summary]')!;
+      expect(summary.textContent).toContain('#rowing');
+      expect(summary.textContent).toContain('#high');
+      expect(summary.textContent).toContain('#totally-uncatalogued-tag');
+      const anchors = Array.from(summary.querySelectorAll('a')).map((a) => ({
+        text: a.textContent,
+        href: a.getAttribute('href'),
+      }));
+      expect(anchors).toEqual([
+        { text: '#rowing', href: '/t/discipline/rowing' },
+        { text: '#high', href: '/t/intensitytier/high' },
+      ]);
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
   it('WW-124: leaves tag chips unlinked when referenceProvider omits resolveTag', () => {
     const doc = [
       '---',

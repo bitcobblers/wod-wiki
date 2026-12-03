@@ -158,6 +158,9 @@ export interface CliParsedArgs {
   slug?: string;
   category?: string;
   tagType?: string;
+  met?: number;
+  discipline?: string;
+  color?: string;
   url?: string;
   feedId?: string;
   limit?: number;
@@ -255,6 +258,8 @@ type CliValueFlagArgs = Pick<
   | 'slug'
   | 'category'
   | 'tagType'
+  | 'discipline'
+  | 'color'
   | 'url'
   | 'feedId'
 >;
@@ -299,6 +304,8 @@ const VALUE_FLAGS: ReadonlyArray<readonly [flag: string, key: keyof CliValueFlag
   ['--slug', 'slug'],
   ['--category', 'category'],
   ['--type', 'tagType'],
+  ['--discipline', 'discipline'],
+  ['--color', 'color'],
   ['--url', 'url'],
   ['--feed-id', 'feedId'],
 ];
@@ -475,6 +482,22 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
     } else if (arg.startsWith('--limit=')) {
       const v = Number(arg.slice('--limit='.length));
       if (Number.isSafeInteger(v) && v > 0) result.limit = v;
+      i++;
+    } else if (arg === '--met') {
+      const raw = args[++i];
+      const v = Number(raw);
+      if (!raw || !Number.isFinite(v) || v <= 0) {
+        throw new Error(`Invalid value for --met: "${raw ?? ''}" must be a positive number`);
+      }
+      result.met = v;
+      i++;
+    } else if (arg.startsWith('--met=')) {
+      const raw = arg.slice('--met='.length);
+      const v = Number(raw);
+      if (!raw || !Number.isFinite(v) || v <= 0) {
+        throw new Error(`Invalid value for --met: "${raw}" must be a positive number`);
+      }
+      result.met = v;
       i++;
     } else if (arg === '--tags') {
       const raw = args[++i] ?? '';

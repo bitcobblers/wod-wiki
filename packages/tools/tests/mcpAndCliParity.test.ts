@@ -305,5 +305,41 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
     expect(doctorData.bundledSkills).toEqual(
       expect.arrayContaining(['wod-extraction', 'wod-cli', 'wod-wql']),
     );
+
+    // 7. WW-195 CLI parity: wod catalog upsert merges --met, --discipline, --aliases with --markdown
+    const upsertRes = await runCli([
+      'catalog',
+      'upsert',
+      'effort',
+      'sled-sprint',
+      '--title',
+      'Sled Sprint',
+      '--met',
+      '11.5',
+      '--discipline',
+      'strength',
+      '--alias',
+      'prowler sprint',
+      '--markdown',
+      '# Sled Sprint\n\nAll-out 20m drives.\n',
+      '--json',
+    ]);
+    expect(upsertRes.code).toBe(0);
+    const upserted = JSON.parse(upsertRes.stdout).data as { slug: string; label: string };
+    expect(upserted.slug).toBe('sled-sprint');
+    expect(upserted.label).toBe('Sled Sprint');
+
+    const getRes = await runCli(['catalog', 'get', 'effort', 'sled-sprint', '--json']);
+    expect(getRes.code).toBe(0);
+    const fetched = JSON.parse(getRes.stdout).data as {
+      items: Array<{ slug: string; label: string; met?: number; aliases?: string[]; markdown?: string }>;
+    };
+    expect(fetched.items[0]).toMatchObject({
+      slug: 'sled-sprint',
+      label: 'Sled Sprint',
+      met: 11.5,
+      aliases: ['prowler sprint'],
+    });
+    expect(fetched.items[0]?.markdown).toContain('All-out 20m drives.');
   });
 });

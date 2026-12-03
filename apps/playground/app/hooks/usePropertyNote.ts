@@ -13,7 +13,7 @@ import {
   tagCategoryRecordToDocument,
   tagRecordToDocument,
 } from '@bitcobblers/wod-wiki-lang';
-import { saveScopedPropertyOverride } from '@bitcobblers/wod-wiki-engine';
+import { deleteScopedPropertyOverride, saveScopedPropertyOverride } from '@bitcobblers/wod-wiki-engine';
 import { commitReferenceNote, deleteReferenceNote, type ReferenceKind } from '@/repositories/referenceNotes';
 import { storageService } from '@/services/storage';
 import { refreshTagIndex } from '@/services/tags/tagCatalogue';
@@ -406,7 +406,19 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     const target = kind === 'effort' ? (item?.slug ?? slug) : item?.slug;
     if (!target) return;
     try {
-      await deleteReferenceNote(kind, target);
+      const isOverrideOwned =
+        item?.sourceId === 'notebook/custom' || Boolean(item?.ownerNoteId?.startsWith('override/'));
+      if (isOverrideOwned) {
+        const targetNotebookId =
+          item?.sourceId && item.sourceId.startsWith('notebook/') ? item.sourceId : 'notebook/custom';
+        await deleteScopedPropertyOverride(storageService.storage, {
+          targetNotebookId,
+          kind,
+          slug: target,
+        });
+      } else {
+        await deleteReferenceNote(kind, target);
+      }
       committedNote.current = null;
       setItem(null);
       await refresh();

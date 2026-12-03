@@ -52,3 +52,12 @@ Given bundled Equipment fixtures and a hydrated workspace:
 - expect: inline editing auto-clones to '/equipment/kettlebell-custom' ('Custom'), persists 'Kettlebell Heavy (Custom)' across reload, and leaves '/equipment/kettlebell' untouched.
 3. Athlete opens '/equipment/nonexistent-apparatus-12345'.
 - expect: an explicit 'equipment-not-found' recovery view renders with a create button and 'Back to Equipment' action, and the browser console stays clean.
+
+### Scenario 5: Equipment search excludes body-prose false positives and deduplicates custom overrides
+
+Given bundled Equipment definitions ('Dumbbell', 'Clubs', 'Weight Bench') and a `notebook/custom` override on 'dumbbell':
+
+1. Athlete opens '/equipment' and queries `:equipment{text:Dumbbell}`.
+- expect: 'Dumbbell' is listed once while 'Clubs' and 'Weight Bench' (whose Markdown bodies mention dumbbells) are excluded.
+2. Athlete queries `:equipment{}` after saving a `notebook/custom` override for 'dumbbell'.
+- expect: 'Dumbbell' renders as a single deduplicated card (never 2 cards for the same slug) with a clean browser console.

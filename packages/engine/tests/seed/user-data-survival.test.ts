@@ -449,4 +449,75 @@ describe('WW-020 — seed import never destroys user data', () => {
     expect(afterPrune?.seedOrigin).toBe('user');
     expect(afterPrune?.rawContent).toContain('User custom scoped rowing override.');
   });
+
+  it('WW-124: imports discipline and intensityTier tags while giving domain/equipment/quality precedence on label collisions', async () => {
+    const storage = createRealSqlStorage();
+    const effortDoc = [
+      '---',
+      'type: effort',
+      'id: effort-bundled-row',
+      'slug: rowing',
+      'label: Rowing',
+      'baseAttributes:',
+      '  met: 7.0',
+      'discipline: rowing',
+      'intensityTier: high',
+      'equipment:',
+      '  - rower',
+      '---',
+      '',
+    ].join('\n');
+    const strengthEffortDoc = [
+      '---',
+      'type: effort',
+      'id: effort-bundled-squat',
+      'slug: back-squat',
+      'label: Back Squat',
+      'baseAttributes:',
+      '  met: 6.0',
+      'discipline: strength',
+      'intensityTier: moderate',
+      '---',
+      '',
+    ].join('\n');
+    const qualityNoteDoc = [
+      '---',
+      'title: Strength Guide',
+      'quality: strength',
+      '---',
+      '# Strength Guide',
+    ].join('\n');
+
+    const seedMeta = metaRecord('seed:core', 1, {});
+    const manifestDoc = manifest(1, ['efforts', CHUNK_ID]);
+    // Import efforts FIRST (same order as production seed sync: efforts before notebook.*)
+    await applySeedChunks(storage, [
+      {
+        chunkId: 'efforts',
+        rows: [
+          compileSeedRow('markdown/efforts/rowing/rowing.md', effortDoc),
+          compileSeedRow('markdown/efforts/strength/back-squat.md', strengthEffortDoc),
+        ],
+        manifest: manifestDoc,
+        expectedMeta: undefined,
+        meta: seedMeta,
+      },
+      {
+        chunkId: CHUNK_ID,
+        rows: [compileSeedRow('markdown/notebooks/demo/strength-guide.md', qualityNoteDoc)],
+        manifest: manifestDoc,
+        expectedMeta: seedMeta,
+        meta: seedMeta,
+      },
+    ]);
+
+    const allTags = await storage.transaction(['tags'], 'readonly', (tx) => tx.readonly('tags').getAll());
+    const byLabel = new Map(allTags.map((t) => [t.label, t.type]));
+    expect(byLabel.get('rowing')).toBe('discipline');
+    expect(byLabel.get('high')).toBe('intensitytier');
+    expect(byLabel.get('moderate')).toBe('intensitytier');
+    expect(byLabel.get('rower')).toBe('equipment');
+    // Colliding 'strength' label must resolve to 'quality', not 'discipline'
+    expect(byLabel.get('strength')).toBe('quality');
+  });
 });

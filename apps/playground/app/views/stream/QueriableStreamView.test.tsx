@@ -1476,7 +1476,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
 
   it('offers Edit query first when an advisory no-ops the empty result', async () => {
     const { engine } = stubEngine(() => [])
-    const authored = ':journal{discipline:strength}'
+    const authored = ':journal{intensity:high}'
 
     render(
       <MemoryRouter initialEntries={['/journal']}>

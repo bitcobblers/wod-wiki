@@ -30,6 +30,7 @@ import {
   joinEffortLabels,
   metricToMs,
   normalizeFieldComponent,
+  parseFrontmatter,
   resolvePlacements,
   validateNoteBlocks,
 } from '@bitcobblers/wod-wiki-core';
@@ -1760,12 +1761,15 @@ function factTagValue(
       const fromNote = ctx.typedNoteTags.get(row.noteId)?.get('discipline');
       return fromNote && fromNote.length > 0 ? fromNote : undefined;
     }
-    case 'intensity': {
-      const explicit = row.intensityTier ?? row.dimensions?.['intensity'];
+    case 'intensity':
+    case 'intensitytier': {
+      const explicit = row.intensityTier ?? row.dimensions?.['intensity'] ?? row.dimensions?.['intensitytier'];
       if (explicit) return explicit;
       const fromEffort = effort?.baseAttributes?.intensityTier;
       if (fromEffort) return fromEffort;
-      const fromNote = ctx.typedNoteTags.get(row.noteId)?.get('intensity');
+      const fromNote =
+        ctx.typedNoteTags.get(row.noteId)?.get('intensitytier') ??
+        ctx.typedNoteTags.get(row.noteId)?.get('intensity');
       return fromNote && fromNote.length > 0 ? fromNote : undefined;
     }
     case 'grade': return row.grade;
@@ -4920,7 +4924,57 @@ export class QueryService {
   async runFindEquipment(parsed: ParsedFindQuery, options: FindOptions = {}): Promise<FindQueryResult> {
     const allNotes = await this.noteStore.getAllNotes();
     const ctx = runContext(options);
+    const hasExplicitNotebookFilter = parsed.filters.some((f) => f.key === 'notebook');
     let notes = allNotes.filter((n) => notebookOfItem(n) === 'notebook/equipment' || n.type === 'equipment' || sourceMatches(n, 'equipment'));
+    if (!hasExplicitNotebookFilter) {
+      notes = notes.filter((n) => !n.id.startsWith('override/') || n.id.startsWith('override/custom/'));
+    }
+
+    const metaByNoteId = new Map<string, Record<string, unknown>>();
+    const metaOf = (n: Note): Record<string, unknown> => {
+      let cached = metaByNoteId.get(n.id);
+      if (!cached) {
+        cached = n.rawContent ? parseFrontmatter(n.rawContent).meta : {};
+        metaByNoteId.set(n.id, cached);
+      }
+      return cached;
+    };
+
+    const equipmentCanonicalSlug = (n: Note, meta: Record<string, unknown>): string | undefined => {
+      if (typeof meta.slug === 'string' && meta.slug.trim()) return meta.slug.trim().toLowerCase();
+      const overrideMatch = /^override\/[^/]+\/equipment\/(.+)$/i.exec(n.id);
+      if (overrideMatch?.[1]) return overrideMatch[1].toLowerCase();
+      if (n.id.startsWith('equipment/')) return n.id.slice('equipment/'.length).toLowerCase();
+      const pathMatch = /^markdown\/equipment\/(.+?)\.md$/i.exec(n.sourcePath ?? '');
+      if (pathMatch?.[1]) return pathMatch[1].toLowerCase();
+      return undefined;
+    };
+
+    const equipmentRank = (n: Note): number => {
+      if (n.id.startsWith('override/custom/') || n.notebookId === 'notebook/custom') return 3;
+      if (n.id.startsWith('override/')) return 3;
+      return n.seedOrigin !== 'seed' ? 2 : 1;
+    };
+
+    const deduplicateEquipment = (rows: Note[]): Note[] => {
+      const winners = new Map<string, { index: number; note: Note; rank: number }>();
+      rows.forEach((n, idx) => {
+        const key = equipmentCanonicalSlug(n, metaOf(n)) ?? n.id;
+        const rank = equipmentRank(n);
+        const prior = winners.get(key);
+        if (!prior || rank > prior.rank) {
+          winners.set(key, { index: prior?.index ?? idx, note: n, rank });
+        }
+      });
+      return [...winners.values()].sort((a, b) => a.index - b.index).map((w) => w.note);
+    };
+
+    if (hasExplicitNotebookFilter) {
+      notes = deduplicateEquipment(applyNotebookFilter(notes, parsed.filters));
+    } else {
+      notes = deduplicateEquipment(notes);
+    }
+
     const selected = notes.length;
     for (const filter of parsed.filters) {
       if (filter.key === 'equipment') {
@@ -4942,16 +4996,39 @@ export class QueryService {
         }
       }
     }
+
+    const collectStrings = (val: unknown, out: string[]): void => {
+      if (typeof val === 'string' || typeof val === 'number') {
+        const s = String(val).trim();
+        if (s) out.push(s);
+      } else if (Array.isArray(val)) {
+        for (const item of val) collectStrings(item, out);
+      }
+    };
+
     for (const filter of parsed.filters) {
       if (filter.key === 'text') {
         const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
         notes = notes.filter((n) => {
-          const hit = n.title.toLowerCase().includes(search) || n.rawContent.toLowerCase().includes(search);
+          const meta = metaOf(n);
+          const slug = equipmentCanonicalSlug(n, meta);
+          const values: string[] = [];
+          if (n.title) values.push(n.title);
+          collectStrings(meta.label, values);
+          if (slug) values.push(slug);
+          collectStrings(meta.aliases, values);
+          collectStrings(meta.category, values);
+          collectStrings(meta.tags, values);
+          if (Array.isArray(n.tags)) {
+            for (const t of n.tags) {
+              if (typeof t === 'string' && t.trim()) values.push(t.trim());
+            }
+          }
+          const hit = values.some((v) => v.toLowerCase().includes(search));
           return filter.negate ? !hit : hit;
         });
       }
     }
-    notes = applyNotebookFilter(notes, parsed.filters);
 
     // has:session filter — equipment referenced in at least one recorded session/event
     const hasEquipSession = parsed.filters.find((f) => f.key === 'has');
@@ -4979,12 +5056,8 @@ export class QueryService {
           if (s.blockContentId) sessionBlockContentIds.add(s.blockContentId);
         }
       }
-      const equipmentSlugOfNote = (n: Note): string => {
-        if (n.id.startsWith('equipment/')) return n.id.slice('equipment/'.length).toLowerCase();
-        const pathMatch = /^markdown\/equipment\/(.+?)\.md$/i.exec(n.sourcePath ?? '');
-        if (pathMatch?.[1]) return pathMatch[1].toLowerCase();
-        return n.title.trim().toLowerCase().replace(/\s+/g, '-');
-      };
+      const equipmentSlugOfNote = (n: Note): string =>
+        equipmentCanonicalSlug(n, metaOf(n)) ?? n.title.trim().toLowerCase().replace(/\s+/g, '-');
       const matchedIds = new Set<string>();
       for (const n of notes) {
         const slug = equipmentSlugOfNote(n);

@@ -46,9 +46,11 @@ describe('wqlCompletionSource', () => {
   });
 
   it('resolves the head target and offers its supported filter keys', () => {
-    // :note — target-aware keys, no discipline on note.
+    // :note — target-aware keys include typed tags (discipline, intensitytier), no effort-only intensity.
     expect(complete(':note{')).toEqual([...wqlFilterKeys('note', 'find')]);
-    expect(complete(':note{')).not.toContain('discipline');
+    expect(complete(':note{')).toContain('discipline');
+    expect(complete(':note{')).toContain('intensitytier');
+    expect(complete(':note{')).not.toContain('intensity');
     // partially typed target resolves through the unique prefix.
     expect(complete(':sess{')).toEqual([...wqlFilterKeys('session', 'find')]);
     // ':no' is ambiguous now — note and notebook are distinct planes, so

@@ -28,3 +28,12 @@ Given a clean workspace without `e2e-heavy`:
 2. Athlete verifies the saved contribution inputs (`resistance`, `24`, `kg`) and deletes the Tag.
 - expect: Step 1 persists the Tag and its metric fields in storage across a full browser reload.
 - expect: Step 2 removes the Tag cleanly (`Edit e2e-heavy` heading disappears) and keeps the browser console clean.
+
+### Scenario 3: Seeded `discipline` and `intensitytier` typed tags appear on `/tags` and resolve from Effort frontmatter chips
+
+Given bundled Effort definitions including `rowing` (`discipline: rowing`, `intensityTier: high`):
+
+1. Athlete opens `/tags?q=:tag{type:discipline}` and `/tags?q=:tag{type:intensitytier}`.
+- expect: `rowing` appears under `type:discipline` and `high` appears under `type:intensitytier`.
+2. Athlete opens `/effort/rowing` and clicks the `#rowing` and `#high` frontmatter summary chips.
+- expect: `#rowing` navigates cleanly to `/t/discipline/rowing` (`#rowing` detail heading) and `#high` navigates cleanly to `/t/intensitytier/high` (`#high` detail heading) with zero 404s and a clean browser console.

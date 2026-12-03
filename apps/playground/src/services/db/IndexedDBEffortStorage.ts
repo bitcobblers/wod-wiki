@@ -1,6 +1,5 @@
 import type { EffortStorageAdapter, IEffort } from '@bitcobblers/wod-wiki-lang';
 import { storageService, type StorageService } from '@/services/storage';
-import { mergeCustomOverridesIntoList } from './mergeCustomOverrides';
 
 export class IndexedDBEffortStorage implements EffortStorageAdapter {
   private readonly _db?: StorageService;
@@ -11,8 +10,7 @@ export class IndexedDBEffortStorage implements EffortStorageAdapter {
     return this._db ?? storageService;
   }
   async load(): Promise<IEffort[]> {
-    const base = await this.db.getAllEfforts();
-    return mergeCustomOverridesIntoList(this.db.storage, 'effort', base);
+    return this.db.getAllEfforts();
   }
 
   async save(effort: IEffort): Promise<void> {

@@ -31,13 +31,21 @@ export type WqlComparisonOp = (typeof WQL_COMPARISON_OPS)[number];
 
 /** Frontmatter typed-tag keys (CONTEXT.md § Tags) — values are dynamic,
  *  backed by the host's tags store (`by-type` index), not a static enum. */
-export const WQL_TYPED_TAG_KEYS = ['domain', 'format', 'equipment', 'quality', 'intent'] as const;
+export const WQL_TYPED_TAG_KEYS = [
+  'domain',
+  'format',
+  'equipment',
+  'quality',
+  'intent',
+  'discipline',
+  'intensitytier',
+] as const;
 export type WqlTypedTagKey = (typeof WQL_TYPED_TAG_KEYS)[number];
 
 /** Tag keys the Query Service reads off a fact row (QueryService.factTagValue). */
 export const WQL_TAG_KEYS = [
   ...WQL_TYPED_TAG_KEYS,
-  'effort', 'discipline', 'intensity', 'grade', 'note', 'notebook', 'page', 'origin',
+  'effort', 'intensity', 'grade', 'note', 'notebook', 'page', 'origin',
   'grain', 'metric', 'block', 'result', 'tags',
 ] as const;
 export type WqlTagKey = (typeof WQL_TAG_KEYS)[number];

@@ -184,6 +184,25 @@ describe('exchange typed tags', () => {
     expect(extractTypedTags('# no frontmatter\n')).toEqual([]);
   });
 
+  it('WW-124: extracts top-level discipline and intensityTier while ignoring nested baseAttributes keys', () => {
+    const md = [
+      '---',
+      'slug: rowing',
+      'label: Rowing',
+      'baseAttributes:',
+      '  met: 7.0',
+      '  discipline: ignored-nested',
+      'discipline: rowing',
+      'intensityTier: high',
+      '---',
+      '# Rowing',
+    ].join('\n');
+    expect(extractTypedTags(md)).toEqual([
+      { label: 'rowing', type: 'discipline' },
+      { label: 'high', type: 'intensitytier' },
+    ]);
+  });
+
   it('serializes equipment registry rows back into corpus-style markdown', () => {
     const markdown = equipmentToMarkdown({
       id: '44444444-4444-4444-8444-444444444444',

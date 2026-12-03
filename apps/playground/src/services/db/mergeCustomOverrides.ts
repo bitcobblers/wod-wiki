@@ -36,7 +36,7 @@ export async function mergeCustomOverridesIntoList<T extends MergeableRegistryEn
     }
   }
   return [
-    ...base.filter((item) => item.registrySource !== 'user'),
+    ...base.filter((item) => item.registrySource !== 'user' && !bySlug.has(item.slug)),
     ...bySlug.values(),
   ];
 }

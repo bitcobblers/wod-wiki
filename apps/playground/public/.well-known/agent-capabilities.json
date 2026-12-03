@@ -1250,6 +1250,10 @@
             "type": "number",
             "exclusiveMinimum": 0
           },
+          "discipline": {
+            "description": "Movement discipline when kind=\"effort\" (e.g. \"strength\", \"rowing\", \"gymnastics\").",
+            "type": "string"
+          },
           "aliases": {
             "description": "Optional movement/equipment aliases.",
             "type": "array",

@@ -29,6 +29,7 @@ import {
   WQL_SOURCE_HEAD_SCOPES,
   WQL_SOURCE_VALUES,
   WQL_TYPE_HEADS,
+  WQL_TYPED_TAG_KEYS,
   type WqlAggregator,
   type WqlChartHead,
   WQL_TAG_KEYS,
@@ -1323,7 +1324,7 @@ export function findTargetAdvisories(query: ParsedFindQuery): string[] {
     if (ignored.includes(filter.key)) continue;
     const scope = ['result', 'block', 'note'].includes(filter.key);
     const negationIgnored = target === 'note'
-      ? ['effort', 'text', 'type', 'domain', 'format', 'equipment', 'quality', 'intent'].includes(filter.key)
+      ? ['effort', 'text', 'type', ...WQL_TYPED_TAG_KEYS].includes(filter.key)
       : target === 'block' ? ['text', 'type', 'tags', 'effort'].includes(filter.key)
       : false;
     if (filter.negate && negationIgnored) {

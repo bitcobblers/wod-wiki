@@ -7010,7 +7010,7 @@
     qa:hasStep <https://wod.wiki/qa/journey/PRP-05/beat/Seed>, <https://wod.wiki/qa/journey/PRP-05/beat/Enter>, <https://wod.wiki/qa/journey/PRP-05/beat/Sense>, <https://wod.wiki/qa/journey/PRP-05/beat/Drive>, <https://wod.wiki/qa/journey/PRP-05/beat/Prove> .
 
 <https://wod.wiki/qa/journey/PRP-05/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:FieldValue, wod:Metric, wod:Query, wod:Tag" ;
+    rdfs:label "Seed: wod:Effort, wod:FieldValue, wod:Metric, wod:Query, wod:Tag" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/PRP-05/beat/Enter> .

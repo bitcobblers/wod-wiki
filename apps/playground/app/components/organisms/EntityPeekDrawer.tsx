@@ -715,9 +715,6 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
             ? (registry.resolve(target.slug) ?? registry.resolveByAlias(target.slug))
             : null;
           if (!effort) {
-            effort = (await storageService.getEffort(target.slug).catch(() => undefined)) ?? null;
-          }
-          if (!effort) {
             const allEfforts = await storageService.getAllEfforts().catch(() => [] as IEffort[]);
             const lower = target.slug.toLowerCase();
             effort =
@@ -727,6 +724,9 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                   e.label.toLowerCase() === lower ||
                   e.aliases.some((a) => a.toLowerCase() === lower),
               ) ?? null;
+          }
+          if (!effort) {
+            effort = (await storageService.getEffort(target.slug).catch(() => undefined)) ?? null;
           }
           const canonicalSlug = effort?.slug ?? target.slug;
           const [usageRows, overrides] = await Promise.all([
@@ -774,9 +774,6 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
             ? (registry.resolve(target.slug) ?? registry.resolveByAlias(target.slug))
             : null;
           if (!equipment) {
-            equipment = (await storageService.getEquipment(target.slug).catch(() => undefined)) ?? null;
-          }
-          if (!equipment) {
             const allEquipment = await storageService.getAllEquipment().catch(() => [] as IEquipment[]);
             const lower = target.slug.toLowerCase();
             equipment =
@@ -786,6 +783,9 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                   eq.label.toLowerCase() === lower ||
                   eq.aliases.some((a) => a.toLowerCase() === lower),
               ) ?? null;
+          }
+          if (!equipment) {
+            equipment = (await storageService.getEquipment(target.slug).catch(() => undefined)) ?? null;
           }
           const canonicalSlug = equipment?.slug ?? target.slug;
           const usage = await storageService.getEquipmentUsage(canonicalSlug).catch(() => []);

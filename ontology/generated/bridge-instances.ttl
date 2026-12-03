@@ -2301,6 +2301,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/PRP-02> bridge:testId <https://wod.wiki/code/testid/equipment-detail-label> .
 <https://wod.wiki/qa/journey/PRP-02> bridge:testId <https://wod.wiki/code/testid/equipment-detail-notebook-editor> .
 <https://wod.wiki/qa/journey/PRP-02> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
+<https://wod.wiki/qa/journey/PRP-02> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/PRP-02> bridge:route <https://wod.wiki/code/route/equipment> .
 <https://wod.wiki/qa/journey/PRP-02> bridge:route <https://wod.wiki/code/route/equipment__slug> .
 <https://wod.wiki/qa/journey/PRP-02> bridge:route <https://wod.wiki/code/route/equipment_new> .
@@ -2329,6 +2330,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/PRP-04> bridge:testId <https://wod.wiki/code/testid/l3-effort-override> .
 <https://wod.wiki/qa/journey/PRP-04> bridge:testId <https://wod.wiki/code/testid/property-override-sheet> .
 <https://wod.wiki/qa/journey/PRP-04> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
+<https://wod.wiki/qa/journey/PRP-04> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/PRP-04> bridge:route <https://wod.wiki/code/route/effort__slug> .
 <https://wod.wiki/qa/journey/PRP-04> bridge:route <https://wod.wiki/code/route/note__noteId> .
 <https://wod.wiki/qa/journey/PRP-04> bridge:route <https://wod.wiki/code/route/run__runtimeId> .
@@ -2355,6 +2357,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/PRP-05> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/PRP-05> bridge:route <https://wod.wiki/code/route/tags> .
 <https://wod.wiki/qa/journey/PRP-05> bridge:route <https://wod.wiki/code/route/t__type__tag> .
+<https://wod.wiki/qa/journey/PRP-05> bridge:seedNoun wod:Effort .
 <https://wod.wiki/qa/journey/PRP-05> bridge:seedNoun wod:FieldValue .
 <https://wod.wiki/qa/journey/PRP-05> bridge:seedNoun wod:Metric .
 <https://wod.wiki/qa/journey/PRP-05> bridge:seedNoun wod:Query .

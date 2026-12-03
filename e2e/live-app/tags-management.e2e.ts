@@ -94,4 +94,43 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect(page.getByRole('heading', { name: `Edit ${TAG_NAME}` })).toHaveCount(0);
     app.assertCleanConsole();
   });
+
+  test('Scenario 3: WW-124 seeded discipline and intensitytier tags appear on /tags and resolve from /effort/rowing chips', async ({
+    app,
+  }) => {
+    const { page } = app;
+
+    await app.goto(`/tags?q=${encodeURIComponent(':tag{type:discipline}')}`);
+    await expect(
+      page.getByTestId('library-row-tag').filter({ hasText: 'rowing' }).first(),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await app.goto(`/tags?q=${encodeURIComponent(':tag{type:intensitytier}')}`);
+    await expect(
+      page.getByTestId('library-row-tag').filter({ hasText: 'high' }).first(),
+    ).toBeVisible({ timeout: 15_000 });
+
+    const rowing = await app.properties.openEffort('rowing');
+    await expect(rowing.detailRoot()).toBeVisible({ timeout: 15_000 });
+    const summary = rowing.frontmatterProperties().locator('[data-frontmatter-summary]');
+    await expect(summary).toBeVisible({ timeout: 15_000 });
+
+    const rowingChip = summary.getByRole('link', { name: '#rowing' });
+    await expect(rowingChip).toBeVisible({ timeout: 15_000 });
+    await expect(rowingChip).toHaveAttribute('href', '/t/discipline/rowing');
+    await rowingChip.click();
+    await expect(page).toHaveURL(/\/t\/discipline\/rowing$/);
+    await expect(page.getByRole('heading', { level: 1, name: '#rowing' })).toBeVisible({ timeout: 10_000 });
+
+    await app.properties.openEffort('rowing');
+    await expect(rowing.detailRoot()).toBeVisible({ timeout: 15_000 });
+    const highChip = rowing.frontmatterProperties().locator('[data-frontmatter-summary]').getByRole('link', { name: '#high' });
+    await expect(highChip).toBeVisible({ timeout: 15_000 });
+    await expect(highChip).toHaveAttribute('href', '/t/intensitytier/high');
+    await highChip.click();
+    await expect(page).toHaveURL(/\/t\/intensitytier\/high$/);
+    await expect(page.getByRole('heading', { level: 1, name: '#high' })).toBeVisible({ timeout: 10_000 });
+
+    app.assertCleanConsole();
+  });
 });

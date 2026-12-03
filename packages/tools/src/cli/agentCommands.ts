@@ -791,14 +791,18 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
             );
           }
           const slug = parsed.slug ?? slugifyName(label);
+          const explicitLabel = parsed.title ?? (!parsed.markdown ? label : undefined);
           const out = await wodCatalogUpsertTool.execute(
             {
               kind,
               slug,
-              label,
+              label: explicitLabel,
               targetNotebookId: toNotebookId(parsed.notebook),
               markdown: parsed.markdown,
+              met: parsed.met,
+              discipline: parsed.discipline,
               category: parsed.category ?? parsed.tagType,
+              color: parsed.color,
               aliases: parsed.aliases.length > 0 ? parsed.aliases : undefined,
             },
             ctx,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { patchFrontmatterProperty } from '@bitcobblers/wod-wiki-core';
 import { bundledEfforts, type IEffort } from '@bitcobblers/wod-wiki-lang';
-import { effortToMarkdown, equipmentToMarkdown } from '../../exchange';
+import { effortToMarkdown, equipmentToMarkdown, readFrontmatterMeta } from '../../exchange';
 import {
   resolveScopedPropertyCatalog,
   saveScopedPropertyOverride,
@@ -150,13 +151,118 @@ const catalogUpsertInputSchema = z.strictObject({
     .optional()
     .describe('Full Property Note Markdown with YAML frontmatter. If omitted, synthesized from structured fields below.'),
   met: z.number().positive().optional().describe('MET metabolic equivalent (for kind="effort", default 5.0).'),
+  discipline: z
+    .string()
+    .optional()
+    .describe('Movement discipline when kind="effort" (e.g. "strength", "rowing", "gymnastics").'),
   aliases: z.array(z.string()).optional().describe('Optional movement/equipment aliases.'),
   category: z.string().optional().describe('Tag category when kind="tag" (e.g. "equipment", "quality", "format").'),
   color: z.string().optional().describe('Hex color when kind="tag-type" (e.g. "#10b981").'),
 });
 
+function hasNestedMet(lines: readonly string[], sectionKey: 'baseAttributes' | 'metrics'): boolean {
+  const headerRe = new RegExp(`^${sectionKey}:\\s*(?:#.*)?$`);
+  const start = lines.findIndex((l) => headerRe.test(l));
+  if (start === -1) return false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (/^\S/.test(line)) break;
+    if (/^\s+met\s*:\s*\S/.test(line)) return true;
+  }
+  return false;
+}
+
+function mergeMarkdownWithArgs(args: z.infer<typeof catalogUpsertInputSchema>): string {
+  const cleanSlug = args.slug.trim().toLowerCase();
+  let doc = args.markdown!;
+  const fm = readFrontmatterMeta(doc);
+
+  const currentSlug = typeof fm['slug'] === 'string' ? fm['slug'].trim().toLowerCase() : '';
+  if (!currentSlug || currentSlug !== cleanSlug) {
+    doc = patchFrontmatterProperty(doc, ['slug'], cleanSlug);
+  }
+
+  const explicitLabel = args.label?.trim();
+  const currentLabel = typeof fm['label'] === 'string' ? fm['label'].trim() : '';
+  if (explicitLabel) {
+    doc = patchFrontmatterProperty(doc, ['label'], explicitLabel);
+  } else if (!currentLabel) {
+    doc = patchFrontmatterProperty(doc, ['label'], cleanSlug);
+  }
+
+  if (args.aliases !== undefined) {
+    doc = patchFrontmatterProperty(doc, ['aliases'], args.aliases);
+  }
+
+  if (args.kind === 'effort') {
+    if (args.discipline?.trim()) {
+      doc = patchFrontmatterProperty(doc, ['discipline'], args.discipline.trim().toLowerCase());
+    }
+    const fmAfter = readFrontmatterMeta(doc);
+    const blockMatch = doc.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    const fmLines = blockMatch ? blockMatch[1].split(/\r?\n/) : [];
+    const hasFlatMetricsMet = fmAfter['metrics.met'] !== undefined && String(fmAfter['metrics.met']).trim() !== '';
+    const hasNestedMetricsMet = hasNestedMet(fmLines, 'metrics');
+    const hasNestedBaseMet = hasNestedMet(fmLines, 'baseAttributes');
+    const topMetRaw = fmAfter['met'];
+    const hasTopMet = typeof topMetRaw === 'string' && topMetRaw.trim() !== '';
+
+    if (args.met !== undefined) {
+      if (hasFlatMetricsMet) {
+        doc = patchFrontmatterProperty(doc, ['metrics.met'], args.met);
+      } else if (hasNestedMetricsMet) {
+        doc = patchFrontmatterProperty(doc, ['metrics', 'met'], args.met);
+      } else {
+        doc = patchFrontmatterProperty(doc, ['baseAttributes', 'met'], args.met);
+      }
+      if (hasTopMet) {
+        doc = patchFrontmatterProperty(doc, ['met'], null);
+      }
+    } else if (!hasFlatMetricsMet && !hasNestedMetricsMet && !hasNestedBaseMet) {
+      if (hasTopMet) {
+        const parsedTopMet = Number(topMetRaw);
+        if (Number.isFinite(parsedTopMet) && parsedTopMet > 0) {
+          doc = patchFrontmatterProperty(doc, ['baseAttributes', 'met'], parsedTopMet);
+          doc = patchFrontmatterProperty(doc, ['met'], null);
+        }
+      } else {
+        doc = patchFrontmatterProperty(doc, ['baseAttributes', 'met'], 5.0);
+      }
+    }
+  } else if (args.kind === 'equipment') {
+    const fmType = typeof fm['type'] === 'string' ? fm['type'].trim() : '';
+    if (!fmType) {
+      doc = patchFrontmatterProperty(doc, ['type'], 'equipment');
+    }
+  } else if (args.kind === 'tag') {
+    const fmType = typeof fm['type'] === 'string' ? fm['type'].trim() : '';
+    if (!fmType) {
+      doc = patchFrontmatterProperty(doc, ['type'], 'tag');
+    }
+    const fmCat = typeof fm['category'] === 'string' ? fm['category'].trim() : '';
+    if (args.category?.trim()) {
+      doc = patchFrontmatterProperty(doc, ['category'], args.category.trim());
+    } else if (!fmCat) {
+      doc = patchFrontmatterProperty(doc, ['category'], 'general');
+    }
+  } else {
+    const fmType = typeof fm['type'] === 'string' ? fm['type'].trim() : '';
+    if (!fmType) {
+      doc = patchFrontmatterProperty(doc, ['type'], 'tag-type');
+    }
+    const fmColor = typeof fm['color'] === 'string' ? fm['color'].trim() : '';
+    if (args.color?.trim()) {
+      doc = patchFrontmatterProperty(doc, ['color'], args.color.trim());
+    } else if (!fmColor) {
+      doc = patchFrontmatterProperty(doc, ['color'], '#6366f1');
+    }
+  }
+
+  return doc;
+}
+
 function synthesizePropertyMarkdown(args: z.infer<typeof catalogUpsertInputSchema>): string {
-  if (args.markdown?.trim()) return args.markdown;
+  if (args.markdown?.trim()) return mergeMarkdownWithArgs(args);
   const slug = args.slug.trim().toLowerCase();
   const label = args.label?.trim() || slug;
   const aliasesYaml =
@@ -166,7 +272,10 @@ function synthesizePropertyMarkdown(args: z.infer<typeof catalogUpsertInputSchem
 
   if (args.kind === 'effort') {
     const met = args.met ?? 5.0;
-    return `---\nid: effort-${slug}\nslug: ${slug}\nlabel: ${JSON.stringify(label)}${aliasesYaml}\nbaseAttributes:\n  met: ${met}\n---\n\n# ${label}\n`;
+    const disciplineLine = args.discipline?.trim()
+      ? `\ndiscipline: ${args.discipline.trim().toLowerCase()}`
+      : '';
+    return `---\nid: effort-${slug}\nslug: ${slug}\nlabel: ${JSON.stringify(label)}${aliasesYaml}${disciplineLine}\nbaseAttributes:\n  met: ${met}\n---\n\n# ${label}\n`;
   }
   if (args.kind === 'equipment') {
     return `---\ntype: equipment\nid: equipment-${slug}\nslug: ${slug}\nlabel: ${JSON.stringify(label)}${aliasesYaml}\n---\n\n# ${label}\n`;

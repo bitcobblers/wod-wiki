@@ -234,6 +234,78 @@ describe(':equipment{} — the equipment plane', () => {
     const result = await make().runFind(find(':equipment{!tags:barbell}'));
     expect(result.notes.map((n) => n.id).sort()).toEqual(['eq-kettlebell', 'eq-tagged']);
   });
+
+  it('WW-194: text: matches equipment metadata (label/slug/aliases) without matching body prose', async () => {
+    const corpusNotes = [
+      note('seed-dumbbell', {
+        title: 'Dumbbell',
+        type: 'equipment',
+        seedOrigin: 'seed',
+        sourcePath: 'markdown/equipment/dumbbell.md',
+        rawContent: '---\ntype: equipment\nslug: dumbbell\nlabel: "Dumbbell"\naliases:\n  - db\n  - dumbbells\n---\nA handheld free weight.\n',
+      }),
+      note('seed-clubs', {
+        title: 'Clubs',
+        type: 'equipment',
+        seedOrigin: 'seed',
+        sourcePath: 'markdown/equipment/clubs.md',
+        rawContent: '---\ntype: equipment\nslug: clubs\nlabel: "Clubs"\naliases:\n  - clubbell\n---\nModest weights feel far heavier than dumbbells of the same mass.\n',
+      }),
+      note('seed-bench', {
+        title: 'Weight Bench',
+        type: 'equipment',
+        seedOrigin: 'seed',
+        sourcePath: 'markdown/equipment/bench.md',
+        rawContent: '---\ntype: equipment\nslug: bench\nlabel: "Weight Bench"\naliases:\n  - flat bench\n---\nThe flat bench anchors bench press and dumbbell fly work.\n',
+      }),
+    ];
+    const svc = new QueryService({
+      noteStore: noteStore(corpusNotes),
+      blockStore: { getAllBlocks: async () => [] },
+    } as unknown as QueryServiceStores);
+
+    const byLabel = await svc.runFind(find(':equipment{text:Dumbbell}'));
+    expect(byLabel.notes.map((n) => n.id)).toEqual(['seed-dumbbell']);
+
+    const byAlias = await svc.runFind(find(':equipment{text:db}'));
+    expect(byAlias.notes.map((n) => n.id)).toEqual(['seed-dumbbell']);
+  });
+
+  it('WW-194: deduplicates override/custom/equipment/<slug> over bundled seed and excludes foreign notebook overrides', async () => {
+    const corpusNotes = [
+      note('seed-dumbbell-id', {
+        title: 'Dumbbell',
+        type: 'equipment',
+        seedOrigin: 'seed',
+        sourcePath: 'markdown/equipment/dumbbell.md',
+        rawContent: '---\ntype: equipment\nslug: dumbbell\nlabel: "Dumbbell"\n---\nBundled body.\n',
+      }),
+      note('override/custom/equipment/dumbbell', {
+        title: 'Dumbbell (Custom)',
+        type: 'equipment',
+        notebookId: 'notebook/custom',
+        seedOrigin: 'user',
+        rawContent: '---\ntype: equipment\nslug: dumbbell\nlabel: "Dumbbell (Custom)"\n---\nCustom override body.\n',
+      }),
+      note('override/coach-nb/equipment/dumbbell', {
+        title: 'Dumbbell (Coach)',
+        type: 'equipment',
+        notebookId: 'notebook/coach-nb',
+        seedOrigin: 'user',
+        rawContent: '---\ntype: equipment\nslug: dumbbell\nlabel: "Dumbbell (Coach)"\n---\nCoach override body.\n',
+      }),
+    ];
+    const svc = new QueryService({
+      noteStore: noteStore(corpusNotes),
+      blockStore: { getAllBlocks: async () => [] },
+    } as unknown as QueryServiceStores);
+
+    const globalRes = await svc.runFind(find(':equipment{}'));
+    expect(globalRes.notes.map((n) => n.id)).toEqual(['override/custom/equipment/dumbbell']);
+
+    const scopedRes = await svc.runFind(find(':equipment{notebook:coach-nb}'));
+    expect(scopedRes.notes.map((n) => n.id)).toEqual(['override/coach-nb/equipment/dumbbell']);
+  });
 });
 
 // ── Typed-tag filter pushdown through the domain read (ticket 08) ────────
@@ -291,5 +363,55 @@ describe('typed-tag filter pushdown', () => {
     for (const filters of captured) {
       expect(filters.some((p) => p.field === 'typedTag')).toBe(false);
     }
+  });
+
+  it('WW-124: :note{discipline:<label>} and :note{intensitytier:<label>} compile typedTag predicates and resolve via :tag{}', async () => {
+    const typedNotes = [
+      note('n-rowing', { title: 'Rowing Session', tags: ['discipline:rowing', 'intensitytier:high'] }),
+    ];
+    const typedTagIndex = {
+      tagsStore: {
+        getAll: async () => [
+          { id: 'tag-rowing', type: 'discipline', label: 'rowing' },
+          { id: 'tag-high', type: 'intensitytier', label: 'high' },
+        ] as Tag[],
+        getAllFromIndex: async (_index: string, key: string) => {
+          if (key === 'rowing') return [{ id: 'tag-rowing', type: 'discipline', label: 'rowing' }];
+          if (key === 'high') return [{ id: 'tag-high', type: 'intensitytier', label: 'high' }];
+          return [];
+        },
+      },
+      noteTagsStore: {
+        getAllFromIndex: async (_index: string, key: string) =>
+          key === 'tag-rowing' || key === 'tag-high' ? [{ noteId: 'n-rowing' }] : [],
+      },
+    };
+    const captured: WqlDomainPredicate[][] = [];
+    const store: NoteQueryStore = {
+      ...noteStore(typedNotes),
+      queryDomain: async (req: { filters?: WqlDomainPredicate[] }) => {
+        captured.push(req.filters ?? []);
+        return { plan: 'notes', projectionVersion: 1, selectedCount: 1, matchedCount: 1, rows: typedNotes };
+      },
+    } as unknown as NoteQueryStore;
+    const svc = new QueryService({
+      noteStore: store,
+      blockStore: { getAllBlocks: async () => [] },
+      ...typedTagIndex,
+    } as unknown as QueryServiceStores);
+
+    const discRes = await svc.runFind(find(':note{discipline:rowing}'));
+    expect(discRes.notes.map((n) => n.id)).toEqual(['n-rowing']);
+    expect(captured[0]).toContainEqual({ field: 'typedTag', tagType: 'discipline', values: ['rowing'] });
+
+    const tierRes = await svc.runFind(find(':note{intensitytier:high}'));
+    expect(tierRes.notes.map((n) => n.id)).toEqual(['n-rowing']);
+    expect(captured[1]).toContainEqual({ field: 'typedTag', tagType: 'intensitytier', values: ['high'] });
+
+    const tagDisc = await svc.runFind(find(':tag{type:discipline}'));
+    expect(tagDisc.notes.map((n) => n.title)).toEqual(['rowing']);
+
+    const tagTier = await svc.runFind(find(':tag{type:intensitytier}'));
+    expect(tagTier.notes.map((n) => n.title)).toEqual(['high']);
   });
 });

@@ -226,4 +226,57 @@ test.describe('PRP-04 — Scoped Property Override Sheets & Runtime Precedence',
 
     app.assertCleanConsole();
   });
+
+  test('Scenario 3: WW-214 notebook/custom Effort override shadows bundled Effort without duplicating rows on /efforts', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize({ width: 1280, height: 900 });
+    await app.seed.bundledEfforts();
+
+    try {
+      await app.seed.world({
+        propertyNotes: [
+          {
+            kind: 'effort',
+            slug: 'thruster',
+            label: 'Thruster',
+            aliases: ['thrusters'],
+            baseAttributes: { met: 14, discipline: 'strength', intensityTier: 'high' },
+            notebookId: 'notebook/custom',
+            asOverride: true,
+          },
+        ],
+      });
+
+      const efforts = await app.properties.openEffort();
+      await efforts.waitForCatalogLoaded();
+      await app.wql.fillStreamQueryBar(':effort{text:thruster}');
+
+      const exactThrusterRows = app.page
+        .locator('[data-testid="library-row-effort"]')
+        .filter({ has: app.page.getByRole('heading', { name: /^Thruster$/i }) });
+      await expect(exactThrusterRows).toHaveCount(1);
+    } finally {
+      await app.page.evaluate(async (dbName) => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open(dbName);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(['notes', 'property_overrides'], 'readwrite');
+            tx.objectStore('notes').delete('override/custom/effort/thruster');
+            tx.objectStore('property_overrides').delete('notebook/custom:effort:thruster');
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } finally {
+          db.close();
+        }
+      }, WOD_DB);
+    }
+
+    app.assertCleanConsole();
+  });
 });
