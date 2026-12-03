@@ -10,7 +10,7 @@
 
 import { test, expect, TEST_IDS, openL3Action, openL3Surface } from '../fixtures/playgroundActor';
 import { USAGE_NOTE_TITLE } from '../helpers/seedEquipment';
-import { getNoteContentByRouteId } from '../helpers/wodwikiDb';
+import { WOD_DB, getNoteContentByRouteId } from '../helpers/wodwikiDb';
 
 const VIEWPORTS = [
   { width: 1280, height: 900 },
@@ -231,6 +231,69 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     await expect(missing.detailNotFound()).toBeVisible();
     await expect(missing.notFoundCreateButton()).toBeVisible();
     await expect(app.page.getByRole('button', { name: 'Back to Equipment' })).toBeVisible();
+
+    app.assertCleanConsole();
+  });
+
+  test('Scenario 5: WW-194/WW-214 equipment search excludes body-prose false positives and deduplicates custom overrides', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize(VIEWPORTS[0]!);
+    await app.seed.bundledEquipment();
+
+    const equipment = await app.properties.openEquipment();
+    await equipment.waitForListLoaded();
+
+    // 1. :equipment{text:Dumbbell} matches Dumbbell without Clubs or Weight Bench
+    await app.wql.fillStreamQueryBar(':equipment{text:Dumbbell}');
+    await expect(equipment.equipmentRow('dumbbell')).toBeVisible();
+    await expect(
+      app.page.locator('[data-testid="library-row-equipment"]').filter({ hasText: 'Dumbbell' }),
+    ).toHaveCount(1);
+    await expect(equipment.equipmentRow('clubs')).toHaveCount(0);
+    await expect(equipment.equipmentRow('bench')).toHaveCount(0);
+
+    // 2. Saving a notebook/custom override on 'dumbbell' deduplicates against bundled 'dumbbell'
+    try {
+      await app.seed.world({
+        propertyNotes: [
+          {
+            kind: 'equipment',
+            slug: 'dumbbell',
+            label: 'Dumbbell (Custom Override)',
+            aliases: ['db', 'dumbbells'],
+            notebookId: 'notebook/custom',
+            asOverride: true,
+            body: 'Custom overridden dumbbell notes.',
+          },
+        ],
+      });
+
+      await app.goto('/equipment?q=' + encodeURIComponent(':equipment{text:Dumbbell}'));
+      await equipment.waitForListLoaded();
+      const rows = app.page.locator('[data-testid="library-row-equipment"]');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText('Dumbbell');
+    } finally {
+      await app.page.evaluate(async (dbName) => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open(dbName);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(['notes', 'property_overrides'], 'readwrite');
+            tx.objectStore('notes').delete('override/custom/equipment/dumbbell');
+            tx.objectStore('property_overrides').delete('notebook/custom:equipment:dumbbell');
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } finally {
+          db.close();
+        }
+      }, WOD_DB);
+    }
 
     app.assertCleanConsole();
   });

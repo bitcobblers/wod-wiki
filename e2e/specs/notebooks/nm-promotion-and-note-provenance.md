@@ -18,9 +18,11 @@ Given a user-owned workout Note ('N:M Promotion WOD') in IndexedDB:
 1. Athlete opens '/note/:noteId' on desktop (1280×900) and creates and links two user Notebooks ('Garage Crew' and 'Travel WODs') inline from `NotePromotionSheet`.
 2. Athlete switches to 375×812 mobile, reopens `NotePromotionSheet`, then opens `/effort/air-squat`, clicks `effort-detail-override-btn` to open `PropertyOverrideSheet`, and selects `notebook/custom`.
 3. Athlete inspects `/notebooks` narrowed to each linked Notebook (`:notebook{notebook:garage-crew}` and `:notebook{notebook:travel-wods}`).
+4. Athlete reopens `/note/:noteId`, clicks the interactive `In 2 notebooks` banner button (`note-notebook-count-btn`) to open `NotePromotionSheet`, verifies `role="checkbox"` / `aria-checked="true"` on the `travel-wods` row, and clicks the explicit `Remove` button (`promotion-notebook-remove-travel-wods`) to detach the Note from `travel-wods`.
 - expect: Step 1 renders linked membership chips for both 'notebook/garage-crew' and 'notebook/travel-wods' while keeping the Note's canonical `/note/:noteId` UUID unchanged.
 - expect: Step 2 renders both mobile bottom sheets (`NotePromotionSheet` and `PropertyOverrideSheet`) without horizontal overflow and saves the `notebook/custom` Effort override cleanly.
-- expect: Step 3 surfaces 'N:M Promotion WOD' in both linked user Notebooks with a clean browser console.
+- expect: Step 3 surfaces 'N:M Promotion WOD' in both linked user Notebooks.
+- expect: Step 4 opens `NotePromotionSheet` from `In 2 notebooks`, detaches `travel-wods` via `Remove`, flips the row to `aria-checked="false"` + `+ Promote`, leaves `garage-crew` linked, and keeps the browser console clean.
 
 ### Scenario 2: Read-only Feed Note shows ownership badge and forks to editable copy via NotePromotionSheet with live Note Provenance lineage
 

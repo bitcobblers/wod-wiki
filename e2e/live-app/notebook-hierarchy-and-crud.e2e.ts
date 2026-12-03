@@ -1,9 +1,10 @@
 // spec: e2e/specs/notebooks/notebook-hierarchy-and-crud.md
-import { test, expect } from '../fixtures/playgroundActor';
+import { test, expect, TEST_IDS } from '../fixtures/playgroundActor';
+import { deleteNoteByRouteId } from '../helpers/wodwikiDb';
 
 // Distinct far-future names so scenarios never collide with real notebooks.
 const NB_CRUD = 'Alpine Club 2099';
-const NB_CRUD_RENAMED = 'Alpine Collective 2099';
+const NB_CRUD_RENAMED = 'QA Alpine 2099';
 const NB_WQL = 'Coastal Runs 2099';
 
 test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
@@ -21,16 +22,50 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     app.assertCleanConsole();
   });
 
-  test('a user notebook supports create, rename, and delete', async ({ app }) => {
+  test('a user notebook supports create, rename, acronym breadcrumb fidelity, and delete', async ({ app }) => {
+    const { page } = app;
+    await page.setViewportSize({ width: 1280, height: 900 });
+
     await app.notebooks.openLibrary();
     await app.notebooks.create(NB_CRUD);
-    await expect(app.page).toHaveURL(/\/notebook\//);
+    await expect(page).toHaveURL(/\/notebook\/alpine-club-2099/);
 
     await app.notebooks.openLibrary();
     // A rename keeps the slug — the slug is the notebook's identity.
     await app.notebooks.rename('alpine-club-2099', NB_CRUD_RENAMED);
     await app.wql.expectStreamContains(NB_CRUD_RENAMED);
 
+    // WW-101: /notebook/:slug heading, navbar breadcrumb (mobile), and member Note < Parent all show QA acronym verbatim across reload
+    await app.notebooks.openNotebook('alpine-club-2099');
+    await expect(page.getByRole('heading', { level: 1, name: NB_CRUD_RENAMED })).toBeVisible();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(page.getByRole('heading', { level: 1, name: NB_CRUD_RENAMED })).toBeVisible({ timeout: 15_000 });
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    const breadcrumb = page.locator('nav[aria-label="Breadcrumb"]');
+    await expect(breadcrumb).toContainText(NB_CRUD_RENAMED);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    const memberNoteId = '01950000-0000-7000-8000-000000000801';
+    await app.seed.note(
+      memberNoteId,
+      '# QA Alpine Member WOD\n\n```time\n10 Pull-ups\n```\n',
+      { title: 'QA Alpine Member WOD' },
+    );
+    await app.editor.openNote(memberNoteId);
+    await app.notebooks.promoteNote(['notebook/alpine-club-2099']);
+    const parentBreadcrumb = page.getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB);
+    await expect(parentBreadcrumb).toContainText(NB_CRUD_RENAMED, { timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(parentBreadcrumb).toBeVisible({ timeout: 15_000 });
+    await expect(parentBreadcrumb).toContainText(NB_CRUD_RENAMED);
+    await expect(parentBreadcrumb).toHaveAttribute('href', '/notebook/alpine-club-2099');
+    await deleteNoteByRouteId(page, memberNoteId);
+
+    await app.notebooks.openLibrary();
     await app.notebooks.delete('alpine-club-2099');
     await app.wql.expectStreamExcludes(NB_CRUD_RENAMED);
     app.assertCleanConsole();

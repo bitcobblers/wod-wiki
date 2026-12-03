@@ -5,7 +5,7 @@ describe('aggregate filter-key policy', () => {
   it('rejects content-plane keys as category errors, naming the aggregate dims', () => {
     const r = parseQuery('sum:totalVolume{text:fran}');
     expect(r.error).toContain('Content filter key(s) "text"');
-    expect(r.error).toContain('effort, discipline, intensity, grade');
+    expect(r.error).toContain('discipline, intensitytier, effort, intensity, grade');
   });
 
   it('rejects content-plane keys on the metric half of a cross-store join', () => {

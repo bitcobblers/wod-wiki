@@ -21,7 +21,7 @@ export { CompositeEquipmentRegistry, type EquipmentStorageAdapter, type IEquipme
  * that empties the bundled tier is visible immediately.
  */
 export async function hydrateAppEquipmentRegistry(registry: CompositeEquipmentRegistry): Promise<void> {
-  const all = await storageService.getAllEquipment();
+  const all = await storageService.getStoredEquipment();
   await registry.loadBundled(all.filter((equipment) => equipment.registrySource === 'bundled'));
   notifyEquipmentRegistry();
 }

@@ -219,17 +219,44 @@ export async function runSourceSyncCore(
         return result;
       }
 
-      let anyFetched = false;
-      let preservedPinned = 0;
-      for (const [i, nb] of targetNotebooks.entries()) {
+      const staleNotebooks = targetNotebooks.filter((nb, i) => {
         const cached = existingIndexes[i];
-        const stale =
+        return (
           deps.force === true ||
           !cached?.index ||
           nb.version > (cached.index.version ?? 0) ||
-          Boolean(nb.sha256 && cached.index.sha256 !== nb.sha256);
-        if (!stale) continue;
+          Boolean(nb.sha256 && cached.index.sha256 !== nb.sha256)
+        );
+      });
+
+      let anyFetched = false;
+      let preservedPinned = 0;
+      const emitIndexProgress = (
+        phase: FeedImportProgress['phase'],
+        chunkId: string | null,
+        completedChunks: number,
+      ): void => {
+        callbacks.onProgress?.({
+          phase,
+          chunkId,
+          completedChunks,
+          totalChunks: staleNotebooks.length,
+          totalNotes: 0,
+          totalEfforts: 0,
+          totalEquipment: 0,
+          totalBlocks: 0,
+          skippedUserOwned: 0,
+          deleted: 0,
+          preservedPinned,
+          addedNotes: 0,
+          updatedNotes: 0,
+        });
+      };
+
+      for (const [idx, nb] of staleNotebooks.entries()) {
+        emitIndexProgress('fetching', nb.notebookId, idx);
         const nbIndex = assertNotebookIndex(await input.source.fetchChunk(nb.indexPath));
+        emitIndexProgress('applying', nb.notebookId, idx);
         await storage.putMeta?.({
           key: feedIndexMetaKey(input.id, nb.notebookId),
           feedId: input.id,
@@ -241,6 +268,7 @@ export async function runSourceSyncCore(
         const sweep = await storage.reconcileRemovedRecords?.(input.id, nb.notebookId, liveUuids);
         preservedPinned += sweep?.preservedPinned ?? 0;
         anyFetched = true;
+        emitIndexProgress('committed', nb.notebookId, idx + 1);
       }
       result.outcome = anyFetched ? 'imported' : 'current';
       if (anyFetched) {

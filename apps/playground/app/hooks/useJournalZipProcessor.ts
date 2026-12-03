@@ -86,12 +86,26 @@ export function useJournalZipProcessor(deps: UseJournalZipProcessorDeps = {}): J
         let content: string;
         try {
           const decoded = await decode(zip);
+          if (cancelled) return;
           if (decoded === null || !decoded.trim()) {
-            throw new Error('Invalid or corrupted workout bundle');
+            setState({
+              state: 'error',
+              error: 'Failed to decode the journal entry',
+              onRetry: () => {
+                void process();
+              },
+            });
+            showToast({
+              title: 'Error',
+              description: 'Failed to decode the journal entry. Please check the link.',
+              variant: 'destructive',
+            });
+            return;
           }
           content = decoded;
         } catch (err) {
           console.error('Failed to decode zip:', err);
+          if (cancelled) return;
           setState({
             state: 'error',
             error: 'Failed to decode the journal entry',
@@ -208,7 +222,7 @@ export function useJournalZipProcessor(deps: UseJournalZipProcessorDeps = {}): J
     return () => {
       cancelled = true;
     };
-  }, [zip, dateParam, navigate, decode, today, inPast, notes, showToast]);
+  }, [zip, dateParam, location.pathname, navigate, decode, today, inPast, notes, showToast]);
 
   return state;
 }

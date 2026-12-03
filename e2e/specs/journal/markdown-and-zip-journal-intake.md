@@ -30,3 +30,12 @@ Given a canonical frontmatter Markdown file 'JRN05 Portable Markdown Entry' (`da
 2. Athlete queries `/journal` for 'JRN05 Portable Markdown Entry', opens `/note/:noteId`, and reloads the browser.
 - expect: Step 1 keeps `/load/journal` mounted with the missing-bundle fallback, zero horizontal overflow at 375×812, and redirects to `/journal` after importing the Markdown file.
 - expect: Step 2 lists 'JRN05 Portable Markdown Entry' in `/journal` without horizontal overflow at 375×812 and preserves the Note content on `/note/:noteId` across a full reload with a clean browser console.
+
+### Scenario 3: Malformed `?zip=Invalid` on `/load/journal` renders an error alert without creating a Note or redirecting
+
+Given a hydrated workspace at 1280×900:
+
+1. Athlete opens `/load/journal?zip=Invalid` and reloads the browser.
+2. Athlete clicks 'Back to Journal' from the error recovery view.
+- expect: Step 1 keeps `/load/journal?zip=Invalid` mounted with `main[data-agent-status="ready"]`, displays `journal-zip-error` (`role="alert"`) containing 'Failed to decode the journal entry', and creates 0 Notes in IndexedDB both before and after reload.
+- expect: Step 2 navigates cleanly to `/journal` with a clean browser console.

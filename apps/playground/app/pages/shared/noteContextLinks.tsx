@@ -54,6 +54,10 @@ import {
 import { playgroundRouteName } from '../../lib/entryMapper'
 import { formatDateKey } from '../../services/dateUtils'
 import {
+  hydrateNotebookTitlesFromNotes,
+  resolveNotebookDisplayTitle,
+} from '@/lib/notebookTitleStore'
+import {
   subscribeReferenceCatalogChanged,
   useLiveNoteFacets,
   type LiveNoteFacets,
@@ -196,14 +200,14 @@ export function noteOwnership(
     if (ref.category === 'notebook') {
       return {
         zone: 'notebooks',
-        up: ref.id ? { id: ref.id, title: ref.id, to: notebookPath(ref.id) } : null,
+        up: ref.id ? { id: ref.id, title: resolveNotebookDisplayTitle(ref.id), to: notebookPath(ref.id) } : null,
         stamps: [],
       }
     }
     if (ref.category) {
       return {
         zone: 'notebooks',
-        up: { id: ref.category, title: ref.category, to: notebookPath(ref.category) },
+        up: { id: ref.category, title: resolveNotebookDisplayTitle(ref.category), to: notebookPath(ref.category) },
         stamps: [notebookItemPath(ref.category, ref.id)],
       }
     }
@@ -217,7 +221,7 @@ export function noteOwnership(
     if (slug && slug !== 'journal' && slug !== 'playground' && slug !== 'guides') {
       return {
         zone: 'notebooks',
-        up: { id: slug, title: slug, to: notebookPath(slug) },
+        up: { id: slug, title: resolveNotebookDisplayTitle(slug), to: notebookPath(slug) },
         stamps: [notebookItemPath(slug, id)],
       }
     }
@@ -703,6 +707,7 @@ export function useNoteContextLinks({
         const notebookTitles = new Map<string, string>(
           BUILTIN_NOTEBOOKS.map(b => [b.slug, b.name]),
         )
+        hydrateNotebookTitlesFromNotes(notes)
         for (const n of notes) {
           if (isNotebookLanding(n)) {
             const slug = notebookSlugFromId(n.id)

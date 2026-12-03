@@ -20,7 +20,21 @@
  */
 
 import type { AnalyticsDataPoint, Note, BlockIndexRow, EventRecord, IMetric, Page, PageNote, NotePlacement, ScheduleItem, Tag, TagContribution } from '@bitcobblers/wod-wiki-core';
-import { MetricType, createMetricOwnershipLedger, isNotebookLanding, metricToMs, normalizeFieldComponent, resolvePlacements, validateNoteBlocks } from '@bitcobblers/wod-wiki-core';
+import {
+  MetricType,
+  createMetricOwnershipLedger,
+  extractEffortLabels,
+  isNotebookLanding,
+  isStructuralContainerBlockType,
+  isStructuralContainerEffort,
+  joinEffortLabels,
+  metricToMs,
+  normalizeFieldComponent,
+  parseFrontmatter,
+  resolvePlacements,
+  validateNoteBlocks,
+} from '@bitcobblers/wod-wiki-core';
+export { isStructuralContainerEffort, isStructuralContainerBlockType };
 import {
   DEFAULT_NOTEBOOK_SLUGS,
   isNoteEditable,
@@ -1149,20 +1163,6 @@ export function isStructuralSegmentEvent(event: Pick<EventRecord, 'sourceBlockKe
   return key.startsWith('waiting-to-start') || key.startsWith('session-root') || key === 'root';
 }
 
-const STRUCTURAL_CONTAINER_EFFORT_SLUGS = new Set([
-  'amrap',
-  'emom',
-  'tabata',
-  'for time',
-  'for-time',
-  'rounds',
-]);
-
-export function isStructuralContainerEffort(slug?: string): boolean {
-  if (!slug) return false;
-  return STRUCTURAL_CONTAINER_EFFORT_SLUGS.has(slug.trim().toLowerCase());
-}
-
 function hasNonStructuralEffort(event: Pick<EventRecord, 'effortSlug' | 'metrics'>): boolean {
   if (event.effortSlug && !isStructuralContainerEffort(event.effortSlug)) return true;
   const metrics = visibleRowMetrics(event.metrics);
@@ -1194,6 +1194,14 @@ function hasOnlyStructuralEffort(event: Pick<EventRecord, 'effortSlug' | 'metric
   });
 }
 
+export function isStructuralContainerSegment(
+  event: Pick<EventRecord, 'isContainer' | 'blockType' | 'effortSlug' | 'metrics'>,
+): boolean {
+  if (event.isContainer === true) return true;
+  if (isStructuralContainerBlockType(event.blockType)) return true;
+  return hasOnlyStructuralEffort(event);
+}
+
 function extractNumericAmount(metric: { value?: unknown; unit?: string }): { value: number; unit?: string } | null {
   if (typeof metric.value === 'number' && Number.isFinite(metric.value)) {
     return { value: metric.value, unit: metric.unit };
@@ -1216,14 +1224,14 @@ function extractNumericAmount(metric: { value?: unknown; unit?: string }): { val
  * summed into total time — only leaf segments contribute to total duration (WW-198).
  */
 export function isParentSegmentWithChildren(
-  candidate: Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics'>,
-  allSegments: readonly Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics'>[],
+  candidate: Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics' | 'blockType' | 'isContainer'>,
+  allSegments: readonly Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics' | 'blockType' | 'isContainer'>[],
 ): boolean {
   const start = candidate.timeSpan?.started;
   const end = candidate.timeSpan?.ended;
   if (start === undefined || end === undefined) return false;
   const parentDur = end - start;
-  const candidateStructural = hasOnlyStructuralEffort(candidate);
+  const candidateStructural = isStructuralContainerSegment(candidate);
 
   for (const other of allSegments) {
     if (other === candidate) continue;
@@ -1234,7 +1242,7 @@ export function isParentSegmentWithChildren(
     if (oStart < start - 50 || oEnd > end + 50) continue;
     const childDur = oEnd - oStart;
     if (parentDur > childDur + 50) return true;
-    if (candidateStructural && !hasOnlyStructuralEffort(other)) return true;
+    if (candidateStructural && !isStructuralContainerSegment(other)) return true;
     if (
       candidate.stackLevel !== undefined &&
       other.stackLevel !== undefined &&
@@ -1249,7 +1257,7 @@ export function isParentSegmentWithChildren(
 
 /** Filter out parent timer containers so only leaf segment timers are summed. */
 export function selectLeafDurationSegments<
-  T extends Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics'>,
+  T extends Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics' | 'blockType' | 'isContainer'>,
 >(segments: readonly T[]): T[] {
   return segments.filter((seg) => !isParentSegmentWithChildren(seg, segments));
 }
@@ -1265,10 +1273,10 @@ export function selectSplitSegmentEvents(events: readonly EventRecord[]): EventR
     (e) => e.grain !== 'summary' && e.outputType === 'segment' && !isStructuralSegmentEvent(e),
   );
   const nonParentSegments = rawSegments.filter((e) => !isParentSegmentWithChildren(e, rawSegments));
-  const hasEffortLeaves = nonParentSegments.some((e) => hasNonStructuralEffort(e));
-  if (!hasEffortLeaves) return nonParentSegments;
-  return nonParentSegments.filter((e) => {
-    if (hasOnlyStructuralEffort(e)) return false;
+  const nonContainerSegments = nonParentSegments.filter((e) => !isStructuralContainerSegment(e));
+  const hasEffortLeaves = nonContainerSegments.some((e) => hasNonStructuralEffort(e));
+  if (!hasEffortLeaves) return nonContainerSegments;
+  return nonContainerSegments.filter((e) => {
     if (hasNonStructuralEffort(e)) return true;
     const metrics = visibleRowMetrics(e.metrics);
     return metrics.some((m) => {
@@ -1462,11 +1470,17 @@ export function computeRowsRunSummary(
     segDistance += rowDist;
     if (rowDistUnit && !segDistanceUnit) segDistanceUnit = rowDistUnit;
 
-    if (rowEffortSlug && !isStructuralContainerEffort(rowEffortSlug)) {
-      const slug = rowEffortSlug.trim().toLowerCase();
-      const existing = rollupMap.get(slug) ?? {
-        effortSlug: slug,
-        label: humanizeEffortLabel(slug),
+    const effortLabels = extractEffortLabels(vis as readonly IMetric[], { excludeStructural: true });
+    const compoundLabel = effortLabels.length > 1 ? joinEffortLabels(effortLabels) : undefined;
+    const rollupSlug = compoundLabel
+      ? compoundLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      : rowEffortSlug && !isStructuralContainerEffort(rowEffortSlug)
+        ? rowEffortSlug.trim().toLowerCase()
+        : undefined;
+    if (rollupSlug) {
+      const existing = rollupMap.get(rollupSlug) ?? {
+        effortSlug: rollupSlug,
+        label: compoundLabel ?? humanizeEffortLabel(rollupSlug),
         splits: 0,
         totalReps: 0,
         totalVolume: 0,
@@ -1488,7 +1502,7 @@ export function computeRowsRunSummary(
       if (rowE1rm !== undefined) {
         existing.bestE1rm = existing.bestE1rm === undefined ? rowE1rm : Math.max(existing.bestE1rm, rowE1rm);
       }
-      rollupMap.set(slug, existing);
+      rollupMap.set(rollupSlug, existing);
     }
   }
 
@@ -1747,12 +1761,15 @@ function factTagValue(
       const fromNote = ctx.typedNoteTags.get(row.noteId)?.get('discipline');
       return fromNote && fromNote.length > 0 ? fromNote : undefined;
     }
-    case 'intensity': {
-      const explicit = row.intensityTier ?? row.dimensions?.['intensity'];
+    case 'intensity':
+    case 'intensitytier': {
+      const explicit = row.intensityTier ?? row.dimensions?.['intensity'] ?? row.dimensions?.['intensitytier'];
       if (explicit) return explicit;
       const fromEffort = effort?.baseAttributes?.intensityTier;
       if (fromEffort) return fromEffort;
-      const fromNote = ctx.typedNoteTags.get(row.noteId)?.get('intensity');
+      const fromNote =
+        ctx.typedNoteTags.get(row.noteId)?.get('intensitytier') ??
+        ctx.typedNoteTags.get(row.noteId)?.get('intensity');
       return fromNote && fromNote.length > 0 ? fromNote : undefined;
     }
     case 'grade': return row.grade;
@@ -3859,7 +3876,10 @@ export class QueryService {
     // keeps every population represented exactly once.
     const matched = candidates.filter((row) => matchesFilters(row, parsed.filters, factDims));
 
-    const { selected, report } = selectContributions(matched, parsed.agg);
+    const { selected, report } = selectContributions(matched, parsed.agg, {
+      groupBy: parsed.groupBy,
+      filters: parsed.filters,
+    });
     return this.buildResult(selected, parsed, options, factDims, range, report);
   }
 
@@ -4247,7 +4267,10 @@ export class QueryService {
 
     const factDims = await this.loadFactDimensions(facts, parsed.filters, parsed.groupBy);
     const matched = facts.filter((f) => matchesFilters(f, parsed.filters, factDims));
-    const { selected, report } = selectContributions(matched, parsed.agg);
+    const { selected, report } = selectContributions(matched, parsed.agg, {
+      groupBy: parsed.groupBy,
+      filters: parsed.filters,
+    });
     return this.buildResult(selected, parsed, options, factDims, joinRange, report);
   }
 
@@ -4290,6 +4313,7 @@ export class QueryService {
     const filtered = selectContributions(
       facts.filter((f) => matchesFilters(f, join.filters, factDims)),
       join.agg,
+      { filters: join.filters },
     ).selected;
     const byContent = new Map<string, AnalyticsDataPoint[]>();
     for (const f of filtered) {
@@ -4900,7 +4924,57 @@ export class QueryService {
   async runFindEquipment(parsed: ParsedFindQuery, options: FindOptions = {}): Promise<FindQueryResult> {
     const allNotes = await this.noteStore.getAllNotes();
     const ctx = runContext(options);
+    const hasExplicitNotebookFilter = parsed.filters.some((f) => f.key === 'notebook');
     let notes = allNotes.filter((n) => notebookOfItem(n) === 'notebook/equipment' || n.type === 'equipment' || sourceMatches(n, 'equipment'));
+    if (!hasExplicitNotebookFilter) {
+      notes = notes.filter((n) => !n.id.startsWith('override/') || n.id.startsWith('override/custom/'));
+    }
+
+    const metaByNoteId = new Map<string, Record<string, unknown>>();
+    const metaOf = (n: Note): Record<string, unknown> => {
+      let cached = metaByNoteId.get(n.id);
+      if (!cached) {
+        cached = n.rawContent ? parseFrontmatter(n.rawContent).meta : {};
+        metaByNoteId.set(n.id, cached);
+      }
+      return cached;
+    };
+
+    const equipmentCanonicalSlug = (n: Note, meta: Record<string, unknown>): string | undefined => {
+      if (typeof meta.slug === 'string' && meta.slug.trim()) return meta.slug.trim().toLowerCase();
+      const overrideMatch = /^override\/[^/]+\/equipment\/(.+)$/i.exec(n.id);
+      if (overrideMatch?.[1]) return overrideMatch[1].toLowerCase();
+      if (n.id.startsWith('equipment/')) return n.id.slice('equipment/'.length).toLowerCase();
+      const pathMatch = /^markdown\/equipment\/(.+?)\.md$/i.exec(n.sourcePath ?? '');
+      if (pathMatch?.[1]) return pathMatch[1].toLowerCase();
+      return undefined;
+    };
+
+    const equipmentRank = (n: Note): number => {
+      if (n.id.startsWith('override/custom/') || n.notebookId === 'notebook/custom') return 3;
+      if (n.id.startsWith('override/')) return 3;
+      return n.seedOrigin !== 'seed' ? 2 : 1;
+    };
+
+    const deduplicateEquipment = (rows: Note[]): Note[] => {
+      const winners = new Map<string, { index: number; note: Note; rank: number }>();
+      rows.forEach((n, idx) => {
+        const key = equipmentCanonicalSlug(n, metaOf(n)) ?? n.id;
+        const rank = equipmentRank(n);
+        const prior = winners.get(key);
+        if (!prior || rank > prior.rank) {
+          winners.set(key, { index: prior?.index ?? idx, note: n, rank });
+        }
+      });
+      return [...winners.values()].sort((a, b) => a.index - b.index).map((w) => w.note);
+    };
+
+    if (hasExplicitNotebookFilter) {
+      notes = deduplicateEquipment(applyNotebookFilter(notes, parsed.filters));
+    } else {
+      notes = deduplicateEquipment(notes);
+    }
+
     const selected = notes.length;
     for (const filter of parsed.filters) {
       if (filter.key === 'equipment') {
@@ -4922,16 +4996,39 @@ export class QueryService {
         }
       }
     }
+
+    const collectStrings = (val: unknown, out: string[]): void => {
+      if (typeof val === 'string' || typeof val === 'number') {
+        const s = String(val).trim();
+        if (s) out.push(s);
+      } else if (Array.isArray(val)) {
+        for (const item of val) collectStrings(item, out);
+      }
+    };
+
     for (const filter of parsed.filters) {
       if (filter.key === 'text') {
         const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
         notes = notes.filter((n) => {
-          const hit = n.title.toLowerCase().includes(search) || n.rawContent.toLowerCase().includes(search);
+          const meta = metaOf(n);
+          const slug = equipmentCanonicalSlug(n, meta);
+          const values: string[] = [];
+          if (n.title) values.push(n.title);
+          collectStrings(meta.label, values);
+          if (slug) values.push(slug);
+          collectStrings(meta.aliases, values);
+          collectStrings(meta.category, values);
+          collectStrings(meta.tags, values);
+          if (Array.isArray(n.tags)) {
+            for (const t of n.tags) {
+              if (typeof t === 'string' && t.trim()) values.push(t.trim());
+            }
+          }
+          const hit = values.some((v) => v.toLowerCase().includes(search));
           return filter.negate ? !hit : hit;
         });
       }
     }
-    notes = applyNotebookFilter(notes, parsed.filters);
 
     // has:session filter — equipment referenced in at least one recorded session/event
     const hasEquipSession = parsed.filters.find((f) => f.key === 'has');
@@ -4959,12 +5056,8 @@ export class QueryService {
           if (s.blockContentId) sessionBlockContentIds.add(s.blockContentId);
         }
       }
-      const equipmentSlugOfNote = (n: Note): string => {
-        if (n.id.startsWith('equipment/')) return n.id.slice('equipment/'.length).toLowerCase();
-        const pathMatch = /^markdown\/equipment\/(.+?)\.md$/i.exec(n.sourcePath ?? '');
-        if (pathMatch?.[1]) return pathMatch[1].toLowerCase();
-        return n.title.trim().toLowerCase().replace(/\s+/g, '-');
-      };
+      const equipmentSlugOfNote = (n: Note): string =>
+        equipmentCanonicalSlug(n, metaOf(n)) ?? n.title.trim().toLowerCase().replace(/\s+/g, '-');
       const matchedIds = new Set<string>();
       for (const n of notes) {
         const slug = equipmentSlugOfNote(n);

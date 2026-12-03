@@ -392,6 +392,8 @@ export interface EventRecord {
   dialect?: string;
   stackLevel?: number;
   completionReason?: string;
+  blockType?: string;
+  isContainer?: boolean;
   blockId?: string;
   blockVersion?: number;
   /** Per-metric temporal anchors (ticket 12) — parallel to `metrics` when

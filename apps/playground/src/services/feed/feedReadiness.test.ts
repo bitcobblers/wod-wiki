@@ -1,8 +1,9 @@
 /** feedReadiness gate: opt-in activation, settle transitions, busy retry. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { compileSeedRow } from '../../../../../packages/tools/src/seedbuild/compiler';
-import { emptySeedMeta, seedMetaKey } from '@/types/seed';
+import { SEED_SCHEMA, emptySeedMeta, seedMetaKey } from '@/types/seed';
+import { InMemoryStorage, resetStorageForTesting, setStorageForTesting } from '@/services/storage';
 import { InMemoryFeedStorage } from './FeedImportStorage';
 import { feedFixture as fixture } from './feedFixture';
 import { resetFeedSubscriptionsForTest, setFeedAutoSync, setFeedOfflinePolicy, setFeedSubscribed } from './feedSubscriptions';
@@ -13,6 +14,7 @@ import {
   getActiveImportLabel,
   getFeedImportEpoch,
   getFeedReadiness,
+  useFeedLibraryMissing,
   getFeedSyncProgress,
   isBootImportPending,
   markFeedFirstPaint,
@@ -476,5 +478,46 @@ describe('feedReadiness', () => {
     await startFeedBootstrap({ sources: makeSource(), storage, isEnabled: () => true });
     expect((await storage.getSeedMeta(seedMetaKey('manage-library')))?.seedVersion).toBe(43);
     expect(getFeedImportEpoch()).toBe(1);
+  });
+
+  it('WW-177: useFeedLibraryMissing flips false automatically once an index-only feed stores catalog:<id> and subscribes', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+    const rawStorage = new InMemoryStorage();
+    setStorageForTesting(rawStorage);
+    try {
+      await rawStorage.transaction(['meta'], 'readwrite', async (tx) => {
+        await tx.readwrite('meta').put({ ...emptySeedMeta(seedMetaKey('core')), seedVersion: 1, builtAt: new Date(1).toISOString() });
+      });
+
+      const { result, unmount } = renderHook(() => useFeedLibraryMissing());
+      try {
+        await waitFor(() => {
+          expect(result.current).toBe(true);
+        });
+
+        await rawStorage.transaction(['meta'], 'readwrite', async (tx) => {
+          await tx.readwrite('meta').put({
+            key: 'catalog:samples-movement',
+            feedId: 'samples-movement',
+            manifest: { schema: SEED_SCHEMA, version: 2, builtAt: new Date(2).toISOString(), chunks: [] },
+            updatedAt: Date.now(),
+          });
+        });
+        act(() => {
+          setFeedOfflinePolicy('samples-movement', 'index-only');
+          setFeedSubscribed('samples-movement', true);
+        });
+
+        await waitFor(() => {
+          expect(result.current).toBe(false);
+        });
+      } finally {
+        unmount();
+      }
+    } finally {
+      resetStorageForTesting();
+      await rawStorage.close();
+    }
   });
 });

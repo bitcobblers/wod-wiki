@@ -412,6 +412,8 @@ export function QueriableStreamView({
 }: QueriableStreamViewProps) {
   const navigate = useNavigate()
   const location = useLocation()
+  const latestSearchRef = useRef(location.search)
+  latestSearchRef.current = location.search
   // Local-first feed readiness: the stream queries local IndexedDB immediately
   // even while `feedReadiness === 'preparing'`, staying in the loading state
   // only when zero local entries exist so cold boot never flashes an empty state.
@@ -421,6 +423,7 @@ export function QueriableStreamView({
   // Inline community sync from the core-only notice (the probe above is
   // mount-only, so a successful sync suppresses it via librarySynced).
   const [librarySynced, setLibrarySynced] = useState(false)
+  const feedSyncRunningRef = useRef(false)
   const [feedSyncRunning, setFeedSyncRunning] = useState(false)
   const [feedSyncEvent, setFeedSyncEvent] = useState<FeedSyncProgress | null>(null)
   const [feedSyncError, setFeedSyncError] = useState<string | null>(null)
@@ -447,6 +450,8 @@ export function QueriableStreamView({
     defaultQuery: profile.defaultWql,
     legacy: profile.legacy,
   })
+  const latestQueryRef = useRef(query)
+  latestQueryRef.current = query
 
   // Publish the live draft and apply handler to the host's ⌘K/⌘/ seam while mounted.
   useEffect(() => registerStreamDraft?.(() => query, setQuery), [registerStreamDraft, query, setQuery])
@@ -486,24 +491,26 @@ export function QueriableStreamView({
   const setLayout = useCallback(
     (nextLayout: LayoutMode) => {
       setPersistedLayout(nextLayout)
-      const params = new URLSearchParams(location.search)
+      const params = new URLSearchParams(latestSearchRef.current)
       if (nextLayout === (profile.defaultLayout ?? 'cards')) {
         params.delete('layout')
       } else {
         params.set('layout', nextLayout)
       }
       if (isCalendarSyncedRoute) {
+        const activeQuery = latestQueryRef.current
         const wasCalendar = isCalendarLayout(layout)
         const willBeCalendar = isCalendarLayout(nextLayout)
         if (wasCalendar && !willBeCalendar) {
           // Agenda/Planner -> Cards/Table: keep active calendar time span in WQL,
           // or derive from active ?month=, else default to `last 4w`.
-          const parsedCurrent = parseQuery(query)
+          const parsedCurrent = parseQuery(activeQuery)
           const hasWindow = !parsedCurrent.error && parsedCurrent.family !== 'pipeline' && Boolean(parsedCurrent.window)
           if (!hasWindow) {
             const monthClause = urlMonthParam ? monthWindowClause(urlMonthParam) : null
-            const nextQuery = withWindow(query, monthClause ?? 'last 4w')
-            if (nextQuery !== query || !params.get('q')) {
+            const nextQuery = withWindow(activeQuery, monthClause ?? 'last 4w')
+            if (nextQuery !== activeQuery || !params.get('q')) {
+              latestQueryRef.current = nextQuery
               params.set('q', nextQuery)
             }
           }
@@ -511,20 +518,23 @@ export function QueriableStreamView({
           // Cards/Table -> Agenda/Planner: reset WQL time filter to match the calendar month.
           const clause = monthWindowClause(urlMonthParam ?? currentMonthKey())
           if (clause) {
-            const nextQuery = withWindow(query, clause)
-            if (nextQuery !== query || !params.get('q')) {
+            const nextQuery = withWindow(activeQuery, clause)
+            if (nextQuery !== activeQuery || !params.get('q')) {
+              latestQueryRef.current = nextQuery
               params.set('q', nextQuery)
             }
           }
         }
       }
       const nextSearch = params.toString()
+      const nextSearchString = nextSearch ? `?${nextSearch}` : ''
+      latestSearchRef.current = nextSearchString
       void navigate(
-        { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
+        { pathname: location.pathname, search: nextSearchString },
         { replace: true },
       )
     },
-    [setPersistedLayout, location.pathname, location.search, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
+    [setPersistedLayout, location.pathname, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
   )
 
   // This page's own query settings — the landing default, the Where-stored
@@ -560,24 +570,28 @@ export function QueriableStreamView({
   const [batchScheduling, setBatchScheduling] = useState(false)
   const handleMonthChange = useCallback(
     (nextMonth: string) => {
-      const params = new URLSearchParams(location.search)
+      const params = new URLSearchParams(latestSearchRef.current)
       params.set('month', nextMonth)
       if (isCalendarSyncedRoute && isCalendarLayout(layout)) {
+        const activeQuery = latestQueryRef.current
         const clause = monthWindowClause(nextMonth)
         if (clause) {
-          const nextQuery = withWindow(query, clause)
-          if (nextQuery !== query || !params.get('q')) {
+          const nextQuery = withWindow(activeQuery, clause)
+          if (nextQuery !== activeQuery || !params.get('q')) {
+            latestQueryRef.current = nextQuery
             params.set('q', nextQuery)
           }
         }
       }
       const nextSearch = params.toString()
+      const nextSearchString = nextSearch ? `?${nextSearch}` : ''
+      latestSearchRef.current = nextSearchString
       void navigate(
-        { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
+        { pathname: location.pathname, search: nextSearchString },
         { replace: true },
       )
     },
-    [location.pathname, location.search, navigate, isCalendarSyncedRoute, layout, query],
+    [location.pathname, navigate, isCalendarSyncedRoute, layout, query],
   )
   // The run's own stage counts (scope population vs matches) — captured from
   // the engine's stage callback, never a second scan.
@@ -621,6 +635,7 @@ export function QueriableStreamView({
   const streamBusy =
     loading ||
     queryPending ||
+    feedSyncRunning ||
     (!hasSettledRun && !parsed.error) ||
     Boolean(notebookSlugParam && notebookProbeState === 'probing')
   useEffect(() => setSurfaceBusy(streamBusy), [streamBusy])
@@ -645,7 +660,16 @@ export function QueriableStreamView({
             },
           }
         : {}),
-      setQuery,
+      setQuery: (nextQuery) => {
+        if (!parseQuery(nextQuery).error && nextQuery !== latestQueryRef.current) {
+          latestQueryRef.current = nextQuery
+          const params = new URLSearchParams(latestSearchRef.current)
+          params.set('q', nextQuery)
+          const nextSearch = params.toString()
+          latestSearchRef.current = nextSearch ? `?${nextSearch}` : ''
+        }
+        setQuery(nextQuery)
+      },
       setLayout: (nextLayout) => {
         if (availableLayouts.includes(nextLayout as LayoutMode)) {
           setLayout(nextLayout as LayoutMode)
@@ -1258,6 +1282,7 @@ export function QueriableStreamView({
   // the button cannot sync an empty worklist, so it becomes the subscribe
   // offer instead of pretending.
   const runLibrarySync = useCallback(async () => {
+    if (feedSyncRunningRef.current) return
     const sources = defaultFeedSources().filter(
       s => s.autoImport === false && subscribedLibraryIds.includes(s.id),
     )
@@ -1265,31 +1290,42 @@ export function QueriableStreamView({
       openLibraryManager()
       return
     }
+    feedSyncRunningRef.current = true
     setFeedSyncRunning(true)
     setFeedSyncError(null)
-    setFeedSyncEvent(null)
+    setFeedSyncEvent({
+      phase: 'checking',
+      sourceId: sources[0]!.id,
+      sourceLabel: sources[0]!.label,
+      sourceIndex: 1,
+      totalSources: sources.length,
+    })
     try {
       let imported = 0
       let current = 0
       const problems: string[] = []
-      for (const spec of sources) {
+      for (const [index, spec] of sources.entries()) {
         // NOT force:true — a forced sync always decides "import" (it skips the
         // version-equality check), so the executor could never report
         // "current" and the up-to-date case stayed silent. A plain sync
         // compares the published version against the stored checkpoint and
         // reports "current" honestly when there is nothing to fetch.
-        const outcome = await syncFeedSource(spec.id, { onProgress: setFeedSyncEvent })
+        const outcome = await syncFeedSource(spec.id, {
+          onProgress: (event) => setFeedSyncEvent({
+            ...event,
+            sourceIndex: index + 1,
+            totalSources: sources.length,
+          }),
+        })
         if (outcome === 'imported') {
           imported += 1
-          // Content landed in the active storage: drop the notice and re-run
-          // the mounted query so imported entries appear without a refresh.
-          setLibrarySynced(true)
+          // Content landed in the active storage: re-run the mounted query
+          // while keeping the notice mounted until all sources finish.
           setSavedTick(t => t + 1)
         } else if (outcome === 'current' || outcome === 'server-stale') {
           // The stored checkpoint is healthy — the corpus is present even
           // though nothing needed importing.
           current += 1
-          setLibrarySynced(true)
         } else {
           // error/busy/disabled (and the force-sync-unreachable
           // update-pending) must be visible — the notice's error line
@@ -1297,7 +1333,11 @@ export function QueriableStreamView({
           problems.push(`${spec.label}: ${OUTCOME_LABEL[outcome]}`)
         }
       }
-      if (problems.length > 0) setFeedSyncError(problems.join(' — '))
+      if (problems.length > 0) {
+        setFeedSyncError(problems.join(' — '))
+      } else if (imported > 0 || current > 0) {
+        setLibrarySynced(true)
+      }
       if (imported > 0) {
         toast({
           title: imported === sources.length ? 'Libraries synced' : `${imported} of ${sources.length} libraries synced`,
@@ -1310,6 +1350,7 @@ export function QueriableStreamView({
         })
       }
     } finally {
+      feedSyncRunningRef.current = false
       setFeedSyncRunning(false)
     }
   }, [subscribedLibraryIds, openLibraryManager])
@@ -2191,8 +2232,9 @@ export function QueriableStreamView({
       )}
       {/* Core-only notice: this route's corpus lives in optional seed
           libraries and none has imported yet — the page is a dead end until
-          the user syncs. Hidden while the coverage probe is unsettled. */}
-      {profile.feedNotice && libraryMissing && !librarySynced && (
+          the user syncs. Hidden while the coverage probe is unsettled, and
+          kept visible while a multi-source sync or error is active. */}
+      {Boolean(profile.feedNotice) && (feedSyncRunning || Boolean(feedSyncError) || (libraryMissing === true && !librarySynced)) && (
         <div className="px-4 pt-3 sm:px-6 lg:px-8" data-testid="feed-library-notice">
           <div className="rounded-xl border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex-1 space-y-1">
@@ -2234,8 +2276,9 @@ export function QueriableStreamView({
                   elsewhere). Same test id — still the notice's primary. */}
               <Button
                 size="sm"
-                onClick={() => void runLibrarySync()}
+                onClick={() => runLibrarySync()}
                 disabled={feedSyncRunning}
+                aria-busy={feedSyncRunning}
                 data-testid="feed-library-notice-sync"
                 className="gap-2"
               >
@@ -2379,7 +2422,8 @@ export function QueriableStreamView({
       ) : layout === 'rows' ? (
         <div className={stale ? 'flex-1 opacity-50 transition-opacity' : 'flex-1'}>
           <PropertyTable
-            entries={entries}
+            entries={enrichedEntries}
+            groups={groupDims.length > 0 ? allGroups : undefined}
             level={profile.level}
             visibleFieldIds={settings.visibleFields}
             stickyHeaderTop={stickyOffset}

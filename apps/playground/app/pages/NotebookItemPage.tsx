@@ -60,6 +60,8 @@ import { useNav } from '../nav/NavContext';
 import { ResponsiveActions } from '../nav/ResponsiveActions';
 import { toast } from '@/hooks/use-toast';
 import { localDateKey } from '@/lib/dateFormat';
+import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore';
+import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle';
 
 export interface NotebookItemPageProps {
   slug: string;
@@ -387,7 +389,9 @@ export function NotebookItemPage({
     helpfulActions: itemHelpfulActions,
   });
 
-  const ownership = useMemo(() => noteOwnership({ id: corpusId, type: 'note' }), [corpusId]);
+  const notebookTitlesVersion = useNotebookTitlesVersion();
+  useEnsureNotebookTitle(slug);
+  const ownership = useMemo(() => noteOwnership({ id: corpusId, type: 'note' }), [corpusId, notebookTitlesVersion]);
   const contextData = useNoteContextLinks({
     noteId: corpusId,
     stamps: ownership.stamps,

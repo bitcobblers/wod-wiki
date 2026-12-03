@@ -25,6 +25,8 @@ export interface StoredOutputStatement {
   readonly parent?: number;
   readonly sourceStatementId?: number;
   readonly completionReason?: string;
+  readonly blockType?: string;
+  readonly isContainer?: boolean;
   readonly timestamp?: number;
 }
 

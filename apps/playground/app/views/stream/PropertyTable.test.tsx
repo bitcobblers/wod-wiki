@@ -1,6 +1,8 @@
 import { describe, it, expect, mock, afterEach } from 'bun:test'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { TEST_IDS } from '@/lib/testIds'
+import { groupEntriesByDimension } from '../../lib/entryGrouping'
 import { PropertyTable } from './PropertyTable'
 import type { Entry } from '../../lib/entryMapper'
 
@@ -224,5 +226,64 @@ afterEach(() => {
     expect(link.getAttribute('href')).toBe('/effort/back-squat')
     fireEvent.click(link)
     expect(handleRowClick).not.toHaveBeenCalled()
+  })
+
+  it('WW-174: renders grouped sections with colgroup headers in group order and sorts within each group', () => {
+    const datedNotes: Entry[] = [
+      {
+        id: 'note-old-1',
+        kind: 'note',
+        sourceNotebook: 'journal',
+        sourceNote: 'note-old-1',
+        title: 'Zebra Conditioning',
+        date: '2026-10-10',
+      },
+      {
+        id: 'note-new-1',
+        kind: 'note',
+        sourceNotebook: 'journal',
+        sourceNote: 'note-new-1',
+        title: 'Beta Lifting',
+        date: '2026-10-18',
+      },
+      {
+        id: 'note-new-2',
+        kind: 'note',
+        sourceNotebook: 'journal',
+        sourceNote: 'note-new-2',
+        title: 'Alpha Warmup',
+        date: '2026-10-18',
+      },
+    ]
+    const groups = groupEntriesByDimension(datedNotes, ['date'])
+
+    render(
+      <MemoryRouter>
+        <PropertyTable entries={datedNotes} groups={groups} level="note" />
+      </MemoryRouter>,
+    )
+
+    const groupHeaders = screen.getAllByTestId(TEST_IDS.PROPERTY_TABLE_GROUP_HEADER)
+    expect(groupHeaders).toHaveLength(2)
+    expect(groupHeaders[0].getAttribute('data-group-key')).toBe('2026-10-18')
+    expect(groupHeaders[1].getAttribute('data-group-key')).toBe('2026-10-10')
+    expect(within(groupHeaders[0]).getByRole('columnheader').getAttribute('scope')).toBe('colgroup')
+
+    // Rows follow grouped order (2026-10-18 entries first, then 2026-10-10), not raw ID order
+    let rows = screen.getAllByTestId(/^property-table-row-/)
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
+      'property-table-row-note-new-1',
+      'property-table-row-note-new-2',
+      'property-table-row-note-old-1',
+    ])
+
+    // Clicking Title sorts ascending WITHIN each group without moving 2026-10-10 ahead of 2026-10-18
+    fireEvent.click(screen.getByTestId('property-table-header-title'))
+    rows = screen.getAllByTestId(/^property-table-row-/)
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
+      'property-table-row-note-new-2',
+      'property-table-row-note-new-1',
+      'property-table-row-note-old-1',
+    ])
   })
 })

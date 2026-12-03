@@ -165,7 +165,7 @@ test.describe('WW-019 — boot/import readiness contract', () => {
     const { page } = app;
 
     await app.goto('/dashboards?q=sum%3AtotalVolume%7B%7D+by+%7Bweek%7D');
-    const sampleBtn = page.getByRole('button', { name: /Preview with sample data/i });
+    const sampleBtn = page.getByRole('button', { name: /Load sample data/i });
     await expect(sampleBtn).toBeVisible({ timeout: 15_000 });
 
     // Record every agent view-state transition while the import runs.

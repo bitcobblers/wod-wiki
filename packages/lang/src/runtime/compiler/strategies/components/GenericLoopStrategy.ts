@@ -105,7 +105,8 @@ export class GenericLoopStrategy implements IRuntimeBlockStrategy {
         ];
         builder.addBehavior(new MetricPromotionBehavior({
             repScheme,
-            promotions
+            promotions,
+            fallbackOnly: true,
         }));
 
         // Leaf Exit Aspect — for round blocks with no children (e.g., "(3) Pullups"),

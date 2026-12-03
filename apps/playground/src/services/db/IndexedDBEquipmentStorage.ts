@@ -1,6 +1,5 @@
 import type { EquipmentStorageAdapter, IEquipment } from '@bitcobblers/wod-wiki-lang';
 import { storageService, type StorageService } from '@/services/storage';
-import { mergeCustomOverridesIntoList } from './mergeCustomOverrides';
 
 export class IndexedDBEquipmentStorage implements EquipmentStorageAdapter {
   private readonly _db?: StorageService;
@@ -11,8 +10,7 @@ export class IndexedDBEquipmentStorage implements EquipmentStorageAdapter {
     return this._db ?? storageService;
   }
   async load(): Promise<IEquipment[]> {
-    const base = await this.db.getAllEquipment();
-    return mergeCustomOverridesIntoList(this.db.storage, 'equipment', base);
+    return this.db.getAllEquipment();
   }
 
   async save(equipment: IEquipment): Promise<void> {

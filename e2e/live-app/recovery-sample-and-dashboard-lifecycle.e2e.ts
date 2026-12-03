@@ -13,13 +13,19 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     await app.goto('/dashboards?q=avg%3Acalc.readiness%7B%7D+by+%7Bday%7D');
 
     // Wait for sample-data status control to mount so we never race async hydration
-    const sampleBtn = page.getByRole('button', { name: /Preview with sample data/i });
+    const sampleBtn = page.getByRole('button', { name: /Load sample data/i });
     const purgeBtn = page.getByRole('button', { name: /Purge sample data/i });
     await expect(sampleBtn.or(purgeBtn)).toBeVisible({ timeout: 20_000 });
     if ((await purgeBtn.count()) === 0) {
+      await expect(page.getByText(/adds \d+ sample notes and \d+ sessions to your local vault/i)).toBeVisible();
       await sampleBtn.click();
       await expect(purgeBtn).toBeVisible({
         timeout: 30_000,
+      });
+      await expect(
+        page.locator('[data-slot="toast-description"]').filter({ hasText: /Added \d+ sample notes? and \d+ sessions?/i }).first(),
+      ).toBeVisible({
+        timeout: 10_000,
       });
     }
 

@@ -1759,7 +1759,7 @@
     qa:nextStep <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Sense> .
 
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: publication-pill-popover, publication-notebook-public-toggle" ;
+    rdfs:label "Sense: promotion-notebook-remove-, publication-pill-popover, publication-notebook-public-toggle" ;
     qa:hasBeat qa:Sense ;
     qa:stepIndex 3 ;
     qa:beatOrder 3 ;
@@ -1773,7 +1773,7 @@
     qa:nextStep <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Prove> .
 
 <https://wod.wiki/qa/story/gym-wod--promote-to-published-note-with-data/beat/Prove> a qa:Step ;
-    rdfs:label "Prove: 12 expect() assertion(s)" ;
+    rdfs:label "Prove: 15 expect() assertion(s)" ;
     qa:hasBeat qa:Prove ;
     qa:stepIndex 5 ;
     qa:beatOrder 5 .
@@ -3373,6 +3373,47 @@
 
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary/beat/Prove> a qa:Step ;
     rdfs:label "Prove: 2 expect() assertion(s)" ;
+    qa:hasBeat qa:Prove ;
+    qa:stepIndex 5 ;
+    qa:beatOrder 5 .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> a qa:StoryTest ;
+    rdfs:label "Analyze/Sessions/SessionSummaryCard / Mobile375AllActionsNoOverflow" ;
+    qa:tier "T2" ;
+    qa:seam "T2b-story" ;
+    qa:hasPlayTest true ;
+    qa:hasStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Seed>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Enter>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Sense>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Drive>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Prove> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Seed> a qa:Step ;
+    rdfs:label "Seed: props/args" ;
+    qa:hasBeat qa:Seed ;
+    qa:stepIndex 1 ;
+    qa:beatOrder 1 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Enter> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Enter> a qa:Step ;
+    rdfs:label "Enter: SessionSummaryCard" ;
+    qa:hasBeat qa:Enter ;
+    qa:stepIndex 2 ;
+    qa:beatOrder 2 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Sense> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Sense> a qa:Step ;
+    rdfs:label "Sense: rendered DOM" ;
+    qa:hasBeat qa:Sense ;
+    qa:stepIndex 3 ;
+    qa:beatOrder 3 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Drive> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Drive> a qa:Step ;
+    rdfs:label "Drive: play() mount" ;
+    qa:hasBeat qa:Drive ;
+    qa:stepIndex 4 ;
+    qa:beatOrder 4 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Prove> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Prove> a qa:Step ;
+    rdfs:label "Prove: 7 expect() assertion(s)" ;
     qa:hasBeat qa:Prove ;
     qa:stepIndex 5 ;
     qa:beatOrder 5 .
@@ -6167,7 +6208,7 @@
     qa:hasStep <https://wod.wiki/qa/journey/ANL-01/beat/Seed>, <https://wod.wiki/qa/journey/ANL-01/beat/Enter>, <https://wod.wiki/qa/journey/ANL-01/beat/Sense>, <https://wod.wiki/qa/journey/ANL-01/beat/Drive>, <https://wod.wiki/qa/journey/ANL-01/beat/Prove> .
 
 <https://wod.wiki/qa/journey/ANL-01/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Dashboard, wod:Metric, wod:Note, wod:Notebook, wod:Page, wod:Query" ;
+    rdfs:label "Seed: wod:Dashboard, wod:FieldValue, wod:Metric, wod:Note, wod:Notebook, wod:Page, wod:Query" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/ANL-01/beat/Enter> .
@@ -6179,7 +6220,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/ANL-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/ANL-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: stream-query-status" ;
+    rdfs:label "Sense: property-table-group-header, stream-query-status" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/ANL-01/beat/Drive> .
@@ -6303,7 +6344,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/FED-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/FED-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: feed-intake-subscribe" ;
+    rdfs:label "Sense: feed-intake-subscribe, subscribe-inspect-button" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/FED-01/beat/Drive> .
@@ -6416,13 +6457,13 @@
     qa:hasStep <https://wod.wiki/qa/journey/JRN-06/beat/Seed>, <https://wod.wiki/qa/journey/JRN-06/beat/Enter>, <https://wod.wiki/qa/journey/JRN-06/beat/Sense>, <https://wod.wiki/qa/journey/JRN-06/beat/Drive>, <https://wod.wiki/qa/journey/JRN-06/beat/Prove> .
 
 <https://wod.wiki/qa/journey/JRN-06/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Note, wod:Session" ;
+    rdfs:label "Seed: wod:Dashboard, wod:Note, wod:Query, wod:Session" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-06/beat/Enter> .
 
 <https://wod.wiki/qa/journey/JRN-06/beat/Enter> a qa:Step ;
-    rdfs:label "Enter: /journal, /note/:noteId" ;
+    rdfs:label "Enter: /journal, /note/:noteId, /dashboards" ;
     qa:hasBeat qa:Enter ;
     qa:beatOrder 2 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-06/beat/Sense> .
@@ -6580,7 +6621,7 @@
     qa:hasStep <https://wod.wiki/qa/journey/JRN-02/beat/Seed>, <https://wod.wiki/qa/journey/JRN-02/beat/Enter>, <https://wod.wiki/qa/journey/JRN-02/beat/Sense>, <https://wod.wiki/qa/journey/JRN-02/beat/Drive>, <https://wod.wiki/qa/journey/JRN-02/beat/Prove> .
 
 <https://wod.wiki/qa/journey/JRN-02/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Note, wod:Page, wod:Session" ;
+    rdfs:label "Seed: wod:Dashboard, wod:FieldValue, wod:Note, wod:Page, wod:Session" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-02/beat/Enter> .
@@ -6592,7 +6633,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/JRN-02/beat/Sense> .
 
 <https://wod.wiki/qa/journey/JRN-02/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: DOM readiness" ;
+    rdfs:label "Sense: note-header-rename-btn" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-02/beat/Drive> .
@@ -6633,7 +6674,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/JRN-05/beat/Sense> .
 
 <https://wod.wiki/qa/journey/JRN-05/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: DOM readiness" ;
+    rdfs:label "Sense: journal-zip-error, journal-zip-upload" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-05/beat/Drive> .
@@ -6674,7 +6715,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/NBK-02/beat/Sense> .
 
 <https://wod.wiki/qa/journey/NBK-02/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: promotion-provenance-row, remote-notebook-preview-banner" ;
+    rdfs:label "Sense: note-notebook-count-btn, promotion-provenance-row, remote-notebook-preview-banner" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-02/beat/Drive> .
@@ -6747,7 +6788,7 @@
     qa:hasStep <https://wod.wiki/qa/journey/NBK-01/beat/Seed>, <https://wod.wiki/qa/journey/NBK-01/beat/Enter>, <https://wod.wiki/qa/journey/NBK-01/beat/Sense>, <https://wod.wiki/qa/journey/NBK-01/beat/Drive>, <https://wod.wiki/qa/journey/NBK-01/beat/Prove> .
 
 <https://wod.wiki/qa/journey/NBK-01/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Dashboard, wod:Effort, wod:Equipment, wod:Note, wod:Notebook, wod:Query, wod:Session" ;
+    rdfs:label "Seed: wod:Dashboard, wod:Effort, wod:Equipment, wod:Note, wod:Notebook, wod:Page, wod:Query, wod:Session" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-01/beat/Enter> .
@@ -6759,7 +6800,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/NBK-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/NBK-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: conditions-nav-recent" ;
+    rdfs:label "Sense: conditions-nav-recent, page-header-parent-breadcrumb" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-01/beat/Drive> .
@@ -6800,7 +6841,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/NBK-03/beat/Sense> .
 
 <https://wod.wiki/qa/journey/NBK-03/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: palette-composer, palette-mode, palette-settings, palette-settings-panel" ;
+    rdfs:label "Sense: palette-composer, palette-find-input, palette-mode, palette-scope-chip, palette-settings, palette-settings-panel" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-03/beat/Drive> .
@@ -6888,7 +6929,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/PRP-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/PRP-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: DOM readiness" ;
+    rdfs:label "Sense: effort-detail-resolved-panel, effort-detail-unsupported-tab-notice" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/PRP-01/beat/Drive> .
@@ -7010,7 +7051,7 @@
     qa:hasStep <https://wod.wiki/qa/journey/PRP-05/beat/Seed>, <https://wod.wiki/qa/journey/PRP-05/beat/Enter>, <https://wod.wiki/qa/journey/PRP-05/beat/Sense>, <https://wod.wiki/qa/journey/PRP-05/beat/Drive>, <https://wod.wiki/qa/journey/PRP-05/beat/Prove> .
 
 <https://wod.wiki/qa/journey/PRP-05/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:FieldValue, wod:Metric, wod:Query, wod:Tag" ;
+    rdfs:label "Seed: wod:Effort, wod:FieldValue, wod:Metric, wod:Query, wod:Tag" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/PRP-05/beat/Enter> .
@@ -7480,6 +7521,13 @@
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
 
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx> a qa:HostSuite ;
+    rdfs:label "EffortDetailPage.params" ;
+    qa:suitePath "apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx> a qa:HostSuite ;
     rdfs:label "EquipmentDetailPage.create" ;
     qa:suitePath "apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx" ;
@@ -7511,6 +7559,20 @@
 <https://wod.wiki/qa/suite/apps/playground/app/pages/JournalDatePage.host.test.tsx> a qa:HostSuite ;
     rdfs:label "JournalDatePage.host" ;
     qa:suitePath "apps/playground/app/pages/JournalDatePage.host.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
+<https://wod.wiki/qa/suite/apps/playground/app/pages/JournalZipLoadPage.test.tsx> a qa:HostSuite ;
+    rdfs:label "JournalZipLoadPage" ;
+    qa:suitePath "apps/playground/app/pages/JournalZipLoadPage.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
+<https://wod.wiki/qa/suite/apps/playground/app/pages/NotebookDatePage.host.test.tsx> a qa:HostSuite ;
+    rdfs:label "NotebookDatePage.host" ;
+    qa:suitePath "apps/playground/app/pages/NotebookDatePage.host.test.tsx" ;
     qa:tier "T2" ;
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
@@ -7550,6 +7612,13 @@
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
 
+<https://wod.wiki/qa/suite/apps/playground/app/pages/SubscribePage.test.tsx> a qa:HostSuite ;
+    rdfs:label "SubscribePage" ;
+    qa:suitePath "apps/playground/app/pages/SubscribePage.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
 <https://wod.wiki/qa/suite/apps/playground/app/pages/SyncSection.test.tsx> a qa:HostSuite ;
     rdfs:label "SyncSection" ;
     qa:suitePath "apps/playground/app/pages/SyncSection.test.tsx" ;
@@ -7567,6 +7636,13 @@
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> a qa:HostSuite ;
     rdfs:label "SampleDataPrompt" ;
     qa:suitePath "apps/playground/app/views/analytics/SampleDataPrompt.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
+<https://wod.wiki/qa/suite/apps/playground/app/views/stream/streamPolish.test.tsx> a qa:HostSuite ;
+    rdfs:label "streamPolish" ;
+    qa:suitePath "apps/playground/app/views/stream/streamPolish.test.tsx" ;
     qa:tier "T2" ;
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .

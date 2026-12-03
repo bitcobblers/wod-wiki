@@ -19,10 +19,10 @@ const filter = (key: string, value: string) => ({ key, negate: false, values: [{
 
 describe('find target capability advisories', () => {
   it('acceptance query names the ignored key and the recovery target — minimal pinning', () => {
-    const parsed = parseQuery(':note{source:journal,discipline:climbing} by {effort}');
+    const parsed = parseQuery(':note{source:journal,intensity:high} by {effort}');
     expect(parsed.error).toBeUndefined();
     const advisories = parsed.advisories?.join(' ') ?? '';
-    expect(advisories).toContain('discipline');
+    expect(advisories).toContain('intensity');
     expect(advisories).toContain(':effort');
   });
 
@@ -34,7 +34,7 @@ describe('find target capability advisories', () => {
 
   it('every find target discloses its unsupported filter keys', () => {
     const cases: Array<[string, string]> = [
-      [':note{discipline:climbing}', 'discipline'],
+      [':note{intensity:high}', 'intensity'],
       [':block{domain:crossfit}', 'domain'],
       [':effort{source:journal}', 'source'],
       [':session{type:wod}', 'type'],
@@ -46,6 +46,11 @@ describe('find target capability advisories', () => {
       expect(parsed.error, query).toBeUndefined();
       expect(parsed.advisories?.join(' ') ?? '', query).toContain(key);
     }
+  });
+
+  it('discipline and intensitytier are supported typed-tag keys on :note with zero advisories', () => {
+    expect(parseQuery(':note{discipline:rowing}').advisories).toBeUndefined();
+    expect(parseQuery(':note{intensitytier:high}').advisories).toBeUndefined();
   });
 
   it('effort and session group through content dimensions, not the executor', () => {
@@ -83,13 +88,13 @@ describe('find target capability advisories', () => {
 });
 
 describe('consumer regression: unsupported filters change nothing but the advisories', () => {
-  it('discipline on :note keeps baseline IDs and the run names key and alternate target', async () => {
+  it('intensity on :note keeps baseline IDs and the run names key and alternate target', async () => {
     const service = new QueryService({ eventStore: {} as EventStore, noteStore: makeNoteStore([note('n1'), note('n2')]) });
     const baseline = await service.runFind(findAst([filter('source', 'journal')]));
-    const filtered = await service.runFind(findAst([filter('source', 'journal'), filter('discipline', 'climbing')]));
+    const filtered = await service.runFind(findAst([filter('source', 'journal'), filter('intensity', 'high')]));
     expect(filtered.notes.map(n => n.id)).toEqual(baseline.notes.map(n => n.id));
     const advisories = filtered.parsed.advisories?.join(' ') ?? '';
-    expect(advisories).toContain('discipline');
+    expect(advisories).toContain('intensity');
     expect(advisories).toContain(':effort');
   });
 });

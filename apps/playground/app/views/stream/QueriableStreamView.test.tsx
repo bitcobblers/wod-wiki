@@ -1476,7 +1476,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
 
   it('offers Edit query first when an advisory no-ops the empty result', async () => {
     const { engine } = stubEngine(() => [])
-    const authored = ':journal{discipline:strength}'
+    const authored = ':journal{intensity:high}'
 
     render(
       <MemoryRouter initialEntries={['/journal']}>
@@ -2859,5 +2859,80 @@ describe('QueriableStreamView — query truth and retained state', () => {
     expect(screen.queryByTestId('route-wql-empty-options')).toBeNull()
     expect(screen.queryByTestId('token-slot-owner')).toBeNull()
     expect(screen.queryByText(/No pages match your search/i)).toBeNull()
+  })
+
+  it('WW-174: /journal?layout=rows renders PropertyTable grouped by date instead of flat ID order', async () => {
+    const outOfOrderDated: Entry[] = [
+      {
+        id: 'note-older',
+        kind: 'note',
+        sourceNotebook: 'journal',
+        sourceNote: 'note-older',
+        title: 'Older Workout',
+        date: '2026-08-15',
+      },
+      {
+        id: 'note-newer-a',
+        kind: 'note',
+        sourceNotebook: 'journal',
+        sourceNote: 'note-newer-a',
+        title: 'Newer Workout A',
+        date: '2026-09-04',
+      },
+      {
+        id: 'note-newer-b',
+        kind: 'note',
+        sourceNotebook: 'journal',
+        sourceNote: 'note-newer-b',
+        title: 'Newer Workout B',
+        date: '2026-09-04',
+      },
+    ]
+    const { engine } = stubEngine(() => outOfOrderDated)
+    render(
+      <MemoryRouter initialEntries={['/journal?layout=rows']}>
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    const headers = await waitFor(() => screen.getAllByTestId(TEST_IDS.PROPERTY_TABLE_GROUP_HEADER))
+    expect(headers).toHaveLength(2)
+    expect(headers[0].getAttribute('data-group-key')).toBe('2026-09-04')
+    expect(headers[1].getAttribute('data-group-key')).toBe('2026-08-15')
+
+    const rows = screen.getAllByTestId(/^property-table-row-/)
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
+      'property-table-row-note-newer-a',
+      'property-table-row-note-newer-b',
+      'property-table-row-note-older',
+    ])
+  })
+
+  it('WW-211 sibling: synchronous StreamAgentTools bridge setQuery + setLayout preserves both ?q= and ?layout=', async () => {
+    let observedSearch = ''
+    function SearchSpy() {
+      observedSearch = useLocation().search
+      return null
+    }
+    const { engine } = stubEngine(() => DATED_NOTE_ENTRIES)
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <SearchSpy />
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(getActiveStreamBridge()).not.toBeNull())
+    act(() => {
+      const bridge = getActiveStreamBridge()!
+      bridge.setQuery(':note{owner:user,tags:benchmark}')
+      bridge.setLayout('rows')
+    })
+
+    await waitFor(() => {
+      const sp = new URLSearchParams(observedSearch)
+      expect(sp.get('q')).toBe(':note{owner:user,tags:benchmark} last 4w')
+      expect(sp.get('layout')).toBe('rows')
+    })
   })
 })

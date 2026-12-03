@@ -34,6 +34,7 @@ import {
     type PromoteNoteResult,
 } from '@bitcobblers/wod-wiki-engine';
 import { notebookSlugFromId, toNotebookId, type Notebook } from '@/types/notebook';
+import { registerNotebookTitle } from '@/lib/notebookTitleStore';
 import { StorageService } from './storage/StorageService';
 import { storageService } from './storage';
 import { listNotebooks } from './feed/feedSources';
@@ -192,6 +193,7 @@ export class NotebookService {
         const slug = resolveUserNotebookSlug(name, taken);
         const canonicalId = toNotebookId(slug);
         const note = await this.saveLanding(canonicalId, name, description, icon);
+        registerNotebookTitle(slug, note.title || name);
         return landingToNotebook(note);
     }
 
@@ -247,6 +249,7 @@ export class NotebookService {
                 patch.icon ?? meta.icon,
                 note.sourceRevision,
             );
+            registerNotebookTitle(notebookSlugFromId(note.id), next.title);
             return landingToNotebook(next);
         }, true);
     }
@@ -257,6 +260,7 @@ export class NotebookService {
     delete(id: string): Promise<void> {
         return this.enqueue(async () => {
             await deleteUserNotebook(this.store.storage, id);
+            registerNotebookTitle(notebookSlugFromId(id), null);
         }, true);
     }
 

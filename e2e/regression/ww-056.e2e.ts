@@ -69,7 +69,7 @@ test.describe('WW-056 — Benchmark PR Board populates from sample data', () => 
     await expect(franWidget).not.toContainText('No data for this range.');
   });
 
-  test('WW-056 (reactivity): clicking Preview with sample data directly on Benchmark PR Board populates all 5 widgets without reload', async ({
+  test('WW-056 (reactivity): clicking Load sample data directly on Benchmark PR Board populates all 5 widgets without reload', async ({
     app,
   }) => {
     const { page } = app;
@@ -80,7 +80,7 @@ test.describe('WW-056 — Benchmark PR Board populates from sample data', () => 
       page.getByRole('heading', { name: /Benchmark PR Board/i }).first(),
     ).toBeVisible({ timeout: 15_000 });
 
-    const sampleBtn = page.getByRole('button', { name: /Preview with sample data/i });
+    const sampleBtn = page.getByRole('button', { name: /Load sample data/i });
     await expect(sampleBtn).toBeVisible({ timeout: 15_000 });
     await sampleBtn.click();
 

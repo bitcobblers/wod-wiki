@@ -1,7 +1,8 @@
 // spec: e2e/specs/journal/markdown-and-zip-journal-intake.md
 import { gzipSync } from 'node:zlib';
+import type { Page } from '@playwright/test';
 import { expect, test, TEST_IDS } from '../fixtures/playgroundActor';
-import { deleteNoteByRouteId } from '../helpers/wodwikiDb';
+import { deleteNoteByRouteId, WOD_DB } from '../helpers/wodwikiDb';
 
 const JOURNAL_TARGET_DATE = '2099-08-19';
 const JOURNAL_ZIP_TITLE = 'JRN05 Harbor Sprint';
@@ -51,6 +52,35 @@ const PORTABLE_MD_FILE = [
 
 function encodeZipParam(markdown: string): string {
   return gzipSync(Buffer.from(markdown, 'utf8')).toString('base64url');
+}
+
+async function countNotesInDb(page: Page): Promise<number> {
+  return page.evaluate(
+    (dbName) =>
+      new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open(dbName);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('notes')) {
+            db.close();
+            resolve(0);
+            return;
+          }
+          const tx = db.transaction('notes', 'readonly');
+          const countReq = tx.objectStore('notes').count();
+          countReq.onsuccess = () => {
+            db.close();
+            resolve(countReq.result);
+          };
+          countReq.onerror = () => {
+            db.close();
+            reject(countReq.error);
+          };
+        };
+        req.onerror = () => reject(req.error);
+      }),
+    WOD_DB,
+  );
 }
 
 test.describe('JRN-05 — Markdown & Zip Journal Intake', () => {
@@ -143,7 +173,7 @@ test.describe('JRN-05 — Markdown & Zip Journal Intake', () => {
         page.getByRole('heading', { name: 'This import link is missing its bundle' }),
       ).toBeVisible();
 
-      const uploadInput = page.getByTestId('journal-zip-upload');
+      const uploadInput = page.getByTestId(TEST_IDS.JOURNAL_ZIP_UPLOAD);
       await expect(uploadInput).toBeVisible();
 
       const intakeOverflow = await page.evaluate(
@@ -186,5 +216,39 @@ test.describe('JRN-05 — Markdown & Zip Journal Intake', () => {
     } finally {
       await deleteNoteByRouteId(page, PORTABLE_MD_NOTE_ID);
     }
+  });
+
+  test('Scenario 3: malformed ?zip=Invalid on /load/journal renders error alert without creating a note or redirecting', async ({
+    app,
+  }) => {
+    const { page } = app;
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await app.goto('/journal');
+    const initialNoteCount = await countNotesInDb(page);
+
+    // 1. Open /load/journal?zip=Invalid and confirm error state persists cleanly across reload
+    await app.goto('/load/journal?zip=Invalid');
+    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready');
+    await expect(page).toHaveURL(/\/load\/journal\?zip=Invalid$/);
+
+    const errorAlert = page.getByTestId(TEST_IDS.JOURNAL_ZIP_ERROR);
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).toHaveAttribute('role', 'alert');
+    await expect(errorAlert).toContainText('Failed to decode the journal entry');
+    expect(await countNotesInDb(page)).toBe(initialNoteCount);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready');
+    await expect(errorAlert).toBeVisible();
+    expect(await countNotesInDb(page)).toBe(initialNoteCount);
+
+    // 2. Recover cleanly to /journal
+    await page.getByRole('button', { name: 'Back to Journal' }).click();
+    await expect(page).toHaveURL(/\/journal(?:\?.*)?$/);
+    await app.feeds.waitForReady();
+
+    app.assertCleanConsole();
   });
 });

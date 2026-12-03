@@ -348,8 +348,21 @@ async function runFeedSyncViaWorker(
     worker.onmessage = (event: MessageEvent<FeedWorkerToMain>) => {
       received = true;
       const msg = event.data;
+      if (msg.type === 'checking') {
+        const index = sources.findIndex((s) => s.id === msg.sourceId);
+        const spec = sources[index];
+        deps.onProgress?.({
+          phase: 'checking',
+          sourceId: msg.sourceId,
+          sourceLabel: spec?.label ?? msg.sourceId,
+          sourceIndex: index >= 0 ? index + 1 : 1,
+          totalSources,
+        });
+        return;
+      }
       if (msg.type === 'progress') {
-        const spec = sources.find((s) => s.id === msg.sourceId);
+        const index = sources.findIndex((s) => s.id === msg.sourceId);
+        const spec = sources[index];
         reportSyncProgress({
           sourceId: msg.sourceId,
           sourceLabel: spec?.label ?? msg.sourceId,
@@ -368,7 +381,7 @@ async function runFeedSyncViaWorker(
           ...msg.progress,
           sourceId: msg.sourceId,
           sourceLabel: spec?.label ?? msg.sourceId,
-          sourceIndex: sources.indexOf(spec!) + 1,
+          sourceIndex: index >= 0 ? index + 1 : 1,
           totalSources,
         });
         return;
@@ -961,6 +974,37 @@ export interface FeedCoverage {
   libraryImported: boolean;
 }
 
+interface CatalogMetaLike {
+  manifest?: { version?: number };
+}
+
+/**
+ * Single source of truth for whether a feed source has already been synced:
+ *  - `offline-full` (and `core`) requires a `seed:<id>` checkpoint with `seedVersion > 0`;
+ *  - `index-only` subscribed feeds are synced once `catalog:<id>` holds a valid manifest (`version > 0`),
+ *    even without a `seed:<id>` checkpoint (WW-177).
+ */
+export async function isFeedSourceSynced(
+  spec: Pick<FeedSourceSpec, 'id'>,
+  storage: FeedImportStorage,
+  metaByKey?: ReadonlyMap<string, unknown>,
+): Promise<boolean> {
+  const seedKey = seedMetaKey(spec.id);
+  const seedMeta = (metaByKey
+    ? metaByKey.get(seedKey)
+    : await storage.getSeedMeta(seedKey)) as { seedVersion?: number } | undefined;
+  if (seedMeta && (seedMeta.seedVersion ?? 0) > 0) return true;
+
+  if (spec.id !== 'core' && getFeedOfflinePolicy(spec.id) === 'index-only' && isFeedSubscribed(spec.id)) {
+    const catalogKey = `catalog:${spec.id}`;
+    const catalogMeta = (metaByKey
+      ? metaByKey.get(catalogKey)
+      : await storage.getMeta?.<CatalogMetaLike>(catalogKey)) as CatalogMetaLike | undefined;
+    if (catalogMeta && (catalogMeta.manifest?.version ?? 0) > 0) return true;
+  }
+  return false;
+}
+
 /**
  * Local-only coverage probe for the /catalogs and /feeds empty-library
  * notice: reads the per-source checkpoints without touching the network —
@@ -968,21 +1012,23 @@ export interface FeedCoverage {
  */
 export async function readFeedCoverage(deps: Pick<FeedSyncDeps, 'sources' | 'storage'> = {}): Promise<FeedCoverage> {
   const storage = deps.storage ?? mainThreadFeedImportStorage();
+  if (storage.storageInstance && !isFeedStateHydrated()) {
+    await hydrateFeedStateFromStorage(storage.storageInstance).catch(() => undefined);
+  }
   let coreImported = false;
   let libraryImported = false;
   const sources = deps.sources ?? defaultFeedSources();
   if (storage.getAllMeta) {
     try {
       const allMeta = await storage.getAllMeta();
-      const byKey = new Map<string, { seedVersion?: number }>();
+      const byKey = new Map<string, unknown>();
       for (const row of allMeta) {
         if (row && typeof row === 'object' && 'key' in row && typeof (row as { key?: unknown }).key === 'string') {
-          byKey.set((row as { key: string }).key, row as { seedVersion?: number });
+          byKey.set((row as { key: string }).key, row);
         }
       }
       for (const spec of sources) {
-        const meta = byKey.get(seedMetaKey(spec.id));
-        if (!meta || (meta.seedVersion ?? 0) <= 0) continue;
+        if (!(await isFeedSourceSynced(spec, storage, byKey))) continue;
         if (spec.autoImport === false) libraryImported = true;
         else coreImported = true;
       }
@@ -993,8 +1039,7 @@ export async function readFeedCoverage(deps: Pick<FeedSyncDeps, 'sources' | 'sto
   }
   await Promise.all(sources.map(async (spec) => {
     try {
-      const meta = await storage.getSeedMeta(seedMetaKey(spec.id));
-      if (!meta || meta.seedVersion <= 0) return;
+      if (!(await isFeedSourceSynced(spec, storage))) return;
       if (spec.autoImport === false) libraryImported = true;
       else coreImported = true;
     } catch {

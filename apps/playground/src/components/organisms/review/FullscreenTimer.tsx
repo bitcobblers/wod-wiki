@@ -577,9 +577,9 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
         </>
       }
     >
-      <div className="flex h-full min-h-0 flex-col" data-testid={TEST_IDS.TIMER_FULLSCREEN_OVERLAY}>
+      <div className="flex h-full min-h-0 min-w-0 flex-col" data-testid={TEST_IDS.TIMER_FULLSCREEN_OVERLAY}>
         {saveBanner}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1">
           {queueVisible ? (
             /* Post-run missing-actual queue: raw run is already saved; these
                corrections persist durably per occurrence (or stay unknown). */
@@ -593,7 +593,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
               className="mx-auto max-w-md"
             />
           ) : reviewRun && resultId ? (
-            <div className="h-full space-y-5 overflow-auto p-4 sm:p-6">
+            <div className="h-full min-w-0 space-y-5 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
               <SessionSummaryCard
                 run={reviewRun}
                 prHighlights={reviewPrHighlights}
@@ -627,7 +627,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
               />
             </div>
           ) : reviewResult ? (
-            <div className="h-full overflow-auto p-4 sm:p-6">
+            <div className="h-full min-w-0 overflow-auto p-4 sm:p-6">
               <RowsTable
                 result={reviewResult}
                 filter={isDebugMode ? '' : undefined}

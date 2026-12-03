@@ -23,8 +23,9 @@ import { parseDocumentSections, validateNoteBlocks, reconcileNoteBlocks, KNOWN_S
 import { rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
 import type { DomainDetail, DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-storage';
 import type { IStorage, IStorageTransaction, StoreName } from './IStorage';
+import { mergeCustomOverridesIntoList } from '@/services/db/mergeCustomOverrides';
 import { NotePersistenceError, type NotePersistenceStorage, type SaveNoteInput } from '../persistence/types';
-import { extractHeadingTitle } from '@/lib/noteTitle';
+import { deriveNoteTitle } from '@/lib/noteTitle';
 import {
   applyCatalogEventDelete,
   applyCatalogEventUpsert,
@@ -109,6 +110,7 @@ export const DEFAULT_TAG_TYPES: Array<Omit<TagTypeRecord, 'createdAt'>> = [
   { id: 'type-category', name: 'category', label: 'Category', color: '#6366f1' },
   { id: 'type-type', name: 'type', label: 'Type', color: '#a855f7' },
   { id: 'type-discipline', name: 'discipline', label: 'Discipline', color: '#14b8a6' },
+  { id: 'type-intensitytier', name: 'intensitytier', label: 'Intensity Tier', color: '#f97316' },
 ];
 
 export class StorageService implements NotePersistenceStorage {
@@ -941,7 +943,7 @@ export class StorageService implements NotePersistenceStorage {
             || old.version !== block.version || old.dialect !== block.dialect || old.sport !== block.sport;
         });
       let sourceRevision = (previous?.sourceRevision ?? 0) + (sourceChanged ? 1 : 0);
-      const headingTitle = extractHeadingTitle(input.rawContent);
+      const headingTitle = deriveNoteTitle(input.rawContent);
       const noteTitle = input.metadata?.title ?? headingTitle ?? previous?.title ?? '';
       const nextType = input.metadata?.type ?? previous?.type ?? input.noteType ?? 'note';
       const nextTags = input.metadata?.tags ?? previous?.tags;
@@ -1275,8 +1277,14 @@ export class StorageService implements NotePersistenceStorage {
     return this.storage.readonly('efforts').get(slug);
   }
 
-  async getAllEfforts(): Promise<IEffort[]> {
+  async getStoredEfforts(): Promise<IEffort[]> {
     return this.storage.readonly('efforts').getAll();
+  }
+
+  async getAllEfforts(): Promise<IEffort[]> {
+    const base = await this.getStoredEfforts();
+    if (this.scopedTx) return base;
+    return mergeCustomOverridesIntoList(this.storage, 'effort', base);
   }
 
   /**
@@ -1327,8 +1335,14 @@ export class StorageService implements NotePersistenceStorage {
     return this.storage.readonly('equipment').get(slug);
   }
 
-  async getAllEquipment(): Promise<IEquipment[]> {
+  async getStoredEquipment(): Promise<IEquipment[]> {
     return this.storage.readonly('equipment').getAll();
+  }
+
+  async getAllEquipment(): Promise<IEquipment[]> {
+    const base = await this.getStoredEquipment();
+    if (this.scopedTx) return base;
+    return mergeCustomOverridesIntoList(this.storage, 'equipment', base);
   }
 
   async saveEquipment(equipment: IEquipment): Promise<string> {

@@ -280,4 +280,37 @@ describe('useExplorerQueryState', () => {
     await act(async () => {})
     expect(draft()).toBe(q)
   })
+
+  it('WW-211: preserves ?weeks= when setWeeks, setDraft, and submit run in one synchronous tick on fresh /dashboards', async () => {
+    renderAt(['/dashboards'])
+    act(() => {
+      captured.setWeeks(8)
+      captured.setDraft('sum:totalReps{} by {week}')
+      captured.submit('sum:totalReps{} by {week}')
+    })
+
+    await waitFor(() => {
+      const sp = new URLSearchParams(search())
+      expect(sp.get('weeks')).toBe('8')
+      expect(sp.get('q')).toBe('sum:totalReps{} by {week}')
+    })
+    expect(weeks()).toBe('8')
+    expect(submitted()).toBe('sum:totalReps{} by {week}')
+  })
+
+  it('WW-211: preserves ?weeks= when submitting the landing default query in the same tick', async () => {
+    renderAt(['/dashboards'])
+    act(() => {
+      captured.setWeeks(4)
+      captured.setDraft(DEFAULT_EXPLORER_QUERY)
+      captured.submit(DEFAULT_EXPLORER_QUERY)
+    })
+
+    await waitFor(() => {
+      const sp = new URLSearchParams(search())
+      expect(sp.get('weeks')).toBe('4')
+      expect(sp.get('q')).toBe(DEFAULT_EXPLORER_QUERY)
+    })
+    expect(weeks()).toBe('4')
+  })
 })

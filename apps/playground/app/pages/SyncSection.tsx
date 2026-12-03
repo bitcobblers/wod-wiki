@@ -188,6 +188,7 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
               size="sm"
               onClick={() => onSync(source.id)}
               disabled={disabled}
+              aria-busy={running}
               data-testid={`feed-sync-${source.id}`}
               className="gap-2"
             >
@@ -544,17 +545,28 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
+  const busyRef = useRef(false)
+  const probingCustomRef = useRef(false)
+  const probingUpdatesRef = useRef(false)
+  const confirmBusyRef = useRef(false)
 
   const refresh = useCallback(async (probe = false) => {
+    if (probe && probingUpdatesRef.current) return
     setLoadError(null)
-    if (probe) setProbingUpdates(true)
+    if (probe) {
+      probingUpdatesRef.current = true
+      setProbingUpdates(true)
+    }
     try {
       setStatus(await readStatus(probe ? { probe: true } : undefined))
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     } finally {
       setIsLoading(false)
-      if (probe) setProbingUpdates(false)
+      if (probe) {
+        probingUpdatesRef.current = false
+        setProbingUpdates(false)
+      }
     }
   }, [readStatus])
 
@@ -583,6 +595,8 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [])
 
   const handleSync = useCallback(async (id: null | string) => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusyId(id ?? 'all')
     setProgress([])
     const onProgress = makeProgressHandler()
@@ -594,11 +608,14 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
       announceOutcome(outcome, label)
       await refresh(false)
     } finally {
+      busyRef.current = false
       setBusyId(null)
     }
   }, [makeProgressHandler, refresh, runAllSync, status, syncSource])
 
   const handleSubscribe = useCallback(async (id: string) => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusyId(id)
     setSubscribingId(id)
     setProgress([])
@@ -617,12 +634,15 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
       announceOutcome(outcome, label)
       await refresh(false)
     } finally {
+      busyRef.current = false
       setSubscribingId(null)
       setBusyId(null)
     }
   }, [deps.subscribeFeed, makeProgressHandler, refresh, status, subscribeFn, syncSource])
 
   const handleDownloadOffline = useCallback(async (id: string) => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusyId(id)
     setProgress([])
     const onProgress = makeProgressHandler()
@@ -632,6 +652,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
       announceOutcome(outcome, label)
       await refresh(false)
     } finally {
+      busyRef.current = false
       setBusyId(null)
     }
   }, [downloadOfflineFn, makeProgressHandler, refresh, status])
@@ -645,6 +666,8 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [refresh, status])
 
   const handleToggleNotebook = useCallback(async (feedId: string, chunkId: string, sub: boolean) => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusyId(feedId)
     try {
       const result = await toggleNotebookFn(feedId, chunkId, sub)
@@ -656,13 +679,15 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
       }
       await refresh(false)
     } finally {
+      busyRef.current = false
       setBusyId(null)
     }
   }, [refresh, toggleNotebookFn])
 
   const handleInspectCustomUrl = useCallback(async (event?: SyntheticEvent) => {
     event?.preventDefault()
-    if (!newUrl.trim() || probingCustom) return
+    if (!newUrl.trim() || probingCustomRef.current || probingCustom) return
+    probingCustomRef.current = true
     setAddError(null)
     setProbedCustom(null)
     setProbingCustom(true)
@@ -672,6 +697,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     } catch (err) {
       setAddError(formatFeedProbeError(err))
     } finally {
+      probingCustomRef.current = false
       setProbingCustom(false)
     }
   }, [newUrl, probeFn, probingCustom])
@@ -700,7 +726,8 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [status])
 
   const handleConfirmAction = useCallback(async () => {
-    if (!pendingConfirm || confirmBusy) return
+    if (!pendingConfirm || confirmBusyRef.current || confirmBusy) return
+    confirmBusyRef.current = true
     setConfirmBusy(true)
     const { kind, id, label } = pendingConfirm
     try {
@@ -734,6 +761,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
         variant: 'destructive',
       })
     } finally {
+      confirmBusyRef.current = false
       setConfirmBusy(false)
     }
   }, [confirmBusy, deleteFn, pendingConfirm, refresh, unsubscribeFn])
@@ -759,6 +787,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             size="sm"
             onClick={() => void refresh(true)}
             disabled={probingUpdates || busyId !== null}
+            aria-busy={probingUpdates}
             className="gap-2 shrink-0"
           >
             <RefreshCw className={`size-3.5 ${probingUpdates ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -888,6 +917,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             size="sm"
             onClick={() => { void handleSync(null) }}
             disabled={busyId !== null || isLoading}
+            aria-busy={busyId === 'all'}
             data-testid="feed-resync-button"
             className="gap-2"
           >
@@ -959,6 +989,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
               type="submit"
               size="default"
               disabled={busyId !== null || probingCustom || !newUrl.trim()}
+              aria-busy={probingCustom}
               data-testid="feed-add-button"
               className="h-10 gap-2"
             >
@@ -1021,6 +1052,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
               variant="destructive"
               size="sm"
               disabled={confirmBusy}
+              aria-busy={confirmBusy}
               onClick={() => void handleConfirmAction()}
             >
               {confirmBusy

@@ -18,7 +18,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SEED_BROADCAST_CHANNEL, seedMetaKey } from '@/types/seed';
 import { subscribeSyncActivity } from '@/services/syncActivity';
 import { markBootMilestone } from '@/services/bootDiagnostics';
-import { adoptFeedProvenance, adoptLegacyFeedCheckpoints, adoptNotebookVocabulary, defaultFeedSources, isFeedImportEnabled, readFeedCoverage, runBootFeedSync, SEED_CLAIM_TTL_MS, subscribeFeedUpdates, type FeedSyncDeps, type FeedSyncOutcome, type FeedSyncProgress } from './feedSync';
+import { adoptFeedProvenance, adoptLegacyFeedCheckpoints, adoptNotebookVocabulary, defaultFeedSources, isFeedImportEnabled, isFeedSourceSynced, readFeedCoverage, runBootFeedSync, SEED_CLAIM_TTL_MS, subscribeFeedUpdates, type FeedSyncDeps, type FeedSyncOutcome, type FeedSyncProgress } from './feedSync';
 import { mainThreadFeedImportStorage } from './feedStorageDefault';
 import {
   getFeedOfflinePolicy,
@@ -26,6 +26,7 @@ import {
   isFeedAutoSync,
   isFeedSubscribed,
   migrateFeedSubscriptions,
+  subscribeFeedSubscriptions,
 } from './feedSubscriptions';
 import { ensurePlaygroundDefaultSubscriptions } from './playgroundFeedBootstrap';
 export type FeedReadiness = 'preparing' | 'ready' | 'error';
@@ -349,16 +350,12 @@ async function hasUnimportedAutoSyncFeed(
       // write `catalog:<id>` + `feed:index:<id>:<nb>` instead of `seed:<id>`
       // (feedSyncCore.ts). Checking only `seed:<id>` permanently tripped
       // `freshBootImporting` on every returning cold load (WW-036).
-      if (getFeedOfflinePolicy(s.id) === 'index-only' && storage.getMeta) {
-        const catalog = await storage.getMeta<{ manifest?: { version?: number } }>(`catalog:${s.id}`);
-        if (catalog && (catalog.manifest?.version ?? 0) > 0) continue;
-        // If an earlier boot in this same browser session already attempted
-        // remote index-only feeds and they were unreachable (offline / blocked),
-        // let them retry in the background without blocking data-agent-status.
-        if (skipPreviouslyFailedRemote) continue;
-      }
-      const meta = await storage.getSeedMeta(seedMetaKey(s.id));
-      if (!meta || meta.seedVersion <= 0) return true;
+      if (await isFeedSourceSynced(s, storage)) continue;
+      // If an earlier boot in this same browser session already attempted
+      // remote index-only feeds and they were unreachable (offline / blocked),
+      // let them retry in the background without blocking data-agent-status.
+      if (getFeedOfflinePolicy(s.id) === 'index-only' && skipPreviouslyFailedRemote) continue;
+      return true;
     } catch {
       return true; // unreadable checkpoint — let the sync pass resurface the error
     }
@@ -491,6 +488,8 @@ export function useFeedLibraryMissing(): boolean | null {
   const [missing, setMissing] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
+    let lastReadiness = state;
+    let lastEpoch = feedImportEpoch;
     const probe = () => {
       readFeedCoverage()
         .then(c => { if (!cancelled) setMissing(!c.libraryImported); })
@@ -499,6 +498,14 @@ export function useFeedLibraryMissing(): boolean | null {
     probe();
     const unsubSync = subscribeSyncActivity(() => probe());
     const unsubUpdates = subscribeFeedUpdates(() => probe());
+    const unsubSubs = subscribeFeedSubscriptions(() => probe());
+    const unsubReadiness = subscribe(() => {
+      if (state !== lastReadiness || feedImportEpoch !== lastEpoch) {
+        lastReadiness = state;
+        lastEpoch = feedImportEpoch;
+        probe();
+      }
+    });
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       try {
@@ -512,6 +519,8 @@ export function useFeedLibraryMissing(): boolean | null {
       cancelled = true;
       unsubSync();
       unsubUpdates();
+      unsubSubs();
+      unsubReadiness();
       channel?.close();
     };
   }, []);

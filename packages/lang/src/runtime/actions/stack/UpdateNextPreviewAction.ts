@@ -1,7 +1,6 @@
 import { IRuntimeAction } from '../../contracts/IRuntimeAction';
 import type { IRuntimeContext } from '../../contracts/IRuntimeContext';
-import { MetricContainer } from '@bitcobblers/wod-wiki-core';
-import { MetricType } from '@bitcobblers/wod-wiki-core';
+import { MetricContainer, MetricType, isStructuralContainerEffort } from '@bitcobblers/wod-wiki-core';
 import { MemoryLocation } from '../../memory/MemoryLocation';
 
 /**
@@ -67,9 +66,32 @@ export class UpdateNextPreviewAction implements IRuntimeAction {
         const metrics = MetricContainer.empty(this.blockKey);
         for (const id of this.nextStatementIds) {
             const statement = script.getId(id);
-            if (statement) {
-                metrics.merge(statement.metrics);
+            if (!statement) continue;
+            const hasNonStructuralMovement = statement.metrics.some(
+                (m) =>
+                    (m.type === MetricType.Effort || m.type === MetricType.Action) &&
+                    typeof m.value === 'string' &&
+                    !isStructuralContainerEffort(m.value),
+            );
+            if (!hasNonStructuralMovement && statement.children && statement.children.length > 0) {
+                const firstChildGroup = statement.children.find((g) => g.length > 0);
+                const firstChild = firstChildGroup ? script.getId(firstChildGroup[0]!) : undefined;
+                if (firstChild) {
+                    const childHasExplicitRep = firstChild.metrics.some((m) => m.type === MetricType.Rep);
+                    if (!childHasExplicitRep) {
+                        const firstRep = statement.metrics.find((m) => m.type === MetricType.Rep);
+                        if (firstRep) metrics.add(firstRep);
+                        for (const m of statement.metrics) {
+                            if (m.type === MetricType.Resistance || m.type === MetricType.Distance) {
+                                metrics.add(m);
+                            }
+                        }
+                    }
+                    metrics.merge(firstChild.metrics);
+                    continue;
+                }
             }
+            metrics.merge(statement.metrics);
         }
 
         // Hint metrics are semantic markers (e.g. `behavior.*`, `workout.emom`),

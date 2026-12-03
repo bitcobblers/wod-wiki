@@ -60,7 +60,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     "format",
     "equipment",
     "quality",
-    "intent"
+    "intent",
+    "discipline",
+    "intensitytier"
   ],
   "factTagKeys": [
     "domain",
@@ -68,8 +70,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     "equipment",
     "quality",
     "intent",
-    "effort",
     "discipline",
+    "intensitytier",
+    "effort",
     "intensity",
     "grade",
     "note",
@@ -127,6 +130,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "quality",
       "intent",
+      "discipline",
+      "intensitytier",
       "type",
       "page",
       "source",
@@ -165,8 +170,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "quality",
       "intent",
-      "effort",
       "discipline",
+      "intensitytier",
+      "effort",
       "intensity",
       "grade",
       "notebook",
@@ -181,8 +187,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "quality",
       "intent",
-      "effort",
       "discipline",
+      "intensitytier",
+      "effort",
       "intensity",
       "grade",
       "note",
@@ -201,8 +208,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "quality",
       "intent",
-      "effort",
       "discipline",
+      "intensitytier",
+      "effort",
       "intensity",
       "grade",
       "note",
@@ -225,6 +233,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "equipment",
       "quality",
       "intent",
+      "discipline",
+      "intensitytier",
       "type",
       "page",
       "source",
@@ -1212,6 +1222,10 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "type": "number",
       "exclusiveMinimum": 0
     },
+    "discipline": {
+      "description": "Movement discipline when kind=\"effort\" (e.g. \"strength\", \"rowing\", \"gymnastics\").",
+      "type": "string"
+    },
     "aliases": {
       "description": "Optional movement/equipment aliases.",
       "type": "array",
@@ -1686,7 +1700,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 ### `ui_set_explorer_query` (Tier 1 — WebMCP UI)
 - **Title**: Set or Run Analytics Explorer WQL Query
 - **Mount Scope**: mounted Metric Explorer route (/dashboards)
-- **Description**: Set or execute an aggregate or find WQL query on the Metric Explorer (`/dashboards`), change the week window (`4`, `8`, `16`), or open the Save-to-Dashboard / Query Settings dialogs.
+- **Description**: Set or execute an aggregate or find WQL query on the Metric Explorer (`/dashboards`), change the week window (`4`, `8`, `16`, or `"all"`), or open the Save-to-Dashboard / Query Settings dialogs.
 - **Input Schema**:
 ```json
 {

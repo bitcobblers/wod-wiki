@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { buildTestNote } from '@bitcobblers/wod-wiki-core/testing';
-import { MemoryFeedTree } from '../../src';
+import { bundledEfforts } from '@bitcobblers/wod-wiki-lang';
+import {
+  MemoryFeedTree,
+  buildQueryServiceStoresFromStorage,
+  saveScopedPropertyOverride,
+} from '../../src';
 import {
   AgentConfirmationRequiredError,
   DOMAIN_AGENT_TOOLS,
@@ -439,6 +444,125 @@ describe('@bitcobblers/wod-wiki-engine/agent — 28 portable domain tools', () =
 
       const rm = await wodScheduleRemoveTool.execute({ scheduleItemId: single.item.id }, ctx);
       expect(rm.removed).toBe(true);
+    } finally {
+      await close();
+    }
+  });
+
+  it('WW-195: wod_catalog_upsert merges top-level met, label, aliases, and discipline into markdown', async () => {
+    const { ctx, close } = await createTestAgentContext();
+    try {
+      // 1. Body-only markdown with top-level met/label/aliases/discipline
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'effort',
+          slug: 'sled-push',
+          label: 'Sled Push',
+          met: 10.5,
+          discipline: 'strength',
+          aliases: ['prowler push'],
+          markdown: '# Sled Push\n\nDrive through the balls of the feet.\n',
+        },
+        ctx,
+      );
+      const bodyOnlyLookup = await wodCatalogLookupTool.execute({ kind: 'effort', slug: 'sled-push' }, ctx);
+      expect(bodyOnlyLookup.items[0]).toMatchObject({
+        slug: 'sled-push',
+        label: 'Sled Push',
+        met: 10.5,
+        aliases: ['prowler push'],
+      });
+      expect(bodyOnlyLookup.items[0]?.markdown).toContain('Drive through the balls of the feet.');
+
+      // 2. Partial frontmatter missing met/label + overriding existing metrics.met
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'effort',
+          slug: 'sled-pull',
+          label: 'Sled Pull',
+          met: 9.2,
+          markdown: '---\nslug: sled-pull\nmetrics.met: 4.0\n---\nBackward drag cues.\n',
+        },
+        ctx,
+      );
+      const partialLookup = await wodCatalogLookupTool.execute({ kind: 'effort', slug: 'sled-pull' }, ctx);
+      expect(partialLookup.items[0]).toMatchObject({
+        slug: 'sled-pull',
+        label: 'Sled Pull',
+        met: 9.2,
+      });
+
+      // 3. Misplaced top-level `met:` in markdown normalized to baseAttributes.met when no arg met passed
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'effort',
+          slug: 'rope-climb',
+          label: 'Rope Climb',
+          markdown: '---\nslug: rope-climb\nlabel: Rope Climb\nmet: 8.5\n---\nLegless or J-hook.\n',
+        },
+        ctx,
+      );
+      const normalizedLookup = await wodCatalogLookupTool.execute({ kind: 'effort', slug: 'rope-climb' }, ctx);
+      expect(normalizedLookup.items[0]).toMatchObject({
+        slug: 'rope-climb',
+        label: 'Rope Climb',
+        met: 8.5,
+      });
+
+      // 4. Equipment body-only markdown auto-injects type: equipment, slug, label, aliases
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'equipment',
+          slug: 'prowler',
+          label: 'Prowler Sled',
+          aliases: ['push sled'],
+          markdown: 'Heavy turf push sled.\n',
+        },
+        ctx,
+      );
+      const eqLookup = await wodCatalogLookupTool.execute({ kind: 'equipment', slug: 'prowler' }, ctx);
+      expect(eqLookup.items[0]).toMatchObject({
+        slug: 'prowler',
+        label: 'Prowler Sled',
+        aliases: ['push sled'],
+      });
+      expect(eqLookup.items[0]?.markdown).toContain('Heavy turf push sled.');
+    } finally {
+      await close();
+    }
+  });
+
+  it('WW-214: catalog lookup and query service effortStore report exact deduplicated counts across clones and overrides', async () => {
+    const { ctx, close } = await createTestAgentContext();
+    try {
+      const baseCount = bundledEfforts.length;
+      const target = bundledEfforts[0]!;
+
+      // Same-slug override on bundled effort -> +0 count change
+      await saveScopedPropertyOverride(ctx.storage, {
+        targetNotebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: target.slug,
+        title: `${target.label} (Custom Override)`,
+        rawContent: `---\nslug: ${target.slug}\nlabel: ${JSON.stringify(target.label)}\nbaseAttributes:\n  met: 11\n---\n`,
+      });
+
+      // Brand-new '-custom' clone -> +1 count change
+      await saveScopedPropertyOverride(ctx.storage, {
+        targetNotebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: `${target.slug}-custom`,
+        title: `${target.label} (Custom)`,
+        rawContent: `---\nslug: ${target.slug}-custom\nlabel: ${JSON.stringify(`${target.label} (Custom)`)}\nbaseAttributes:\n  met: 12\n---\n`,
+      });
+
+      const lookup = await wodCatalogLookupTool.execute({ kind: 'effort', limit: 250 }, ctx);
+      const stores = buildQueryServiceStoresFromStorage(ctx.storage, { coalesce: false });
+      const storeEfforts = await stores.effortStore!.getAllEfforts();
+
+      expect(lookup.totalCount).toBe(baseCount + 1);
+      expect(storeEfforts).toHaveLength(baseCount + 1);
+      expect(new Set(storeEfforts.map((e) => e.slug)).size).toBe(baseCount + 1);
     } finally {
       await close();
     }

@@ -1,7 +1,7 @@
 import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import type { DecorationSet } from "@codemirror/view";
 import { StateField, StateEffect, EditorState, RangeSetBuilder, Facet, Prec } from "@codemirror/state";
-import type { Extension } from "@codemirror/state";
+import type { Extension, Transaction } from "@codemirror/state";
 import { parseFrontmatterBody, type ParsedFrontmatter } from "@bitcobblers/wod-wiki-wql";
 import { patchFrontmatterProperty } from "@bitcobblers/wod-wiki-core";
 import { EFFORT_DISCIPLINES } from "@bitcobblers/wod-wiki-lang";
@@ -149,36 +149,25 @@ function exitToEditorBody(view: EditorView): void {
 }
 
 function triggerAddOrEditProperty(view: EditorView, root?: HTMLElement, _sectionId?: string): void {
-  const { sections } = view.state.field(sectionField);
-  const fm = sections.find((s) => s.type === "frontmatter");
-  if (!fm) {
-    pendingFocus.set(view, { kind: "key", key: "property" });
-    patchPropertyInView(view, "new", ["property"], "", true);
-    return;
-  }
-
+  persistedDetailed.set(view.dom, true);
   if (!view.state.field(frontmatterDetailed)) {
     view.dispatch({ effects: setFrontmatterDetailed.of(true) });
   }
 
   const activeRoot = root ?? view.dom.querySelector<HTMLElement>(".cm-frontmatter-preview");
-  const emptyKey = activeRoot?.querySelector<HTMLInputElement>(
-    'input[data-frontmatter-field="key"]:is([value=""], [value="property"])',
+  const existingDraftKey = activeRoot?.querySelector<HTMLInputElement>(
+    '[data-frontmatter-property-draft] input[data-frontmatter-field="key"]',
   );
-  if (emptyKey) {
-    emptyKey.focus();
-    emptyKey.select?.();
+  if (existingDraftKey) {
+    existingDraftKey.focus();
+    existingDraftKey.select?.();
     return;
   }
 
   const addBtn = activeRoot?.querySelector<HTMLButtonElement>('button[aria-label="Add property"]');
   if (addBtn) {
     addBtn.click();
-    return;
   }
-
-  pendingFocus.set(view, { kind: "key", key: "property" });
-  patchPropertyInView(view, fm.id, ["property"], "", true);
 }
 const widgetCleanup = new WeakMap<HTMLElement, (() => void)[]>();
 const pendingFrontmatterCommit = new WeakMap<HTMLInputElement, () => void>();
@@ -236,6 +225,7 @@ function appendFieldHelper(parent: HTMLElement, text: string): HTMLElement {
 /** Persistent Key/Value column labels — the property rows are a table. */
 function createColumnHeader(): HTMLElement {
   const header = document.createElement("div");
+  header.dataset.frontmatterHeader = "true";
   header.className =
     "flex items-center border-b border-border text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
   const key = document.createElement("div");
@@ -837,6 +827,188 @@ function createSummaryDraftRow(
   return row;
 }
 
+const VALID_DRAFT_KEY_RE = /^[A-Za-z][\w.-]*$/;
+
+/**
+ * Unpersisted generic property draft row (`<key>: <value>`).
+ * Never mutates the CM6 document until a valid non-empty key is committed;
+ * Escape or empty blur discards cleanly with zero transactions.
+ */
+function createPropertyDraftRow(
+  view: EditorView,
+  root: HTMLElement,
+  existingKeys: readonly string[],
+  onCommit: (key: string, value: string | number, focusKind?: "value") => void,
+  onDiscard?: () => void,
+): HTMLElement {
+  const existingKeysSet = new Set(existingKeys);
+  const row = document.createElement("div");
+  row.className =
+    "flex items-center min-h-[34px] border-b border-dashed border-border last:border-b-0 group hover:bg-muted/10 transition-colors max-[479px]:flex-col max-[479px]:items-stretch";
+  row.setAttribute("data-frontmatter-property-draft", "true");
+  row.dataset.frontmatterRow = "property";
+
+  const keyCol = document.createElement("div");
+  keyCol.className =
+    "flex items-center gap-2 px-3 py-1.5 w-36 shrink-0 border-r border-dashed border-border text-muted-foreground max-[479px]:w-auto max-[479px]:border-r-0 max-[479px]:border-b";
+  keyCol.appendChild(createListIcon());
+  const keyInput = document.createElement("input");
+  keyInput.className =
+    "w-full bg-transparent text-xs text-foreground/90 font-medium outline-none truncate hover:bg-muted/30 focus:bg-background focus:ring-1 focus:ring-ring rounded px-1 -mx-1 placeholder:text-field-placeholder";
+  keyInput.value = "";
+  keyInput.placeholder = "Property name…";
+  keyInput.spellcheck = false;
+  keyInput.setAttribute("aria-label", "New property key");
+  keyInput.dataset.frontmatterField = "key";
+  keyInput.setAttribute(
+    "aria-describedby",
+    appendFieldHelper(
+      keyCol,
+      "Property name. Press Enter to apply, Escape to cancel. Arrow keys browse suggested property names.",
+    ).id,
+  );
+  keyCol.appendChild(keyInput);
+  row.appendChild(keyCol);
+
+  const valCol = document.createElement("div");
+  valCol.className = "flex items-center flex-wrap gap-1.5 px-3 py-1.5 flex-1 min-w-0";
+  const valInput = document.createElement("input");
+  valInput.className =
+    "w-full bg-transparent px-1.5 py-0.5 -mx-1.5 text-xs text-foreground outline-none placeholder:text-field-placeholder hover:bg-muted/30 focus:bg-background focus:ring-1 focus:ring-ring rounded transition-colors";
+  valInput.value = "";
+  valInput.placeholder = "Empty";
+  valInput.spellcheck = false;
+  valInput.setAttribute("aria-label", "New property value");
+  valInput.dataset.frontmatterField = "value";
+  valInput.setAttribute(
+    "aria-describedby",
+    appendFieldHelper(valCol, "Property value. Press Enter to apply, Escape to cancel.").id,
+  );
+  valCol.appendChild(valInput);
+  row.appendChild(valCol);
+
+  const actionsCol = document.createElement("div");
+  actionsCol.className = "flex items-center pr-2";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.tabIndex = -1;
+  cancelBtn.setAttribute("aria-label", "Cancel new property");
+  cancelBtn.className =
+    "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground/70 hover:text-destructive p-1 rounded transition-opacity cursor-pointer";
+  cancelBtn.appendChild(createCloseIcon("md"));
+  cancelBtn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+  });
+  actionsCol.appendChild(cancelBtn);
+  row.appendChild(actionsCol);
+
+  let settled = false;
+  const settle = (doCommit: boolean, focusKind?: "value") => {
+    if (settled) return;
+    settled = true;
+    const nextKey = keyInput.value.trim();
+    const curVal = valInput.value.trim();
+    const num = Number(curVal);
+    const parsedVal: string | number = curVal !== "" && !Number.isNaN(num) ? num : curVal;
+    const validKey = Boolean(nextKey && VALID_DRAFT_KEY_RE.test(nextKey) && !existingKeysSet.has(nextKey));
+    const committed = doCommit && validKey;
+    row.remove();
+    if (committed) {
+      onCommit(nextKey, parsedVal, focusKind);
+    } else {
+      onDiscard?.();
+    }
+    view.requestMeasure();
+  };
+
+  cancelBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    settle(false);
+  });
+
+  attachSuggestions(keyInput, view, root, "key", "", existingKeys, () => settle(true, "value"));
+  registerFrontmatterCommit(keyInput, () => {
+    if (!keyInput.isConnected) return;
+    settle(keyInput.value.trim().length > 0);
+  });
+  registerFrontmatterCommit(valInput, () => {
+    if (!valInput.isConnected) return;
+    settle(keyInput.value.trim().length > 0);
+  });
+
+  keyInput.addEventListener("keydown", (e) => {
+// noinspection JSDeprecatedSymbols
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari/WebKit IME composition still emits keyCode 229 after compositionend
+    if (e.isComposing || e.keyCode === 229) return;
+    // Escape discards the draft even when attachSuggestions already closed the
+    // listbox and prevented default on the same event.
+    if (e.key === "Escape") {
+      e.preventDefault();
+      settle(false);
+      return;
+    }
+    if (e.defaultPrevented) return;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const nextKey = keyInput.value.trim();
+      if (!e.shiftKey) {
+        if (nextKey && VALID_DRAFT_KEY_RE.test(nextKey) && !existingKeysSet.has(nextKey)) {
+          settle(true, "value");
+        } else {
+          valInput.focus();
+        }
+      } else {
+        settle(nextKey.length > 0);
+      }
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const nextKey = keyInput.value.trim();
+      if (nextKey && VALID_DRAFT_KEY_RE.test(nextKey) && !existingKeysSet.has(nextKey)) {
+        settle(true, valInput.value.trim() ? undefined : "value");
+      } else if (!valInput.value.trim()) {
+        settle(false);
+      }
+    }
+  });
+
+  valInput.addEventListener("keydown", (e) => {
+// noinspection JSDeprecatedSymbols
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari/WebKit IME composition still emits keyCode 229 after compositionend
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      settle(false);
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      settle(keyInput.value.trim().length > 0);
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        keyInput.focus();
+      } else {
+        settle(keyInput.value.trim().length > 0);
+      }
+    }
+  });
+
+  const onBlur = () => queueMicrotask(() => {
+    if (!row.isConnected) return;
+    if (row.contains(document.activeElement)) return;
+    settle(keyInput.value.trim().length > 0);
+  });
+  keyInput.addEventListener("blur", onBlur);
+  valInput.addEventListener("blur", onBlur);
+
+  return row;
+}
+
 function createTagIcon(): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -1296,6 +1468,7 @@ export class DefaultFrontmatterWidget extends WidgetType {
     box.appendChild(createColumnHeader());
     if (entries.length === 0) {
       const emptyRow = document.createElement("div");
+      emptyRow.dataset.frontmatterEmptyRow = "true";
       emptyRow.className = "px-3 py-2 text-xs text-muted-foreground/60 italic";
       emptyRow.textContent = "No properties";
       box.appendChild(emptyRow);
@@ -1395,6 +1568,12 @@ export class DefaultFrontmatterWidget extends WidgetType {
           if ((e.metaKey || e.ctrlKey) && e.key === ";") {
             e.preventDefault();
             triggerAddOrEditProperty(view, root, this.sectionId);
+            return;
+          }
+          if (e.key === "Escape" && !e.defaultPrevented) {
+            e.preventDefault();
+            keyInput.value = currentKey;
+            keyInput.blur();
             return;
           }
           if (e.defaultPrevented) return;
@@ -1926,24 +2105,44 @@ export class DefaultFrontmatterWidget extends WidgetType {
       addBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        persistedDetailed.set(view.dom, true);
         if (!this.detailed) {
-          persistedDetailed.set(view.dom, true);
           view.dispatch({ effects: setFrontmatterDetailed.of(true) });
         }
-        let newKey = "property";
-        let count = 1;
-        while (newKey in meta) {
-          count++;
-          newKey = `property_${count}`;
-        }
-        pendingFocus.set(view, { kind: "key", key: newKey });
-        patchPropertyInView(view, this.sectionId, [newKey], "", true);
         const activeRoot = view.dom.querySelector<HTMLElement>(".cm-frontmatter-preview") ?? root;
-        const keyField = activeRoot.querySelector<HTMLInputElement>(
-          `[data-frontmatter-row="${newKey}"] [data-frontmatter-field="key"]`,
+        const activeBox = activeRoot.querySelector<HTMLElement>("[data-frontmatter-properties]") ?? box;
+        const existingDraft = activeRoot.querySelector<HTMLInputElement>(
+          '[data-frontmatter-property-draft] input[data-frontmatter-field="key"]',
         );
-        keyField?.focus();
-        keyField?.select();
+        if (existingDraft) {
+          existingDraft.focus();
+          existingDraft.select?.();
+          return;
+        }
+        const existingKeys = Object.keys(meta);
+        const emptyNotice = activeBox.querySelector<HTMLElement>('[data-frontmatter-empty-row="true"]');
+        emptyNotice?.remove();
+        const draftRow = createPropertyDraftRow(
+          view,
+          activeRoot,
+          existingKeys,
+          (nextKey, nextVal, focusKind) => {
+            if (focusKind) pendingFocus.set(view, { kind: focusKind, key: nextKey });
+            patchPropertyInView(view, this.sectionId, [nextKey], nextVal, true);
+          },
+          () => {
+            if (existingKeys.length === 0 && !activeBox.querySelector('[data-frontmatter-row]')) {
+              const restored = document.createElement("div");
+              restored.dataset.frontmatterEmptyRow = "true";
+              restored.className = "px-3 py-2 text-xs text-muted-foreground/60 italic";
+              restored.textContent = "No properties";
+              activeBox.appendChild(restored);
+            }
+          },
+        );
+        activeBox.appendChild(draftRow);
+        draftRow.querySelector<HTMLInputElement>('input[data-frontmatter-field="key"]')?.focus();
+        view.requestMeasure();
       });
       addBtn.addEventListener("keydown", (e) => {
         if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
@@ -2123,12 +2322,15 @@ export class DefaultFrontmatterWidget extends WidgetType {
 }
 
 class EmptyFrontmatterWidget extends WidgetType {
-  constructor(readonly detailed: boolean = false) {
+  constructor(
+    readonly detailed: boolean = false,
+    readonly reloadVersion: number = 0,
+  ) {
     super();
   }
 
   eq(other: EmptyFrontmatterWidget): boolean {
-    return this.detailed === other.detailed;
+    return this.detailed === other.detailed && this.reloadVersion === other.reloadVersion;
   }
 
   ignoreEvent(): boolean {
@@ -2137,6 +2339,8 @@ class EmptyFrontmatterWidget extends WidgetType {
 
   toDOM(view: EditorView): HTMLElement {
     const root = document.createElement("div");
+    widgetCleanup.set(root, []);
+    attachExternalCommitFlush(root);
     root.className = "cm-frontmatter-preview py-2 font-sans select-none";
     root.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
@@ -2185,15 +2389,34 @@ class EmptyFrontmatterWidget extends WidgetType {
       e.preventDefault();
       e.stopPropagation();
       persistedDetailed.set(view.dom, true);
-      view.dispatch({ effects: setFrontmatterDetailed.of(true) });
-      pendingFocus.set(view, { kind: "key", key: "property" });
-      patchPropertyInView(view, "new", ["property"], "", true);
+      if (!this.detailed) view.dispatch({ effects: setFrontmatterDetailed.of(true) });
       const activeRoot = view.dom.querySelector<HTMLElement>(".cm-frontmatter-preview") ?? root;
-      const keyField = activeRoot.querySelector<HTMLInputElement>(
-        '[data-frontmatter-row="property"] [data-frontmatter-field="key"]',
+      const existingDraft = activeRoot.querySelector<HTMLInputElement>(
+        '[data-frontmatter-property-draft] input[data-frontmatter-field="key"]',
       );
-      keyField?.focus();
-      keyField?.select();
+      if (existingDraft) {
+        existingDraft.focus();
+        existingDraft.select?.();
+        return;
+      }
+      const draftRow = createPropertyDraftRow(
+        view,
+        activeRoot,
+        [],
+        (nextKey, nextVal, focusKind) => {
+          if (focusKind) pendingFocus.set(view, { kind: focusKind, key: nextKey });
+          patchPropertyInView(view, "new", [nextKey], nextVal, true);
+        },
+        () => {
+          if (!activeRoot.querySelector('[data-frontmatter-row]')) {
+            activeRoot.querySelector('[data-frontmatter-header="true"]')?.remove();
+          }
+        },
+      );
+      activeRoot.appendChild(draftRow);
+      ensureColumnHeader(activeRoot, draftRow);
+      draftRow.querySelector<HTMLInputElement>('input[data-frontmatter-field="key"]')?.focus();
+      view.requestMeasure();
     });
     addBtn.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
@@ -2303,12 +2526,31 @@ class EmptyFrontmatterWidget extends WidgetType {
     root.appendChild(actionsRow);
     return root;
   }
+
+  destroy(dom: HTMLElement): void {
+    widgetCleanup.get(dom)?.forEach((close) => close());
+    widgetCleanup.delete(dom);
+  }
+}
+
+function isFullDocReplacement(tr: Transaction): boolean {
+  if (!tr.docChanged) return false;
+  let fullReplace = false;
+  const startLen = tr.startState.doc.length;
+  tr.changes.iterChangedRanges((fromA, toA, _fromB, toB) => {
+    if (fromA === 0 && toA === startLen && (startLen > 0 || toB > 0)) {
+      fullReplace = true;
+    }
+  });
+  return fullReplace;
 }
 
 const referenceReloadVersion = StateField.define<number>({
   create: () => 0,
   update(version, tr) {
-    return tr.effects.some((e) => e.is(referenceIndexReload)) ? version + 1 : version;
+    return tr.effects.some((e) => e.is(referenceIndexReload)) || isFullDocReplacement(tr)
+      ? version + 1
+      : version;
   },
 });
 
@@ -2350,7 +2592,7 @@ function buildFrontmatterDecos(state: EditorState): DecorationSet {
       0,
       0,
       Decoration.widget({
-        widget: new EmptyFrontmatterWidget(state.field(frontmatterDetailed)),
+        widget: new EmptyFrontmatterWidget(state.field(frontmatterDetailed), reloadVersion),
         side: -1,
         block: true,
       }),
@@ -2368,6 +2610,7 @@ export const frontmatterPreviewField = StateField.define<DecorationSet>({
     if (
       tr.reconfigured ||
       tr.effects.some((e) => e.is(referenceIndexReload) || e.is(setFrontmatterDetailed) || e.is(setFrontmatterSource)) ||
+      tr.startState.field(referenceReloadVersion, false) !== tr.state.field(referenceReloadVersion, false) ||
       tr.startState.field(frontmatterDetailed, false) !== tr.state.field(frontmatterDetailed, false) ||
       tr.startState.field(frontmatterSource, false) !== tr.state.field(frontmatterSource, false) ||
       tr.startState.readOnly !== tr.state.readOnly ||

@@ -180,7 +180,7 @@ export function RpePopoverControl({
           role="dialog"
           aria-label="Rate session RPE"
           data-testid={resultId ? `rpe-scale-${resultId}` : 'session-rpe-popover'}
-          className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
+          className="absolute left-0 sm:left-auto sm:right-0 top-full z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-foreground">Session Effort (RPE)</span>
@@ -340,6 +340,7 @@ export function SessionSummaryCard({
       data-testid="session-summary-card"
       data-result-id={run.resultId}
       className={cn(
+        'min-w-0 max-w-full',
         !bare && 'rounded-xl border border-border bg-card text-card-foreground p-3.5 sm:p-4',
         bare && 'p-2.5 sm:p-3',
         className,
@@ -361,7 +362,7 @@ export function SessionSummaryCard({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
           <RpePopoverControl
             rpe={summary.rpe ?? null}
             resultId={run.resultId}
@@ -409,9 +410,9 @@ export function SessionSummaryCard({
       <div className={cn("pt-3 grid grid-cols-1 gap-4", rollups.length > 0 && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:divide-x divide-border/60")}>
         <dl
           data-testid="session-summary-kpis"
-          className="grid grid-cols-2 gap-x-6 gap-y-3 lg:pr-5"
+          className="grid grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-3 lg:pr-5"
         >
-          <div>
+          <div className="min-w-0">
             <dt className="text-[11px] font-medium text-muted-foreground">Duration</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {formatSummaryDurationMMSS(summary.elapsedMs)}
@@ -422,14 +423,14 @@ export function SessionSummaryCard({
               </dd>
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-[11px] font-medium text-muted-foreground">{primaryWorkLabel}</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {primaryWorkValue}
             </dd>
             {primaryWorkSub && <dd className="text-[11px] text-muted-foreground tabular-nums">{primaryWorkSub}</dd>}
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-[11px] font-medium text-muted-foreground">Total Reps</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {summary.totalReps > 0 ? formatCompactNum(summary.totalReps) : '—'}
@@ -440,7 +441,7 @@ export function SessionSummaryCard({
               </dd>
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-[11px] font-medium text-muted-foreground">{intensityLabel}</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {intensityValue}
@@ -481,7 +482,7 @@ export function SessionSummaryCard({
                         : '—';
                 return (
                   <li key={item.effortSlug} className="flex items-center justify-between gap-3 py-1.5 text-xs">
-                    <div className="min-w-0 flex items-baseline gap-2">
+                    <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="font-medium text-foreground truncate">{item.label}</span>
                       {prHit && <PRBadge improvement={prHit.improvement} unit={prHit.unit} />}
                       <span className="text-[11px] text-muted-foreground tabular-nums">

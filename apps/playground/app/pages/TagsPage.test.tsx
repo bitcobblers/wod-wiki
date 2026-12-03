@@ -274,4 +274,22 @@ describe('TagsPage — the tag editor at /t/:type/:tag', () => {
         const drilldown = await waitFor(() => screen.getByTestId('tag-detail-notes-list'), { timeout: 5000 });
         expect(drilldown.textContent).toContain('Heavy Back Squat');
     });
+
+    it('WW-124: renders /t/discipline/rowing and /t/intensitytier/high detail views without falling back to generic Tags hub', async () => {
+        await storageService.putTag({ id: 'tag-rowing', label: 'rowing', type: 'discipline', createdAt: 1000 });
+        await storageService.putTag({ id: 'tag-high', label: 'high', type: 'intensitytier', createdAt: 1000 });
+
+        const discView = renderTagRoute('/t/discipline/rowing');
+        await waitFor(
+            () => expect(screen.getByRole('heading', { level: 1, name: '#rowing' })).toBeTruthy(),
+            { timeout: 5000 },
+        );
+        discView.unmount();
+
+        renderTagRoute('/t/intensitytier/high');
+        await waitFor(
+            () => expect(screen.getByRole('heading', { level: 1, name: '#high' })).toBeTruthy(),
+            { timeout: 5000 },
+        );
+    });
 });

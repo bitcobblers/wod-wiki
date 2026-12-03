@@ -9,8 +9,10 @@
  *  - `/subscribe?feed=invalid`: shows error notice without duplicate stacked URL forms
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { renderWithPlaygroundHost } from '@/testing/host';
+import { TEST_IDS } from '@/lib/testIds';
 import { SubscribePage } from './SubscribePage';
 import { resetFeedSubscriptionsForTest } from '@/services/feed/feedSubscriptions';
 import { customFeedSources } from '@/services/feed/feedSources';
@@ -225,5 +227,88 @@ describe('SubscribePage (WW-013)', () => {
     expect(screen.getByTestId('unknown-feed-intake-banner')).toBeTruthy();
     // Only the single top URL form exists; no duplicate form inside the invalid banner.
     expect(screen.getAllByRole('textbox').length).toBe(1);
+  });
+
+  it('WW-207: shows Inspecting…, disabled, aria-busy, and main data-agent-status=loading while probing manifest', async () => {
+    const customUrl = 'https://slow.example.org/workouts/';
+    const deferred = Promise.withResolvers<ProbedFeedManifest>();
+    const probeSpy = vi.spyOn(feedCatalogModule, 'probeFeedManifest').mockReturnValue(deferred.promise);
+
+    const host = await renderWithPlaygroundHost(<SubscribePage />, { route: '/subscribe' });
+    try {
+      const main = document.querySelector('main') as HTMLElement;
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
+      expect(main.getAttribute('aria-busy')).toBe('false');
+      expect(host.readAgentViewState().status).toBe('ready');
+
+      const input = screen.getByLabelText('Feed directory URL') as HTMLInputElement;
+      const inspectBtn = screen.getByTestId(TEST_IDS.SUBSCRIBE_INSPECT_BUTTON) as HTMLButtonElement;
+
+      fireEvent.change(input, { target: { value: customUrl } });
+      await act(async () => {
+        fireEvent.click(inspectBtn);
+      });
+      // Rapid second click while probing must not re-fire probeFeedManifest
+      fireEvent.click(inspectBtn);
+
+      expect(probeSpy).toHaveBeenCalledTimes(1);
+      expect(inspectBtn.disabled).toBe(true);
+      expect(inspectBtn.getAttribute('aria-busy')).toBe('true');
+      expect(inspectBtn.textContent).toContain('Inspecting…');
+      expect(main.getAttribute('data-agent-status')).toBe('loading');
+      expect(main.getAttribute('aria-busy')).toBe('true');
+      expect(host.readAgentViewState().status).toBe('loading');
+
+      await act(async () => {
+        deferred.resolve(
+          makeProbedManifest({
+            url: customUrl,
+            name: 'Slow Feed',
+          }),
+        );
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(main.getAttribute('data-agent-status')).toBe('ready');
+      });
+      expect(main.getAttribute('aria-busy')).toBe('false');
+      expect(host.readAgentViewState().status).toBe('ready');
+      expect(inspectBtn.disabled).toBe(false);
+      expect(inspectBtn.getAttribute('aria-busy')).toBe('false');
+      expect(inspectBtn.textContent).toContain('Inspect Feed');
+      expect(screen.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER).textContent).toContain('Slow Feed');
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it('WW-207: disables registered FeedInspectCard Subscribe button and holds loading status while probing', async () => {
+    const deferred = Promise.withResolvers<ProbedFeedManifest>();
+    vi.spyOn(feedCatalogModule, 'probeFeedManifest').mockReturnValue(deferred.promise);
+
+    const host = await renderWithPlaygroundHost(<SubscribePage />, {
+      route: '/subscribe?source=https%3A%2F%2Fbitcobblers.github.io%2Fwod-wiki-sport-hyrox%2F',
+    });
+    try {
+      const main = document.querySelector('main') as HTMLElement;
+      const subBtn = screen.getByTestId(TEST_IDS.REGISTERED_FEED_SUBSCRIBE_BTN) as HTMLButtonElement;
+      expect(main.getAttribute('data-agent-status')).toBe('loading');
+      expect(subBtn.disabled).toBe(true);
+      expect(subBtn.getAttribute('aria-busy')).toBe('true');
+
+      await act(async () => {
+        deferred.resolve(makeProbedManifest());
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(main.getAttribute('data-agent-status')).toBe('ready');
+      });
+      expect(subBtn.disabled).toBe(false);
+      expect(subBtn.getAttribute('aria-busy')).toBe('false');
+    } finally {
+      await host.cleanup();
+    }
   });
 });

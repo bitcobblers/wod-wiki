@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -8,9 +8,17 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
+  Button,
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogTitle,
+  Input,
 } from '@bitcobblers/wod-wiki-ui/primitives'
+import { applyNoteRenameToContent, normalizeNoteTitle } from '@/lib/noteTitle'
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider'
 import { TEST_IDS } from '@/lib/testIds'
 import { exportNote } from '@/services/ExportImportService'
@@ -38,6 +46,8 @@ export interface UseNoteActionsOptions {
   deleteRedirectTo?: string
   /** Optional content provider override. */
   provider?: IndexedDBContentProvider
+  /** Optional explicit rename handler (e.g. `draft.renameTitle` on NoteByIdPage). */
+  onRename?: (note: HistoryRecord, nextTitle: string) => Promise<HistoryRecord | void>
   /** Called when "Add timer" mutates the note's Markdown content. */
   onMutateContent?: (note: HistoryRecord, nextContent: string) => void
   /** Optional "Upgrade to Page" / "Edit page route" handler (NoteByIdPage). */
@@ -63,6 +73,7 @@ export function buildNoteHelpfulActionsForEntry(params: {
   onEditPageSlug?: (note: HistoryRecord) => void
   onAddWidget?: (note: HistoryRecord) => void
   onMutateContent?: (note: HistoryRecord, nextContent: string) => void
+  onRequestRename?: (note: HistoryRecord) => void
   onOpenPromotion: (note: HistoryRecord) => void
   onOpenPlacement: (note: HistoryRecord, mode: NotePlacementMode) => void
   onCopyLink: (note: HistoryRecord) => void
@@ -78,6 +89,7 @@ export function buildNoteHelpfulActionsForEntry(params: {
     onEditPageSlug,
     onAddWidget,
     onMutateContent,
+    onRequestRename,
     onOpenPromotion,
     onOpenPlacement,
     onCopyLink,
@@ -86,6 +98,18 @@ export function buildNoteHelpfulActionsForEntry(params: {
   } = params
 
   return [
+    ...(!isReadOnly && onRequestRename
+      ? [
+          {
+            id: 'rename-note',
+            label: 'Rename note',
+            icon: Pencil,
+            group: 'author' as const,
+            testId: TEST_IDS.L3_RENAME_NOTE,
+            onRun: () => onRequestRename(entry),
+          },
+        ]
+      : []),
     ...(!isReadOnly && onMutateContent
       ? [
           {
@@ -191,6 +215,7 @@ export function useNoteActions(options: UseNoteActionsOptions) {
     isReadOnly = false,
     deleteRedirectTo = ROUTE_PATTERNS.journal,
     provider = defaultProvider,
+    onRename,
     onMutateContent,
     onEditPageSlug,
     onAddWidget,
@@ -203,6 +228,11 @@ export function useNoteActions(options: UseNoteActionsOptions) {
   const navigate = useNavigate()
   const [placement, setPlacement] = useState<NotePlacementMode | null>(null)
   const [promotionOpen, setPromotionOpen] = useState(false)
+  const [renameTarget, setRenameTarget] = useState<HistoryRecord | null>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [renameError, setRenameError] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [deletingNote, setDeletingNote] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -237,7 +267,59 @@ export function useNoteActions(options: UseNoteActionsOptions) {
     setDeleteError(null)
     setPlacement(null)
     setPromotionOpen(false)
+    setRenameOpen(false)
+    setRenameTarget(null)
+    setRenameError(null)
   }, [entry?.id])
+
+  const openRename = useCallback(
+    (target?: HistoryRecord) => {
+      const resolved = target ?? entry
+      if (!resolved || isReadOnly) return
+      setRenameTarget(resolved)
+      setRenameValue(normalizeNoteTitle(resolved.title))
+      setRenameError(null)
+      setRenameOpen(true)
+    },
+    [entry, isReadOnly],
+  )
+
+  const handleConfirmRename = useCallback(
+    async (e?: FormEvent) => {
+      e?.preventDefault()
+      const target = renameTarget ?? entry
+      if (!target || isReadOnly || renaming) return
+      const clean = normalizeNoteTitle(renameValue)
+      if (!clean) {
+        setRenameError('Title cannot be empty.')
+        return
+      }
+      setRenaming(true)
+      setRenameError(null)
+      try {
+        if (onRename) {
+          await onRename(target, clean)
+        } else {
+          await waitForPendingNoteSave(target.id)
+          const nextContent = applyNoteRenameToContent(target.rawContent, clean, target.title)
+          const updated = await provider.updateRecord(target.id, {
+            title: clean,
+            ...(nextContent !== target.rawContent
+              ? { rawContent: nextContent, expectedSourceRevision: target.sourceRevision }
+              : {}),
+          })
+          onUpdated?.(updated)
+        }
+        setRenameOpen(false)
+        setRenameTarget(null)
+      } catch (err) {
+        setRenameError(err instanceof Error ? err.message : 'Failed to rename note.')
+      } finally {
+        setRenaming(false)
+      }
+    },
+    [entry, isReadOnly, onRename, onUpdated, provider, renameTarget, renameValue, renaming],
+  )
 
   const handleCopyLink = useCallback((target: HistoryRecord) => {
     const url = `${window.location.origin}${notePath(target.id)}`
@@ -283,6 +365,7 @@ export function useNoteActions(options: UseNoteActionsOptions) {
       onEditPageSlug,
       onAddWidget,
       onMutateContent,
+      onRequestRename: !isReadOnly ? openRename : undefined,
       onOpenPromotion: () => setPromotionOpen(true),
       onOpenPlacement: (_note, mode) => setPlacement(mode),
       onCopyLink: handleCopyLink,
@@ -302,11 +385,86 @@ export function useNoteActions(options: UseNoteActionsOptions) {
     onAddWidget,
     onEditPageSlug,
     onMutateContent,
+    openRename,
     provider,
   ])
 
+  const renameTargetEntry = renameTarget ?? entry
+
   const dialogs = entry ? (
     <>
+      {!isReadOnly && (
+        <Dialog
+          open={renameOpen}
+          onOpenChange={(open) => {
+            if (!renaming) {
+              setRenameOpen(open)
+              if (!open) {
+                setRenameError(null)
+                setRenameTarget(null)
+              }
+            }
+          }}
+        >
+          <DialogBackdrop />
+          <DialogContent
+            data-testid={TEST_IDS.NOTE_RENAME_DIALOG}
+            className="max-w-md bg-popover text-popover-foreground border border-border"
+          >
+            <form onSubmit={(e) => void handleConfirmRename(e)} className="space-y-4">
+              <DialogHeader>
+                <DialogTitle>Rename note</DialogTitle>
+                <DialogDescription>
+                  Update the display title for &ldquo;{normalizeNoteTitle(renameTargetEntry?.title) || 'Untitled note'}&rdquo;.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-1.5">
+                <label htmlFor="note-rename-title-input" className="block text-xs font-medium text-foreground">
+                  Title
+                </label>
+                <Input
+                  id="note-rename-title-input"
+                  type="text"
+                  value={renameValue}
+                  onValueChange={setRenameValue}
+                  disabled={renaming}
+                  autoFocus
+                  placeholder="Enter note title…"
+                  aria-label="Note title"
+                  data-testid={TEST_IDS.NOTE_RENAME_INPUT}
+                />
+              </div>
+              {renameError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {renameError}
+                </p>
+              )}
+              <DialogFooter className="gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={renaming}
+                  onClick={() => {
+                    setRenameOpen(false)
+                    setRenameError(null)
+                    setRenameTarget(null)
+                  }}
+                  data-testid={TEST_IDS.NOTE_RENAME_CANCEL}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={renaming || !normalizeNoteTitle(renameValue)}
+                  data-testid={TEST_IDS.NOTE_RENAME_SUBMIT}
+                >
+                  {renaming ? 'Saving…' : 'Save title'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
       {placement !== null && (
         <NotePlacementDialog
           open
@@ -382,6 +540,8 @@ export function useNoteActions(options: UseNoteActionsOptions) {
     setPlacement,
     promotionOpen,
     setPromotionOpen,
+    renameOpen,
+    openRename,
     confirmDeleteOpen,
     setConfirmDeleteOpen,
     deletingNote,

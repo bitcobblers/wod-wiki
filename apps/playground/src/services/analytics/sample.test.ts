@@ -28,8 +28,10 @@ describe('sample analytics dataset', () => {
     const before = await hasSampleData();
     expect(before).toBe(false);
 
-    const { facts } = await loadSampleData();
+    const { facts, notesCreated, sessionsCreated } = await loadSampleData();
     expect(facts).toBeGreaterThan(0);
+    expect(notesCreated).toBe(56);
+    expect(sessionsCreated).toBe(56);
 
     expect(await hasSampleData()).toBe(true);
     const notes = await service.getNotesForTag('sample');
@@ -147,6 +149,8 @@ describe('sample analytics dataset', () => {
     const first = await loadSampleData();
     const second = await loadSampleData();
     expect(second.facts).toBe(first.facts);
+    expect(second.notesCreated).toBe(0);
+    expect(second.sessionsCreated).toBe(0);
 
     const events = await service.scanAll();
     const sampleEvents = events.filter((event) => event.noteId.startsWith('sample-') && event.grain === 'summary');

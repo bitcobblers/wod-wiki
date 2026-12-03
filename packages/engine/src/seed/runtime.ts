@@ -3,7 +3,7 @@ import type { EventRecord, IStorage, IReadWriteStore, Session } from '@bitcobble
 import { userDeletedSeedNoteId } from '@bitcobblers/wod-wiki-storage';
 import type { IEffort, IEquipment } from '@bitcobblers/wod-wiki-lang';
 import { parseEffortFile, parseEquipmentFile } from '@bitcobblers/wod-wiki-lang';
-import { hasLegacyIdentity, migrateLegacyChunkId, migrateLegacyRow } from '@bitcobblers/wod-wiki-wql';
+import { hasLegacyIdentity, migrateLegacyChunkId, migrateLegacyRow, WQL_TYPED_TAG_KEYS } from '@bitcobblers/wod-wiki-wql';
 import { extractTypedTags, readFrontmatterMeta } from '../exchange';
 import { DASHBOARDS_CHUNK_ID, EFFORTS_CHUNK_ID, EQUIPMENT_CHUNK_ID, SEED_NAMESPACE, SEED_REGISTERED_WIDGETS, SEED_SCHEMA, feedIdOfMetaKey, notebookSlugForChunkId, seedNoteSourceId, seedPrecedenceRank, type SeedManifest, type SeedMetaRecord, type SeedRow } from './contract';
 import { assertSeedManifest, assertSeedRows } from './validation';
@@ -26,6 +26,14 @@ function equal(a: unknown, b: unknown): boolean {
 function titleFromPath(path: string): string {
   return (path.split('/').at(-1) ?? path).replace(/\.md$/, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
+const shouldUpgradeTypedTag = (currentType: string | undefined, incomingType: string | undefined): boolean => {
+  if (!incomingType) return false;
+  if (!currentType) return true;
+  const currentIdx = (WQL_TYPED_TAG_KEYS as readonly string[]).indexOf(currentType);
+  const incomingIdx = (WQL_TYPED_TAG_KEYS as readonly string[]).indexOf(incomingType);
+  return currentIdx !== -1 && incomingIdx !== -1 && incomingIdx < currentIdx;
+};
+
 function refreshedBlocks(existing: Note, rawContent: string, sourceRevision: number): Record<string, NoteBlock> {
   const old = existing.rawContent;
   let from = 0, endOld = old.length, endNew = rawContent.length;
@@ -522,7 +530,7 @@ async function applyPreparedSeedChunkInTx(
       for (const item of extractTypedTags(row.content)) {
         let tag = tagsByLabel.get(item.label);
         if (!tag) { tag = { id: tagIds.get(item.label)!, label: item.label, type: item.type, createdAt: write.meta.importedAt }; changedTags.push(tag); tagsByLabel.set(item.label, tag); }
-        else if (item.type && !tag.type) { tag = { ...tag, type: item.type }; changedTags.push(tag); tagsByLabel.set(item.label, tag); }
+        else if (shouldUpgradeTypedTag(tag.type, item.type)) { tag = { ...tag, type: item.type }; changedTags.push(tag); tagsByLabel.set(item.label, tag); }
         if (wantedTags.has(tag.id)) continue;
         wantedTags.add(tag.id);
         const link = currentTags[n].find((l) => l.tagId === tag.id);

@@ -6,6 +6,7 @@ import {
   MetricType,
   createMetricOwnershipLedger,
   fieldRefKey,
+  isStructuralContainerEffort,
   normalizeFieldPath,
   valueKindOf,
   type AnalyticsDataPoint,
@@ -204,22 +205,22 @@ export function normalizeSummaryFacts(
 /** Identity for unified event-row emission — same fields as the fact identity. */
 export type EventRowIdentity = SummaryFactIdentity;
 
-const STRUCTURAL_EFFORT_SLUGS = new Set([
-  'amrap',
-  'emom',
-  'tabata',
-  'for time',
-  'for-time',
-  'rounds',
-]);
-
 function firstEffortSlug(metrics: StoredOutputStatement['metrics']): string | undefined {
   const loose = metrics as readonly { type?: string; value?: unknown; metadata?: Record<string, unknown> }[];
+  // Prefer resolved effort-data slug so detail rows align with summary effortSlug (WW-212).
+  for (const m of loose) {
+    if (m.type === 'effort-data' && m.value && typeof m.value === 'object') {
+      const resolvedSlug = (m.value as { slug?: unknown }).slug;
+      if (typeof resolvedSlug === 'string' && resolvedSlug && !isStructuralContainerEffort(resolvedSlug)) {
+        return resolvedSlug;
+      }
+    }
+  }
   for (const m of loose) {
     const slug = metadataString(m.metadata, 'effortSlug');
-    if (slug && !STRUCTURAL_EFFORT_SLUGS.has(slug.trim().toLowerCase())) return slug;
+    if (slug && !isStructuralContainerEffort(slug)) return slug;
     if (m.type === 'effort' || m.type === MetricType.Effort) {
-      if (typeof m.value === 'string' && m.value && !STRUCTURAL_EFFORT_SLUGS.has(m.value.trim().toLowerCase())) {
+      if (typeof m.value === 'string' && m.value && !isStructuralContainerEffort(m.value)) {
         return m.value;
       }
     }
@@ -270,6 +271,8 @@ export function toEventRows(
     text: output.text,
     dialect: output.dialect,
     completionReason: output.completionReason,
+    ...(output.blockType !== undefined ? { blockType: output.blockType } : {}),
+    ...(output.isContainer !== undefined ? { isContainer: output.isContainer } : {}),
     blockId: identity.blockId,
     blockVersion: identity.blockVersion,
   }));
@@ -418,9 +421,18 @@ export function projectEventToFacts(record: EventRecord, filter?: ProjectEventTo
   const label = metrics.find(m => m.type === MetricType.Label);
   const labelName = label ? String(label.value ?? label.image ?? '') : '';
   const effortMetric = metrics.find(m => m.type === MetricType.Effort || m.type === 'effort');
+  const effortDataMetric = (record.metrics as readonly { type?: string; value?: unknown }[])
+    .find(m => m.type === 'effort-data' && m.value && typeof m.value === 'object');
+  const effortDataSlug =
+    effortDataMetric && typeof (effortDataMetric.value as { slug?: unknown }).slug === 'string'
+      ? (effortDataMetric.value as { slug: string }).slug
+      : undefined;
   const effortSlug = metadataString(metrics[0]?.metadata, 'effortSlug')
-    ?? record.effortSlug
-    ?? (effortMetric && typeof effortMetric.value === 'string' ? effortMetric.value : undefined);
+    ?? (record.effortSlug && !isStructuralContainerEffort(record.effortSlug) ? record.effortSlug : undefined)
+    ?? (effortDataSlug && !isStructuralContainerEffort(effortDataSlug) ? effortDataSlug : undefined)
+    ?? (effortMetric && typeof effortMetric.value === 'string' && !isStructuralContainerEffort(effortMetric.value)
+      ? effortMetric.value
+      : undefined);
   // A grade-typed metric (user-authored `grade: V8` or catalog-stamped)
   // names the observation's climb grade — the dim/filter twin of effortSlug.
   const gradeMetric = metrics.find(m => m.type === MetricType.Grade || m.type === 'grade');
@@ -523,5 +535,7 @@ export function eventsToStoredLogs(events: readonly EventRecord[]): StoredOutput
     text: row.text,
     dialect: row.dialect,
     completionReason: row.completionReason,
+    ...(row.blockType !== undefined ? { blockType: row.blockType } : {}),
+    ...(row.isContainer !== undefined ? { isContainer: row.isContainer } : {}),
   }));
 }

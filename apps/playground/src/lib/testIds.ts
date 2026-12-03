@@ -123,6 +123,8 @@ export const TEST_IDS = {
   EFFORT_DETAIL_DELETE_BTN: 'effort-detail-delete-btn',
   EFFORT_DETAIL_NOTEBOOK_EDITOR: 'effort-detail-notebook-editor',
   EFFORT_DETAIL_ANALYTICS_PLACEHOLDER: 'effort-detail-analytics-placeholder',
+  EFFORT_DETAIL_RESOLVED_PANEL: 'effort-detail-resolved-panel',
+  EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE: 'effort-detail-unsupported-tab-notice',
   EFFORT_NOT_FOUND: 'effort-not-found',
   EFFORT_NOT_FOUND_CREATE_BTN: 'effort-not-found-create-btn',
   EFFORT_NOT_FOUND_ALIAS_BTN: 'effort-not-found-alias-btn',
@@ -204,6 +206,8 @@ export const TEST_IDS = {
   WIDGET_COMPOSER_WQL: 'widget-composer-wql',
   WIDGET_COMPOSER_APPLY: 'widget-composer-apply',
   PROPERTY_TABLE: 'property-table',
+  PROPERTY_TABLE_GROUP_HEADER: 'property-table-group-header',
+  SAMPLE_DATA_LOAD_BUTTON: 'sample-data-load-button',
   LIBRARY_ROW_NOTEBOOK: 'library-row-notebook',
   NOTEBOOKS_CREATE_BUTTON: 'notebooks-create-button',
 
@@ -222,6 +226,10 @@ export const TEST_IDS = {
   PLACEMENT_MOVE_BTN: 'placement-move-btn',
   PLACEMENT_REMOVE_BTN: 'placement-remove-btn',
   PLACEMENT_CLONE_SUBMIT_BTN: 'placement-clone-submit-btn',
+  NOTE_RENAME_DIALOG: 'note-rename-dialog',
+  NOTE_RENAME_INPUT: 'note-rename-input',
+  NOTE_RENAME_SUBMIT: 'note-rename-submit',
+  NOTE_RENAME_CANCEL: 'note-rename-cancel',
 
   // ── Publication Visibility, Promotion & Scoped Property Overrides ──────────
   PUBLICATION_PILL: 'publication-pill',
@@ -230,6 +238,7 @@ export const TEST_IDS = {
   PROMOTION_CLONE_READONLY_BTN: 'promotion-clone-readonly-btn',
   PROMOTION_NEW_NOTEBOOK_INPUT: 'promotion-new-notebook-input',
   PROMOTION_NEW_NOTEBOOK_SUBMIT: 'promotion-new-notebook-submit',
+  PROMOTION_NOTEBOOK_REMOVE_PREFIX: 'promotion-notebook-remove-',
   PUBLICATION_NOTEBOOK_PUBLIC_TOGGLE: 'publication-notebook-public-toggle',
   PUBLICATION_EXPORT_REPO_ZIP_BTN: 'publication-export-repo-zip-btn',
   PROPERTY_OVERRIDE_SHEET: 'property-override-sheet',
@@ -246,6 +255,7 @@ export const TEST_IDS = {
   FEED_INTAKE_ONCE: 'feed-intake-once',
 
   FEED_SUBSCRIPTION_INTAKE: 'feed-subscription-intake',
+  SUBSCRIBE_INSPECT_BUTTON: 'subscribe-inspect-button',
   REGISTERED_FEED_INTAKE_CARD: 'registered-feed-intake-card',
   REGISTERED_FEED_SUBSCRIBE_BTN: 'registered-feed-subscribe-btn',
   FEED_DETAIL_SUBSCRIBE_BUTTON: 'feed-detail-subscribe-button',
@@ -281,6 +291,8 @@ export const TEST_IDS = {
   LOAD_ZIP_INTAKE: 'load-zip-intake',
   BUNDLE_FILE_INPUT: 'bundle-file-input',
   BUNDLE_IMPORT_ERROR: 'bundle-import-error',
+  JOURNAL_ZIP_UPLOAD: 'journal-zip-upload',
+  JOURNAL_ZIP_ERROR: 'journal-zip-error',
   // ── Agent Readiness & WebMCP ───────────────────────────────────────────────
   AGENT_CONFIRM_DIALOG: 'agent-confirm-dialog',
   AGENT_CONFIRM_APPROVE: 'agent-confirm-approve',
@@ -374,6 +386,7 @@ export const TEST_IDS = {
   NOTEBOOK_BATCH_SCHEDULE_BAR: 'notebook-batch-schedule-bar',
   NOTEBOOK_BATCH_SCHEDULE_SUBMIT: 'notebook-batch-schedule-submit',
   NOTE_SHARED_BANNER: 'note-shared-banner',
+  NOTE_NOTEBOOK_COUNT_BTN: 'note-notebook-count-btn',
   NOTE_REVISIONS_NOTICE: 'note-revisions-notice',
   NOTE_SCHEDULES_TAB: 'note-schedules-tab',
   RUNNER_CONTEXT_PILL: 'runner-context-pill',
@@ -440,6 +453,8 @@ export const TEST_IDS = {
 
   // ── Detail & Boards ────────────────────────────────────────────────────────
   PAGE_HEADER_PARENT_BREADCRUMB: 'page-header-parent-breadcrumb',
+  NOTE_HEADER_RENAME_BTN: 'note-header-rename-btn',
+  L3_RENAME_NOTE: 'l3-rename-note',
   DASHBOARD_EDIT_TOGGLE: 'dashboard-edit-toggle',
   EXPLORER_INLINE_BAR: 'explorer-inline-bar',
   EXPLORER_EXAMPLES_TRIGGER: 'explorer-examples-trigger',

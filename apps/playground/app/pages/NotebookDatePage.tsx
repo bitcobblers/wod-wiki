@@ -15,6 +15,8 @@ import { NewEntryCombo } from './shared/NewEntryCombo'
 import { appendTimerBlock } from './shared/pageUtils'
 import { journalNotes } from '../services/journalNotes'
 import { ResponsiveActions } from '../nav/ResponsiveActions'
+import { useNotebookDisplayTitle } from '@/lib/notebookTitleStore'
+import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
 import {
   NoteContextNav,
   useNotebookEntryDates,
@@ -151,8 +153,10 @@ export function NotebookDatePage({ slug, date }: NotebookDatePageProps) {
 
   // ── L2 (whiteboard "notebook day"): Up to this notebook; calendar scoped
   // to notebook dates; recent notes in the notebook.
+  const notebookTitle = useNotebookDisplayTitle(slug)
+  useEnsureNotebookTitle(slug)
   const notebookDates = useNotebookEntryDates(slug)
-  const up = useMemo(() => ({ id: slug, title: slug, to: notebookPath(slug) }), [slug])
+  const up = useMemo(() => ({ id: slug, title: notebookTitle, to: notebookPath(slug) }), [slug, notebookTitle])
   const calendar = (
     <CalendarCard
       selectedDate={new Date(`${date}T12:00:00`)}
@@ -208,8 +212,9 @@ export function NotebookDatePage({ slug, date }: NotebookDatePageProps) {
 
   return (
     <JournalPageShell
+      parent={slug ? { label: notebookTitle, to: notebookPath(slug) } : null}
       title={date}
-      subtitle={slug}
+      subtitle={notebookTitle}
       actions={
         // Whiteboard "notebook day" sticky: New note in this notebook
         // (NewEntryCombo resolves this route to a note in `slug`; read-only
@@ -219,7 +224,7 @@ export function NotebookDatePage({ slug, date }: NotebookDatePageProps) {
           <ResponsiveActions label="Notebook day actions" primary={<NewEntryCombo />} />
           <PageActions
             mode="notebook-readonly"
-            currentWorkout={{ name: `${slug} · ${date}`, content: '' }}
+            currentWorkout={{ name: `${notebookTitle} · ${date}`, content: '' }}
             index={[]}
           />
         </div>

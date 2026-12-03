@@ -34,6 +34,7 @@ arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/co
 arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/contracts/IMetricOwnershipResolver.ts> .
 arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/contracts/IMetricSource.ts> .
 arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/contracts/index.ts> .
+arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/fields/effortLabels.ts> .
 arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/fields/fieldIdentity.ts> .
 arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/index.ts> .
 arch:pkg_core arch:containsFile <https://wod.wiki/code/file/packages/core/src/models/AnalyticsModels.ts> .

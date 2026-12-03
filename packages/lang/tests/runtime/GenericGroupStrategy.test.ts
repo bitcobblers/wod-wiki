@@ -65,5 +65,17 @@ describe('GenericGroupStrategy', () => {
             expect(result.hasBehavior(CountupTimerBehavior)).toBe(false);
             expect(result.matched).toBe(true);
         });
+        it('promotes header Rep metrics via fallbackOnly MetricPromotionBehavior without leaking Rep onto parent fragments', () => {
+            const stmts = [
+                makeStatement([{ type: MetricType.Rep, value: 21, image: '21', origin: 'parser' }], { children: [[1]] }),
+            ];
+            const result = apply(strategy, stmts, runtime);
+            const promo = result.getBehavior(MetricPromotionBehavior);
+            expect(promo).toBeDefined();
+            expect(promo?.repScheme).toEqual([21]);
+            // Parent fragments must not carry Rep(21) or child + parent double-count reps.
+            const parentReps = result.fragments.flat().filter((m) => m.type === MetricType.Rep);
+            expect(parentReps).toHaveLength(0);
+        });
     });
 });

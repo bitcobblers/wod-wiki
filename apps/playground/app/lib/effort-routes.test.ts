@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'bun:test';
-import { parseEffortRouteModifiers, parseEffortRouteOptions } from './routes';
+import {
+  parseEffortRouteModifiers,
+  parseEffortRouteOptions,
+  resolveEffortDetailTab,
+} from './routes';
 
 describe('Effort Route Utilities', () => {
   describe('parseEffortRouteModifiers', () => {
@@ -15,8 +19,8 @@ describe('Effort Route Utilities', () => {
       expect(modifiers).toEqual({ speed: '6mph' });
     });
 
-    it('should exclude all reserved params (q, origin)', () => {
-      const params = new URLSearchParams('speed=6mph&q=search&origin=bundled&weight=135lb');
+    it('should exclude all reserved params (q, origin, notebook)', () => {
+      const params = new URLSearchParams('speed=6mph&q=search&origin=bundled&notebook=strength&weight=135lb');
       const modifiers = parseEffortRouteModifiers(params);
       expect(modifiers).toEqual({ speed: '6mph', weight: '135lb' });
     });
@@ -75,6 +79,45 @@ describe('Effort Route Utilities', () => {
       const params = new URLSearchParams('mode=create');
       const options = parseEffortRouteOptions(params);
       expect(options.mode).toBe('create');
+    });
+  });
+
+  describe('resolveEffortDetailTab (WW-205)', () => {
+    it('defaults absent or blank tab values to definition without error', () => {
+      expect(resolveEffortDetailTab(undefined)).toEqual({
+        activeTab: 'definition',
+        unsupportedTab: null,
+      });
+      expect(resolveEffortDetailTab('   ')).toEqual({
+        activeTab: 'definition',
+        unsupportedTab: null,
+      });
+    });
+
+    it('accepts definition and resolved case-insensitively', () => {
+      expect(resolveEffortDetailTab('definition')).toEqual({
+        activeTab: 'definition',
+        unsupportedTab: null,
+      });
+      expect(resolveEffortDetailTab('DEFINITION')).toEqual({
+        activeTab: 'definition',
+        unsupportedTab: null,
+      });
+      expect(resolveEffortDetailTab('resolved')).toEqual({
+        activeTab: 'resolved',
+        unsupportedTab: null,
+      });
+      expect(resolveEffortDetailTab(' Resolved ')).toEqual({
+        activeTab: 'resolved',
+        unsupportedTab: null,
+      });
+    });
+
+    it('flags unsupported tab values while falling back to definition', () => {
+      expect(resolveEffortDetailTab('history')).toEqual({
+        activeTab: 'definition',
+        unsupportedTab: 'history',
+      });
     });
   });
 });

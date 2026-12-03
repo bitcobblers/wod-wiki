@@ -252,8 +252,18 @@ export class CalcEngine implements IRealtimeProcessor, ISummaryProcessor {
       effortTags.grade = String(climbGrade.raw);
     }
 
+    const resolvedElapsedVal = atoms.resolveRef('elapsed');
+    const resolvedElapsedMs =
+      resolvedElapsedVal.kind === 'number' ? resolvedElapsedVal.value : undefined;
+
     for (const def of this.segmentCalcs) {
       if (!this.isActive(def, appliedTags)) continue;
+      if (
+        def.minDurationMs !== undefined &&
+        (resolvedElapsedMs === undefined || resolvedElapsedMs < def.minDurationMs)
+      ) {
+        continue;
+      }
       const ctx = this.makeContext(atoms);
       if (!this.applicable(def.whenAst, ctx)) continue;
       const variant = this.selectVariant(def, ctx);

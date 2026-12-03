@@ -534,4 +534,289 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect.poll(readHyroxSubscribed, { timeout: 10_000 }).toBe(false);
     app.assertCleanConsole();
   });
+
+  test('/subscribe Inspect shows pending feedback while probing, and /feeds Sync now holds pending progress until all sources finish without stale banner after index-only reload', async ({
+    app,
+  }) => {
+    test.setTimeout(120_000);
+    const { page } = app;
+    const slowUrl = 'https://slow-inspect.example.org/catalog/';
+    const releaseInspectManifest = Promise.withResolvers<void>();
+    const inspectManifestRequested = Promise.withResolvers<void>();
+
+    await page.context().route(`${slowUrl}manifest.json`, async (route) => {
+      inspectManifestRequested.resolve();
+      await releaseInspectManifest.promise;
+      await route.fulfill({
+        json: {
+          schema: 10,
+          version: 11,
+          builtAt: '2026-11-10T00:00:00.000Z',
+          name: 'Slow Inspect Feed',
+          description: 'Pending inspect verification feed',
+          indexBytes: 128,
+          chunkBytes: 512,
+          chunks: [],
+          notebooks: [
+            {
+              notebookId: 'notebook.slow',
+              label: 'Slow Notebook',
+              indexPath: 'indexes/notebooks/notebook.slow.json',
+              version: 11,
+              commit: 'v11',
+              builtAt: '2026-11-10T00:00:00.000Z',
+              sha256: 'a'.repeat(64),
+              bytes: 128,
+              indexBytes: 128,
+              chunkBytes: 512,
+              count: 0,
+            },
+          ],
+        },
+      });
+    });
+    await page.context().route(`${slowUrl}indexes/notebooks/notebook.slow.json`, (route) =>
+      route.fulfill({
+        json: {
+          notebookId: 'notebook.slow',
+          label: 'Slow Notebook',
+          indexPath: 'indexes/notebooks/notebook.slow.json',
+          version: 11,
+          commit: 'v11',
+          builtAt: '2026-11-10T00:00:00.000Z',
+          sha256: 'a'.repeat(64),
+          bytes: 128,
+          count: 0,
+          records: [],
+        },
+      }),
+    );
+
+    // 1. WW-207: /subscribe Inspect shows Inspecting…, disabled, aria-busy, and main data-agent-status="loading"
+    await page.goto('/subscribe');
+    const main = page.locator('main').first();
+    await expect(main).toHaveAttribute('data-agent-status', 'ready');
+
+    await page.getByLabel('Feed directory URL').fill(slowUrl);
+    const inspectBtn = page.getByTestId(TEST_IDS.SUBSCRIBE_INSPECT_BUTTON);
+    await inspectBtn.click();
+    await inspectManifestRequested.promise;
+
+    await expect(inspectBtn).toBeDisabled();
+    await expect(inspectBtn).toHaveAttribute('aria-busy', 'true');
+    await expect(inspectBtn).toContainText('Inspecting…');
+    await expect(main).toHaveAttribute('data-agent-status', 'loading');
+
+    releaseInspectManifest.resolve();
+    await expect(main).toHaveAttribute('data-agent-status', 'ready');
+    await expect(inspectBtn).toBeEnabled();
+    await expect(inspectBtn).toHaveAttribute('aria-busy', 'false');
+    await expect(inspectBtn).toContainText('Inspect Feed');
+    const banner = page.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER);
+    await expect(banner).toContainText('Slow Inspect Feed');
+
+    await banner.getByTestId(TEST_IDS.FEED_INTAKE_SUBSCRIBE).click();
+    await expect(page).toHaveURL(/\/notebooks\?q=(:|%3A)notebook\{feed(:|%3A)slow-inspect-feed\}$/i);
+    await app.feeds.waitForReady();
+
+    // 2. WW-177: /feeds renders zero stale "not imported yet" banner after index-only subscribe and reload
+    await app.goto('/feeds');
+    await expect(page.getByTestId('feed-library-notice')).toHaveCount(0);
+    await page.reload();
+    await app.feeds.waitForReady();
+    await expect(page.getByTestId('feed-library-notice')).toHaveCount(0);
+
+    // 3. WW-145: 2-source Sync now keeps pending state & progress until BOTH sources settle
+    const movementBase = 'https://bitcobblers.github.io/wod-wiki-samples-movement/';
+    const resultsBase = 'https://bitcobblers.github.io/wod-wiki-samples-results/';
+    let holdSync = false;
+    const movementRequested = Promise.withResolvers<void>();
+    const releaseMovement = Promise.withResolvers<void>();
+    const resultsRequested = Promise.withResolvers<void>();
+    const releaseResults = Promise.withResolvers<void>();
+
+    await page.context().route(`${movementBase}manifest.json`, async (route) => {
+      if (holdSync) {
+        movementRequested.resolve();
+        await releaseMovement.promise;
+      }
+      await route.fulfill({
+        json: {
+          schema: 10,
+          version: 5,
+          builtAt: '2026-11-12T00:00:00.000Z',
+          name: 'Movement Examples',
+          chunks: [],
+          notebooks: [
+            {
+              notebookId: 'notebook.movement',
+              label: 'Movement',
+              indexPath: 'indexes/notebooks/notebook.movement.json',
+              version: 5,
+              commit: 'v5',
+              builtAt: '2026-11-12T00:00:00.000Z',
+              sha256: 'b'.repeat(64),
+              bytes: 128,
+              count: 0,
+            },
+          ],
+        },
+      });
+    });
+    await page.context().route(`${movementBase}indexes/notebooks/notebook.movement.json`, (route) =>
+      route.fulfill({
+        json: {
+          notebookId: 'notebook.movement',
+          label: 'Movement',
+          indexPath: 'indexes/notebooks/notebook.movement.json',
+          version: 5,
+          commit: 'v5',
+          builtAt: '2026-11-12T00:00:00.000Z',
+          sha256: 'b'.repeat(64),
+          bytes: 128,
+          count: 0,
+          records: [],
+        },
+      }),
+    );
+    await page.context().route(`${resultsBase}manifest.json`, async (route) => {
+      if (holdSync) {
+        resultsRequested.resolve();
+        await releaseResults.promise;
+      }
+      await route.fulfill({
+        json: {
+          schema: 10,
+          version: 6,
+          builtAt: '2026-11-12T00:00:00.000Z',
+          name: 'Results Samples',
+          chunks: [],
+          notebooks: [
+            {
+              notebookId: 'notebook.results',
+              label: 'Results',
+              indexPath: 'indexes/notebooks/notebook.results.json',
+              version: 6,
+              commit: 'v6',
+              builtAt: '2026-11-12T00:00:00.000Z',
+              sha256: 'c'.repeat(64),
+              bytes: 128,
+              count: 0,
+            },
+          ],
+        },
+      });
+    });
+    await page.context().route(`${resultsBase}indexes/notebooks/notebook.results.json`, (route) =>
+      route.fulfill({
+        json: {
+          notebookId: 'notebook.results',
+          label: 'Results',
+          indexPath: 'indexes/notebooks/notebook.results.json',
+          version: 6,
+          commit: 'v6',
+          builtAt: '2026-11-12T00:00:00.000Z',
+          sha256: 'c'.repeat(64),
+          bytes: 128,
+          count: 0,
+          records: [],
+        },
+      }),
+    );
+
+    // Hydrate feedRegistryStore cleanly on /subscribe with only the 2 sample feeds subscribed
+    await page.evaluate(() =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('wodwiki-db');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('meta', 'readwrite');
+          const store = tx.objectStore('meta');
+          store.delete('feed:registry');
+          store.put({
+            key: 'feed:subscriptions',
+            entries: {
+              'samples-movement': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
+              'samples-results': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
+            },
+            updatedAt: Date.now(),
+          });
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => { db.close(); reject(tx.error); };
+        };
+      }),
+    );
+    await page.evaluate(() => {
+      localStorage.removeItem('wodwiki.seedSources');
+      localStorage.setItem('wodwiki.seedSubscriptions', JSON.stringify({ 'samples-movement': true, 'samples-results': true }));
+      localStorage.setItem('wodwiki.seedAutoSync', JSON.stringify({ 'samples-movement': false, 'samples-results': false }));
+    });
+
+    await app.goto('/subscribe');
+
+    // Clear non-core checkpoints/catalogs after boot settles, then navigate client-side to /feeds
+    await page.evaluate(() =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('wodwiki-db');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('meta', 'readwrite');
+          const store = tx.objectStore('meta');
+          const keysReq = store.getAllKeys();
+          keysReq.onsuccess = () => {
+            for (const rawKey of keysReq.result) {
+              const key = String(rawKey);
+              if (
+                (key.startsWith('seed:') && key !== 'seed:core') ||
+                key.startsWith('catalog:') ||
+                key.startsWith('feed:index:')
+              ) {
+                store.delete(rawKey);
+              }
+            }
+          };
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => { db.close(); reject(tx.error); };
+        };
+      }),
+    );
+
+    holdSync = true;
+    await page.getByRole('link', { name: 'Browse Feeds' }).click();
+    await expect(page).toHaveURL(/\/feeds$/);
+
+    const syncBtn = page.getByTestId('feed-library-notice-sync');
+    await expect(syncBtn).toBeVisible();
+    await expect(syncBtn).toContainText('Sync now');
+
+    await syncBtn.click();
+    await movementRequested.promise;
+
+    await expect(syncBtn).toBeDisabled();
+    await expect(syncBtn).toHaveAttribute('aria-busy', 'true');
+    await expect(syncBtn).toContainText('Syncing…');
+    await expect(page.getByTestId('feed-library-notice-progress')).toBeVisible();
+
+    // Resolve Source 1 -> banner and pending progress MUST remain mounted for Source 2
+    releaseMovement.resolve();
+    await resultsRequested.promise;
+    await expect(page.getByTestId('feed-library-notice')).toBeVisible();
+    await expect(syncBtn).toBeDisabled();
+    await expect(syncBtn).toHaveAttribute('aria-busy', 'true');
+    await expect(syncBtn).toContainText('Syncing…');
+    await expect(page.getByTestId('feed-library-notice-progress')).toBeVisible();
+
+    // Resolve Source 2 -> banner disappears and stays hidden after reload
+    holdSync = false;
+    releaseResults.resolve();
+    await expect(page.getByTestId('feed-library-notice')).toHaveCount(0, { timeout: 15_000 });
+
+    await page.reload();
+    await app.feeds.waitForReady();
+    await expect(page.getByTestId('feed-library-notice')).toHaveCount(0);
+
+    app.assertCleanConsole();
+  });
 });

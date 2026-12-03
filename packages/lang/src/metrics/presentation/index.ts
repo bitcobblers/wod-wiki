@@ -13,4 +13,10 @@ export {
   computeColumnLabel,
   buildTooltip,
   dedupePresentedLabels,
+  STRUCTURAL_CONTAINER_BLOCK_TYPES,
+  isStructuralContainerBlockType,
+  isStructuralContainerEffort,
+  joinEffortLabels,
+  extractEffortLabels,
+  formatEffortLabel,
 } from './labelFormatting';

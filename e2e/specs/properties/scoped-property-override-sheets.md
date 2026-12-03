@@ -32,3 +32,10 @@ Given a user Notebook carries a Scoped Property Override on 'kettlebell-swing' w
 - expect: Step 1 persists both workout Notes with identical ':12 Kettlebell Swing' Whiteboard Script blocks while scoping only the first Note to the user Notebook.
 - expect: Step 2 completes the Notebook-scoped Session cleanly into '/results/:sessionId' and derives elevated 'calc.metMinutes' and 'tis' reflecting the 'metrics.met' = '30' Scoped Property Override.
 - expect: Step 3 completes the un-scoped Session using the bundled '9.8' Effort definition so the Notebook-scoped Session's derived 'calc.metMinutes' and 'tis' strictly exceed the un-scoped Session's values, with zero console or uncaught page errors.
+
+### Scenario 3: A `notebook/custom` Effort override shadows the bundled Effort without duplicating it on `/efforts`
+
+Given bundled Effort definitions including 'thruster' and a `notebook/custom` override on 'thruster':
+
+1. Athlete opens `/efforts?q=:effort{text:thruster}` and inspects the matching `library-row-effort` rows.
+- expect: 'Thruster' renders once (exact count 1 for the canonical `Thruster` row, zero duplicate bundled+override rows) and the browser console stays clean.

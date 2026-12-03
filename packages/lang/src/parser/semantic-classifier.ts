@@ -22,6 +22,7 @@ import {
     tagMarkerType,
     tagReferenceFor,
 } from '../tags/TagContributions';
+import { isStructuralContainerEffort } from '../metrics/presentation/labelFormatting';
 import { getReferenceMetadata, TAG_REFERENCE_METADATA_KEY, type TagIndex, type TagReferenceMetadata } from '@bitcobblers/wod-wiki-core';
 
 type MetricPair = { metrics: IMetric; meta: SyntaxMeta };
@@ -310,6 +311,7 @@ function applyReferenceResolution(pairs: MetricPair[], fact: SyntaxStatement, re
       const normalized = authored.trim().toLowerCase();
       if (
         STRUCTURAL_EFFORT_WORDS.has(normalized)
+        || isStructuralContainerEffort(authored)
         || STANDARD_UNITS.has(normalized)
         || DIALECT_UNIT_WORDS.has(normalized)
       ) {
@@ -372,7 +374,11 @@ export function resolveFusedEffortReferences(
       }
       const authored = metric instanceof EffortMetric ? metric.effort : String(metric.value ?? '');
       const normalized = authored.trim().toLowerCase();
-      if (STRUCTURAL_EFFORT_WORDS.has(normalized) || STANDARD_UNITS.has(normalized)) {
+      if (
+        STRUCTURAL_EFFORT_WORDS.has(normalized)
+        || isStructuralContainerEffort(authored)
+        || STANDARD_UNITS.has(normalized)
+      ) {
         nextMetrics.push(metric);
         continue;
       }
@@ -790,6 +796,54 @@ function mergeFragments(pairs: MetricPair[]): MetricPair[] {
         };
         current = {
           metrics: new RoundsMetric(current.metrics.reps),
+          meta: mergedMeta,
+        };
+        continue;
+      }
+    }
+
+    // Consume trailing "of" / "of:" after RoundsMetric (e.g. "3 Rounds of").
+    if (
+      current.metrics instanceof RoundsMetric &&
+      next.metrics instanceof EffortMetric &&
+      /^of:?$/i.test(next.metrics.effort.trim())
+    ) {
+      const gap = next.meta.startOffset - current.meta.endOffset;
+      if (gap <= 1) {
+        const mergedMeta: SyntaxMeta = {
+          ...current.meta,
+          endOffset: next.meta.endOffset,
+          columnEnd: next.meta.columnEnd,
+          length: next.meta.endOffset - current.meta.startOffset,
+          raw: current.meta.raw + (gap === 1 ? ' ' : '') + next.meta.raw,
+        };
+        current = {
+          metrics: current.metrics,
+          meta: mergedMeta,
+        };
+        continue;
+      }
+    }
+
+    // Absorb leading "Rounds of" / "Round of" before a RepMetric or folded RoundsMetric
+    // (e.g. "Rounds of 21", "Rounds of 21-15-9").
+    if (
+      current.metrics instanceof EffortMetric &&
+      /^rounds?\s+of:?$/i.test(current.metrics.effort.trim()) &&
+      (next.metrics instanceof RoundsMetric ||
+        (next.metrics instanceof RepMetric && typeof next.metrics.reps === 'number'))
+    ) {
+      const gap = next.meta.startOffset - current.meta.endOffset;
+      if (gap <= 1) {
+        const mergedMeta: SyntaxMeta = {
+          ...current.meta,
+          endOffset: next.meta.endOffset,
+          columnEnd: next.meta.columnEnd,
+          length: next.meta.endOffset - current.meta.startOffset,
+          raw: current.meta.raw + (gap === 1 ? ' ' : '') + next.meta.raw,
+        };
+        current = {
+          metrics: next.metrics,
           meta: mergedMeta,
         };
         continue;

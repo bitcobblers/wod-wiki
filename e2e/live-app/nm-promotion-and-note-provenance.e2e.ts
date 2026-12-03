@@ -72,6 +72,31 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     await app.wql.queryStream('/notes', ':note{notebook:travel-wods}');
     await app.wql.expectStreamContains('N:M Promotion WOD');
 
+    // WW-215: Interactive 'In 2 notebooks' button opens NotePromotionSheet, and explicit Remove button detaches cleanly
+    await app.editor.openNote(PROMO_NOTE_ID);
+    const countBtn = page.getByTestId(TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN);
+    await expect(countBtn).toBeVisible({ timeout: 15_000 });
+    await expect(countBtn).toContainText('In 2 notebooks');
+    await countBtn.click();
+
+    const popover = page.getByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER);
+    await expect(popover).toBeVisible();
+    const travelRow = popover.getByTestId('promotion-notebook-chip-notebook/travel-wods');
+    await expect(travelRow.getByRole('checkbox', { name: /Travel WODs/i })).toHaveAttribute('aria-checked', 'true');
+    await travelRow.getByTestId(`${TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX}travel-wods`).click();
+
+    await expect(travelRow.getByRole('checkbox', { name: /Travel WODs/i })).toHaveAttribute('aria-checked', 'false', {
+      timeout: 10_000,
+    });
+    await expect(travelRow.getByTestId('promotion-notebook-promote-travel-wods')).toBeVisible();
+    await expect(
+      popover.getByTestId('promotion-notebook-chip-notebook/garage-crew').getByRole('checkbox', {
+        name: /Garage Crew/i,
+      }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await app.feeds.closePromotionPopover();
+    await expect(page.getByTestId(TEST_IDS.NOTE_SHARED_BANNER)).toBeHidden();
+
     app.assertCleanConsole();
   });
 

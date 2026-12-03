@@ -51,15 +51,15 @@ test.describe('WW-093 — session card volume mislabel and count reconciliation'
     // The bar load is not volume. The defective chip reads 'Volume: 42.5 kg'.
     expect(text).not.toContain('Volume: 42.5 kg');
 
-    // If a Volume chip is shown at all, it must be load × reps for the reps on
-    // the same card — not the load value duplicated.
+    // Volume chip must be load × reps (42.5 × 45 = 1912.5 kg), never the 42.5 kg bar load.
     const volumeMatch = text.match(/Volume: ([\d,]+(?:\.\d+)?) kg/);
     const repsMatch = text.match(/(\d+) reps/);
-    if (volumeMatch && repsMatch) {
-      const volume = Number(volumeMatch[1]!.replace(/,/g, ''));
-      const reps = Number(repsMatch[1]);
-      expect(volume).toBeCloseTo(42.5 * reps, 1);
-    }
+    expect(volumeMatch).not.toBeNull();
+    expect(repsMatch).not.toBeNull();
+    const volume = Number(volumeMatch![1]!.replace(/,/g, ''));
+    const reps = Number(repsMatch![1]);
+    expect(reps).toBe(45);
+    expect(volume).toBeCloseTo(42.5 * 45, 1);
   });
 
   test('WW-093 (path 2): /sessions strip count reconciles with the sessions store', async ({ app }) => {

@@ -16,11 +16,15 @@ export interface PromotionRule {
     origin?: MetricOrigin;
     enableDynamicUpdates?: boolean;
     sourceTag?: MemoryTag;
+    /** When true, promoted metric acts as a parent default overridden by explicit child metrics. */
+    fallbackOnly?: boolean;
 }
 
 export interface MetricPromotionConfig {
     promotions: PromotionRule[];
     repScheme?: number[];
+    /** When true, all promoted defaults yield to explicit child metrics of the same type. */
+    fallbackOnly?: boolean;
 }
 
 export class MetricPromotionBehavior implements IRuntimeBehavior, IRepSource, IMetricPromoter {
@@ -74,6 +78,7 @@ export class MetricPromotionBehavior implements IRuntimeBehavior, IRepSource, IM
                     value: reps,
                     sourceBlockKey: parentBlock.key.toString(),
                     timestamp: runtime.clock.currentDate,
+                    ...(this.config.fallbackOnly ? { metadata: { fallbackOnly: true } } : {}),
                 });
             }
         }
@@ -83,9 +88,13 @@ export class MetricPromotionBehavior implements IRuntimeBehavior, IRepSource, IM
         for (const rule of this.config.promotions) {
             const sourceFragment = this.findSourceFragmentInBlock(parentBlock, rule);
             if (sourceFragment) {
+                const isFallback = rule.fallbackOnly || this.config.fallbackOnly;
                 metrics.add({
                     ...sourceFragment,
-                    origin: rule.origin ?? 'compiler'
+                    origin: rule.origin ?? 'compiler',
+                    ...(isFallback
+                        ? { metadata: { ...(sourceFragment.metadata ?? {}), fallbackOnly: true } }
+                        : {}),
                 });
             }
         }
@@ -128,9 +137,13 @@ export class MetricPromotionBehavior implements IRuntimeBehavior, IRepSource, IM
             const sourceFragment = this.findSourceFragment(ctx, rule);
             if (!sourceFragment) continue;
 
+            const isFallback = rule.fallbackOnly || this.config.fallbackOnly;
             const promotedFragment: IMetric = {
                 ...sourceFragment,
-                origin: rule.origin ?? 'runtime'
+                origin: rule.origin ?? 'runtime',
+                ...(isFallback
+                    ? { metadata: { ...(sourceFragment.metadata ?? {}), fallbackOnly: true } }
+                    : {}),
             };
 
             this.upsertPromotedFragment(ctx, promotedFragment);
@@ -150,6 +163,7 @@ export class MetricPromotionBehavior implements IRuntimeBehavior, IRepSource, IM
             value: reps,
             sourceBlockKey: ctx.block.key.toString(),
             timestamp: ctx.clock.currentDate,
+            ...(this.config.fallbackOnly ? { metadata: { fallbackOnly: true } } : {}),
         };
 
         const existing = ctx.block.getMemoryByTag('metric:rep-target');

@@ -31,7 +31,7 @@ export function createAppEffortRegistry(): CompositeEffortRegistry {
  *  loadBundled REPLACES the bundled tier, so a source removal that empties
  *  it is visible immediately (no stale cached bundled efforts). */
 export async function hydrateAppEffortRegistry(registry: CompositeEffortRegistry): Promise<void> {
-  const all = await storageService.getAllEfforts();
+  const all = await storageService.getStoredEfforts();
   await registry.loadBundled(all.filter((effort) => effort.registrySource === 'bundled'));
   notifyEffortRegistry();
 }

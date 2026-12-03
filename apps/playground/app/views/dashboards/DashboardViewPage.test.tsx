@@ -128,7 +128,7 @@ function installSpies(): void {
   spyOn(queryService, 'runFind').mockImplementation((async () => ({})) as never);
   spyOn(queryService, 'runRows').mockImplementation((async () => ({})) as never);
   spyOn(storageService, 'countEvents').mockImplementation((async () => 1) as never);
-  spyOn(sampleModule, 'loadSampleData').mockImplementation((async () => ({ facts: 0 })) as never);
+  spyOn(sampleModule, 'loadSampleData').mockImplementation((async () => ({ facts: 0, notesCreated: 0, sessionsCreated: 0 })) as never);
   spyOn(sampleModule, 'purgeSampleData').mockImplementation((async () => undefined) as never);
   spyOn(sampleModule, 'hasSampleData').mockImplementation((async () => false) as never);
   spyOn(useAnalyticsRangeModule, 'useAnalyticsRange').mockImplementation((() => [16, () => {}]) as never);

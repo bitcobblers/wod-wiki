@@ -495,6 +495,10 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
         copied: noteActions.copied && activeActionNote?.id === note.id,
         deletingNote: noteActions.deletingNote && activeActionNote?.id === note.id,
         onMutateContent: (target, nextContent) => handleNoteContentChange(target.id, nextContent),
+        onRequestRename: (target) => {
+          setActionTargetNote(target);
+          noteActions.openRename(target);
+        },
         onOpenPromotion: (target) => {
           setActionTargetNote(target);
           noteActions.setPromotionOpen(true);

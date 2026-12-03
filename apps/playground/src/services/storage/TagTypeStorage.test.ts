@@ -86,6 +86,7 @@ describe('TagType Storage and CRUD (Ticket 01)', () => {
     const names = (await service.getAllTagTypes()).map(t => t.name).sort();
     expect(names).toContain('equipment');
     expect(names).toContain('discipline');
+    expect(names).toContain('intensitytier');
   });
 
   it('leaves a registry the user already filled alone', async () => {

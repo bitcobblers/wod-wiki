@@ -16,9 +16,9 @@ Each library surface owns its landing default WQL query and Group-By favorites v
 Given an Athlete on `/journal` with clean `routeWql` local preferences:
 
 1. Athlete opens `Page options` -> `Query settings` (`query-settings-trigger`), verifies the system default `:note{notebook:journal} by {date} last 4w`, saves `:journal{} last 52w`, and reloads `/journal`.
-2. Athlete enters an unparseable query `:note{`, verifies validation blocks saving, then saves a Group-By `week` favorite over `:journal{}`, verifies `by week` in `stream-query-status`, resets defaults via `query-settings-reset`, and visits retired `/settings/queries`.
+2. Athlete enters an unparseable query `:note{`, verifies validation blocks saving, then saves a Group-By `week` favorite over `:journal{}`, verifies `by week` in `stream-query-status`, resets defaults via `query-settings-reset`, opens `/journal?layout=rows`, and visits retired `/settings/queries`.
 - expect: Step 1 updates the visible WQL composer immediately to contain `52w` and preserves it across reload.
-- expect: Step 2 displays `query-settings-wql-error` and disables `query-settings-save` on invalid WQL, updates the arrangement strip to `by week`, clears overrides on Reset across reload, and redirects `/settings/queries` to `/journal`.
+- expect: Step 2 displays `query-settings-wql-error` and disables `query-settings-save` on invalid WQL, updates the arrangement strip to `by week`, clears overrides on Reset across reload, renders `property-table-group-header` date headers on `/journal?layout=rows`, and redirects `/settings/queries` to `/journal`.
 
 ### Scenario 2: Dashboard L2 navigation opens Metric Explorer and runs example WQL queries cleanly
 

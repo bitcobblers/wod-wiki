@@ -113,7 +113,10 @@ test.describe('JRN-03 — Contextual New Entry Creation & Title Persistence', ()
     await expect(page).toHaveURL(/\/notebook\/combo-notes\/[0-9a-f-]+$/);
     await expect(page.locator('#create-journal-note-form')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Note editor' })).toContainText('Untitled note');
-    await expect(page.getByRole('link', { name: 'combo-notes' })).toBeVisible();
+    const parentBreadcrumb = page.getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB);
+    await expect(parentBreadcrumb).toBeVisible();
+    await expect(parentBreadcrumb).toContainText('Combo notes');
+    await expect(parentBreadcrumb).toHaveAttribute('href', '/notebook/combo-notes');
 
     // 5. Create a Tag from catalog wizard
     await app.journal.openStream();

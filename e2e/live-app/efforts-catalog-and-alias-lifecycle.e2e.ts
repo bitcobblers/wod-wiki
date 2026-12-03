@@ -288,4 +288,44 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
 
     app.assertCleanConsole();
   });
+
+  test('Scenario 6: /effort/:slug honors ?tab=resolved, ?tab=definition, and surfaces inline notice for unsupported ?tab=history (WW-205)', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize({ width: 1280, height: 900 });
+    await app.seed.bundledEfforts();
+
+    // 1. ?tab=resolved opens the Effective Resolution panel and survives reload
+    await app.goto('/effort/burpee?tab=resolved');
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL)).toBeVisible();
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE)).toHaveCount(0);
+
+    await app.page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL)).toBeVisible();
+
+    // 2. ?tab=definition shows the definition view with neither resolved panel nor warning
+    await app.goto('/effort/burpee?tab=definition');
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText('Burpee');
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL)).toHaveCount(0);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE)).toHaveCount(0);
+
+    // 3. ?tab=history surfaces an accessible unsupported-tab notice with quick switch to resolved
+    await app.goto('/effort/burpee?tab=history');
+    const notice = app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE);
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveAttribute('role', 'alert');
+    await expect(notice).toContainText('?tab=history');
+    await expect(notice).toContainText('definition');
+    await expect(notice).toContainText('resolved');
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText('Burpee');
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL)).toHaveCount(0);
+
+    await notice.getByRole('button', { name: 'Show Resolved' }).click();
+    await expect(app.page).toHaveURL(/\/effort\/burpee\?tab=resolved$/);
+    await expect(notice).toHaveCount(0);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL)).toBeVisible();
+
+    app.assertCleanConsole();
+  });
 });

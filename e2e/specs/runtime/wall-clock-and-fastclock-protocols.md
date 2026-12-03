@@ -27,7 +27,7 @@ Given the 20× `fastClock` installed on the browser context:
 1. Athlete runs a `Timer: 0:06` + `5 Burpees` workout to natural expiration and advances into review.
 2. Athlete runs a `(2 Sets)` workout with `10 Kettlebell Swings 24kg` and `*:30 Rest` via a real pointer click on `Play` across both rest intervals into review.
 - expect: Step 1 records a completed Session (`completed: true`) with persisted duration >= 5,000ms in single-digit wall seconds.
-- expect: Step 2 completes both sets without trapping the Athlete on 'Timer can't be skipped' and renders 2 'Kettlebell Swings' rows in 'Workout Complete' review.
+- expect: Step 2 completes both sets without trapping the Athlete on 'Timer can't be skipped', renders 2 'Kettlebell Swings' rows in 'Workout Complete' review, and renders `SessionSummaryCard` at `375x812` with zero horizontal overflow.
 
 ### Scenario 3: Notebook-launched session survives route changes, saves partial result across reload on early Stop, and renders defensive empty-block / unknown-runtime states
 
@@ -35,7 +35,7 @@ Given an Athlete running a workout from `/notebook/:slug/:item` onto `/run/:runt
 
 1. Athlete starts a workout from `/notebook/:slug/:item` onto `/run/:runtimeId`, advances past Ready-to-Start, stops early via confirmed `Stop Session`, closes 'Workout Complete' review, opens `/results/:sessionId` and reloads the page; then starts another run from `/notebook/:slug/:item`, navigates Back to `/notebook/:slug/:item` and Forward to `/run/:runtimeId`.
 2. Athlete clicks Run on an empty `time` fence on `/day/2099-12-30`, and opens an unregistered `/run/:runtimeId` URL directly.
-- expect: Step 1 records an incomplete (`completed: false`) Session pinned to the canonical Note id, renders its partial results at `/results/:sessionId` across a full page reload, and keeps the live `/run/:runtimeId` workout timer alive (`Stop Session` still mounted) across Back/Forward transitions.
+- expect: Step 1 records an incomplete (`completed: false`) Session pinned to the canonical Note id, renders its partial results at `/results/:sessionId` across a full page reload with zero horizontal overflow on `SessionSummaryCard` at `375x812`, and keeps the live `/run/:runtimeId` workout timer alive (`Stop Session` still mounted) across Back/Forward transitions.
 - expect: Step 2 renders 'Nothing to run' for an empty block instead of hanging, renders 'Runtime not found. Please start the workout from the editor.' on cold `/run/:runtimeId` load, and keeps the browser console clean.
 
 ### Scenario 4: Fenced wod/time block parity, Ready-to-Start zero-clock gate, MET Minutes label, and mid-run reload partial persistence

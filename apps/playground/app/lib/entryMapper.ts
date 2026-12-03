@@ -14,6 +14,7 @@ import { isNoteEditable, notebookOfItem, notebookOriginOfItem, notebooksOfItem, 
 import {
   formatDurationMMSS,
   getNotebookCapabilities,
+  isStructuralContainerEffort,
   resolveNoteOwnership,
   type EventRecord,
   type NotePlacement,
@@ -828,7 +829,7 @@ function extractRunMetrics(run: RowsRun) {
         }
       }
     }
-    if (event.effortSlug) {
+    if (event.effortSlug && !isStructuralContainerEffort(event.effortSlug)) {
       effortSlugs.add(event.effortSlug)
     }
     if (Array.isArray(event.metrics)) {

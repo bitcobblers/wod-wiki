@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, CloudDownload, ExternalLink, HardDriveDownload, Loader2, X } from 'lucide-react';
 import { Button, Input } from '@bitcobblers/wod-wiki-ui/primitives';
@@ -76,6 +76,9 @@ export interface FeedInspectCardProps {
   cancelLabel?: string;
   onCancel: () => void;
   onSubscribed: (feedId: string) => void;
+  onProbingChange?: (probing: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
+  probeNonce?: number;
   deps?: FeedInspectCardDeps;
 }
 
@@ -104,6 +107,9 @@ export function FeedInspectCard({
   cancelLabel = 'Decline',
   onCancel,
   onSubscribed,
+  onProbingChange,
+  onBusyChange,
+  probeNonce = 0,
   deps,
 }: FeedInspectCardProps) {
   const probeFn = deps?.probeFeedManifest ?? probeFeedManifest;
@@ -124,7 +130,18 @@ export function FeedInspectCard({
     registeredFeed ? isFeedAutoSync(registeredFeed.id) : false,
   );
   const [busy, setBusy] = useState(false);
+  const subscribeRunningRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onProbingChange?.(probing);
+  }, [onProbingChange, probing]);
+  useEffect(() => () => { onProbingChange?.(false); }, [onProbingChange]);
+
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [onBusyChange, busy]);
+  useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
 
   useEffect(() => {
     setAutoSyncChecked(registeredFeed ? isFeedAutoSync(registeredFeed.id) : false);
@@ -203,7 +220,7 @@ export function FeedInspectCard({
     return () => {
       active = false;
     };
-  }, [normalizedTargetUrl, preProbed, probeFn, readCachedFn, registeredFeed, targetUrl]);
+  }, [normalizedTargetUrl, preProbed, probeFn, probeNonce, readCachedFn, registeredFeed, targetUrl]);
 
   const checklist: NotebookChecklistItem[] = useMemo(() => {
     if (probed && probed.notebooks.length > 0) {
@@ -252,12 +269,13 @@ export function FeedInspectCard({
   }, [checklist]);
 
   const handleConfirmSubscribe = async () => {
-    if (busy) return;
+    if (subscribeRunningRef.current || busy || probing) return;
     if (checklist.length > 0 && selectedIds.length === 0) {
       setSubmitError('Select at least one notebook to subscribe.');
       return;
     }
 
+    subscribeRunningRef.current = true;
     setBusy(true);
     setSubmitError(null);
     const offlinePolicy: FeedOfflinePolicy = offlineFull ? 'offline-full' : 'index-only';
@@ -329,6 +347,7 @@ export function FeedInspectCard({
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Subscription failed. Try again.');
     } finally {
+      subscribeRunningRef.current = false;
       setBusy(false);
     }
   };
@@ -537,7 +556,8 @@ export function FeedInspectCard({
             type="button"
             size="sm"
             onClick={() => void handleConfirmSubscribe()}
-            disabled={busy || (checklist.length > 0 && selectedIds.length === 0)}
+            disabled={busy || probing || (checklist.length > 0 && selectedIds.length === 0)}
+            aria-busy={busy || probing}
             data-testid={subscribeButtonTestId}
           >
             {busy ? (
@@ -568,6 +588,9 @@ export interface FeedIntakeBannerProps {
   onDismiss: () => void;
   onRegistered?: (feedId: string) => void;
   onSubscribed: (feedId: string) => void;
+  onProbingChange?: (probing: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
+  probeNonce?: number;
   /** Suppress the fallback URL input when hosted below an existing URL lookup form. */
   showUrlInputWhenInvalid?: boolean;
 }
@@ -576,6 +599,9 @@ export function FeedIntakeBanner({
   feedParam,
   onDismiss,
   onSubscribed,
+  onProbingChange,
+  onBusyChange,
+  probeNonce = 0,
   showUrlInputWhenInvalid = true,
 }: FeedIntakeBannerProps) {
   const [customInputUrl, setCustomInputUrl] = useState('');
@@ -589,6 +615,13 @@ export function FeedIntakeBanner({
     setManualUrl(null);
     setValidationError(null);
   }, [feedParam]);
+
+  useEffect(() => {
+    if (!activeUrl) {
+      onProbingChange?.(false);
+      onBusyChange?.(false);
+    }
+  }, [activeUrl, onBusyChange, onProbingChange]);
 
   const handleManualProbe = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -610,6 +643,9 @@ export function FeedIntakeBanner({
         cancelLabel="Decline"
         onCancel={onDismiss}
         onSubscribed={onSubscribed}
+        onProbingChange={onProbingChange}
+        onBusyChange={onBusyChange}
+        probeNonce={probeNonce}
       />
     );
   }

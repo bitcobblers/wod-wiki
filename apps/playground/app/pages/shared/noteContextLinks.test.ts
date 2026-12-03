@@ -15,6 +15,10 @@ import type { Page, PageNote, Tag } from '@bitcobblers/wod-wiki-core'
 import type { BlockEffort, BlockIndexRow, Note } from '@/types/storage'
 import { extractPageIndex, mapIndexToL3 } from './pageUtils'
 import {
+  clearResolvedNotebookTitles,
+  registerNotebookTitle,
+} from '@/lib/notebookTitleStore'
+import {
   backlinkNotes,
   buildNoteContextSpec,
   collectionLinks,
@@ -95,7 +99,7 @@ describe('noteOwnership — source-aware zone / up / stamps', () => {
   it('notebook workout: notebooks zone, notebook root up, item stamp', () => {
     const own = noteOwnership({ id: 'crossfit-girls/fran', type: 'note' })
     expect(own.zone).toBe('notebooks')
-    expect(own.up).toMatchObject({ title: 'crossfit-girls', to: '/notebook/crossfit-girls' })
+    expect(own.up).toMatchObject({ title: 'CrossFit Girls', to: '/notebook/crossfit-girls' })
     expect(own.stamps).toEqual(['/notebook/crossfit-girls/fran'])
   })
 
@@ -118,11 +122,11 @@ describe('noteOwnership — source-aware zone / up / stamps', () => {
     // composite id — the ownership stamps stay empty for these rows.
     const own = noteOwnership({ id: 'notebook/dan-john/2026-01-12/day-01', type: 'note' })
     expect(own.zone).toBe('notebooks')
-    expect(own.up).toMatchObject({ title: 'dan-john', to: '/notebook/dan-john' })
+    expect(own.up).toMatchObject({ title: 'Dan John Kettlebell', to: '/notebook/dan-john' })
     expect(own.stamps).toEqual([])
   })
 
-  it('user-created notebook note: notebooks zone, notebook slug up from notebookId even when dated', () => {
+  it('user-created notebook note: notebooks zone, notebook title up from notebookId even when dated', () => {
     const own = noteOwnership({
       id: '018f3c2a-9b7c-7d4e-8f1a-2b3c4d5e6f70',
       type: 'note',
@@ -130,7 +134,22 @@ describe('noteOwnership — source-aware zone / up / stamps', () => {
       notebookId: 'notebook/dogfood-notebook',
     })
     expect(own.zone).toBe('notebooks')
-    expect(own.up).toMatchObject({ title: 'dogfood-notebook', to: '/notebook/dogfood-notebook' })
+    expect(own.up).toMatchObject({ title: 'Dogfood Notebook', to: '/notebook/dogfood-notebook' })
+  })
+
+  it('WW-101: resolves registered acronym/renamed notebook title in noteOwnership', () => {
+    clearResolvedNotebookTitles()
+    try {
+      registerNotebookTitle('qa-strength', 'QA Strength')
+      const own = noteOwnership({
+        id: '018f3c2a-9b7c-7d4e-8f1a-2b3c4d5e6f71',
+        type: 'note',
+        notebookId: 'notebook/qa-strength',
+      })
+      expect(own.up).toMatchObject({ id: 'qa-strength', title: 'QA Strength', to: '/notebook/qa-strength' })
+    } finally {
+      clearResolvedNotebookTitles()
+    }
   })
 
   it('unknown bare id: no zone, no up', () => {
@@ -536,6 +555,6 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
       notebookIds: ['notebook/journal', 'notebook/hyrox', 'notebook/open-prep'],
     })
     expect(own.zone).toBe('notebooks')
-    expect(own.up).toMatchObject({ id: 'hyrox', title: 'hyrox', to: '/notebook/hyrox' })
+    expect(own.up).toMatchObject({ id: 'hyrox', title: 'HYROX', to: '/notebook/hyrox' })
   })
 })

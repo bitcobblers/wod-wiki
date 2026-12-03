@@ -165,8 +165,26 @@ export function effortPath(
 // Effort route utilities
 // ---------------------------------------------------------------------------
 
+export const EFFORT_DETAIL_TABS = ['definition', 'resolved'] as const;
+export type EffortDetailTab = (typeof EFFORT_DETAIL_TABS)[number];
+
+export function resolveEffortDetailTab(rawTab: string | undefined): {
+  activeTab: EffortDetailTab;
+  unsupportedTab: string | null;
+} {
+  const trimmed = rawTab?.trim();
+  if (!trimmed) {
+    return { activeTab: 'definition', unsupportedTab: null };
+  }
+  const normalized = trimmed.toLowerCase();
+  if (normalized === 'definition' || normalized === 'resolved') {
+    return { activeTab: normalized, unsupportedTab: null };
+  }
+  return { activeTab: 'definition', unsupportedTab: trimmed };
+}
+
 export function parseEffortRouteModifiers(searchParams: URLSearchParams): Record<string, string> {
-  const reserved = new Set(['mode', 'tab', 'q', 'origin']);
+  const reserved = new Set(['mode', 'tab', 'q', 'origin', 'notebook']);
   const modifiers: Record<string, string> = {};
   for (const [key, value] of searchParams.entries()) {
     if (!reserved.has(key)) {

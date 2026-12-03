@@ -9,6 +9,8 @@ import { GroupMetric } from '../../src/runtime/compiler/metrics/GroupMetric';
 import { PropertyMetric } from '../../src/runtime/compiler/metrics/PropertyMetric';
 import { ResistanceMetric } from '../../src/runtime/compiler/metrics/ResistanceMetric';
 import { classifyStatements } from '../../src/parser/semantic-classifier';
+import { createParser } from '../../src/parser/parserInstance';
+import { formatEffortLabel, isStructuralContainerEffort } from '@bitcobblers/wod-wiki-core';
 import { SyntaxFacts, SyntaxMeta, SyntaxPrimitive, SyntaxStatement } from '../../src/parser/syntax-facts';
 
 const meta = (startOffset: number, endOffset: number, raw: string): SyntaxMeta => ({
@@ -355,6 +357,48 @@ describe('classifyStatements', () => {
       expect(arr[1].value).toBe('|');
       const pipeMeta = result.metricMeta?.get(arr[1]);
       expect(pipeMeta?.raw).toBe('|');
+    });
+  });
+
+  describe('Structural rounds headers & compound efforts (WW-198, WW-200, WW-212)', () => {
+    it('parses "Rounds of 21" as RepMetric(21) without stray EffortMetric("Rounds of")', () => {
+      const script = createParser().read('Rounds of 21\n  Thrusters 42.5 kg');
+      const header = script.statements[0]!;
+      expect(header.metrics.rawMetrics.some((m) => m.type === MetricType.Effort)).toBe(false);
+      expect(header.getMetric(MetricType.Rep)?.value).toBe(21);
+    });
+
+    it('parses "3 Rounds of" as RoundsMetric(3) without stray EffortMetric("of")', () => {
+      const script = createParser().read('3 Rounds of\n  5 Burpees');
+      const header = script.statements[0]!;
+      expect(header.metrics.rawMetrics.some((m) => m.type === MetricType.Effort)).toBe(false);
+      expect(header.getMetric(MetricType.Rounds)?.value).toBe(3);
+    });
+
+    it('parses "Rounds of 21-15-9" as Rounds(3) + Reps(21,15,9) without stray EffortMetric', () => {
+      const script = createParser().read('Rounds of 21-15-9\n  Thrusters 42.5 kg');
+      const header = script.statements[0]!;
+      expect(header.metrics.rawMetrics.some((m) => m.type === MetricType.Effort)).toBe(false);
+      expect(header.getMetric(MetricType.Rounds)?.value).toBe(3);
+      const reps = header.getAllMetricsByType(MetricType.Rep).map((m) => m.value);
+      expect(reps).toEqual([21, 15, 9]);
+    });
+
+    it('joins compound effort labels around inline load ("Thrusters (42.5kg) and Pull-ups")', () => {
+      const script = createParser().read('Thrusters (42.5kg) and Pull-ups');
+      const stmt = script.statements[0]!;
+      expect(formatEffortLabel(stmt.metrics.rawMetrics)).toBe('Thrusters and Pull-ups');
+    });
+
+    it('classifies structural containers while preserving real movements', () => {
+      expect(isStructuralContainerEffort('amrap')).toBe(true);
+      expect(isStructuralContainerEffort('AMRAP 10 min')).toBe(true);
+      expect(isStructuralContainerEffort('Rounds of')).toBe(true);
+      expect(isStructuralContainerEffort('of')).toBe(true);
+      expect(isStructuralContainerEffort('3 Rounds of')).toBe(true);
+      expect(isStructuralContainerEffort('Roundhouse Kick')).toBe(false);
+      expect(isStructuralContainerEffort('Russian Twist')).toBe(false);
+      expect(isStructuralContainerEffort('Thrusters')).toBe(false);
     });
   });
 });

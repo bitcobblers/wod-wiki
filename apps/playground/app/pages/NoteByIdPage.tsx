@@ -31,7 +31,7 @@ import {
 import { feedSourceById } from '@/services/feed/feedSources'
 import { captureStoredRun } from '@/services/runCapture'
 import { toast } from '@/hooks/use-toast'
-import { GitFork, Play, RefreshCw } from 'lucide-react'
+import { GitFork, Pencil, Play, RefreshCw } from 'lucide-react'
 import { resolveNotePropertyStack } from '@/app/editor/runtimeTimerModel'
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog'
 import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
@@ -45,6 +45,9 @@ import type { ScriptBlock } from '@/components/Editor/types'
 import { useNotePageNav } from './shared/useNotePageNav'
 import { useNoteActions } from './shared/useNoteActions'
 import { TEST_IDS } from '@/lib/testIds'
+import { deriveNoteTitle } from '@/lib/noteTitle'
+import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
+import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
 import { PageActions } from './shared/PageActions'
 import {
   NoteContextNav,
@@ -297,6 +300,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   }, [sourceId])
 
   // ── Source-aware navigation: owning list ("Up"), L1 zone, sourceNote stamps
+  const notebookTitlesVersion = useNotebookTitlesVersion()
   const hasEntryForOwnership = Boolean(entry)
   const ownershipId = entry?.id
   const ownershipType = entry?.type
@@ -305,6 +309,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   const ownershipSlug = entry?.slug
   const ownershipPageId = entry?.pageId
   const ownershipNotebookId = entry?.notebookId
+  const ownershipNotebookIds = entry?.notebookIds
   const ownership = useMemo(
     () =>
       hasEntryForOwnership && ownershipId !== undefined
@@ -316,6 +321,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
             slug: ownershipSlug,
             pageId: ownershipPageId,
             notebookId: ownershipNotebookId,
+            notebookIds: ownershipNotebookIds,
           })
         : { zone: null, up: null, stamps: [] },
     [
@@ -327,7 +333,14 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       ownershipSlug,
       ownershipPageId,
       ownershipNotebookId,
+      ownershipNotebookIds,
+      notebookTitlesVersion,
     ],
+  )
+  useEnsureNotebookTitle(
+    ownership.zone === 'notebooks' && ownership.up?.id && ownership.up.id !== 'playgrounds'
+      ? ownership.up.id
+      : undefined,
   )
   const nav = useNav()
   // Reconcile `/note/:id` L1 active zone: only fall back to entity ownership when
@@ -402,13 +415,13 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       setEntry(prev => prev ? { ...prev, rawContent: nextContent } : prev);
     },
     onSavedRecord: (saved) => {
-      const headingMatch = saved.rawContent.match(/^#\s+(.+)$/m);
+      const nextTitle = deriveNoteTitle(saved.rawContent);
       setEntry(prev => prev ? {
         ...prev,
         rawContent: saved.rawContent,
         blocks: saved.blocks,
         sourceRevision: saved.sourceRevision,
-        ...(headingMatch ? { title: headingMatch[1].trim() } : {}),
+        ...(nextTitle ? { title: nextTitle } : {}),
       } : prev);
     },
   });
@@ -481,6 +494,32 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       ownership.up?.to ??
       (entry?.journalDate ? dayPath(entry.journalDate) : ROUTE_PATTERNS.journal),
     provider: contentProvider,
+    onRename: async (target, nextTitle) => {
+      const updated = await draft.renameTitle(nextTitle)
+      setEntry((prev) =>
+        prev && prev.id === target.id
+          ? {
+              ...prev,
+              title: updated.title,
+              rawContent: updated.rawContent,
+              blocks: updated.blocks,
+              sourceRevision: updated.sourceRevision,
+            }
+          : prev,
+      )
+      setRawNote((prev) =>
+        prev && prev.id === target.id
+          ? {
+              ...prev,
+              title: updated.title,
+              rawContent: updated.rawContent,
+              blocks: updated.blocks,
+              sourceRevision: updated.sourceRevision,
+            }
+          : prev,
+      )
+      return updated
+    },
     onMutateContent: (_note, nextContent) => draft.onSourceMutate(nextContent),
     onEditPageSlug: (target) => {
       setPageSlugInput(target.slug || slugifyRoute(target.title) || `page-${target.id.slice(0, 8)}`)
@@ -640,6 +679,22 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
         <JournalPageShell
           parent={parentLink.to ? { label: parentLink.title, to: parentLink.to } : null}
           title={entry.title}
+          titleAccessory={
+            !isReadOnly ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => noteActions.openRename()}
+                aria-label="Rename note"
+                title="Rename note"
+                data-testid={TEST_IDS.NOTE_HEADER_RENAME_BTN}
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : undefined
+          }
           actions={pageActions}
           editor={
             <div className="flex flex-col gap-4 px-4 py-6 sm:px-6 min-w-0 max-w-full">
@@ -682,15 +737,21 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                     data-testid={TEST_IDS.NOTE_SHARED_BANNER}
                     className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs"
                   >
-                    <div className="space-y-1">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
                         {isUnfiled ? (
                           <span>Unfiled note · not in a Notebook</span>
                         ) : (
-                          <span>
+                          <button
+                            type="button"
+                            data-testid={TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN}
+                            onClick={() => noteActions.setPromotionOpen(true)}
+                            aria-label={`Manage notebook membership (${notebookCount} notebook${notebookCount === 1 ? '' : 's'})`}
+                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                          >
                             In {notebookCount} notebook
                             {notebookCount === 1 ? '' : 's'}
-                          </span>
+                          </button>
                         )}
                         {noteSchedules.length > 0 && (
                           <span>· Scheduled on {noteSchedules.length} day{noteSchedules.length === 1 ? '' : 's'}</span>

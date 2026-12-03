@@ -297,8 +297,11 @@ export function readFrontmatterMeta(markdown: string): Record<string, string | s
       (meta[currentListKey] as string[]).push(item[1].trim());
       continue;
     }
-    const kv = line.match(/^([^:]+):\s*(.*)$/);
-    if (!kv) continue;
+    const kv = line.match(/^([^\s:][^:]*):\s*(.*)$/);
+    if (!kv) {
+      if (line.trim() !== '') currentListKey = undefined;
+      continue;
+    }
     const key = kv[1].trim().toLowerCase();
     const value = kv[2].trim();
     if (value === '') {

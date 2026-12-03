@@ -1250,6 +1250,10 @@
             "type": "number",
             "exclusiveMinimum": 0
           },
+          "discipline": {
+            "description": "Movement discipline when kind=\"effort\" (e.g. \"strength\", \"rowing\", \"gymnastics\").",
+            "type": "string"
+          },
           "aliases": {
             "description": "Optional movement/equipment aliases.",
             "type": "array",
@@ -1821,7 +1825,7 @@
     {
       "name": "ui_set_explorer_query",
       "title": "Set or Run Analytics Explorer WQL Query",
-      "description": "Set or execute an aggregate or find WQL query on the Metric Explorer (`/dashboards`), change the week window (`4`, `8`, `16`), or open the Save-to-Dashboard / Query Settings dialogs.",
+      "description": "Set or execute an aggregate or find WQL query on the Metric Explorer (`/dashboards`), change the week window (`4`, `8`, `16`, or `\"all\"`), or open the Save-to-Dashboard / Query Settings dialogs.",
       "tier": 1,
       "surfaces": [
         "webmcp"
