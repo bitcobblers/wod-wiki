@@ -53,6 +53,8 @@ export interface CalculationDefinition {
   variants: CalcVariant[];
   /** Custom statement-level atom dimensions contributed by Property Notes. */
   customAtoms?: Readonly<Record<string, DimVector>>;
+  /** Minimum segment elapsed duration (ms) required before this calc fires (WW-192). */
+  minDurationMs?: number;
   output?: {
     nodeId: string | string[];
     key?: string;

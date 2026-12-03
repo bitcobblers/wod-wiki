@@ -11,6 +11,8 @@ import { NextEvent } from '../../src/runtime/events/NextEvent';
 import { createAnalyticsEngineForBlock } from '../../src/analytics/createAnalyticsEngineForBlock';
 import type { WhiteboardScript } from '../../src/parser/WhiteboardScript';
 import { projectLiveSessionTelemetry } from '../../src/runtime/projection/LiveSessionTelemetry';
+import { EFFORT_DATA_METRIC_TYPE } from '../../src/analytics/effortResolution';
+import { metricPresentation } from '../../src/metrics';
 
 describe('LiveSessionTelemetry, INowProvider timestamps, and ancestor round stamping', () => {
   const disposables: ScriptRuntime[] = [];
@@ -107,5 +109,33 @@ describe('LiveSessionTelemetry, INowProvider timestamps, and ancestor round stam
     expect(r2RunSplit?.elapsedMs).toBe(99_000);
     expect(r2RunSplit?.deltaMs).toBe(9_000);
     expect(r2RunSplit?.deltaLabel).toBe('+9s');
+  });
+
+  it('WW-163 & WW-198: hides effort-data and analyzed metrics from live splits and excludes AMRAP/Rounds of containers', () => {
+    const { runtime, clock } = bootWithAnalytics(
+      '10:00 AMRAP\n  21 Thrusters 42.5 kg\n  10 Pullups',
+    );
+    clock.advance(25_000);
+    runtime.handle(new NextEvent(undefined, runtime.nowProvider));
+    clock.advance(15_000);
+    runtime.handle(new NextEvent(undefined, runtime.nowProvider));
+
+    const frame = projectLiveSessionTelemetry(runtime);
+    expect(frame.splits.length).toBeGreaterThanOrEqual(2);
+    for (const split of frame.splits) {
+      expect(split.label).not.toMatch(/Thrusters\s+Thruster/i);
+      expect(split.label).not.toMatch(/amrap/i);
+      expect(split.label).not.toMatch(/reps\/min|MET-min|kg\/s/);
+    }
+
+    const effortDataMetric = {
+      type: EFFORT_DATA_METRIC_TYPE as never,
+      value: { slug: 'thruster', label: 'Thruster' },
+      image: 'Thruster',
+      origin: 'analyzed' as const,
+    };
+    expect(metricPresentation.isHidden(effortDataMetric, 'timer-subtitle')).toBe(true);
+    expect(metricPresentation.isHidden(effortDataMetric, 'runtime-badge')).toBe(true);
+    expect(metricPresentation.isHidden(effortDataMetric, 'debug')).toBe(false);
   });
 });

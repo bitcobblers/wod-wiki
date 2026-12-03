@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { IMetric } from '@bitcobblers/wod-wiki-core';
+import { formatEffortLabel, type IMetric } from '@bitcobblers/wod-wiki-core';
 import {
   computeColumnLabel,
   metricPresentation,
@@ -139,9 +139,28 @@ function isInternalAuxMetric(m: IMetric): boolean {
   return INTERNAL_AUX_METRIC_TYPES.has(String(m.type ?? '').trim().toLowerCase());
 }
 
+const SKIP_UNIT_IMAGE_TYPES = new Set([
+  'duration',
+  'time',
+  'elapsed',
+  'rounds',
+  'current-round',
+  'rep',
+]);
+const NUMERIC_IMAGE_RE = /^-?\d+(?:\.\d+)?(?:\s+\S.*)?$/;
+
 function sanitizeMetricForDisplay(m: IMetric, opts?: { omitUnit?: boolean }): IMetric {
-  if (typeof m.value !== 'number' || !Number.isFinite(m.value) || m.image !== undefined) return m;
+  if (typeof m.value !== 'number' || !Number.isFinite(m.value)) return m;
   const typeLower = String(m.type ?? '').toLowerCase();
+  if (SKIP_UNIT_IMAGE_TYPES.has(typeLower) && m.image !== undefined) return m;
+  const isEngineAnnotated = m.origin === 'analyzed' || m.origin === 'analyzed-estimated';
+  if (
+    m.image !== undefined &&
+    !isEngineAnnotated &&
+    !NUMERIC_IMAGE_RE.test(m.image.trim())
+  ) {
+    return m;
+  }
   const inferredUnit = inferCanonicalUnit(m);
   const unitLower = String(inferredUnit ?? '').trim().toLowerCase();
   if (typeLower === 'pace' && (unitLower === 'min/km' || unitLower === 'min/mi')) {
@@ -152,24 +171,26 @@ function sanitizeMetricForDisplay(m: IMetric, opts?: { omitUnit?: boolean }): IM
   // Format numeric metrics carrying an explicit or canonical unit so Raw Events
   // & Analytics summary cells never render bare unitless numbers (WW-092).
   // When a dynamic column already displays the uniform unit in its header,
-  // keep cell text concise by omitting the repeated unit suffix.
-  const skipUnitImage =
-    typeLower === 'duration' ||
-    typeLower === 'time' ||
-    typeLower === 'elapsed' ||
-    typeLower === 'rounds' ||
-    typeLower === 'current-round' ||
-    typeLower === 'rep';
+  // keep cell text concise by omitting the repeated unit suffix and 2dp CalcEngine images.
+  const skipUnitImage = SKIP_UNIT_IMAGE_TYPES.has(typeLower);
   const formattedImage =
     inferredUnit && !skipUnitImage
       ? (opts?.omitUnit ? String(rounded) : `${rounded} ${inferredUnit}`)
-      : undefined;
-  if (rounded === m.value && inferredUnit === m.unit && formattedImage === undefined) return m;
+      : opts?.omitUnit
+        ? String(rounded)
+        : undefined;
+  if (
+    rounded === m.value &&
+    inferredUnit === m.unit &&
+    formattedImage === m.image
+  ) {
+    return m;
+  }
   return {
     ...m,
     value: rounded,
     ...(inferredUnit && !m.unit ? { unit: inferredUnit } : {}),
-    ...(formattedImage ? { image: formattedImage } : {}),
+    ...(formattedImage !== undefined ? { image: formattedImage } : {}),
   };
 }
 
@@ -268,6 +289,13 @@ export function resolveOutputRowLabel(out: OutputStatementRow): string {
   }
 
   const all = out.metrics ? Array.from(out.metrics) : [];
+  const compoundEffort = formatEffortLabel(all);
+  if (compoundEffort) {
+    const lower = compoundEffort.toLowerCase();
+    if (lower === 'ready to start') return 'Start';
+    if (lower === 'session' || lower === 'session completed') return 'Session';
+    if (!GENERIC_LABELS.has(lower)) return compoundEffort;
+  }
   for (const m of all) {
     const t = String(m.type ?? '').toLowerCase();
     if (t === 'effort' || t === 'action' || t === 'label' || t === 'text') {
@@ -873,7 +901,20 @@ function extractMetricsForColumn(
   switch (col.kind) {
     case 'effort': {
       const explicitEfforts = all.filter((m) => EFFORT_TYPES.has(String(m.type).toLowerCase()));
-      if (explicitEfforts.length > 0) return explicitEfforts;
+      if (explicitEfforts.length > 0) {
+        const effortOnly = explicitEfforts.filter((m) => String(m.type).toLowerCase() === 'effort');
+        if (effortOnly.length > 1) {
+          const compound = formatEffortLabel(effortOnly);
+          if (compound) {
+            const nonEffort = explicitEfforts.filter((m) => String(m.type).toLowerCase() !== 'effort');
+            return [
+              { type: 'effort' as IMetric['type'], value: compound, image: compound, origin: effortOnly[0]!.origin },
+              ...nonEffort,
+            ];
+          }
+        }
+        return explicitEfforts;
+      }
       const resolved = resolveOutputRowLabel(out);
       const genericType = formatOutputTypeLabel(out.outputType);
       if (resolved && resolved !== genericType) {

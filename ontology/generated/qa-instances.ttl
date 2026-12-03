@@ -6800,7 +6800,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/NBK-03/beat/Sense> .
 
 <https://wod.wiki/qa/journey/NBK-03/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: palette-composer, palette-mode, palette-settings, palette-settings-panel" ;
+    rdfs:label "Sense: palette-composer, palette-find-input, palette-mode, palette-scope-chip, palette-settings, palette-settings-panel" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/NBK-03/beat/Drive> .

@@ -171,4 +171,23 @@ describe('SessionClockProjection at runtime seam', () => {
     expect(frame.upNext).toBe('Thrusters 42.5 kg');
     expect(frame.subLabels?.some((line) => line === 'Thrusters 42.5 kg')).toBe(true);
   });
+
+  it('WW-213: projects active movement instead of "Rounds of 21" and resolves child preview in upNext', () => {
+    const { runtime, clock } = boot(
+      'Rounds of 21\n  Thrusters 42.5 kg\nRounds of 15\n  Thrusters 42.5 kg',
+    );
+    clock.advance(5_000);
+
+    const frame = projectSessionClock(runtime, {
+      nowMs: clock.currentDate.getTime(),
+      executionStatus: 'running',
+    });
+
+    expect(frame.mainLabel).toContain('Thrusters');
+    expect(frame.mainLabel).not.toMatch(/Rounds of 21/i);
+    expect(frame.roundLabel).toBeUndefined();
+    expect(frame.upNext).toContain('15');
+    expect(frame.upNext).toContain('Thrusters');
+    expect(frame.upNext).not.toMatch(/Rounds of 15/i);
+  });
 });

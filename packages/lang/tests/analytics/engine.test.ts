@@ -395,3 +395,33 @@ describe('TIS composite calculation', () => {
     expect(tis?.origin).toBe('analyzed-estimated');
   });
 });
+
+describe('Rate-metric minimum duration guard (WW-192)', () => {
+  it('suppresses pace and power on 2s–3s rapid splits while keeping cumulative metrics and enabling rates at >=5s', () => {
+    for (const ms of [2_000, 3_000]) {
+      const rapid = segment([
+        effortData('thruster', 'Thruster', 8.5, 'strength'),
+        { type: MetricType.Elapsed, value: ms, origin: 'runtime' },
+        { type: MetricType.Rep, value: 21, origin: 'runtime' },
+        { type: MetricType.Resistance, value: { amount: 42.5, units: 'kg' }, origin: 'runtime' },
+        { type: MetricType.Distance, value: { amount: 400, units: 'm' }, origin: 'runtime' },
+      ]);
+      engine().process(rapid);
+      expect(annotations(rapid, 'pace')).toHaveLength(0);
+      expect(annotations(rapid, 'power')).toHaveLength(0);
+      expect(annotations(rapid, 'segmentVolume')[0]?.value).toBeCloseTo(892.5, 2);
+      expect(annotations(rapid, 'calc.e1rm')).toHaveLength(1);
+      expect(annotations(rapid, 'metMinutes')).toHaveLength(1);
+    }
+
+    const valid = segment([
+      effortData('thruster', 'Thruster', 8.5, 'strength'),
+      { type: MetricType.Elapsed, value: 5_000, origin: 'runtime' },
+      { type: MetricType.Rep, value: 10, origin: 'runtime' },
+      { type: MetricType.Resistance, value: { amount: 50, units: 'kg' }, origin: 'runtime' },
+    ]);
+    engine().process(valid);
+    expect(annotations(valid, 'pace')[0]?.value).toBeCloseTo(120, 1);
+    expect(annotations(valid, 'power')[0]?.value).toBeCloseTo(100, 1);
+  });
+});

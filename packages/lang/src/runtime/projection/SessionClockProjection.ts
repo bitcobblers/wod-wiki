@@ -431,7 +431,15 @@ export function projectSessionClock(
   const leafEntry = displayEntries.find((e) => e.isLeaf);
   const roundsEntry =
     displayEntries.find((e) => e.block.blockType === 'Rounds') ??
-    displayEntries.find((e) => e.block.getMemoryByTag('round').length > 0 && e.block.blockType !== 'SessionRoot');
+    displayEntries.find((e) => {
+      if (e.block.blockType === 'SessionRoot') return false;
+      const round = readBlockRound(e.block);
+      if (!round) return false;
+      // A single-pass Group wrapper (e.g. `Rounds of 21`) attaches a synthetic
+      // totalRounds=1 repeater; never treat it as an active rounds counter (WW-213).
+      if (e.block.blockType === 'Group' && round.total === 1) return false;
+      return true;
+    });
   const roundInfo = readBlockRound(roundsEntry?.block);
   const roundsLabel = roundInfo?.label ?? roundsEntry?.label;
 

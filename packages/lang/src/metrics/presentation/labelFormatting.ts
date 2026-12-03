@@ -28,6 +28,15 @@ export function dedupePresentedLabels(labels: readonly string[]): string[] {
   return deduped;
 }
 
+export {
+  STRUCTURAL_CONTAINER_BLOCK_TYPES,
+  isStructuralContainerBlockType,
+  isStructuralContainerEffort,
+  joinEffortLabels,
+  extractEffortLabels,
+  formatEffortLabel,
+} from '@bitcobblers/wod-wiki-core';
+
 /** Convert an IMetric value/image pair to a usable base string. */
 function baseText(metric: IMetric): string {
   if (metric.image) return metric.image;

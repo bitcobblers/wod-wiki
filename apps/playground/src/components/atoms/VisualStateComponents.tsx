@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { Clock, CheckCircle2, ListTree, Timer, Table2 } from 'lucide-react';
 import { useTimerElapsed, useRoundDisplay, useScriptRuntime, useNextPreview } from '@/hooks/useRuntimeTimer';
 import type { IScriptRuntime, IRuntimeBlock, MetricVisibility } from '@/hooks/useRuntimeTimer';
-import { formatTimeMMSS, MetricContainer } from '@bitcobblers/wod-wiki-engine';
+import { formatEffortLabel, formatTimeMMSS, MetricContainer } from '@bitcobblers/wod-wiki-engine';
 import { MetricSourceRow } from '@/components/molecules/MetricSourceRow';
 import { presentThemedGroup } from '@/components/metrics/presentation';
 import { VisibilityBadge } from './VisibilityBadge';
@@ -430,11 +430,12 @@ export const RuntimeStackView: React.FC<{
     };
 
     const describeOutput = (o: IOutputStatement) => {
+        const effortText = formatEffortLabel(o.metrics.rawMetrics, { excludeStructural: true });
         const parts = [
             o.getMetric(MetricType.Rep)?.image ?? o.getMetric(MetricType.Rep)?.value,
             o.getMetric(MetricType.Distance)?.image,
             o.getMetric(MetricType.Resistance)?.image,
-            o.getMetric(MetricType.Effort)?.image ?? o.getMetric(MetricType.Effort)?.value,
+            effortText || (o.getMetric(MetricType.Effort)?.image ?? o.getMetric(MetricType.Effort)?.value),
         ]
             .filter((v): v is string | number => v !== undefined && v !== null && String(v).trim() !== '')
             .map(String);

@@ -139,4 +139,25 @@ describe('MinimalTimerSurface', () => {
     expect(playPauseBtn.className).toContain('min-h-[54px]');
     expect(nextBtn.className).toContain('min-h-[54px]');
   });
+
+  it('WW-213: promotes active movement into hero heading even when showChips is false (Rounds of 21 / Round 1 of 3)', () => {
+    renderSurface({
+      mainLabel: 'Round 1 of 3',
+      subLabels: ['21 Thrusters 42.5 kg'],
+      roundLabel: 'Round 1 of 3',
+    });
+
+    expect(screen.getByRole('heading', { name: '21 Thrusters 42.5 kg' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Round 1 of 3' })).toBeNull();
+  });
+
+  it('WW-213: promotes active movement over structural container heading ("Rounds of 21") on MinimalTimerSurface', () => {
+    renderSurface({
+      mainLabel: 'Rounds of 21',
+      subLabels: ['21 Thrusters 42.5 kg'],
+      roundLabel: undefined,
+    });
+
+    expect(screen.getByRole('heading', { name: '21 Thrusters 42.5 kg' })).toBeDefined();
+  });
 });

@@ -15,6 +15,7 @@ import { IEvent } from './contracts/events/IEvent';
 import type { WhiteboardScript } from '../parser/WhiteboardScript';
 import type { OutputListener } from './contracts/IScriptRuntime';
 import type { Unsubscribe } from './contracts/IRuntimeStack';
+import { isStructuralContainerBlockType } from '../metrics/presentation/labelFormatting';
 
 /**
  * OutputEmitter — the single module responsible for everything that flows into
@@ -453,9 +454,15 @@ export class OutputEmitter {
                 )
                 : new TimeSpan(block.executionTiming?.startTime?.getTime() ?? fallbackEndMs, fallbackEndMs);
 
+            const isContainer =
+                block.getMemoryByTag('children:status').length > 0 ||
+                isStructuralContainerBlockType(block.blockType);
+
             this.add(new OutputStatement({
                 outputType: 'segment',
                 completionReason: block.completionReason,
+                blockType: block.blockType,
+                isContainer,
                 timeSpan,
                 sourceBlockKey: block.key.toString(),
                 sourceStatementId: block.sourceIds?.[i] ?? block.sourceIds?.[0],

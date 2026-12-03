@@ -268,4 +268,80 @@ describe('selectSplitSegmentEvents (WW-164)', () => {
     expect(summary.elapsedMs).toBe(99_000);
     expect(summary.movementRollup.map((m) => m.effortSlug)).toEqual(['kettlebell-swing', 'run']);
   });
+
+  it('WW-198 & WW-200: excludes Rounds of / childless AMRAP / single-child containers and preserves compound movement rollups', () => {
+    const events: EventRecord[] = [
+      {
+        id: 'rounds-of-wrapper',
+        resultId: 'r4',
+        noteId: 'n4',
+        blockContentId: 'bc-4',
+        grain: 'event',
+        outputType: 'segment',
+        blockType: 'Group',
+        isContainer: true,
+        sourceBlockKey: 'group-block-0',
+        effortSlug: 'Rounds of',
+        stackLevel: 1,
+        timestamp: day0,
+        timeSpan: { started: day0, ended: day0 + 30_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'Rounds of', origin: 'parser' },
+          { type: 'elapsed' as never, value: 30_000, origin: 'runtime' },
+        ],
+      } as EventRecord,
+      {
+        id: 'childless-aborted-amrap',
+        resultId: 'r4',
+        noteId: 'n4',
+        blockContentId: 'bc-4',
+        grain: 'event',
+        outputType: 'segment',
+        blockType: 'AMRAP',
+        isContainer: true,
+        sourceBlockKey: 'amrap-block-1',
+        effortSlug: 'AMRAP 10 min',
+        stackLevel: 1,
+        timestamp: day0 + 30_000,
+        timeSpan: { started: day0 + 30_000, ended: day0 + 32_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'AMRAP 10 min', origin: 'parser' },
+          { type: 'elapsed' as never, value: 2_000, origin: 'runtime' },
+        ],
+      } as EventRecord,
+      {
+        id: 'compound-leaf',
+        resultId: 'r4',
+        noteId: 'n4',
+        blockContentId: 'bc-4',
+        grain: 'event',
+        outputType: 'segment',
+        blockType: 'effort',
+        isContainer: false,
+        sourceBlockKey: 'stmt-compound',
+        effortSlug: 'thruster',
+        stackLevel: 2,
+        timestamp: day0,
+        timeSpan: { started: day0, ended: day0 + 30_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'thrusters', image: 'Thrusters', origin: 'parser' },
+          { type: 'effort' as never, value: 'and Pull-ups', image: 'and Pull-ups', origin: 'parser' },
+          { type: 'rep' as never, value: 21, origin: 'parser' },
+          { type: 'resistance' as never, value: 42.5, unit: 'kg', origin: 'parser' },
+        ],
+      } as EventRecord,
+    ];
+
+    expect(selectSplitSegmentEvents(events).map((e) => e.id)).toEqual(['compound-leaf']);
+    const summary = computeRowsRunSummary({
+      resultId: 'r4',
+      noteId: 'n4',
+      timestamp: day0,
+      events,
+    });
+    expect(summary.splitCount).toBe(1);
+    expect(summary.elapsedMs).toBe(30_000);
+    expect(summary.movementRollup).toHaveLength(1);
+    expect(summary.movementRollup[0]!.label).toBe('Thrusters and Pull-ups');
+  });
 });

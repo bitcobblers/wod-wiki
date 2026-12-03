@@ -14,6 +14,7 @@
  */
 
 import { CalculationDefinition } from './types';
+import { MIN_RATE_METRIC_DURATION_MS } from './atoms';
 
 /** Shared rest/pause exclusion filter constant (§10.6). */
 export const REST_EXCLUSION = 'rest|pause|rest-*';
@@ -30,6 +31,7 @@ export const BUILTIN_CALCS: CalculationDefinition[] = [
     kind: 'output',
     scope: 'segment',
     fences: WORKOUT_FENCES,
+    minDurationMs: MIN_RATE_METRIC_DURATION_MS,
     when: 'elapsed > 0 and has(reps)',
     variants: [{
       id: 'default', priority: 10, origin: 'analyzed',
@@ -42,6 +44,7 @@ export const BUILTIN_CALCS: CalculationDefinition[] = [
     kind: 'output',
     scope: 'segment',
     fences: WORKOUT_FENCES,
+    minDurationMs: MIN_RATE_METRIC_DURATION_MS,
     when: 'elapsed > 0 and has(distance)',
     variants: [{
       id: 'default', priority: 10, origin: 'analyzed',
@@ -54,6 +57,7 @@ export const BUILTIN_CALCS: CalculationDefinition[] = [
     kind: 'output',
     scope: 'segment',
     fences: WORKOUT_FENCES,
+    minDurationMs: MIN_RATE_METRIC_DURATION_MS,
     when: 'elapsed > 0 and has(distance)',
     variants: [{
       id: 'default', priority: 10, origin: 'analyzed',
@@ -66,6 +70,7 @@ export const BUILTIN_CALCS: CalculationDefinition[] = [
     kind: 'output',
     scope: 'segment',
     fences: WORKOUT_FENCES,
+    minDurationMs: MIN_RATE_METRIC_DURATION_MS,
     when: 'elapsed > 0 and has(reps) and has(resistance)',
     variants: [{
       id: 'default', priority: 10, origin: 'analyzed',

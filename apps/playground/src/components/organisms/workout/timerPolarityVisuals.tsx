@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { Lock } from 'lucide-react';
-import type { SessionVisualPolarity } from '@bitcobblers/wod-wiki-engine';
+import { isStructuralContainerEffort, type SessionVisualPolarity } from '@bitcobblers/wod-wiki-engine';
 
 export interface PolarityVisualTokens {
   readonly badgeLabel: string | null;
@@ -104,6 +104,11 @@ export function resolveTimerHeroLabels(input: {
   const roundNorm = normalizeHeroLabel(rawRound);
   const mainNorm = normalizeHeroLabel(rawMain);
   const mainIsRound = Boolean(roundNorm && mainNorm && heroLabelsOverlap(mainNorm, roundNorm));
+  const mainIsStructuralContainer = Boolean(
+    rawMain &&
+      (isStructuralContainerEffort(rawMain) ||
+        /^(?:\d{1,2}:)?\d{1,2}:\d{2}\s+(?:amrap|emom|tabata|for[- ]time)\b/i.test(rawMain)),
+  );
 
   const nonRoundSubs = rawSubs.filter((line) => {
     const n = normalizeHeroLabel(line);
@@ -117,15 +122,13 @@ export function resolveTimerHeroLabels(input: {
   let roundChip: string | undefined = showBand ? rawRound : undefined;
   let isPeerGroup = false;
 
-  if (showBand && mainIsRound) {
-    if (nonRoundSubs.length > 0) {
-      heading = nonRoundSubs[0];
-      subLines = nonRoundSubs.slice(1);
-      isPeerGroup = nonRoundSubs.length > 1;
-    } else {
-      heading = rawMain;
-      roundChip = undefined;
-    }
+  if ((mainIsRound || mainIsStructuralContainer) && nonRoundSubs.length > 0) {
+    heading = nonRoundSubs[0];
+    subLines = nonRoundSubs.slice(1);
+    isPeerGroup = nonRoundSubs.length > 1;
+  } else if (showBand && mainIsRound) {
+    heading = rawMain;
+    roundChip = undefined;
   }
 
   const headingNorm = normalizeHeroLabel(heading);

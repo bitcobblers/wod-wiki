@@ -39,5 +39,7 @@ export function toStoredOutputStatement(output: IOutputStatement | OutputStateme
     parent: output.parent,
     sourceStatementId: output.sourceStatementId,
     completionReason: output.completionReason,
+    ...(output.blockType !== undefined ? { blockType: output.blockType } : {}),
+    ...(output.isContainer !== undefined ? { isContainer: output.isContainer } : {}),
   };
 }

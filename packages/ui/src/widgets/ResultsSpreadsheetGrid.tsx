@@ -13,7 +13,7 @@ import {
   RotateCcw,
   Table2,
 } from 'lucide-react';
-import { createMetricOwnershipLedger, metricToMs, type EventRecord, type IMetric } from '@bitcobblers/wod-wiki-core';
+import { createMetricOwnershipLedger, joinEffortLabels, metricToMs, type EventRecord, type IMetric } from '@bitcobblers/wod-wiki-core';
 import { computeColumnLabel } from '@bitcobblers/wod-wiki-lang';
 import {
   computeRowsRunSummary,
@@ -251,19 +251,6 @@ function extractNumericAmount(metric: RecordMetricLike): { value: number; unit?:
     }
   }
   return null;
-}
-
-function joinEffortLabels(labels: readonly string[]): string {
-  const cleaned = labels.map((l) => l.trim()).filter(Boolean);
-  if (cleaned.length === 0) return '';
-  if (cleaned.length === 1) {
-    return cleaned[0]!.replace(/^(?:and|&)\s+/i, '').trim();
-  }
-  return cleaned.reduce((acc, part, idx) => {
-    if (idx === 0) return part.replace(/^(?:and|&)\s+/i, '').trim();
-    if (/^(?:and|&)\s+/i.test(part)) return `${acc} ${part}`;
-    return `${acc} + ${part}`;
-  }, '');
 }
 
 export function buildSpreadsheetRows(

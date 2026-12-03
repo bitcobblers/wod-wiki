@@ -33,12 +33,22 @@ export interface CoverageReport {
     insufficientScopes: Array<{ resultId: string; metricKey: string; reason: string }>;
 }
 
-/** The partition a representation covers — effort + group-tag identity. */
+function normalizePartitionSlug(slug: string): string {
+    return slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+}
+
+/** The partition a representation covers — normalized effort + non-redundant group-tag identity. */
 function partitionKey(coverage: SummaryCoverage | undefined, effortSlug: string | undefined): string {
+    const rawEffort = coverage?.effortSlug ?? effortSlug ?? '';
+    const normEffort = rawEffort ? normalizePartitionSlug(rawEffort) : '';
     const tags = coverage?.groupTags
-        ? Object.entries(coverage.groupTags).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join(',')
+        ? Object.entries(coverage.groupTags)
+            .filter(([k, v]) => !(k === 'effort' && normalizePartitionSlug(v) === normEffort))
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, v]) => `${k}=${v}`)
+            .join(',')
         : '';
-    return `${coverage?.effortSlug ?? effortSlug ?? ''}|${tags}`;
+    return `${normEffort}|${tags}`;
 }
 
 /** Whether the retained statistics answer the requested operation. */
@@ -66,6 +76,11 @@ function statsSufficient(stats: ReducerStats | undefined, agg: Aggregator): bool
     }
 }
 
+export interface SelectionContext {
+    readonly groupBy?: readonly string[];
+    readonly filters?: readonly { key: string }[];
+}
+
 export interface CoverageSelection {
     /** Facts to aggregate — one complete, non-overlapping representation. */
     selected: AnalyticsDataPoint[];
@@ -76,11 +91,12 @@ export interface CoverageSelection {
  * Coverage-based selection over the matched facts of one aggregate query.
  * Groups by (resultId, metricKey); within a group picks detail over
  * substituting summaries, admits only disjoint summary partitions, and
- * reports insufficient evidence instead of fabricating values.
+ * picks a single authoritative scope when only summaries exist.
  */
 export function selectContributions(
     matched: readonly AnalyticsDataPoint[],
     agg: Aggregator,
+    context?: SelectionContext,
 ): CoverageSelection {
     const report: CoverageReport = {
         detailPopulations: 0,
@@ -107,21 +123,26 @@ export function selectContributions(
         const detail = facts.filter(
             (f) => f.grain !== 'summary' || f.representationKind === 'direct',
         );
-        const summaries = facts.filter((f) => f.grain === 'summary');
+        const summaries = facts.filter((f) => f.grain === 'summary' && f.representationKind !== 'direct');
 
         if (detail.length > 0) {
             report.detailPopulations += 1;
             selected.push(...detail);
-            // Summaries whose coverage partition is already answered by the
-            // detail are duplicate representations. A partition disjoint
-            // from every detail observation substitutes for its partition.
+            // Detail wins over all engine-calculated summaries for the same
+            // (resultId, metricKey) population as well as any workout-wide or
+            // overlapping summary partition. Only genuine substitute summaries
+            // for disjoint partitions may supplement missing detail.
             const detailPartitions = new Set(detail.map((f) => partitionKey(undefined, f.effortSlug)));
             for (const summary of summaries) {
                 const summaryPartition = partitionKey(summary.summaryCoverage, summary.effortSlug);
-                if (summaryPartition !== '|'
-                    && summary.summaryCoverage !== undefined
-                    && !detailPartitions.has(summaryPartition)
-                    && statsSufficient(summary.reducerStats, agg)) {
+                if (
+                    summary.representationKind !== 'calculated' &&
+                    summary.summaryCoverage !== undefined &&
+                    summary.summaryCoverage.scope !== 'workout' &&
+                    summaryPartition !== '|' &&
+                    !detailPartitions.has(summaryPartition) &&
+                    statsSufficient(summary.reducerStats, agg)
+                ) {
                     report.selectedSummaries.push({ resultId, metricKey, coverage: summary.summaryCoverage });
                     selected.push(summary);
                 } else {
@@ -131,10 +152,42 @@ export function selectContributions(
             continue;
         }
 
-        // Summaries only: every summary is a candidate substitute; each must
-        // individually prove it answers the operation.
-        let anyUsable = false;
+        // Summaries only: never sum both workout-level and effort/partition-level
+        // summaries for the same (resultId, metricKey). Pick the single
+        // authoritative scope matching the query's grouping/filter dimensions.
+        const workoutSummaries = summaries.filter(
+            (s) =>
+                s.summaryCoverage?.scope === 'workout' ||
+                (!s.summaryCoverage && !s.effortSlug && !s.dimensions),
+        );
+        const partitionSummaries = summaries.filter((s) => !workoutSummaries.includes(s));
+
+        const partitionTagKeys = new Set<string>(['effort', 'discipline', 'intensityTier', 'grade']);
+        for (const ps of partitionSummaries) {
+            if (ps.dimensions) {
+                for (const k of Object.keys(ps.dimensions)) partitionTagKeys.add(k);
+            }
+            if (ps.summaryCoverage?.groupTags) {
+                for (const k of Object.keys(ps.summaryCoverage.groupTags)) partitionTagKeys.add(k);
+            }
+        }
+        const needsPartitionScope = Boolean(
+            context?.groupBy?.some((d) => partitionTagKeys.has(d)) ||
+            context?.filters?.some((f) => partitionTagKeys.has(f.key)),
+        );
+
+        const candidatePool = needsPartitionScope
+            ? (partitionSummaries.length > 0 ? partitionSummaries : workoutSummaries)
+            : (workoutSummaries.length > 0 ? workoutSummaries : partitionSummaries);
+        const candidateSet = new Set(candidatePool);
         for (const summary of summaries) {
+            if (!candidateSet.has(summary)) {
+                report.ignoredDuplicates.push({ resultId, metricKey, id: summary.id });
+            }
+        }
+
+        let anyUsable = false;
+        for (const summary of candidatePool) {
             if (statsSufficient(summary.reducerStats, agg)) {
                 report.selectedSummaries.push({ resultId, metricKey, coverage: summary.summaryCoverage });
                 selected.push(summary);

@@ -947,7 +947,8 @@ describe('WW-009: structural segment titles vs real round numbers', () => {
     }
 
     const runSummary = rowsRunToEntry(amrapRun)
-    expect(runSummary.execution?.segmentCount).toBe(1)
+    // WW-198: childless AMRAP containers are excluded from split segments
+    expect(runSummary.execution?.segmentCount).toBeUndefined()
   })
 
   it('uses CurrentRoundMetric value rather than filtered array index for unnamed round segments', () => {

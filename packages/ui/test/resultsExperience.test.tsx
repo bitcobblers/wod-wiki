@@ -738,10 +738,11 @@ describe('Results Experience Phase 2 UI components', () => {
           metrics: [
             { type: 'effort' as never, value: 'thruster', origin: 'parser' },
             { type: 'rep' as never, value: 10, origin: 'parser' },
-            { type: 'metMinutes' as never, value: 1.47, unit: 'MET-min', origin: 'runtime' },
-            { type: 'segmentVolume' as never, value: 400, unit: 'kg', origin: 'runtime' },
-            { type: 'calc.pct1rm' as never, value: 66.67, unit: '%', origin: 'runtime' },
-            { type: 'metMinutesEstimated' as never, value: 1, origin: 'runtime' },
+            { type: 'metMinutes' as never, value: 1.47, unit: 'MET-min', image: '1.47 MET-min', origin: 'analyzed' },
+            { type: 'segmentVolume' as never, value: 400, unit: 'kg', image: '400 kg', origin: 'analyzed' },
+            { type: 'calc.pct1rm' as never, value: 66.67, unit: '%', image: '66.67 %', origin: 'analyzed' },
+            { type: 'power' as never, value: 70.07, unit: 'kg/s', image: '70.07 kg/s', origin: 'analyzed' },
+            { type: 'metMinutesEstimated' as never, value: 1, origin: 'analyzed-estimated' },
           ],
         },
         {
@@ -759,8 +760,8 @@ describe('Results Experience Phase 2 UI components', () => {
           metrics: [
             { type: 'effort' as never, value: 'pull-ups', origin: 'parser' },
             { type: 'rep' as never, value: 15, origin: 'parser' },
-            { type: 'metMinutes' as never, value: 0.84, unit: 'MET-min', origin: 'runtime' },
-            { type: 'pace' as never, value: 16.19, unit: 'reps/min', origin: 'runtime' },
+            { type: 'metMinutes' as never, value: 0.84, unit: 'MET-min', image: '0.84 MET-min', origin: 'analyzed' },
+            { type: 'pace' as never, value: 16.19, unit: 'reps/min', image: '16.19 reps/min', origin: 'analyzed' },
           ],
         },
       ],
@@ -802,8 +803,10 @@ describe('Results Experience Phase 2 UI components', () => {
     expect(rawText).toContain('1.5');
     expect(rawText).toContain('16.2');
     expect(rawText).toContain('66.7');
+    expect(rawText).toContain('70.1');
     expect(rawText).not.toContain('1.47 MET-min');
     expect(rawText).not.toContain('16.19 reps/min');
+    expect(rawText).not.toContain('70.07 kg/s');
     expect(rawText).not.toContain('66.67 %');
   });
 
@@ -881,5 +884,15 @@ describe('Results Experience Phase 2 UI components', () => {
     expect(footerText).not.toContain('3:18');
 
     expect(screen.getByTestId('results-tab-movement').textContent).toBe('By Movement (2)');
+
+    // Raw Events OutputStatementsTable also preserves compound movement label (WW-200)
+    const { container: rawCompoundContainer } = render(
+      <OutputStatementsTable
+        timeOrigin={t0}
+        defaultFilter="all"
+        outputs={(compoundRun as { events: never[] }).events}
+      />,
+    );
+    expect(rawCompoundContainer.textContent ?? '').toContain('Thrusters and Pull-ups');
   });
 });

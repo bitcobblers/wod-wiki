@@ -44,6 +44,8 @@ export interface IOutputStatement extends ICodeStatement, IMetricSource {
   readonly metrics: MetricContainer;
   readonly metricMeta: Map<IMetric, CodeMetadata>;
   readonly completionReason?: string;
+  readonly blockType?: string;
+  readonly isContainer?: boolean;
   readonly statement?: ICodeStatement;
   readonly timestamp?: number;
 }
@@ -81,6 +83,12 @@ export interface OutputStatementOptions {
   /** Reason the block completed (e.g., 'user-advance', 'forced-pop') */
   completionReason?: string;
 
+  /** Runtime block type (e.g., 'AMRAP', 'EMOM', 'Rounds', 'Group', 'effort') */
+  blockType?: string;
+
+  /** True when the producing block was a structural container enclosing child blocks */
+  isContainer?: boolean;
+
   /** Parent output statement ID (for hierarchy) */
   parent?: number;
 
@@ -105,6 +113,8 @@ export class OutputStatement extends CodeStatement implements IOutputStatement {
   readonly metricMeta: Map<IMetric, CodeMetadata>;
 
   readonly completionReason?: string;
+  readonly blockType?: string;
+  readonly isContainer?: boolean;
   readonly parent?: number;
   readonly children: number[][];
   readonly isLeaf: boolean;
@@ -136,6 +146,8 @@ export class OutputStatement extends CodeStatement implements IOutputStatement {
       this.metrics = MetricContainer.from(options.metrics, this.id);
       this.metricMeta = options.metricMeta ?? new Map();
       this.completionReason = options.completionReason;
+      this.blockType = options.blockType;
+      this.isContainer = options.isContainer;
       this.parent = options.parent;
       this.children = options.children ?? [];
       this.isLeaf = this.children.length === 0;

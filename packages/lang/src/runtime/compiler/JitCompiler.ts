@@ -49,7 +49,11 @@ export class JitCompiler implements IJitCompiler {
             // Preserve the prototype chain (to keep methods like getFragment)
             const clone = Object.create(Object.getPrototypeOf(node));
             Object.assign(clone, node);
-            clone.metrics = node.metrics.clone(node.id).add(...promotedFragments);
+            const explicitTypes = new Set(node.metrics.rawMetrics.map(m => m.type));
+            const inherited = promotedFragments.filter(
+                pf => !(pf.metadata?.fallbackOnly === true && explicitTypes.has(pf.type)),
+            );
+            clone.metrics = node.metrics.clone(node.id).add(...inherited);
             return clone;
         });
     }

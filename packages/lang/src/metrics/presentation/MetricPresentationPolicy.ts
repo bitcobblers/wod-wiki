@@ -8,6 +8,7 @@ import type {
 } from './types';
 import { computeLabel, computeColumnLabel, buildTooltip } from './labelFormatting';
 import { TAG_MARKER_PREFIX } from '../../tags/TagContributions';
+import { EFFORT_DATA_METRIC_TYPE } from '../../analytics/effortResolution';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -64,9 +65,13 @@ function createPolicy(): IMetricPresentationPolicy {
       // machinery behind a tag, not a metric the reader needs. What the tag
       // contributes is what shows.
       if (t.startsWith(TAG_MARKER_PREFIX) && surface !== 'debug') return true;
-      // Hide runtime internals and compiler-implied equipment chips on athlete-facing surfaces
+      // Hide runtime internals, effort-data lookup payloads, and compiler-implied equipment chips on athlete-facing surfaces
       if (surface !== 'debug') {
-        if (t === MetricType.SystemTime || t === 'system-time' || t === MetricType.Spans || t === 'spans') {
+        if (
+          t === MetricType.SystemTime || t === 'system-time' ||
+          t === MetricType.Spans || t === 'spans' ||
+          t === EFFORT_DATA_METRIC_TYPE
+        ) {
           return true;
         }
         if (t === MetricType.Equipment || t === 'equipment') {

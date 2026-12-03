@@ -13,7 +13,13 @@ import {
   type MetricOrigin,
 } from '@bitcobblers/wod-wiki-core';
 import type { ProjectionResult } from '../../analytics/ProjectionResult';
-import { computeColumnLabel, metricPresentation } from '../../metrics';
+import { EFFORT_DATA_METRIC_TYPE } from '../../analytics/effortResolution';
+import {
+  computeColumnLabel,
+  isStructuralContainerBlockType,
+  isStructuralContainerEffort,
+  metricPresentation,
+} from '../../metrics';
 import type { IScriptRuntime } from '../contracts/IScriptRuntime';
 
 export interface LiveSummaryMetric {
@@ -48,6 +54,7 @@ const NON_LABEL_SEGMENT_METRIC_TYPES: Record<string, true> = {
   [MetricType.SystemTime]: true,
   [MetricType.CurrentRound]: true,
   [MetricType.System]: true,
+  [EFFORT_DATA_METRIC_TYPE]: true,
 };
 
 function projectionsToUniqueSummaries(
@@ -116,10 +123,32 @@ function deriveRoundSplits(outputs: readonly IOutputStatement[]): LiveRoundSplit
   for (let idx = 0; idx < outputs.length; idx++) {
     const out = outputs[idx]!;
     if (out.outputType !== 'segment') continue;
-    // Exclude synthetic SessionRoot and container loop summaries from leaf split comparison
+    // Exclude synthetic SessionRoot and structural container blocks from leaf split comparison
     if (out.sourceBlockKey.startsWith('session-root')) continue;
     if (out.completionReason === 'rounds-complete') continue;
+    if (out.isContainer || isStructuralContainerBlockType(out.blockType)) continue;
     if (out.sourceStatementId === undefined && !out.sourceBlockKey.startsWith('rest')) continue;
+
+    const rawEfforts = out.metrics
+      .filter((m) => String(m.type ?? '').toLowerCase() === 'effort')
+      .map((m) =>
+        typeof m.metadata?.effortSlug === 'string'
+          ? m.metadata.effortSlug
+          : typeof m.value === 'string'
+            ? m.value
+            : '',
+      )
+      .filter(Boolean);
+    if (
+      rawEfforts.length > 0 &&
+      rawEfforts.every((slug) => isStructuralContainerEffort(slug)) &&
+      !out.metrics.some((m) => {
+        const t = String(m.type ?? '').toLowerCase();
+        return t === 'rep' || t === 'reps' || t === 'distance' || t === 'resistance';
+      })
+    ) {
+      continue;
+    }
 
     const elapsedVal = out.getMetric(MetricType.Elapsed)?.value;
     const fallbackSpanElapsed =
@@ -129,7 +158,12 @@ function deriveRoundSplits(outputs: readonly IOutputStatement[]): LiveRoundSplit
 
     const displayTokens = metricPresentation
       .presentGroup(
-        out.metrics.filter((m) => !NON_LABEL_SEGMENT_METRIC_TYPES[m.type]),
+        out.metrics.filter(
+          (m) =>
+            !NON_LABEL_SEGMENT_METRIC_TYPES[m.type] &&
+            m.origin !== 'analyzed' &&
+            m.origin !== 'analyzed-estimated',
+        ),
         'timer-subtitle',
       )
       .filter((t) => t.visible)
