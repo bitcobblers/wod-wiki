@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CloudDownload, Loader2, Rss } from 'lucide-react';
 import { Button, Input } from '@bitcobblers/wod-wiki-ui/primitives';
+import { setSurfaceBusy } from '@/agent/surfaceBridges';
 import { TEST_IDS } from '@/lib/testIds';
 import { toast } from '@/hooks/use-toast';
 import {
@@ -32,6 +33,11 @@ function resolveRegisteredFeed(rawTarget: string | null): FeedSource | null {
   );
 }
 
+function isProbableTarget(raw: string | null): boolean {
+  if (!raw) return false;
+  return Boolean(resolveRegisteredFeed(raw) || normalizeFeedUrl(raw));
+}
+
 export function SubscribePage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -40,12 +46,27 @@ export function SubscribePage() {
   const initialTarget = params.get('source') ?? params.get('feed');
   const [urlInput, setUrlInput] = useState(() => initialTarget ?? '');
   const [probingParam, setProbingParam] = useState<string | null>(() => initialTarget);
+  const [probing, setProbing] = useState<boolean>(() => isProbableTarget(initialTarget));
+  const [probingFeedId, setProbingFeedId] = useState<string | null>(null);
+  const [cardBusy, setCardBusy] = useState(false);
+  const [probeNonce, setProbeNonce] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const quickSubscribeRef = useRef(false);
+  const isPageBusy = busyId !== null || probing || cardBusy;
 
   useEffect(() => {
     setUrlInput(initialTarget ?? '');
     setProbingParam(initialTarget);
+    setProbing(isProbableTarget(initialTarget));
+    setProbingFeedId(null);
   }, [initialTarget]);
+
+  useEffect(() => setSurfaceBusy(isPageBusy), [isPageBusy]);
+
+  const handleProbingChange = useCallback((next: boolean) => {
+    setProbing(next);
+    if (!next) setProbingFeedId(null);
+  }, []);
 
   const registeredMatch = useMemo(
     () => resolveRegisteredFeed(probingParam),
@@ -67,7 +88,8 @@ export function SubscribePage() {
 
   const handleQuickSubscribe = useCallback(
     async (feed: FeedSource) => {
-      if (busyId !== null) return;
+      if (quickSubscribeRef.current || isPageBusy) return;
+      quickSubscribeRef.current = true;
       setBusyId(feed.id);
       try {
         const outcome = await subscribeFeed(feed.id, { offlinePolicy: 'index-only' });
@@ -81,17 +103,22 @@ export function SubscribePage() {
         }
         void navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feed.id}}`);
       } finally {
+        quickSubscribeRef.current = false;
         setBusyId(null);
       }
     },
-    [busyId, navigate],
+    [isPageBusy, navigate],
   );
 
   const handleUrlSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isPageBusy) return;
     const next = urlInput.trim();
     if (!next) return;
+    setProbingFeedId(null);
+    setProbing(isProbableTarget(next));
     setProbingParam(next);
+    setProbeNonce((n) => n + 1);
   };
 
   return (
@@ -127,8 +154,8 @@ export function SubscribePage() {
       </nav>
 
       <main
-        data-agent-status={busyId ? 'loading' : 'ready'}
-        aria-busy={busyId !== null}
+        data-agent-status={isPageBusy ? 'loading' : 'ready'}
+        aria-busy={isPageBusy}
         data-testid={TEST_IDS.FEED_SUBSCRIPTION_INTAKE}
         className="w-full max-w-2xl min-w-0 mx-auto flex-1 px-4 py-8 sm:px-6 space-y-6"
       >
@@ -148,14 +175,24 @@ export function SubscribePage() {
               onValueChange={setUrlInput}
               placeholder="https://example.com/seed/"
               aria-label="Feed directory URL"
+              disabled={isPageBusy}
               className="w-full sm:w-auto sm:flex-1 min-w-0 h-10 text-sm"
             />
             <Button
               type="submit"
-              className="h-10 shrink-0"
-              disabled={!urlInput.trim() || busyId !== null}
+              className="h-10 shrink-0 gap-2"
+              disabled={!urlInput.trim() || isPageBusy}
+              aria-busy={probing}
+              data-testid={TEST_IDS.SUBSCRIBE_INSPECT_BUTTON}
             >
-              Inspect Feed
+              {probing ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  <span>Inspecting…</span>
+                </>
+              ) : (
+                <span>Inspect Feed</span>
+              )}
             </Button>
           </form>
         </section>
@@ -171,6 +208,9 @@ export function SubscribePage() {
             onSubscribed={(feedId) =>
               navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
             }
+            onProbingChange={handleProbingChange}
+            onBusyChange={setCardBusy}
+            probeNonce={probeNonce}
           />
         ) : probingParam ? (
           <FeedIntakeBanner
@@ -180,6 +220,9 @@ export function SubscribePage() {
             onSubscribed={(feedId) =>
               navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
             }
+            onProbingChange={handleProbingChange}
+            onBusyChange={setCardBusy}
+            probeNonce={probeNonce}
           />
         ) : null}
 
@@ -212,20 +255,33 @@ export function SubscribePage() {
                       type="button"
                       size="sm"
                       variant="ghost"
-                      disabled={busyId !== null}
+                      disabled={isPageBusy}
+                      aria-busy={probing && probingFeedId === feed.id}
                       onClick={() => {
+                        if (isPageBusy) return;
                         setUrlInput(feed.url);
+                        setProbingFeedId(feed.id);
+                        setProbing(true);
                         setProbingParam(feed.id);
+                        setProbeNonce((n) => n + 1);
                       }}
                     >
-                      Inspect
+                      {probing && probingFeedId === feed.id ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                          <span>Inspecting…</span>
+                        </>
+                      ) : (
+                        <span>Inspect</span>
+                      )}
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       data-testid={`subscribe-catalog-${feed.id}`}
-                      disabled={busyId !== null}
+                      disabled={isPageBusy}
+                      aria-busy={busyId === feed.id}
                       onClick={() => void handleQuickSubscribe(feed)}
                     >
                       {busyId === feed.id ? (

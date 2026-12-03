@@ -34768,9 +34768,10 @@
     code:scipId "apps/playground/app/pages/SubscribePage.tsx#SubscribePage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/SubscribePage.tsx> ;
-    code:lineHint 35 .
+    code:lineHint 41 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/SubscribePage.tsx> code:usesTestId <https://wod.wiki/code/testid/feed-subscription-intake> .
+<https://wod.wiki/code/file/apps/playground/app/pages/SubscribePage.tsx> code:usesTestId <https://wod.wiki/code/testid/subscribe-inspect-button> .
 <https://wod.wiki/code/file/apps/playground/app/pages/SubscribePage.tsx> code:usesTestId <https://wod.wiki/code/testid/registered-feed-intake-card> .
 <https://wod.wiki/code/file/apps/playground/app/pages/SubscribePage.tsx> code:usesTestId <https://wod.wiki/code/testid/registered-feed-subscribe-btn> .
 <https://wod.wiki/code/file/apps/playground/app/pages/SyncSection.test.tsx> a code:File ;
@@ -34799,7 +34800,7 @@
     code:scipId "apps/playground/app/pages/SyncSection.tsx#SyncSectionDeps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/SyncSection.tsx> ;
-    code:lineHint 496 .
+    code:lineHint 497 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/pages/SyncSection.tsx#SyncSection> a code:Symbol ;
     rdfs:label "SyncSection" ;
@@ -34807,7 +34808,7 @@
     code:scipId "apps/playground/app/pages/SyncSection.tsx#SyncSection" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/SyncSection.tsx> ;
-    code:lineHint 515 .
+    code:lineHint 516 .
 
 <https://wod.wiki/code/file/apps/playground/app/pages/SyncSection.tsx> code:usesTestId <https://wod.wiki/code/testid/sync-subscribed-only-toggle> .
 <https://wod.wiki/code/file/apps/playground/app/pages/TagsPage.test.tsx> a code:File ;
@@ -37464,7 +37465,7 @@
     code:scipId "apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx#FeedInspectCard" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx> ;
-    code:lineHint 96 .
+    code:lineHint 99 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx#FeedIntakeBannerProps> a code:Symbol ;
     rdfs:label "FeedIntakeBannerProps" ;
@@ -37472,7 +37473,7 @@
     code:scipId "apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx#FeedIntakeBannerProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx> ;
-    code:lineHint 566 .
+    code:lineHint 586 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx#FeedIntakeBanner> a code:Symbol ;
     rdfs:label "FeedIntakeBanner" ;
@@ -37480,7 +37481,7 @@
     code:scipId "apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx#FeedIntakeBanner" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx> ;
-    code:lineHint 575 .
+    code:lineHint 598 .
 
 <https://wod.wiki/code/file/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx> code:usesTestId <https://wod.wiki/code/testid/unknown-feed-intake-banner> .
 <https://wod.wiki/code/file/apps/playground/app/views/notebook-gallery/FeedIntakeBanner.tsx> code:usesTestId <https://wod.wiki/code/testid/feed-intake-subscribe> .
@@ -45815,7 +45816,7 @@
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 470 .
+    code:lineHint 471 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -50160,7 +50161,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#FeedReadiness" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 31 .
+    code:lineHint 32 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#beginImportActivity> a code:Symbol ;
     rdfs:label "beginImportActivity" ;
@@ -50168,7 +50169,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#beginImportActivity" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 95 .
+    code:lineHint 96 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#endImportActivity> a code:Symbol ;
     rdfs:label "endImportActivity" ;
@@ -50176,7 +50177,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#endImportActivity" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 104 .
+    code:lineHint 105 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#getActiveImportLabel> a code:Symbol ;
     rdfs:label "getActiveImportLabel" ;
@@ -50184,7 +50185,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#getActiveImportLabel" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 117 .
+    code:lineHint 118 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#useActiveImportLabel> a code:Symbol ;
     rdfs:label "useActiveImportLabel" ;
@@ -50192,7 +50193,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#useActiveImportLabel" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 121 .
+    code:lineHint 122 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#markFeedSyncProgress> a code:Symbol ;
     rdfs:label "markFeedSyncProgress" ;
@@ -50200,7 +50201,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#markFeedSyncProgress" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 137 .
+    code:lineHint 138 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#markFeedSyncStarted> a code:Symbol ;
     rdfs:label "markFeedSyncStarted" ;
@@ -50208,7 +50209,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#markFeedSyncStarted" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 143 .
+    code:lineHint 144 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#markFeedFirstPaint> a code:Symbol ;
     rdfs:label "markFeedFirstPaint" ;
@@ -50216,7 +50217,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#markFeedFirstPaint" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 164 .
+    code:lineHint 165 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#markFeedSyncSettled> a code:Symbol ;
     rdfs:label "markFeedSyncSettled" ;
@@ -50224,7 +50225,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#markFeedSyncSettled" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 187 .
+    code:lineHint 188 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#getFeedReadiness> a code:Symbol ;
     rdfs:label "getFeedReadiness" ;
@@ -50232,7 +50233,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#getFeedReadiness" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 230 .
+    code:lineHint 231 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#isBootImportPending> a code:Symbol ;
     rdfs:label "isBootImportPending" ;
@@ -50240,7 +50241,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#isBootImportPending" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 235 .
+    code:lineHint 236 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#getFeedImportEpoch> a code:Symbol ;
     rdfs:label "getFeedImportEpoch" ;
@@ -50248,7 +50249,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#getFeedImportEpoch" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 241 .
+    code:lineHint 242 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#getFeedSyncProgress> a code:Symbol ;
     rdfs:label "getFeedSyncProgress" ;
@@ -50256,7 +50257,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#getFeedSyncProgress" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 246 .
+    code:lineHint 247 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#useFeedReadiness> a code:Symbol ;
     rdfs:label "useFeedReadiness" ;
@@ -50264,7 +50265,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#useFeedReadiness" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 256 .
+    code:lineHint 257 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#useFeedImportPending> a code:Symbol ;
     rdfs:label "useFeedImportPending" ;
@@ -50272,7 +50273,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#useFeedImportPending" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 261 .
+    code:lineHint 262 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#useFeedImportEpoch> a code:Symbol ;
     rdfs:label "useFeedImportEpoch" ;
@@ -50280,7 +50281,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#useFeedImportEpoch" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 266 .
+    code:lineHint 267 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#useFeedSyncProgress> a code:Symbol ;
     rdfs:label "useFeedSyncProgress" ;
@@ -50288,7 +50289,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#useFeedSyncProgress" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 271 .
+    code:lineHint 272 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#resetFeedReadinessForTest> a code:Symbol ;
     rdfs:label "resetFeedReadinessForTest" ;
@@ -50296,7 +50297,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#resetFeedReadinessForTest" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 276 .
+    code:lineHint 277 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#startFeedBootstrap> a code:Symbol ;
     rdfs:label "startFeedBootstrap" ;
@@ -50304,7 +50305,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#startFeedBootstrap" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 306 .
+    code:lineHint 307 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedReadiness.ts#useFeedLibraryMissing> a code:Symbol ;
     rdfs:label "useFeedLibraryMissing" ;
@@ -50312,7 +50313,7 @@
     code:scipId "apps/playground/src/services/feed/feedReadiness.ts#useFeedLibraryMissing" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedReadiness.ts> ;
-    code:lineHint 490 .
+    code:lineHint 487 .
 
 <https://wod.wiki/code/file/apps/playground/src/services/feed/feedRegistryStore.ts> a code:File ;
     rdfs:label "feedRegistryStore.ts" ;
@@ -51070,7 +51071,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedUpdateState" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 427 .
+    code:lineHint 440 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedSourceUpdate> a code:Symbol ;
     rdfs:label "FeedSourceUpdate" ;
@@ -51078,7 +51079,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedSourceUpdate" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 429 .
+    code:lineHint 442 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedUpdatesSnapshot> a code:Symbol ;
     rdfs:label "FeedUpdatesSnapshot" ;
@@ -51086,7 +51087,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedUpdatesSnapshot" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 435 .
+    code:lineHint 448 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#getFeedUpdates> a code:Symbol ;
     rdfs:label "getFeedUpdates" ;
@@ -51094,7 +51095,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#getFeedUpdates" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 446 .
+    code:lineHint 459 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#subscribeFeedUpdates> a code:Symbol ;
     rdfs:label "subscribeFeedUpdates" ;
@@ -51102,7 +51103,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#subscribeFeedUpdates" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 450 .
+    code:lineHint 463 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#runFeedSync> a code:Symbol ;
     rdfs:label "runFeedSync" ;
@@ -51110,7 +51111,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#runFeedSync" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 479 .
+    code:lineHint 492 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#runBootFeedSync> a code:Symbol ;
     rdfs:label "runBootFeedSync" ;
@@ -51118,7 +51119,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#runBootFeedSync" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 527 .
+    code:lineHint 540 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedVersionInfo> a code:Symbol ;
     rdfs:label "FeedVersionInfo" ;
@@ -51126,7 +51127,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedVersionInfo" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 635 .
+    code:lineHint 648 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedNotebookStatus> a code:Symbol ;
     rdfs:label "FeedNotebookStatus" ;
@@ -51134,7 +51135,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedNotebookStatus" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 643 .
+    code:lineHint 656 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedSourceStatus> a code:Symbol ;
     rdfs:label "FeedSourceStatus" ;
@@ -51142,7 +51143,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedSourceStatus" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 658 .
+    code:lineHint 671 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedStatus> a code:Symbol ;
     rdfs:label "FeedStatus" ;
@@ -51150,7 +51151,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedStatus" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 694 .
+    code:lineHint 707 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#syncFeedSource> a code:Symbol ;
     rdfs:label "syncFeedSource" ;
@@ -51158,7 +51159,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#syncFeedSource" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 710 .
+    code:lineHint 723 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#subscribeFeed> a code:Symbol ;
     rdfs:label "subscribeFeed" ;
@@ -51166,7 +51167,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#subscribeFeed" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 743 .
+    code:lineHint 756 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#downloadFeedOffline> a code:Symbol ;
     rdfs:label "downloadFeedOffline" ;
@@ -51174,7 +51175,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#downloadFeedOffline" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 771 .
+    code:lineHint 784 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#syncNotebook> a code:Symbol ;
     rdfs:label "syncNotebook" ;
@@ -51182,7 +51183,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#syncNotebook" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 797 .
+    code:lineHint 810 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#toggleNotebookSubscription> a code:Symbol ;
     rdfs:label "toggleNotebookSubscription" ;
@@ -51190,7 +51191,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#toggleNotebookSubscription" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 814 .
+    code:lineHint 827 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#unsubscribeFeedSource> a code:Symbol ;
     rdfs:label "unsubscribeFeedSource" ;
@@ -51198,7 +51199,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#unsubscribeFeedSource" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 910 .
+    code:lineHint 923 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#deleteFeedSource> a code:Symbol ;
     rdfs:label "deleteFeedSource" ;
@@ -51206,7 +51207,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#deleteFeedSource" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 943 .
+    code:lineHint 956 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#FeedCoverage> a code:Symbol ;
     rdfs:label "FeedCoverage" ;
@@ -51214,7 +51215,15 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#FeedCoverage" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 957 .
+    code:lineHint 970 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#isFeedSourceSynced> a code:Symbol ;
+    rdfs:label "isFeedSourceSynced" ;
+    code:symbolName "isFeedSourceSynced" ;
+    code:scipId "apps/playground/src/services/feed/feedSync.ts#isFeedSourceSynced" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
+    code:lineHint 987 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#readFeedCoverage> a code:Symbol ;
     rdfs:label "readFeedCoverage" ;
@@ -51222,7 +51231,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#readFeedCoverage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 969 .
+    code:lineHint 1013 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#isCoreFeedImported> a code:Symbol ;
     rdfs:label "isCoreFeedImported" ;
@@ -51230,7 +51239,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#isCoreFeedImported" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 1012 .
+    code:lineHint 1057 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#readFeedStatus> a code:Symbol ;
     rdfs:label "readFeedStatus" ;
@@ -51238,7 +51247,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#readFeedStatus" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 1027 .
+    code:lineHint 1072 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#adoptLegacyFeedCheckpoints> a code:Symbol ;
     rdfs:label "adoptLegacyFeedCheckpoints" ;
@@ -51246,7 +51255,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#adoptLegacyFeedCheckpoints" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 1161 .
+    code:lineHint 1206 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#adoptFeedProvenance> a code:Symbol ;
     rdfs:label "adoptFeedProvenance" ;
@@ -51254,7 +51263,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#adoptFeedProvenance" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 1233 .
+    code:lineHint 1278 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#adoptNotebookVocabulary> a code:Symbol ;
     rdfs:label "adoptNotebookVocabulary" ;
@@ -51262,7 +51271,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#adoptNotebookVocabulary" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 1254 .
+    code:lineHint 1299 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/feed/feedSync.ts#adoptLegacyCoreRegistryCheckpoint> a code:Symbol ;
     rdfs:label "adoptLegacyCoreRegistryCheckpoint" ;
@@ -51270,7 +51279,7 @@
     code:scipId "apps/playground/src/services/feed/feedSync.ts#adoptLegacyCoreRegistryCheckpoint" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.ts> ;
-    code:lineHint 1283 .
+    code:lineHint 1328 .
 
 <https://wod.wiki/code/file/apps/playground/src/services/feed/feedSync.worker.ts> a code:File ;
     rdfs:label "feedSync.worker.ts" ;
@@ -58802,6 +58811,7 @@
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-intake-once> .
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-subscription-intake> .
 <https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/feed-detail-subscribe-button> .
+<https://wod.wiki/code/file/e2e/live-app/feed-subscription-and-autosync.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/subscribe-inspect-button> .
 <https://wod.wiki/code/file/e2e/live-app/markdown-and-zip-journal-intake.e2e.ts> a code:File ;
     rdfs:label "markdown-and-zip-journal-intake.e2e.ts" ;
     code:filePath "e2e/live-app/markdown-and-zip-journal-intake.e2e.ts" ;
@@ -58846,7 +58856,6 @@
     code:packageName "e2e" ;
     code:isTestFile true .
 
-<https://wod.wiki/code/file/e2e/live-app/notebook-hierarchy-and-crud.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/stream-page-heading> .
 <https://wod.wiki/code/file/e2e/live-app/notebook-hierarchy-and-crud.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/code/file/e2e/live-app/page-placements-and-shell-navigation.e2e.ts> a code:File ;
     rdfs:label "page-placements-and-shell-navigation.e2e.ts" ;
@@ -61017,6 +61026,12 @@
     rdfs:label "feed-subscription-intake" ;
     code:testIdKey "FEED_SUBSCRIPTION_INTAKE" ;
     code:testIdValue "feed-subscription-intake" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/subscribe-inspect-button> a code:TestId ;
+    rdfs:label "subscribe-inspect-button" ;
+    code:testIdKey "SUBSCRIBE_INSPECT_BUTTON" ;
+    code:testIdValue "subscribe-inspect-button" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/registered-feed-intake-card> a code:TestId ;

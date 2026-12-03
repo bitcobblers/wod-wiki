@@ -42,6 +42,7 @@ interface RunMessage {
 }
 
 export type FeedWorkerToMain =
+  | { type: 'checking'; sourceId: string }
   | { type: 'progress'; sourceId: string; progress: FeedImportProgress }
   | { type: 'first-paint'; sourceId: string }
   | { type: 'source-result'; sourceId: string; result: SourceSyncCoreResult }
@@ -66,6 +67,7 @@ ctx.onmessage = (event: MessageEvent<RunMessage>): void => {
     const outcomes: FeedSyncOutcome[] = [];
     try {
       for (const spec of msg.sources) {
+        ctx.postMessage({ type: 'checking', sourceId: spec.id });
         const result = await runSourceSyncCore(
           {
             id: spec.id,

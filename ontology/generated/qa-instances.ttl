@@ -6303,7 +6303,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/FED-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/FED-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: feed-intake-subscribe" ;
+    rdfs:label "Sense: feed-intake-subscribe, subscribe-inspect-button" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/FED-01/beat/Drive> .
@@ -7557,6 +7557,13 @@
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
 
+<https://wod.wiki/qa/suite/apps/playground/app/pages/SubscribePage.test.tsx> a qa:HostSuite ;
+    rdfs:label "SubscribePage" ;
+    qa:suitePath "apps/playground/app/pages/SubscribePage.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
 <https://wod.wiki/qa/suite/apps/playground/app/pages/SyncSection.test.tsx> a qa:HostSuite ;
     rdfs:label "SyncSection" ;
     qa:suitePath "apps/playground/app/pages/SyncSection.test.tsx" ;
@@ -7574,6 +7581,13 @@
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> a qa:HostSuite ;
     rdfs:label "SampleDataPrompt" ;
     qa:suitePath "apps/playground/app/views/analytics/SampleDataPrompt.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
+<https://wod.wiki/qa/suite/apps/playground/app/views/stream/streamPolish.test.tsx> a qa:HostSuite ;
+    rdfs:label "streamPolish" ;
+    qa:suitePath "apps/playground/app/views/stream/streamPolish.test.tsx" ;
     qa:tier "T2" ;
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .

@@ -251,6 +251,7 @@ export const TEST_IDS = {
   FEED_INTAKE_ONCE: 'feed-intake-once',
 
   FEED_SUBSCRIPTION_INTAKE: 'feed-subscription-intake',
+  SUBSCRIBE_INSPECT_BUTTON: 'subscribe-inspect-button',
   REGISTERED_FEED_INTAKE_CARD: 'registered-feed-intake-card',
   REGISTERED_FEED_SUBSCRIBE_BTN: 'registered-feed-subscribe-btn',
   FEED_DETAIL_SUBSCRIBE_BUTTON: 'feed-detail-subscribe-button',

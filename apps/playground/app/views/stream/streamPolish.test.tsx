@@ -1,15 +1,27 @@
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TEST_IDS } from '@/lib/testIds';
+import { renderWithPlaygroundHost } from '@/testing/host';
+import * as feedReadinessModule from '@/services/feed/feedReadiness';
+import * as feedSyncModule from '@/services/feed/feedSync';
+import { resetFeedSubscriptionsForTest, setFeedSubscribed } from '@/services/feed/feedSubscriptions';
 import type { Entry } from '../../lib/entryMapper';
 import type { ViewSettings } from '../../lib/viewSettingsStorage';
 import { LibraryRow } from '../library/LibraryRow';
 import { CalendarAgendaView } from './CalendarAgendaView';
 import { CalendarPlannerView } from './CalendarPlannerView';
+import { QueriableStreamView } from './QueriableStreamView';
 import { StreamViewPopover } from './StreamViewPopover';
+import { FEEDS_STREAM_PROFILE } from './streamProfile';
+import { StreamQueryEngine } from '../../lib/entrySearch';
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetFeedSubscriptionsForTest();
+  cleanup();
+});
 
 function makeDatedEntry(id: string, date: string, title: string): Entry {
   return {
@@ -135,5 +147,141 @@ describe('WW-150: Calendar month picker & Jump to nearest populated month CTA', 
     expect(jumpBtn.textContent).toContain('Jump to August 2099');
     fireEvent.click(jumpBtn);
     expect(onMonthChange).toHaveBeenCalledWith('2099-08');
+  });
+});
+
+describe('WW-145: /feeds Sync now holds pending progress across multi-source sync without premature unmount', () => {
+  it('keeps Syncing…, disabled, aria-busy, and progress bar visible until all sources settle and blocks double-click re-entry', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+    setFeedSubscribed('samples-movement', true);
+    setFeedSubscribed('samples-results', true);
+
+    let libraryMissingState: boolean | null = true;
+    const missingListeners = new Set<() => void>();
+    vi.spyOn(feedReadinessModule, 'useFeedLibraryMissing').mockImplementation(() => {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        const listener = () => setTick((t) => t + 1);
+        missingListeners.add(listener);
+        return () => {
+          missingListeners.delete(listener);
+        };
+      }, []);
+      return libraryMissingState;
+    });
+
+    const sourceA = {
+      id: 'samples-movement',
+      label: 'Movement Samples',
+      url: 'https://feed.test/movement/',
+      embeddedVersion: 0,
+      autoImport: false,
+      source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
+    };
+    const sourceB = {
+      id: 'samples-results',
+      label: 'Results Samples',
+      url: 'https://feed.test/results/',
+      embeddedVersion: 0,
+      autoImport: false,
+      source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
+    };
+    vi.spyOn(feedSyncModule, 'defaultFeedSources').mockReturnValue([sourceA, sourceB]);
+
+    const deferredA = Promise.withResolvers<feedSyncModule.FeedSyncOutcome>();
+    const deferredB = Promise.withResolvers<feedSyncModule.FeedSyncOutcome>();
+    const syncSpy = vi.spyOn(feedSyncModule, 'syncFeedSource').mockImplementation(async (id, deps) => {
+      deps?.onProgress?.({
+        phase: 'checking',
+        sourceId: id,
+        sourceLabel: id === 'samples-movement' ? 'Movement Samples' : 'Results Samples',
+        sourceIndex: 1,
+        totalSources: 1,
+      });
+      if (id === 'samples-movement') {
+        const outcome = await deferredA.promise;
+        deps?.onProgress?.({
+          phase: 'fetching',
+          chunkId: 'notebook.movement',
+          completedChunks: 0,
+          totalChunks: 1,
+          totalNotes: 0,
+          totalEfforts: 0,
+          totalEquipment: 0,
+          totalBlocks: 0,
+          skippedUserOwned: 0,
+          deleted: 0,
+          preservedPinned: 0,
+          addedNotes: 0,
+          updatedNotes: 0,
+          sourceId: id,
+          sourceLabel: 'Movement Samples',
+          sourceIndex: 1,
+          totalSources: 1,
+        });
+        return outcome;
+      }
+      return deferredB.promise;
+    });
+
+    const mockEngine = new StreamQueryEngine({} as never);
+    mockEngine.query = vi.fn(async () => []);
+
+    const host = await renderWithPlaygroundHost(
+      <QueriableStreamView profile={FEEDS_STREAM_PROFILE} queryEngine={mockEngine} />,
+      { route: '/feeds' },
+    );
+
+    try {
+      const syncBtn = await waitFor(() => screen.getByTestId('feed-library-notice-sync') as HTMLButtonElement);
+      expect(syncBtn.disabled).toBe(false);
+      expect(syncBtn.textContent).toContain('Sync now');
+
+      // Rapid double-click must only trigger one sync run
+      await act(async () => {
+        fireEvent.click(syncBtn);
+        fireEvent.click(syncBtn);
+      });
+
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+      expect(syncSpy).toHaveBeenCalledWith('samples-movement', expect.anything());
+      expect(syncBtn.disabled).toBe(true);
+      expect(syncBtn.getAttribute('aria-busy')).toBe('true');
+      expect(syncBtn.textContent).toContain('Syncing…');
+      expect(screen.getByTestId('feed-library-notice-progress')).toBeDefined();
+
+      // Finish Source 1 AND flip libraryMissing -> false mid-sync (simulating WW-145 race)
+      await act(async () => {
+        deferredA.resolve('imported');
+        libraryMissingState = false;
+        for (const listener of missingListeners) listener();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(syncSpy).toHaveBeenCalledWith('samples-results', expect.anything());
+      });
+
+      // Banner, disabled Syncing… button, aria-busy, and progress MUST stay mounted for Source 2
+      expect(screen.getByTestId('feed-library-notice')).toBeDefined();
+      const midBtn = screen.getByTestId('feed-library-notice-sync') as HTMLButtonElement;
+      expect(midBtn.disabled).toBe(true);
+      expect(midBtn.getAttribute('aria-busy')).toBe('true');
+      expect(midBtn.textContent).toContain('Syncing…');
+      expect(screen.getByTestId('feed-library-notice-progress')).toBeDefined();
+
+      // Finish Source 2 -> notice cleanly unmounts
+      await act(async () => {
+        deferredB.resolve('imported');
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('feed-library-notice')).toBeNull();
+      });
+    } finally {
+      await host.cleanup();
+    }
   });
 });

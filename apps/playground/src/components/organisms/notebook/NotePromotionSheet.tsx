@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
 import {
   Button,
@@ -105,11 +105,13 @@ export function NotePromotionSheet({
   const [writableForkTargets, setWritableForkTargets] = useState<WritableNotebookTarget[]>([]);
   const [forkTargetNotebookId, setForkTargetNotebookId] = useState<string>('notebook/journal');
   const [forking, setForking] = useState(false);
+  const forkingRef = useRef(false);
   const [loadedNote, setLoadedNote] = useState<Note | null>(null);
   const [linkedIds, setLinkedIds] = useState<NotebookId[]>([]);
   const [provenance, setProvenance] = useState<ResolvedUpstreamProvenance | null>(null);
   const [newNotebookName, setNewNotebookName] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [hydrated, setHydrated] = useState(false);
   const [localSessions, setLocalSessions] = useState<Session[]>(() => [...noteSessions]);
 
@@ -204,9 +206,10 @@ export function NotePromotionSheet({
       : null);
 
   const handleToggleMembership = async (nbId: NotebookId) => {
-    if (busy || isReadOnlyFeedNote) return;
+    if (busyRef.current || busy || isReadOnlyFeedNote) return;
     const wasMember = linkedIds.includes(nbId);
     const nbTitle = userNotebooks.find((n) => n.id === nbId)?.title ?? notebookSlugFromId(nbId);
+    busyRef.current = true;
     setBusy(true);
     try {
       if (wasMember) {
@@ -232,6 +235,7 @@ export function NotePromotionSheet({
         variant: 'destructive',
       });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -239,7 +243,8 @@ export function NotePromotionSheet({
   const handleCreateAndPromote = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = newNotebookName.trim();
-    if (!trimmed || busy || isReadOnlyFeedNote) return;
+    if (!trimmed || busyRef.current || busy || isReadOnlyFeedNote) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const nbId = await createUserNotebookLanding(storageInstance, trimmed);
@@ -264,12 +269,13 @@ export function NotePromotionSheet({
         variant: 'destructive',
       });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleToggleNotebookPublic = async (nbId: NotebookId, nextPublic: boolean) => {
-    if (busy || isNonOwned) return;
+    if (busyRef.current || busy || isNonOwned) return;
     setUserNotebooks((prev) =>
       prev.some((n) => n.id === nbId)
         ? prev.map((n) => (n.id === nbId ? { ...n, isPublic: nextPublic } : n))
@@ -284,6 +290,7 @@ export function NotePromotionSheet({
             },
           ],
     );
+    busyRef.current = true;
     setBusy(true);
     try {
       await setNotebookPublic(storageInstance, nbId, nextPublic);
@@ -298,6 +305,7 @@ export function NotePromotionSheet({
         variant: 'destructive',
       });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -325,7 +333,8 @@ export function NotePromotionSheet({
   );
 
   const handleForkToMyNotes = async () => {
-    if (forking) return;
+    if (forkingRef.current || forking) return;
+    forkingRef.current = true;
     setForking(true);
     try {
       const forked = await forkNoteToUserNotebook(
@@ -354,15 +363,17 @@ export function NotePromotionSheet({
         variant: 'destructive',
       });
     } finally {
+      forkingRef.current = false;
       setForking(false);
     }
   };
 
   const handleToggleSessionPublic = async (sess: Session, nextPublic: boolean) => {
-    if (busy || isNonOwned) return;
+    if (busyRef.current || busy || isNonOwned) return;
     setLocalSessions((prev) =>
       prev.map((s) => (s.id === sess.id ? { ...s, public: nextPublic } : s)),
     );
+    busyRef.current = true;
     setBusy(true);
     try {
       await setSessionPublic(storageInstance, sess.id, nextPublic);
@@ -376,11 +387,14 @@ export function NotePromotionSheet({
         variant: 'destructive',
       });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handlePublishAction = async (target: 'server' | 'zip' | 'folder') => {
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       if (target === 'server') {
@@ -412,6 +426,7 @@ export function NotePromotionSheet({
         variant: 'destructive',
       });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -493,6 +508,7 @@ export function NotePromotionSheet({
               <Button
                 type="button"
                 disabled={forking}
+                aria-busy={forking}
                 onClick={() => void handleForkToMyNotes()}
                 className="min-h-10 w-full text-xs gap-1.5"
               >
@@ -734,6 +750,7 @@ export function NotePromotionSheet({
             {storageBackend === 'api' ? (
               <Button
                 disabled={busy}
+                aria-busy={busy}
                 onClick={() => void handlePublishAction('server')}
                 data-testid="publication-publish-server-btn"
                 className="min-h-11 flex-1 text-xs px-4"
@@ -744,6 +761,7 @@ export function NotePromotionSheet({
               <>
                 <Button
                   disabled={busy}
+                  aria-busy={busy}
                   onClick={() => void handlePublishAction('zip')}
                   data-testid="publication-export-repo-zip-btn"
                   className="min-h-11 flex-1 text-xs px-4"
@@ -754,6 +772,7 @@ export function NotePromotionSheet({
                   <Button
                     variant="outline"
                     disabled={busy}
+                    aria-busy={busy}
                     onClick={() => void handlePublishAction('folder')}
                     data-testid="publication-export-repo-folder-btn"
                     className="min-h-11 px-3.5 text-xs"

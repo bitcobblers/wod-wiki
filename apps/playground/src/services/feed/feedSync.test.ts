@@ -5,7 +5,8 @@ import { SEED_SCHEMA, emptySeedMeta, seedMetaKey, type SeedMetaRecord } from '@/
 import { InMemoryFeedStorage, type SeedChunkWrite, type SeedChunkResult } from './FeedImportStorage';
 import { CountingFeedSource, InMemoryFeedSource } from './InMemoryFeedSource';
 import { feedFixture as fixture } from './feedFixture';
-import { adoptLegacyCoreRegistryCheckpoint, adoptLegacyFeedCheckpoints, runBootFeedSync, runFeedSync, readFeedCoverage, readFeedStatus, syncFeedSource, FEED_IMPORT_FLAG, isFeedImportEnabled, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
+import { adoptLegacyCoreRegistryCheckpoint, adoptLegacyFeedCheckpoints, isFeedSourceSynced, runBootFeedSync, runFeedSync, readFeedCoverage, readFeedStatus, syncFeedSource, FEED_IMPORT_FLAG, isFeedImportEnabled, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
+import { resetFeedSubscriptionsForTest, setFeedOfflinePolicy, setFeedSubscribed } from './feedSubscriptions';
 import type { IFeedSource } from './IFeedSource';
 
 function spec(source: IFeedSource, id = 'core', embeddedVersion = 0): FeedSourceSpec { return { source, id, label: id, url: `https://feed.test/${id}/`, embeddedVersion }; }
@@ -355,5 +356,122 @@ describe('legacy core registry migration', () => {
     // The fold landed once; the legacy record stays blank across retries.
     expect(core?.chunks.efforts?.noteIds).toEqual(['note-efforts']);
     expect((await storage.getSeedMeta(seedMetaKey('seed-core')))?.seedVersion).toBe(0);
+  });
+});
+
+describe('WW-177 / WW-145: index-only coverage & progress emission', () => {
+  it('treats subscribed index-only feeds with catalog:<id> as synced without seed:<id>, while keeping unsubscribed or empty feeds false', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+    const storage = new InMemoryFeedStorage();
+    await storage.putSeedMeta({ ...emptySeedMeta(seedMetaKey('core')), seedVersion: 1 });
+
+    const coreSpec = spec(source(), 'core', 1);
+    const libSpec: FeedSourceSpec = {
+      ...spec(source(), 'samples-movement', 0),
+      autoImport: false,
+    };
+    const sources = [coreSpec, libSpec];
+
+    // Neither seed:<id> nor catalog:<id> -> libraryImported: false
+    expect(await isFeedSourceSynced(libSpec, storage)).toBe(false);
+    expect(await readFeedCoverage({ storage, sources })).toEqual({
+      coreImported: true,
+      libraryImported: false,
+    });
+
+    // Cached catalog:<id> while unsubscribed (e.g. probed & declined or unsubscribed) -> libraryImported: false
+    await storage.putMeta({
+      key: 'catalog:samples-movement',
+      feedId: 'samples-movement',
+      manifest: { schema: SEED_SCHEMA, version: 3, builtAt: new Date(3).toISOString(), chunks: [] },
+      updatedAt: Date.now(),
+    });
+    expect(await isFeedSourceSynced(libSpec, storage)).toBe(false);
+    expect(await readFeedCoverage({ storage, sources })).toEqual({
+      coreImported: true,
+      libraryImported: false,
+    });
+
+    // Subscribed index-only with valid catalog:<id> -> libraryImported: true
+    setFeedSubscribed('samples-movement', true);
+    setFeedOfflinePolicy('samples-movement', 'index-only');
+    expect(await isFeedSourceSynced(libSpec, storage)).toBe(true);
+    expect(await readFeedCoverage({ storage, sources })).toEqual({
+      coreImported: true,
+      libraryImported: true,
+    });
+
+    // offline-full requires seed:<id>, not merely catalog:<id>
+    setFeedOfflinePolicy('samples-movement', 'offline-full');
+    expect(await isFeedSourceSynced(libSpec, storage)).toBe(false);
+    expect(await readFeedCoverage({ storage, sources })).toEqual({
+      coreImported: true,
+      libraryImported: false,
+    });
+  });
+
+  it('emits checking, fetching, applying, committed, and finished progress events for index-only notebook syncs', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+    const storage = new InMemoryFeedStorage();
+    const nbIndex = {
+      notebookId: 'notebook.demo',
+      label: 'Demo',
+      indexPath: 'indexes/notebooks/notebook.demo.json',
+      version: 2,
+      commit: 'c2',
+      builtAt: new Date(2).toISOString(),
+      sha256: 'a'.repeat(64),
+      bytes: 128,
+      count: 1,
+      records: [],
+    };
+    const manifest = {
+      schema: SEED_SCHEMA,
+      version: 2,
+      builtAt: new Date(2).toISOString(),
+      chunks: [],
+      notebooks: [
+        {
+          notebookId: 'notebook.demo',
+          label: 'Demo',
+          indexPath: 'indexes/notebooks/notebook.demo.json',
+          version: 2,
+          commit: 'c2',
+          builtAt: new Date(2).toISOString(),
+          sha256: 'a'.repeat(64),
+          bytes: 128,
+          count: 1,
+        },
+      ],
+    };
+    const indexOnlySource = new InMemoryFeedSource(manifest, {
+      'indexes/notebooks/notebook.demo.json': nbIndex as unknown as never[],
+    });
+    const progress: FeedSyncProgress[] = [];
+    const outcome = await runFeedSync({
+      sources: [{ ...spec(indexOnlySource, 'demo-lib', 0), autoImport: false }],
+      storage,
+      offlinePolicy: 'index-only',
+      isEnabled: () => true,
+      onProgress: (event) => progress.push(event),
+    });
+
+    expect(outcome).toBe('imported');
+    expect(progress.map((p) => p.phase)).toEqual([
+      'checking',
+      'fetching',
+      'applying',
+      'committed',
+      'finished',
+    ]);
+    const committed = progress.find((p) => p.phase === 'committed');
+    expect(committed).toMatchObject({
+      sourceId: 'demo-lib',
+      chunkId: 'notebook.demo',
+      completedChunks: 1,
+      totalChunks: 1,
+    });
   });
 });

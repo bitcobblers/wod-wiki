@@ -50,3 +50,12 @@ Given an Athlete inspecting Feed catalog deep links, Guide routes, and portable 
 2. Athlete opens `/feed/sport-hyrox`, subscribes to HYROX, navigates across `/feeds` and `/journal` to inspect curated copy and authoritative `feed:subscriptions` in `IStorage`, and unsubscribes via `EditorDialog` on `/settings/sync`.
 - expect: Step 1 keeps `/subscribe`, `/load`, and `/load/journal` mounted with intake/portable-import UIs and resolves `/page/guide-start` with title `'Wod.Wiki - Pages'`.
 - expect: Step 2 keeps curated title `'HYROX'` and curated description `'HYROX race preparation and simulation workouts.'` on `/feeds`, persists `sport-hyrox` `subscribed: true` in IDB `feed:subscriptions` across navigation, and cleans up via `EditorDialog` Unsubscribe with a clean browser console.
+
+### Scenario 5: /subscribe Inspect shows pending feedback while probing, and /feeds Sync now holds pending progress until all sources finish with zero stale banner after index-only reload
+
+Given an Athlete inspecting a slow peer Feed at `/subscribe` and syncing two unimported subscribed library Feeds on `/feeds`:
+
+1. Athlete enters the peer Feed URL on `/subscribe` and clicks Inspect Feed (`subscribe-inspect-button`) while `manifest.json` is in flight, completes Subscribe (`index-only`), and reloads `/feeds`.
+2. Athlete clears the imported checkpoints of two subscribed community Feeds so `/feeds` renders `feed-library-notice`, clicks Sync now (`feed-library-notice-sync`) while the two feeds settle sequentially, and reloads `/feeds`.
+- expect: Step 1 disables `subscribe-inspect-button` with `aria-busy="true"`, `'Inspecting…'` text, and `<main data-agent-status="loading">` until `manifest.json` resolves; after subscribing `index-only`, `/feeds` renders zero `feed-library-notice` banner both immediately and after reload.
+- expect: Step 2 keeps `feed-library-notice-sync` (`disabled`, `aria-busy="true"`, `'Syncing…'`) and `feed-library-notice-progress` mounted after Source 1 resolves while Source 2 is still syncing, then hides `feed-library-notice` once both finish and keeps it hidden after reload with a clean browser console.
