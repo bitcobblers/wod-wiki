@@ -2022,6 +2022,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/stream-view-add-action> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/stream-view-popover-trigger> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/stream-view-add-action> .
+<https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/new-entry-primary> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:webMcpTool <https://wod.wiki/code/tool/query> .

@@ -80247,6 +80247,7 @@ code:linksToStory a owl:ObjectProperty ;
 
 <https://wod.wiki/code/file/e2e/live-app/contextual-new-entry.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/stream-view-popover-trigger> .
 <https://wod.wiki/code/file/e2e/live-app/contextual-new-entry.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/stream-view-add-action> .
+<https://wod.wiki/code/file/e2e/live-app/contextual-new-entry.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/code/file/e2e/live-app/contextual-new-entry.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/new-entry-primary> .
 <https://wod.wiki/code/file/e2e/live-app/daily-note-authoring-and-persistence.e2e.ts> a code:File ;
     rdfs:label "daily-note-authoring-and-persistence.e2e.ts" ;
@@ -87788,6 +87789,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/stream-view-add-action> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/stream-view-popover-trigger> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/stream-view-add-action> .
+<https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/page-header-parent-breadcrumb> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:testId <https://wod.wiki/code/testid/new-entry-primary> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/JRN-03> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
