@@ -19,7 +19,6 @@ import { useCanvasRoutes } from './canvas/canvasRoutes'
 import { AppRoutes } from './AppRoutes'
 import { DocumentTitleSync } from './lib/DocumentTitleSync'
 import { useZipProcessor } from './hooks/useZipProcessor'
-import { useJournalZipProcessor } from './hooks/useJournalZipProcessor'
 import { isFeedImportEnabled, runFeedSync } from '@/services/feed/feedSync'
 import { startFeedBootstrap, useFeedReadiness, useFeedSyncProgress } from '@/services/feed/feedReadiness'
 import { feedProgressDetail, feedProgressLabel } from '@/services/feed/feedProgress'
@@ -68,7 +67,6 @@ function ScrollToTop() {
 // localStorage['wodwiki.seedImport.enabled'] = '0'.
 function GlobalState() {
   useZipProcessor()
-  useJournalZipProcessor()
   useEffect(() => {
     // Profile first: rows written by the seed sync onward get stamped with
     // the membership id (best-effort — unstamped until current() resolves).

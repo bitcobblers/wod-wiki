@@ -123,6 +123,8 @@ export const TEST_IDS = {
   EFFORT_DETAIL_DELETE_BTN: 'effort-detail-delete-btn',
   EFFORT_DETAIL_NOTEBOOK_EDITOR: 'effort-detail-notebook-editor',
   EFFORT_DETAIL_ANALYTICS_PLACEHOLDER: 'effort-detail-analytics-placeholder',
+  EFFORT_DETAIL_RESOLVED_PANEL: 'effort-detail-resolved-panel',
+  EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE: 'effort-detail-unsupported-tab-notice',
   EFFORT_NOT_FOUND: 'effort-not-found',
   EFFORT_NOT_FOUND_CREATE_BTN: 'effort-not-found-create-btn',
   EFFORT_NOT_FOUND_ALIAS_BTN: 'effort-not-found-alias-btn',
@@ -287,6 +289,8 @@ export const TEST_IDS = {
   LOAD_ZIP_INTAKE: 'load-zip-intake',
   BUNDLE_FILE_INPUT: 'bundle-file-input',
   BUNDLE_IMPORT_ERROR: 'bundle-import-error',
+  JOURNAL_ZIP_UPLOAD: 'journal-zip-upload',
+  JOURNAL_ZIP_ERROR: 'journal-zip-error',
   // ── Agent Readiness & WebMCP ───────────────────────────────────────────────
   AGENT_CONFIRM_DIALOG: 'agent-confirm-dialog',
   AGENT_CONFIRM_APPROVE: 'agent-confirm-approve',

@@ -64,7 +64,15 @@ import { PageActions } from './shared/PageActions';
 import { useScriptBlockCommands } from '../hooks/useScriptBlockCommands';
 import { useEffortRegistry } from '../contexts/EffortRegistryContext';
 import { EffortResolver, addAliasToEffort, type IEffort, type ResolvedEffort } from '@bitcobblers/wod-wiki-lang';
-import { effortsPath, parseEffortRouteOptions, effortPath, dayPath } from '../lib/routes';
+import {
+  effortsPath,
+  parseEffortRouteModifiers,
+  parseEffortRouteOptions,
+  resolveEffortDetailTab,
+  effortPath,
+  dayPath,
+  type EffortDetailTab,
+} from '../lib/routes';
 import type { MenuSpec } from '../nav/menuModel';
 import { toast } from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
@@ -85,7 +93,10 @@ import { PropertyOverrideSheet } from '@/components/organisms/notebook/PropertyO
 
 function EffortResolvedInline({ resolved, effort }: { resolved: ResolvedEffort; effort: IEffort }) {
   return (
-    <div className="my-6 p-4 border rounded-lg bg-muted/30 space-y-4">
+    <div
+      data-testid={TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL}
+      className="my-6 p-4 border rounded-lg bg-muted/30 space-y-4"
+    >
       <h3 className="text-sm font-semibold flex items-center gap-2">
         <Eye className="size-4" />
         Effective Resolution
@@ -130,7 +141,7 @@ function EffortResolvedInline({ resolved, effort }: { resolved: ResolvedEffort; 
 export function EffortDetailPage() {
   const { slug: slugParam, tag: tagParam } = useParams<{ slug?: string; tag?: string }>();
   const slug = slugParam ?? tagParam;
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { theme } = useTheme();
   const actualTheme = theme === 'dark' ? 'dark' : 'vs';
@@ -329,7 +340,6 @@ export function EffortDetailPage() {
   const [scriptBlocks, setScriptBlocks] = useState<ScriptBlock[]>([]);
   const [results] = useState<Session[]>([]);
   const [pendingScheduleBlock, setPendingScheduleBlock] = useState<ScriptBlock | null>(null);
-  const [showResolved, setShowResolved] = useState(false);
   const [widgetComposerOpen, setWidgetComposerOpen] = useState(false);
   const [overrideSheetOpen, setOverrideSheetOpen] = useState(false);
   const effortScope = useMemo(
@@ -338,6 +348,24 @@ export function EffortDetailPage() {
   );
   // ── Create-custom mode ("/effort/new?mode=create" or "/effort/new") ───────
   const opts = parseEffortRouteOptions(searchParams);
+  const routeModifiers = useMemo(() => parseEffortRouteModifiers(searchParams), [searchParams]);
+  const { activeTab, unsupportedTab } = useMemo(
+    () => resolveEffortDetailTab(opts.tab),
+    [opts.tab],
+  );
+  const showResolved = activeTab === 'resolved';
+  const handleSetTab = useCallback(
+    (nextTab: EffortDetailTab) => {
+      const next = new URLSearchParams(searchParams);
+      if (nextTab === 'resolved') {
+        next.set('tab', 'resolved');
+      } else {
+        next.delete('tab');
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
   const isCreateMode = opts.mode === 'create' || slug === 'new';
   const buildBlankCreateDoc = useCallback((targetSlug: string | undefined): string => {
     const initialSlug = targetSlug && targetSlug !== 'new' ? targetSlug.trim().toLowerCase().replace(/\s+/g, '-') : '';
@@ -478,8 +506,11 @@ export function EffortDetailPage() {
   const resolver = useMemo(() => new EffortResolver(registry), [registry]);
   const resolved = useMemo((): ResolvedEffort | null => {
     if (!effort || !isReady) return null;
-    return resolver.resolveEffort(effort.slug);
-  }, [effort, isReady, resolver]);
+    return resolver.resolveEffort(
+      effort.slug,
+      Object.keys(routeModifiers).length > 0 ? { modifiers: routeModifiers } : undefined,
+    );
+  }, [effort, isReady, resolver, routeModifiers]);
 
   // ── WOD block handlers ───────────────────────────────────────────────────
   const handleStartWorkout = useCallback(async (block: ScriptBlock) => {
@@ -558,7 +589,7 @@ export function EffortDetailPage() {
               icon: Eye,
               testId: TEST_IDS.L3_EFFORT_SHOW_RESOLVED,
               group: 'author' as const,
-              onRun: () => setShowResolved(v => !v),
+              onRun: () => handleSetTab(showResolved ? 'definition' : 'resolved'),
             },
           ]
         : []),
@@ -895,6 +926,38 @@ export function EffortDetailPage() {
                 {sourceLabel}
               </Badge>
             </div>
+            {unsupportedTab && (
+              <div className="px-6 lg:px-10 pt-3">
+                <div
+                  role="alert"
+                  data-testid={TEST_IDS.EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
+                >
+                  <span>
+                    Unsupported view <code className="font-mono">?tab={unsupportedTab}</code>. Supported views:{' '}
+                    <code className="font-mono">definition</code>, <code className="font-mono">resolved</code>. Showing definition view.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {resolved && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetTab('resolved')}
+                        className="rounded border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                      >
+                        Show Resolved
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleSetTab('definition')}
+                      className="rounded border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             {/* Resolved view inline widget */}
             {showResolved && resolved && (
               <div className="px-6 lg:px-10 pt-4">

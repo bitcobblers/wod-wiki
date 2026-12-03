@@ -26989,7 +26989,7 @@
     code:scipId "apps/playground/app/App.tsx#App" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/App.tsx> ;
-    code:lineHint 138 .
+    code:lineHint 136 .
 
 <https://wod.wiki/code/file/apps/playground/app/AppContent.tsx> a code:File ;
     rdfs:label "AppContent.tsx" ;
@@ -33517,6 +33517,12 @@
     code:packageName "apps/playground" ;
     code:isTestFile true .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx> a code:File ;
+    rdfs:label "EffortDetailPage.params.test.tsx" ;
+    code:filePath "apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile true .
+
 <https://wod.wiki/code/file/apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx> a code:File ;
     rdfs:label "EquipmentDetailPage.create.test.tsx" ;
     code:filePath "apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx" ;
@@ -33591,8 +33597,9 @@
     code:scipId "apps/playground/app/pages/EffortDetailPage.tsx#EffortDetailPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> ;
-    code:lineHint 130 .
+    code:lineHint 141 .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/effort-detail-resolved-panel> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-effort-override> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/l3-effort-show-resolved> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/effort-detail-clone-btn> .
@@ -33606,6 +33613,7 @@
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/effort-detail-label> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/effort-detail-notebook-editor> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/effort-detail-source> .
+<https://wod.wiki/code/file/apps/playground/app/pages/EffortDetailPage.tsx> code:usesTestId <https://wod.wiki/code/testid/effort-detail-unsupported-tab-notice> .
 <https://wod.wiki/code/file/apps/playground/app/pages/EquipmentDetailPage.tsx> a code:File ;
     rdfs:label "EquipmentDetailPage.tsx" ;
     code:filePath "apps/playground/app/pages/EquipmentDetailPage.tsx" ;
@@ -33696,6 +33704,12 @@
 <https://wod.wiki/code/file/apps/playground/app/pages/JournalDatePage.tsx> code:usesTestId <https://wod.wiki/code/testid/day-plan-cue-save> .
 <https://wod.wiki/code/file/apps/playground/app/pages/JournalDatePage.tsx> code:usesTestId <https://wod.wiki/code/testid/day-scheduled-section> .
 <https://wod.wiki/code/file/apps/playground/app/pages/JournalDatePage.tsx> code:usesTestId <https://wod.wiki/code/testid/day-logged-section> .
+<https://wod.wiki/code/file/apps/playground/app/pages/JournalZipLoadPage.test.tsx> a code:File ;
+    rdfs:label "JournalZipLoadPage.test.tsx" ;
+    code:filePath "apps/playground/app/pages/JournalZipLoadPage.test.tsx" ;
+    code:packageName "apps/playground" ;
+    code:isTestFile true .
+
 <https://wod.wiki/code/file/apps/playground/app/pages/JournalZipLoadPage.tsx> a code:File ;
     rdfs:label "JournalZipLoadPage.tsx" ;
     code:filePath "apps/playground/app/pages/JournalZipLoadPage.tsx" ;
@@ -33708,8 +33722,10 @@
     code:scipId "apps/playground/app/pages/JournalZipLoadPage.tsx#JournalZipLoadPage" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/JournalZipLoadPage.tsx> ;
-    code:lineHint 140 .
+    code:lineHint 142 .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/JournalZipLoadPage.tsx> code:usesTestId <https://wod.wiki/code/testid/journal-zip-error> .
+<https://wod.wiki/code/file/apps/playground/app/pages/JournalZipLoadPage.tsx> code:usesTestId <https://wod.wiki/code/testid/journal-zip-upload> .
 <https://wod.wiki/code/file/apps/playground/app/pages/LoadZipPage.test.tsx> a code:File ;
     rdfs:label "LoadZipPage.test.tsx" ;
     code:filePath "apps/playground/app/pages/LoadZipPage.test.tsx" ;
@@ -45692,13 +45708,37 @@
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
     code:lineHint 147 .
 
+<https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#EFFORT_DETAIL_TABS> a code:Symbol ;
+    rdfs:label "EFFORT_DETAIL_TABS" ;
+    code:symbolName "EFFORT_DETAIL_TABS" ;
+    code:scipId "apps/playground/src/lib/routes.ts#EFFORT_DETAIL_TABS" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
+    code:lineHint 168 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#EffortDetailTab> a code:Symbol ;
+    rdfs:label "EffortDetailTab" ;
+    code:symbolName "EffortDetailTab" ;
+    code:scipId "apps/playground/src/lib/routes.ts#EffortDetailTab" ;
+    code:symbolKind "type" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
+    code:lineHint 169 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#resolveEffortDetailTab> a code:Symbol ;
+    rdfs:label "resolveEffortDetailTab" ;
+    code:symbolName "resolveEffortDetailTab" ;
+    code:scipId "apps/playground/src/lib/routes.ts#resolveEffortDetailTab" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
+    code:lineHint 171 .
+
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#parseEffortRouteModifiers> a code:Symbol ;
     rdfs:label "parseEffortRouteModifiers" ;
     code:symbolName "parseEffortRouteModifiers" ;
     code:scipId "apps/playground/src/lib/routes.ts#parseEffortRouteModifiers" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 168 .
+    code:lineHint 186 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#parseEffortRouteOptions> a code:Symbol ;
     rdfs:label "parseEffortRouteOptions" ;
@@ -45706,7 +45746,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#parseEffortRouteOptions" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 179 .
+    code:lineHint 197 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#settingsPath> a code:Symbol ;
     rdfs:label "settingsPath" ;
@@ -45714,7 +45754,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#settingsPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 194 .
+    code:lineHint 212 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isPlaygroundNotePath> a code:Symbol ;
     rdfs:label "isPlaygroundNotePath" ;
@@ -45722,7 +45762,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isPlaygroundNotePath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 202 .
+    code:lineHint 220 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isDayPath> a code:Symbol ;
     rdfs:label "isDayPath" ;
@@ -45730,7 +45770,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isDayPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 206 .
+    code:lineHint 224 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isTrackerPath> a code:Symbol ;
     rdfs:label "isTrackerPath" ;
@@ -45738,7 +45778,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isTrackerPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 210 .
+    code:lineHint 228 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isNotebookItemPath> a code:Symbol ;
     rdfs:label "isNotebookItemPath" ;
@@ -45746,7 +45786,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isNotebookItemPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 214 .
+    code:lineHint 232 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isEffortsPath> a code:Symbol ;
     rdfs:label "isEffortsPath" ;
@@ -45754,7 +45794,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isEffortsPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 218 .
+    code:lineHint 236 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isEquipmentPath> a code:Symbol ;
     rdfs:label "isEquipmentPath" ;
@@ -45762,7 +45802,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isEquipmentPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 222 .
+    code:lineHint 240 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isEffortPath> a code:Symbol ;
     rdfs:label "isEffortPath" ;
@@ -45770,7 +45810,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isEffortPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 226 .
+    code:lineHint 244 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#isAiFirstPath> a code:Symbol ;
     rdfs:label "isAiFirstPath" ;
@@ -45778,7 +45818,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#isAiFirstPath" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 230 .
+    code:lineHint 248 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#matchNotebookItem> a code:Symbol ;
     rdfs:label "matchNotebookItem" ;
@@ -45786,7 +45826,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#matchNotebookItem" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 234 .
+    code:lineHint 252 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/lib/routes.ts#matchFeedDetail> a code:Symbol ;
     rdfs:label "matchFeedDetail" ;
@@ -45794,7 +45834,7 @@
     code:scipId "apps/playground/src/lib/routes.ts#matchFeedDetail" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/routes.ts> ;
-    code:lineHint 239 .
+    code:lineHint 257 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> a code:File ;
     rdfs:label "testIds.ts" ;
@@ -45816,7 +45856,7 @@
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 471 .
+    code:lineHint 475 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -58780,6 +58820,8 @@
 <https://wod.wiki/code/file/e2e/live-app/efforts-catalog-and-alias-lifecycle.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/effort-not-found-alias-select> .
 <https://wod.wiki/code/file/e2e/live-app/efforts-catalog-and-alias-lifecycle.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/effort-not-found-alias-confirm> .
 <https://wod.wiki/code/file/e2e/live-app/efforts-catalog-and-alias-lifecycle.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/effort-detail-delete-btn> .
+<https://wod.wiki/code/file/e2e/live-app/efforts-catalog-and-alias-lifecycle.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/effort-detail-resolved-panel> .
+<https://wod.wiki/code/file/e2e/live-app/efforts-catalog-and-alias-lifecycle.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/effort-detail-unsupported-tab-notice> .
 <https://wod.wiki/code/file/e2e/live-app/entity-scope-and-dashboard-promotion.e2e.ts> a code:File ;
     rdfs:label "entity-scope-and-dashboard-promotion.e2e.ts" ;
     code:filePath "e2e/live-app/entity-scope-and-dashboard-promotion.e2e.ts" ;
@@ -58825,6 +58867,8 @@
     code:isTestFile true .
 
 <https://wod.wiki/code/file/e2e/live-app/markdown-and-zip-journal-intake.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/timer-fullscreen-overlay> .
+<https://wod.wiki/code/file/e2e/live-app/markdown-and-zip-journal-intake.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/journal-zip-upload> .
+<https://wod.wiki/code/file/e2e/live-app/markdown-and-zip-journal-intake.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/journal-zip-error> .
 <https://wod.wiki/code/file/e2e/live-app/nm-promotion-and-note-provenance.e2e.ts> a code:File ;
     rdfs:label "nm-promotion-and-note-provenance.e2e.ts" ;
     code:filePath "e2e/live-app/nm-promotion-and-note-provenance.e2e.ts" ;
@@ -60368,6 +60412,18 @@
     code:testIdValue "effort-detail-analytics-placeholder" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
+<https://wod.wiki/code/testid/effort-detail-resolved-panel> a code:TestId ;
+    rdfs:label "effort-detail-resolved-panel" ;
+    code:testIdKey "EFFORT_DETAIL_RESOLVED_PANEL" ;
+    code:testIdValue "effort-detail-resolved-panel" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/effort-detail-unsupported-tab-notice> a code:TestId ;
+    rdfs:label "effort-detail-unsupported-tab-notice" ;
+    code:testIdKey "EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE" ;
+    code:testIdValue "effort-detail-unsupported-tab-notice" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
 <https://wod.wiki/code/testid/effort-not-found> a code:TestId ;
     rdfs:label "effort-not-found" ;
     code:testIdKey "EFFORT_NOT_FOUND" ;
@@ -61248,6 +61304,18 @@
     rdfs:label "bundle-import-error" ;
     code:testIdKey "BUNDLE_IMPORT_ERROR" ;
     code:testIdValue "bundle-import-error" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/journal-zip-upload> a code:TestId ;
+    rdfs:label "journal-zip-upload" ;
+    code:testIdKey "JOURNAL_ZIP_UPLOAD" ;
+    code:testIdValue "journal-zip-upload" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/journal-zip-error> a code:TestId ;
+    rdfs:label "journal-zip-error" ;
+    code:testIdKey "JOURNAL_ZIP_ERROR" ;
+    code:testIdValue "journal-zip-error" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/agent-confirm-dialog> a code:TestId ;

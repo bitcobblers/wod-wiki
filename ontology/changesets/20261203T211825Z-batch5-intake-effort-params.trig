@@ -1,0 +1,99 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix wod: <https://wod.wiki/ontology#> .
+@prefix code: <https://wod.wiki/ontology/code#> .
+@prefix bridge: <https://wod.wiki/ontology/bridge#> .
+@prefix qa: <https://wod.wiki/ontology/qa#> .
+@prefix changeset: <https://wod.wiki/ontology/changeset#> .
+
+# Ontology Changeset: 20261203T211825Z-batch5-intake-effort-params
+
+<urn:wod:changeset:20261203T211825Z-batch5-intake-effort-params> {
+  <urn:wod:changeset:20261203T211825Z-batch5-intake-effort-params> a changeset:OntologyChangeset , prov:Activity ;
+    changeset:id "20261203T211825Z-batch5-intake-effort-params" ;
+    changeset:slug "batch5-intake-effort-params" ;
+    changeset:status "pending_approval" ;
+    changeset:baseRef "HEAD" ;
+    prov:generatedAtTime "2026-12-03T21:18:25.889Z"^^xsd:dateTime ;
+    prov:wasAttributedTo "serge" ;
+    changeset:impactSummary "16 changed file(s) impacting ontology/app/, ontology/bridge/, ontology/code/, ontology/qa/, ontology/workflow/" .
+}
+
+# Proposed :code additions
+<urn:wod:changeset:20261203T211825Z-batch5-intake-effort-params:added:code> {
+  code:file_apps_playground_app_App_tsx a code:File ;
+    code:filePath "apps/playground/app/App.tsx" .
+  code:file_apps_playground_app_hooks_useJournalZipProcessor_ts a code:File ;
+    code:filePath "apps/playground/app/hooks/useJournalZipProcessor.ts" .
+  code:file_apps_playground_app_hooks_useZipProcessor_ts a code:File ;
+    code:filePath "apps/playground/app/hooks/useZipProcessor.ts" .
+  code:file_apps_playground_app_lib_effort-routes_test_ts a code:File ;
+    code:filePath "apps/playground/app/lib/effort-routes.test.ts" .
+  code:file_apps_playground_app_pages_EffortDetailPage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/EffortDetailPage.tsx" .
+  code:file_apps_playground_app_pages_JournalZipLoadPage_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/JournalZipLoadPage.tsx" .
+  code:file_apps_playground_app_services_decodeZip_test_ts a code:File ;
+    code:filePath "apps/playground/app/services/decodeZip.test.ts" .
+  code:file_apps_playground_app_services_decodeZip_ts a code:File ;
+    code:filePath "apps/playground/app/services/decodeZip.ts" .
+  code:file_apps_playground_src_lib_routes_ts a code:File ;
+    code:filePath "apps/playground/src/lib/routes.ts" .
+  code:sym_apps_playground_src_lib_routes_ts_EFFORT_DETAIL_TABS a code:Symbol ;
+    code:symbolName "EFFORT_DETAIL_TABS" ;
+    code:scipId "apps/playground/src/lib/routes.ts#EFFORT_DETAIL_TABS" ;
+    code:definedIn code:file_apps_playground_src_lib_routes_ts .
+  code:sym_apps_playground_src_lib_routes_ts_EffortDetailTab a code:Symbol ;
+    code:symbolName "EffortDetailTab" ;
+    code:scipId "apps/playground/src/lib/routes.ts#EffortDetailTab" ;
+    code:definedIn code:file_apps_playground_src_lib_routes_ts .
+  code:sym_apps_playground_src_lib_routes_ts_resolveEffortDetailTab a code:Symbol ;
+    code:symbolName "resolveEffortDetailTab" ;
+    code:scipId "apps/playground/src/lib/routes.ts#resolveEffortDetailTab" ;
+    code:definedIn code:file_apps_playground_src_lib_routes_ts .
+  code:file_apps_playground_src_lib_testIds_ts a code:File ;
+    code:filePath "apps/playground/src/lib/testIds.ts" .
+  code:testid_effort-detail-resolved-panel a code:TestId ;
+    code:testIdKey "TEST_IDS.EFFORT_DETAIL_RESOLVED_PANEL" ;
+    code:testIdValue "effort-detail-resolved-panel" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_effort-detail-unsupported-tab-notice a code:TestId ;
+    code:testIdKey "TEST_IDS.EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE" ;
+    code:testIdValue "effort-detail-unsupported-tab-notice" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_journal-zip-error a code:TestId ;
+    code:testIdKey "TEST_IDS.JOURNAL_ZIP_ERROR" ;
+    code:testIdValue "journal-zip-error" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:testid_journal-zip-upload a code:TestId ;
+    code:testIdKey "TEST_IDS.JOURNAL_ZIP_UPLOAD" ;
+    code:testIdValue "journal-zip-upload" ;
+    code:definedIn code:file_apps_playground_src_lib_testIds_ts .
+  code:file_e2e_live-app_efforts-catalog-and-alias-lifecycle_e2e_ts a code:File ;
+    code:filePath "e2e/live-app/efforts-catalog-and-alias-lifecycle.e2e.ts" .
+  code:file_e2e_live-app_markdown-and-zip-journal-intake_e2e_ts a code:File ;
+    code:filePath "e2e/live-app/markdown-and-zip-journal-intake.e2e.ts" .
+  code:file_e2e_specs_journal_markdown-and-zip-journal-intake_md a code:File ;
+    code:filePath "e2e/specs/journal/markdown-and-zip-journal-intake.md" .
+  code:file_e2e_specs_properties_efforts-catalog-and-alias-lifecycle_md a code:File ;
+    code:filePath "e2e/specs/properties/efforts-catalog-and-alias-lifecycle.md" .
+  code:file_apps_playground_app_pages_JournalZipLoadPage_test_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/JournalZipLoadPage.test.tsx" .
+  code:file_apps_playground_app_pages___tests___EffortDetailPage_params_test_tsx a code:File ;
+    code:filePath "apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx" .
+}
+
+# Proposed :bridge additions
+<urn:wod:changeset:20261203T211825Z-batch5-intake-effort-params:added:bridge> {
+  qa:spec_e2e_live-app_efforts-catalog-and-alias-lifecycle_e2e_ts bridge:specFile code:file_e2e_live-app_efforts-catalog-and-alias-lifecycle_e2e_ts ;
+    bridge:touches code:file_e2e_live-app_efforts-catalog-and-alias-lifecycle_e2e_ts .
+  qa:spec_e2e_live-app_markdown-and-zip-journal-intake_e2e_ts bridge:specFile code:file_e2e_live-app_markdown-and-zip-journal-intake_e2e_ts ;
+    bridge:touches code:file_e2e_live-app_markdown-and-zip-journal-intake_e2e_ts .
+  qa:spec_e2e_specs_journal_markdown-and-zip-journal-intake_md bridge:specFile code:file_e2e_specs_journal_markdown-and-zip-journal-intake_md ;
+    bridge:touches code:file_e2e_specs_journal_markdown-and-zip-journal-intake_md .
+  qa:spec_e2e_specs_properties_efforts-catalog-and-alias-lifecycle_md bridge:specFile code:file_e2e_specs_properties_efforts-catalog-and-alias-lifecycle_md ;
+    bridge:touches code:file_e2e_specs_properties_efforts-catalog-and-alias-lifecycle_md .
+}

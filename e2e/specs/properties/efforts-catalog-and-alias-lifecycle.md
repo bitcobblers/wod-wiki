@@ -61,3 +61,14 @@ Given a hydrated workspace with bundled Effort definitions:
 - expect: Step 1 persists 'Delete Me QA' as a Custom Effort visible under ':effort{origin:user}'.
 - expect: Step 2 hides 'Delete' on bundled 'Burpee', exposes 'effort-detail-delete-btn' on 'Delete Me QA', removes the Custom Effort Note on confirmation, and returns to '/efforts'.
 - expect: Step 3 excludes 'Delete Me QA' from ':effort{origin:user}' before and after reload, renders 'effort-not-found' on the deleted '/effort/:slug' route, and keeps bundled Efforts ('Burpee', 'Rowing') intact with a clean browser console.
+
+### Scenario 6: `/effort/:slug` respects `?tab=resolved`, `?tab=definition`, and surfaces an inline notice for unsupported `?tab=` params
+
+Given bundled Effort fixtures are seeded in the workspace:
+
+1. Athlete opens `/effort/burpee?tab=resolved` and reloads the browser.
+2. Athlete opens `/effort/burpee?tab=definition`.
+3. Athlete opens `/effort/burpee?tab=history` and clicks 'Show Resolved' inside the notice banner.
+- expect: Step 1 renders `effort-detail-resolved-panel` with no unsupported-tab notice, and preserves the resolved panel across reload.
+- expect: Step 2 renders the definition editor without `effort-detail-resolved-panel` or `effort-detail-unsupported-tab-notice`.
+- expect: Step 3 renders `effort-detail-unsupported-tab-notice` (`role="alert"`) citing `?tab=history` and supported views (`definition`, `resolved`), keeps 'Burpee' loaded, and transitions to `?tab=resolved` with `effort-detail-resolved-panel` visible when 'Show Resolved' is clicked, keeping the browser console clean.

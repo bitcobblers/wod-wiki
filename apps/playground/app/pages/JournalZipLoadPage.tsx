@@ -12,7 +12,7 @@
  * - Import toolbar (Today / Plan future / Backdate confirmation)
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -22,6 +22,8 @@ import { useJournalZipProcessor } from '../hooks/useJournalZipProcessor';
 import { JournalImportToolbar } from '../components/organisms/journal/JournalImportToolbar';
 import { BackdateConfirmModal } from '../components/organisms/journal/BackdateConfirmModal';
 import { ROUTE_PATTERNS } from '../lib/routes';
+import { TEST_IDS } from '@/lib/testIds';
+import { setSurfaceBusy } from '@/agent/surfaceBridges';
 import { toast } from '@/hooks/use-toast';
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider';
 import { importFromZip } from '@/services/ExportImportService';
@@ -145,6 +147,8 @@ export function JournalZipLoadPage() {
 
   const { state, content, dateKey, error, onConfirmBackdate, onRetry } = processorState;
 
+  useEffect(() => setSurfaceBusy(state === 'loading' || state === 'creating'), [state]);
+
   const handleImportToday = async () => {
     if (onConfirmBackdate) {
       await onConfirmBackdate();
@@ -184,8 +188,8 @@ export function JournalZipLoadPage() {
 
   return (
     <main
-      data-agent-status={state === 'loading' ? 'loading' : 'ready'}
-      aria-busy={state === 'loading'}
+      data-agent-status={state === 'loading' || state === 'creating' ? 'loading' : 'ready'}
+      aria-busy={state === 'loading' || state === 'creating'}
       className="flex flex-col flex-1 min-h-0 bg-background"
     >
       {/* Header with toolbar */}
@@ -210,6 +214,7 @@ export function JournalZipLoadPage() {
           </div>
         ) : state === 'error' ? (
           <Button
+            type="button"
             variant="outline"
             size="sm"
             onClick={onRetry}
@@ -239,18 +244,27 @@ export function JournalZipLoadPage() {
 
         {state === 'error' && (
           <div className="flex flex-col items-center justify-center min-h-96 gap-4">
-            <div className="bg-destructive/10 border border-destructive/50 rounded-lg p-4 max-w-md">
+            <div
+              role="alert"
+              data-testid={TEST_IDS.JOURNAL_ZIP_ERROR}
+              className="bg-destructive/10 border border-destructive/50 rounded-lg p-4 max-w-md"
+            >
               <div className="flex gap-3 items-start">
-                <AlertCircle className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
+                <AlertCircle className="h-5 w-5 text-destructive mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <h3 className="font-semibold text-foreground">Error Loading Preview</h3>
                   <p className="text-sm text-muted-foreground mt-1">{error || 'Failed to decode the zip content'}</p>
                 </div>
               </div>
             </div>
-            <Button onClick={onRetry} variant="outline">
-              Try Again
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button type="button" onClick={onRetry} variant="outline">
+                Try Again
+              </Button>
+              <Button type="button" variant="outline" onClick={() => navigate(ROUTE_PATTERNS.journal)}>
+                Back to Journal
+              </Button>
+            </div>
           </div>
         )}
 
@@ -342,7 +356,7 @@ function MissingZipFallback() {
       <input
         type="file"
         accept=".zip,.md,.markdown,.jsonl,.csv"
-        data-testid="journal-zip-upload"
+        data-testid={TEST_IDS.JOURNAL_ZIP_UPLOAD}
         aria-label="Journal bundle file"
         disabled={importing}
         className="text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground hover:file:opacity-90 max-w-full"
@@ -354,7 +368,7 @@ function MissingZipFallback() {
       {error && (
         <div
           role="alert"
-          data-testid="journal-zip-error"
+          data-testid={TEST_IDS.JOURNAL_ZIP_ERROR}
           className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
         >
           <AlertCircle className="size-4 mt-0.5 shrink-0" aria-hidden="true" />

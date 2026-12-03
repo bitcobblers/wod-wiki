@@ -6633,7 +6633,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/JRN-05/beat/Sense> .
 
 <https://wod.wiki/qa/journey/JRN-05/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: DOM readiness" ;
+    rdfs:label "Sense: journal-zip-error, journal-zip-upload" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-05/beat/Drive> .
@@ -6888,7 +6888,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/PRP-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/PRP-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: DOM readiness" ;
+    rdfs:label "Sense: effort-detail-resolved-panel, effort-detail-unsupported-tab-notice" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/PRP-01/beat/Drive> .
@@ -7480,6 +7480,13 @@
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .
 
+<https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx> a qa:HostSuite ;
+    rdfs:label "EffortDetailPage.params" ;
+    qa:suitePath "apps/playground/app/pages/__tests__/EffortDetailPage.params.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
 <https://wod.wiki/qa/suite/apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx> a qa:HostSuite ;
     rdfs:label "EquipmentDetailPage.create" ;
     qa:suitePath "apps/playground/app/pages/__tests__/EquipmentDetailPage.create.test.tsx" ;
@@ -7511,6 +7518,13 @@
 <https://wod.wiki/qa/suite/apps/playground/app/pages/JournalDatePage.host.test.tsx> a qa:HostSuite ;
     rdfs:label "JournalDatePage.host" ;
     qa:suitePath "apps/playground/app/pages/JournalDatePage.host.test.tsx" ;
+    qa:tier "T2" ;
+    qa:seam "T2a-host" ;
+    qa:inDomain <https://wod.wiki/qa/domain/journal> .
+
+<https://wod.wiki/qa/suite/apps/playground/app/pages/JournalZipLoadPage.test.tsx> a qa:HostSuite ;
+    rdfs:label "JournalZipLoadPage" ;
+    qa:suitePath "apps/playground/app/pages/JournalZipLoadPage.test.tsx" ;
     qa:tier "T2" ;
     qa:seam "T2a-host" ;
     qa:inDomain <https://wod.wiki/qa/domain/journal> .

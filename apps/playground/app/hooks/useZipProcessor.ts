@@ -57,8 +57,16 @@ export function useZipProcessor(deps: UseZipProcessorDeps = {}) {
       void (async () => {
         try {
           const content = await decode(zParam);
-          if (content === null) throw new Error('Invalid workout link');
           if (cancelled) return;
+          if (content === null) {
+            showToast({
+              title: 'Could not import workout',
+              description: 'The link was invalid or the workout could not be saved.',
+              variant: 'destructive',
+            });
+            void navigate('/', { replace: true });
+            return;
+          }
           const script = buildSharedScript(content, byParam ?? undefined);
           // Persist the shared script as the home playground entry — the
           // hero's Run updates this entry and records results against its
@@ -91,8 +99,16 @@ export function useZipProcessor(deps: UseZipProcessorDeps = {}) {
     void (async () => {
       try {
         const content = await decode(zipParam);
-        if (content === null) throw new Error('Invalid workout link');
         if (cancelled) return;
+        if (content === null) {
+          showToast({
+            title: 'Could not import workout',
+            description: 'The link was invalid or the workout could not be saved.',
+            variant: 'destructive',
+          });
+          void navigate(ROUTE_PATTERNS.home, { replace: true });
+          return;
+        }
         const name = sourcePath
           ? await intake.createPage(content, { sourcePath })
           : await intake.createPage(content);
