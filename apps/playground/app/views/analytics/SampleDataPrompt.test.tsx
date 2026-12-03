@@ -51,9 +51,10 @@ describe('SampleDataPrompt pending state & idempotency (WW-006)', () => {
       </MemoryRouter>,
     )
 
-    const button = await screen.findByRole('button', { name: /Preview with sample data/i })
+    const button = await screen.findByRole('button', { name: /Load sample data/i })
     expect(button.getAttribute('type')).toBe('button')
     expect((button as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.getByText(/adds 56 sample notes and 56 sessions to your local vault/i)).toBeDefined()
 
     await act(async () => {
       fireEvent.click(button)
@@ -135,7 +136,7 @@ describe('SampleDataPrompt pending state & idempotency (WW-006)', () => {
       </MemoryRouter>,
     )
 
-    const button = await screen.findByRole('button', { name: /Preview with sample data/i })
+    const button = await screen.findByRole('button', { name: /Load sample data/i })
     await act(async () => {
       fireEvent.click(button)
     })
@@ -183,5 +184,42 @@ describe('SampleDataPrompt pending state & idempotency (WW-006)', () => {
       expect(screen.getByText(/Sample data is loaded, but no facts matched/i)).toBeDefined()
     })
     expect(screen.queryByRole('button', { name: /Purge sample data/i })).toBeNull()
+  })
+
+  it('WW-210: loading sample data emits a summary toast with persisted note/session counts and purge guidance', async () => {
+    let sampleLoaded = false
+    const toastCalls: Array<{ title?: unknown; description?: unknown }> = []
+
+    const deps = {
+      hasSampleData: async () => sampleLoaded,
+      loadSampleData: async () => {
+        sampleLoaded = true
+        return { facts: 392, notesCreated: 56, sessionsCreated: 56 }
+      },
+      purgeSampleData: async () => {
+        sampleLoaded = false
+      },
+      toast: ((payload: { title?: unknown; description?: unknown }) => {
+        toastCalls.push(payload)
+        return { id: 't1', dismiss: () => {}, update: () => {} }
+      }) as never,
+    }
+
+    render(
+      <MemoryRouter>
+        <SampleDataPrompt layout="card" deps={deps} />
+      </MemoryRouter>,
+    )
+
+    const button = await screen.findByRole('button', { name: /Load sample data/i })
+    await act(async () => {
+      fireEvent.click(button)
+    })
+
+    await waitFor(() => expect(toastCalls).toHaveLength(1))
+    expect(String(toastCalls[0].title)).toContain('Sample data loaded')
+    expect(String(toastCalls[0].description)).toContain('56 sample notes')
+    expect(String(toastCalls[0].description)).toContain('56 sessions')
+    expect(String(toastCalls[0].description)).toContain('Purge sample data')
   })
 })

@@ -197,3 +197,30 @@ export const ReadOnlySummary: Story = {
     await expect(canvas.getByTestId('rpe-readonly-res-story-1')).toHaveTextContent('RPE 7/10');
   },
 };
+
+export const Mobile375AllActionsNoOverflow: Story = {
+  render: () => (
+    <div data-testid="mobile-375-summary-shell" className="w-[375px] max-w-full overflow-x-hidden p-4 border border-border rounded-lg">
+      <SessionSummaryCard
+        run={buildRun(undefined)}
+        prHighlights={PR_HIGHLIGHTS}
+        onCaptureRpe={async () => {}}
+        onEditSource={() => {}}
+        onAddToDashboard={() => {}}
+        onOpenResults={() => {}}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const shell = canvas.getByTestId('mobile-375-summary-shell');
+    const card = canvas.getByTestId('session-summary-card');
+    await expect(card).toBeVisible();
+    await expect(canvas.getByRole('button', { name: /Rate RPE/i })).toBeVisible();
+    await expect(canvas.getByTestId('session-summary-edit-source')).toBeVisible();
+    await expect(canvas.getByTestId('session-summary-add-dashboard')).toBeVisible();
+    await expect(canvas.getByTestId('session-summary-open-results')).toBeVisible();
+    await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+    await expect(shell.scrollWidth).toBeLessThanOrEqual(shell.clientWidth);
+  },
+};

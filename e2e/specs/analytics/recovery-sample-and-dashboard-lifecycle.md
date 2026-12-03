@@ -15,9 +15,9 @@ Loading sample analytics data populates the prebuilt `Recovery & Readiness` dash
 
 Given a Playground workspace on `/dashboards`:
 
-1. Athlete loads sample analytics data on `/dashboards` (if not yet loaded), inspects `totalVolume` unit metadata, and opens `/dashboard/recovery-readiness`.
+1. Athlete loads sample analytics data on `/dashboards` via `Load sample data` (verifying the vault-write disclosure and summary toast with persisted counts and Purge guidance), inspects `totalVolume` unit metadata, and opens `/dashboard/recovery-readiness`.
 2. Athlete runs an empty-range query on `/dashboards` to verify no contradictory `Records in this calculation` toggle appears beside `'No data for this range.'`.
-- expect: Step 1 populates `/dashboard/recovery-readiness` widgets with rendered data instead of 7/7 `'No data for this range.'` empty states, and lists `totalVolume` with canonical `kg` units.
+- expect: Step 1 displays honest sample-data persistence copy and a summary toast upon loading, populates `/dashboard/recovery-readiness` widgets with rendered data instead of 7/7 `'No data for this range.'` empty states, and lists `totalVolume` with canonical `kg` units.
 - expect: Step 2 hides misleading `records-toggle` counts when the chart result for the selected range is empty.
 - expect: the browser console stays clean.
 

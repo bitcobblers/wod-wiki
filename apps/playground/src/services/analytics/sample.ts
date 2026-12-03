@@ -165,20 +165,38 @@ export async function hasSampleData(): Promise<boolean> {
   return events.some((event) => noteIds.includes(event.noteId));
 }
 
-let inflightLoadSampleData: Promise<{ facts: number }> | null = null;
+export interface LoadSampleDataResult {
+  facts: number;
+  notesCreated: number;
+  sessionsCreated: number;
+}
 
-async function loadSampleDataImpl(): Promise<{ facts: number }> {
+const SAMPLE_CORPUS_COUNT = generateSampleSessions(0).length;
+
+export function getSampleCorpusCount(): number {
+  return SAMPLE_CORPUS_COUNT;
+}
+
+let inflightLoadSampleData: Promise<LoadSampleDataResult> | null = null;
+
+async function loadSampleDataImpl(): Promise<LoadSampleDataResult> {
   beginImportActivity('Loading sample data…');
   try {
     if (await hasSampleData()) {
       const noteIds = await getSampleNoteIds();
       const events = await service.scanAll();
-      return { facts: events.filter((event) => event.grain === 'summary' && noteIds.includes(event.noteId)).length };
+      return {
+        facts: events.filter((event) => event.grain === 'summary' && noteIds.includes(event.noteId)).length,
+        notesCreated: 0,
+        sessionsCreated: 0,
+      };
     }
 
     const now = Date.now();
     const sessions = generateSampleSessions(now);
     let factsWritten = 0;
+    let notesCreated = 0;
+    let sessionsCreated = 0;
 
     for (const session of sessions) {
       const sample = buildSampleBundle(session, now);
@@ -190,16 +208,18 @@ async function loadSampleDataImpl(): Promise<{ facts: number }> {
         await scoped.finalizeSummaries(sample.result.id, sample.summaries);
         return sample.summaries.length;
       });
+      notesCreated += 1;
+      sessionsCreated += 1;
     }
 
     notifySampleDataChanged();
-    return { facts: factsWritten };
+    return { facts: factsWritten, notesCreated, sessionsCreated };
   } finally {
     endImportActivity();
   }
 }
 
-export function loadSampleData(): Promise<{ facts: number }> {
+export function loadSampleData(): Promise<LoadSampleDataResult> {
   if (inflightLoadSampleData !== null) return inflightLoadSampleData;
   inflightLoadSampleData = loadSampleDataImpl().finally(() => {
     inflightLoadSampleData = null;

@@ -884,6 +884,9 @@ wod:Tag bridge:story <https://wod.wiki/code/story/workbench-database-storage-ses
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary> bridge:story <https://wod.wiki/code/story/analyze-sessions-sessionsummarycard--read-only-summary> .
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary> bridge:touches <https://wod.wiki/code/file/packages/ui/src/blocks/SessionSummaryCard.tsx> .
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> bridge:story <https://wod.wiki/code/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> .
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> bridge:touches <https://wod.wiki/code/file/packages/ui/src/blocks/SessionSummaryCard.tsx> .
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> bridge:story <https://wod.wiki/code/story/track-timer-surfaces--minimal-rest> .
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/TimerSurfaces.stories.tsx> .
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> bridge:seedNoun wod:Session .
@@ -1714,6 +1717,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/ANL-01> bridge:touches <https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:touches <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:touches <https://wod.wiki/code/file/e2e/helpers/wodwikiDb.ts> .
+<https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/property-table> .
+<https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
@@ -1721,8 +1726,10 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/ANL-01> bridge:route <https://wod.wiki/code/route/settings_queries> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:route <https://wod.wiki/code/route/dashboard__slug> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:route <https://wod.wiki/code/route/dashboards> .
+<https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/stream-query-status> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Dashboard .
+<https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:FieldValue .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Metric .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Note .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Notebook .
@@ -1950,8 +1957,11 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/JRN-06> bridge:webMcpTool <https://wod.wiki/code/tool/ui_start_live_workout> .
 <https://wod.wiki/qa/journey/JRN-06> bridge:route <https://wod.wiki/code/route/journal> .
 <https://wod.wiki/qa/journey/JRN-06> bridge:route <https://wod.wiki/code/route/note__noteId> .
+<https://wod.wiki/qa/journey/JRN-06> bridge:route <https://wod.wiki/code/route/dashboards> .
 <https://wod.wiki/qa/journey/JRN-06> bridge:testId <https://wod.wiki/code/testid/agent-confirm-dialog> .
+<https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Dashboard .
 <https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Note .
+<https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Query .
 <https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Session .
 <https://wod.wiki/qa/journey/JRN-01> bridge:specFile <https://wod.wiki/code/file/e2e/specs/journal/cold-boot-and-home-tour.md> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:playwrightSpec <https://wod.wiki/code/file/e2e/live-app/cold-boot-and-home-tour.e2e.ts> .
@@ -2501,6 +2511,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-01> bridge:testId <https://wod.wiki/code/testid/editor-start-workout> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:testId <https://wod.wiki/code/testid/timer-next-block> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
+<https://wod.wiki/qa/journey/RUN-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:route <https://wod.wiki/code/route/playground__noteId> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:route <https://wod.wiki/code/route/run__runtimeId> .
@@ -2919,6 +2930,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/suite/apps/playground/app/pages/WorkoutEditorPage.host.test.tsx> bridge:route <https://wod.wiki/code/route/notebook__slug__item> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/WorkoutEditorPage.host.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:touches <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> .
+<https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:seedNoun wod:Note .
+<https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:seedNoun wod:Session .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:seedNoun wod:Query .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/query> .

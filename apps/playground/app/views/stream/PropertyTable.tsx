@@ -6,7 +6,9 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
+import type { StreamGroup } from '../../lib/entryGrouping'
 import { entryOpenHref, entryNotebookHref } from '../../lib/entryActions'
 import { effortPath } from '../../lib/routes'
 import {
@@ -19,6 +21,9 @@ import {
 
 export interface PropertyTableProps {
   entries: readonly Entry[]
+  /** Optional pre-grouped stream sections (e.g. from `groupEntriesByDimension`).
+   *  When provided and non-empty, renders group header rows and sorts within each group. */
+  groups?: readonly StreamGroup[]
   level?: EntityLevel
   visibleFieldIds?: readonly string[]
   onRowClick?: (entry: Entry) => void
@@ -30,8 +35,43 @@ export interface PropertyTableProps {
   stickyHeaderTop?: number
 }
 
+function sortEntries(
+  list: readonly Entry[],
+  sortFieldId: string | null,
+  sortDir: 'asc' | 'desc',
+  allFields: readonly FieldDefinition[],
+): readonly Entry[] {
+  if (!sortFieldId) return list
+  const field = allFields.find(f => f.id === sortFieldId)
+  if (!field) return list
+
+  return [...list].sort((a, b) => {
+    const valA = field.getValue(a)
+    const valB = field.getValue(b)
+
+    if (valA == null && valB == null) return 0
+    if (valA == null) return sortDir === 'asc' ? 1 : -1
+    if (valB == null) return sortDir === 'asc' ? -1 : 1
+
+    if (typeof valA === 'number' && typeof valB === 'number') {
+      return sortDir === 'asc' ? valA - valB : valB - valA
+    }
+
+    if (Array.isArray(valA) && Array.isArray(valB)) {
+      const strA = valA.join(', ')
+      const strB = valB.join(', ')
+      return sortDir === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA)
+    }
+
+    const strA = String(valA)
+    const strB = String(valB)
+    return sortDir === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA)
+  })
+}
+
 export function PropertyTable({
   entries,
+  groups,
   level,
   visibleFieldIds,
   onRowClick,
@@ -41,12 +81,23 @@ export function PropertyTable({
 }: PropertyTableProps) {
   const navigate = useNavigate()
 
+  const activeGroups = useMemo(
+    () => groups?.filter(g => g.entries.length > 0) ?? [],
+    [groups],
+  )
+  const hasGroupedRows = activeGroups.length > 0
+
+  const effectiveEntries = useMemo(
+    () => (entries.length > 0 ? entries : activeGroups.flatMap(g => g.entries)),
+    [entries, activeGroups],
+  )
+
   // Determine effective level
   const effectiveLevel: EntityLevel = useMemo(() => {
     if (level) return level
-    if (entries.length > 0) return getEntityLevel(entries[0])
+    if (effectiveEntries.length > 0) return getEntityLevel(effectiveEntries[0])
     return 'note'
-  }, [level, entries])
+  }, [level, effectiveEntries])
 
   // Get all field definitions for this level
   const allFields = useMemo(() => getFieldsForLevel(effectiveLevel), [effectiveLevel])
@@ -76,37 +127,13 @@ export function PropertyTable({
     }
   }
 
-  const sortedEntries = useMemo(() => {
-    if (!sortFieldId) return entries
-    const field = allFields.find(f => f.id === sortFieldId)
-    if (!field) return entries
-
-    return [...entries].sort((a, b) => {
-      const valA = field.getValue(a)
-      const valB = field.getValue(b)
-
-      if (valA == null && valB == null) return 0
-      if (valA == null) return sortDir === 'asc' ? 1 : -1
-      if (valB == null) return sortDir === 'asc' ? -1 : 1
-
-      if (typeof valA === 'number' && typeof valB === 'number') {
-        return sortDir === 'asc' ? valA - valB : valB - valA
-      }
-
-      if (Array.isArray(valA) && Array.isArray(valB)) {
-        const strA = valA.join(', ')
-        const strB = valB.join(', ')
-        return sortDir === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA)
-      }
-
-      const strA = String(valA)
-      const strB = String(valB)
-      return sortDir === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA)
-    })
-  }, [entries, sortFieldId, sortDir, allFields])
+  const sortedEntries = useMemo(
+    () => sortEntries(effectiveEntries, sortFieldId, sortDir, allFields),
+    [effectiveEntries, sortFieldId, sortDir, allFields],
+  )
 
 
-  if (entries.length === 0) {
+  if (effectiveEntries.length === 0) {
     return (
       <div
         className={`w-full py-16 text-center text-sm text-muted-foreground ${className}`}
@@ -114,6 +141,102 @@ export function PropertyTable({
       >
         {emptyMessage}
       </div>
+    )
+  }
+
+  const renderEntryRow = (entry: Entry) => {
+    const notebookHref = entryNotebookHref(entry)
+    const openHref = entryOpenHref(entry)
+    return (
+      <tr
+        key={entry.id}
+        onClick={e => {
+          if ((e.target as HTMLElement).closest('a, button')) return
+          handleRowClick(entry)
+        }}
+        className="hover:bg-muted/40 transition-colors cursor-pointer group"
+        data-testid={`property-table-row-${entry.id}`}
+      >
+        {activeFields.map((field, fieldIndex) => {
+          const val = field.getValue(entry)
+          const formatted = field.formatValue(val, entry)
+          const alignClass =
+            field.align === 'right'
+              ? 'text-right tabular-nums'
+              : field.align === 'center'
+                ? 'text-center'
+                : 'text-left'
+          const isPrimaryCell =
+            field.id === 'title' ||
+            field.id === 'label' ||
+            (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label'))
+          const isTruncatedTextCell = !isPrimaryCell && field.id !== 'pacingTier' && field.align !== 'right'
+          return (
+            <td
+              key={field.id}
+              title={isTruncatedTextCell && formatted ? formatted : undefined}
+              className={`px-4 py-3 whitespace-nowrap text-foreground/90 ${isTruncatedTextCell ? 'max-w-[20rem] truncate' : ''} ${alignClass}`}
+              data-testid={`property-table-cell-${field.id}`}
+            >
+              {field.id === 'pacingTier' && entry.execution?.effortSlug ? (
+                <Link
+                  to={effortPath(entry.execution.effortSlug)}
+                  onClick={e => e.stopPropagation()}
+                  onKeyDown={e => e.stopPropagation()}
+                  data-testid="property-table-effort-link"
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors"
+                  title={`View movement history for ${entry.detail ?? entry.execution.effortSlug}`}
+                >
+                  {formatted}
+                </Link>
+              ) : field.id === 'title' || field.id === 'label' || (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label')) ? (
+                <div className="flex items-center gap-2">
+                  {openHref ? (
+                    <Link
+                      to={openHref}
+                      onClick={e => e.stopPropagation()}
+                      onKeyDown={e => e.stopPropagation()}
+                      className="text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                    >
+                      {formatted}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleRowClick(entry)}
+                      className="text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                    >
+                      {formatted}
+                    </button>
+                  )}
+                  {notebookHref && (
+                    <div className="flex items-center gap-1.5 ml-auto" onClick={e => e.stopPropagation()}>
+                      <Link
+                        to={openHref}
+                        data-testid="property-table-details-link"
+                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted border border-border transition-colors"
+                        title="View catalog details"
+                      >
+                        Details
+                      </Link>
+                      <Link
+                        to={notebookHref}
+                        data-testid="property-table-feed-link"
+                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors"
+                        title="View feed"
+                      >
+                        Feed
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                formatted
+              )}
+            </td>
+          )
+        })}
+      </tr>
     )
   }
 
@@ -169,103 +292,38 @@ export function PropertyTable({
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border/60">
-          {sortedEntries.map(entry => {
-            const notebookHref = entryNotebookHref(entry)
-            const openHref = entryOpenHref(entry)
-            return (
-            <tr
-              key={entry.id}
-              onClick={e => {
-                if ((e.target as HTMLElement).closest('a, button')) return
-                handleRowClick(entry)
-              }}
-              className="hover:bg-muted/40 transition-colors cursor-pointer group"
-              data-testid={`property-table-row-${entry.id}`}
-            >
-              {activeFields.map((field, fieldIndex) => {
-                const val = field.getValue(entry)
-                const formatted = field.formatValue(val, entry)
-                const alignClass =
-                  field.align === 'right'
-                    ? 'text-right tabular-nums'
-                    : field.align === 'center'
-                      ? 'text-center'
-                      : 'text-left'
-                const isPrimaryCell =
-                  field.id === 'title' ||
-                  field.id === 'label' ||
-                  (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label'))
-                const isTruncatedTextCell = !isPrimaryCell && field.id !== 'pacingTier' && field.align !== 'right'
-                return (
-                  <td
-                    key={field.id}
-                    title={isTruncatedTextCell && formatted ? formatted : undefined}
-                    className={`px-4 py-3 whitespace-nowrap text-foreground/90 ${isTruncatedTextCell ? 'max-w-[20rem] truncate' : ''} ${alignClass}`}
-                    data-testid={`property-table-cell-${field.id}`}
-                  >
-                    {field.id === 'pacingTier' && entry.execution?.effortSlug ? (
-                      <Link
-                        to={effortPath(entry.execution.effortSlug)}
-                        onClick={e => e.stopPropagation()}
-                        onKeyDown={e => e.stopPropagation()}
-                        data-testid="property-table-effort-link"
-                        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors"
-                        title={`View movement history for ${entry.detail ?? entry.execution.effortSlug}`}
-                      >
-                        {formatted}
-                      </Link>
-                    ) : field.id === 'title' || field.id === 'label' || (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label')) ? (
-                      <div className="flex items-center gap-2">
-                        {openHref ? (
-                          <Link
-                            to={openHref}
-                            onClick={e => e.stopPropagation()}
-                            onKeyDown={e => e.stopPropagation()}
-                            className="text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                          >
-                            {formatted}
-                          </Link>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleRowClick(entry)}
-                            className="text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                          >
-                            {formatted}
-                          </button>
-                        )}
-                        {notebookHref && (
-                          <div className="flex items-center gap-1.5 ml-auto" onClick={e => e.stopPropagation()}>
-                            <Link
-                              to={openHref}
-                              data-testid="property-table-details-link"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted border border-border transition-colors"
-                              title="View catalog details"
-                            >
-                              Details
-                            </Link>
-                            <Link
-                              to={notebookHref}
-                              data-testid="property-table-feed-link"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors"
-                              title="View feed"
-                            >
-                              Feed
-                            </Link>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      formatted
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
-            )
-          })}
-        </tbody>
+        {hasGroupedRows ? (
+          activeGroups.map(group => (
+            <tbody key={group.id} id={group.id} className="divide-y divide-border/60">
+              <tr
+                data-testid={TEST_IDS.PROPERTY_TABLE_GROUP_HEADER}
+                data-group-id={group.id}
+                data-group-key={group.key}
+                className="bg-muted/40 border-y border-border/80"
+              >
+                <th
+                  scope="colgroup"
+                  colSpan={activeFields.length}
+                  className="px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className={group.isToday ? 'text-primary font-bold' : 'text-foreground/90'}>
+                      {group.label}
+                    </span>
+                    <span className="font-mono text-[10px] font-normal tabular-nums text-muted-foreground">
+                      {group.entries.length}
+                    </span>
+                  </div>
+                </th>
+              </tr>
+              {sortEntries(group.entries, sortFieldId, sortDir, allFields).map(renderEntryRow)}
+            </tbody>
+          ))
+        ) : (
+          <tbody className="divide-y divide-border/60">
+            {sortedEntries.map(renderEntryRow)}
+          </tbody>
+        )}
       </table>
     </div>
   )

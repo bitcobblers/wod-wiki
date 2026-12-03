@@ -1,6 +1,6 @@
 // spec: e2e/specs/analytics/query-settings-and-views.md
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures/playgroundActor';
+import { expect, test, TEST_IDS } from '../fixtures/playgroundActor';
 import { deleteNoteByRouteId } from '../helpers/wodwikiDb';
 
 const JOURNAL = '/journal';
@@ -81,6 +81,14 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await app.feeds.waitForReady();
     await expect.poll(() => composerText(page)).not.toContain('52w');
+
+    // 5b. WW-174: /journal?layout=rows respects `by {date}` grouping with group headers
+    await app.goto('/journal?layout=rows');
+    await expect(page.locator(VISIBLE_STATUS).first()).toContainText('by date');
+    await expect(page.getByTestId(TEST_IDS.PROPERTY_TABLE)).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(async () => page.getByTestId(TEST_IDS.PROPERTY_TABLE_GROUP_HEADER).count(), { timeout: 15_000 })
+      .toBeGreaterThan(0);
 
     // 6. Retired /settings/queries redirects to library
     await app.goto('/settings/queries');

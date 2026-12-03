@@ -11,14 +11,14 @@ import { expect, test } from '../fixtures/playgroundActor';
 test.describe('WW-095 — sample data prompt loading state and single banner', () => {
   test.setTimeout(120_000);
 
-  test('WW-095: Preview with sample data shows loading feedback and at most one Purge sample data banner on empty results', async ({
+  test('WW-095: Load sample data shows loading feedback and at most one Purge sample data banner on empty results', async ({
     app,
   }) => {
     const { page } = app;
     await page.setViewportSize({ width: 1280, height: 900 });
     await app.goto(`/dashboards?q=${encodeURIComponent('sum:totalVolume{}')}`);
 
-    const loadButton = page.getByRole('button', { name: /Preview with sample data/i });
+    const loadButton = page.getByRole('button', { name: /Load sample data/i });
     await expect(loadButton).toBeVisible({ timeout: 20_000 });
     await loadButton.click();
 

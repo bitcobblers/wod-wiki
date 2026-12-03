@@ -154,10 +154,13 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
   const setDraft = useCallback(
     (next: string) => {
       if (next === draftRef.current) return
+      draftRef.current = next
       if (next.trim().length > 0 && !parseQuery(next).error) {
         setInvalidUrlQuery(null)
         const params = new URLSearchParams(searchParamsRef.current)
         params.set('q', next)
+        searchParamsRef.current = params
+        qRef.current = next
         setSearchParams(params, { replace: !urlIsCheckpoint.current })
         urlIsCheckpoint.current = false
       }
@@ -169,13 +172,17 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
   const revertDraft = useCallback(() => {
     const fallback = submittedRef.current || defaultQuery
     setInvalidUrlQuery(null)
+    draftRef.current = fallback
     setDraftState(fallback)
     const params = new URLSearchParams(searchParamsRef.current)
     if (submittedRef.current) {
       params.set('q', submittedRef.current)
+      qRef.current = submittedRef.current
     } else {
       params.delete('q')
+      qRef.current = ''
     }
+    searchParamsRef.current = params
     setSearchParams(params, { replace: true })
     urlIsCheckpoint.current = true
   }, [defaultQuery, setSearchParams])
@@ -188,12 +195,15 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
       const next = wql ?? draftRef.current
       if (next.trim().length === 0 || parseQuery(next).error) return
       setInvalidUrlQuery(null)
+      submittedRef.current = next
       if (urlIsCheckpoint.current && qRef.current === next) {
         setSubmitted(next)
         return
       }
       const params = new URLSearchParams(searchParamsRef.current)
       params.set('q', next)
+      searchParamsRef.current = params
+      qRef.current = next
       setSearchParams(params, { replace: true })
       urlIsCheckpoint.current = true
       setSubmitted(next)
@@ -205,6 +215,7 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
     (next: ExplorerRangeWeeks) => {
       const params = new URLSearchParams(searchParamsRef.current)
       params.set('weeks', String(next))
+      searchParamsRef.current = params
       setSearchParams(params, { replace: true })
     },
     [setSearchParams],

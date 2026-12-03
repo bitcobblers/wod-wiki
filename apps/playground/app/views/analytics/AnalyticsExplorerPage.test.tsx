@@ -90,7 +90,7 @@ function installSpies(): void {
     runFindCalls.push(parsed.raw ?? '');
     return runFindImpl(parsed.raw ?? '');
   }) as never);
-  spyOn(sampleModule, 'loadSampleData').mockImplementation((async () => { sampleDataPresent = true; return { facts: 120 }; }) as never);
+  spyOn(sampleModule, 'loadSampleData').mockImplementation((async () => { sampleDataPresent = true; return { facts: 120, notesCreated: 56, sessionsCreated: 56 }; }) as never);
   spyOn(sampleModule, 'purgeSampleData').mockImplementation((async () => { sampleDataPresent = false; }) as never);
   spyOn(sampleModule, 'hasSampleData').mockImplementation((async () => sampleDataPresent) as never);
   spyOn(dashboardNotes, 'createDashboard').mockImplementation((async (title?: string) => createDashboardImpl(title ?? 'New Dashboard')) as never);
@@ -530,7 +530,7 @@ describe('AnalyticsExplorerPage', () => {
 
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
     await waitFor(() => expect(screen.queryByText('Facts appear when you log or run workouts.')).not.toBeNull());
-    expect(screen.getByText('Preview with sample data')).toBeDefined();
+    expect(screen.getByText('Load sample data')).toBeDefined();
   });
 
   it('shows a purge banner when sample data is present', async () => {

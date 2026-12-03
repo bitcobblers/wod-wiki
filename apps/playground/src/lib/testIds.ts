@@ -206,6 +206,8 @@ export const TEST_IDS = {
   WIDGET_COMPOSER_WQL: 'widget-composer-wql',
   WIDGET_COMPOSER_APPLY: 'widget-composer-apply',
   PROPERTY_TABLE: 'property-table',
+  PROPERTY_TABLE_GROUP_HEADER: 'property-table-group-header',
+  SAMPLE_DATA_LOAD_BUTTON: 'sample-data-load-button',
   LIBRARY_ROW_NOTEBOOK: 'library-row-notebook',
   NOTEBOOKS_CREATE_BUTTON: 'notebooks-create-button',
 

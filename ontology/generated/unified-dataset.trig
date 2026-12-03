@@ -5878,6 +5878,47 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:stepIndex 5 ;
     qa:beatOrder 5 .
 
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> a qa:StoryTest ;
+    rdfs:label "Analyze/Sessions/SessionSummaryCard / Mobile375AllActionsNoOverflow" ;
+    qa:tier "T2" ;
+    qa:seam "T2b-story" ;
+    qa:hasPlayTest true ;
+    qa:hasStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Seed>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Enter>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Sense>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Drive>, <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Prove> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Seed> a qa:Step ;
+    rdfs:label "Seed: props/args" ;
+    qa:hasBeat qa:Seed ;
+    qa:stepIndex 1 ;
+    qa:beatOrder 1 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Enter> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Enter> a qa:Step ;
+    rdfs:label "Enter: SessionSummaryCard" ;
+    qa:hasBeat qa:Enter ;
+    qa:stepIndex 2 ;
+    qa:beatOrder 2 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Sense> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Sense> a qa:Step ;
+    rdfs:label "Sense: rendered DOM" ;
+    qa:hasBeat qa:Sense ;
+    qa:stepIndex 3 ;
+    qa:beatOrder 3 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Drive> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Drive> a qa:Step ;
+    rdfs:label "Drive: play() mount" ;
+    qa:hasBeat qa:Drive ;
+    qa:stepIndex 4 ;
+    qa:beatOrder 4 ;
+    qa:nextStep <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Prove> .
+
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow/beat/Prove> a qa:Step ;
+    rdfs:label "Prove: 7 expect() assertion(s)" ;
+    qa:hasBeat qa:Prove ;
+    qa:stepIndex 5 ;
+    qa:beatOrder 5 .
+
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> a qa:StoryTest ;
     rdfs:label "Track/Timer Surfaces / MinimalRest" ;
     qa:tier "T2" ;
@@ -8668,7 +8709,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:hasStep <https://wod.wiki/qa/journey/ANL-01/beat/Seed>, <https://wod.wiki/qa/journey/ANL-01/beat/Enter>, <https://wod.wiki/qa/journey/ANL-01/beat/Sense>, <https://wod.wiki/qa/journey/ANL-01/beat/Drive>, <https://wod.wiki/qa/journey/ANL-01/beat/Prove> .
 
 <https://wod.wiki/qa/journey/ANL-01/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Dashboard, wod:Metric, wod:Note, wod:Notebook, wod:Page, wod:Query" ;
+    rdfs:label "Seed: wod:Dashboard, wod:FieldValue, wod:Metric, wod:Note, wod:Notebook, wod:Page, wod:Query" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/ANL-01/beat/Enter> .
@@ -8680,7 +8721,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/journey/ANL-01/beat/Sense> .
 
 <https://wod.wiki/qa/journey/ANL-01/beat/Sense> a qa:Step ;
-    rdfs:label "Sense: stream-query-status" ;
+    rdfs:label "Sense: property-table-group-header, stream-query-status" ;
     qa:hasBeat qa:Sense ;
     qa:beatOrder 3 ;
     qa:nextStep <https://wod.wiki/qa/journey/ANL-01/beat/Drive> .
@@ -8917,13 +8958,13 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:hasStep <https://wod.wiki/qa/journey/JRN-06/beat/Seed>, <https://wod.wiki/qa/journey/JRN-06/beat/Enter>, <https://wod.wiki/qa/journey/JRN-06/beat/Sense>, <https://wod.wiki/qa/journey/JRN-06/beat/Drive>, <https://wod.wiki/qa/journey/JRN-06/beat/Prove> .
 
 <https://wod.wiki/qa/journey/JRN-06/beat/Seed> a qa:Step ;
-    rdfs:label "Seed: wod:Note, wod:Session" ;
+    rdfs:label "Seed: wod:Dashboard, wod:Note, wod:Query, wod:Session" ;
     qa:hasBeat qa:Seed ;
     qa:beatOrder 1 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-06/beat/Enter> .
 
 <https://wod.wiki/qa/journey/JRN-06/beat/Enter> a qa:Step ;
-    rdfs:label "Enter: /journal, /note/:noteId" ;
+    rdfs:label "Enter: /journal, /note/:noteId, /dashboards" ;
     qa:hasBeat qa:Enter ;
     qa:beatOrder 2 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-06/beat/Sense> .
@@ -58671,7 +58712,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPromptDeps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> ;
-    code:lineHint 9 .
+    code:lineHint 17 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPromptProps> a code:Symbol ;
     rdfs:label "SampleDataPromptProps" ;
@@ -58679,7 +58720,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPromptProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> ;
-    code:lineHint 15 .
+    code:lineHint 24 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPrompt> a code:Symbol ;
     rdfs:label "SampleDataPrompt" ;
@@ -58687,8 +58728,9 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPrompt" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> ;
-    code:lineHint 28 .
+    code:lineHint 37 .
 
+<https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> code:usesTestId <https://wod.wiki/code/testid/sample-data-load-button> .
 <https://wod.wiki/code/file/apps/playground/app/views/dashboards/DashboardViewPage.test.tsx> a code:File ;
     rdfs:label "DashboardViewPage.test.tsx" ;
     code:filePath "apps/playground/app/views/dashboards/DashboardViewPage.test.tsx" ;
@@ -59370,7 +59412,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/PropertyTable.tsx#PropertyTableProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> ;
-    code:lineHint 20 .
+    code:lineHint 22 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/PropertyTable.tsx#PropertyTable> a code:Symbol ;
     rdfs:label "PropertyTable" ;
@@ -59378,8 +59420,9 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/views/stream/PropertyTable.tsx#PropertyTable" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> ;
-    code:lineHint 33 .
+    code:lineHint 72 .
 
+<https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> code:usesTestId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> code:usesTestId <https://wod.wiki/code/testid/property-table> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.test.tsx> a code:File ;
     rdfs:label "QueriableStreamView.test.tsx" ;
@@ -67260,7 +67303,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 475 .
+    code:lineHint 477 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -69117,13 +69160,29 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
     code:lineHint 161 .
 
+<https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#LoadSampleDataResult> a code:Symbol ;
+    rdfs:label "LoadSampleDataResult" ;
+    code:symbolName "LoadSampleDataResult" ;
+    code:scipId "apps/playground/src/services/analytics/sample.ts#LoadSampleDataResult" ;
+    code:symbolKind "interface" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
+    code:lineHint 168 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#getSampleCorpusCount> a code:Symbol ;
+    rdfs:label "getSampleCorpusCount" ;
+    code:symbolName "getSampleCorpusCount" ;
+    code:scipId "apps/playground/src/services/analytics/sample.ts#getSampleCorpusCount" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
+    code:lineHint 176 .
+
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#loadSampleData> a code:Symbol ;
     rdfs:label "loadSampleData" ;
     code:symbolName "loadSampleData" ;
     code:scipId "apps/playground/src/services/analytics/sample.ts#loadSampleData" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 202 .
+    code:lineHint 222 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#exportSampleDataAsJsonl> a code:Symbol ;
     rdfs:label "exportSampleDataAsJsonl" ;
@@ -69131,7 +69190,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/analytics/sample.ts#exportSampleDataAsJsonl" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 210 .
+    code:lineHint 230 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#importSampleDataFromJsonl> a code:Symbol ;
     rdfs:label "importSampleDataFromJsonl" ;
@@ -69139,7 +69198,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/analytics/sample.ts#importSampleDataFromJsonl" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 216 .
+    code:lineHint 236 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#purgeSampleData> a code:Symbol ;
     rdfs:label "purgeSampleData" ;
@@ -69147,7 +69206,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/services/analytics/sample.ts#purgeSampleData" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 272 .
+    code:lineHint 292 .
 
 <https://wod.wiki/code/file/apps/playground/src/services/analytics/wellness.test.ts> a code:File ;
     rdfs:label "wellness.test.ts" ;
@@ -78214,6 +78273,14 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> ;
     code:lineHint 192 .
 
+<https://wod.wiki/code/symbol/apps/storybook/src/SessionSummaryCard.stories.tsx#Mobile375AllActionsNoOverflow> a code:Symbol ;
+    rdfs:label "Mobile375AllActionsNoOverflow" ;
+    code:symbolName "Mobile375AllActionsNoOverflow" ;
+    code:scipId "apps/storybook/src/SessionSummaryCard.stories.tsx#Mobile375AllActionsNoOverflow" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> ;
+    code:lineHint 201 .
+
 <https://wod.wiki/code/file/apps/storybook/src/testing/domainStates.tsx> a code:File ;
     rdfs:label "domainStates.tsx" ;
     code:filePath "apps/storybook/src/testing/domainStates.tsx" ;
@@ -80351,6 +80418,8 @@ code:linksToStory a owl:ObjectProperty ;
     code:packageName "e2e" ;
     code:isTestFile true .
 
+<https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/property-table> .
+<https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-composer-root> .
 <https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/stream-query-status> .
 <https://wod.wiki/code/file/e2e/live-app/readonly-intake-and-provenance-run.e2e.ts> a code:File ;
@@ -82252,6 +82321,18 @@ code:linksToStory a owl:ObjectProperty ;
     rdfs:label "property-table" ;
     code:testIdKey "PROPERTY_TABLE" ;
     code:testIdValue "property-table" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/property-table-group-header> a code:TestId ;
+    rdfs:label "property-table-group-header" ;
+    code:testIdKey "PROPERTY_TABLE_GROUP_HEADER" ;
+    code:testIdValue "property-table-group-header" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/sample-data-load-button> a code:TestId ;
+    rdfs:label "sample-data-load-button" ;
+    code:testIdKey "SAMPLE_DATA_LOAD_BUTTON" ;
+    code:testIdValue "sample-data-load-button" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/library-row-notebook> a code:TestId ;
@@ -85036,6 +85117,14 @@ code:linksToStory a owl:ObjectProperty ;
     code:storyComponent <https://wod.wiki/code/symbol/packages/ui/src/blocks/SessionSummaryCard.tsx#SessionSummaryCard> ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
 
+<https://wod.wiki/code/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> a code:Story ;
+    rdfs:label "Analyze/Sessions/SessionSummaryCard / Mobile375AllActionsNoOverflow" ;
+    code:storyId "analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow" ;
+    code:storyTitle "Analyze/Sessions/SessionSummaryCard" ;
+    code:storyName "Mobile375AllActionsNoOverflow" ;
+    code:storyComponent <https://wod.wiki/code/symbol/packages/ui/src/blocks/SessionSummaryCard.tsx#SessionSummaryCard> ;
+    code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
+
 <https://wod.wiki/code/story/track-timer-surfaces--minimal-rest> a code:Story ;
     rdfs:label "Track/Timer Surfaces / MinimalRest" ;
     code:storyId "track-timer-surfaces--minimal-rest" ;
@@ -86561,6 +86650,9 @@ wod:Tag bridge:story <https://wod.wiki/code/story/workbench-database-storage-ses
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary> bridge:story <https://wod.wiki/code/story/analyze-sessions-sessionsummarycard--read-only-summary> .
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
 <https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--read-only-summary> bridge:touches <https://wod.wiki/code/file/packages/ui/src/blocks/SessionSummaryCard.tsx> .
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> bridge:story <https://wod.wiki/code/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> .
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
+<https://wod.wiki/qa/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> bridge:touches <https://wod.wiki/code/file/packages/ui/src/blocks/SessionSummaryCard.tsx> .
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> bridge:story <https://wod.wiki/code/story/track-timer-surfaces--minimal-rest> .
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> bridge:touches <https://wod.wiki/code/file/apps/storybook/src/TimerSurfaces.stories.tsx> .
 <https://wod.wiki/qa/story/track-timer-surfaces--minimal-rest> bridge:seedNoun wod:Session .
@@ -87391,6 +87483,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/ANL-01> bridge:touches <https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:touches <https://wod.wiki/code/file/e2e/fixtures/playgroundActor.ts> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:touches <https://wod.wiki/code/file/e2e/helpers/wodwikiDb.ts> .
+<https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/property-table> .
+<https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
@@ -87398,8 +87492,10 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/ANL-01> bridge:route <https://wod.wiki/code/route/settings_queries> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:route <https://wod.wiki/code/route/dashboard__slug> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:route <https://wod.wiki/code/route/dashboards> .
+<https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:testId <https://wod.wiki/code/testid/stream-query-status> .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Dashboard .
+<https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:FieldValue .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Metric .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Note .
 <https://wod.wiki/qa/journey/ANL-01> bridge:seedNoun wod:Notebook .
@@ -87627,8 +87723,11 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/JRN-06> bridge:webMcpTool <https://wod.wiki/code/tool/ui_start_live_workout> .
 <https://wod.wiki/qa/journey/JRN-06> bridge:route <https://wod.wiki/code/route/journal> .
 <https://wod.wiki/qa/journey/JRN-06> bridge:route <https://wod.wiki/code/route/note__noteId> .
+<https://wod.wiki/qa/journey/JRN-06> bridge:route <https://wod.wiki/code/route/dashboards> .
 <https://wod.wiki/qa/journey/JRN-06> bridge:testId <https://wod.wiki/code/testid/agent-confirm-dialog> .
+<https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Dashboard .
 <https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Note .
+<https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Query .
 <https://wod.wiki/qa/journey/JRN-06> bridge:seedNoun wod:Session .
 <https://wod.wiki/qa/journey/JRN-01> bridge:specFile <https://wod.wiki/code/file/e2e/specs/journal/cold-boot-and-home-tour.md> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:playwrightSpec <https://wod.wiki/code/file/e2e/live-app/cold-boot-and-home-tour.e2e.ts> .
@@ -88178,6 +88277,7 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/journey/RUN-01> bridge:testId <https://wod.wiki/code/testid/editor-start-workout> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:testId <https://wod.wiki/code/testid/timer-next-block> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
+<https://wod.wiki/qa/journey/RUN-01> bridge:webMcpTool <https://wod.wiki/code/tool/query> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:route <https://wod.wiki/code/route/playground__noteId> .
 <https://wod.wiki/qa/journey/RUN-01> bridge:route <https://wod.wiki/code/route/run__runtimeId> .
@@ -88596,6 +88696,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/analyze-wql-wql-example-gall
 <https://wod.wiki/qa/suite/apps/playground/app/pages/WorkoutEditorPage.host.test.tsx> bridge:route <https://wod.wiki/code/route/notebook__slug__item> .
 <https://wod.wiki/qa/suite/apps/playground/app/pages/WorkoutEditorPage.host.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:touches <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> .
+<https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:seedNoun wod:Note .
+<https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:seedNoun wod:Session .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:seedNoun wod:Query .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/suite/apps/playground/app/views/analytics/SampleDataPrompt.test.tsx> bridge:webMcpTool <https://wod.wiki/code/tool/query> .

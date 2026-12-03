@@ -412,6 +412,8 @@ export function QueriableStreamView({
 }: QueriableStreamViewProps) {
   const navigate = useNavigate()
   const location = useLocation()
+  const latestSearchRef = useRef(location.search)
+  latestSearchRef.current = location.search
   // Local-first feed readiness: the stream queries local IndexedDB immediately
   // even while `feedReadiness === 'preparing'`, staying in the loading state
   // only when zero local entries exist so cold boot never flashes an empty state.
@@ -448,6 +450,8 @@ export function QueriableStreamView({
     defaultQuery: profile.defaultWql,
     legacy: profile.legacy,
   })
+  const latestQueryRef = useRef(query)
+  latestQueryRef.current = query
 
   // Publish the live draft and apply handler to the host's ⌘K/⌘/ seam while mounted.
   useEffect(() => registerStreamDraft?.(() => query, setQuery), [registerStreamDraft, query, setQuery])
@@ -487,24 +491,26 @@ export function QueriableStreamView({
   const setLayout = useCallback(
     (nextLayout: LayoutMode) => {
       setPersistedLayout(nextLayout)
-      const params = new URLSearchParams(location.search)
+      const params = new URLSearchParams(latestSearchRef.current)
       if (nextLayout === (profile.defaultLayout ?? 'cards')) {
         params.delete('layout')
       } else {
         params.set('layout', nextLayout)
       }
       if (isCalendarSyncedRoute) {
+        const activeQuery = latestQueryRef.current
         const wasCalendar = isCalendarLayout(layout)
         const willBeCalendar = isCalendarLayout(nextLayout)
         if (wasCalendar && !willBeCalendar) {
           // Agenda/Planner -> Cards/Table: keep active calendar time span in WQL,
           // or derive from active ?month=, else default to `last 4w`.
-          const parsedCurrent = parseQuery(query)
+          const parsedCurrent = parseQuery(activeQuery)
           const hasWindow = !parsedCurrent.error && parsedCurrent.family !== 'pipeline' && Boolean(parsedCurrent.window)
           if (!hasWindow) {
             const monthClause = urlMonthParam ? monthWindowClause(urlMonthParam) : null
-            const nextQuery = withWindow(query, monthClause ?? 'last 4w')
-            if (nextQuery !== query || !params.get('q')) {
+            const nextQuery = withWindow(activeQuery, monthClause ?? 'last 4w')
+            if (nextQuery !== activeQuery || !params.get('q')) {
+              latestQueryRef.current = nextQuery
               params.set('q', nextQuery)
             }
           }
@@ -512,20 +518,23 @@ export function QueriableStreamView({
           // Cards/Table -> Agenda/Planner: reset WQL time filter to match the calendar month.
           const clause = monthWindowClause(urlMonthParam ?? currentMonthKey())
           if (clause) {
-            const nextQuery = withWindow(query, clause)
-            if (nextQuery !== query || !params.get('q')) {
+            const nextQuery = withWindow(activeQuery, clause)
+            if (nextQuery !== activeQuery || !params.get('q')) {
+              latestQueryRef.current = nextQuery
               params.set('q', nextQuery)
             }
           }
         }
       }
       const nextSearch = params.toString()
+      const nextSearchString = nextSearch ? `?${nextSearch}` : ''
+      latestSearchRef.current = nextSearchString
       void navigate(
-        { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
+        { pathname: location.pathname, search: nextSearchString },
         { replace: true },
       )
     },
-    [setPersistedLayout, location.pathname, location.search, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
+    [setPersistedLayout, location.pathname, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
   )
 
   // This page's own query settings — the landing default, the Where-stored
@@ -561,24 +570,28 @@ export function QueriableStreamView({
   const [batchScheduling, setBatchScheduling] = useState(false)
   const handleMonthChange = useCallback(
     (nextMonth: string) => {
-      const params = new URLSearchParams(location.search)
+      const params = new URLSearchParams(latestSearchRef.current)
       params.set('month', nextMonth)
       if (isCalendarSyncedRoute && isCalendarLayout(layout)) {
+        const activeQuery = latestQueryRef.current
         const clause = monthWindowClause(nextMonth)
         if (clause) {
-          const nextQuery = withWindow(query, clause)
-          if (nextQuery !== query || !params.get('q')) {
+          const nextQuery = withWindow(activeQuery, clause)
+          if (nextQuery !== activeQuery || !params.get('q')) {
+            latestQueryRef.current = nextQuery
             params.set('q', nextQuery)
           }
         }
       }
       const nextSearch = params.toString()
+      const nextSearchString = nextSearch ? `?${nextSearch}` : ''
+      latestSearchRef.current = nextSearchString
       void navigate(
-        { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : '' },
+        { pathname: location.pathname, search: nextSearchString },
         { replace: true },
       )
     },
-    [location.pathname, location.search, navigate, isCalendarSyncedRoute, layout, query],
+    [location.pathname, navigate, isCalendarSyncedRoute, layout, query],
   )
   // The run's own stage counts (scope population vs matches) — captured from
   // the engine's stage callback, never a second scan.
@@ -647,7 +660,16 @@ export function QueriableStreamView({
             },
           }
         : {}),
-      setQuery,
+      setQuery: (nextQuery) => {
+        if (!parseQuery(nextQuery).error && nextQuery !== latestQueryRef.current) {
+          latestQueryRef.current = nextQuery
+          const params = new URLSearchParams(latestSearchRef.current)
+          params.set('q', nextQuery)
+          const nextSearch = params.toString()
+          latestSearchRef.current = nextSearch ? `?${nextSearch}` : ''
+        }
+        setQuery(nextQuery)
+      },
       setLayout: (nextLayout) => {
         if (availableLayouts.includes(nextLayout as LayoutMode)) {
           setLayout(nextLayout as LayoutMode)
@@ -2400,7 +2422,8 @@ export function QueriableStreamView({
       ) : layout === 'rows' ? (
         <div className={stale ? 'flex-1 opacity-50 transition-opacity' : 'flex-1'}>
           <PropertyTable
-            entries={entries}
+            entries={enrichedEntries}
+            groups={groupDims.length > 0 ? allGroups : undefined}
             level={profile.level}
             visibleFieldIds={settings.visibleFields}
             stickyHeaderTop={stickyOffset}

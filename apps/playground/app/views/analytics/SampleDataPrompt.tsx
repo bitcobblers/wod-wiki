@@ -2,14 +2,23 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, X } from 'lucide-react';
 import { WqlEmptyState } from '@bitcobblers/wod-wiki-ui';
+import { toast } from '@/hooks/use-toast';
 import { ROUTE_PATTERNS } from '@/lib/routes';
-import { hasSampleData, loadSampleData, purgeSampleData } from '@/services/analytics/sample';
+import { TEST_IDS } from '@/lib/testIds';
+import {
+  getSampleCorpusCount,
+  hasSampleData,
+  loadSampleData,
+  purgeSampleData,
+  type LoadSampleDataResult,
+} from '@/services/analytics/sample';
 import type { QueryResult } from '@bitcobblers/wod-wiki-engine';
 
 export interface SampleDataPromptDeps {
   hasSampleData?: typeof hasSampleData;
-  loadSampleData?: typeof loadSampleData;
+  loadSampleData?: () => Promise<Pick<LoadSampleDataResult, 'facts'> & Partial<LoadSampleDataResult>>;
   purgeSampleData?: typeof purgeSampleData;
+  toast?: typeof toast;
 }
 
 export interface SampleDataPromptProps {
@@ -37,6 +46,8 @@ export function SampleDataPrompt({
   const checkSampleData = deps?.hasSampleData ?? hasSampleData;
   const runLoadSampleData = deps?.loadSampleData ?? loadSampleData;
   const runPurgeSampleData = deps?.purgeSampleData ?? purgeSampleData;
+  const notifyToast = deps?.toast ?? toast;
+  const sampleCount = getSampleCorpusCount();
   const [loaded, setLoaded] = useState<boolean | undefined>(undefined);
   const [dismissed, setDismissed] = useState(false);
   const [pendingAction, setPendingAction] = useState<'load' | 'purge' | null>(null);
@@ -56,9 +67,22 @@ export function SampleDataPrompt({
     setPendingAction('load');
     onPendingChange?.('load');
     try {
-      await runLoadSampleData();
+      const res = await runLoadSampleData();
       await onChanged?.();
       await refresh();
+      const notesCreated = res.notesCreated ?? 0;
+      const sessionsCreated = res.sessionsCreated ?? 0;
+      if (notesCreated > 0 || sessionsCreated > 0) {
+        notifyToast({
+          title: 'Sample data loaded',
+          description: `Added ${notesCreated} sample ${notesCreated === 1 ? 'note' : 'notes'} and ${sessionsCreated} ${sessionsCreated === 1 ? 'session' : 'sessions'} (${res.facts} facts). Use Purge sample data to remove.`,
+        });
+      } else {
+        notifyToast({
+          title: 'Sample data loaded',
+          description: `Sample dataset ready (${res.facts} facts). Use Purge sample data to remove.`,
+        });
+      }
     } finally {
       setPendingAction(null);
       onPendingChange?.(null);
@@ -73,6 +97,10 @@ export function SampleDataPrompt({
       await runPurgeSampleData();
       await onChanged?.();
       await refresh();
+      notifyToast({
+        title: 'Sample data purged',
+        description: 'Removed sample notes and sessions from your local vault.',
+      });
     } finally {
       setPendingAction(null);
       onPendingChange?.(null);
@@ -114,8 +142,11 @@ export function SampleDataPrompt({
 
   const loadPrompt = (
     <div className="text-center">
-      <p className="text-xs text-muted-foreground mb-2">
+      <p className="text-xs text-muted-foreground mb-1">
         Facts appear when you log or run workouts.
+      </p>
+      <p className="text-[11px] text-muted-foreground/90 mb-2">
+        Loading sample data adds {sampleCount} sample notes and {sampleCount} sessions to your local vault (removable anytime via Purge sample data).
       </p>
       <div className="flex items-center justify-center gap-3">
         <button
@@ -123,11 +154,11 @@ export function SampleDataPrompt({
           onClick={() => { void handleLoad(); }}
           disabled={pending}
           aria-busy={pendingAction === 'load'}
-          data-testid="sample-data-load-button"
+          data-testid={TEST_IDS.SAMPLE_DATA_LOAD_BUTTON}
           className="inline-flex items-center gap-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground px-3 py-1.5 hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {pendingAction === 'load' && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-          <span>{pendingAction === 'load' ? 'Loading sample data…' : 'Preview with sample data'}</span>
+          <span>{pendingAction === 'load' ? 'Loading sample data…' : 'Load sample data'}</span>
         </button>
         <Link
           to={ROUTE_PATTERNS.journal}

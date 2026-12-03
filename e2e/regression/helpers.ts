@@ -5,7 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 export async function loadSampleData(app: PlaygroundTestActor): Promise<void> {
   const { page } = app;
   await app.wql.openExplorer('sum:totalVolume{} by {week}');
-  const sampleBtn = page.getByRole('button', { name: /Preview with sample data/i });
+  const sampleBtn = page.getByRole('button', { name: /Load sample data/i });
   const purgeBtn = page.getByRole('button', { name: /Purge sample data/i });
   await expect(sampleBtn.or(purgeBtn)).toBeVisible({ timeout: 20_000 });
   if (await sampleBtn.isVisible()) {

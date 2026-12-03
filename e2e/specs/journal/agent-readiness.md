@@ -1,7 +1,7 @@
 ---
 domain: journal
 specFile: e2e/live-app/agent-readiness.e2e.ts
-routes: [/journal, /note/:noteId]
+routes: [/journal, /note/:noteId, /dashboards]
 personas: [Browser AI Agent, Athlete]
 viewports: [desktop, mobile-375]
 priority: P0-gate
@@ -18,7 +18,7 @@ Given a hydrated Playground workspace with core Seed data:
 1. Browser AI Agent fetches `/llms.txt` and `/.well-known/agent-capabilities.json` from the Playground origin and opens `/journal`.
 2. Browser AI Agent inspects `navigator.modelContext` on `/journal`, toggles dark theme via `ui_preferences`, invokes `wod_note_upsert` to author a workout `Note`, and navigates to `/note/:noteId` via `ui_navigate`.
 3. Browser AI Agent invokes `ui_start_live_workout` to launch the live workout clock, then invokes `ui_clock_control` (`status`).
-- expect: `/llms.txt` returns HTTP 200 advertising 28 portable domain tools + 14 live React UI/Clock tools, and `/.well-known/agent-capabilities.json` lists 28 `domainTools` and 14 `uiTools`.
+- expect: `/llms.txt` returns HTTP 200 advertising 28 portable domain tools + 15 live React UI/Clock tools, and `/.well-known/agent-capabilities.json` lists 28 `domainTools` and 15 `uiTools`.
 - expect: `document.body.dataset.appHydrated` is `"true"`, `<main>` carries `data-agent-status="ready"` and `aria-busy="false"`, and `<script id="agent-view-state">` parses as valid JSON reflecting `/journal` and `build` provenance metadata.
 - expect: On `/journal`, `ui_preferences` and `ui_set_stream_query` are registered on `navigator.modelContext` and `navigator.modelContextTesting` while `ui_set_explorer_query`, `ui_editor_draft`, and `ui_clock_control` are unmounted; `ui_preferences` (`executeTool` and `callTool`) switches `<html>` to `dark`.
 - expect: After `ui_navigate` to `/note/:noteId`, `ui_editor_draft` and `ui_start_live_workout` dynamically register on `navigator.modelContext`.
@@ -30,7 +30,8 @@ Given a hydrated Playground workspace with core Seed data:
 Given an authored workout `Note` in IndexedDB:
 
 1. Browser AI Agent invokes `wod_note_delete` via `navigator.modelContext` without an explicit `confirmId`, and Athlete clicks Deny in the confirmation modal.
-2. Browser AI Agent invokes `wod_note_delete` again, Athlete clicks Approve Action in `agent-confirm-dialog`, Browser AI Agent verifies mobile (`375x812`) layout readiness on `/journal?layout=rows`, and visits unknown route `/does-not-exist-qa`.
+2. Browser AI Agent invokes `wod_note_delete` again, Athlete clicks Approve Action in `agent-confirm-dialog`, Browser AI Agent navigates via `ui_navigate` to `/dashboards` and invokes `ui_set_explorer_query` (`query`, `weeks: 8`) on first call, verifies mobile (`375x812`) layout readiness on `/journal?layout=rows`, and visits unknown route `/does-not-exist-qa`.
 - expect: `agent-confirm-dialog` appears displaying the target `Note` ID, and clicking Deny rejects the tool call while preserving the `Note`.
 - expect: Approving the modal resolves `wod_note_delete` with `deleted: true` and removes the `Note` from storage.
+- expect: On fresh `/dashboards`, the very first `ui_set_explorer_query` call preserves both `?weeks=8` and `?q=` in the URL and returns `weeks: 8`.
 - expect: At `375x812`, `/journal?layout=rows` preserves the `rows` layout parameter without horizontal overflow, unknown route `/does-not-exist-qa` retains `<main data-agent-status="ready">` and `<nav>` landmarks, and the browser console stays clean.

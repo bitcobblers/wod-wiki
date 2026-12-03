@@ -148,6 +148,7 @@ export function useComposerQueryState(config: ComposerQueryStateConfig): Compose
     const next = new URLSearchParams(search)
     for (const key of legacy?.keys ?? []) next.delete(key)
     next.set('q', migrated)
+    searchParamsRef.current = next
     setSearchParams(next, { replace: true })
   }, [setSearchParams])
 
@@ -221,7 +222,9 @@ export function useComposerQueryState(config: ComposerQueryStateConfig): Compose
       if (next !== queryRef.current) {
         const params = new URLSearchParams(searchParamsRef.current)
         params.set('q', next)
+        queryRef.current = next
         prevQRef.current = next
+        searchParamsRef.current = params
         setSearchParams(params, { replace: !urlIsCheckpoint.current })
         urlIsCheckpoint.current = false
         clearTimeout(settleRef.current)

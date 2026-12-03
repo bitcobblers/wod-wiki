@@ -112,6 +112,21 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     await expect(page.getByText(/Timer can['’]t be skipped/i)).toHaveCount(0);
     await expect(page.getByRole('row').filter({ hasText: 'Kettlebell Swings' })).toHaveCount(2);
 
+    // WW-193: Workout Complete dialog & SessionSummaryCard have zero horizontal overflow at 375x812
+    await page.setViewportSize({ width: 375, height: 812 });
+    const summaryCard = page.getByTestId('session-summary-card').first();
+    await expect(summaryCard).toBeVisible();
+    const reviewOverflow = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="session-summary-card"]');
+      return {
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cardOverflow: card ? card.scrollWidth - card.clientWidth : -1,
+      };
+    });
+    expect(reviewOverflow.docOverflow).toBeLessThanOrEqual(0);
+    expect(reviewOverflow.cardOverflow).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     app.assertCleanConsole();
   });
 
@@ -159,6 +174,20 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     await expect(page.getByText(/Push Ups|Session Routes Probe/i).first()).toBeVisible({
       timeout: 15_000,
     });
+    // WW-193: saved SessionSummaryCard on /results/:sessionId has zero horizontal overflow at 375x812
+    await page.setViewportSize({ width: 375, height: 812 });
+    const resultsSummaryCard = page.getByTestId('session-summary-card').first();
+    await expect(resultsSummaryCard).toBeVisible();
+    const resultsOverflow = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="session-summary-card"]');
+      return {
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cardOverflow: card ? card.scrollWidth - card.clientWidth : -1,
+      };
+    });
+    expect(resultsOverflow.docOverflow).toBeLessThanOrEqual(0);
+    expect(resultsOverflow.cardOverflow).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
     if (savedSession.noteId && savedSession.noteId !== SURVIVAL_NOTE_ID) {
       await deleteNoteByRouteId(page, savedSession.noteId);
     }

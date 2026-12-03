@@ -301,6 +301,57 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     const approvedRaw = await approvedPromise;
     expect(JSON.stringify(approvedRaw)).toMatch(/\\?"deleted\\?":true/);
 
+    // 2b. WW-211: on fresh /dashboards, first ui_set_explorer_query call with weeks + query preserves both URL params
+    await page.evaluate(async () => {
+      const mc = (document as unknown as {
+        modelContext: {
+          getTools(): Promise<Array<{ name: string }>>;
+          executeTool(tool: unknown, input: Record<string, unknown>): Promise<unknown>;
+        };
+      }).modelContext;
+      const tools = await mc.getTools();
+      const nav = tools.find((t) => t.name === 'ui_navigate');
+      if (!nav) throw new Error('ui_navigate missing');
+      await mc.executeTool(nav, { path: '/dashboards' });
+    });
+    await expect(page).toHaveURL(/\/dashboards$/);
+    await expect
+      .poll(async () =>
+        page.evaluate(() =>
+          (navigator as unknown as { modelContext: { listTools(): Array<{ name: string }> } })
+            .modelContext.listTools()
+            .map((t) => t.name),
+        ),
+      )
+      .toContain('ui_set_explorer_query');
+
+    const explorerResult = await page.evaluate(async () => {
+      const mc = (document as unknown as {
+        modelContext: {
+          getTools(): Promise<Array<{ name: string }>>;
+          executeTool(tool: unknown, input: Record<string, unknown>): Promise<unknown>;
+        };
+      }).modelContext;
+      const tools = await mc.getTools();
+      const setExplorer = tools.find((t) => t.name === 'ui_set_explorer_query');
+      if (!setExplorer) throw new Error('ui_set_explorer_query missing');
+      return mc.executeTool(setExplorer, {
+        query: 'sum:totalReps{} by {week}',
+        weeks: 8,
+      });
+    });
+    const explorerPayload = (
+      explorerResult as { structuredContent?: Record<string, unknown> }
+    )?.structuredContent ?? explorerResult;
+    expect(explorerPayload).toMatchObject({
+      submitted: 'sum:totalReps{} by {week}',
+      weeks: 8,
+    });
+    const explorerSearch = await page.evaluate(() => window.location.search);
+    const explorerParams = new URLSearchParams(explorerSearch);
+    expect(explorerParams.get('weeks')).toBe('8');
+    expect(explorerParams.get('q')).toBe('sum:totalReps{} by {week}');
+
     // 3. Mobile 375x812 viewport + ?layout=rows URL state check
     await page.setViewportSize({ width: 375, height: 812 });
     await app.goto('/journal?layout=rows');

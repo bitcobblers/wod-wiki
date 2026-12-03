@@ -37267,7 +37267,7 @@
     code:scipId "apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPromptDeps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> ;
-    code:lineHint 9 .
+    code:lineHint 17 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPromptProps> a code:Symbol ;
     rdfs:label "SampleDataPromptProps" ;
@@ -37275,7 +37275,7 @@
     code:scipId "apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPromptProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> ;
-    code:lineHint 15 .
+    code:lineHint 24 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPrompt> a code:Symbol ;
     rdfs:label "SampleDataPrompt" ;
@@ -37283,8 +37283,9 @@
     code:scipId "apps/playground/app/views/analytics/SampleDataPrompt.tsx#SampleDataPrompt" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> ;
-    code:lineHint 28 .
+    code:lineHint 37 .
 
+<https://wod.wiki/code/file/apps/playground/app/views/analytics/SampleDataPrompt.tsx> code:usesTestId <https://wod.wiki/code/testid/sample-data-load-button> .
 <https://wod.wiki/code/file/apps/playground/app/views/dashboards/DashboardViewPage.test.tsx> a code:File ;
     rdfs:label "DashboardViewPage.test.tsx" ;
     code:filePath "apps/playground/app/views/dashboards/DashboardViewPage.test.tsx" ;
@@ -37966,7 +37967,7 @@
     code:scipId "apps/playground/app/views/stream/PropertyTable.tsx#PropertyTableProps" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> ;
-    code:lineHint 20 .
+    code:lineHint 22 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/views/stream/PropertyTable.tsx#PropertyTable> a code:Symbol ;
     rdfs:label "PropertyTable" ;
@@ -37974,8 +37975,9 @@
     code:scipId "apps/playground/app/views/stream/PropertyTable.tsx#PropertyTable" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> ;
-    code:lineHint 33 .
+    code:lineHint 72 .
 
+<https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> code:usesTestId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/PropertyTable.tsx> code:usesTestId <https://wod.wiki/code/testid/property-table> .
 <https://wod.wiki/code/file/apps/playground/app/views/stream/QueriableStreamView.test.tsx> a code:File ;
     rdfs:label "QueriableStreamView.test.tsx" ;
@@ -45856,7 +45858,7 @@
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 475 .
+    code:lineHint 477 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -47713,13 +47715,29 @@
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
     code:lineHint 161 .
 
+<https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#LoadSampleDataResult> a code:Symbol ;
+    rdfs:label "LoadSampleDataResult" ;
+    code:symbolName "LoadSampleDataResult" ;
+    code:scipId "apps/playground/src/services/analytics/sample.ts#LoadSampleDataResult" ;
+    code:symbolKind "interface" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
+    code:lineHint 168 .
+
+<https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#getSampleCorpusCount> a code:Symbol ;
+    rdfs:label "getSampleCorpusCount" ;
+    code:symbolName "getSampleCorpusCount" ;
+    code:scipId "apps/playground/src/services/analytics/sample.ts#getSampleCorpusCount" ;
+    code:symbolKind "function" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
+    code:lineHint 176 .
+
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#loadSampleData> a code:Symbol ;
     rdfs:label "loadSampleData" ;
     code:symbolName "loadSampleData" ;
     code:scipId "apps/playground/src/services/analytics/sample.ts#loadSampleData" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 202 .
+    code:lineHint 222 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#exportSampleDataAsJsonl> a code:Symbol ;
     rdfs:label "exportSampleDataAsJsonl" ;
@@ -47727,7 +47745,7 @@
     code:scipId "apps/playground/src/services/analytics/sample.ts#exportSampleDataAsJsonl" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 210 .
+    code:lineHint 230 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#importSampleDataFromJsonl> a code:Symbol ;
     rdfs:label "importSampleDataFromJsonl" ;
@@ -47735,7 +47753,7 @@
     code:scipId "apps/playground/src/services/analytics/sample.ts#importSampleDataFromJsonl" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 216 .
+    code:lineHint 236 .
 
 <https://wod.wiki/code/symbol/apps/playground/src/services/analytics/sample.ts#purgeSampleData> a code:Symbol ;
     rdfs:label "purgeSampleData" ;
@@ -47743,7 +47761,7 @@
     code:scipId "apps/playground/src/services/analytics/sample.ts#purgeSampleData" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/services/analytics/sample.ts> ;
-    code:lineHint 272 .
+    code:lineHint 292 .
 
 <https://wod.wiki/code/file/apps/playground/src/services/analytics/wellness.test.ts> a code:File ;
     rdfs:label "wellness.test.ts" ;
@@ -56810,6 +56828,14 @@
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> ;
     code:lineHint 192 .
 
+<https://wod.wiki/code/symbol/apps/storybook/src/SessionSummaryCard.stories.tsx#Mobile375AllActionsNoOverflow> a code:Symbol ;
+    rdfs:label "Mobile375AllActionsNoOverflow" ;
+    code:symbolName "Mobile375AllActionsNoOverflow" ;
+    code:scipId "apps/storybook/src/SessionSummaryCard.stories.tsx#Mobile375AllActionsNoOverflow" ;
+    code:symbolKind "const" ;
+    code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> ;
+    code:lineHint 201 .
+
 <https://wod.wiki/code/file/apps/storybook/src/testing/domainStates.tsx> a code:File ;
     rdfs:label "domainStates.tsx" ;
     code:filePath "apps/storybook/src/testing/domainStates.tsx" ;
@@ -58947,6 +58973,8 @@
     code:packageName "e2e" ;
     code:isTestFile true .
 
+<https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/property-table> .
+<https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/property-table-group-header> .
 <https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/wql-composer-root> .
 <https://wod.wiki/code/file/e2e/live-app/query-settings-and-views.e2e.ts> code:usesTestId <https://wod.wiki/code/testid/stream-query-status> .
 <https://wod.wiki/code/file/e2e/live-app/readonly-intake-and-provenance-run.e2e.ts> a code:File ;
@@ -60848,6 +60876,18 @@
     rdfs:label "property-table" ;
     code:testIdKey "PROPERTY_TABLE" ;
     code:testIdValue "property-table" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/property-table-group-header> a code:TestId ;
+    rdfs:label "property-table-group-header" ;
+    code:testIdKey "PROPERTY_TABLE_GROUP_HEADER" ;
+    code:testIdValue "property-table-group-header" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/sample-data-load-button> a code:TestId ;
+    rdfs:label "sample-data-load-button" ;
+    code:testIdKey "SAMPLE_DATA_LOAD_BUTTON" ;
+    code:testIdValue "sample-data-load-button" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/library-row-notebook> a code:TestId ;
@@ -63629,6 +63669,14 @@
     code:storyId "analyze-sessions-sessionsummarycard--read-only-summary" ;
     code:storyTitle "Analyze/Sessions/SessionSummaryCard" ;
     code:storyName "ReadOnlySummary" ;
+    code:storyComponent <https://wod.wiki/code/symbol/packages/ui/src/blocks/SessionSummaryCard.tsx#SessionSummaryCard> ;
+    code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
+
+<https://wod.wiki/code/story/analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow> a code:Story ;
+    rdfs:label "Analyze/Sessions/SessionSummaryCard / Mobile375AllActionsNoOverflow" ;
+    code:storyId "analyze-sessions-sessionsummarycard--mobile375-all-actions-no-overflow" ;
+    code:storyTitle "Analyze/Sessions/SessionSummaryCard" ;
+    code:storyName "Mobile375AllActionsNoOverflow" ;
     code:storyComponent <https://wod.wiki/code/symbol/packages/ui/src/blocks/SessionSummaryCard.tsx#SessionSummaryCard> ;
     code:definedIn <https://wod.wiki/code/file/apps/storybook/src/SessionSummaryCard.stories.tsx> .
 
