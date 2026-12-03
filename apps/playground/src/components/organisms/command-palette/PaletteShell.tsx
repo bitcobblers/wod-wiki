@@ -192,16 +192,23 @@ export const PaletteShell: React.FC = () => {
   useEffect(() => {
     if (isOpen && request) {
       const initial = request.wql ? request.wql.initialQuery ?? '' : request.initialQuery ?? '';
-      queryRef.current = initial;
-      savedWqlRef.current = '';
-      setQuery(initial);
       const initialParsed = parseQuery(initial);
+      const openAsScopedFind =
+        request.wql?.defaultMode === 'find' &&
+        !request.wql.hideResults &&
+        isWqlIntent(initial);
+      const initialDraft = openAsScopedFind ? '' : initial;
+      queryRef.current = initialDraft;
+      savedWqlRef.current = openAsScopedFind ? initial : '';
+      setQuery(initialDraft);
       scopeRef.current = initial.trim() && !initialParsed.error && isFindQuery(initialParsed) ? initial : undefined;
-      const error = request.wql ? initialParsed.error : undefined;
+      const error = request.wql && !openAsScopedFind ? initialParsed.error : undefined;
       const initialValidity: WqlValidationState = error ? { valid: false, error } : { valid: true };
       validityRef.current = initialValidity;
       setValidity(initialValidity);
-      setModeOverride(request.wql?.hideResults || isWqlIntent(initial) ? 'wql' : undefined);
+      setModeOverride(
+        openAsScopedFind ? 'find' : request.wql?.hideResults || isWqlIntent(initial) ? 'wql' : undefined,
+      );
       setScopeDismissed(false);
       setMobileWqlView(request.wql?.hideResults ? 'edit' : 'results');
       setResults([]);

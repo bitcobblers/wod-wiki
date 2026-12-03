@@ -17,6 +17,8 @@ import { createMetricOwnershipLedger, metricToMs, type EventRecord, type IMetric
 import { computeColumnLabel } from '@bitcobblers/wod-wiki-lang';
 import {
   computeRowsRunSummary,
+  isStructuralContainerEffort,
+  selectLeafDurationSegments,
   selectSplitSegmentEvents,
   type RowsRun,
 } from '@bitcobblers/wod-wiki-wql';
@@ -235,6 +237,35 @@ function extractVisibleMetrics(row: EventRecord): readonly RecordMetricLike[] {
   }
 }
 
+function extractNumericAmount(metric: RecordMetricLike): { value: number; unit?: string } | null {
+  if (typeof metric.value === 'number' && Number.isFinite(metric.value)) {
+    return { value: metric.value, unit: metric.unit };
+  }
+  if (metric.value && typeof metric.value === 'object') {
+    const rec = metric.value as { amount?: unknown; unit?: unknown };
+    if (typeof rec.amount === 'number' && Number.isFinite(rec.amount)) {
+      return {
+        value: rec.amount,
+        unit: typeof rec.unit === 'string' && rec.unit ? rec.unit : metric.unit,
+      };
+    }
+  }
+  return null;
+}
+
+function joinEffortLabels(labels: readonly string[]): string {
+  const cleaned = labels.map((l) => l.trim()).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  if (cleaned.length === 1) {
+    return cleaned[0]!.replace(/^(?:and|&)\s+/i, '').trim();
+  }
+  return cleaned.reduce((acc, part, idx) => {
+    if (idx === 0) return part.replace(/^(?:and|&)\s+/i, '').trim();
+    if (/^(?:and|&)\s+/i.test(part)) return `${acc} ${part}`;
+    return `${acc} + ${part}`;
+  }, '');
+}
+
 export function buildSpreadsheetRows(
   run: RowsRun,
   prHighlights?: ReadonlyMap<string | number, RowPrHighlight> | Record<string, RowPrHighlight>,
@@ -257,8 +288,9 @@ export function buildSpreadsheetRows(
 
   return segmentEvents.map((ev, index) => {
     const metrics = extractVisibleMetrics(ev);
-    let movement = '';
-    let effortSlug = ev.effortSlug ?? '';
+    const effortLabels: string[] = [];
+    const seenEffortKeys = new Set<string>();
+    let effortSlug = ev.effortSlug && !isStructuralContainerEffort(ev.effortSlug) ? ev.effortSlug : '';
     let round: number | null = null;
     let reps: number | null = null;
     let repsType = 'rep';
@@ -298,25 +330,36 @@ export function buildSpreadsheetRows(
             : typeof m.value === 'string'
               ? m.value
               : '';
+        if (slugVal && isStructuralContainerEffort(slugVal)) continue;
         if (!effortSlug && slugVal) effortSlug = slugVal;
-        movement = String(m.image ?? (slugVal ? humanizeSlug(slugVal) : m.value ?? '')).trim();
+        const label = String(m.image ?? (slugVal ? humanizeSlug(slugVal) : m.value ?? '')).trim();
+        if (label) {
+          const dedupeKey = label.toLowerCase();
+          if (!seenEffortKeys.has(dedupeKey)) {
+            seenEffortKeys.add(dedupeKey);
+            effortLabels.push(label);
+          }
+        }
         continue;
       }
-      if (typeof m.value !== 'number' || !Number.isFinite(m.value)) continue;
+      const extracted = extractNumericAmount(m);
+      if (!extracted) continue;
+      const numericValue = extracted.value;
+      const metricUnit = extracted.unit;
 
       if (canon === 'rep' || canon === 'reps' || lower === 'rep' || lower === 'reps') {
         if (reps === null || isUser) {
-          reps = m.value;
+          reps = numericValue;
           repsType = mType || 'rep';
           repsModified = isUser;
         }
       } else if (canon === 'resistance' || canon === 'weight' || lower === 'resistance') {
         if (load === null || isUser) {
-          load = m.value;
-          if (m.unit) {
-            loadUnit = m.unit;
-            volumeUnit = m.unit;
-            e1rmUnit = m.unit;
+          load = numericValue;
+          if (metricUnit) {
+            loadUnit = metricUnit;
+            volumeUnit = metricUnit;
+            e1rmUnit = metricUnit;
           }
           loadType = mType || 'resistance';
           loadModified = isUser;
@@ -336,23 +379,23 @@ export function buildSpreadsheetRows(
         }
       } else if (canon === 'distance' || canon === 'totaldistance' || lower === 'distance') {
         if (distance === null || isUser) {
-          distance = m.value;
-          if (m.unit) distanceUnit = m.unit;
+          distance = numericValue;
+          if (metricUnit) distanceUnit = metricUnit;
           distanceModified = isUser;
         }
       } else if (canon === 'totalvolume' || canon === 'volume') {
-        volume = m.value;
-        if (m.unit) volumeUnit = m.unit;
+        volume = numericValue;
+        if (metricUnit) volumeUnit = metricUnit;
       } else if (canon === 'calc.e1rm' || canon === 'e1rm') {
-        e1rm = m.value;
-        if (m.unit) e1rmUnit = m.unit;
+        e1rm = numericValue;
+        if (metricUnit) e1rmUnit = metricUnit;
       } else if (canon === 'power') {
-        power = m.value;
-        if (m.unit) powerUnit = m.unit;
+        power = numericValue;
+        if (metricUnit) powerUnit = metricUnit;
       } else if (canon === 'pace') {
-        const normalized = normalizePaceToSecPerKm(m.value, m.unit);
+        const normalized = normalizePaceToSecPerKm(numericValue, metricUnit);
         if (normalized !== null) {
-          const u = (m.unit ?? '').trim().toLowerCase();
+          const u = (metricUnit ?? '').trim().toLowerCase();
           const isExplicitPace =
             !u ||
             u === 'min/km' ||
@@ -366,7 +409,7 @@ export function buildSpreadsheetRows(
           }
         }
       } else if (canon === 'rounds' || canon === 'currentround' || lower === 'current-round') {
-        round = Math.round(m.value);
+        round = Math.round(numericValue);
       } else if (
         !KNOWN_CANONICAL_KEYS.has(canon) &&
         !KNOWN_CANONICAL_KEYS.has(lower) &&
@@ -376,13 +419,14 @@ export function buildSpreadsheetRows(
         const key = canon || lower;
         custom[key] = {
           label: computeColumnLabel(canon || mType),
-          value: m.value,
-          ...(m.unit ? { unit: m.unit } : {}),
+          value: numericValue,
+          ...(metricUnit ? { unit: metricUnit } : {}),
           modified: isUser,
         };
       }
     }
 
+    let movement = joinEffortLabels(effortLabels);
     if (!movement) {
       movement = effortSlug ? humanizeSlug(effortSlug) : `Split ${index + 1}`;
     }
@@ -834,10 +878,15 @@ export function ResultsSpreadsheetGrid({
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [colChooserOpen]);
 
-  const summary = useMemo(
-    () => run.summary ?? computeRowsRunSummary(run, { noteTitle }),
-    [run, noteTitle],
-  );
+  const summary = useMemo(() => {
+    const raw = run.summary ?? computeRowsRunSummary(run, { noteTitle });
+    const filteredRollup = raw.movementRollup.filter(
+      (item) => !isStructuralContainerEffort(item.effortSlug),
+    );
+    return filteredRollup.length === raw.movementRollup.length
+      ? raw
+      : { ...raw, movementRollup: filteredRollup };
+  }, [run, noteTitle]);
   const visibleRawCount = useMemo(
     () => filterOutputRows(run.events as unknown as OutputStatementRow[], rawFilter).length,
     [run.events, rawFilter],
@@ -975,14 +1024,18 @@ export function ResultsSpreadsheetGrid({
     return items;
   }, [run.events, showCustomSummariesStrip]);
 
-  // Footer totals
+  // Footer totals — sum split duration across leaf timers only (timers with children never sum twice, WW-198)
   const footerTotals = useMemo(() => {
+    const leafEvents = new Set(selectLeafDurationSegments(sortedRows.map((r) => r.event)));
     const totalReps = sortedRows.reduce((acc, r) => acc + (r.reps ?? 0), 0);
     const totalVolume = sortedRows.reduce((acc, r) => acc + (r.volume ?? 0), 0);
     const volumeUnit = sortedRows.find((r) => r.volume !== null)?.volumeUnit ?? 'kg';
     const totalDist = sortedRows.reduce((acc, r) => acc + (r.distance ?? 0), 0);
     const distUnit = sortedRows.find((r) => r.distance !== null)?.distanceUnit ?? 'm';
-    const totalSplitSec = sortedRows.reduce((acc, r) => acc + (r.splitSec ?? 0), 0);
+    const totalSplitSec = sortedRows.reduce(
+      (acc, r) => acc + (leafEvents.has(r.event) ? (r.splitSec ?? 0) : 0),
+      0,
+    );
     const maxLoad = sortedRows.reduce<number | null>(
       (max, r) => (r.load !== null ? (max === null ? r.load : Math.max(max, r.load)) : max),
       null,

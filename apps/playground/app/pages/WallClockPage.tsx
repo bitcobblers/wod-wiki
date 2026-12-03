@@ -12,11 +12,13 @@ import { FileQuestion, Home } from 'lucide-react'
 import { v7 as uuidv7 } from 'uuid'
 import { KNOWN_SECTION_WIDGETS, parseDocumentSections } from '@bitcobblers/wod-wiki-core'
 import { createParser, type IScriptRuntime } from '@bitcobblers/wod-wiki-engine'
+import { deleteSessionFromStorage } from '@bitcobblers/wod-wiki-engine/agent'
 import { parseNoteId, noteRefToPath } from '@/lib/noteIdentity'
 import { sessionDetailPath } from '../lib/routes'
 import { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
 import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
 import { playgroundRecorder } from '@/services/resultRecorder'
+import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore'
 import { clearParkedRun, parkRun, peekParkedRun, pendingRuntimes, takeParkedRun, type PendingRuntime } from '../runtimeStore'
 import type { ScriptBlock, Sessions } from '@/components/Editor/types'
 import { captureRun, captureStoredRun, type CapturedRun } from '@/services/runCapture';
@@ -91,6 +93,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   // resuming from a saved partial reload session) so Retry never dead-ends.
   const [effectiveResultId, setEffectiveResultId] = useState<string | undefined>(runtimeId)
   const effectiveResultIdRef = useRef<string | undefined>(runtimeId)
+  const supersededSessionIdRef = useRef<string | undefined>(initial.pending?.supersedesSessionId)
   const [hydratedNoteMeta, setHydratedNoteMeta] = useState<{ title?: string; sessionDate?: string } | null>(null)
   // Flips true once the run completes or is explicitly closed so unmount
   // disposes finished runtimes instead of parking them for Back/Forward resume.
@@ -162,6 +165,9 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
       // continuation UUID instead of looping on "Session already exists".
       const existing = await storageService.getSessionById(targetResultId).catch(() => undefined);
       if (existing) {
+        if (!supersededSessionIdRef.current) {
+          supersededSessionIdRef.current = targetResultId;
+        }
         targetResultId = uuidv7();
         effectiveResultIdRef.current = targetResultId;
         setEffectiveResultId(targetResultId);
@@ -243,6 +249,13 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         notifyScheduleChanged()
         discardRunRef.current = true
         clearParkedRun(runtimeId)
+        const supersededId = supersededSessionIdRef.current
+        if (supersededId && supersededId !== saveResultId) {
+          supersededSessionIdRef.current = undefined
+          clearHaltedRun(supersededId)
+          clearLiveRunCheckpoint(supersededId)
+          await deleteSessionFromStorage(storageService.storage, supersededId).catch(() => {})
+        }
         if (results.completed) {
           try {
             await injectSessionQueryIntoNote(pending.noteId, pending.block.id, saveResultId);
@@ -352,7 +365,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
           aria-busy={false}
           className="flex-1 flex flex-col items-center justify-center gap-6 p-8 text-center"
         >
-          <HaltedRunNotice />
+          <HaltedRunNotice runtimeId={runtimeId} />
           <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted">
             <FileQuestion className="w-8 h-8 text-muted-foreground" />
           </div>

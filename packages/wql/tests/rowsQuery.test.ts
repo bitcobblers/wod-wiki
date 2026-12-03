@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { StoredOutputStatement, EventRecord } from '@bitcobblers/wod-wiki-core';
 import { parseQuery, type ParsedFindQuery } from '../src/wql';
 import { toEventRows } from '../src/derivation';
-import { QueryService, selectSplitSegmentEvents, type EventStore } from '../src/QueryService';
+import {
+  QueryService,
+  computeRowsRunSummary,
+  selectLeafDurationSegments,
+  selectSplitSegmentEvents,
+  type EventStore,
+} from '../src/QueryService';
 
 const DAY = 86_400_000;
 const day0 = Math.floor(1_700_000_000_000 / DAY) * DAY;
@@ -192,5 +198,74 @@ describe('selectSplitSegmentEvents (WW-164)', () => {
     ];
 
     expect(selectSplitSegmentEvents(events).map((e) => e.id)).toEqual(['timer-1']);
+  });
+
+  it('WW-198: excludes AMRAP container with effortSlug=amrap and sums only leaf timer durations', () => {
+    const events: EventRecord[] = [
+      {
+        id: 'amrap-parent',
+        resultId: 'r3',
+        noteId: 'n3',
+        blockContentId: 'bc-3',
+        grain: 'event',
+        outputType: 'segment',
+        sourceBlockKey: 'amrap-block-0',
+        effortSlug: 'amrap',
+        stackLevel: 1,
+        timestamp: day0,
+        timeSpan: { started: day0, ended: day0 + 99_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'amrap', origin: 'parser' },
+          { type: 'elapsed' as never, value: 99_000, origin: 'runtime' },
+        ],
+      } as EventRecord,
+      {
+        id: 'child-1',
+        resultId: 'r3',
+        noteId: 'n3',
+        blockContentId: 'bc-3',
+        grain: 'event',
+        outputType: 'segment',
+        sourceBlockKey: 'stmt-1',
+        effortSlug: 'kettlebell-swing',
+        stackLevel: 2,
+        timestamp: day0,
+        timeSpan: { started: day0, ended: day0 + 59_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'kettlebell-swing', origin: 'parser' },
+          { type: 'rep' as never, value: 15, origin: 'parser' },
+        ],
+      } as EventRecord,
+      {
+        id: 'child-2',
+        resultId: 'r3',
+        noteId: 'n3',
+        blockContentId: 'bc-3',
+        grain: 'event',
+        outputType: 'segment',
+        sourceBlockKey: 'stmt-2',
+        effortSlug: 'run',
+        stackLevel: 2,
+        timestamp: day0 + 59_000,
+        timeSpan: { started: day0 + 59_000, ended: day0 + 99_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'run', origin: 'parser' },
+          { type: 'distance' as never, value: 200, unit: 'm', origin: 'parser' },
+        ],
+      } as EventRecord,
+    ];
+
+    expect(selectSplitSegmentEvents(events).map((e) => e.id)).toEqual(['child-1', 'child-2']);
+    expect(selectLeafDurationSegments(events).map((e) => e.id)).toEqual(['child-1', 'child-2']);
+
+    const summary = computeRowsRunSummary({
+      resultId: 'r3',
+      noteId: 'n3',
+      timestamp: day0,
+      events,
+    });
+    expect(summary.splitCount).toBe(2);
+    expect(summary.elapsedMs).toBe(99_000);
+    expect(summary.movementRollup.map((m) => m.effortSlug)).toEqual(['kettlebell-swing', 'run']);
   });
 });

@@ -229,6 +229,14 @@ function corpusSlug(note: Note, depth: 1 | 2): string | undefined {
   return segs.length === depth ? segs[depth - 1] : undefined
 }
 
+function frontmatterSlug(rawContent?: string): string | undefined {
+  if (!rawContent) return undefined
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(rawContent)
+  if (!fm) return undefined
+  const match = /^slug:\s*["']?([^\r\n"']+)["']?\s*$/m.exec(fm[1]!)
+  return namedSlug(match?.[1]?.trim())
+}
+
 /** Notebook route (slug/item) from the sourceId declaration
  *  (`notebook:<slug>[/<item>]`, mirroring the executor's route derivation)
  *  with the imported-note fallback to the corpus path
@@ -431,6 +439,8 @@ function toEntryBase(note: Note): Entry {
     const slug =
       overridePropertySlug(id, 'effort')
       ?? corpusSlug(note, 2)
+      ?? corpusSlug(note, 1)
+      ?? frontmatterSlug(note.rawContent)
       ?? (id.startsWith('effort/') ? id.slice('effort/'.length) : id)
     const discipline = note.sourcePath?.match(/^markdown\/efforts\/([^/]+)\//)?.[1]
     return {
@@ -454,6 +464,8 @@ function toEntryBase(note: Note): Entry {
     const slug =
       overridePropertySlug(id, 'equipment')
       ?? corpusSlug(note, 1)
+      ?? corpusSlug(note, 2)
+      ?? frontmatterSlug(note.rawContent)
       ?? (id.startsWith('equipment/') ? id.slice('equipment/'.length) : id)
     return {
       id,

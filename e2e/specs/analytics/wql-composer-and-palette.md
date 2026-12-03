@@ -25,14 +25,14 @@ Given a journal with two dated `Note` records (`2099-09-10` tagged `benchmark` a
 
 Given an Athlete browsing `/notes`:
 
-1. Athlete presses `ControlOrMeta+k` to open the Command Palette, verifies `WQL` mode renders `wql-scope-map`, clicks `palette-mode` to switch into plain-text `Find` mode, clicks `palette-scope-clear` on the active scope chip without pointer interception from the results list, types `:note` into `palette-find-input` to promote back to `WQL`, and closes with `Escape`.
-- expect: Opening `ControlOrMeta+k` on `/notes` starts in structured `WQL` mode with the 4-zone Scope Map and live results.
-- expect: Toggling to `Find` hides `palette-composer` and renders `palette-find-input` plus `palette-scope-chip`; clicking `palette-scope-clear` removes the chip directly, typing `:note` promotes back to `WQL`, and `Escape` closes the Command Palette with clean console logs.
+1. Athlete presses `ControlOrMeta+k` to open the Command Palette in scoped `Find` mode (`palette-find-input` + `palette-scope-chip`), clicks `palette-mode` to switch into structured `WQL` mode (`wql-scope-map` + single WQL textbox), clicks `palette-mode` to toggle back to `Find`, clicks `palette-scope-clear` on the active scope chip without pointer interception from the results list, types `:note` into `palette-find-input` to promote back to `WQL`, and closes with `Escape`.
+- expect: Opening `ControlOrMeta+k` on `/notes` starts in scoped `Find` mode with `palette-find-input` and `palette-scope-chip`; toggling `palette-mode` switches cleanly into `WQL` mode with the 4-zone Scope Map and live results.
+- expect: Toggling back to `Find` hides `palette-composer` and renders `palette-find-input` plus `palette-scope-chip`; clicking `palette-scope-clear` removes the chip directly, typing `:note` promotes back to `WQL`, and `Escape` closes the Command Palette with clean console logs.
 
 ### Scenario 3: Mobile `375x812` query dock, Filter Sheet, Command Palette view switcher, and dark theme parity
 
 Given a mobile viewport (`375x812`) on `/journal`:
 
-1. Athlete checks the compact bottom query dock (`stream-query-bar`), clicks it to open the Filter Sheet, dismisses via Cancel (`palette-cancel`), opens the Command Palette (`ControlOrMeta+k`) to switch between `Results` (Scope Map hidden) and `Edit filter` (Scope Map visible), and switches to dark theme to re-verify the mobile sheet.
-- expect: The compact dock displays a human summary (not starting with `:`) at >= 44px height with zero horizontal overflow, the Filter Sheet exposes >= 44px controls, and the mobile Command Palette hides `wql-scope-map` on `Results` and reveals it on `Edit filter`.
+1. Athlete checks the compact bottom query dock (`stream-query-bar`), clicks it to open the Filter Sheet, dismisses via Cancel (`palette-cancel`), opens the Command Palette (`ControlOrMeta+k`) in scoped `Find` mode, switches to `WQL` mode to switch between `Results` (Scope Map hidden) and `Edit filter` (Scope Map visible), and switches to dark theme to re-verify the mobile sheet.
+- expect: The compact dock displays a human summary (not starting with `:`) at >= 44px height with zero horizontal overflow, the Filter Sheet exposes >= 44px controls, and switching the mobile Command Palette to `WQL` hides `wql-scope-map` on `Results` and reveals it on `Edit filter`.
 - expect: Both light and `.dark` themes render cleanly on `375x812` with zero horizontal overflow and zero uncaught console or page errors.

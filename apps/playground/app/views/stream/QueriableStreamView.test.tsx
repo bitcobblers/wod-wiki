@@ -2716,6 +2716,9 @@ describe('QueriableStreamView — query truth and retained state', () => {
   })
 
   it('CalendarEmptyOverlay Remove time window and Clear filter remedies update URL query and restore entries', async () => {
+    const now = new Date()
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const entryDate = `${ym}-15`
     const { engine } = stubEngine((q) => {
       if (q.includes('zzzznonexistent999')) return []
       return [
@@ -2725,7 +2728,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
           sourceNotebook: 'journal',
           sourceNote: 'my-workout',
           title: 'My Workout',
-          date: '2026-11-28',
+          date: entryDate,
           editable: true,
         },
       ]
@@ -2739,7 +2742,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
     }
 
     render(
-      <MemoryRouter initialEntries={['/journal?q=' + encodeURIComponent(':note{owner:user,text:zzzznonexistent999} from 2026-11-01 to 2026-11-30')]}>
+      <MemoryRouter initialEntries={['/journal?q=' + encodeURIComponent(`:note{owner:user,text:zzzznonexistent999} from ${ym}-01 to ${ym}-28`)]}>
         <LocationSpy />
         <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
       </MemoryRouter>,

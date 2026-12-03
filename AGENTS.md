@@ -30,6 +30,26 @@ bun run docs:check       # Validate documentation links (<1 second)
 ## Validation & Testing Architecture
 
 - **Validation commands & merge/preview gates**: [`docs/development/validation.md`](docs/development/validation.md) is the single source of truth (`bun run test`, `bun run lint`, `bun run check:playground-types`, `bun run docs:check`, `bun run check:skills`, `bun run ontology:validate`, `bun run ontology:query -- --pyramid`, `bun scripts/check-e2e-specs.ts`, and `bun run test:e2e:preview`).
+
+### Pre-Push MR Gate (REQUIRED before every `git push` or PR update)
+
+**NEVER run `git push` (or amend/update an open MR/PR) without running and passing the full MR verification suite locally first.** Every push triggers the full CI pipeline in [`.github/workflows/_verify.yml`](.github/workflows/_verify.yml), so run these checks before pushing:
+
+```bash
+bun run lint
+bun run typecheck:package
+bun run typecheck:e2e
+bun run check:skills
+bun run docs:check
+bun scripts/check-e2e-specs.ts
+bun run build:packages
+bun run check:playground-types
+bun run test                      # test:packages + test:validation-scripts + check:agent-parity + test:playground:unit + test:storybook + test:seed
+```
+
+**Conditional MR gates** (matching `.github/workflows/_verify.yml`):
+- When `packages/*` or `apps/api` change: also run `bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts`, `bun packages/storage/tests/sql-check.ts && bun run check:server`, and `bun run test:e2e:api`.
+- When UI, routes, or E2E specs change: also run `bun run build:app` and targeted `E2E_TARGET=preview bun x playwright test --config playwright.journal.config.ts <affected-specs>` (or `bun run test:e2e:preview`).
 - **Authoring, recording, or updating tests**: Load [`skills/wod-wiki-testing/SKILL.md`](skills/wod-wiki-testing/SKILL.md) (mirrored in `.agents/skills/wod-wiki-testing/SKILL.md`), [`skills/wod-wiki-testing/references/catalog.md`](skills/wod-wiki-testing/references/catalog.md), and [`skills/wod-wiki-testing/references/markdown-to-playwright.md`](skills/wod-wiki-testing/references/markdown-to-playwright.md); when recording live or collaborative human+agent browser flows into Markdown specs, load [`skills/wod-playwright-recorder/SKILL.md`](skills/wod-playwright-recorder/SKILL.md) and [`skills/wod-playwright-recorder/references/ui-ontology.md`](skills/wod-playwright-recorder/references/ui-ontology.md).
 - **Nested Tier 0–3 Architecture & Seam Selection Matrix**:
   1. **Tier 0 — Static & Ontology Contracts** (`ontology:validate`, `check:*`, `< 2s`): SHACL validation, `TEST_IDS` registry, WebMCP/CLI agent parity, E2E spec crosswalk, and zero-orphan tests gate (`scripts/check-orphan-tests.test.ts`). Upper seams trust all referenced IDs, routes, tool schemas, and test registrations are valid.

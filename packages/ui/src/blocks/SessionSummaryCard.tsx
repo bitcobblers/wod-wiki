@@ -10,6 +10,7 @@ import {
 import { formatDurationMMSS } from '@bitcobblers/wod-wiki-core';
 import {
   computeRowsRunSummary,
+  isStructuralContainerEffort,
   type MovementRollupItem,
   type RowsRun,
   type RowsRunSummary,
@@ -329,7 +330,9 @@ export function SessionSummaryCard({
         ? `RPE ${summary.rpe}/10 logged`
         : undefined;
 
-  const rollups: readonly MovementRollupItem[] = summary.movementRollup ?? [];
+  const rollups: readonly MovementRollupItem[] = (summary.movementRollup ?? []).filter(
+    (item) => !isStructuralContainerEffort(item.effortSlug),
+  );
   const visibleRollups = rollupExpanded ? rollups : rollups.slice(0, compactMobile ? 2 : 3);
 
   return (

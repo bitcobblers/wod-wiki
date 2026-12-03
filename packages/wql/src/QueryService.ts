@@ -1149,6 +1149,111 @@ export function isStructuralSegmentEvent(event: Pick<EventRecord, 'sourceBlockKe
   return key.startsWith('waiting-to-start') || key.startsWith('session-root') || key === 'root';
 }
 
+const STRUCTURAL_CONTAINER_EFFORT_SLUGS = new Set([
+  'amrap',
+  'emom',
+  'tabata',
+  'for time',
+  'for-time',
+  'rounds',
+]);
+
+export function isStructuralContainerEffort(slug?: string): boolean {
+  if (!slug) return false;
+  return STRUCTURAL_CONTAINER_EFFORT_SLUGS.has(slug.trim().toLowerCase());
+}
+
+function hasNonStructuralEffort(event: Pick<EventRecord, 'effortSlug' | 'metrics'>): boolean {
+  if (event.effortSlug && !isStructuralContainerEffort(event.effortSlug)) return true;
+  const metrics = visibleRowMetrics(event.metrics);
+  return metrics.some((m) => {
+    if (String(m.type ?? '').toLowerCase() !== 'effort') return false;
+    const slug =
+      typeof m.metadata?.effortSlug === 'string'
+        ? m.metadata.effortSlug
+        : typeof m.value === 'string'
+          ? m.value
+          : '';
+    return Boolean(slug) && !isStructuralContainerEffort(slug);
+  });
+}
+
+function hasOnlyStructuralEffort(event: Pick<EventRecord, 'effortSlug' | 'metrics'>): boolean {
+  if (hasNonStructuralEffort(event)) return false;
+  if (isStructuralContainerEffort(event.effortSlug)) return true;
+  const metrics = visibleRowMetrics(event.metrics);
+  return metrics.some((m) => {
+    if (String(m.type ?? '').toLowerCase() !== 'effort') return false;
+    const slug =
+      typeof m.metadata?.effortSlug === 'string'
+        ? m.metadata.effortSlug
+        : typeof m.value === 'string'
+          ? m.value
+          : '';
+    return isStructuralContainerEffort(slug);
+  });
+}
+
+function extractNumericAmount(metric: { value?: unknown; unit?: string }): { value: number; unit?: string } | null {
+  if (typeof metric.value === 'number' && Number.isFinite(metric.value)) {
+    return { value: metric.value, unit: metric.unit };
+  }
+  if (metric.value && typeof metric.value === 'object') {
+    const rec = metric.value as { amount?: unknown; unit?: unknown };
+    if (typeof rec.amount === 'number' && Number.isFinite(rec.amount)) {
+      return {
+        value: rec.amount,
+        unit: typeof rec.unit === 'string' && rec.unit ? rec.unit : metric.unit,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Returns true when `candidate` is a parent timer/container segment enclosing at
+ * least one child segment in `allSegments`. Timers with child timers must not be
+ * summed into total time — only leaf segments contribute to total duration (WW-198).
+ */
+export function isParentSegmentWithChildren(
+  candidate: Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics'>,
+  allSegments: readonly Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics'>[],
+): boolean {
+  const start = candidate.timeSpan?.started;
+  const end = candidate.timeSpan?.ended;
+  if (start === undefined || end === undefined) return false;
+  const parentDur = end - start;
+  const candidateStructural = hasOnlyStructuralEffort(candidate);
+
+  for (const other of allSegments) {
+    if (other === candidate) continue;
+    const oStart = other.timeSpan?.started;
+    const oEnd = other.timeSpan?.ended;
+    if (oStart === undefined || oEnd === undefined) continue;
+    // Child span must sit within parent's span (with 50ms clock tolerance)
+    if (oStart < start - 50 || oEnd > end + 50) continue;
+    const childDur = oEnd - oStart;
+    if (parentDur > childDur + 50) return true;
+    if (candidateStructural && !hasOnlyStructuralEffort(other)) return true;
+    if (
+      candidate.stackLevel !== undefined &&
+      other.stackLevel !== undefined &&
+      other.stackLevel > candidate.stackLevel &&
+      !hasNonStructuralEffort(candidate)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Filter out parent timer containers so only leaf segment timers are summed. */
+export function selectLeafDurationSegments<
+  T extends Pick<EventRecord, 'timeSpan' | 'stackLevel' | 'effortSlug' | 'metrics'>,
+>(segments: readonly T[]): T[] {
+  return segments.filter((seg) => !isParentSegmentWithChildren(seg, segments));
+}
+
 /**
  * Select the canonical non-structural split segment events for a session run.
  * Shared by `computeRowsRunSummary`, `ResultsSpreadsheetGrid`, and `entryMapper`
@@ -1159,18 +1264,16 @@ export function selectSplitSegmentEvents(events: readonly EventRecord[]): EventR
   const rawSegments = events.filter(
     (e) => e.grain !== 'summary' && e.outputType === 'segment' && !isStructuralSegmentEvent(e),
   );
-  const hasEffortLeaves = rawSegments.some((e) => {
-    if (e.effortSlug) return true;
-    const metrics = visibleRowMetrics(e.metrics);
-    return metrics.some((m) => String(m.type ?? '').toLowerCase() === 'effort');
-  });
-  if (!hasEffortLeaves) return rawSegments;
-  return rawSegments.filter((e) => {
-    if (e.effortSlug) return true;
+  const nonParentSegments = rawSegments.filter((e) => !isParentSegmentWithChildren(e, rawSegments));
+  const hasEffortLeaves = nonParentSegments.some((e) => hasNonStructuralEffort(e));
+  if (!hasEffortLeaves) return nonParentSegments;
+  return nonParentSegments.filter((e) => {
+    if (hasOnlyStructuralEffort(e)) return false;
+    if (hasNonStructuralEffort(e)) return true;
     const metrics = visibleRowMetrics(e.metrics);
     return metrics.some((m) => {
       const t = String(m.type ?? '').toLowerCase();
-      return t === 'effort' || t === 'rep' || t === 'reps' || t === 'distance' || t === 'resistance';
+      return t === 'rep' || t === 'reps' || t === 'distance' || t === 'resistance';
     });
   });
 }
@@ -1245,10 +1348,12 @@ export function computeRowsRunSummary(
   }
 
   const rollupMap = new Map<string, MovementRollupItem>();
+  const leafDurationSet = new Set(selectLeafDurationSegments(segmentRows));
 
   for (const row of segmentRows) {
     if (!blockContentId && row.blockContentId) blockContentId = row.blockContentId;
     const vis = visibleRowMetrics(row.metrics);
+    const isLeafDurationRow = leafDurationSet.has(row);
 
     let rowElapsedMs = 0;
     if (row.timeSpan?.started !== undefined) {
@@ -1268,32 +1373,45 @@ export function computeRowsRunSummary(
     let rowDist = 0;
     let rowDistUnit: string | undefined;
     let rowE1rm: number | undefined;
-    let rowEffortSlug = row.effortSlug;
+    let rowEffortSlug =
+      row.effortSlug && !isStructuralContainerEffort(row.effortSlug) ? row.effortSlug : undefined;
 
     for (const m of vis) {
       const mType = m.type ?? '';
       const canon = typeof m.metadata?.canonicalKey === 'string' ? m.metadata.canonicalKey : mType;
       if (!rowEffortSlug && (mType === MetricType.Effort || mType === 'effort')) {
-        if (typeof m.value === 'string' && m.value) rowEffortSlug = m.value;
-        else if (m.image) rowEffortSlug = m.image;
+        const candidateSlug =
+          typeof m.value === 'string' && m.value
+            ? m.value
+            : typeof m.metadata?.effortSlug === 'string'
+              ? m.metadata.effortSlug
+              : m.image;
+        if (candidateSlug && !isStructuralContainerEffort(candidateSlug)) {
+          rowEffortSlug = candidateSlug;
+        }
       }
       if (!rowEffortSlug && typeof m.metadata?.effortSlug === 'string') {
-        rowEffortSlug = m.metadata.effortSlug;
+        if (!isStructuralContainerEffort(m.metadata.effortSlug)) {
+          rowEffortSlug = m.metadata.effortSlug;
+        }
       }
-      if (typeof m.value !== 'number' || !Number.isFinite(m.value)) continue;
+      const extracted = extractNumericAmount(m);
+      if (!extracted) continue;
+      const numericVal = extracted.value;
+      const resolvedUnit = extracted.unit;
 
       if ((mType === MetricType.Rep || mType === 'rep' || canon === 'reps' || mType === 'totalReps') && !sawReps) {
-        rowReps = m.value;
+        rowReps = numericVal;
         sawReps = true;
       } else if (mType === MetricType.Resistance || mType === 'resistance' || canon === 'weight') {
-        rowMass = m.value;
-        rowMassUnit = m.unit ?? rowMassUnit ?? 'kg';
+        rowMass = numericVal;
+        rowMassUnit = resolvedUnit ?? rowMassUnit ?? 'kg';
       } else if (canon === 'totalVolume' || canon === 'volume') {
-        rowExplicitVolume = m.value;
-        rowExplicitVolumeUnit = m.unit ?? rowExplicitVolumeUnit;
+        rowExplicitVolume = numericVal;
+        rowExplicitVolumeUnit = resolvedUnit ?? rowExplicitVolumeUnit;
       } else if (mType === MetricType.Distance || mType === 'distance' || canon === 'totalDistance') {
-        rowDist += m.value;
-        if (m.unit) rowDistUnit = m.unit;
+        rowDist += numericVal;
+        if (resolvedUnit) rowDistUnit = resolvedUnit;
       } else if (canon === 'elapsed' || mType === 'elapsed' || mType === MetricType.Elapsed) {
         rowElapsedMs = metricToMs(m) ?? rowElapsedMs;
       } else if (mType === 'duration' || mType === MetricType.Duration) {
@@ -1319,11 +1437,11 @@ export function computeRowsRunSummary(
           vis.some((x) => x.type === MetricType.Effort || x.type === 'effort');
         const effectiveRound =
           (earlyTermination || resolvedCompleted === false) && isLeafEffortRow
-            ? Math.max(0, Math.round(m.value) - 1)
-            : Math.round(m.value);
+            ? Math.max(0, Math.round(numericVal) - 1)
+            : Math.round(numericVal);
         roundsCompleted = Math.max(roundsCompleted, effectiveRound);
       } else if (canon === 'calc.e1rm' || canon === 'e1rm') {
-        rowE1rm = rowE1rm === undefined ? m.value : Math.max(rowE1rm, m.value);
+        rowE1rm = rowE1rm === undefined ? numericVal : Math.max(rowE1rm, numericVal);
       }
     }
 
@@ -1335,14 +1453,16 @@ export function computeRowsRunSummary(
           : 0;
     const effectiveVolUnit = rowExplicitVolumeUnit ?? (rowVolume > 0 ? (rowMassUnit ?? 'kg') : undefined);
 
-    segmentElapsedSum += rowElapsedMs;
+    if (isLeafDurationRow) {
+      segmentElapsedSum += rowElapsedMs;
+    }
     totalReps += rowReps;
     segVolume += rowVolume;
     if (effectiveVolUnit && !segVolumeUnit) segVolumeUnit = effectiveVolUnit;
     segDistance += rowDist;
     if (rowDistUnit && !segDistanceUnit) segDistanceUnit = rowDistUnit;
 
-    if (rowEffortSlug) {
+    if (rowEffortSlug && !isStructuralContainerEffort(rowEffortSlug)) {
       const slug = rowEffortSlug.trim().toLowerCase();
       const existing = rollupMap.get(slug) ?? {
         effortSlug: slug,

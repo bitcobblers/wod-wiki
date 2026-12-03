@@ -806,4 +806,80 @@ describe('Results Experience Phase 2 UI components', () => {
     expect(rawText).not.toContain('16.19 reps/min');
     expect(rawText).not.toContain('66.67 %');
   });
+
+  it('WW-198 & WW-200: preserves compound movement names, reads object ResistanceMetric load, and sums only leaf timers', () => {
+    const t0 = 1_735_689_600_000;
+    const compoundRun = {
+      resultId: 'res-ww198-ww200',
+      noteId: 'note-wod',
+      timestamp: t0,
+      events: [
+        // Enclosing AMRAP timer (99s) MUST NOT inflate splits TOTALS or Movements
+        {
+          id: 'amrap-wrap',
+          resultId: 'res-ww198-ww200',
+          noteId: 'note-wod',
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'amrap-wrap',
+          effortSlug: 'amrap',
+          stackLevel: 1,
+          timestamp: t0,
+          timeSpan: { started: t0, ended: t0 + 99_000 },
+          metrics: [
+            { type: 'effort' as never, value: 'amrap', image: 'Amrap', origin: 'parser' },
+            { type: 'elapsed' as never, value: 99_000, origin: 'runtime' },
+          ],
+        },
+        {
+          id: 'leaf-thrusters',
+          resultId: 'res-ww198-ww200',
+          noteId: 'note-wod',
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'leaf-1',
+          effortSlug: 'thrusters',
+          stackLevel: 2,
+          timestamp: t0,
+          timeSpan: { started: t0, ended: t0 + 59_000 },
+          metrics: [
+            { type: 'effort' as never, value: 'thrusters', image: 'Thrusters', origin: 'parser', metadata: { effortSlug: 'thrusters' } },
+            { type: 'effort' as never, value: 'pull-ups', image: 'and Pull-ups', origin: 'parser', metadata: { effortSlug: 'pull-ups' } },
+            { type: 'rep' as never, value: 21, origin: 'parser' },
+            { type: 'resistance' as never, value: { amount: 42.5, unit: 'kg' }, image: '42.5 kg', origin: 'parser' },
+          ],
+        },
+        {
+          id: 'leaf-run',
+          resultId: 'res-ww198-ww200',
+          noteId: 'note-wod',
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'leaf-2',
+          effortSlug: 'run',
+          stackLevel: 2,
+          timestamp: t0 + 59_000,
+          timeSpan: { started: t0 + 59_000, ended: t0 + 99_000 },
+          metrics: [
+            { type: 'effort' as never, value: 'run', image: 'Run', origin: 'parser', metadata: { effortSlug: 'run' } },
+            { type: 'distance' as never, value: { amount: 400, unit: 'm' }, image: '400 m', origin: 'parser' },
+          ],
+        },
+      ],
+    } as never;
+
+    const { container } = render(
+      <ResultsSpreadsheetGrid run={compoundRun} activeTab="splits" />,
+    );
+    const bodyText = container.querySelector('tbody')?.textContent ?? '';
+    expect(bodyText).toContain('Thrusters and Pull-ups');
+    expect(bodyText).not.toContain('Amrap');
+    expect(bodyText).toContain('42.5 kg');
+
+    const footerText = container.querySelector('tfoot')?.textContent ?? '';
+    expect(footerText).toContain('1:39');
+    expect(footerText).not.toContain('3:18');
+
+    expect(screen.getByTestId('results-tab-movement').textContent).toBe('By Movement (2)');
+  });
 });

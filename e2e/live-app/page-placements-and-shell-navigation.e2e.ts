@@ -40,21 +40,25 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await page.keyboard.press('ControlOrMeta+/');
       const dialog = page.getByRole('dialog', { name: 'Command Palette' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByTestId('palette-composer')).toBeVisible();
 
-      // Initial palette query is WQL (`:note{source:journal,notebooks} by {date}`)
-      const modeButton = dialog.getByTestId('palette-mode');
+      // Opens in scoped Find mode with stashed journal WQL scope chip
+      const modeButton = dialog.getByTestId(TEST_IDS.PALETTE_MODE);
+      await expect(modeButton).toHaveAttribute('aria-pressed', 'false');
+      await expect(modeButton).toHaveText('Find');
+      await expect(dialog.getByTestId(TEST_IDS.PALETTE_FIND_INPUT)).toBeVisible();
+      await expect(dialog.getByTestId(TEST_IDS.PALETTE_SCOPE_CHIP)).toBeVisible();
+      await expect(dialog.getByTestId(TEST_IDS.PALETTE_COMPOSER)).toHaveCount(0);
+
+      // Toggle Find -> WQL -> Find
+      await modeButton.click();
       await expect(modeButton).toHaveAttribute('aria-pressed', 'true');
       await expect(modeButton).toHaveText('WQL');
+      await expect(dialog.getByTestId(TEST_IDS.PALETTE_COMPOSER)).toBeVisible();
 
-      // Toggle WQL -> Find -> WQL
       await modeButton.click();
       await expect(modeButton).toHaveAttribute('aria-pressed', 'false');
       await expect(modeButton).toHaveText('Find');
-
-      await modeButton.click();
-      await expect(modeButton).toHaveAttribute('aria-pressed', 'true');
-      await expect(modeButton).toHaveText('WQL');
+      await expect(dialog.getByTestId(TEST_IDS.PALETTE_FIND_INPUT)).toBeVisible();
 
       // Toggle inline query settings panel open and closed
       const settingsButton = dialog.getByTestId('palette-settings');
@@ -71,12 +75,15 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await dialog.getByTestId('palette-cancel').click();
       await expect(dialog).toBeHidden();
 
-      // 2. Reopen via L1 rail Search button, query the seeded Note, and select the hit
+      // 2. Reopen via L1 rail Search button, switch to WQL, query the seeded Note, and select the hit
       await page.getByTestId(TEST_IDS.NAV_L1_SEARCH).click();
       await expect(dialog).toBeVisible();
+      await expect(modeButton).toHaveText('Find');
+      await modeButton.click();
+      await expect(modeButton).toHaveText('WQL');
 
       const composerEditor = dialog
-        .getByTestId('palette-composer')
+        .getByTestId(TEST_IDS.PALETTE_COMPOSER)
         .getByLabel('WQL', { exact: true });
       await composerEditor.fill(':note{text:"NBK03 Atlas"}');
 

@@ -40,6 +40,8 @@ import {
 import { useFeedImportPending, useFeedReadiness } from '@/services/feed/feedReadiness';
 import { refreshPageSources } from '@/services/queryService';
 import { storageService } from '@/services/storage';
+import { clearPendingUnloadResult } from '@/hooks/useWorkbenchServices';
+import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore';
 import { useNav } from '../nav/NavContext';
 import { useStreamResults } from '../views/stream/streamResults';
 import { isAgentConfirmHostMounted, requestAgentConfirmation } from './AgentConfirmHost';
@@ -343,6 +345,14 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
       };
       try {
         const output = await spec.execute(args, ctx);
+        if (spec.name === 'wod_session_delete') {
+          const deletedId = (args as { sessionId?: unknown } | undefined)?.sessionId;
+          if (typeof deletedId === 'string' && deletedId) {
+            clearHaltedRun(deletedId);
+            clearLiveRunCheckpoint(deletedId);
+            clearPendingUnloadResult(deletedId);
+          }
+        }
         await waitForUiCommit();
         recordWebMcpToolInvocation({
           toolName: spec.name,

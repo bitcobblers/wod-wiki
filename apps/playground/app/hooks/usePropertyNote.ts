@@ -290,6 +290,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       parsed.updatedAt = new Date().toISOString();
 
       const autoCloned = parsed.registrySource === 'bundled';
+      const sourceLabel = item?.label ?? parsed.label;
       if (autoCloned) {
         const targetCloneSlug = `${parsed.slug}-custom`;
         const existingClone =
@@ -367,6 +368,12 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
         }
         setItem(parsed);
         await refresh();
+        if (autoCloned) {
+          toast({
+            title: `Saved custom copy: ${parsed.label}`,
+            description: `Built-in "${sourceLabel}" is unchanged. Editing /${kind}/${parsed.slug}.`,
+          });
+        }
         return parsed;
       } catch (err) {
         toast({

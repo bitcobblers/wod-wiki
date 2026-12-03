@@ -249,6 +249,17 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(
       screen.getByText('Runtime not found. Please start the workout from the editor.'),
     ).toBeDefined();
+
+    cleanup();
+    // Unrelated /run/invalid-id must NOT surface another session's HaltedRunNotice (WW-202)
+    render(
+      <MemoryRouter initialEntries={['/run/invalid-id']}>
+        <Routes>
+          <Route path="/run/:runtimeId" element={<WallClockPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('halted-run-notice')).toBeNull();
   });
 
   it('clears a stale haltedRun marker as soon as a new workout run transitions to live', async () => {
@@ -660,6 +671,7 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     const [[allocatedId, entry]] = Array.from(pendingRuntimes.entries());
     expect(allocatedId).not.toBe(persistedSessionId);
     expect(entry.noteId).toBe('note-resume-1');
+    expect(entry.supersedesSessionId).toBe(persistedSessionId);
     expect(entry.resumeElapsedMs).toBe(37_000);
     expect(entry.resumeStatus).toBe('running');
     expect(navigatedTo).toBe('');

@@ -358,16 +358,20 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
               if (e.key === 'Tab') {
                 e.preventDefault();
                 e.stopPropagation();
-                const controls = e.currentTarget.querySelectorAll<HTMLButtonElement>('button');
-                (document.activeElement === controls[0] ? controls[1] : controls[0])?.focus();
+                const controls = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+                if (controls.length === 0) return;
+                const idx = controls.indexOf(document.activeElement as HTMLButtonElement);
+                const step = e.shiftKey ? -1 : 1;
+                const nextIdx = idx === -1 ? 0 : (idx + step + controls.length) % controls.length;
+                controls[nextIdx]?.focus();
               }
             }}
           >
             <p className="text-sm font-semibold">Stop workout?</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Partial results are saved. This cannot be undone.
+              Save partial results to history, discard this run, or keep going.
             </p>
-            <div className="mt-4 flex justify-center gap-2">
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 autoFocus
@@ -377,6 +381,15 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
                 onClick={() => dispatch({ kind: 'stop-cancel' })}
               >
                 Keep going
+              </button>
+              <button
+                type="button"
+                data-testid={TEST_IDS.CLOCK_STOP_CONFIRM_DISCARD}
+                className="min-h-11 rounded-md border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                {...focus('board-stop-discard')}
+                onClick={() => dispatch({ kind: 'stop-discard' })}
+              >
+                Discard
               </button>
               <button
                 type="button"

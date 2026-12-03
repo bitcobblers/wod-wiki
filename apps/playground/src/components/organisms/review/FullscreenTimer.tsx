@@ -32,6 +32,7 @@ import {
 } from "@/hooks/useCollectionMetrics";
 import { CollectionWizard } from "@/components/organisms/review/CollectionWizard";
 import {
+  getClockSnapshot,
   type ClockCommand,
   type ClockSnapshot,
   useClockController,
@@ -230,7 +231,9 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
   // reports partial results via onComplete BEFORE we close. Refs make idle
   // exits cheap (plain close, nothing to report) and double-finalize
   // impossible.
-  const startedRef = useRef(false);
+  const startedRef = useRef(
+    Boolean(adoptRuntime || (initialElapsedMs && initialElapsedMs > 0) || (initialAdvanceCount && initialAdvanceCount > 0)),
+  );
   const finalizedRef = useRef(false);
   const exitRequestedRef = useRef(false);
   const [haltRequested, setHaltRequested] = useState(false);
@@ -435,6 +438,9 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
     // halt only when no live clock controller is mounted yet.
     if (!haltRequested && !externalStop) {
       if (requestUnifiedSessionStop()) {
+        return;
+      }
+      if (getClockSnapshot()?.stopRequested) {
         return;
       }
     }
@@ -667,6 +673,10 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
             noteContent={noteContent}
             view={view}
             onClose={handleClose}
+            onDiscard={() => {
+              finalizedRef.current = true;
+              onClose();
+            }}
             onComplete={handleComplete}
             isExpanded={true}
             autoStart={autoStart}
