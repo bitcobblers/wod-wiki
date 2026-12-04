@@ -106,6 +106,7 @@ import { toggleNotebookSubscription, unsubscribeFeedSource } from '@/services/fe
 import { setNotebookPublic } from '@bitcobblers/wod-wiki-engine'
 import { storage, storageBackend } from '@/services/storage'
 import { exportFeedRepositoryZip, publishSelfHostedFeed } from '@/services/ExportImportService'
+import { PublishFeedDialog } from '@/components/organisms/feed/PublishFeedDialog'
 import { FeedIntakeBanner } from '../notebook-gallery/FeedIntakeBanner'
 import { OUTCOME_LABEL } from '../../pages/SyncSection'
 import { notebookPath, ROUTE_PATTERNS } from '../../lib/routes'
@@ -1989,15 +1990,19 @@ export function QueriableStreamView({
   const visibleHeaderTitle = notebookSlugParam && !activeNotebookMeta ? (resolvedNotebookTitle ?? profile.title ?? undefined) : undefined
   const streamHeading = resolvedNotebookTitle ?? profile.title ?? 'Stream'
 
+  const [publishDialogState, setPublishDialogState] = useState<{ open: boolean; notebookSlug?: string }>({
+    open: false,
+  })
+
   const handleTriggerPublish = useCallback(
     (targetSlug?: string) => {
       if (onOpenPublish) {
         onOpenPublish(targetSlug)
         return
       }
-      void handlePublishOutboundFeed()
+      setPublishDialogState({ open: true, notebookSlug: targetSlug })
     },
-    [onOpenPublish, handlePublishOutboundFeed],
+    [onOpenPublish],
   )
 
   const handleNotebookModeChange = useCallback(
@@ -2803,6 +2808,13 @@ export function QueriableStreamView({
           // shows it on its day without a reload.
           setSavedTick(t => t + 1)
         }}
+      />
+
+      <PublishFeedDialog
+        open={publishDialogState.open}
+        onOpenChange={(open) => setPublishDialogState((prev) => ({ ...prev, open }))}
+        notebookSlug={publishDialogState.notebookSlug}
+        onPublished={() => setSavedTick((t) => t + 1)}
       />
 
       {/* Safe User Notebook Delete Confirmation Dialog */}
