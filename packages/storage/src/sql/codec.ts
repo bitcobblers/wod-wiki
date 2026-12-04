@@ -44,6 +44,9 @@ function reviveBinary(value: unknown): unknown {
   return bytes.buffer;
 }
 
+const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
+  value instanceof ArrayBuffer || Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+
 /** Serialize a row; when `binaryField` is set and holds an ArrayBuffer, it is
  * replaced by the lossless tag (shallow copy — the input row is untouched). */
 const canonicalJson = (_key: string, value: unknown): unknown => {
@@ -54,7 +57,7 @@ export function encodeRowJson(value: unknown, binaryField?: string): string {
   if (binaryField && value !== null && typeof value === 'object' && !Array.isArray(value)) {
     const row = value as Record<string, unknown>;
     const data = row[binaryField];
-    if (data instanceof ArrayBuffer) {
+    if (isArrayBuffer(data)) {
       const bytes = new Uint8Array(data);
       return JSON.stringify({ ...row, [binaryField]: { [TAG]: bytesToBase64(bytes), [LEN]: bytes.length } }, canonicalJson);
     }

@@ -58,11 +58,20 @@ jobs:
       - name: Lint packages
         run: bun run lint:packages
 
+      - name: Lint storybook
+        run: bun run lint:storybook
+
       - name: Typecheck packages
         run: bun run typecheck:package
 
+      - name: Typecheck API server
+        run: bun run typecheck:server
+
       - name: Check generated skill copies
         run: bun run check:skills
+
+      - name: Check agent action parity
+        run: bun run check:agent-parity
 
       - name: Unit tests (vitest workspace)
         run: bun run test:package
@@ -139,6 +148,12 @@ jobs:
 
       - name: Check E2E Markdown <-> Playwright spec parity
         run: bun scripts/check-e2e-specs.ts
+
+      - name: Check TEST_IDS contract
+        run: bun run check:test-ids
+
+      - name: Lint playground
+        run: bun run lint:playground
 
       - name: Lint E2E suite
         run: bun run lint:e2e

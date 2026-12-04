@@ -63,4 +63,30 @@ describe('Zero-Orphan Gate (check-orphan-tests)', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('flags misplaced *.regression.test.* files while accepting dedicated regression runner paths', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wod-regression-orphan-check-'));
+    try {
+      const validRegressionPaths = [
+        'packages/engine/tests/agent/regression/ww-047.regression.test.ts',
+        'packages/ui/test/regression/ww-034.regression.test.tsx',
+        'apps/playground/src/regression/ww-059.regression.test.tsx',
+        'apps/storybook/test/regression/ww-068.regression.test.tsx',
+      ];
+      const misplacedRegressionPaths = [
+        'apps/playground/src/services/storage/misplaced.regression.test.ts',
+        'apps/storybook/src/misplaced.regression.test.tsx',
+      ];
+
+      for (const p of [...validRegressionPaths, ...misplacedRegressionPaths]) {
+        mkdirSync(join(dir, p, '..'), { recursive: true });
+        writeFileSync(join(dir, p), '// regression test');
+      }
+
+      const orphans = findOrphanTests(dir);
+      expect(orphans).toEqual(misplacedRegressionPaths.sort());
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

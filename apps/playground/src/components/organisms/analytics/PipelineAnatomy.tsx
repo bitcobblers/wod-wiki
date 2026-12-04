@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import type { QueryResult } from '@bitcobblers/wod-wiki-engine';
 import { SERIES_COLORS } from '@bitcobblers/wod-wiki-ui';
+import { TEST_IDS } from '@/lib/testIds';
 
 interface Stage {
   n: number;
@@ -69,12 +70,12 @@ export function PipelineAnatomy({ result }: PipelineAnatomyProps) {
       {(excludedUndated > 0 || excludedCatalog > 0) && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
           {excludedUndated > 0 && (
-            <span data-testid="pipeline-excluded-undated">
+            <span data-testid={TEST_IDS.PIPELINE_EXCLUDED_UNDATED}>
               {excludedUndated.toLocaleString()} undated {excludedUndated === 1 ? 'note' : 'notes'} excluded from time-bucketed grouping
             </span>
           )}
           {excludedCatalog > 0 && (
-            <span data-testid="pipeline-excluded-catalog">
+            <span data-testid={TEST_IDS.PIPELINE_EXCLUDED_CATALOG}>
               {excludedCatalog.toLocaleString()} catalog {excludedCatalog === 1 ? 'record' : 'records'} excluded by default (efforts, equipment, guides, dashboards)
             </span>
           )}

@@ -471,6 +471,18 @@ export const TEST_IDS = {
   L3_DASHBOARD_CLONE: 'l3-dashboard-clone',
   L3_DASHBOARD_DELETE: 'l3-dashboard-delete',
   L3_PLAYGROUND_MOVE_JOURNAL: 'l3-playground-move-journal',
+  CREATE_DRAFT_UNSAVED_BADGE: 'create-draft-unsaved-badge',
+  EQUIPMENT_DELETE_DIALOG: 'equipment-delete-dialog',
+  EQUIPMENT_DELETE_CANCEL: 'equipment-delete-cancel',
+  EQUIPMENT_DELETE_CONFIRM: 'equipment-delete-confirm',
+  EXPLORER_EXCLUDED_UNDATED: 'explorer-excluded-undated',
+  EXPLORER_EXCLUDED_CATALOG: 'explorer-excluded-catalog',
+  STREAM_EXCLUDED_CATALOG: 'stream-excluded-catalog',
+  SESSION_DELETE_CONFIRM: 'session-delete-confirm',
+  PIPELINE_EXCLUDED_UNDATED: 'pipeline-excluded-undated',
+  PIPELINE_EXCLUDED_CATALOG: 'pipeline-excluded-catalog',
+  OVERRIDE_REMOVE_CUSTOM: 'override-remove-notebook/custom',
+  OVERRIDE_FORM_ERROR: 'override-form-error',
 } as const;
 
 type LeafValues<T> = T extends string ? T : T extends Record<string, unknown> ? LeafValues<T[keyof T]> : never;

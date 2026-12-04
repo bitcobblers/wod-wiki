@@ -297,7 +297,7 @@ function StreamQueryStatus({
     <>
       <span aria-hidden="true">·</span>
       <span
-        data-testid="stream-excluded-catalog"
+        data-testid={TEST_IDS.STREAM_EXCLUDED_CATALOG}
         title="Reference catalog records (efforts, equipment, guides, dashboards) are excluded from :note{} by default. Browse Efforts, Equipment, Guides, or Dashboards to view them."
         className="text-muted-foreground tabular-nums"
       >
@@ -2745,7 +2745,7 @@ export function QueriableStreamView({
               type="button"
               variant="destructive"
               disabled={deletingSession}
-              data-testid="session-delete-confirm"
+              data-testid={TEST_IDS.SESSION_DELETE_CONFIRM}
               onClick={() => void handleConfirmDeleteSession()}
             >
               {deletingSession ? 'Deleting…' : 'Delete session'}

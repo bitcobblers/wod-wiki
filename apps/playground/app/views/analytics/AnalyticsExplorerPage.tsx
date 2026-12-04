@@ -880,12 +880,12 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                   className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
                 >
                   {(result.stages.excludedUndated ?? 0) > 0 && (
-                    <span data-testid="explorer-excluded-undated">
+                    <span data-testid={TEST_IDS.EXPLORER_EXCLUDED_UNDATED}>
                       {result.stages.excludedUndated!.toLocaleString()} undated {result.stages.excludedUndated === 1 ? 'note' : 'notes'} without a valid date excluded from time buckets.
                     </span>
                   )}
                   {(result.stages.excludedCatalog ?? 0) > 0 && (
-                    <span data-testid="explorer-excluded-catalog">
+                    <span data-testid={TEST_IDS.EXPLORER_EXCLUDED_CATALOG}>
                       {result.stages.excludedCatalog!.toLocaleString()} reference catalog {result.stages.excludedCatalog === 1 ? 'record' : 'records'} (efforts, equipment, guides, dashboards) excluded by default.
                     </span>
                   )}
