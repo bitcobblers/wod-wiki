@@ -132,9 +132,103 @@ describe('wod server live Feed publishing & /feed/* serving', () => {
 
       // 8. Status is now clean (dirty === false)
       const statusCleanRes = await handler(new Request('http://localhost:3000/api/v1/feed/status'));
-      const statusClean = await statusCleanRes.json() as { dirty: boolean; publishedVersion: number };
+      const statusClean = await statusCleanRes.json() as {
+        dirty: boolean;
+        publishedVersion: number;
+        publishTarget: string;
+        subscribeUrl: string;
+      };
       expect(statusClean.dirty).toBe(false);
       expect(statusClean.publishedVersion).toBe(1);
+      expect(statusClean.publishTarget).toBe('self-hosted');
+      expect(statusClean.subscribeUrl).toBe(
+        'http://localhost:3000/subscribe?url=http%3A%2F%2Flocalhost%3A3000%2Ffeed%2F',
+      );
+    } finally {
+      await cliDb.close();
+      if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('supports cloud @username routing (/@username/feed/* and /@username/<notebook-slug>) with namespace isolation', async () => {
+    const tmpRoot = join(process.cwd(), 'temp-server-cloud-feed-test');
+    rmSync(tmpRoot, { recursive: true, force: true });
+    mkdirSync(join(tmpRoot, 'dist'), { recursive: true });
+    writeFileSync(join(tmpRoot, 'dist', 'index.html'), '<!doctype html><title>Cloud SPA</title>', 'utf8');
+
+    const dbPath = join(tmpRoot, 'server.db');
+    const feedDir = join(tmpRoot, 'published-feed');
+    const cliDb = await openCliDb(dbPath, { initialize: true });
+
+    try {
+      const handler = createHandler(cliDb.db, {
+        playgroundDist: join(tmpRoot, 'dist'),
+        feedDir,
+        cloudUsername: '@Coach-Alex',
+      });
+
+      await setNotebookPublic(cliDb.storage, 'notebook/benchmarks', true);
+      const raw = '# Fran\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n';
+      const blocks = reconcileNoteBlocks(raw, { sourceRevision: 1 });
+      await cliDb.storage.readwrite('notes').put({
+        id: '01950000-0000-7000-8000-000000000456',
+        title: 'Fran',
+        rawContent: raw,
+        sourceRevision: 1,
+        blocks,
+        date: Date.parse('2026-11-12T12:00:00Z'),
+        createdAt: 1000,
+        notebookId: 'notebook/benchmarks',
+        seedOrigin: 'user',
+      });
+
+      const statusRes = await handler(new Request('https://wod.wiki/api/v1/feed/status'));
+      const status = (await statusRes.json()) as {
+        publishTarget: string;
+        username: string;
+        feedUrl: string;
+        subscribeUrl: string;
+        dirty: boolean;
+      };
+      expect(status.publishTarget).toBe('cloud');
+      expect(status.username).toBe('coach-alex');
+      expect(status.feedUrl).toBe('https://wod.wiki/@coach-alex/feed/');
+      expect(status.subscribeUrl).toBe(
+        'https://wod.wiki/subscribe?url=https%3A%2F%2Fwod.wiki%2F%40coach-alex%2Ffeed%2F',
+      );
+      expect(status.dirty).toBe(true);
+
+      const pubRes = await handler(
+        new Request('https://wod.wiki/api/v1/feed/publish', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'Coach Alex Cloud Feed' }),
+        }),
+      );
+      expect(pubRes.status).toBe(200);
+      const pubBody = (await pubRes.json()) as { publishTarget: string; username: string; feedUrl: string };
+      expect(pubBody.publishTarget).toBe('cloud');
+      expect(pubBody.username).toBe('coach-alex');
+      expect(pubBody.feedUrl).toBe('https://wod.wiki/@coach-alex/feed/');
+
+      // Cloud feed manifest served under /@coach-alex/feed/manifest.json with CORS
+      const manifestRes = await handler(new Request('https://wod.wiki/@coach-alex/feed/manifest.json'));
+      expect(manifestRes.status).toBe(200);
+      expect(manifestRes.headers.get('access-control-allow-origin')).toBe('*');
+      const manifest = (await manifestRes.json()) as { name: string };
+      expect(manifest.name).toBe('Coach Alex Cloud Feed');
+
+      // Other username namespace returns 404 (isolation)
+      const otherFeedRes = await handler(new Request('https://wod.wiki/@someone-else/feed/manifest.json'));
+      expect(otherFeedRes.status).toBe(404);
+
+      const otherNbRes = await handler(new Request('https://wod.wiki/@someone-else/benchmarks'));
+      expect(otherNbRes.status).toBe(404);
+
+      // Matching user's notebook URL renders SPA shell
+      const nbRes = await handler(new Request('https://wod.wiki/@coach-alex/benchmarks'));
+      expect(nbRes.status).toBe(200);
+      expect(await nbRes.text()).toContain('<title>Cloud SPA</title>');
     } finally {
       await cliDb.close();
       if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true });

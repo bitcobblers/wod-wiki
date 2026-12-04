@@ -3,14 +3,19 @@ import {
   HttpFeedTree,
   MemoryFeedTree,
   QueryService,
+  buildFeedRepositoryReadme,
   checkUnpublishedFeedChanges,
   cloneRemoteRecord,
   composeNoteMarkdown,
   csvToTelemetryBundle,
+  decodeUtf8,
   derivePublicationVisibility,
   exportPortableFilesFromStorage,
   getNotePublicationSummary,
   ingestPortableFilesIntoStorage,
+  isValidCloudUsername,
+  normalizeCloudUsername,
+  parseCloudHandlePath,
   parseNoteBundleFromJsonl,
   parseNoteMarkdown,
   parseQuery,
@@ -18,6 +23,12 @@ import {
   previewRemoteRecord,
   publishFeedFromStorage,
   reconcileNoteBlocks,
+  recordPublishedFeedCheckpoint,
+  resolveCloudFeedUrl,
+  resolveCloudNotebookUrl,
+  resolvePublishTargets,
+  resolveSelfHostedFeedUrl,
+  resolveSubscribeUrl,
   serializeNoteBundleToJsonl,
   setNotebookPublic,
   setSessionPublic,
@@ -382,5 +393,165 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
     expect(typeof telemetryBundleToCsv).toBe('function');
     expect(typeof csvToTelemetryBundle).toBe('function');
     expect(typeof derivePublicationVisibility).toBe('function');
+  });
+
+  it('generates a complete repository layout with step-by-step GitHub Pages README.md and tracks local export checkpoint', async () => {
+    const storage = createTestStorage();
+    const raw = '# Grace\n\n```time\n30 Clean & Jerks 135lb\n```\n';
+    const blocks = reconcileNoteBlocks(raw, { sourceRevision: 1 });
+    const wodBlock = Object.values(blocks)[0]!;
+
+    const note: Note = {
+      id: '01950000-0000-7000-8000-000000000099',
+      title: 'Grace',
+      rawContent: raw,
+      sourceRevision: 1,
+      blocks,
+      date: Date.parse('2026-11-15T10:00:00Z'),
+      createdAt: 1000,
+      notebookId: 'notebook/benchmarks',
+      seedOrigin: 'user',
+    };
+    await storage.readwrite('notes').put(note);
+    await storage.readwrite('block_revisions').put({
+      noteId: note.id,
+      blockId: wodBlock.id,
+      version: 1,
+      kind: 'wod',
+      rawContent: raw.slice(wodBlock.from, wodBlock.to),
+      savedAt: 1000,
+      dialect: 'time',
+    });
+    await setNotebookPublic(storage, 'notebook/benchmarks', true);
+
+    const repoTree = new MemoryFeedTree();
+    const report = await publishFeedFromStorage(storage, repoTree, {
+      layout: 'repository',
+      name: 'Coach Benchmarks',
+      description: 'Weekly benchmark WODs for the gym.',
+      repositoryUrl: 'https://github.com/coachalex/wod-benchmarks',
+      recordCheckpoint: false,
+    });
+
+    const files = await repoTree.list();
+    expect(files).toContain('README.md');
+    expect(files).toContain('package.json');
+    expect(files).toContain('.github/workflows/publish-feed.yml');
+    expect(files).toContain('dist/manifest.json');
+    expect(files).toContain('dist/index.html');
+    expect(files.some((f) => f.startsWith('markdown/notebooks/benchmarks/') && f.endsWith('.md'))).toBe(true);
+    expect(files.some((f) => f.startsWith('dist/chunks/notebook.benchmarks.'))).toBe(true);
+
+    const readme = decodeUtf8(await repoTree.read('README.md'));
+    expect(readme).toContain('# Coach Benchmarks');
+    expect(readme).toContain('Weekly benchmark WODs for the gym.');
+    expect(readme).toContain('https://github.com/new');
+    expect(readme).toContain('git remote add origin https://github.com/coachalex/wod-benchmarks.git');
+    expect(readme).toContain('.github/workflows/publish-feed.yml');
+    expect(readme).toContain('dist/');
+    expect(readme).toContain('https://coachalex.github.io/wod-benchmarks/');
+    expect(readme).toContain('/subscribe?url=');
+    expect(readme).toContain('Updating Your Feed Later');
+    expect(readme).toContain('markdown/notebooks/benchmarks/');
+
+    // Record local export checkpoint and confirm dirty-check tracks lastExportedAt + manifestSha256
+    const exportedAt = '2026-12-04T15:30:00.000Z';
+    await recordPublishedFeedCheckpoint(storage, report, {
+      targetKind: 'github-zip',
+      exportedAt,
+    });
+    const cleanStatus = await checkUnpublishedFeedChanges(storage);
+    expect(cleanStatus.dirty).toBe(false);
+    expect(cleanStatus.lastExportedAt).toBe(exportedAt);
+    expect(cleanStatus.manifestSha256).toBe(report.manifestSha256);
+    expect(cleanStatus.targetKind).toBe('github-zip');
+
+    // Mutate note content -> dirty becomes true again
+    await storage.readwrite('notes').put({
+      ...note,
+      rawContent: `${raw}\nRX 135/95lb\n`,
+    });
+    const dirtyStatus = await checkUnpublishedFeedChanges(storage);
+    expect(dirtyStatus.dirty).toBe(true);
+    expect(dirtyStatus.changes).toEqual([{ notebookId: 'notebook.benchmarks', status: 'modified' }]);
+
+    // Direct helper works without repositoryUrl (falls back to placeholders)
+    const fallbackReadme = buildFeedRepositoryReadme({ name: 'My Gym Feed' });
+    expect(fallbackReadme).toContain('https://<your-github-username>.github.io/my-gym-feed/');
+  });
+
+  it('resolves three-plane PublishTarget URLs and validates namespace-safe @username cloud routes', () => {
+    expect(normalizeCloudUsername('  @@Coach-Alex  ')).toBe('coach-alex');
+    expect(isValidCloudUsername('coach-alex')).toBe(true);
+    expect(isValidCloudUsername('@a1')).toBe(true);
+    expect(isValidCloudUsername('a')).toBe(true);
+    expect(isValidCloudUsername('-bad')).toBe(false);
+    expect(isValidCloudUsername('bad-')).toBe(false);
+    expect(isValidCloudUsername('has_underscore')).toBe(false);
+    expect(isValidCloudUsername('api')).toBe(false);
+    expect(isValidCloudUsername('feed')).toBe(false);
+    expect(isValidCloudUsername('settings')).toBe(false);
+
+    expect(resolveSelfHostedFeedUrl('http://localhost:3000/')).toBe('http://localhost:3000/feed/');
+    expect(resolveCloudFeedUrl('https://wod.wiki/', '@Coach-Alex')).toBe(
+      'https://wod.wiki/@coach-alex/feed/',
+    );
+    expect(resolveCloudNotebookUrl('https://wod.wiki', 'coach-alex', 'notebook/benchmarks')).toBe(
+      'https://wod.wiki/@coach-alex/benchmarks',
+    );
+    expect(
+      resolveSubscribeUrl('https://wod.wiki', 'https://wod.wiki/@coach-alex/feed/'),
+    ).toBe('https://wod.wiki/subscribe?url=https%3A%2F%2Fwod.wiki%2F%40coach-alex%2Ffeed%2F');
+
+    expect(() => resolveCloudFeedUrl('https://wod.wiki', 'api')).toThrow(/Invalid cloud username/);
+    expect(() => resolveCloudNotebookUrl('https://wod.wiki', 'coach-alex', '../etc/passwd')).toThrow(
+      /Invalid notebook slug/,
+    );
+
+    expect(parseCloudHandlePath('/@coach-alex/feed')).toEqual({
+      username: 'coach-alex',
+      kind: 'feed',
+      assetPath: 'index.html',
+    });
+    expect(parseCloudHandlePath('/@coach-alex/feed/manifest.json')).toEqual({
+      username: 'coach-alex',
+      kind: 'feed',
+      assetPath: 'manifest.json',
+    });
+    expect(parseCloudHandlePath('/@coach-alex/feed/chunks/notebook.bench.12345678.json')).toEqual({
+      username: 'coach-alex',
+      kind: 'feed',
+      assetPath: 'chunks/notebook.bench.12345678.json',
+    });
+    expect(parseCloudHandlePath('/@coach-alex/benchmarks')).toEqual({
+      username: 'coach-alex',
+      kind: 'notebook',
+      notebookSlug: 'benchmarks',
+    });
+    expect(parseCloudHandlePath('/@coach-alex/feed/../secret.txt')).toBeNull();
+    expect(parseCloudHandlePath('/@api/feed/manifest.json')).toBeNull();
+    expect(parseCloudHandlePath('/feed/manifest.json')).toBeNull();
+
+    // Active target is always ordered first
+    const cloudOrdered = resolvePublishTargets({
+      activeKind: 'cloud',
+      origin: 'https://wod.wiki',
+      cloudUsername: 'coach-alex',
+      hasApiBackend: true,
+    });
+    expect(cloudOrdered.map((t) => t.kind)).toEqual(['cloud', 'self-hosted', 'github-zip']);
+    expect(cloudOrdered[0]?.available).toBe(true);
+    expect(cloudOrdered[0]?.active).toBe(true);
+    expect(cloudOrdered[0]?.feedUrl).toBe('https://wod.wiki/@coach-alex/feed/');
+
+    const localOrdered = resolvePublishTargets({
+      activeKind: 'github-zip',
+      origin: 'https://wod.wiki',
+      hasApiBackend: false,
+    });
+    expect(localOrdered.map((t) => t.kind)).toEqual(['github-zip', 'self-hosted', 'cloud']);
+    expect(localOrdered[0]?.available).toBe(true);
+    expect(localOrdered[1]?.available).toBe(false);
+    expect(localOrdered[2]?.available).toBe(false);
   });
 });

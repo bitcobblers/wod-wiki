@@ -483,6 +483,28 @@ export const TEST_IDS = {
   PIPELINE_EXCLUDED_CATALOG: 'pipeline-excluded-catalog',
   OVERRIDE_REMOVE_CUSTOM: 'override-remove-notebook/custom',
   OVERRIDE_FORM_ERROR: 'override-form-error',
+
+  // ── Three-Plane Feed Publishing Dialog ─────────────────────────────────────
+  PUBLISH_FEED_OPEN_BTN: 'publish-feed-open-btn',
+  PUBLISH_FEED_DIALOG: 'publish-feed-dialog',
+  PUBLISH_FEED_STATUS_BADGE: 'publish-feed-status-badge',
+  PUBLISH_FEED_TAB_SELF_HOSTED: 'publish-feed-tab-self-hosted',
+  PUBLISH_FEED_TAB_GITHUB_ZIP: 'publish-feed-tab-github-zip',
+  PUBLISH_FEED_TAB_CLOUD: 'publish-feed-tab-cloud',
+  PUBLISH_FEED_NAME_INPUT: 'publish-feed-name-input',
+  PUBLISH_FEED_DESC_INPUT: 'publish-feed-desc-input',
+  PUBLISH_FEED_REPO_INPUT: 'publish-feed-repo-input',
+  PUBLISH_FEED_CLOUD_USERNAME_INPUT: 'publish-feed-cloud-username-input',
+  PUBLISH_FEED_CLOUD_URL_PREVIEW: 'publish-feed-cloud-url-preview',
+  PUBLISH_FEED_CLOUD_NOTEBOOK_URL_PREVIEW: 'publish-feed-cloud-notebook-url-preview',
+  PUBLISH_FEED_COPY_URL_BTN: 'publish-feed-copy-url-btn',
+  PUBLISH_FEED_COPY_SUBSCRIBE_BTN: 'publish-feed-copy-subscribe-btn',
+  PUBLISH_FEED_SERVER_SUBMIT_BTN: 'publish-feed-server-submit-btn',
+  PUBLISH_FEED_ZIP_EXPORT_BTN: 'publish-feed-zip-export-btn',
+  PUBLISH_FEED_FOLDER_EXPORT_BTN: 'publish-feed-folder-export-btn',
+  PUBLISH_FEED_CLOUD_SUBMIT_BTN: 'publish-feed-cloud-submit-btn',
+  PUBLISH_FEED_CHANGES_LIST: 'publish-feed-changes-list',
+  PUBLISH_FEED_LAST_EXPORTED: 'publish-feed-last-exported',
 } as const;
 
 type LeafValues<T> = T extends string ? T : T extends Record<string, unknown> ? LeafValues<T[keyof T]> : never;

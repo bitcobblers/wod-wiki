@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { SEED_SCHEMA, resolvePublishTargets, type PublishFeedReport } from '@bitcobblers/wod-wiki-engine';
+import { TEST_IDS } from '@/lib/testIds';
+import type { OutboundFeedStatus } from '@/services/ExportImportService';
+import { PublishFeedDialog } from './PublishFeedDialog';
+
+function sampleReport(version = 1): PublishFeedReport {
+  return {
+    manifest: {
+      name: 'Coach Feed',
+      schema: SEED_SCHEMA,
+      version,
+      versionLabel: `v${version}`,
+      commit: '',
+      builtAt: '2026-12-04T15:30:00.000Z',
+      chunks: [],
+      notebooks: [],
+    },
+    notebooks: ['benchmarks'],
+    totalNotes: 3,
+    totalPublicSessions: 1,
+    manifestSha256: 'abcdef1234567890',
+  };
+}
+
+describe('PublishFeedDialog (Three-Plane Feed Publishing)', () => {
+  it('shows GitHub Pages (.zip) first in browser-local mode, tracks dirty state, and exports zip & folder', async () => {
+    let exported = false;
+    const getStatus = vi.fn(async (): Promise<OutboundFeedStatus> => ({
+      mode: 'browser-repo',
+      activeTarget: 'github-zip',
+      targets: resolvePublishTargets({
+        activeKind: 'github-zip',
+        origin: 'https://wod.wiki',
+        hasApiBackend: false,
+      }),
+      hasPublicContent: true,
+      publishedVersion: exported ? 1 : null,
+      builtAt: exported ? '2026-12-04T15:30:00.000Z' : null,
+      lastExportedAt: exported ? '2026-12-04T15:30:00.000Z' : null,
+      manifestSha256: exported ? 'abcdef1234567890' : null,
+      dirty: !exported,
+      publicNotebooks: 1,
+      publicNotes: 3,
+      publicSessions: 1,
+      changes: exported ? [] : [{ notebookId: 'notebook.benchmarks', status: 'added' }],
+    }));
+
+    const exportZip = vi.fn(async () => {
+      exported = true;
+      return sampleReport(1);
+    });
+    const exportFolder = vi.fn(async () => sampleReport(1));
+    const onPublished = vi.fn();
+
+    render(
+      <PublishFeedDialog
+        open={true}
+        onOpenChange={() => {}}
+        onPublished={onPublished}
+        deps={{
+          getOutboundFeedStatus: getStatus,
+          exportFeedRepositoryZip: exportZip,
+          exportFeedRepositoryToDirectory: exportFolder,
+          supportsDirectoryPicker: () => true,
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_STATUS_BADGE).textContent).toContain('Not yet exported');
+    });
+    expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_CHANGES_LIST).textContent).toContain('benchmarks');
+
+    // First tab in DOM is GitHub Pages (.zip)
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]?.getAttribute('data-testid')).toBe(TEST_IDS.PUBLISH_FEED_TAB_GITHUB_ZIP);
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
+
+    // Fill repo URL and export .zip
+    fireEvent.change(screen.getByTestId(TEST_IDS.PUBLISH_FEED_REPO_INPUT), {
+      target: { value: 'https://github.com/coachalex/wod-feed' },
+    });
+    fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_ZIP_EXPORT_BTN));
+
+    await waitFor(() => {
+      expect(exportZip).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repositoryUrl: 'https://github.com/coachalex/wod-feed',
+        }),
+      );
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_STATUS_BADGE).textContent).toContain('Up to date (v1)');
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_LAST_EXPORTED).textContent).toContain('abcdef12');
+    });
+    expect(onPublished).toHaveBeenCalledTimes(1);
+
+    // Folder export button works when File System Access API is supported
+    fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_FOLDER_EXPORT_BTN));
+    await waitFor(() => {
+      expect(exportFolder).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('shows Self-Hosted Server first in API mode, copies feed & subscribe URLs, and publishes snapshot', async () => {
+    const copied: string[] = [];
+    const getStatus = vi.fn(async (): Promise<OutboundFeedStatus> => ({
+      mode: 'self-hosted',
+      activeTarget: 'self-hosted',
+      targets: resolvePublishTargets({
+        activeKind: 'self-hosted',
+        origin: 'http://localhost:3000',
+        hasApiBackend: true,
+      }),
+      feedUrl: 'http://localhost:3000/feed/',
+      subscribeUrl: 'http://localhost:3000/subscribe?url=http%3A%2F%2Flocalhost%3A3000%2Ffeed%2F',
+      hasPublicContent: true,
+      publishedVersion: 2,
+      builtAt: '2026-12-04T15:00:00.000Z',
+      dirty: true,
+      publicNotebooks: 2,
+      publicNotes: 5,
+      publicSessions: 2,
+      changes: [{ notebookId: 'notebook.strength', status: 'modified' }],
+    }));
+    const publishServer = vi.fn(async () => ({
+      report: sampleReport(3),
+      feedUrl: 'http://localhost:3000/feed/',
+      subscribeUrl: 'http://localhost:3000/subscribe?url=http%3A%2F%2Flocalhost%3A3000%2Ffeed%2F',
+      publishTarget: 'self-hosted' as const,
+    }));
+
+    render(
+      <PublishFeedDialog
+        open={true}
+        onOpenChange={() => {}}
+        deps={{
+          getOutboundFeedStatus: getStatus,
+          publishSelfHostedFeed: publishServer,
+          copyText: async (text) => {
+            copied.push(text);
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_STATUS_BADGE).textContent).toContain('Unpublished changes');
+    });
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]?.getAttribute('data-testid')).toBe(TEST_IDS.PUBLISH_FEED_TAB_SELF_HOSTED);
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_COPY_URL_BTN));
+    fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_COPY_SUBSCRIBE_BTN));
+    await waitFor(() => {
+      expect(copied).toEqual([
+        'http://localhost:3000/feed/',
+        'http://localhost:3000/subscribe?url=http%3A%2F%2Flocalhost%3A3000%2Ffeed%2F',
+      ]);
+    });
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_SERVER_SUBMIT_BTN));
+    await waitFor(() => {
+      expect(publishServer).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('shows Cloud (@username) first in cloud mode, previews namespace-safe URLs, and publishes to cloud', async () => {
+    const getStatus = vi.fn(async (): Promise<OutboundFeedStatus> => ({
+      mode: 'cloud',
+      activeTarget: 'cloud',
+      username: 'coach-alex',
+      targets: resolvePublishTargets({
+        activeKind: 'cloud',
+        origin: 'https://wod.wiki',
+        cloudUsername: 'coach-alex',
+        hasApiBackend: true,
+      }),
+      feedUrl: 'https://wod.wiki/@coach-alex/feed/',
+      subscribeUrl: 'https://wod.wiki/subscribe?url=https%3A%2F%2Fwod.wiki%2F%40coach-alex%2Ffeed%2F',
+      hasPublicContent: true,
+      publishedVersion: 1,
+      builtAt: '2026-12-04T15:00:00.000Z',
+      dirty: false,
+      publicNotebooks: 1,
+      publicNotes: 3,
+      publicSessions: 1,
+      changes: [],
+    }));
+    const publishCloud = vi.fn(async () => ({
+      report: sampleReport(2),
+      feedUrl: 'https://wod.wiki/@coach-alex/feed/',
+      publishTarget: 'cloud' as const,
+      username: 'coach-alex',
+    }));
+
+    render(
+      <PublishFeedDialog
+        open={true}
+        onOpenChange={() => {}}
+        notebookSlug="benchmarks"
+        deps={{
+          getOutboundFeedStatus: getStatus,
+          publishSelfHostedFeed: publishCloud,
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_CLOUD_URL_PREVIEW).textContent).toBe(
+        'https://wod.wiki/@coach-alex/feed/',
+      );
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_CLOUD_NOTEBOOK_URL_PREVIEW).textContent).toBe(
+        'https://wod.wiki/@coach-alex/benchmarks',
+      );
+    });
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]?.getAttribute('data-testid')).toBe(TEST_IDS.PUBLISH_FEED_TAB_CLOUD);
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_CLOUD_SUBMIT_BTN));
+    await waitFor(() => {
+      expect(publishCloud).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notebookSlug: 'benchmarks',
+        }),
+      );
+    });
+  });
+});

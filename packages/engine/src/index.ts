@@ -618,6 +618,7 @@ export {
 export * from './feed/qr';
 export * from './feed/landing';
 export * from './feed/tree';
+export * from './feed/publishTarget';
 export * from './feed/publisher';
 export * from './feed/ingestor';
 export * from './feed/lifecycle';
