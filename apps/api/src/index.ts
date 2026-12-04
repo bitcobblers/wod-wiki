@@ -26,7 +26,14 @@ let server: Bun.Server<never>;
 try {
   await initializeStore(db);
   await initializeDomain(db);
-  server = Bun.serve({ port, hostname: host, fetch: createHandler(db, { playgroundDist }) });
+  server = Bun.serve({
+    port,
+    hostname: host,
+    fetch: createHandler(db, {
+      playgroundDist,
+      ...(env('WOD_CLOUD_USERNAME') ? { cloudUsername: env('WOD_CLOUD_USERNAME') } : {}),
+    }),
+  });
 } catch (error) {
   await db.close();
   throw error;

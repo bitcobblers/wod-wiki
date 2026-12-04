@@ -63,6 +63,7 @@ import {
   type FeedTree,
   type FeedTreeReader,
 } from './tree';
+import type { PublishTargetKind } from './publishTarget';
 
 export const PUBLISHED_FEED_META_KEY = 'publish:local-feed';
 
@@ -70,6 +71,10 @@ export interface PublishedFeedCheckpoint {
   key: typeof PUBLISHED_FEED_META_KEY;
   version: number;
   builtAt: string;
+  /** Timestamp of the most recent local `.zip`/folder export or server publish. */
+  lastExportedAt?: string;
+  /** Target plane that recorded this checkpoint (`self-hosted` | `github-zip` | `cloud`). */
+  targetKind?: PublishTargetKind;
   manifestSha256: string;
   chunkShas: Record<string, string>;
 }
@@ -113,6 +118,9 @@ export interface UnpublishedFeedStatus {
   hasPublicContent: boolean;
   publishedVersion: number | null;
   builtAt: string | null;
+  lastExportedAt?: string | null;
+  manifestSha256?: string | null;
+  targetKind?: PublishTargetKind;
   dirty: boolean;
   publicNotebooks: number;
   publicNotes: number;
@@ -189,17 +197,152 @@ function repoPackageJson(name: string, description?: string, repositoryUrl?: str
   return JSON.stringify(pkg, null, 2) + '\n';
 }
 
-function repoReadmeMarkdown(name: string, description?: string): string {
+export interface FeedRepositoryReadmeOptions {
+  name: string;
+  description?: string;
+  repositoryUrl?: string;
+  notebooks?: ReadonlyArray<{ slug: string; label: string; count: number }>;
+  totalNotes?: number;
+  totalPublicSessions?: number;
+}
+
+function parseGitHubRepoCoords(repositoryUrl?: string): { owner: string; repo: string } | null {
+  if (!repositoryUrl) return null;
+  try {
+    const parsed = new URL(repositoryUrl);
+    if (parsed.hostname !== 'github.com' && parsed.hostname !== 'www.github.com') return null;
+    const parts = parsed.pathname.replace(/^\/+|\/+$/g, '').split('/');
+    if (parts.length < 2 || !parts[0] || !parts[1]) return null;
+    return { owner: parts[0], repo: parts[1].replace(/\.git$/i, '') };
+  } catch {
+    return null;
+  }
+}
+
+export function buildFeedRepositoryReadme(options: FeedRepositoryReadmeOptions): string {
+  const { name, description, repositoryUrl, notebooks = [], totalNotes, totalPublicSessions } = options;
+  const repoSlug = slugStem(name, 'wod-wiki-feed');
+  const gh = parseGitHubRepoCoords(repositoryUrl);
+  const owner = gh?.owner ?? '<your-github-username>';
+  const repo = gh?.repo ?? repoSlug;
+  const remoteUrl = gh ? `https://github.com/${owner}/${repo}.git` : `https://github.com/${owner}/${repo}.git`;
+  const liveFeedUrl = `https://${owner}.github.io/${repo}/`;
+  const encodedLiveFeedUrl = encodeURIComponent(liveFeedUrl);
+
+  const notebookLines =
+    notebooks.length > 0
+      ? notebooks.map((nb) => `- **${nb.label}** (\`markdown/notebooks/${nb.slug}/\`) — ${nb.count} note(s)`).join('\n')
+      : '- `markdown/notebooks/<slug>/*.md` — Your published public notebooks';
+
+  const statsNote =
+    totalNotes !== undefined
+      ? `\n> Snapshot summary: **${notebooks.length} notebook(s)**, **${totalNotes} note(s)**${totalPublicSessions ? `, **${totalPublicSessions} public session(s)**` : ''}.\n`
+      : '';
+
   return `# ${name}
 
 ${description ?? 'A WOD Wiki workout feed compiled from authored Markdown notes and optional companion JSONL session logs.'}
+${statsNote}
+## Publish to GitHub Pages (Step-by-Step)
 
-## Layout
+This directory is a complete, ready-to-publish WOD Wiki Feed repository. It includes your canonical Markdown notes, a GitHub Actions workflow (\`.github/workflows/publish-feed.yml\`), and pre-compiled static feed artifacts in \`dist/\`.
+
+### 1. Create a GitHub Repository
+
+1. Go to [https://github.com/new](https://github.com/new).
+2. Name your repository (for example, \`${repo}\`).
+3. Set visibility to **Public** (required for free GitHub Pages hosting).
+4. Leave **"Add a README file"** unchecked so you can push this directory cleanly, then click **Create repository**.
+
+### 2. Upload or Push This Directory
+
+**Option A — Push with Git (recommended):**
+
+Open a terminal inside this unzipped folder and run:
+
+\`\`\`bash
+git init
+git add .
+git commit -m "Initial WOD Wiki feed"
+git branch -M main
+git remote add origin ${remoteUrl}
+git push -u origin main
+\`\`\`
+
+**Option B — Upload in the GitHub Web UI:**
+
+1. On your new empty repository page, click **uploading an existing file**.
+2. Drag and drop the contents of this folder (including \`markdown/\`, \`dist/\`, \`package.json\`, \`README.md\`, and \`.github/\`).
+3. Commit directly to the \`main\` branch.
+
+### 3. Enable GitHub Pages
+
+**Option A — Automatic rebuilds with GitHub Actions (recommended):**
+
+1. Open your repository on GitHub and go to **Settings → Pages**.
+2. Under **Build and deployment → Source**, choose **GitHub Actions**.
+3. The included \`.github/workflows/publish-feed.yml\` workflow will run automatically on every push to \`main\` (or click **Actions → Publish feed → Run workflow** to trigger it immediately).
+
+**Option B — Static hosting from \`dist/\` (zero-build):**
+
+If you prefer not to run GitHub Actions, the \`dist/\` folder already contains the pre-compiled static feed (\`manifest.json\`, \`indexes/\`, \`chunks/\`, and \`index.html\`). Deploy \`dist/\` directly to GitHub Pages, Cloudflare Pages, Netlify, or any static web host with CORS enabled.
+
+### 4. Get Your Live Feed URL
+
+Once deployment finishes, your feed is live at:
+
+- **Feed URL:** \`${liveFeedUrl}\`
+- **Manifest:** \`${liveFeedUrl}manifest.json\`
+- **Human-readable Landing Page & QR Code:** \`${liveFeedUrl}index.html\`
+
+### 5. Subscribe & Share
+
+- **Subscribe in WOD Wiki:** Open WOD Wiki → **Feeds** → **Subscribe**, and paste \`${liveFeedUrl}\`.
+- **Direct Subscribe Link:** \`https://wod.wiki/subscribe?url=${encodedLiveFeedUrl}\` (or replace \`https://wod.wiki\` with your self-hosted WOD Wiki URL).
+- **Share in person:** Open \`${liveFeedUrl}\` in any browser to display the built-in QR code for whole-feed or single-notebook subscriptions.
+
+### 6. Updating Your Feed Later
+
+You have two easy ways to publish updates:
+
+1. **Re-export from WOD Wiki:** Open **Publish Feed** in WOD Wiki, export a fresh \`.zip\` (or write directly to your local repo folder with **Export to Folder**), copy the updated files into your repo, and run:
+   \`\`\`bash
+   git add .
+   git commit -m "Update workout feed"
+   git push
+   \`\`\`
+2. **Edit Markdown directly on GitHub:** Edit or add \`.md\` files under \`markdown/notebooks/<slug>/\` on GitHub and commit to \`main\`. GitHub Actions will rebuild \`dist/\` and redeploy your feed automatically.
+
+## Included Notebooks
+
+${notebookLines}
+
+## Repository Layout
 
 - \`markdown/notebooks/<slug>/*.md\` — Canonical workout & note Markdown with YAML frontmatter.
 - \`markdown/notebooks/<slug>/*.jsonl\` — Optional companion Session, BlockRevision, and EventRecord telemetry (present only for Sessions explicitly marked public).
 - \`dist/\` — Pre-compiled static Seed artifacts (\`manifest.json\`, \`indexes/\`, \`chunks/\`, \`index.html\`), ready for static hosting or rebuilt on push via GitHub Actions.
+- \`.github/workflows/publish-feed.yml\` — GitHub Actions workflow that runs \`wod build . --output dist\` and deploys to GitHub Pages on push to \`main\`.
+- \`package.json\` — Declares \`@bitcobblers/wod-wiki-tools\` and the \`build\` script for local or CI builds.
 `;
+}
+
+function repoReadmeMarkdown(
+  name: string,
+  description?: string,
+  repositoryUrl?: string,
+  notebooks?: ReadonlyArray<{ slug: string; label: string; count: number }>,
+  totalNotes?: number,
+  totalPublicSessions?: number,
+): string {
+  return buildFeedRepositoryReadme({
+    name,
+    description,
+    repositoryUrl,
+    notebooks,
+    totalNotes,
+    totalPublicSessions,
+  });
 }
 
 async function compileSeedRowForNote(params: {
@@ -545,13 +688,17 @@ async function collectPublicStorageState(
 export async function recordPublishedFeedCheckpoint(
   storage: IStorage,
   report: Pick<PublishFeedReport, 'manifest' | 'manifestSha256'>,
+  meta?: { targetKind?: PublishTargetKind; exportedAt?: string },
 ): Promise<void> {
   const chunkShas: Record<string, string> = {};
   for (const c of report.manifest.chunks) chunkShas[c.id] = c.sha256;
+  const exportedAt = meta?.exportedAt ?? report.manifest.builtAt;
   const cp: PublishedFeedCheckpoint = {
     key: PUBLISHED_FEED_META_KEY,
     version: report.manifest.version,
     builtAt: report.manifest.builtAt,
+    lastExportedAt: exportedAt,
+    ...(meta?.targetKind ? { targetKind: meta.targetKind } : {}),
     manifestSha256: report.manifestSha256,
     chunkShas,
   };
@@ -887,7 +1034,24 @@ export async function publishFeedFromStorage(
       await tree.write('.github/workflows/publish-feed.yml', encodeUtf8(repoWorkflowYaml()));
     }
     if (!(await tree.stat('README.md'))) {
-      await tree.write('README.md', encodeUtf8(repoReadmeMarkdown(feedName, options.description)));
+      const readmeNotebooks = manifestNotebooks.map((nb) => ({
+        slug: notebookSlugForChunkId(nb.notebookId) ?? nb.notebookId,
+        label: nb.label,
+        count: nb.count,
+      }));
+      await tree.write(
+        'README.md',
+        encodeUtf8(
+          repoReadmeMarkdown(
+            feedName,
+            options.description,
+            safeRepoUrl,
+            readmeNotebooks,
+            totalNotes,
+            totalPublicSessions,
+          ),
+        ),
+      );
     }
   }
 
@@ -937,6 +1101,10 @@ export async function checkUnpublishedFeedChanges(
   let priorChunkShas: Record<string, string> | undefined = state.storedCheckpoint?.chunkShas;
   let publishedVersion: number | null = state.storedCheckpoint?.version ?? null;
   let builtAt: string | null = state.storedCheckpoint?.builtAt ?? null;
+  const lastExportedAt: string | null =
+    state.storedCheckpoint?.lastExportedAt ?? state.storedCheckpoint?.builtAt ?? null;
+  const manifestSha256: string | null = state.storedCheckpoint?.manifestSha256 ?? null;
+  const targetKind: PublishTargetKind | undefined = state.storedCheckpoint?.targetKind;
 
   if (currentTree) {
     try {
@@ -951,12 +1119,19 @@ export async function checkUnpublishedFeedChanges(
     }
   }
 
+  const checkpointMeta = {
+    lastExportedAt: lastExportedAt ?? builtAt,
+    manifestSha256,
+    ...(targetKind ? { targetKind } : {}),
+  };
+
   if (publicNotebooks === 0) {
     const hadPrior = priorChunkShas !== undefined && Object.keys(priorChunkShas).length > 0;
     return {
       hasPublicContent: false,
       publishedVersion,
       builtAt,
+      ...checkpointMeta,
       dirty: hadPrior,
       publicNotebooks: 0,
       publicNotes: 0,
@@ -968,9 +1143,11 @@ export async function checkUnpublishedFeedChanges(
   }
 
   const scratch = new MemoryFeedTree();
+  const checkLayout =
+    options.layout ?? (targetKind === 'github-zip' && !currentTree ? 'repository' : 'feed');
   const compiled = await publishFeedFromStorage(storage, scratch, {
     ...options,
-    layout: 'feed',
+    layout: checkLayout,
     version: publishedVersion ?? 1,
     builtAt: builtAt ?? '1970-01-01T00:00:00.000Z',
     recordCheckpoint: false,
@@ -981,6 +1158,7 @@ export async function checkUnpublishedFeedChanges(
       hasPublicContent: true,
       publishedVersion: null,
       builtAt: null,
+      ...checkpointMeta,
       dirty: true,
       publicNotebooks,
       publicNotes,
@@ -1009,6 +1187,7 @@ export async function checkUnpublishedFeedChanges(
     hasPublicContent: true,
     publishedVersion,
     builtAt,
+    ...checkpointMeta,
     dirty: changes.length > 0,
     publicNotebooks,
     publicNotes,
