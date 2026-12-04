@@ -6,6 +6,8 @@ name: Build Verify
 #                 hosted SQLite browser E2E, and Storybook interaction tests
 #                 (sharing the single package build in one VM to save CPU)
 #   - playground: validation script tests, baseline type gate, isolated unit suite
+#   - databases:  PostgreSQL 16 + libsql-server (sqld) SqlStorage conformance,
+#                 apps/api/check.ts, and cli-extension-check.ts
 
 on:
   workflow_call:
@@ -27,6 +29,8 @@ on:
         value: ${{ jobs.playground.outputs.status }}
       storybook-status:
         value: ${{ jobs.packages.outputs.storybook-status }}
+      databases-status:
+        value: ${{ jobs.databases.outputs.status }}
 
 permissions:
   contents: read
@@ -153,5 +157,86 @@ jobs:
 
       - name: Record status
         id: status
+        if: always()
+        run: echo "status=${{ job.status }}" >> "$GITHUB_OUTPUT"
+
+  databases:
+    name: Verify PostgreSQL & libSQL
+    runs-on: ubuntu-22.04
+    outputs:
+      status: ${{ steps.db-status.outputs.status }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wodwiki
+          POSTGRES_PASSWORD: wodwiki_test_password
+          POSTGRES_DB: wodwiki
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U wodwiki -d wodwiki"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      libsql:
+        image: ghcr.io/tursodatabase/libsql-server:latest
+        env:
+          SQLD_NODE: primary
+        ports:
+          - 8080:8080
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Stamp version
+        if: inputs.version != ''
+        run: bun scripts/stamp-version.ts --version "${{ inputs.version }}"
+
+      - name: Build packages & CLI assets
+        run: bun run build:packages && bun run build:cli:assets
+
+      - name: Wait for libsql-server health endpoint
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8080/health >/dev/null; then
+              echo "libsql-server ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::libsql-server failed to become ready on 127.0.0.1:8080"
+          exit 1
+
+      - name: Verify PostgreSQL (SqlStorage conformance + API server check)
+        env:
+          DB_DRIVER: postgres
+          DATABASE_URL: postgres://wodwiki:wodwiki_test_password@127.0.0.1:5432/wodwiki
+          WOD_CHECK_ALLOW_REMOTE: '1'
+        run: |
+          bun packages/storage/tests/sql-conformance-check.ts
+          bun apps/api/check.ts
+
+      - name: Verify remote libSQL / sqld (SqlStorage conformance + API server check)
+        env:
+          DB_DRIVER: turso
+          DATABASE_URL: http://127.0.0.1:8080
+          WOD_CHECK_ALLOW_REMOTE: '1'
+        run: |
+          bun packages/storage/tests/sql-conformance-check.ts
+          bun apps/api/check.ts
+
+      - name: Verify CLI database persistence (PostgreSQL + libSQL)
+        env:
+          WOD_CLI_CHECK_POSTGRES_URL: postgres://wodwiki:wodwiki_test_password@127.0.0.1:5432/wodwiki
+          WOD_CLI_CHECK_TURSO_URL: http://127.0.0.1:8080
+        run: bun packages/tools/tests/cli-extension-check.ts
+
+      - name: Record databases status
+        id: db-status
         if: always()
         run: echo "status=${{ job.status }}" >> "$GITHUB_OUTPUT"
