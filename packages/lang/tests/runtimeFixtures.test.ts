@@ -37,7 +37,7 @@ describe('runtime scenario fixture catalog', () => {
       const result = runRuntimeScenario(scenario);
 
       if (result.parseErrors.length > 0) {
-        expect.fail(
+        throw new Error(
           `Parse errors in ${file}:\n` +
             result.parseErrors.map((e) => `  line ${e.line}: ${e.message}`).join('\n'),
         );
@@ -51,9 +51,12 @@ describe('runtime scenario fixture catalog', () => {
           failures.push(`  ${header}: ${d.field} expected ${d.expected}, got ${d.actual}`);
         }
       }
+      for (const a of result.assertionDiffs) {
+        failures.push(`  Assertion "${a.expression}": expected ${a.expected}, got ${a.actual}`);
+      }
 
       if (failures.length > 0) {
-        expect.fail(`Runtime scenario "${scenario.title}" failed:\n${failures.join('\n')}`);
+        throw new Error(`Runtime scenario "${scenario.title}" failed:\n${failures.join('\n')}`);
       }
 
       expect(result.status).toBe('pass');

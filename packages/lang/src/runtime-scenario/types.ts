@@ -6,7 +6,9 @@
  * Storybook Runtime Scenario Builder & Runner.
  */
 
-import type { ICodeStatement, IOutputStatement } from '@bitcobblers/wod-wiki-core';
+import type { ICodeStatement, IOutputStatement, TagIndex } from '@bitcobblers/wod-wiki-core';
+import type { PropertyRuleInput } from '../analytics/calc/shakeOutQueue';
+import type { ReferenceIndex } from '../effort-registry/reference-resolution';
 import type {
   ProjectedSecondaryTimer,
   SessionExecutionStatus,
@@ -14,12 +16,19 @@ import type {
 } from '../runtime/projection/SessionClockProjection';
 import type { LiveSessionTelemetryFrame } from '../runtime/projection/LiveSessionTelemetry';
 import type { TimerDirection } from '../runtime/memory/MemoryTypes';
+import type { RuntimeTrace } from './traceQuery';
+
+export type RuntimeScenarioDialect = 'time' | 'log';
 
 export type RuntimeScenarioAction =
   | { kind: 'start' }
   | { kind: 'next' }
   | { kind: 'tick'; ms: number }
   | { kind: 'advance'; ms: number }
+  | { kind: 'pause' }
+  | { kind: 'resume' }
+  | { kind: 'abort' }
+  | { kind: 'finalize' }
   | { kind: 'event'; name: string; data?: Record<string, unknown> };
 
 export interface RoundExpectation {
@@ -47,6 +56,8 @@ export interface RuntimeStepExpectation {
   outputsAdded?: number;
   /** Assert a popped block or system pop output in this step carried this completionReason. */
   popReason?: string;
+  /** Compact trace assertion expressions evaluated against outputs emitted in this step. */
+  assertions?: string[];
 }
 
 export interface RuntimeScenarioStep {
@@ -60,9 +71,23 @@ export interface RuntimeScenarioStep {
 export interface RuntimeScenario {
   title: string;
   description?: string;
+  /** Fence dialect ('time' | 'log'). Defaults to 'time'. */
+  dialect?: RuntimeScenarioDialect;
   sport?: string;
+  /** Active tag slugs for the whole run (passed as `activeTags` to analytics). */
+  tags?: string[];
+  /** Optional tag index for tag contribution resolution (programmatic use). */
+  tagIndex?: TagIndex;
+  /** Stacked Property Note metric/summary rules active for this scenario. */
+  propertySources?: PropertyRuleInput[];
+  /** Optional user profile attributes (e.g. vo2max) for analytics calculations. */
+  userProfile?: { vo2max?: number };
+  /** Optional shared reference index for canonical effort/equipment resolution. */
+  references?: ReferenceIndex;
   script: string;
   steps: RuntimeScenarioStep[];
+  /** Scenario-level trace assertion expressions evaluated after finalization. */
+  assertions?: string[];
 }
 
 export interface FrozenTimerState {
@@ -114,6 +139,12 @@ export interface StepExpectationDiff {
   actual: string;
 }
 
+export interface ScenarioAssertionDiff {
+  expression: string;
+  expected: string;
+  actual: string;
+}
+
 export interface RuntimeStepSnapshot {
   stepIndex: number;
   action: RuntimeScenarioAction;
@@ -130,6 +161,8 @@ export interface RuntimeStepSnapshot {
   clockFrame: FrozenClockFrame;
   /** Outputs emitted during this step only. */
   outputsAdded: FrozenOutputSnapshot[];
+  /** Raw IOutputStatement records emitted during this step only. */
+  rawOutputsAdded: readonly IOutputStatement[];
   /** Total cumulative outputs emitted up to and including this step. */
   totalOutputs: number;
   /** Raw cumulative IOutputStatement records up to this step (for UI OutputStatementsTable & WQL). */
@@ -154,6 +187,16 @@ export interface RuntimeScenarioResult {
   /** Full compiled ICodeStatement objects for rich UI StatementStrip rendering. */
   statements: readonly ICodeStatement[];
   steps: RuntimeStepSnapshot[];
+  /** Canonical persisted output stream (all runtime outputs + finalized analytics). */
+  outputs: readonly IOutputStatement[];
+  /** Finalized `outputType: 'analytics'` statements materialized by `finalizeAnalytics()`. */
+  finalizedAnalytics: readonly IOutputStatement[];
+  /** Final live session telemetry snapshot captured prior to analytics finalization. */
+  telemetry?: LiveSessionTelemetryFrame;
+  /** Composable trace query & assertion wrapper over the full scenario run. */
+  trace: RuntimeTrace;
+  /** Failed scenario-level assertions from `scenario.assertions`. */
+  assertionDiffs: ScenarioAssertionDiff[];
   status: 'pass' | 'fail';
   passedChecks: number;
   failedChecks: number;

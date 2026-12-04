@@ -2,9 +2,10 @@
  * Pure synchronous runtime scenario runner.
  *
  * Compiles a Whiteboard Script, drives `ScriptRuntime` on a deterministic
- * `MockClock` through every step in a `RuntimeScenario`, captures frozen
- * snapshots (stack, push/pop diffs, timers, rounds, outputs, clock projection),
- * and evaluates any pinned expectations.
+ * `MockClock` through every step in a `RuntimeScenario`, wires the full
+ * `AnalyticsEngine` pipeline (`createAnalyticsEngineForBlock` +
+ * `runtime.finalizeAnalytics()`), captures frozen snapshots, constructs a
+ * composable `RuntimeTrace`, and evaluates step & scenario assertions.
  */
 
 import { MetricType, type IMetric, type IOutputStatement } from '@bitcobblers/wod-wiki-core';
@@ -12,6 +13,7 @@ import { createAnalyticsEngineForBlock } from '../analytics';
 import { parseScript } from '../parser';
 import { renderMetric } from '../parser-fixture';
 import {
+  AbortSessionAction,
   StartSessionAction,
   createCompiler,
   EventBus,
@@ -23,10 +25,12 @@ import {
   ScriptRuntime,
   calculateElapsed,
   type IRuntimeBlock,
+  type LiveSessionTelemetryFrame,
   type RoundState,
   type TimerState,
   type SessionExecutionStatus,
 } from '../runtime';
+import { createRuntimeTrace } from './traceQuery';
 import type {
   FrozenBlockSnapshot,
   FrozenOutputSnapshot,
@@ -37,6 +41,7 @@ import type {
   RuntimeScenarioStep,
   RuntimeStepExpectation,
   RuntimeStepSnapshot,
+  ScenarioAssertionDiff,
   StepExpectationDiff,
 } from './types';
 
@@ -224,7 +229,34 @@ function evaluateExpectation(
     }
   }
 
+  if (expect.assertions && expect.assertions.length > 0) {
+    const stepTrace = createRuntimeTrace({ outputs: snapshot.rawOutputsAdded });
+    for (const expr of expect.assertions) {
+      const res = stepTrace.evaluateAssertion(expr);
+      if (!res.passed) {
+        diffs.push({
+          field: 'assertions',
+          expected: `${expr} (${res.expected})`,
+          actual: res.actual,
+        });
+      }
+    }
+  }
+
   return diffs;
+}
+
+function countExpectChecks(expect: RuntimeStepExpectation): number {
+  let count = 0;
+  for (const [key, value] of Object.entries(expect)) {
+    if (value === undefined) continue;
+    if (key === 'assertions' && Array.isArray(value)) {
+      count += value.length;
+    } else {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -251,6 +283,10 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
       parsedStatements,
       statements: parsed.statements,
       steps: [],
+      outputs: [],
+      finalizedAnalytics: [],
+      trace: createRuntimeTrace({ outputs: [] }),
+      assertionDiffs: [],
       status: 'fail',
       passedChecks: 0,
       failedChecks: parseErrors.length,
@@ -274,18 +310,28 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
     nowProvider,
   );
 
-  const { engine, analyticsContext } = createAnalyticsEngineForBlock({
-    id: 'scenario-block',
-    content: scenario.script,
-    statements: parsed.statements,
-    sport: scenario.sport,
-    version: 1,
-    startLine: 0,
-    endLine: scenario.script.split('\n').length,
-    dialect: 'time',
-    state: 'idle',
-    createdAt: BASE_TIMESTAMP_MS,
-  });
+  const dialect = scenario.dialect ?? 'time';
+  const { engine, analyticsContext } = createAnalyticsEngineForBlock(
+    {
+      id: 'scenario-block',
+      content: scenario.script,
+      statements: parsed.statements,
+      sport: scenario.sport,
+      version: 1,
+      startLine: 0,
+      endLine: scenario.script.split('\n').length,
+      dialect,
+      state: 'idle',
+      createdAt: BASE_TIMESTAMP_MS,
+    },
+    {
+      ...(scenario.propertySources ? { propertySources: scenario.propertySources } : {}),
+      ...(scenario.tags ? { activeTags: scenario.tags } : {}),
+      ...(scenario.tagIndex ? { tags: scenario.tagIndex } : {}),
+      ...(scenario.userProfile ? { userProfile: scenario.userProfile } : {}),
+      ...(scenario.references ? { references: scenario.references } : {}),
+    },
+  );
   runtime.analyticsContext = analyticsContext;
   runtime.setAnalyticsEngine(engine);
 
@@ -303,6 +349,19 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
   let outputCursor = 0;
   let hasStarted = false;
   let isPaused = false;
+  let hasFinalized = false;
+  let finalizedAnalytics: IOutputStatement[] = [];
+  let finalizeIdempotent: boolean | undefined;
+  let finalTelemetry: LiveSessionTelemetryFrame | undefined;
+
+  const finalizeOnce = () => {
+    if (hasFinalized) return;
+    hasFinalized = true;
+    finalTelemetry = projectLiveSessionTelemetry(runtime);
+    finalizedAnalytics = runtime.finalizeAnalytics();
+    const secondCall = runtime.finalizeAnalytics();
+    finalizeIdempotent = secondCall.length === 0;
+  };
 
   // Ensure a scenario with no leading `start` still initializes the session at step 0.
   const normalizedSteps: RuntimeScenarioStep[] =
@@ -313,6 +372,8 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
   const stepSnapshots: RuntimeStepSnapshot[] = [];
   let passedChecks = 0;
   let failedChecks = 0;
+  let persistedOutputs: readonly IOutputStatement[];
+  const assertionDiffs: ScenarioAssertionDiff[] = [];
 
   const dispatchAction = (action: RuntimeScenarioAction) => {
     switch (action.kind) {
@@ -335,6 +396,29 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
         break;
       case 'advance':
         clock.advance(action.ms);
+        break;
+      case 'pause':
+        isPaused = true;
+        runtime.handle({
+          name: 'timer:pause',
+          timestamp: clock.currentDate,
+          data: { source: 'runtime-scenario' },
+        });
+        break;
+      case 'resume':
+        isPaused = false;
+        runtime.handle({
+          name: 'timer:resume',
+          timestamp: clock.currentDate,
+          data: { source: 'runtime-scenario' },
+        });
+        break;
+      case 'abort':
+        isPaused = false;
+        runtime.do(new AbortSessionAction());
+        break;
+      case 'finalize':
+        finalizeOnce();
         break;
       case 'event':
         if (action.name === 'timer:pause' || action.name === 'pause') isPaused = true;
@@ -383,6 +467,7 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
       }
 
       const outputsAdded = allOutputs.slice(outputCursor);
+      const rawOutputsAdded = rawOutputs.slice(outputCursor);
       outputCursor = allOutputs.length;
 
       const hasWaiting = currentSnapshots.some((b) => b.blockType === 'WaitingToStart');
@@ -420,6 +505,7 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
           upNext: projected.upNext,
         },
         outputsAdded,
+        rawOutputsAdded,
         totalOutputs: allOutputs.length,
         rawOutputs: [...rawOutputs],
         telemetry,
@@ -434,7 +520,7 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
           : 'fail';
 
       if (step.expect) {
-        const checkCount = Object.keys(step.expect).length;
+        const checkCount = countExpectChecks(step.expect);
         failedChecks += diffs.length;
         passedChecks += Math.max(0, checkCount - diffs.length);
       }
@@ -448,9 +534,37 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
       prevLiveBlocks = currentLiveMap;
       prevSnapshots = currentSnapMap;
     });
+
+    // Always finalize analytics at scenario completion if not explicitly finalized earlier.
+    finalizeOnce();
+    persistedOutputs = runtime.getOutputStatements();
   } finally {
     unsubOutput();
     runtime.dispose();
+  }
+
+  const trace = createRuntimeTrace({
+    outputs: persistedOutputs,
+    steps: stepSnapshots,
+    finalizedAnalytics,
+    telemetry: finalTelemetry,
+    finalizeIdempotent,
+  });
+
+  if (scenario.assertions && scenario.assertions.length > 0) {
+    for (const expr of scenario.assertions) {
+      const res = trace.evaluateAssertion(expr);
+      if (res.passed) {
+        passedChecks += 1;
+      } else {
+        failedChecks += 1;
+        assertionDiffs.push({
+          expression: expr,
+          expected: res.expected,
+          actual: res.actual,
+        });
+      }
+    }
   }
 
   return {
@@ -459,6 +573,11 @@ export function runRuntimeScenario(scenario: RuntimeScenario): RuntimeScenarioRe
     parsedStatements,
     statements: parsed.statements,
     steps: stepSnapshots,
+    outputs: persistedOutputs,
+    finalizedAnalytics,
+    ...(finalTelemetry ? { telemetry: finalTelemetry } : {}),
+    trace,
+    assertionDiffs,
     status: failedChecks === 0 ? 'pass' : 'fail',
     passedChecks,
     failedChecks,
