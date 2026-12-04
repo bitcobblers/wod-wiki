@@ -432,7 +432,7 @@ export function EquipmentDetailPage() {
         }
       >
         {isCreateDirty && (
-          <Badge variant="outline" data-testid="create-draft-unsaved-badge">
+          <Badge variant="outline" data-testid={TEST_IDS.CREATE_DRAFT_UNSAVED_BADGE}>
             Unsaved draft
           </Badge>
         )}
@@ -687,7 +687,7 @@ export function EquipmentDetailPage() {
         }}
       >
         <AlertDialogBackdrop />
-        <AlertDialogContent data-testid="equipment-delete-dialog">
+        <AlertDialogContent data-testid={TEST_IDS.EQUIPMENT_DELETE_DIALOG}>
           <DialogHeader>
             <AlertDialogTitle>{scopedNotebookId ? 'Delete scoped override?' : 'Delete custom equipment?'}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -705,7 +705,7 @@ export function EquipmentDetailPage() {
             <AlertDialogClose
               disabled={deletingEquipment}
               onClick={() => setDeleteError(null)}
-              data-testid="equipment-delete-cancel"
+              data-testid={TEST_IDS.EQUIPMENT_DELETE_CANCEL}
             >
               Cancel
             </AlertDialogClose>
@@ -715,7 +715,7 @@ export function EquipmentDetailPage() {
               disabled={deletingEquipment}
               data-agent-confirm={`Deletes equipment "${equipment.label}"`}
               action={() => handleConfirmDelete()}
-              data-testid="equipment-delete-confirm"
+              data-testid={TEST_IDS.EQUIPMENT_DELETE_CONFIRM}
             >
               {deletingEquipment ? 'Deleting…' : scopedNotebookId ? 'Delete override' : 'Delete equipment'}
             </AlertDialogClose>

@@ -740,7 +740,7 @@ export function EffortDetailPage() {
         </Button>
       )}>
         {isCreateDirty && (
-          <Badge variant="outline" data-testid="create-draft-unsaved-badge">
+          <Badge variant="outline" data-testid={TEST_IDS.CREATE_DRAFT_UNSAVED_BADGE}>
             Unsaved draft
           </Badge>
         )}

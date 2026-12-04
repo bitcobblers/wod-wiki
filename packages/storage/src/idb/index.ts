@@ -125,6 +125,9 @@ function isKeyRange(key: unknown): key is IDBKeyRange {
     && ('lower' in key || 'upper' in key || 'lowerOpen' in key || 'upperOpen' in key);
 }
 
+const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
+  value instanceof ArrayBuffer || Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+
 /** Approximate encoded op-log size of one mutation: JSON envelope plus
  *  base64-inflated binary cells (ArrayBuffer serializes as {} in JSON, so a
  *  plain JSON.stringify would undercount attachment-heavy batches). */
@@ -137,7 +140,7 @@ function mutationBytes(op: SyncMutation): number {
     ? Reflect.get(value, field)
     : undefined;
   bytes += typeof data === 'string' ? data.length
-    : data instanceof ArrayBuffer ? Math.ceil(data.byteLength / 3) * 4 + 64
+    : isArrayBuffer(data) ? Math.ceil(data.byteLength / 3) * 4 + 64
       : JSON.stringify(op.value)?.length ?? 0;
   return bytes;
 }
@@ -1090,7 +1093,7 @@ async function assertBinaryPreserved(sourceOps: ScratchOp[], converted: IndexedD
     const after = restored.data;
     if (typeof before === 'string' || typeof after === 'string') {
       if (before !== after) throw new Error(`attachment ${id} payload changed during conversion; copy aborted, source untouched`);
-    } else if (!(before instanceof ArrayBuffer) || !(after instanceof ArrayBuffer) || !arrayBuffersEqual(before, after)) {
+    } else if (!isArrayBuffer(before) || !isArrayBuffer(after) || !arrayBuffersEqual(before, after)) {
       throw new Error(`attachment ${id} payload changed during conversion; copy aborted, source untouched`);
     }
   }

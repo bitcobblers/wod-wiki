@@ -73,6 +73,9 @@ function presentable(err: unknown, secret?: string): string {
 }
 
 
+const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
+  value instanceof ArrayBuffer || Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+
 /** Approximate encoded op-log size of one outbox entry: JSON envelope plus
  *  base64-inflated binary cells (ArrayBuffer serializes as {} in JSON, so a
  *  plain JSON.stringify would undercount attachment-heavy batches). */
@@ -87,7 +90,7 @@ function entryBytes(entry: { ops: SyncMutation[] }): number {
       ? Reflect.get(value, field)
       : undefined;
     bytes += typeof data === 'string' ? data.length
-      : data instanceof ArrayBuffer ? Math.ceil(data.byteLength / 3) * 4 + 64
+      : isArrayBuffer(data) ? Math.ceil(data.byteLength / 3) * 4 + 64
         : JSON.stringify(op.value)?.length ?? 0;
   }
   return bytes;
