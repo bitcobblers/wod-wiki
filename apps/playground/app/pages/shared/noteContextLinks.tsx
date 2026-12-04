@@ -177,7 +177,7 @@ export function noteOwnership(
   if (isPlayground || ref.kind === 'playground') {
     const name = playgroundRouteName({ id, slug: entry.slug })
     return {
-      zone: 'notebooks',
+      zone: 'journal',
       up: { id: 'playgrounds', title: 'Playgrounds', to: playgroundsPath() },
       stamps: [`/playground/${name}`],
     }

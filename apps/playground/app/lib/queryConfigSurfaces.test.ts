@@ -32,7 +32,6 @@ describe('queryConfigSurfaces — registry', () => {
       '/equipment',
       '/tags',
       '/sessions',
-      '/playgrounds',
     ]) {
       expect(queryConfigSurface(id)).toBeDefined()
     }

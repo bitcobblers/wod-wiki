@@ -53,3 +53,17 @@ export function PlanRedirect(): ReactNode {
   const suffix = search && search.startsWith('?') ? `${search}&mode=plan` : '?mode=plan'
   return <Navigate to={`/journal${suffix}`} replace />
 }
+
+/**
+ * Redirect retired `/playgrounds` list route → `/journal?q=%3Aplayground%7B%7D` (ADR 0010).
+ * Preserves any caller-supplied `?q=` or other query parameters (e.g. `?layout=cards`).
+ */
+export function PlaygroundsRedirect(): ReactNode {
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  if (!params.has('q')) {
+    params.set('q', ':playground{}')
+  }
+  const search = params.toString()
+  return <Navigate to={`/journal?${search}${location.hash}`} replace />
+}

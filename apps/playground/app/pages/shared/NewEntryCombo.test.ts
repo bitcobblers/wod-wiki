@@ -50,7 +50,6 @@ describe('routeSupportsCreation', () => {
   it.each([
     '/',
     '/journal',
-    '/playgrounds',
     '/notebooks',
     '/notebook/training',
     '/pages',

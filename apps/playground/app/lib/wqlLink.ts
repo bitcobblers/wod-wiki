@@ -58,12 +58,12 @@ export function wqlStreamHref(rawQuery: string): string | null {
       if (notebookFilter) {
         const slug = notebookSlugFromId(notebookFilter)
         if (slug === 'journal') return `/journal${q}`
-        if (slug === 'playground') return `/playgrounds${q}`
+        if (slug === 'playground') return `/journal${q}`
         return `/notebook/${encodeURIComponent(slug)}${q}`
       }
       const source = singleValue(parsed.filters, 'source')
       if (source === 'journal') return `/journal${q}`
-      if (source === 'playground') return `/playgrounds${q}`
+      if (source === 'playground') return `/journal${q}`
       if (source === 'feeds' || source === 'notebooks' || source === 'notebook' || source === 'guides') return `/notes${q}`
       if (singleValue(parsed.filters, 'type') === 'dashboard') return `/dashboards${q}`
       return `/notes${q}`

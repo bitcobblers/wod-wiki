@@ -294,20 +294,22 @@ export function createResultDetailProfile(resultId: string): StreamProfile {
     emptyMessage: `No segment records found for result ${resultId}.`,
   }
 }
-/** /notebook/:slug — stream profile for one notebook */
+/** /notebook/:slug — unified stream profile for one notebook (Wiki + Calendar, ADR 0010). */
 export function createNotebookProfile(notebookSlug: string): StreamProfile {
   // ponytail: strip community- or notebook. prefixes so deep queries match imported corpus slugs.
   const cleanSlug = canonicalNotebookSlug(notebookSlug);
   return {
     route: `/notebook/${notebookSlug}`,
     title: resolveNotebookDisplayTitle(cleanSlug),
-    defaultWql: `:note{notebook:${cleanSlug}} by {date}`,
+    // Drop forced `by {date}` so undated Wiki pages and guides render cleanly alongside dated workouts.
+    defaultWql: `:note{notebook:${cleanSlug}}`,
     level: 'note',
     target: 'note',
     scopeOptions: ['notebooks'],
     shelfVisible: false,
     defaultLayout: 'cards',
-    // One notebook's notes carry dates — the calendar layouts place them.
+    availableLayouts: ['cards', 'rows', 'feed', 'agenda', 'planner'],
+    // One notebook's dated notes/schedules render in Calendar mode (Agenda/Planner); undated notes in Wiki mode.
     calendarCapable: true,
     notebookSlug: cleanSlug,
     legacy: createContentLegacyConfig('notebooks'),
@@ -324,7 +326,6 @@ const PROFILES_BY_ROUTE: Record<string, StreamProfile> = {
   '/equipment': EQUIPMENT_STREAM_PROFILE,
   '/tags': TAGS_STREAM_PROFILE,
   '/sessions': SESSIONS_STREAM_PROFILE,
-  '/playgrounds': PLAYGROUNDS_STREAM_PROFILE,
 }
 
 export function getStreamProfile(route: string): StreamProfile | undefined {

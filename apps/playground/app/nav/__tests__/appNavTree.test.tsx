@@ -74,26 +74,26 @@ describe('appNavTree - Flattened listing zones', () => {
       expect(zone.action).toEqual({ type: 'route', to: route })
     }
   })
-  it('lights Notebooks for notebooks and playgrounds routes', () => {
+  it('lights Notebooks for notebooks routes and Journal for journal, day, and playground routes', () => {
     const tree = buildAppNavTree(() => {})
     const notebooks = tree.find(item => item.id === 'notebooks')!
 
     expect(notebooks.isActive!(mockLocation('/notebooks'))).toBe(true)
     expect(notebooks.isActive!(mockLocation('/notebook/dan-john'))).toBe(true)
-    expect(notebooks.isActive!(mockLocation('/playgrounds'))).toBe(true)
-    expect(notebooks.isActive!(mockLocation('/playground/example'))).toBe(true)
-    // Journal has its own L1 zone now
+    expect(notebooks.isActive!(mockLocation('/playground/example'))).toBe(false)
+    // Journal has its own L1 zone now (including /playground/:id)
     expect(notebooks.isActive!(mockLocation('/journal'))).toBe(false)
     expect(notebooks.isActive!(mockLocation('/feeds'))).toBe(false)
     expect(notebooks.isActive!(mockLocation('/notes'))).toBe(false)
   })
 
-  it('lights Journal for journal and day routes', () => {
+  it('lights Journal for journal, day, and playground routes', () => {
     const tree = buildAppNavTree(() => {})
     const journal = tree.find(item => item.id === 'journal')!
 
     expect(journal.isActive!(mockLocation('/journal'))).toBe(true)
     expect(journal.isActive!(mockLocation('/day/2026-10-26'))).toBe(true)
+    expect(journal.isActive!(mockLocation('/playground/example'))).toBe(true)
     expect(journal.isActive!(mockLocation('/notebooks'))).toBe(false)
     expect(journal.isActive!(mockLocation('/pages'))).toBe(false)
   })
@@ -171,16 +171,17 @@ describe('appNavTree - Notebooks zone views (Journal / Playgrounds)', () => {
     expect(screen.queryByText('Playgrounds')).toBeNull()
   })
 
-  it('renders the playgrounds view panel on /playgrounds', () => {
+  it('renders the journal view panel on /playground/:id (playgrounds folded into journal)', () => {
     render(
-      <MemoryRouter initialEntries={['/playgrounds']}>
+      <MemoryRouter initialEntries={['/playground/example']}>
         <NavProvider tree={appNavTree}>
           <NavSidebar />
         </NavProvider>
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('All playgrounds')).toBeDefined()
+    expect(screen.getByText('My Notes')).toBeDefined()
+    expect(screen.getByText('Playgrounds')).toBeDefined()
   })
 
   it('binds each view panel to its own canonical route storage — saved shortcuts survive the zone fold', async () => {

@@ -95,7 +95,8 @@ describe('streamProfile', () => {
     expect(isStreamRoute('/pages')).toBe(true)
     expect(isStreamRoute('/efforts')).toBe(true)
     expect(isStreamRoute('/sessions')).toBe(true)
-    expect(isStreamRoute('/playgrounds')).toBe(true)
+    // /playgrounds is retired and redirects to /journal?q=:playground{} (ADR 0010)
+    expect(isStreamRoute('/playgrounds')).toBe(false)
     // trailing slashes normalize
     expect(isStreamRoute('/journal/')).toBe(true)
     // dynamic stream routes
@@ -123,7 +124,7 @@ describe('streamProfile', () => {
     expect(getStreamProfile('/pages')?.route).toBe('/pages')
     expect(getStreamProfile('/efforts')?.route).toBe('/efforts')
     expect(getStreamProfile('/sessions')?.route).toBe('/sessions')
-    expect(getStreamProfile('/playgrounds')?.route).toBe('/playgrounds')
+    expect(getStreamProfile('/playgrounds')).toBeUndefined()
 
     // getStreamProfile returns undefined for unknown routes
     expect(getStreamProfile('/unknown')).toBeUndefined()
@@ -136,9 +137,10 @@ describe('streamProfile', () => {
     expect(profile).toBeDefined()
     expect(profile?.route).toBe('/notebook/dan-john')
     expect(profile?.title).toBe('Dan John Kettlebell')
-    expect(profile?.defaultWql).toBe(':note{notebook:dan-john} by {date}')
+    expect(profile?.defaultWql).toBe(':note{notebook:dan-john}')
     expect(profile?.notebookSlug).toBe('dan-john')
     expect(profile?.defaultLayout).toBe('cards')
+    expect(profile?.availableLayouts).toEqual(['cards', 'rows', 'feed', 'agenda', 'planner'])
     expect(profile?.level).toBe('note')
   })
 
@@ -146,7 +148,7 @@ describe('streamProfile', () => {
     const profile = getStreamProfile('/notebook/community-crossfit-girls')
     expect(profile).toBeDefined()
     expect(profile?.title).toBe('CrossFit Girls')
-    expect(profile?.defaultWql).toBe(':note{notebook:crossfit-girls} by {date}')
+    expect(profile?.defaultWql).toBe(':note{notebook:crossfit-girls}')
     expect(profile?.notebookSlug).toBe('crossfit-girls')
   })
 
