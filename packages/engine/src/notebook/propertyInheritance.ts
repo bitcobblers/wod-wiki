@@ -26,16 +26,22 @@ import {
   type TagTypeRecord,
 } from '@bitcobblers/wod-wiki-core';
 import {
+  EffortResolver,
+  InMemoryEffortRegistry,
+  bundledEfforts,
   createReferenceIndex,
   documentToEffort,
   documentToEquipment,
   documentToTag,
+  extractPropertyRulesFromMeta,
+  type CreateAnalyticsEngineOptions,
   type IEffort,
   type IEquipment,
+  type PropertyRuleInput,
   type ReferenceIndex,
 } from '@bitcobblers/wod-wiki-lang';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
-import { notebookOfItem, notebooksOfItem } from '@bitcobblers/wod-wiki-wql';
+import { notebookOfItem, notebooksOfItem, parseFrontmatter } from '@bitcobblers/wod-wiki-wql';
 import { readFrontmatterMeta } from '../exchange';
 
 export type PropertyInheritanceMode = 'source-first' | 'custom-runtime';
@@ -635,4 +641,86 @@ export async function promoteReferencedOverridesToNotebook(
   }
 
   return [...existingByKey.values()];
+}
+
+const FRONTMATTER_TAG_KEYS = [
+  'tags',
+  'category',
+  'domain',
+  'format',
+  'equipment',
+  'quality',
+  'intent',
+  'discipline',
+  'intensity',
+  'sound',
+] as const;
+
+/**
+ * Assemble `CreateAnalyticsEngineOptions` for a workout run from the Note's
+ * frontmatter (`metrics.*` / `summaries.*` / `widgets.*` + authored tags) and
+ * its resolved Notebook-scoped Property catalog (`tagIndex`, `referenceIndex`,
+ * and overridden `efforts`).
+ */
+export function buildAnalyticsOptionsForNote(
+  noteRawContent: string | undefined,
+  catalog: ResolvedScopedCatalog | undefined,
+  overrides?: CreateAnalyticsEngineOptions,
+): CreateAnalyticsEngineOptions {
+  const tags = overrides?.tags ?? catalog?.tagIndex;
+  const references = overrides?.references ?? catalog?.referenceIndex;
+
+  let effortResolver = overrides?.effortResolver;
+  if (!effortResolver && catalog && catalog.efforts.length > 0) {
+    const registry = new InMemoryEffortRegistry();
+    registry.seed(bundledEfforts);
+    registry.seed(catalog.efforts);
+    effortResolver = new EffortResolver(registry);
+  }
+
+  const propertySources: PropertyRuleInput[] = [];
+  const activeTags: string[] = [];
+
+  if (noteRawContent && noteRawContent.trimStart().startsWith('---')) {
+    const { meta } = parseFrontmatter(noteRawContent);
+    const noteSource = extractPropertyRulesFromMeta(meta, 'note', 'note-frontmatter');
+    if (
+      Object.keys(noteSource.metrics ?? {}).length > 0 ||
+      Object.keys(noteSource.summaries ?? {}).length > 0 ||
+      Object.keys(noteSource.widgets ?? {}).length > 0
+    ) {
+      propertySources.push(noteSource);
+    }
+    if (tags) {
+      for (const key of FRONTMATTER_TAG_KEYS) {
+        const raw = meta[key];
+        const values = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+        for (const item of values) {
+          const slug = String(item).trim();
+          if (slug && tags.resolve(slug) && !activeTags.includes(slug)) {
+            activeTags.push(slug);
+          }
+        }
+      }
+    }
+  }
+
+  if (overrides?.propertySources?.length) {
+    propertySources.push(...overrides.propertySources);
+  }
+  for (const slug of overrides?.activeTags ?? []) {
+    if (slug && !activeTags.includes(slug)) {
+      activeTags.push(slug);
+    }
+  }
+
+  return {
+    ...(effortResolver ? { effortResolver } : {}),
+    ...(references ? { references } : {}),
+    ...(tags ? { tags } : {}),
+    ...(activeTags.length > 0 ? { activeTags } : {}),
+    ...(propertySources.length > 0 ? { propertySources } : {}),
+    ...(overrides?.userProfile ? { userProfile: overrides.userProfile } : {}),
+    ...(overrides?.calcs ? { calcs: overrides.calcs } : {}),
+  };
 }

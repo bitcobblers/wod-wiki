@@ -20,7 +20,11 @@ import {
   type TestNoteInput,
   type TestPropertyNoteInput,
 } from '@bitcobblers/wod-wiki-core/testing';
-import { toEventRows } from '@bitcobblers/wod-wiki-wql';
+import {
+  KNOWN_SECTION_WIDGETS,
+  parseDocumentSections,
+} from '@bitcobblers/wod-wiki-core';
+import { toEventRows, toSummaryEventRows } from '@bitcobblers/wod-wiki-wql';
 import {
   buildQueryServiceStoresFromStorage,
   persistDomainWorld,
@@ -34,7 +38,9 @@ import {
   EventBus,
   StartSessionAction,
   applySeedChunk,
+  buildAnalyticsOptionsForNote,
   checkUnpublishedFeedChanges,
+  createAnalyticsEngineForBlock,
   createCompiler,
   createMockClock,
   createParser,
@@ -62,6 +68,7 @@ import {
   type BlockEquipment,
   type BlockIndexRow,
   type BlockRevision,
+  type CreateAnalyticsEngineOptions,
   type EntityScopeDescriptor,
   type EventRecord,
   type IOutputStatement,
@@ -89,10 +96,20 @@ import {
   type ShakeOutResult,
   type SkippedDependencyDiagnostic,
   type Tag,
+  type TagContribution,
   type TagTypeRecord,
 } from '../../src/index';
 
 // ── Public input/result shapes ──────────────────────────────────────────────
+
+export type SessionRunStep =
+  | { kind: 'next'; advanceMs?: number; data?: Record<string, unknown> }
+  | { kind: 'tick'; ms: number }
+  | { kind: 'advance'; ms: number }
+  | { kind: 'pause' }
+  | { kind: 'resume' }
+  | { kind: 'abort' }
+  | { kind: 'event'; name: string; data?: Record<string, unknown> };
 
 export interface SessionRunInput {
   /** Note to run — external Feed/Seed Notes pin in place (`retention: 'session-pinned'`). */
@@ -111,6 +128,24 @@ export interface SessionRunInput {
   advances?: number[];
   /** Safety cap on `next` dispatches. Default `64`. */
   maxNexts?: number;
+  /**
+   * Explicit deterministic execution steps to drive the runtime instead of
+   * the default `next` loop. Supports `next`, `tick`, `advance`, `pause`,
+   * `resume`, `abort`, and arbitrary `event` dispatches.
+   */
+  steps?: SessionRunStep[];
+  /** Automatically dismiss the initial `waiting-to-start` block before stepping. Default `true`. */
+  autoDismissWaiting?: boolean;
+  /** Override the block fence dialect passed to `createAnalyticsEngineForBlock`. */
+  dialect?: 'time' | 'log';
+  /** Extra Property Note metric/summary rules passed to `createAnalyticsEngineForBlock`. */
+  propertySources?: PropertyRuleInput[];
+  /** Extra active tag slugs passed to `createAnalyticsEngineForBlock`. */
+  activeTags?: string[];
+  /** Optional user profile (e.g. `vo2max`) passed to `createAnalyticsEngineForBlock`. */
+  userProfile?: { vo2max?: number };
+  /** Additional overrides forwarded to `createAnalyticsEngineForBlock`. */
+  analyticsOptions?: CreateAnalyticsEngineOptions;
 }
 
 export interface SessionRunResult {
@@ -122,7 +157,13 @@ export interface SessionRunResult {
   provenance?: NoteProvenance;
   session: Session;
   outputs: IOutputStatement[];
+  summaryOutputs: IOutputStatement[];
+  /** All persisted EventRecords (both `grain: 'event'` and `grain: 'summary'`). */
   events: EventRecord[];
+  /** Segment-grain EventRecords (`toEventRows`). */
+  eventRows: EventRecord[];
+  /** Workout-summary EventRecords (`toSummaryEventRows`). */
+  summaryRows: EventRecord[];
   /** Live upstream lineage at run time. */
   upstream?: ResolvedUpstreamProvenance;
 }
@@ -358,44 +399,170 @@ export class DomainScenarioHarness {
       ...(input.origin ? { origin: input.origin } : {}),
     });
 
-    // Resolve the Note's property scope so efforts resolve to canonical slugs.
+    // Extract the inner script body when the pinned BlockRevision carries fence markers.
+    const sec = parseDocumentSections(intake.revision.rawContent, {
+      registeredWidgets: KNOWN_SECTION_WIDGETS,
+    }).find((s) => s.scriptBlock);
+    const rawBody = sec?.scriptBlock?.content ?? intake.revision.rawContent;
+
+    // Resolve the Note's property scope so efforts/tags/rules resolve to canonical definitions.
     const catalog = await resolveScopedPropertyCatalog(this.storage, { note: intake.note }).catch(() => undefined);
+    const sport = intake.revision.sport;
     const script = createParser({
       ...(catalog ? { references: catalog.referenceIndex, tags: catalog.tagIndex } : {}),
-    }).read(intake.revision.rawContent);
+    }).read(rawBody, sport);
 
     const clock = createMockClock(new Date(startedAt));
-    const runtime = new ScriptRuntime(script, createCompiler(), {
-      stack: new RuntimeStack(),
-      clock,
-      eventBus: new EventBus(),
-    });
+    const nowProvider = {
+      now: () => clock.currentDate,
+      nowMs: () => clock.currentDate.getTime(),
+    };
+    const runtime = new ScriptRuntime(
+      script,
+      createCompiler(),
+      {
+        stack: new RuntimeStack(),
+        clock,
+        eventBus: new EventBus(),
+      },
+      {},
+      nowProvider,
+    );
+
+    const mergedOverrides: CreateAnalyticsEngineOptions = {
+      ...input.analyticsOptions,
+      ...(input.propertySources?.length
+        ? {
+            propertySources: [
+              ...(input.analyticsOptions?.propertySources ?? []),
+              ...input.propertySources,
+            ],
+          }
+        : {}),
+      ...(input.activeTags?.length
+        ? {
+            activeTags: [
+              ...(input.analyticsOptions?.activeTags ?? []),
+              ...input.activeTags,
+            ],
+          }
+        : {}),
+      ...(input.userProfile ? { userProfile: input.userProfile } : {}),
+    };
+    const analyticsOptions = buildAnalyticsOptionsForNote(
+      intake.note.rawContent,
+      catalog,
+      mergedOverrides,
+    );
+    const { engine, analyticsContext } = createAnalyticsEngineForBlock(
+      {
+        id: intake.session.blockId,
+        content: rawBody,
+        statements: script.statements,
+        sport,
+        version: intake.session.blockVersion,
+        startLine: 0,
+        endLine: 0,
+        dialect: input.dialect ?? intake.revision.dialect ?? 'time',
+        state: 'idle',
+        createdAt: startedAt,
+      },
+      analyticsOptions,
+    );
+    runtime.analyticsContext = analyticsContext;
+    runtime.setAnalyticsEngine(engine);
+
     runtime.subscribeToOutput(() => {});
     runtime.do(new StartSessionAction());
-    if (runtime.stack.current?.key.toString().startsWith('waiting-to-start')) {
+    if (
+      input.autoDismissWaiting !== false &&
+      (runtime.stack.current?.blockType === 'WaitingToStart' ||
+        runtime.stack.current?.key.toString().startsWith('waiting-to-start'))
+    ) {
       runtime.handle({ name: 'next', timestamp: clock.currentDate, data: { source: 'domain-scenario-harness' } });
     }
 
-    const advances = input.advances ?? [10_000];
-    const maxNexts = input.maxNexts ?? 64;
-    for (let i = 0; i < maxNexts && runtime.stack.count > 0; i++) {
-      const advance = advances[i % advances.length];
-      if (advance) clock.advance(advance);
-      runtime.handle({ name: 'next', timestamp: clock.currentDate, data: { source: 'domain-scenario-harness' } });
+    let aborted = false;
+    if (input.steps) {
+      for (const step of input.steps) {
+        switch (step.kind) {
+          case 'next':
+            if (step.advanceMs) clock.advance(step.advanceMs);
+            runtime.handle({
+              name: 'next',
+              timestamp: clock.currentDate,
+              data: step.data ?? { source: 'domain-scenario-harness' },
+            });
+            break;
+          case 'tick':
+            clock.advance(step.ms);
+            runtime.handle({
+              name: 'tick',
+              timestamp: clock.currentDate,
+              data: { source: 'domain-scenario-harness' },
+            });
+            break;
+          case 'advance':
+            clock.advance(step.ms);
+            break;
+          case 'pause':
+            runtime.handle({
+              name: 'timer:pause',
+              timestamp: clock.currentDate,
+              data: { source: 'domain-scenario-harness' },
+            });
+            break;
+          case 'resume':
+            runtime.handle({
+              name: 'timer:resume',
+              timestamp: clock.currentDate,
+              data: { source: 'domain-scenario-harness' },
+            });
+            break;
+          case 'abort':
+            aborted = true;
+            runtime.handle({
+              name: 'abort',
+              timestamp: clock.currentDate,
+              data: { source: 'domain-scenario-harness' },
+            });
+            break;
+          case 'event':
+            if (step.name === 'abort') aborted = true;
+            runtime.handle({
+              name: step.name,
+              timestamp: clock.currentDate,
+              data: step.data ?? { source: 'domain-scenario-harness' },
+            });
+            break;
+        }
+      }
+    } else {
+      const advances = input.advances ?? [10_000];
+      const maxNexts = input.maxNexts ?? 64;
+      for (let i = 0; i < maxNexts && runtime.stack.count > 0; i++) {
+        const advance = advances[i % advances.length];
+        if (advance) clock.advance(advance);
+        runtime.handle({ name: 'next', timestamp: clock.currentDate, data: { source: 'domain-scenario-harness' } });
+      }
     }
+
+    const completed = !aborted && runtime.stack.count === 0;
+    const summaryOutputs = runtime.finalizeAnalytics();
     const outputs = runtime.getOutputStatements();
     runtime.dispose();
 
     const endTime = clock.currentDate.getTime();
     const session: Session = {
       ...intake.session,
-      status: 'completed',
+      status: aborted ? 'partial' : completed ? 'completed' : 'in-progress',
       endTime,
       duration: endTime - startedAt,
-      completed: true,
+      completed,
       createdAt: endTime,
     };
-    const events = toEventRows(outputs.map(toStoredOutputStatement), {
+    const storedLogs = outputs.map(toStoredOutputStatement);
+    const identity = {
       noteId: session.noteId,
       resultId: session.id,
       blockId: session.blockId,
@@ -404,7 +571,10 @@ export class DomainScenarioHarness {
       ...(session.pageId ? { pageId: session.pageId } : {}),
       origin: session.origin ?? input.origin,
       workoutTimestamp: endTime,
-    });
+    };
+    const eventRows = toEventRows(storedLogs, identity);
+    const summaryRows = toSummaryEventRows(storedLogs, identity);
+    const events: EventRecord[] = [...eventRows, ...summaryRows];
     await this.storage.transaction(['sessions', 'events', 'notebook_links', 'schedule_items'], 'readwrite', async (tx) => {
       await tx.readwrite('sessions').put(session);
       if (session.scheduleItemId) {
@@ -438,7 +608,10 @@ export class DomainScenarioHarness {
       ...(intake.note.provenance ? { provenance: intake.note.provenance } : {}),
       session,
       outputs,
+      summaryOutputs,
       events,
+      eventRows,
+      summaryRows,
       upstream: await this.upstreamProvenance(session.noteId),
     };
   }
@@ -631,5 +804,29 @@ export class DomainScenarioHarness {
     }
     return sources;
   }
+}
 
+function flattenContributions(contributions: readonly TagContribution[] | undefined): {
+  metrics: Record<string, string | number>;
+  summaries: Record<string, string | number>;
+} {
+  const metrics: Record<string, string | number> = {};
+  const summaries: Record<string, string | number> = {};
+  for (const c of contributions ?? []) {
+    if (c.kind !== 'metric') continue;
+    const key = c.type.trim();
+    const rawVal =
+      c.unit !== undefined && typeof c.value === 'number'
+        ? `${c.value} ${c.unit}`
+        : typeof c.value === 'number' || typeof c.value === 'string'
+          ? c.value
+          : undefined;
+    if (rawVal === undefined) continue;
+    if (key.startsWith('summaries.')) {
+      summaries[key.slice('summaries.'.length)] = rawVal;
+    } else if (!key.startsWith('widgets.')) {
+      metrics[key] = rawVal;
+    }
+  }
+  return { metrics, summaries };
 }
