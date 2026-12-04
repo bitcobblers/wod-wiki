@@ -200,7 +200,7 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       icon: Library,
       action: { type: 'route', to: ROUTE_PATTERNS.notebooks },
       isActive: (loc: Location) =>
-        startsWithAny(loc.pathname, '/notebooks', '/notebook', '/playgrounds', '/playground'),
+        startsWithAny(loc.pathname, '/notebooks', '/notebook'),
       applyFooter: true,
       panel: NotebookZonePanel,
     },
@@ -211,7 +211,7 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       railGroup: 'workspace',
       icon: Calendar,
       action: { type: 'route', to: ROUTE_PATTERNS.journal },
-      isActive: (loc: Location) => startsWithAny(loc.pathname, '/journal', '/day'),
+      isActive: (loc: Location) => startsWithAny(loc.pathname, '/journal', '/day', '/playground'),
       applyFooter: true,
       panel: JournalViewConditionsPanel,
     },

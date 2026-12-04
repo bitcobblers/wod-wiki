@@ -334,7 +334,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     name: 'Playground',
     description: 'Scratchpad workouts and timer experiments.',
     icon: 'P',
-    href: '/playgrounds',
+    href: '/journal?q=%3Aplayground%7B%7D',
     readOnly: false,
     publishable: false,
   },

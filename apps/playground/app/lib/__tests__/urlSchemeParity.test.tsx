@@ -15,7 +15,7 @@ import { cleanup, render, renderHook, screen } from '@testing-library/react'
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { DocumentTitleSync } from '../DocumentTitleSync'
 import { LEGACY_REDIRECT_PATTERNS, ROUTE_PATTERNS } from '../routes'
-import { PlanRedirect, ReviewRedirect, SegmentsRedirect, TrackerRedirect } from '../routeRedirects'
+import { PlanRedirect, PlaygroundsRedirect, ReviewRedirect, SegmentsRedirect, TrackerRedirect } from '../routeRedirects'
 import { NotFoundPage } from '../../pages/NotFoundPage'
 import {
   applyRouteWqlConfig,
@@ -117,7 +117,7 @@ function renderAppRouteTable(initialPath: string) {
         <Route path={ROUTE_PATTERNS.loadJournalDate} element={<MatchedSurface pattern={ROUTE_PATTERNS.loadJournalDate} />} />
         <Route path={ROUTE_PATTERNS.playgroundRoot} element={<MatchedSurface pattern={ROUTE_PATTERNS.playgroundRoot} />} />
         <Route path={ROUTE_PATTERNS.playground} element={<MatchedSurface pattern={ROUTE_PATTERNS.playground} />} />
-        <Route path={ROUTE_PATTERNS.playgrounds} element={<MatchedSurface pattern={ROUTE_PATTERNS.playgrounds} />} />
+        <Route path={LEGACY_REDIRECT_PATTERNS.playgrounds} element={<PlaygroundsRedirect />} />
         <Route path={ROUTE_PATTERNS.notes} element={<MatchedSurface pattern={ROUTE_PATTERNS.notes} />} />
         <Route path={ROUTE_PATTERNS.note} element={<MatchedSurface pattern={ROUTE_PATTERNS.note} />} />
         <Route path={ROUTE_PATTERNS.journal} element={<MatchedSurface pattern={ROUTE_PATTERNS.journal} />} />

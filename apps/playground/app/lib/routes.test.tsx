@@ -153,8 +153,8 @@ describe('path builders', () => {
     expect(dashboardViewPath('strength-trends')).toBe('/dashboard/strength-trends')
   })
 
-  it('playgroundsPath builds the playground list route', () => {
-    expect(playgroundsPath()).toBe('/playgrounds')
+  it('playgroundsPath builds the journal-scoped playground filter route (ADR 0010)', () => {
+    expect(playgroundsPath()).toBe(`/journal?q=${encodeURIComponent(':playground{}')}`)
   })
 
   it('effortPath builds under the /effort prefix, preserving modifiers', () => {

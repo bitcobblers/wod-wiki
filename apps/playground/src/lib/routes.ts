@@ -100,9 +100,9 @@ export function pagePath(slug: string): string {
   return `/page/${encodeURIComponent(slug)}`;
 }
 
-/** /playgrounds — the list of all created playground entries. */
+/** /journal?q=%3Aplayground%7B%7D — playground entries folded into Journal (ADR 0010). */
 export function playgroundsPath(): string {
-  return '/playgrounds';
+  return `/journal?q=${encodeURIComponent(':playground{}')}`;
 }
 
 export function effortsPath(): string {

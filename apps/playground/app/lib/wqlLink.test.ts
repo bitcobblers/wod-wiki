@@ -23,9 +23,9 @@ describe('wqlStreamHref', () => {
     expect(wqlStreamHref(':notebook{}')).toBe(`/notebooks?q=${encodeURIComponent(':notebook{}')}`)
   })
 
-  it('routes :journal and :playground scoped note heads', () => {
+  it('routes :journal and :playground scoped note heads to /journal (ADR 0010)', () => {
     expect(wqlStreamHref(':journal{}')).toBe(`/journal?q=${encodeURIComponent(':journal{}')}`)
-    expect(wqlStreamHref(':playground{}')).toBe(`/playgrounds?q=${encodeURIComponent(':playground{}')}`)
+    expect(wqlStreamHref(':playground{}')).toBe(`/journal?q=${encodeURIComponent(':playground{}')}`)
   })
 
   it('encodes grouped queries (spaces survive markdown link parsing only when percent-encoded)', () => {
