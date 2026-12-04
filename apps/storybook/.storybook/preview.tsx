@@ -258,6 +258,8 @@ const preview: Preview = {
           ['WQL', 'Dashboards', 'Sessions', '*'],
           'Workbench',
           [
+            'Runtime Scenarios',
+            ['Scenario Builder (MockClock Stepper)', 'Fixtures', ['Time', 'Log', '*'], '*'],
             'Inside the Runtime',
             'Language Workbench',
             'Parser Tests',

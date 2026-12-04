@@ -3,6 +3,9 @@
  *
  * Rendered automatically for every file in `packages/lang/tests/fixtures/runtime/*.md`
  * via the Storybook runtime fixture indexer + Vite plugin.
+ *
+ * Includes an in-place "Revise Scenario" toggle that opens `RuntimeScenarioBuilder`
+ * preloaded with this fixture's markdown + filename for live revision and dev-mode save.
  */
 
 import { useMemo, useState } from 'react';
@@ -15,6 +18,7 @@ import {
   Code2,
   Copy,
   FileText,
+  Pencil,
   XCircle,
 } from 'lucide-react';
 import {
@@ -25,6 +29,7 @@ import {
 } from '@bitcobblers/wod-wiki-engine';
 import { StatementStrip } from '../workbench/LanguageWorkbench';
 import { ScenarioDialog } from './OverlayPrimitives';
+import { RuntimeScenarioBuilder } from './RuntimeScenarioBuilder';
 import { StepInspector } from './StepInspector';
 import { StepUiPreview } from './StepUiPreview';
 
@@ -34,6 +39,8 @@ export interface RuntimeScenarioViewProps {
 }
 
 export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
+  const [revising, setRevising] = useState(false);
+
   const result = useMemo(() => {
     const scenario = parseRuntimeScenarioMarkdown(raw, file);
     return runRuntimeScenario(scenario);
@@ -66,6 +73,20 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
     [snap],
   );
 
+  if (revising) {
+    return (
+      <RuntimeScenarioBuilder
+        initialRaw={raw}
+        initialFile={file}
+        onExitRevise={() => setRevising(false)}
+      />
+    );
+  }
+
+  const dialect = result.scenario.dialect ?? 'time';
+  const hasAssertionDiffs = result.assertionDiffs.length > 0;
+  const allChecksPassed = result.status === 'pass' && !hasAssertionDiffs;
+
   return (
     <div
       className="mx-auto max-w-5xl space-y-4 p-4 text-slate-900 dark:text-slate-100"
@@ -75,26 +96,50 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            {result.status === 'pass' ? (
+            {allChecksPassed ? (
               <CheckCircle2 size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
             ) : (
               <XCircle size={16} className="shrink-0 text-red-600 dark:text-red-400" />
             )}
             <h2 className="text-sm font-semibold">{result.scenario.title}</h2>
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                dialect === 'log'
+                  ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                  : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+              }`}
+              data-testid="runtime-scenario-dialect"
+            >
+              {dialect}
+            </span>
             <span className="font-mono text-[11px] text-slate-400">{file}</span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                result.status === 'pass'
+                allChecksPassed
                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'bg-red-500/15 text-red-700 dark:text-red-300'
               }`}
               data-testid="runtime-scenario-status"
             >
-              {result.status === 'pass'
+              {allChecksPassed
                 ? `${result.passedChecks} checks passed`
-                : `${result.failedChecks} failed · ${result.passedChecks} passed`}
+                : `${result.failedChecks} failed${
+                    hasAssertionDiffs ? ` (${result.assertionDiffs.length} trace)` : ''
+                  } · ${result.passedChecks} passed`}
             </span>
           </div>
+          {result.scenario.tags && result.scenario.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              {result.scenario.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
           {result.scenario.description && (
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {result.scenario.description}
@@ -114,6 +159,14 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
           )}
           <button
             type="button"
+            onClick={() => setRevising(true)}
+            className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+            data-testid="scenario-revise-toggle"
+          >
+            <Pencil size={12} /> Revise Scenario
+          </button>
+          <button
+            type="button"
             onClick={() => setScriptDialogOpen(true)}
             className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
             data-testid="scenario-open-script"
@@ -130,6 +183,28 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
           </button>
         </div>
       </div>
+
+      {/* Scenario-level Trace Assertion Diffs Banner (only rendered when failing) */}
+      {hasAssertionDiffs && (
+        <div
+          className="rounded-xl border border-red-300 dark:border-red-800 bg-red-500/10 p-3 space-y-1.5 text-xs text-red-800 dark:text-red-200"
+          data-testid="scenario-assertion-diffs"
+        >
+          <div className="flex items-center gap-1.5 font-semibold">
+            <XCircle size={14} />
+            {result.assertionDiffs.length} Scenario Trace Assertion
+            {result.assertionDiffs.length === 1 ? '' : 's'} Failed
+          </div>
+          <div className="space-y-1 font-mono text-[11px]">
+            {result.assertionDiffs.map((d, idx) => (
+              <div key={idx}>
+                <span className="font-semibold">{d.expression}</span> — expected{' '}
+                <span>{d.expected}</span>, got <span>{d.actual}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Compiled Statements (Parsed Workout Tree synced to selected step) */}
       <StatementStrip
@@ -208,8 +283,17 @@ export function RuntimeScenarioView({ file, raw }: RuntimeScenarioViewProps) {
       {/* Focused Step Inspector */}
       {snap && <StepInspector snapshot={snap} />}
 
-      {/* Real Wall Clock & Analytics Preview at this step */}
-      {snap && <StepUiPreview snapshot={snap} />}
+      {/* Real Wall Clock & Dual-Lens Trace/Analytics Preview */}
+      {snap && (
+        <StepUiPreview
+          snapshot={snap}
+          trace={result.trace}
+          outputs={result.outputs}
+          finalizedAnalytics={result.finalizedAnalytics}
+          assertionDiffs={result.assertionDiffs}
+          pinnedAssertions={result.scenario.assertions}
+        />
+      )}
 
       {/* Script & Parsed Metrics Dialog */}
       <ScenarioDialog

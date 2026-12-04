@@ -2,17 +2,19 @@
  * Interactive Runtime Scenario Builder (workflow-first layout).
  *
  * Focuses the main canvas on the 3-step loop:
- *   1. Edit Whiteboard Script (left)
+ *   1. Edit Whiteboard Script & Trace Assertions (left)
  *   2. Step deterministically with MockClock & scrub the timeline (top right)
- *   3. Inspect the active step & pin assertions (main right)
+ *   3. Inspect the active step, Wall Clock, and Dual-Lens Trace/Analytics (right & bottom)
  *
  * Secondary details (Parsed Statement Metrics, Scenario Options, Extra Step
- * Controls, and Markdown Fixture Export) live cleanly inside popovers & dialogs.
+ * Controls, and Markdown Fixture Export / Dev Save) live cleanly inside popovers & dialogs.
  */
 
 import { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -21,13 +23,18 @@ import {
   Download,
   FastForward,
   FileCode2,
+  Flag,
   Pause,
   Play,
+  Plus,
   RotateCcw,
+  Save,
   SlidersHorizontal,
   SkipForward,
   Square,
   Undo2,
+  X,
+  XCircle,
 } from 'lucide-react';
 import {
   formatActionToken,
@@ -41,6 +48,7 @@ import {
   type RuntimeScenarioStep,
   type RuntimeStepExpectation,
 } from '@bitcobblers/wod-wiki-engine';
+import type { RuntimeScenarioDialect } from '@bitcobblers/wod-wiki-lang';
 import { useCodeMirror } from '../workbench/LanguageWorkbench';
 import { ScenarioDialog, ScenarioPopover } from './OverlayPrimitives';
 import { StepInspector } from './StepInspector';
@@ -64,33 +72,79 @@ const PRESET_SCENARIOS: Array<{ id: string; file: string; scenario: RuntimeScena
     .sort((a, b) => a.file.localeCompare(b.file));
 
 const DEFAULT_SCRIPT = '(3) :60 EMOM\n  5 Pullups';
+const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+
+function sanitizeFixtureFilename(rawName: string): string {
+  const base = rawName
+    .replace(/\.md$/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `${base || 'scenario'}.md`;
+}
 
 export interface RuntimeScenarioBuilderProps {
   initialPreset?: string;
+  /** Optional raw `.md` content to preload (used by in-place Revise mode in RuntimeScenarioView). */
+  initialRaw?: string;
+  /** Optional target `.md` filename when revising an existing fixture. */
+  initialFile?: string;
+  /** Optional callback to exit Revise mode back to read-only RuntimeScenarioView. */
+  onExitRevise?: () => void;
   'data-testid'?: string;
 }
 
 export function RuntimeScenarioBuilder({
   initialPreset = 'emom-basic',
+  initialRaw,
+  initialFile,
+  onExitRevise,
   'data-testid': testId = 'runtime-scenario-builder',
 }: RuntimeScenarioBuilderProps) {
-  const initial =
-    PRESET_SCENARIOS.find((p) => p.id === initialPreset)?.scenario ??
-    PRESET_SCENARIOS[0]?.scenario ?? {
-      title: 'Custom Runtime Scenario',
-      script: DEFAULT_SCRIPT,
-      steps: [{ action: { kind: 'start' } }],
-    };
+  const initialScenario: RuntimeScenario = useMemo(() => {
+    if (initialRaw !== undefined) {
+      return parseRuntimeScenarioMarkdown(initialRaw, initialFile ?? 'custom.md');
+    }
+    return (
+      PRESET_SCENARIOS.find((p) => p.id === initialPreset)?.scenario ??
+      PRESET_SCENARIOS[0]?.scenario ?? {
+        title: 'Custom Runtime Scenario',
+        dialect: 'time',
+        script: DEFAULT_SCRIPT,
+        steps: [{ action: { kind: 'start' } }],
+      }
+    );
+  }, [initialRaw, initialFile, initialPreset]);
 
-  const [title, setTitle] = useState(initial.title);
-  const [description, setDescription] = useState(initial.description ?? '');
-  const [sport, setSport] = useState(initial.sport ?? '');
-  const [script, setScript] = useState(initial.script);
-  const [steps, setSteps] = useState<RuntimeScenarioStep[]>(initial.steps);
-  const [selectedStep, setSelectedStep] = useState<number>(Math.max(0, initial.steps.length - 1));
+  const [activeFile, setActiveFile] = useState<string | null>(
+    () =>
+      initialFile ??
+      PRESET_SCENARIOS.find((p) => p.id === initialPreset)?.file ??
+      null,
+  );
+  const [title, setTitle] = useState(initialScenario.title);
+  const [description, setDescription] = useState(initialScenario.description ?? '');
+  const [dialect, setDialect] = useState<RuntimeScenarioDialect>(initialScenario.dialect ?? 'time');
+  const [sport, setSport] = useState(initialScenario.sport ?? '');
+  const [tagsText, setTagsText] = useState((initialScenario.tags ?? []).join(', '));
+  const [propertySources, setPropertySources] = useState(initialScenario.propertySources);
+  const [userProfile, setUserProfile] = useState(initialScenario.userProfile);
+  const [references, setReferences] = useState(initialScenario.references);
+  const [script, setScript] = useState(initialScenario.script);
+  const [steps, setSteps] = useState<RuntimeScenarioStep[]>(initialScenario.steps);
+  const [assertions, setAssertions] = useState<string[]>(initialScenario.assertions ?? []);
+  const [newAssertion, setNewAssertion] = useState('');
+  const [selectedStep, setSelectedStep] = useState<number>(
+    Math.max(0, initialScenario.steps.length - 1),
+  );
   const [customTick, setCustomTick] = useState('45s');
   const [tickError, setTickError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Dev-mode save-to-disk state
+  const [saveState, setSaveState] = useState<
+    { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; message: string } | { kind: 'error'; message: string }
+  >({ kind: 'idle' });
 
   // Progressive-disclosure overlays
   const [parsedDialogOpen, setParsedDialogOpen] = useState(false);
@@ -99,17 +153,44 @@ export function RuntimeScenarioBuilder({
   const [moreStepsOpen, setMoreStepsOpen] = useState(false);
 
   const editorHost = useRef<HTMLDivElement>(null);
-  const { setDoc } = useCodeMirror(editorHost, initial.script, 'whiteboard', setScript);
+  const { setDoc } = useCodeMirror(editorHost, initialScenario.script, 'whiteboard', setScript);
+
+  const parsedTags = useMemo(
+    () =>
+      tagsText
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
+    [tagsText],
+  );
 
   const scenario: RuntimeScenario = useMemo(
     () => ({
       title: title.trim() || 'Untitled Scenario',
       ...(description.trim() ? { description: description.trim() } : {}),
+      dialect,
       ...(sport ? { sport } : {}),
+      ...(parsedTags.length > 0 ? { tags: parsedTags } : {}),
+      ...(propertySources && propertySources.length > 0 ? { propertySources } : {}),
+      ...(userProfile ? { userProfile } : {}),
+      ...(references ? { references } : {}),
       script,
       steps,
+      ...(assertions.length > 0 ? { assertions } : {}),
     }),
-    [title, description, sport, script, steps],
+    [
+      title,
+      description,
+      dialect,
+      sport,
+      parsedTags,
+      propertySources,
+      userProfile,
+      references,
+      script,
+      steps,
+      assertions,
+    ],
   );
 
   const result = useMemo(() => runRuntimeScenario(scenario), [scenario]);
@@ -143,13 +224,21 @@ export function RuntimeScenarioBuilder({
   const loadPreset = (id: string) => {
     const found = PRESET_SCENARIOS.find((p) => p.id === id);
     if (!found) return;
+    setActiveFile(found.file);
     setTitle(found.scenario.title);
     setDescription(found.scenario.description ?? '');
+    setDialect(found.scenario.dialect ?? 'time');
     setSport(found.scenario.sport ?? '');
+    setTagsText((found.scenario.tags ?? []).join(', '));
+    setPropertySources(found.scenario.propertySources);
+    setUserProfile(found.scenario.userProfile);
+    setReferences(found.scenario.references);
     setScript(found.scenario.script);
     setDoc(found.scenario.script);
     setSteps(found.scenario.steps);
+    setAssertions(found.scenario.assertions ?? []);
     setSelectedStep(Math.max(0, found.scenario.steps.length - 1));
+    setSaveState({ kind: 'idle' });
   };
 
   const updateStepNote = (idx: number, note: string) => {
@@ -173,6 +262,22 @@ export function RuntimeScenarioBuilder({
     );
   };
 
+  const pinTraceAssertion = (expr: string) => {
+    const trimmed = expr.trim();
+    if (!trimmed) return;
+    setAssertions((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+  };
+
+  const removeTraceAssertion = (expr: string) => {
+    setAssertions((prev) => prev.filter((a) => a !== expr));
+  };
+
+  const handleAddAssertion = () => {
+    if (!newAssertion.trim()) return;
+    pinTraceAssertion(newAssertion);
+    setNewAssertion('');
+  };
+
   const handleCustomTick = () => {
     try {
       const ms = parseDurationToken(customTick);
@@ -184,12 +289,63 @@ export function RuntimeScenarioBuilder({
     }
   };
 
-  const fileName = `${(title || 'scenario').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scenario'}.md`;
+  const fileName = activeFile ? sanitizeFixtureFilename(activeFile) : sanitizeFixtureFilename(title);
+
+  const handleSaveToDisk = async () => {
+    setSaveState({ kind: 'saving' });
+    try {
+      const resp = await fetch('/__runtime-fixtures/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: fileName, content: markdownText }),
+      });
+      if (!resp.ok) {
+        const errPayload = (await resp.json().catch(() => null)) as { error?: string } | null;
+        if (resp.status === 404 || resp.status === 405) {
+          setSaveState({
+            kind: 'error',
+            message: 'Dev save unavailable in static build — use Copy or Download .md.',
+          });
+          return;
+        }
+        setSaveState({
+          kind: 'error',
+          message: errPayload?.error ?? `Save failed (${resp.status})`,
+        });
+        return;
+      }
+      setSaveState({ kind: 'saved', message: `Saved ${fileName}` });
+      setTimeout(() => {
+        setSaveState((prev) => (prev.kind === 'saved' ? { kind: 'idle' } : prev));
+      }, 2500);
+    } catch {
+      setSaveState({
+        kind: 'error',
+        message: 'Dev save unavailable — use Copy or Download .md.',
+      });
+    }
+  };
+
+  const failedAssertionSet = useMemo(
+    () => new Set(result.assertionDiffs.map((d) => d.expression)),
+    [result.assertionDiffs],
+  );
 
   return (
     <div className="space-y-4 p-4 text-slate-900 dark:text-slate-100" data-testid={testId}>
       {/* Calm Header Bar */}
       <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 px-3 py-2.5">
+        {onExitRevise && (
+          <button
+            type="button"
+            onClick={onExitRevise}
+            data-testid="scenario-exit-revise"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft size={12} /> View Mode
+          </button>
+        )}
+
         <input
           type="text"
           value={title}
@@ -197,21 +353,35 @@ export function RuntimeScenarioBuilder({
           aria-label="Scenario title"
           className="w-60 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold"
         />
-        <select
-          aria-label="Load preset scenario"
-          onChange={(e) => {
-            if (e.target.value) loadPreset(e.target.value);
-          }}
-          defaultValue={initialPreset}
-          className="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
-          data-testid="scenario-preset-select"
+
+        {!onExitRevise && (
+          <select
+            aria-label="Load preset scenario"
+            onChange={(e) => {
+              if (e.target.value) loadPreset(e.target.value);
+            }}
+            defaultValue={initialPreset}
+            className="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+            data-testid="scenario-preset-select"
+          >
+            {PRESET_SCENARIOS.map((p) => (
+              <option key={p.id} value={p.id}>
+                Preset: {p.file}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <span
+          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+            dialect === 'log'
+              ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+              : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+          }`}
+          data-testid="scenario-dialect-badge"
         >
-          {PRESET_SCENARIOS.map((p) => (
-            <option key={p.id} value={p.id}>
-              Preset: {p.file}
-            </option>
-          ))}
-        </select>
+          {dialect}
+        </span>
 
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -225,7 +395,7 @@ export function RuntimeScenarioBuilder({
         </span>
 
         {/* Secondary details tucked behind Popovers & Dialogs */}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setParsedDialogOpen(true)}
@@ -239,7 +409,7 @@ export function RuntimeScenarioBuilder({
           <ScenarioPopover
             open={optionsOpen}
             onOpenChange={setOptionsOpen}
-            widthClass="w-72"
+            widthClass="w-80"
             trigger={
               <button
                 type="button"
@@ -260,6 +430,21 @@ export function RuntimeScenarioBuilder({
               </div>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Block dialect
+                </span>
+                <select
+                  aria-label="Block dialect"
+                  value={dialect}
+                  onChange={(e) => setDialect(e.target.value as RuntimeScenarioDialect)}
+                  data-testid="scenario-dialect-select"
+                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                >
+                  <option value="time">time (timed workouts: wod / time)</option>
+                  <option value="log">log (strength / rep logging)</option>
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Sport dialect
                 </span>
                 <select
@@ -278,6 +463,20 @@ export function RuntimeScenarioBuilder({
               </label>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Tags (comma-separated)
+                </span>
+                <input
+                  type="text"
+                  value={tagsText}
+                  onChange={(e) => setTagsText(e.target.value)}
+                  placeholder="e.g. strength, barbell"
+                  aria-label="Scenario tags"
+                  data-testid="scenario-tags-input"
+                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Description (for reviewers)
                 </span>
                 <textarea
@@ -291,6 +490,24 @@ export function RuntimeScenarioBuilder({
             </div>
           </ScenarioPopover>
 
+          {IS_DEV && (
+            <button
+              type="button"
+              onClick={() => void handleSaveToDisk()}
+              disabled={saveState.kind === 'saving'}
+              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+              data-testid="scenario-save-md"
+              title={`Save directly to packages/lang/tests/fixtures/runtime/${fileName}`}
+            >
+              {saveState.kind === 'saved' ? <Check size={13} /> : <Save size={13} />}
+              {saveState.kind === 'saving'
+                ? 'Saving…'
+                : saveState.kind === 'saved'
+                  ? saveState.message
+                  : 'Save to .md'}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setExportDialogOpen(true)}
@@ -303,20 +520,34 @@ export function RuntimeScenarioBuilder({
         </div>
       </div>
 
+      {saveState.kind === 'error' && (
+        <div
+          className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+          data-testid="scenario-save-error"
+        >
+          {saveState.message}
+        </div>
+      )}
+
       {/* Main 2-column workflow */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Focused Script Editor */}
-        <div className="lg:col-span-4 space-y-2.5">
+        {/* Left: Focused Script Editor + Scenario Trace Assertions */}
+        <div className="lg:col-span-4 space-y-3">
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900/50">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 px-3 py-2">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 1. Whiteboard Script
               </span>
-              {sport && (
-                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-700 dark:text-indigo-300">
-                  :{sport}
+              <div className="flex items-center gap-1">
+                <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                  ```{dialect === 'log' ? 'log' : 'wod'}
                 </span>
-              )}
+                {sport && (
+                  <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-700 dark:text-indigo-300">
+                    :{sport}
+                  </span>
+                )}
+              </div>
             </div>
             <div ref={editorHost} className="min-h-[180px] text-xs" />
             <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 px-3 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -340,6 +571,90 @@ export function RuntimeScenarioBuilder({
               ))}
             </div>
           )}
+
+          {/* Scenario-level ## Assertions editor */}
+          <div
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-3 space-y-2"
+            data-testid="scenario-assertions-editor"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                ## Assertions ({assertions.length})
+              </span>
+              {!assertions.includes('invariants') && (
+                <button
+                  type="button"
+                  onClick={() => pinTraceAssertion('invariants')}
+                  className="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  + invariants
+                </button>
+              )}
+            </div>
+
+            {assertions.length === 0 ? (
+              <p className="text-[11px] text-slate-400">
+                Pin metrics from the Trace &amp; Analytics panel below or add a trace query expression.
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {assertions.map((expr) => {
+                  const failed = failedAssertionSet.has(expr);
+                  return (
+                    <div
+                      key={expr}
+                      className={`flex items-start gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] ${
+                        failed
+                          ? 'border-red-300 dark:border-red-800 bg-red-500/10 text-red-700 dark:text-red-300'
+                          : 'border-emerald-300/70 dark:border-emerald-800/70 bg-emerald-500/5 text-emerald-800 dark:text-emerald-200'
+                      }`}
+                    >
+                      {failed ? (
+                        <XCircle size={11} className="mt-0.5 shrink-0" />
+                      ) : (
+                        <CheckCircle2 size={11} className="mt-0.5 shrink-0" />
+                      )}
+                      <span className="flex-1 break-all">{expr}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeTraceAssertion(expr)}
+                        aria-label={`Remove ${expr}`}
+                        className="shrink-0 opacity-60 hover:opacity-100"
+                      >
+                        <X size={10} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex gap-1 pt-1">
+              <input
+                type="text"
+                value={newAssertion}
+                onChange={(e) => setNewAssertion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddAssertion();
+                  }
+                }}
+                placeholder='e.g. analytics[metric="rep"] == 15'
+                aria-label="Add trace assertion"
+                data-testid="scenario-assertion-input"
+                className="flex-1 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 font-mono text-[11px]"
+              />
+              <button
+                type="button"
+                onClick={handleAddAssertion}
+                data-testid="scenario-assertion-add"
+                className="inline-flex items-center gap-0.5 rounded bg-slate-900 dark:bg-slate-100 px-2 py-1 text-[11px] font-medium text-white dark:text-slate-900"
+              >
+                <Plus size={11} /> Add
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Right: Stepper + Timeline + Active Step Inspector */}
@@ -376,7 +691,7 @@ export function RuntimeScenarioBuilder({
               open={moreStepsOpen}
               onOpenChange={setMoreStepsOpen}
               align="left"
-              widthClass="w-64"
+              widthClass="w-72"
               trigger={
                 <button
                   type="button"
@@ -446,15 +761,16 @@ export function RuntimeScenarioBuilder({
 
                 <div className="border-t border-slate-200 dark:border-slate-700 pt-2">
                   <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Runtime Events
+                    Session Actions
                   </div>
                   <div className="flex flex-wrap gap-1">
                     <button
                       type="button"
                       onClick={() => {
-                        appendStep({ kind: 'event', name: 'timer:pause' });
+                        appendStep({ kind: 'pause' });
                         setMoreStepsOpen(false);
                       }}
+                      data-testid="step-btn-pause"
                       className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       <Pause size={10} /> Pause
@@ -462,9 +778,10 @@ export function RuntimeScenarioBuilder({
                     <button
                       type="button"
                       onClick={() => {
-                        appendStep({ kind: 'event', name: 'timer:resume' });
+                        appendStep({ kind: 'resume' });
                         setMoreStepsOpen(false);
                       }}
+                      data-testid="step-btn-resume"
                       className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       <Play size={10} /> Resume
@@ -472,12 +789,24 @@ export function RuntimeScenarioBuilder({
                     <button
                       type="button"
                       onClick={() => {
-                        appendStep({ kind: 'event', name: 'abort' });
+                        appendStep({ kind: 'abort' });
                         setMoreStepsOpen(false);
                       }}
+                      data-testid="step-btn-abort"
                       className="inline-flex items-center gap-1 rounded border border-red-300 dark:border-red-800 px-2 py-1 text-[11px] text-red-700 dark:text-red-300 hover:bg-red-500/10"
                     >
                       <Square size={10} /> Abort
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        appendStep({ kind: 'finalize' });
+                        setMoreStepsOpen(false);
+                      }}
+                      data-testid="step-btn-finalize"
+                      className="inline-flex items-center gap-1 rounded border border-emerald-300 dark:border-emerald-800 px-2 py-1 text-[11px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                    >
+                      <Flag size={10} /> Finalize
                     </button>
                   </div>
                 </div>
@@ -599,9 +928,19 @@ export function RuntimeScenarioBuilder({
         </div>
       </div>
 
-      {/* Real Wall Clock & Analytics Preview at the selected step */}
+      {/* Real Wall Clock & Dual-Lens Trace/Analytics Preview */}
       {currentSnapshot && (
-        <StepUiPreview snapshot={currentSnapshot} onDispatchAction={appendStep} />
+        <StepUiPreview
+          snapshot={currentSnapshot}
+          trace={result.trace}
+          outputs={result.outputs}
+          finalizedAnalytics={result.finalizedAnalytics}
+          assertionDiffs={result.assertionDiffs}
+          pinnedAssertions={assertions}
+          onPinAssertion={pinTraceAssertion}
+          onRemoveAssertion={removeTraceAssertion}
+          onDispatchAction={appendStep}
+        />
       )}
 
       {/* Parsed Statements & Metrics Dialog */}
@@ -652,7 +991,23 @@ export function RuntimeScenarioBuilder({
         data-testid="export-markdown-dialog"
       >
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {IS_DEV && (
+              <button
+                type="button"
+                onClick={() => void handleSaveToDisk()}
+                disabled={saveState.kind === 'saving'}
+                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                data-testid="scenario-dialog-save-md"
+              >
+                {saveState.kind === 'saved' ? <Check size={13} /> : <Save size={13} />}
+                {saveState.kind === 'saving'
+                  ? 'Saving…'
+                  : saveState.kind === 'saved'
+                    ? saveState.message
+                    : `Save to ${fileName}`}
+              </button>
+            )}
             <a
               href={`data:text/markdown;charset=utf-8,${encodeURIComponent(markdownText)}`}
               download={fileName}
@@ -676,6 +1031,11 @@ export function RuntimeScenarioBuilder({
               {copied ? 'Copied .md' : 'Copy .md'}
             </button>
           </div>
+          {saveState.kind === 'error' && (
+            <div className="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+              {saveState.message}
+            </div>
+          )}
           <pre
             className="max-h-80 overflow-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-[11px]"
             data-testid="scenario-markdown-preview"

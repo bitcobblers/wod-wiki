@@ -7,17 +7,23 @@
  */
 
 import { useMemo } from 'react';
-import { Activity, ArrowRight, Clock, Timer } from 'lucide-react';
+import { ArrowRight, Clock, Timer } from 'lucide-react';
 import {
   formatActionToken,
   formatDurationToken,
+  type IOutputStatement,
   type RuntimeScenarioAction,
   type RuntimeStepSnapshot,
 } from '@bitcobblers/wod-wiki-engine';
+import {
+  createRuntimeTrace,
+  type RuntimeTrace,
+  type ScenarioAssertionDiff,
+} from '@bitcobblers/wod-wiki-lang';
 import { TimerStackView } from '@/components/organisms/workout/TimerStackView';
 import { PanelSizeProvider } from '@/panels/panel-system/PanelSizeContext';
 import type { ITimerDisplayEntry } from '@/clock/types/DisplayTypes';
-import { SessionOutputsTable } from '../workbench/LanguageWorkbench';
+import { TraceAnalyticsPanel } from './TraceAnalyticsPanel';
 
 function formatMs(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -28,12 +34,48 @@ function formatMs(ms: number): string {
 
 export interface StepUiPreviewProps {
   snapshot: RuntimeStepSnapshot;
+  /** Scenario-level RuntimeTrace (falls back to step-scoped trace if omitted). */
+  trace?: RuntimeTrace;
+  /** Canonical full output stream (defaults to snapshot.rawOutputs). */
+  outputs?: readonly IOutputStatement[];
+  /** Finalized analytics output statements from the scenario run. */
+  finalizedAnalytics?: readonly IOutputStatement[];
+  /** Scenario-level assertion diffs from `runRuntimeScenario`. */
+  assertionDiffs?: readonly ScenarioAssertionDiff[];
+  /** Currently pinned scenario-level assertion expressions. */
+  pinnedAssertions?: readonly string[];
+  /** Optional callback to pin a trace assertion expression from the inspector. */
+  onPinAssertion?: (expression: string) => void;
+  /** Optional callback to remove a pinned trace assertion expression. */
+  onRemoveAssertion?: (expression: string) => void;
   /** Optional callback for interactive builder mode so clicking clock buttons appends steps. */
   onDispatchAction?: (action: RuntimeScenarioAction) => void;
 }
 
-export function StepUiPreview({ snapshot, onDispatchAction }: StepUiPreviewProps) {
+export function StepUiPreview({
+  snapshot,
+  trace,
+  outputs,
+  finalizedAnalytics,
+  assertionDiffs,
+  pinnedAssertions,
+  onPinAssertion,
+  onRemoveAssertion,
+  onDispatchAction,
+}: StepUiPreviewProps) {
   const { clockFrame, telemetry, rawOutputs } = snapshot;
+
+  const effectiveOutputs = outputs ?? rawOutputs;
+  const effectiveTrace = useMemo(
+    () =>
+      trace ??
+      createRuntimeTrace({
+        outputs: effectiveOutputs,
+        telemetry,
+        finalizedAnalytics,
+      }),
+    [trace, effectiveOutputs, telemetry, finalizedAnalytics],
+  );
 
   const primaryTimerEntry: ITimerDisplayEntry = useMemo(
     () => ({
@@ -92,8 +134,8 @@ export function StepUiPreview({ snapshot, onDispatchAction }: StepUiPreviewProps
                 elapsedMs={clockFrame.displayMs}
                 hasActiveBlock={snapshot.depth > 0}
                 onStart={() => onDispatchAction?.({ kind: 'next' })}
-                onPause={() => onDispatchAction?.({ kind: 'event', name: 'timer:pause' })}
-                onStop={() => onDispatchAction?.({ kind: 'event', name: 'abort' })}
+                onPause={() => onDispatchAction?.({ kind: 'pause' })}
+                onStop={() => onDispatchAction?.({ kind: 'abort' })}
                 onNext={() => onDispatchAction?.({ kind: 'next' })}
                 onAction={(eventName) => {
                   if (!onDispatchAction) return;
@@ -159,123 +201,18 @@ export function StepUiPreview({ snapshot, onDispatchAction }: StepUiPreviewProps
         </div>
       </section>
 
-      {/* Section 2: Analytics & Session Outputs at this step */}
-      <section
-        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 overflow-hidden"
+      {/* Section 2: Dual-Lens Trace & Analytics Inspector */}
+      <TraceAnalyticsPanel
+        trace={effectiveTrace}
+        outputs={effectiveOutputs}
+        finalizedAnalytics={finalizedAnalytics}
+        telemetry={telemetry}
+        assertionDiffs={assertionDiffs}
+        pinnedAssertions={pinnedAssertions}
+        onPinAssertion={onPinAssertion}
+        onRemoveAssertion={onRemoveAssertion}
         data-testid="step-analytics-preview"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <Activity size={14} className="text-emerald-500" />
-            <span>Analytics &amp; Session Outputs</span>
-            <span className="font-mono text-[11px] font-normal text-slate-500 dark:text-slate-400">
-              {rawOutputs.length} outputs · {telemetry.splits.length} splits ·{' '}
-              {telemetry.summaries.length} summary metrics
-            </span>
-          </div>
-        </div>
-
-        <div className="space-y-4 p-4">
-          {/* Summary Metrics & Round Splits */}
-          {(telemetry.summaries.length > 0 || telemetry.splits.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              {telemetry.summaries.length > 0 && (
-                <div className="md:col-span-5 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Summary Metrics
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {telemetry.summaries.map((m) => (
-                      <div
-                        key={m.key}
-                        className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 px-2.5 py-2"
-                      >
-                        <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                          {m.label}
-                        </div>
-                        <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
-                          {Number.isInteger(m.value) ? m.value : m.value.toFixed(1)}
-                          {m.unit ? (
-                            <span className="ml-1 text-[11px] font-normal text-slate-500">
-                              {m.unit}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {telemetry.splits.length > 0 && (
-                <div
-                  className={`${
-                    telemetry.summaries.length > 0 ? 'md:col-span-7' : 'md:col-span-12'
-                  } space-y-1.5`}
-                >
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Round &amp; Effort Splits
-                  </div>
-                  <div className="max-h-44 overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="bg-slate-50 dark:bg-slate-800/60 text-[10px] uppercase text-slate-500 dark:text-slate-400">
-                        <tr>
-                          <th className="px-2.5 py-1.5 font-semibold">Segment</th>
-                          <th className="px-2.5 py-1.5 font-semibold">Round</th>
-                          <th className="px-2.5 py-1.5 font-semibold text-right">Duration</th>
-                          <th className="px-2.5 py-1.5 font-semibold text-right">Delta</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                        {telemetry.splits.map((row) => (
-                          <tr key={row.id}>
-                            <td className="px-2.5 py-1.5 font-medium">{row.label}</td>
-                            <td className="px-2.5 py-1.5 font-mono text-slate-500">
-                              {row.round !== undefined
-                                ? `R${row.round}${row.totalRounds !== undefined ? `/${row.totalRounds}` : ''}`
-                                : '—'}
-                            </td>
-                            <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
-                              {formatMs(row.elapsedMs)}
-                            </td>
-                            <td className="px-2.5 py-1.5 text-right font-mono">
-                              {row.deltaLabel ? (
-                                <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                                    row.deltaMs && row.deltaMs > 0
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                  }`}
-                                >
-                                  {row.deltaLabel}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Full Session Outputs Table + WQL Filter */}
-          <div>
-            {rawOutputs.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-400">
-                No session outputs emitted yet at Step #{snapshot.stepIndex}. Advance the timeline
-                to watch outputs and analytics accumulate.
-              </div>
-            ) : (
-              <SessionOutputsTable outputs={[...rawOutputs]} initialQuery="all" />
-            )}
-          </div>
-        </div>
-      </section>
+      />
     </div>
   );
 }
