@@ -155,7 +155,7 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
     localStorage.clear();
     resetFeedSubscriptionsForTest();
     setFeedSubscribed('samples-movement', true);
-    setFeedSubscribed('samples-results', true);
+    setFeedSubscribed('sport-yoga', true);
 
     let libraryMissingState: boolean | null = true;
     const missingListeners = new Set<() => void>();
@@ -180,9 +180,9 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
       source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
     };
     const sourceB = {
-      id: 'samples-results',
-      label: 'Results Samples',
-      url: 'https://feed.test/results/',
+      id: 'sport-yoga',
+      label: 'Yoga Examples',
+      url: 'https://feed.test/yoga/',
       embeddedVersion: 0,
       autoImport: false,
       source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
@@ -195,7 +195,7 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
       deps?.onProgress?.({
         phase: 'checking',
         sourceId: id,
-        sourceLabel: id === 'samples-movement' ? 'Movement Samples' : 'Results Samples',
+        sourceLabel: id === 'samples-movement' ? 'Movement Samples' : 'Yoga Examples',
         sourceIndex: 1,
         totalSources: 1,
       });
@@ -260,7 +260,7 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
       });
 
       await waitFor(() => {
-        expect(syncSpy).toHaveBeenCalledWith('samples-results', expect.anything());
+        expect(syncSpy).toHaveBeenCalledWith('sport-yoga', expect.anything());
       });
 
       // Banner, disabled Syncing… button, aria-busy, and progress MUST stay mounted for Source 2

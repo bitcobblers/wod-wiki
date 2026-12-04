@@ -53,13 +53,6 @@ describe('Candidate 04 — Read-only defaults primitives & pre-subscribed Playgr
         'notebook.unconventional',
       ),
     );
-    const resultSamples = new CountingFeedSource(
-      fixture(
-        [compileSeedRow('markdown/notebooks/hyrox-races/race-1.md', '# HYROX Race\n\n```time\n1000m Run\n```')],
-        1,
-        'notebook.hyrox-races',
-      ),
-    );
     const optionalCrossfit = new CountingFeedSource(
       fixture(
         [compileSeedRow('markdown/notebooks/crossfit-girls/fran.md', '# Fran\n\n```time\n21-15-9 Thrusters\n```')],
@@ -71,11 +64,10 @@ describe('Candidate 04 — Read-only defaults primitives & pre-subscribed Playgr
     const sources: FeedSourceSpec[] = [
       makeSpec(coreSource, 'core', 1, true),
       makeSpec(moveSamples, 'samples-movement', 0, false),
-      makeSpec(resultSamples, 'samples-results', 0, false),
       makeSpec(optionalCrossfit, 'sport-crossfit', 0, false),
     ];
 
-    expect(PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS).toEqual(['samples-movement', 'samples-results']);
+    expect(PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS).toEqual(['samples-movement']);
 
     await startFeedBootstrap({ sources, storage, isEnabled: () => true });
 
@@ -84,26 +76,22 @@ describe('Candidate 04 — Read-only defaults primitives & pre-subscribed Playgr
     expect(isFeedSubscribed('samples-movement')).toBe(true);
     expect(isFeedAutoSync('samples-movement')).toBe(true);
     expect(getFeedOfflinePolicy('samples-movement')).toBe('index-only');
-    expect(isFeedSubscribed('samples-results')).toBe(true);
-    expect(isFeedAutoSync('samples-results')).toBe(true);
-    expect(getFeedOfflinePolicy('samples-results')).toBe('index-only');
 
     expect((await storage.getSeedMeta(seedMetaKey('core')))?.seedVersion).toBe(1);
     expect((await storage.getSeedMeta(seedMetaKey('samples-movement')))?.seedVersion).toBe(1);
-    expect((await storage.getSeedMeta(seedMetaKey('samples-results')))?.seedVersion).toBe(1);
 
     // Optional community feed remains unsubscribed and untouched
     expect(isFeedSubscribed('sport-crossfit')).toBe(false);
     expect(await storage.getSeedMeta(seedMetaKey('sport-crossfit'))).toBeUndefined();
 
-    // User explicitly unsubscribes samples-movement and disables autoSync on samples-results -> respected on next boot
+    // User explicitly unsubscribes samples-movement and disables autoSync -> respected on next boot
     setFeedSubscribed('samples-movement', false);
-    setFeedAutoSync('samples-results', false);
+    setFeedAutoSync('samples-movement', false);
     resetFeedReadinessForTest();
 
     await startFeedBootstrap({ sources, storage, isEnabled: () => true });
     expect(isFeedSubscribed('samples-movement')).toBe(false);
-    expect(isFeedAutoSync('samples-results')).toBe(false);
+    expect(isFeedAutoSync('samples-movement')).toBe(false);
   });
 
   it('exposes bundled core Effort and Equipment primitives inside read-only notebook/defaults', () => {

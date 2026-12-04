@@ -295,14 +295,14 @@ describe('index-first distributed feeds, lazy workout resolution, unified IStora
     expect(getFeedOfflinePolicy('coach-jane')).toBe('offline-full');
     expect(isFeedSubscribed('samples-movement')).toBe(false);
 
-    // Bootstrap respects IStorage opt-out for samples-movement while defaulting samples-results to index-only
+    // Bootstrap respects IStorage opt-out for samples-movement and leaves non-default feeds untouched
     const seeded = ensurePlaygroundDefaultSubscriptions([
       { id: 'samples-movement' },
-      { id: 'samples-results' },
+      { id: 'sport-yoga' },
     ]);
-    expect(seeded).toEqual(['samples-results']);
-    expect(getFeedOfflinePolicy('samples-results')).toBe('index-only');
+    expect(seeded).toEqual([]);
     expect(isFeedSubscribed('samples-movement')).toBe(false);
+    expect(isFeedSubscribed('sport-yoga')).toBe(false);
   });
 
   it('protects session-pinned and sessions-attached cached workouts on unsubscribe and notebook toggle', async () => {
