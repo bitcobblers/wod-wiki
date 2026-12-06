@@ -1,5 +1,5 @@
 /**
- * Playground / Views / Stream, Table & Feed Cards
+ * Components / Navigation & Surfaces / Stream, Table & Feed Cards
  *
  * Documents the three non-calendar Library / Stream layouts:
  * 1. `StreamFeed`: Rich-preview feed grouped by date/dimension with readable
@@ -67,7 +67,7 @@ interface StreamViewsStoryArgs {
 }
 
 const meta: Meta<StreamViewsStoryArgs> = {
-  title: 'Plan/Library/Stream, Table & Feed Cards',
+  title: 'Components/Navigation & Surfaces/Stream, Table & Feed Cards',
   parameters: { domainState: 'populatedJournal' },
   args: {
     level: 'note',

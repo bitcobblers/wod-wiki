@@ -95,7 +95,7 @@ interface FullscreenTimerStoryArgs {
 }
 
 const meta: Meta<FullscreenTimerStoryArgs> = {
-  title: 'Track/Fullscreen Timer',
+  title: 'Components/Timer/Fullscreen Timer',
   parameters: { layout: 'fullscreen', domainState: 'activeSession' },
   args: {
     script: COUNTDOWN_SCRIPT,

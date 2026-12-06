@@ -48,7 +48,7 @@ function makeEmptyResult(error?: string): QueryResult {
 }
 
 const meta: Meta = {
-  title: 'Analyze/Dashboards/Analytics Widgets',
+  title: 'Components/Analytics & WQL/Analytics Widgets',
   parameters: {
     layout: 'padded',
     a11y: { test: 'error' },

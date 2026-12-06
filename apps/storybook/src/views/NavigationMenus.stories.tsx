@@ -1,5 +1,5 @@
 /**
- * Playground / Navigation & Menus
+ * Components / Navigation & Surfaces / Navigation & Menus
  *
  * Documents the 4-role navigation and shell architecture of WOD.wiki using the
  * exact Playground container constraints, widths, borders, and shell components:
@@ -146,7 +146,7 @@ interface NavigationStoryArgs {
 }
 
 const meta: Meta<NavigationStoryArgs> = {
-  title: 'Plan/Navigation/Navigation & Menus',
+  title: 'Components/Navigation & Surfaces/Navigation & Menus',
   parameters: {
     layout: 'fullscreen',
   },

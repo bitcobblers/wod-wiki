@@ -1,5 +1,5 @@
 /**
- * Playground / Views / Session Detail & Diagnostics
+ * Components / Sessions / Session Detail & Diagnostics
  *
  * Session detail surfaces over isolated, deterministic states:
  * 1. `CompletedHeroSession` — the version-pinned Murph fixture
@@ -27,11 +27,10 @@ import type { EventRecord, Session } from '@bitcobblers/wod-wiki-core';
 import type { RowsRun } from '@bitcobblers/wod-wiki-wql';
 import { notePersistence } from '@/services/persistence';
 import { storageService } from '@/services/storage';
-import { useDatabase } from './database/DatabaseContext';
 import { storyActions } from './testing/storyActions';
 import sessionDetailFixture from './screens/data/session-detail';
 
-/** ms → h:mm:ss, or mm:ss under an hour (mirrors SessionExplorerPage). */
+/** ms → h:mm:ss, or mm:ss under an hour. */
 function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -131,7 +130,6 @@ function CompletedHeroSessionView() {
 
 /** Reads one stored Session (hydrated via `parameters.domainState`) and its EventRecords. */
 function StoredSessionDetail({ sessionId }: { sessionId: string }) {
-  const { dataVersion } = useDatabase();
   const [view, setView] = useState<{ title: string; session: Session; events: EventRecord[] } | null>(null);
 
   useEffect(() => {
@@ -147,7 +145,7 @@ function StoredSessionDetail({ sessionId }: { sessionId: string }) {
       if (active) setView({ title: note?.title ?? session.noteId, session, events });
     })();
     return () => { active = false; };
-  }, [dataVersion, sessionId]);
+  }, [sessionId]);
 
   if (!view) {
     return (
@@ -160,7 +158,7 @@ function StoredSessionDetail({ sessionId }: { sessionId: string }) {
 }
 
 const meta: Meta<typeof SessionDetailCard> = {
-  title: 'Analyze/Sessions/Session Detail & Diagnostics',
+  title: 'Components/Sessions/Session Detail & Diagnostics',
   component: SessionDetailCard,
   parameters: { layout: 'padded' },
 };
@@ -168,7 +166,7 @@ export default meta;
 type Story = StoryObj<typeof SessionDetailCard>;
 
 export const CompletedHeroSession: Story = {
-  parameters: { layout: 'padded', database: false },
+  parameters: { layout: 'padded' },
   render: () => <CompletedHeroSessionView />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -189,12 +187,12 @@ export const CompletedHeroSession: Story = {
 };
 
 export const ActiveInProgressSession: Story = {
-  parameters: { layout: 'padded', database: false, domainState: 'activeSession' },
+  parameters: { layout: 'padded', domainState: 'activeSession' },
   render: () => <StoredSessionDetail sessionId="sess-active-fran" />,
 };
 
 export const SessionWithSkippedDependencyDiagnostic: Story = {
-  parameters: { layout: 'padded', database: false, domainState: 'skippedDependencyDiagnostic' },
+  parameters: { layout: 'padded', domainState: 'skippedDependencyDiagnostic' },
   render: () => <StoredSessionDetail sessionId="sess-diagnostic-1" />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
@@ -207,7 +205,7 @@ export const SessionWithSkippedDependencyDiagnostic: Story = {
 };
 
 export const SpreadsheetBreakdown: Story = {
-  parameters: { layout: 'padded', database: false },
+  parameters: { layout: 'padded' },
   render: () => {
     const run: RowsRun = {
       resultId: sessionDetailFixture.session.id,

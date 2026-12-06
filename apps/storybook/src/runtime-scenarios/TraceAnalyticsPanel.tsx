@@ -2,7 +2,7 @@
  * Reusable Dual-Lens Trace & Analytics Inspector.
  *
  * Designed to be mounted both inside the Runtime Scenario Workbench
- * (`RuntimeScenarioView`, `RuntimeScenarioBuilder`, `StepUiPreview`) and in
+ * (`RuntimeScenarioBuilder`, `StepUiPreview`) and in
  * standalone runtime / app stories.
  *
  * Two lenses over the same `RuntimeTrace` + `IOutputStatement[]` stream:

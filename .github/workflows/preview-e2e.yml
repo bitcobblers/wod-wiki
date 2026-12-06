@@ -28,6 +28,16 @@ on:
         required: false
         type: string
         default: ''
+      run-playground:
+        description: Run Playground E2E shards, WebKit smoke, and HTML report merge/publish
+        required: false
+        type: boolean
+        default: true
+      run-storybook:
+        description: Run Storybook E2E smoke against deployed Storybook preview
+        required: false
+        type: boolean
+        default: true
     outputs:
       outcome:
         value: ${{ jobs.e2e-report.outputs.outcome }}
@@ -65,6 +75,16 @@ on:
         description: Optional build fingerprint (main-<hash>.js)
         required: false
         default: ''
+      run-playground:
+        description: Run Playground E2E shards, WebKit smoke, and HTML report merge/publish
+        required: false
+        type: boolean
+        default: true
+      run-storybook:
+        description: Run Storybook E2E smoke against deployed Storybook preview
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -75,6 +95,7 @@ env:
 jobs:
   playground-e2e:
     name: Playground E2E (${{ matrix.shard }}/4)
+    if: ${{ inputs.run-playground }}
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -119,7 +140,7 @@ jobs:
           E2E_APP_URL: ${{ env.TARGET_URL }}
 
       - name: Run Playground smoke suite
-        if: matrix.shard == 1
+        if: matrix.shard == 4
         run: bun run test:e2e:smoke
         env:
           CI: true
@@ -145,6 +166,7 @@ jobs:
 
   storybook-e2e:
     name: Storybook E2E
+    if: ${{ inputs.run-storybook }}
     runs-on: ubuntu-22.04
     env:
       STORYBOOK_TARGET_URL: ${{ inputs.storybook-url || format('https://{0}.story.wod.wiki', inputs.branch-slug || 'main') }}
@@ -185,6 +207,7 @@ jobs:
 
   webkit-smoke:
     name: WebKit Smoke
+    if: ${{ inputs.run-playground }}
     runs-on: ubuntu-22.04
     env:
       TARGET_URL: ${{ inputs.preview-url || format('https://{0}.preview.wod.wiki', inputs.branch-slug || 'main') }}
@@ -240,7 +263,7 @@ jobs:
     name: Merge & publish E2E report
     runs-on: ubuntu-22.04
     needs: [playground-e2e, storybook-e2e, webkit-smoke]
-    if: always()
+    if: ${{ (success() || failure()) && inputs.run-playground }}
     outputs:
       outcome: ${{ steps.gate.outputs.outcome }}
       playground-outcome: ${{ needs.playground-e2e.result }}
@@ -341,13 +364,18 @@ jobs:
         id: gate
         if: always()
         env:
+          RUN_STORYBOOK: ${{ inputs.run-storybook }}
           PLAYGROUND_RESULT: ${{ needs.playground-e2e.result }}
           STORYBOOK_RESULT: ${{ needs.storybook-e2e.result }}
           WEBKIT_RESULT: ${{ needs.webkit-smoke.result }}
           FAILURES: ${{ steps.preview_stats.outputs.failures }}
         run: |
           set -euo pipefail
-          if [ "$PLAYGROUND_RESULT" = "success" ] && [ "$STORYBOOK_RESULT" = "success" ] && [ "$WEBKIT_RESULT" = "success" ] && [ "${FAILURES:-1}" = "0" ]; then
+          storybook_ok=false
+          if [ "$RUN_STORYBOOK" = "false" ] || [ "$STORYBOOK_RESULT" = "success" ]; then
+            storybook_ok=true
+          fi
+          if [ "$PLAYGROUND_RESULT" = "success" ] && [ "$storybook_ok" = "true" ] && [ "$WEBKIT_RESULT" = "success" ] && [ "${FAILURES:-1}" = "0" ]; then
             outcome="success"
           else
             outcome="failure"
@@ -364,7 +392,6 @@ jobs:
           ## Deployed S3 branch E2E summary
 
           - Playground URL: $DEPLOY_URL ($PLAYGROUND_RESULT)
-          - Storybook URL: $STORY_URL ($STORYBOOK_RESULT)
           - WebKit smoke: $DEPLOY_URL ($WEBKIT_RESULT)
           - Overall outcome: $outcome
           - Commit: $GITHUB_SHA
@@ -372,6 +399,9 @@ jobs:
           - Playground tests: ${{ steps.preview_stats.outputs.tests }} (pass ${{ steps.preview_stats.outputs.passed }}, fail ${{ steps.preview_stats.outputs.failures }}, flaky ${{ steps.preview_stats.outputs.flaky }}, skipped ${{ steps.preview_stats.outputs.skipped }})
           - HTML report: [$report_url]($report_url)
           EOF
+          if [ "$RUN_STORYBOOK" != "false" ]; then
+            echo "- Storybook URL: $STORY_URL ($STORYBOOK_RESULT)" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -n "$BUILD_HASH" ]; then
             echo "- Deployed build: main-$BUILD_HASH.js" >> "$GITHUB_STEP_SUMMARY"
           fi

@@ -1,5 +1,5 @@
 /**
- * Playground / Views / Calendar Agenda & Planner
+ * Components / Navigation & Surfaces / Calendar Agenda & Planner
  *
  * Documents the two temporal Library / Stream layouts:
  * 1. `CalendarAgendaView`: Month-based chronological agenda with a 31-day
@@ -31,7 +31,7 @@ interface CalendarStoryArgs {
 }
 
 const meta: Meta<CalendarStoryArgs> = {
-  title: 'Plan/Calendar/Calendar Agenda & Planner',
+  title: 'Components/Navigation & Surfaces/Calendar Agenda & Planner',
   parameters: { domainState: 'populatedJournal' },
   args: {
     includeUndatedShelf: true,

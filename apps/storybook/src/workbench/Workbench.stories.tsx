@@ -6,7 +6,6 @@
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LanguageWorkbench } from './LanguageWorkbench';
-import { PlaygroundLibraryPage } from '../playground/PlaygroundLibraryPage';
 import {
   FRAN_NOTE,
   TABATA_EMOM_NOTE,
@@ -57,7 +56,6 @@ interface WorkbenchStoryArgs {
   outputTableQuery: string;
   showWqlLane: boolean;
   showDebugGrid: boolean;
-  showParserTestPanel: boolean;
 }
 
 const meta: Meta<WorkbenchStoryArgs> = {
@@ -68,7 +66,6 @@ const meta: Meta<WorkbenchStoryArgs> = {
     outputTableQuery: 'all',
     showWqlLane: true,
     showDebugGrid: true,
-    showParserTestPanel: true,
   },
   argTypes: {
     preset: {
@@ -92,10 +89,6 @@ const meta: Meta<WorkbenchStoryArgs> = {
       control: 'boolean',
       description: 'Show the 2x2 Runtime Diagnostics Grid (Parser AST, RuntimeStack, Block Memory, Logs)',
     },
-    showParserTestPanel: {
-      control: 'boolean',
-      description: 'Show the inline Parser Test Builder & Golden Diff panel',
-    },
   },
   render: (args) => {
     const initialNote = args.customNote.trim()
@@ -107,7 +100,6 @@ const meta: Meta<WorkbenchStoryArgs> = {
         outputTableQuery={args.outputTableQuery}
         showWqlLane={args.showWqlLane}
         showDebugGrid={args.showDebugGrid}
-        showParserTestPanel={args.showParserTestPanel}
       />
     );
   },
@@ -118,7 +110,7 @@ type Story = StoryObj<WorkbenchStoryArgs>;
 
 /**
  * Full Runtime Pipeline Tour (Fran 21-15-9):
- * Shows the complete Parse -> Compile -> Execute -> Analyze loop with the
+ * Shows the complete Parse -> Compile -> Execute -> Query loop with the
  * 2x2 Diagnostics Grid (Parser AST, RuntimeStack, Block Memory, Event Logs) enabled.
  */
 export const RuntimePipelineTour: Story = {
@@ -127,7 +119,6 @@ export const RuntimePipelineTour: Story = {
     preset: 'fran',
     showDebugGrid: true,
     showWqlLane: true,
-    showParserTestPanel: false,
   },
 };
 
@@ -142,7 +133,6 @@ export const EmomIntervalLifecycle: Story = {
     preset: 'tabata',
     showDebugGrid: true,
     showWqlLane: false,
-    showParserTestPanel: false,
   },
 };
 
@@ -158,7 +148,6 @@ export const MetricOriginAndEquations: Story = {
     outputTableQuery: 'sum:totalWork{} by {session}',
     showDebugGrid: true,
     showWqlLane: true,
-    showParserTestPanel: true,
   },
 };
 
@@ -173,19 +162,5 @@ export const InteractiveScratchpad: Story = {
     preset: 'empty',
     showDebugGrid: true,
     showWqlLane: false,
-    showParserTestPanel: true,
   },
-};
-
-/**
- * Feed-Library Backed Workbench:
- * Searches notes synced from the core/community feeds into IndexedDB (`Ctrl+/`)
- * and persists finished runs as real Sessions. Covered end-to-end against real
- * IndexedDB in `e2e/storybook.database.e2e.ts` (`SEED_TIMEOUT = 60_000`).
- */
-export const LibraryPage: Story = {
-  name: '5. Feed Library Explorer (IndexedDB)',
-  tags: ['!test'],
-  parameters: { database: true },
-  render: () => <PlaygroundLibraryPage />,
 };

@@ -1,10 +1,17 @@
 name: qodana
 on:
   workflow_call:
+    inputs:
+      continue-on-error:
+        description: When true, run Qodana as a non-blocking advisory check (e.g. PRs while lint:typed gates PRs)
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   qodana:
     runs-on: ubuntu-22.04
+    continue-on-error: ${{ inputs.continue-on-error }}
     permissions:
       contents: read
       pull-requests: write

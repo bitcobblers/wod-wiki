@@ -14,6 +14,9 @@ All commands run from the repo root with `bun`.
 | Surface | Command | Notes |
 |---|---|---|
 | Unit tests (packages + playground unit + Storybook tests + seed) | `bun run test` | Fast (~seconds); the workmux `pre_merge` gate |
+| QA regression tests (unit/component `**/regression/**` & `*.regression.test.*`) | `bun run test:regression` | Explicit QA runner; kept separate from default PR unit runs |
+| QA regression E2E (`e2e/regression/`) | `bun run test:regression:e2e` | Explicit Playwright QA defect regression suite |
+| Unified DSL integration scenarios | `bun x vitest run packages/engine/tests/scenarios/scenarios.test.ts` | Given -> When -> Then `.scenario.md` catalog (Parse -> Runtime -> Analytics -> SqlStorage/WQL) |
 | Component/integration tests (playground `tests/`) | `bun run --cwd apps/playground test:components` | Playwright component tests |
 | Markdown fixture compile suite | `bun run --cwd apps/playground test:markdown` | Collections + syntax fixtures; decoupled from `bun run test` |
 | Storybook tests | `bun run test:storybook` | Story smoke + `play()` interaction tests |

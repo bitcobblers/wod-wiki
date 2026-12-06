@@ -1,5 +1,5 @@
 /**
- * Playground / Organisms / NotePromotionSheet — Notebook membership and
+ * Components / Dialogs & Sheets / NotePromotionSheet — Notebook membership and
  * publication visibility over isolated domain states
  * (`parameters.domainState`). A stateful wrapper re-reads the live
  * `getNotePublicationSummary` + `getSessionsForNote` rows after every sheet
@@ -101,7 +101,7 @@ const visibilityHeader = (visibility: PublicationVisibilitySummary['visibility']
   `${visibility} · Journal stays private`;
 
 const meta: Meta<typeof NotePromotionSheet> = {
-  title: 'Plan/Dialogs & Sheets/NotePromotionSheet',
+  title: 'Components/Dialogs & Sheets/NotePromotionSheet',
   component: NotePromotionSheet,
   parameters: { layout: 'fullscreen' },
 };

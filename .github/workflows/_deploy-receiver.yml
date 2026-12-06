@@ -1,0 +1,79 @@
+name: Build & Deploy Chrome 92 Receiver
+
+# Builds the standalone Chrome 92 Cast receiver bundle in parallel with
+# Playground deploy + E2E so its 2.8-minute build never blocks E2E start.
+# Syncs only `receiver-rpc.html` and `assets/receiver-*` (without `--delete`)
+# into s3://<bucket>/<slug>/dist/.
+
+on:
+  workflow_call:
+    inputs:
+      slug:
+        description: Branch slug (PR branch slug or 'main')
+        required: true
+        type: string
+      version:
+        description: Optional version string for diagnostics
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  deploy-receiver:
+    name: Build & deploy Chrome 92 receiver (${{ inputs.slug }})
+    runs-on: ubuntu-22.04
+    environment: preview
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_PREVIEW_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_PREVIEW_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: us-east-1
+      S3_BUCKET: ${{ secrets.AWS_PREVIEW_S3_BUCKET }}
+      CF_DISTRIBUTION_ID: ${{ secrets.AWS_PREVIEW_CF_DISTRIBUTION_ID }}
+      BRANCH_SLUG: ${{ inputs.slug }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Build workspace runtime packages
+        run: bun run build:packages:runtime
+
+      - name: Build Chrome 92 receiver
+        run: bun x vite build --config apps/playground/vite.receiver.config.ts --outDir dist
+
+      - name: Check receiver CSS compatibility
+        run: bun scripts/check-receiver-css-compat.cjs apps/playground/dist/assets/receiver-*.css
+
+      - name: Sync receiver assets to S3
+        run: |
+          set -euo pipefail
+          PREFIX="${{ env.BRANCH_SLUG }}/dist/"
+          echo "Uploading receiver files to s3://$S3_BUCKET/$PREFIX"
+          aws s3 sync ./apps/playground/dist/ "s3://$S3_BUCKET/$PREFIX" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*" --include "assets/receiver-*"
+          aws s3 sync ./apps/playground/dist/ "s3://$S3_BUCKET/$PREFIX" \
+            --cache-control "max-age=30, must-revalidate" \
+            --exclude "*" --include "receiver-rpc.html"
+
+      - name: Invalidate CloudFront for receiver (best-effort)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          PREFIX="/${{ env.BRANCH_SLUG }}/dist/receiver*"
+          if aws cloudfront create-invalidation \
+               --distribution-id "$CF_DISTRIBUTION_ID" \
+               --paths "$PREFIX"; then
+            echo "CloudFront invalidation submitted for $PREFIX"
+          else
+            echo "::warning::CloudFront invalidation failed; receiver refreshes within 30s via max-age."
+          fi

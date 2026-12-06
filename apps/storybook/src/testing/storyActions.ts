@@ -47,15 +47,4 @@ export const storyActions = {
     const toggle = await canvasOrBody.findByTestId(`publication-session-toggle-${sessionId}`);
     await userEvent.click(toggle);
   },
-
-  /** Click a recorded Session row inside `SessionExplorerPage` by Note title or Session ID. */
-  async selectSessionRow(canvas: StoryCanvas, titleOrId: string): Promise<void> {
-    const byTestId = canvas.queryByTestId(`session-row-${titleOrId}`);
-    if (byTestId) {
-      await userEvent.click(byTestId);
-      return;
-    }
-    const row = await canvas.findByRole('row', { name: new RegExp(titleOrId, 'i') });
-    await userEvent.click(row);
-  },
 };

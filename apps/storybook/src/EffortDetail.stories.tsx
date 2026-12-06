@@ -1,5 +1,5 @@
 /**
- * Playground / Views / Effort Detail
+ * Components / Sessions / Effort Detail
  *
  * Mounts the real `EffortDetailPage` (`/effort/:slug`) over isolated in-memory
  * domain states (`parameters.domainState`) and asserts the three data-state
@@ -18,7 +18,7 @@ import { TEST_IDS } from '@/lib/testIds';
 import { storyActions } from './testing/storyActions';
 
 const meta: Meta = {
-  title: 'Analyze/Sessions/Effort Detail',
+  title: 'Components/Sessions/Effort Detail',
   component: EffortDetailPage,
   parameters: { layout: 'fullscreen' },
 };

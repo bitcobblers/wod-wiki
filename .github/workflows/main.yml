@@ -90,6 +90,7 @@ jobs:
     with:
       version: ${{ needs.slug.outputs.version }}
       upload-packages-dist: true
+      run-databases: true
 
   deploy-playground:
     name: Build Deploy Playground -> s3

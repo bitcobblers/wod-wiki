@@ -95,9 +95,7 @@ import { PanelSizeProvider } from '@/panels/panel-system/PanelSizeContext';
 import { VisualStatePanel } from '@/panels/visual-state-panel';
 import { calculateDuration } from '@bitcobblers/wod-wiki-engine';
 import type { ITimerDisplayEntry } from '@/clock/types/DisplayTypes';
-import { completeWorkbenchRun, prepareWorkbenchRun } from './runPersistence';
 import { DEFAULT_NOTE } from './presets';
-import { ParserTestBuilder } from '../parser-tests/ParserTestBuilder';
 
 // ── Demo Language Pack (runtime registration proof) ────────────────────────
 
@@ -2060,10 +2058,6 @@ export interface LanguageWorkbenchProps {
   showWqlLane?: boolean;
   /** Show or hide 2x2 debug grid (defaults to true) */
   showDebugGrid?: boolean;
-  /** Show or hide the inline Parser Test Builder & Golden Diff panel (defaults to true) */
-  showParserTestPanel?: boolean;
-  /** Opt-in run persistence: finished runs are stored as Sessions in the active database under this note. */
-  runNote?: { id: string; title: string; persistRuns?: boolean };
   /** Optional custom test ID override */
   'data-testid'?: string;
 }
@@ -2076,16 +2070,11 @@ export function LanguageWorkbench({
   dashboards = DEFAULT_DASHBOARD_QUERIES,
   showWqlLane = true,
   showDebugGrid = true,
-  showParserTestPanel = true,
-  runNote,
   'data-testid': testId = 'language-workbench',
 }: LanguageWorkbenchProps = {}) {
   const [noteText, setNoteText] = useState(initialNote);
   const [noteSections, setNoteSections] = useState<EditorSection[]>(() => computeNoteSections(initialNote));
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
-  const [persistError, setPersistError] = useState<string | null>(null);
-  /** Where the last finished run stands: not stored, being written, or written. */
-  const [persistedRun, setPersistedRun] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   useEffect(() => {
     setNoteText(initialNote);
@@ -2200,45 +2189,22 @@ export function LanguageWorkbench({
     return () => clearTimeout(t);
   }, [runtime]);
 
-  // Persist a finished run ("completed" or "stopped") as a Session in the
-  // active database. Opt-in via runNote; failures surface as a visible,
-  // non-fatal message — never an unhandled rejection.
-  const persistedRuntimeRef = useRef<IScriptRuntime | null>(null);
+  // Finalize analytics once per runtime instance when a run completes or stops.
   const finalizedRuntimeRef = useRef<IScriptRuntime | null>(null);
-  const finishRun = useCallback((completed: boolean) => {
+  const finishRun = useCallback(() => {
     if (!runtime) return;
     if (finalizedRuntimeRef.current !== runtime) {
       finalizedRuntimeRef.current = runtime;
       runtime.finalizeAnalytics?.();
     }
-    const note = runNote;
-    if (!note?.persistRuns) return;
-    if (persistedRuntimeRef.current === runtime) return;
-    persistedRuntimeRef.current = runtime;
-    const outputs = runtime.getOutputStatements();
-    const blockIndex = activeBlock?.index ?? 0;
-    const timing = {
-      startTime: execution.startTime ?? Date.now(),
-      endTime: Date.now(),
-      duration: execution.elapsedTime,
-    };
-    setPersistError(null);
-    setPersistedRun('saving');
-    void prepareWorkbenchRun({ noteId: note.id, title: note.title, rawContent: noteText }, blockIndex)
-      .then((prepared) => completeWorkbenchRun(prepared, outputs, completed, timing))
-      .then(() => setPersistedRun('saved'))
-      .catch((error: unknown) => {
-        setPersistedRun('error');
-        setPersistError(error instanceof Error ? error.message : String(error));
-      });
-  }, [runNote, runtime, noteText, activeBlock, execution.startTime, execution.elapsedTime]);
+  }, [runtime]);
 
   useEffect(() => {
-    if (execution.status === 'completed') finishRun(true);
+    if (execution.status === 'completed') finishRun();
   }, [execution.status, finishRun]);
 
   const handleStopWorkout = () => {
-    finishRun(false);
+    finishRun();
     execution.stop();
     if (runtime && factoryRef.current) {
       factoryRef.current.disposeRuntime(runtime);
@@ -2387,22 +2353,6 @@ export function LanguageWorkbench({
           )}
 
           {parse.error && <p className="text-xs text-destructive font-mono">{parse.error}</p>}
-
-          {persistError && (
-            <p className="text-xs text-destructive font-mono" data-testid="workbench-persist-error" role="alert">
-              Run not saved: {persistError}
-            </p>
-          )}
-
-          {persistedRun !== 'idle' && !persistError && (
-            <p
-              className="text-xs text-muted-foreground font-mono"
-              data-testid="workbench-persist-status"
-              data-state={persistedRun}
-            >
-              {persistedRun === 'saving' ? 'Saving run to the active database…' : 'Run saved to the active database'}
-            </p>
-          )}
         </div>
 
         {/* Right (1/3 width): Compiled Statements & Playground RuntimeDebugPanel */}
@@ -2445,7 +2395,7 @@ export function LanguageWorkbench({
         </div>
       </section>
 
-      {/* ── Section 2: Wall Clock & Split Track Screen (Execution) ── */}
+      {/* ── Section 2: Wall Clock & Split Execution Screen ── */}
       {runtime ? (
         <ScriptRuntimeProvider runtime={runtime}>
           <WallClockPanel {...controlsProps} />
@@ -2490,32 +2440,6 @@ export function LanguageWorkbench({
         ) : (
           <IdleDebugGrid script={parse.script} parseError={parse.error} controlsProps={controlsProps} />
         )
-      )}
-      {/* ── Section 6: Inline Parser Test Builder & Expectation Diff ── */}
-      {showParserTestPanel && (
-        <section
-          className="rounded-xl border border-border/70 bg-card/30 backdrop-blur-xs p-5 flex flex-col gap-3 shadow-xs"
-          data-testid="workbench-parser-test-section"
-        >
-          <div className="flex items-center justify-between border-b border-border/50 pb-2">
-            <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                  Parser Test Builder &amp; Golden Expectation Diff
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Seeded from the active workout block — curate expected metric chips per line and export golden JSON fixtures.
-                </p>
-              </div>
-            </div>
-          </div>
-          <ParserTestBuilder
-            key={runSource}
-            initialScript={runSource}
-            fileTitle={activeBlock?.label || 'workbench-parser-test'}
-          />
-        </section>
       )}
     </div>
   );

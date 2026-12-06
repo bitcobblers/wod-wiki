@@ -29,6 +29,11 @@ on:
         required: false
         type: string
         default: ''
+      include-receiver:
+        description: Build the Chrome 92 Cast receiver inline before uploading (true on main for prod artifact; false on PRs where _deploy-receiver.yml runs in parallel)
+        required: false
+        type: boolean
+        default: true
     outputs:
       bundle-hash:
         value: ${{ jobs.deploy-playground.outputs.bundle-hash }}
@@ -74,9 +79,11 @@ jobs:
           ASSOCIATE_TAG: ${{ vars.ASSOCIATE_TAG }}
 
       - name: Build Chrome 92 receiver
+        if: inputs.include-receiver
         run: bun x vite build --config apps/playground/vite.receiver.config.ts --outDir dist
 
       - name: Check receiver CSS compatibility
+        if: inputs.include-receiver
         run: bun scripts/check-receiver-css-compat.cjs apps/playground/dist/assets/receiver-*.css
 
       - name: Inject GA tag
@@ -113,6 +120,7 @@ jobs:
             --delete \
             --cache-control "max-age=30, must-revalidate" \
             --exclude "*.map" \
+            --exclude "receiver-rpc.html" \
             --exclude "assets" --exclude "assets/*"
 
       - name: Invalidate CloudFront (best-effort)

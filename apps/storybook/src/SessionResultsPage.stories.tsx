@@ -7,7 +7,7 @@ import sessionDetailFixture from './screens/data/session-detail';
 import { storyActions } from './testing/storyActions';
 
 const meta: Meta = {
-  title: 'Analyze/Sessions/SessionResultsPage',
+  title: 'Components/Sessions/SessionResultsPage',
   component: SessionResultsPage,
   parameters: { layout: 'fullscreen' },
   decorators: [

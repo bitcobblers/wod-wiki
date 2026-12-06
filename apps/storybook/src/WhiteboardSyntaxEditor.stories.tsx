@@ -133,7 +133,7 @@ function getEditorView(root: HTMLElement): EditorView {
 }
 
 const meta: Meta<typeof NoteEditor> = {
-  title: 'Plan/Editor/WhiteboardSyntaxEditor',
+  title: 'Components/Editor/WhiteboardSyntaxEditor',
   component: NoteEditor,
   parameters: {
     layout: 'padded',

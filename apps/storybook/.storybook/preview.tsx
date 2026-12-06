@@ -1,7 +1,6 @@
 import type { Preview } from '@storybook/react-vite';
 import { useEffect } from 'react';
 import { WodOverlayHost } from '@bitcobblers/wod-wiki-ui/primitives';
-import { DatabaseProvider } from '../src/database/DatabaseContext';
 import {
   StoryDomainStateProvider,
   isDomainStatePresetName,
@@ -217,13 +216,7 @@ const preview: Preview = {
           </StoryDomainStateProvider>
         );
       }
-      const content = context.parameters?.database ? (
-        <DatabaseProvider>
-          <Story />
-        </DatabaseProvider>
-      ) : (
-        <Story />
-      );
+      const content = <Story />;
       if (!ignoredDomainOverride) return content;
       return (
         <>
@@ -250,26 +243,10 @@ const preview: Preview = {
         order: [
           'Design System',
           ['Introduction', 'Design Tokens', 'UI-SDK Primitives', 'Brand & Identity', 'Component Guidelines', '*'],
-          'Plan',
-          ['Overview', 'Editor', 'Library', 'Calendar', 'Dialogs & Sheets', 'Navigation', '*'],
-          'Track',
-          ['Timer Surfaces', 'Fullscreen Timer', 'Runtime Debug Panel', '*'],
-          'Analyze',
-          ['WQL', 'Dashboards', 'Sessions', '*'],
+          'Components',
+          ['Editor', 'Timer', 'Analytics & WQL', 'Sessions', 'Navigation & Surfaces', 'Dialogs & Sheets', '*'],
           'Workbench',
-          [
-            'Runtime Scenarios',
-            ['Scenario Builder (MockClock Stepper)', 'Fixtures', ['Time', 'Log', '*'], '*'],
-            'Inside the Runtime',
-            'Language Workbench',
-            'Parser Tests',
-            ['Test Builder', 'Runner', '*'],
-            'Database & Storage',
-            ['IndexedDB Selection', 'Data Explorer', 'Session Explorer', '*'],
-            'Resources',
-            ['Seed & Database', 'Fixtures & Gallery', '*'],
-            '*',
-          ],
+          ['Inside the Runtime', 'Language Workbench', 'Runtime Scenarios', 'Runtime Debug Panel', 'Fixtures & Gallery', '*'],
           '*',
         ],
       },

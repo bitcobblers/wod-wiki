@@ -1,5 +1,5 @@
 /**
- * Playground / Organisms / PropertyOverrideSheet — scoped property override
+ * Components / Dialogs & Sheets / PropertyOverrideSheet — scoped property override
  * target picker over the isolated `scopedPropertyOverride` domain state
  * (`parameters.domainState`). The sheet portals into `document.body`, so
  * `play()` scripts query `within(canvasElement.ownerDocument.body)` and
@@ -40,7 +40,7 @@ const openSnatchOverrideSheet = () => (
 );
 
 const meta: Meta<typeof PropertyOverrideSheet> = {
-  title: 'Plan/Dialogs & Sheets/PropertyOverrideSheet',
+  title: 'Components/Dialogs & Sheets/PropertyOverrideSheet',
   component: PropertyOverrideSheet,
   parameters: { layout: 'fullscreen' },
 };
