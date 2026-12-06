@@ -1,5 +1,6 @@
 ---
 title: "EMOM — Early Finish Injects Locked Rest Block"
+capability: protocols
 dialect: time
 sport: crossfit
 ---
@@ -56,3 +57,8 @@ Athlete finishes EMOM work early with time remaining in the minute; runtime inje
 - segments[effort="Pullups"].count == 2
 - segments[effort="Pullups"].sum(rep) == 10
 - analytics[metric="rep"] == 10 reps
+
+## Queries
+
+- `sum:rep{}` => value: 10
+- `:session{}` => rows: 1

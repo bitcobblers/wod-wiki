@@ -1,6 +1,10 @@
 ---
 title: "Rounds marker with indented children"
+capability: language
+match: closed
 ---
+
+Validates bare parenthesized rounds marker `(3)` with indented child efforts.
 
 ## Script
 
@@ -10,7 +14,7 @@ title: "Rounds marker with indented children"
   15 Air Squats
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Rounds 3 @parser

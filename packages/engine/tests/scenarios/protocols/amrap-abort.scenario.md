@@ -1,10 +1,12 @@
 ---
-title: "AMRAP — Mid-Workout Abort & Analytics Finalization"
+title: "AMRAP — Mid-Workout Abort, Analytics Finalization & WQL Query"
+capability: protocols
 dialect: time
 sport: crossfit
+match: subset
 ---
 
-Athlete completes 1 full round and starts round 2 of a 5:00 AMRAP, then aborts mid-workout. Verifies `user-abort` completion reason, finalized analytics summaries, and trace invariants.
+Athlete completes 1 full round and starts round 2 of a 5:00 AMRAP, then aborts mid-workout. Verifies Whiteboard DSL parsing, `user-abort` completion reason, finalized analytics summaries, trace invariants, and live WQL queries.
 
 ## Script
 
@@ -13,6 +15,12 @@ Athlete completes 1 full round and starts round 2 of a 5:00 AMRAP, then aborts m
   10 Air Squats
   5 Push-ups
 ```
+
+## Expect Parse
+
+### Line 1
+- Duration 5:00 @parser
+- Effort "AMRAP" @parser
 
 ## Timeline
 
@@ -59,3 +67,8 @@ Athlete completes 1 full round and starts round 2 of a 5:00 AMRAP, then aborts m
 - segments[effort="Air Squats" round=1].elapsed == 20s
 - segments[effort="Push-ups" round=1].elapsed == 15s
 - analytics[metric="rep"] == 25 reps
+
+## Queries
+
+- `sum:rep{}` => value: 25
+- `:session{}` => rows: 1

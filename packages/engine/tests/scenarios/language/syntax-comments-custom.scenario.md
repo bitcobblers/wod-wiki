@@ -1,6 +1,10 @@
 ---
 title: "Trailing comments and custom metric objects"
+capability: language
+match: closed
 ---
+
+Validates `//` trailing comment capture as `Text` metrics and inline JSON custom metric objects (`intensity`, `rpe`).
 
 ## Script
 
@@ -9,7 +13,7 @@ title: "Trailing comments and custom metric objects"
 5 Back Squat 225lb {"intensity": 80, "rpe": 8}
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Rep 10 @parser

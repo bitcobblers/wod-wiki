@@ -1,8 +1,10 @@
 ---
 title: "For Time — 21-15-9 Fran Progression"
+capability: protocols
+dialect: time
 ---
 
-Validates descending rep-scheme rounds (21-15-9) stepped through manually with Next events to completion.
+Validates descending rep-scheme rounds (21-15-9) stepped through manually with Next events to completion and queried via WQL.
 
 ## Script
 
@@ -56,3 +58,13 @@ Validates descending rep-scheme rounds (21-15-9) stepped through manually with N
 ### 13. next — Workout completes
 - depth: 0
 - status: completed
+
+## Assertions
+
+- invariants
+- analytics[metric="rep"] == 90 reps
+
+## Queries
+
+- `sum:rep{}` => value: 90
+- `:session{}` => rows: 1

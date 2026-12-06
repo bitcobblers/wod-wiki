@@ -1,9 +1,10 @@
 ---
 title: "For Time — Count-Up (^5:00) & Collectible (:?) Timers"
+capability: protocols
 dialect: time
 ---
 
-Exercises explicit count-up (`^5:00`) and collectible (`:?`) timers with pause/resume and manual completion, verifying `Spans`, `Elapsed`, `Total`, and finalized analytics.
+Exercises explicit count-up (`^5:00`) and collectible (`:?`) timers with pause/resume and manual completion, verifying `Spans`, `Elapsed`, `Total`, finalized analytics, and WQL queries.
 
 ## Script
 
@@ -61,3 +62,9 @@ Exercises explicit count-up (`^5:00`) and collectible (`:?`) timers with pause/r
 - segments[effort="Burpees"].total == 1:00
 - segments[effort="Run"].elapsed == 1:30
 - analytics[metric="rep"] == 20 reps
+
+## Queries
+
+- `sum:rep{}` => value: 20
+- `sum:distance{}` => value: 400 unit: m
+- `:session{}` => rows: 1

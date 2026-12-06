@@ -1,5 +1,6 @@
 ---
 title: "Rest Timers — Optional (:30 Rest) vs Required (*:30 Rest)"
+capability: protocols
 dialect: time
 ---
 
@@ -50,3 +51,7 @@ Compares an optional authored rest (`:30 Rest`, skippable via `next`) against a 
 - invariants
 - segments[blockType="Timer"].count == 2
 - segments[blockType="Timer"].sum(elapsed) == 40s
+
+## Queries
+
+- `:session{}` => rows: 1

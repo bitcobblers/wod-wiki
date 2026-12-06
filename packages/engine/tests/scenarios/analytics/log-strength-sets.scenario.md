@@ -1,10 +1,11 @@
 ---
 title: "Log Block — 5x5 Back Squat Strength Logging & Built-In Calcs"
+capability: analytics
 dialect: log
 tags: strength, barbell
 ---
 
-Executes a `log` dialect strength workout (`5x5 Back Squat @ 100 kg`), verifying per-set runtime metric records (`rep`, `resistance`, `calc.e1rm`, `calc.pct1rm`, `CurrentRound`) and finalized analytics summaries.
+Executes a `log` dialect strength workout (`5x5 Back Squat @ 100 kg`), verifying per-set runtime metric records (`rep`, `resistance`, `calc.e1rm`, `calc.pct1rm`, `CurrentRound`), finalized analytics summaries, and WQL queries.
 
 ## Script
 
@@ -65,3 +66,8 @@ Executes a `log` dialect strength workout (`5x5 Back Squat @ 100 kg`), verifying
 - segments[effort="Back Squat" round=5].calc.pct1rm@calculated ~= 85.7
 - analytics[metric="rep"] == 25 reps
 - diagnostics.count == 0
+
+## Queries
+
+- `sum:rep{}` => value: 25
+- `:session{}` => rows: 1

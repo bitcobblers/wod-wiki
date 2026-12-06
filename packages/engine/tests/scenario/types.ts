@@ -3,8 +3,8 @@
  *
  * One declarative + programmatic contract spanning the entire headless engine:
  *   Given  — Whiteboard DSL script, dialect/sport, Property Note rules, profile, clock
- *   When   — Parse (+ optional MockClock Timeline steps + optional WQL Queries)
- *   Then   — Parse metric assertions, step/stack trace checks, analytics assertions, WQL results
+ *   When   — Parse (+ optional MockClock Timeline steps + optional Lifecycle + optional WQL Queries)
+ *   Then   — Parse metric/error assertions, step/stack trace checks, analytics assertions, lifecycle checks, WQL results
  *
  * Zero React, zero DOM. Runs in Node Vitest over real in-memory `SqlStorage`.
  */
@@ -54,10 +54,27 @@ export interface QueryExpectation {
   expectUnit?: string;
   /** Expected grouped values (`label -> numeric value`). */
   expectGroups?: Record<string, number>;
-  /** Expected minimum or exact row/item count for `:find` or `:rows` queries. */
+  /** Expected exact row/item count for `:find` queries. */
   expectRowCount?: number;
   /** Expected error substring when the query must reject. */
   expectError?: string;
+}
+
+export interface LifecycleConfig {
+  /** Note origin: `'user'` (default) or `'feed'` (read-only Feed/Seed Note pinned in place on run). */
+  sourceOrigin?: 'user' | 'feed';
+  /** Feed source ID when `sourceOrigin === 'feed'`. Defaults to `'scenario-feed'`. */
+  feedSourceId?: string;
+  /** Optional source notebook slug for feed provenance (e.g. `'crossfit-heroes'`). */
+  sourceNotebook?: string;
+  /** Optional civil journal date (`YYYY-MM-DD`) for session intake. */
+  journalDate?: string;
+  /** Optional user notebooks to promote the Note into after execution. */
+  promoteToNotebooks?: string[];
+  /** When true, marks promoted notebooks & session public, publishes to an in-memory Feed, and imports into a fresh subscriber harness. */
+  publishFeed?: boolean;
+  /** Declarative lifecycle assertions evaluated against the harness state. */
+  assertions?: string[];
 }
 
 export interface UnifiedScenarioGiven {
@@ -100,6 +117,8 @@ export interface UnifiedScenario {
   given: UnifiedScenarioGiven;
   when: UnifiedScenarioWhen;
   then: UnifiedScenarioThen;
+  /** Optional DomainScenarioHarness lifecycle phase (feed intake, pinning, promotion, feed publication). */
+  lifecycle?: LifecycleConfig;
 }
 
 export interface QueryDiff {
@@ -121,6 +140,7 @@ export interface UnifiedScenarioResult {
   runtimeResult?: RuntimeScenarioResult;
   stepDiffs: Array<{ stepIndex: number; action: string; diff: StepExpectationDiff }>;
   assertionDiffs: ScenarioAssertionDiff[];
+  lifecycleDiffs: string[];
   queryResults: ExecutedQueryResult[];
   queryDiffs: QueryDiff[];
   passed: boolean;

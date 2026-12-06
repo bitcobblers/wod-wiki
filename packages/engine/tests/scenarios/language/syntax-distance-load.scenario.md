@@ -1,6 +1,10 @@
 ---
 title: "Fused distances, loads, and @-bound resistance"
+capability: language
+match: closed
 ---
+
+Validates fused distance/weight literals (`400m`, `1000m`, `16kg`), `@`-bound resistance (`@225lb`), and cardio hints.
 
 ## Script
 
@@ -11,7 +15,7 @@ title: "Fused distances, loads, and @-bound resistance"
 5 Back Squat @225lb
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Distance 400 m @parser

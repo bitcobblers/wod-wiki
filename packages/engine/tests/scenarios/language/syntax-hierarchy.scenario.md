@@ -1,6 +1,10 @@
 ---
 title: "Hierarchical block with blank-line separation"
+capability: language
+match: closed
 ---
+
+Validates indented child blocks and blank-line top-level statement separation.
 
 ## Script
 
@@ -12,7 +16,7 @@ title: "Hierarchical block with blank-line separation"
 150m Cooldown
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Rounds 4 @parser

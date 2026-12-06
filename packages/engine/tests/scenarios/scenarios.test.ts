@@ -4,13 +4,16 @@
  * Auto-discovers every `*.scenario.md` file organized by business capability
  * (`language/`, `protocols/`, `analytics/`, `queries/`, `lifecycle/`) and runs
  * each through the unified Given -> When -> Then engine pipeline:
- *   Parse + Dialects -> JIT/ScriptRuntime (MockClock) -> Analytics Shake-Out -> SqlStorage + WQL.
+ *   Parse + Dialects -> JIT/ScriptRuntime (MockClock) -> Analytics Shake-Out -> Lifecycle -> SqlStorage + WQL.
+ *
+ * Also verifies lossless Markdown serialization round-trip for every scenario file.
  */
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import {
   assertUnifiedScenario,
+  formatUnifiedScenarioMarkdown,
   parseUnifiedScenarioMarkdown,
 } from '../scenario';
 
@@ -46,6 +49,12 @@ describe('unified integration scenario catalog (Given -> When -> Then)', () => {
     it(scenario.title, async () => {
       const result = await assertUnifiedScenario(scenario);
       expect(result.passed).toBe(true);
+    });
+
+    it('round-trips cleanly through Markdown serialization', () => {
+      const serialized = formatUnifiedScenarioMarkdown(scenario);
+      const reparsed = parseUnifiedScenarioMarkdown(serialized, `${relPath} (round-trip)`);
+      expect(reparsed).toEqual(scenario);
     });
   });
 

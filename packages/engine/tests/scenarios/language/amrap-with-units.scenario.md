@@ -1,10 +1,10 @@
 ---
-title: "AMRAP Structure with Fused Units & Cardio Dialect Hints"
+title: "AMRAP structure with fused units"
 capability: language
 match: closed
 ---
 
-Validates Whiteboard Language grammar parsing, unit fusion (`lb`, `km`), and dialect hint classification without requiring runtime execution.
+Validates Whiteboard Language grammar parsing, unit fusion (`lb`, `km`), and cardio/AMRAP dialect hint classification.
 
 ## Script
 

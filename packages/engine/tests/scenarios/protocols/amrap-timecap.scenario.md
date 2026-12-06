@@ -1,5 +1,7 @@
 ---
 title: "AMRAP — Multiple Rounds & Time Cap"
+capability: protocols
+dialect: time
 ---
 
 Athlete completes multiple rounds of an AMRAP via Next taps until the 2:00 countdown expires and terminates the session.
@@ -36,3 +38,12 @@ Athlete completes multiple rounds of an AMRAP via Next taps until the 2:00 count
 - depth: 0
 - status: completed
 - clock: 2:00
+
+## Assertions
+
+- invariants
+
+## Queries
+
+- `sum:rep{}` => value: 25
+- `:session{}` => rows: 1

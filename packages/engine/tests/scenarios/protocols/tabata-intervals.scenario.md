@@ -1,10 +1,11 @@
 ---
 title: "Tabata — 2 Rounds of 20s Work / 10s Rest"
+capability: protocols
 dialect: time
 sport: crossfit
 ---
 
-Exercises a 2-round Tabata interval structure with alternating work (`:20 Air Squats`) and rest (`:10 Rest`) timers, verifying polarity transitions, round tracking, and trace invariants.
+Exercises a 2-round Tabata interval structure with alternating work (`:20 Air Squats`) and rest (`:10 Rest`) timers, verifying polarity transitions, round tracking, trace invariants, and WQL session persistence.
 
 ## Script
 
@@ -49,3 +50,7 @@ Exercises a 2-round Tabata interval structure with alternating work (`:20 Air Sq
 - segments[effort="Air Squats" round=1].elapsed == 20s
 - segments[effort="Air Squats" round=2].elapsed == 20s
 - segments[effort="Air Squats"].count == 2
+
+## Queries
+
+- `:session{}` => rows: 1

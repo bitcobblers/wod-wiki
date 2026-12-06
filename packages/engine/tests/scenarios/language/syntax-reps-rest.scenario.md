@@ -1,6 +1,10 @@
 ---
 title: "Reps with a starred rest timer"
+capability: language
+match: closed
 ---
+
+Validates starred required rest timer syntax (`*:30 Rest`) emitting `behavior.required_timer`.
 
 ## Script
 
@@ -10,7 +14,7 @@ title: "Reps with a starred rest timer"
 10 Burpees
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Rep 10 @parser

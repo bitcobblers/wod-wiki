@@ -1,5 +1,7 @@
 ---
 title: "EMOM — Overrun Auto-Pop"
+capability: protocols
+dialect: time
 ---
 
 When the athlete does not tap Next before the interval expires, the authoritative EMOM timer force-pops the active exercise and advances to the next round.
@@ -30,3 +32,12 @@ When the athlete does not tap Next before the interval expires, the authoritativ
 ### 4. tick 30s — Final interval expires, session ends cleanly
 - depth: 0
 - status: completed
+
+## Assertions
+
+- invariants
+
+## Queries
+
+- `sum:rep{}` => value: 30
+- `:session{}` => rows: 1

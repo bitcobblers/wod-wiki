@@ -1,8 +1,10 @@
 ---
 title: "Basic EMOM — 3 Rounds"
+capability: protocols
+dialect: time
 ---
 
-Validates timer-driven EMOM progression across 3 one-minute intervals and clean session completion.
+Validates timer-driven EMOM progression across 3 one-minute intervals, clean session completion, and WQL rep aggregation.
 
 ## Script
 
@@ -35,3 +37,13 @@ Validates timer-driven EMOM progression across 3 one-minute intervals and clean 
 - depth: 0
 - status: completed
 - clock: 3:00
+
+## Assertions
+
+- invariants
+- analytics[metric="rep"] == 15 reps
+
+## Queries
+
+- `sum:rep{}` => value: 15
+- `:session{}` => rows: 1

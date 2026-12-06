@@ -1,6 +1,10 @@
 ---
 title: "EMOM protocol with plus-composed laps"
+capability: language
+match: closed
 ---
+
+Validates repeating interval EMOM header parsing with `+` composed child effort lines.
 
 ## Script
 
@@ -11,7 +15,7 @@ title: "EMOM protocol with plus-composed laps"
   + 7 Air Squats
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Rounds 10 @parser

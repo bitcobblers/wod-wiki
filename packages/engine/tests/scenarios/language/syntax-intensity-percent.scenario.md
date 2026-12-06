@@ -1,6 +1,10 @@
 ---
 title: "Percent intensity fused from a trailing % token"
+capability: language
+match: closed
 ---
+
+Validates trailing `%` intensity fusion on both cardio and strength efforts.
 
 ## Script
 
@@ -9,7 +13,7 @@ Run 400m 80%
 Back Squat 225lb 85%
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Effort "Run" @parser

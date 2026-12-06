@@ -1,6 +1,10 @@
 ---
 title: "Plain timers with efforts"
+capability: language
+match: closed
 ---
+
+Validates standalone countdown timers paired with cardio efforts and dialect hints.
 
 ## Script
 
@@ -9,7 +13,7 @@ title: "Plain timers with efforts"
 10:00 Row
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Duration 5:00 @parser

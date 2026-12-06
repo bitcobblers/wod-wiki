@@ -1,6 +1,10 @@
 ---
 title: "Collectible timer with athlete-fillable rep"
+capability: language
+match: closed
 ---
+
+Validates `?` athlete-fillable rep placeholder parsing alongside duration and resistance.
 
 ## Script
 
@@ -8,7 +12,7 @@ title: "Collectible timer with athlete-fillable rep"
 10:00 ? KB Snatch 16kg
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Duration 10:00 @parser

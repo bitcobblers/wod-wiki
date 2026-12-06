@@ -1,7 +1,11 @@
 ---
 title: "Climb dialect grades and send types"
+capability: language
 sport: climb
+match: closed
 ---
+
+Validates sport-specific climb dialect extraction for V-scale bouldering grades and YDS sport grades.
 
 ## Script
 
@@ -10,7 +14,7 @@ v5 flash
 5.12a redpoint
 ```
 
-## Expected
+## Expect Parse
 
 ### Line 1
 - Effort "v5 flash" @parser
