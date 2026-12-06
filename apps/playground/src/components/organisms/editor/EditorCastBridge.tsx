@@ -13,8 +13,9 @@
  *   handles 'active' mode independently.
  */
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useCastTransport } from '@/contexts/CastTransportContext';
+import { sharedCastSessionManager } from '@/hooks/useCastSignaling';
 import type { EditorSection } from '@bitcobblers/wod-wiki-ui/extensions';
 import type { RpcWorkbenchUpdate, RpcMessage } from '@/services/cast/rpc/RpcMessages';
 import type { EditorState } from '@codemirror/state';
@@ -40,7 +41,7 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
   const castTransport = useCastTransport();
   const lastFingerprintRef = useRef('');
 
-  useEffect(() => {
+  const pushPreview = useCallback((force = false) => {
     if (!castTransport?.connected || isRuntimeActive || !editorState) return;
 
     // Cast preview is runnable-only (#891/#894): log sections are excluded
@@ -84,9 +85,9 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
       } : undefined,
     };
 
-    // Deduplicate sends
+    // Deduplicate sends unless a resync explicitly forces a re-push
     const fingerprint = JSON.stringify(message);
-    if (fingerprint === lastFingerprintRef.current) return;
+    if (!force && fingerprint === lastFingerprintRef.current) return;
     lastFingerprintRef.current = fingerprint;
 
     try {
@@ -95,6 +96,18 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
       // Transport may have disconnected between check and send
     }
   }, [castTransport, sections, isRuntimeActive, editorState]);
+
+  useEffect(() => {
+    pushPreview(false);
+  }, [pushPreview]);
+
+  // Re-push preview on mobile wake/resume even if structural fingerprint matches
+  useEffect(() => {
+    return sharedCastSessionManager.onResyncRequested(() => {
+      lastFingerprintRef.current = '';
+      pushPreview(true);
+    });
+  }, [pushPreview]);
 
   // Reset fingerprint when transport disconnects so we re-send on reconnect
   useEffect(() => {

@@ -13,6 +13,7 @@ import { LibraryCastBridge } from './LibraryCastBridge';
 import { toLibraryEntries } from '@/hooks/useLibraryList';
 import { FakeRpcTransport } from '@/testing/transport/FakeRpcTransport';
 import { CastTransportProvider } from '@/contexts/CastTransportContext';
+import { sharedCastSessionManager } from '@/hooks/useCastSignaling';
 import type { RpcMessage } from '@/services/cast/rpc/RpcMessages';
 
 function openNotebookEvent(data: unknown): RpcMessage {
@@ -63,6 +64,20 @@ describe('LibraryCastBridge', () => {
             transport.receive(openNotebookEvent({ href: '//evil.example' }));
         });
         expect(screen.getByText('still-home')).toBeTruthy();
+    });
+
+    it('re-pushes library state when sharedCastSessionManager requests resync', async () => {
+        const transport = await connectedBridge();
+        const before = transport.filter('rpc-library-state').length;
+        expect(before).toBeGreaterThan(0);
+
+        act(() => {
+            sharedCastSessionManager.requestResync();
+        });
+
+        await waitFor(() =>
+            expect(transport.filter('rpc-library-state').length).toBe(before + 1),
+        );
     });
 });
 

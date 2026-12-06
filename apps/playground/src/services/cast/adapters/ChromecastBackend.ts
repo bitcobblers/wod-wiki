@@ -1,45 +1,34 @@
 /**
  * ChromecastBackend — ICastBackend adapter that drives the real Chromecast
- * device picker and produces a `WebRtcRpcTransport` for the cast session.
+ * device picker and produces a `CastNamespaceRpcTransport` for the cast session.
  *
  * State stream
  * ------------
  * Mapped from `ChromecastSdk.getState()`:
- *   'not-loaded' | 'loading'  → 'ready'   (the SDK hasn't booted; the button
- *                                        should still render the click target
- *                                        — clicking it triggers load)
- *   'unavailable'             → 'unavailable'  (no Cast support in this browser)
- *   'ready'                   → 'ready'
- *   'session-active'          → 'session-active'
+ *   'not-loaded'     → 'ready'
+ *   'loading'        → 'loading'   (SDK script is still downloading; avoid early
+ *                                   taps losing Chrome transient user activation)
+ *   'unavailable'    → 'unavailable'  (no Cast support in this browser)
+ *   'ready'          → 'ready'
+ *   'session-active' → 'session-active'
  *
  * On the SDK's `'session-ended'` event, we transition to `'session-ended'`.
  *
  * The chromecast SDK does not have a 'connecting' state — `requestSession()`
  * blocks on the user gesture (device picker), so we emit `'connecting'`
  * synchronously before calling it, mirroring the local backend's behavior.
- *
- * Why a port at this layer?
- * -------------------------
- * The button does not need to know about the SDK. It calls
- * `getCastBackend().startSession()`. The chromecast adapter owns the SDK
- * interaction; the local adapter owns the popup-and-broadcast-channel
- * interaction. The rest of the cast stack sees only an `IRpcTransport`.
  */
 
 import { ChromecastSdk, type CastSdkState } from '../ChromecastSdk';
 import { CAST_APP_ID, hasCustomCastAppId } from '../config';
-import { SenderCastSignaling } from '../CastSignaling';
-import { WebRtcRpcTransport, type ISignaling } from '../rpc/WebRtcRpcTransport';
-
-
+import type { ICastBackend, ICastBackendState, StateUnsubscribe } from '../ICastBackend';
+import { CastNamespaceRpcTransport } from '../rpc/CastNamespaceRpcTransport';
 import type { IRpcTransport } from '../rpc/IRpcTransport';
 import type { SenderCastSessionLike } from '@/types/cast/sdk';
 
-import { rpcWarn } from '../rpc/rpcLogger';
-
 const sdkToBackend: Record<CastSdkState, ICastBackendState> = {
     'not-loaded': 'ready',
-    'loading': 'ready',
+    'loading': 'loading',
     'unavailable': 'unavailable',
     'ready': 'ready',
     'session-active': 'session-active',
@@ -66,10 +55,8 @@ export interface ChromecastSdkLike {
 export interface ChromecastBackendDeps {
     /** Cast SDK wrapper; defaults to the shared `ChromecastSdk` singleton. */
     sdk?: ChromecastSdkLike;
-    /** Transport factory; defaults to a `'offerer'` `WebRtcRpcTransport` over `signaling`. */
-    createTransport?: (signaling: ISignaling) => IRpcTransport;
-    /** Signaling factory; defaults to a `SenderCastSignaling` bound to `session`. */
-    createSignaling?: (session: SenderCastSessionLike) => ISignaling;
+    /** Transport factory; defaults to a `'sender'` `CastNamespaceRpcTransport` over `session`. */
+    createTransport?: (session: SenderCastSessionLike) => IRpcTransport;
     /** Cast application id; defaults to `CAST_APP_ID` from config. */
     appId?: string;
     /** Whether the app id is a custom receiver; defaults to `hasCustomCastAppId`. */
@@ -82,19 +69,17 @@ export class ChromecastBackend implements ICastBackend {
     private sdkUnsubState: (() => void) | null = null;
     private sdkUnsubEnded: (() => void) | null = null;
     private readonly sdk: ChromecastSdkLike;
-    private readonly createTransport: (signaling: ISignaling) => IRpcTransport;
-    private readonly createSignaling: (session: SenderCastSessionLike) => ISignaling;
+    private readonly createTransport: (session: SenderCastSessionLike) => IRpcTransport;
     private readonly appId: string;
     private readonly hasCustomAppId: boolean;
     private activeTransport: IRpcTransport | null = null;
+    private pendingResume: Promise<IRpcTransport> | null = null;
     private disposed = false;
 
     constructor(deps: ChromecastBackendDeps = {}) {
         this.sdk = deps.sdk ?? ChromecastSdk;
         this.createTransport =
-            deps.createTransport ?? ((signaling) => new WebRtcRpcTransport('offerer', signaling));
-        this.createSignaling =
-            deps.createSignaling ?? ((session) => new SenderCastSignaling(session));
+            deps.createTransport ?? ((session) => new CastNamespaceRpcTransport('sender', session));
         this.appId = deps.appId ?? CAST_APP_ID;
         this.hasCustomAppId = deps.hasCustomAppId ?? hasCustomCastAppId;
 
@@ -160,20 +145,25 @@ export class ChromecastBackend implements ICastBackend {
 
         let transport: IRpcTransport | null = null;
         try {
-            try {
-                await this.sdk.load(this.appId);
-            } catch (err) {
-                this.setState(sdkToBackend[this.sdk.getState()]);
-                throw err;
-            }
+            // When the SDK is already ready, invoke `sdk.requestSession()`
+            // synchronously on this user-gesture turn without awaiting
+            // `sdk.load()` first (an extra microtask can drop Chrome user activation).
+            if (this.sdk.getState() !== 'ready') {
+                try {
+                    await this.sdk.load(this.appId);
+                } catch (err) {
+                    this.setState(sdkToBackend[this.sdk.getState()]);
+                    throw err;
+                }
 
-            if (this.disposed) {
-                throw new Error('ChromecastBackend: dispose() called during SDK load');
-            }
+                if (this.disposed) {
+                    throw new Error('ChromecastBackend: dispose() called during SDK load');
+                }
 
-            if (this.sdk.getState() === 'unavailable') {
-                this.setState('unavailable');
-                throw new Error('ChromecastBackend: Cast not supported in this browser');
+                if (this.sdk.getState() === 'unavailable') {
+                    this.setState('unavailable');
+                    throw new Error('ChromecastBackend: Cast not supported in this browser');
+                }
             }
 
             // Open the native device picker. Throws on user-cancel or when
@@ -189,16 +179,7 @@ export class ChromecastBackend implements ICastBackend {
                 throw new Error('ChromecastBackend: no Cast session after requestSession()');
             }
 
-            // Best-effort ping to verify the receiver is up before we start
-            // the WebRTC handshake. Mirrors the existing flow.
-            try {
-                await castSession.sendMessage('urn:x-cast:com.wodwiki', { type: 'ping', timestamp: Date.now() });
-            } catch (err) {
-                rpcWarn('ChromecastBackend', 'namespace ping failed', err);
-            }
-
-            const signaling = this.createSignaling(castSession);
-            transport = this.createTransport(signaling);
+            transport = this.createTransport(castSession);
             await transport.connect();
         } catch (err) {
             // Failure recovery: a cancelled picker, launch error, or handshake
@@ -229,40 +210,64 @@ export class ChromecastBackend implements ICastBackend {
             throw new Error('ChromecastBackend: resumeSession after dispose');
         }
         if (this.activeTransport) {
-            return this.activeTransport;
+            if (this.activeTransport.connected !== false) {
+                return this.activeTransport;
+            }
+            this.activeTransport.dispose();
+            this.activeTransport = null;
+        }
+        if (this.pendingResume) {
+            return this.pendingResume;
         }
 
-        await this.sdk.load(this.appId);
+        const pending = (async (): Promise<IRpcTransport> => {
+            if (this.sdk.getState() !== 'session-active' && this.sdk.getState() !== 'ready') {
+                await this.sdk.load(this.appId);
+            }
 
-        const castSession = this.sdk.getSession();
-        if (!castSession) {
-            throw new Error('ChromecastBackend: no Cast session to resume');
-        }
+            if (this.disposed) {
+                throw new Error('ChromecastBackend: dispose() called during resumeSession');
+            }
 
-        // The receiver returned to its waiting screen when the previous
-        // transport's datachannel closed (page nav / reload). A fresh offer
-        // re-claims it; the 15s connect timeout throws if it is gone.
-        const signaling = this.createSignaling(castSession);
-        const transport = this.createTransport(signaling);
-        try {
-            await transport.connect();
-        } catch (err) {
-            transport.dispose();
-            throw err;
-        }
+            const castSession = this.sdk.getSession();
+            if (!castSession) {
+                throw new Error('ChromecastBackend: no Cast session to resume');
+            }
 
-        this.activeTransport = transport;
-        transport.onDisconnected(() => {
-            if (this._state === 'session-active') {
-                this.activeTransport = null;
-                this.setState('session-ended');
+            const transport = this.createTransport(castSession);
+            try {
+                await transport.connect();
+            } catch (err) {
+                transport.dispose();
+                throw err;
+            }
+
+            if (this.disposed) {
+                transport.dispose();
+                throw new Error('ChromecastBackend: dispose() called during resumeSession');
+            }
+
+            this.activeTransport = transport;
+            transport.onDisconnected(() => {
+                if (this._state === 'session-active') {
+                    this.activeTransport = null;
+                    this.setState('session-ended');
+                }
+            });
+            this.setState('session-active');
+            return transport;
+        })().finally(() => {
+            if (this.pendingResume === pending) {
+                this.pendingResume = null;
             }
         });
-        this.setState('session-active');
-        return transport;
+
+        this.pendingResume = pending;
+        return pending;
     }
 
     endSession(): void {
+        this.pendingResume = null;
         try {
             this.sdk.endSession();
         } catch {

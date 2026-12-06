@@ -28,18 +28,30 @@ function fragSig(frags?: unknown[][]): string {
     ).join(',')).join(';');
 }
 
+export interface ChromecastRuntimeSubscriptionOptions {
+    id?: string;
+    /** Optional resync event source; triggers `forcePush()` when fired. */
+    onResyncRequested?: (handler: () => void) => () => void;
+}
+
 export class ChromecastRuntimeSubscription implements ICastSubscription {
     readonly id: string;
     private lastFingerprint = '';
+    private lastSnapshot: StackSnapshot | null = null;
+    private readonly unsubResync: (() => void) | null;
 
     constructor(
         private readonly transport: IRpcTransport,
-        options?: { id?: string },
+        options?: ChromecastRuntimeSubscriptionOptions,
     ) {
         this.id = options?.id ?? 'chromecast';
+        this.unsubResync = options?.onResyncRequested
+            ? options.onResyncRequested(() => this.forcePush())
+            : null;
     }
 
     onStackSnapshot(snapshot: StackSnapshot): void {
+        this.lastSnapshot = snapshot;
         if (!this.transport.connected) return;
 
         const message = serializeStackSnapshot(snapshot);
@@ -51,6 +63,24 @@ export class ChromecastRuntimeSubscription implements ICastSubscription {
         this.lastFingerprint = fingerprint;
 
         this.transport.send(message);
+    }
+
+    /**
+     * Clear the cached structural fingerprint so the next snapshot is sent
+     * unconditionally even if the structure has not changed.
+     */
+    resetFingerprint(): void {
+        this.lastFingerprint = '';
+    }
+
+    /**
+     * Force an immediate re-transmission of the latest known stack snapshot,
+     * bypassing structural fingerprint deduplication. Used on mobile wake/resume.
+     */
+    forcePush(): void {
+        this.lastFingerprint = '';
+        if (!this.lastSnapshot || !this.transport.connected) return;
+        this.onStackSnapshot(this.lastSnapshot);
     }
 
     onOutput(output: IOutputStatement): void {
@@ -75,7 +105,9 @@ export class ChromecastRuntimeSubscription implements ICastSubscription {
         // explicit cast-session teardown (sent by CastButtonRpc.cleanupCast).
         // Sending rpc-dispose here would permanently destroy the receiver's proxy
         // runtime on every workout reset/navigation, preventing any further syncing.
+        this.unsubResync?.();
         this.lastFingerprint = '';
+        this.lastSnapshot = null;
     }
 
     // ── Fingerprinting ──────────────────────────────────────────────────────

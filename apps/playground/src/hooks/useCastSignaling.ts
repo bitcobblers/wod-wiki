@@ -7,9 +7,10 @@
 
 import { useMemo } from 'react';
 import type { ICastBackend } from '@/services/cast/ICastBackend';
+import { getCastBackend } from '@/services/cast/getCastBackend';
 
 // ── Cast backend factory and transport registry ─────────────────────────────
-export { getCastBackend } from '@/services/cast/getCastBackend';
+export { getCastBackend };
 export {
   getActiveCastTransport,
   setActiveCastTransport,
@@ -25,13 +26,18 @@ export {
 } from '@/services/cast/rpc/SessionCastProjector';
 
 // ── Cast boundary validators (payload gates components dispatch through) ───
-export { parseClockCommandPayload, parseOpenNotebookPayload } from '@/services/cast/rpc/RpcMessages';
+export {
+  isRpcHeartbeat,
+  parseClockCommandPayload,
+  parseOpenNotebookPayload,
+} from '@/services/cast/rpc/RpcMessages';
 export { clockCommandForLegacyEvent } from '@/services/cast/rpc/eventRouter';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export type { CastSessionHandle } from '@/services/cast/rpc/CastSessionManager';
 export type { ICastBackend, ICastBackendState } from '@/services/cast/ICastBackend';
 export type { IRpcTransport } from '@/services/cast/rpc/IRpcTransport';
+export type { RpcHeartbeat } from '@/services/cast/rpc/RpcMessages';
 
 // ── Editor preview services ────────────────────────────────────────────────
 export { queryService } from '@/services/queryService';

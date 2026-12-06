@@ -35,8 +35,12 @@ import type {
 export interface ClockSyncOptions {
     /** Number of sync samples to average for better accuracy (default: 3) */
     samples?: number;
-    /** Maximum allowed RTT in ms for a sample to be valid (default: 500ms) */
+    /** Maximum preferred RTT in ms for a sample to be accepted directly (default: 2000ms) */
     maxRttMs?: number;
+    /** Timeout in ms waiting for each sync response (default: max(maxRttMs * 2, 4000)) */
+    sampleTimeoutMs?: number;
+    /** Delay in ms between samples to avoid network congestion (default: 100ms) */
+    sampleDelayMs?: number;
 }
 
 /**
@@ -49,15 +53,24 @@ export interface ClockSyncResult {
     avgRttMs: number;
 }
 
+interface ClockSyncSample {
+    offsetMs: number;
+    rttMs: number;
+}
+
 /**
  * ClockSyncService — manages clock synchronization with the receiver.
  *
  * Performs multiple sync samples to account for network jitter and
- * calculates an average offset for more stable time alignment.
+ * calculates a median offset for stable time alignment. On high-jitter
+ * mobile Wi-Fi where all samples exceed `maxRttMs`, falls back to the
+ * lowest-RTT sample received rather than discarding synchronization.
  */
 export class ClockSyncService {
     private disposed = false;
-    private readonly syncSamples: Array<{ offsetMs: number; rttMs: number }> = [];
+    private readonly syncSamples: ClockSyncSample[] = [];
+    private inFlightSync: Promise<ClockSyncResult> | null = null;
+    private activeWaitAborts = new Set<() => void>();
 
     constructor(
         private readonly transport: IRpcTransport,
@@ -67,54 +80,108 @@ export class ClockSyncService {
     /**
      * Perform clock synchronization with the receiver.
      *
+     * Safe to re-invoke on mobile resume: concurrent calls coalesce onto the
+     * in-flight sync instead of overlapping or racing on sample buffers.
+     *
      * @returns Promise resolving to the calculated offset and average RTT
      */
-    async sync(): Promise<ClockSyncResult> {
+    sync(): Promise<ClockSyncResult> {
+        if (this.disposed) {
+            return Promise.reject(new Error('ClockSyncService was disposed'));
+        }
+        if (this.inFlightSync) {
+            return this.inFlightSync;
+        }
+
+        const run = this.executeSync().finally(() => {
+            if (this.inFlightSync === run) {
+                this.inFlightSync = null;
+            }
+        });
+        this.inFlightSync = run;
+        return run;
+    }
+
+    private async executeSync(): Promise<ClockSyncResult> {
         const samples = this.options.samples ?? 3;
-        const maxRtt = this.options.maxRttMs ?? 500;
+        const maxRtt = this.options.maxRttMs ?? 2000;
+        const sampleTimeoutMs = this.options.sampleTimeoutMs ?? Math.max(maxRtt * 2, 4000);
+        const sampleDelayMs = this.options.sampleDelayMs ?? 100;
 
         console.log(`[ClockSyncService] Starting sync (${samples} samples, max RTT: ${maxRtt}ms)`);
 
         // Clear previous samples
         this.syncSamples.length = 0;
+        const fallbackSamples: ClockSyncSample[] = [];
 
         for (let i = 0; i < samples; i++) {
             if (this.disposed) {
                 throw new Error('ClockSyncService was disposed during sync');
             }
 
-            const sample = await this.performSyncSample(maxRtt);
-            if (sample !== null) {
-                this.syncSamples.push(sample);
-                console.log(`[ClockSyncService] Sample ${i + 1}/${samples}: offset=${sample.offsetMs.toFixed(2)}ms, RTT=${sample.rttMs.toFixed(2)}ms`);
-            } else {
-                console.warn(`[ClockSyncService] Sample ${i + 1} failed (RTT exceeded ${maxRtt}ms)`);
+            try {
+                const sample = await this.performSyncSample(sampleTimeoutMs);
+                if (sample.rttMs <= maxRtt) {
+                    this.syncSamples.push(sample);
+                    console.log(`[ClockSyncService] Sample ${i + 1}/${samples}: offset=${sample.offsetMs.toFixed(2)}ms, RTT=${sample.rttMs.toFixed(2)}ms`);
+                } else {
+                    fallbackSamples.push(sample);
+                    console.warn(`[ClockSyncService] Sample ${i + 1}/${samples} exceeded max RTT (${sample.rttMs.toFixed(2)}ms > ${maxRtt}ms)`);
+                }
+            } catch (err) {
+                if (this.disposed) {
+                    throw new Error('ClockSyncService was disposed during sync', { cause: err });
+                }
+                console.warn(`[ClockSyncService] Sample ${i + 1}/${samples} failed:`, err);
             }
 
             // Small delay between samples to avoid network congestion
-            if (i < samples - 1) {
-                await new Promise(resolve => setTimeout(resolve, 100));
+            if (i < samples - 1 && sampleDelayMs > 0) {
+                await new Promise(resolve => setTimeout(resolve, sampleDelayMs));
             }
         }
 
-        if (this.syncSamples.length === 0) {
-            throw new Error('Clock sync failed: all samples exceeded max RTT');
+        if (this.disposed) {
+            throw new Error('ClockSyncService was disposed during sync');
         }
 
-        // Calculate average offset (median for robustness against outliers)
-        const sortedOffsets = [...this.syncSamples].map(s => s.offsetMs).sort((a, b) => a - b);
-        const medianOffset = sortedOffsets.length % 2 === 0
-            ? (sortedOffsets[sortedOffsets.length / 2 - 1] + sortedOffsets[sortedOffsets.length / 2]) / 2
-            : sortedOffsets[Math.floor(sortedOffsets.length / 2)];
+        let result: ClockSyncResult;
 
-        const avgRtt = this.syncSamples.reduce((sum, s) => sum + s.rttMs, 0) / this.syncSamples.length;
+        if (this.syncSamples.length > 0) {
+            // Calculate median offset for robustness against outliers
+            const sortedOffsets = [...this.syncSamples].map(s => s.offsetMs).sort((a, b) => a - b);
+            const medianOffset = sortedOffsets.length % 2 === 0
+                ? (sortedOffsets[sortedOffsets.length / 2 - 1] + sortedOffsets[sortedOffsets.length / 2]) / 2
+                : sortedOffsets[Math.floor(sortedOffsets.length / 2)];
 
-        const result: ClockSyncResult = {
-            offsetMs: medianOffset,
-            avgRttMs: avgRtt,
-        };
+            const avgRtt = this.syncSamples.reduce((sum, s) => sum + s.rttMs, 0) / this.syncSamples.length;
 
-        console.log(`[ClockSyncService] Sync complete: offset=${medianOffset.toFixed(2)}ms (median), avg RTT=${avgRtt.toFixed(2)}ms`);
+            result = {
+                offsetMs: medianOffset,
+                avgRttMs: avgRtt,
+            };
+
+            console.log(`[ClockSyncService] Sync complete: offset=${medianOffset.toFixed(2)}ms (median), avg RTT=${avgRtt.toFixed(2)}ms`);
+        } else if (fallbackSamples.length > 0) {
+            // Every sample exceeded maxRttMs, but at least one response arrived:
+            // fall back to the lowest-RTT sample rather than failing with offset=0.
+            let best = fallbackSamples[0];
+            for (let i = 1; i < fallbackSamples.length; i++) {
+                if (fallbackSamples[i].rttMs < best.rttMs) {
+                    best = fallbackSamples[i];
+                }
+            }
+            console.warn(
+                `[ClockSyncService] All ${fallbackSamples.length} sample(s) exceeded max RTT (${maxRtt}ms); ` +
+                `falling back to lowest-RTT sample (offset=${best.offsetMs.toFixed(2)}ms, RTT=${best.rttMs.toFixed(2)}ms)`,
+            );
+            result = {
+                offsetMs: best.offsetMs,
+                avgRttMs: best.rttMs,
+            };
+        } else {
+            throw new Error('Clock sync failed: no responses received');
+        }
 
         // Send the result to the receiver
         this.sendResult(result);
@@ -141,10 +208,10 @@ export class ClockSyncService {
     /**
      * Perform a single clock sync sample.
      *
-     * @param maxRttMs Maximum allowed RTT for the sample to be valid
-     * @returns Sample result or null if RTT exceeded max
+     * @param timeoutMs Timeout waiting for the sync response
+     * @returns Sample result with calculated offset and RTT
      */
-    private async performSyncSample(maxRttMs: number): Promise<{ offsetMs: number; rttMs: number } | null> {
+    private async performSyncSample(timeoutMs: number): Promise<ClockSyncSample> {
         const t1 = Date.now();
 
         const request: RpcClockSyncRequest = {
@@ -156,16 +223,11 @@ export class ClockSyncService {
         // Wait for the response
         const response = await this.waitForResponse<RpcClockSyncResponse>(
             (msg): msg is RpcClockSyncResponse => msg.type === 'rpc-clock-sync-response' && msg.requestTimestamp === t1,
-            2000, // 2 second timeout
+            timeoutMs,
         );
 
         const t3 = Date.now();
-        const rtt = t3 - t1;
-
-        // Reject samples with too high RTT (likely network issues)
-        if (rtt > maxRttMs) {
-            return null;
-        }
+        const rtt = Math.max(0, t3 - t1);
 
         // Calculate offset: receiverTime - (senderTime + oneWayLatency)
         // oneWayLatency is estimated as RTT / 2
@@ -190,18 +252,42 @@ export class ClockSyncService {
         timeoutMs: number,
     ): Promise<T> {
         return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
+            if (this.disposed) {
+                reject(new Error('ClockSyncService was disposed during sync'));
+                return;
+            }
+
+            let settled = false;
+            const cleanup = () => {
+                clearTimeout(timeout);
                 unsubscribe();
+                this.activeWaitAborts.delete(abort);
+            };
+
+            const abort = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(new Error('ClockSyncService was disposed during sync'));
+            };
+
+            const timeout = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                cleanup();
                 reject(new Error(`Clock sync response timeout after ${timeoutMs}ms`));
             }, timeoutMs);
 
             const unsubscribe = this.transport.onMessage((message: RpcMessage) => {
+                if (settled) return;
                 if (predicate(message)) {
-                    clearTimeout(timeout);
-                    unsubscribe();
+                    settled = true;
+                    cleanup();
                     resolve(message as T);
                 }
             });
+
+            this.activeWaitAborts.add(abort);
         });
     }
 
@@ -212,5 +298,9 @@ export class ClockSyncService {
     dispose(): void {
         this.disposed = true;
         this.syncSamples.length = 0;
+        for (const abort of [...this.activeWaitAborts]) {
+            abort();
+        }
+        this.activeWaitAborts.clear();
     }
 }

@@ -559,6 +559,9 @@ export const TEST_IDS = {
   RUN_LEAVE_GUARD_DIALOG: 'run-leave-guard-dialog',
   RUN_LEAVE_GUARD_KEEP: 'run-leave-guard-keep',
   RUN_LEAVE_GUARD_PAUSE: 'run-leave-guard-pause',
+
+  // Chromecast receiver liveness
+  RECEIVER_SENDER_STALE_BADGE: 'receiver-sender-stale-badge',
 } as const;
 
 type LeafValues<T> = T extends string ? T : T extends Record<string, unknown> ? LeafValues<T[keyof T]> : never;

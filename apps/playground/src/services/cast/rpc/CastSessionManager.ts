@@ -41,8 +41,11 @@ import { ClockSyncService } from './ClockSync';
 
 
 import type { IRpcTransport, RpcUnsubscribe } from './IRpcTransport';
+import type { RpcMessage, RpcWorkbenchUpdate } from './RpcMessages';
 
 import { rpcError } from './rpcLogger';
+
+export const DEFAULT_HEARTBEAT_INTERVAL_MS = 10_000;
 /**
  * Minimal contract the workbench `SubscriptionManager` exposes — narrowed
  * to the surface the cast session needs. Avoids a cyclic import on
@@ -77,6 +80,17 @@ export interface CastSessionHandle {
      * down the session.
      */
     pushInitialWorkbench(message: RpcMessage): void;
+    /**
+     * Request all subscribed cast bridges/projectors to re-push full state
+     * immediately (ignoring stale structural fingerprints) and re-run clock
+     * synchronization best-effort. Used when a mobile browser wakes from sleep.
+     */
+    requestResync(): void;
+    /**
+     * Subscribe to session resync requests for the lifetime of this handle.
+     * Auto-unsubscribes when the session disposes.
+     */
+    onResyncRequested(handler: () => void): () => void;
     dispose(): void;
 }
 
@@ -91,6 +105,11 @@ export interface CastSessionConnectOptions {
      * concurrent sessions.
      */
     subscriptionId?: string;
+    /**
+     * Periodic heartbeat interval in ms while connected.
+     * Defaults to `10_000` (10s). Set to `0` (or negative) to disable.
+     */
+    heartbeatIntervalMs?: number;
 }
 /**
  * Dependencies the manager needs. Production wires up the defaults;
@@ -108,6 +127,14 @@ const defaultDeps: CastSessionManagerDeps = {
     createClockSync: (transport) => new ClockSyncService(transport),
 };
 
+interface ForcePushableSubscription {
+    forcePush(): void;
+}
+
+function hasForcePush(subscription: ICastSubscription): subscription is ICastSubscription & ForcePushableSubscription {
+    return typeof (subscription as unknown as Partial<ForcePushableSubscription>).forcePush === 'function';
+}
+
 /**
  * Sender-side session manager. Construct once per cast stack lifetime;
  * call `connect()` from the user gesture to start a session, then call
@@ -116,6 +143,7 @@ const defaultDeps: CastSessionManagerDeps = {
 export class CastSessionManager {
     private activeHandle: CastSessionHandle | null = null;
     private activeMeta: ActiveMeta | null = null;
+    private readonly resyncHandlers = new Set<() => void>();
 
     constructor(
         private readonly deps: CastSessionManagerDeps = defaultDeps,
@@ -148,6 +176,48 @@ export class CastSessionManager {
     }
 
     /**
+     * Subscribe to resync requests (e.g., mobile browser waking from sleep/background).
+     * Listeners remain registered across reconnects until the returned unsubscribe
+     * function is invoked.
+     */
+    onResyncRequested(handler: () => void): () => void {
+        this.resyncHandlers.add(handler);
+        return () => {
+            this.resyncHandlers.delete(handler);
+        };
+    }
+
+    /**
+     * Trigger an immediate full-state resync across all subscribed bridges,
+     * projectors, and the active runtime subscription, plus a best-effort
+     * ClockSync re-run if clock synchronization is enabled for the session.
+     */
+    requestResync(): void {
+        if (this.activeHandle?.transport.connected) {
+            if (hasForcePush(this.activeHandle.subscription)) {
+                try {
+                    this.activeHandle.subscription.forcePush();
+                } catch (err) {
+                    rpcError('CastSessionManager', 'Subscription forcePush failed during resync', err);
+                }
+            }
+            if (this.activeMeta?.clockSync) {
+                this.activeMeta.clockSync.sync().catch((err) => {
+                    rpcError('CastSessionManager', 'Clock resync failed', err);
+                });
+            }
+        }
+
+        for (const handler of [...this.resyncHandlers]) {
+            try {
+                handler();
+            } catch (err) {
+                rpcError('CastSessionManager', 'Resync handler failed', err);
+            }
+        }
+    }
+
+    /**
      * Wire a cast session to the supplied transport.
      *
      * Steps:
@@ -158,13 +228,15 @@ export class CastSessionManager {
      *      provided). Without a registry the cast works for the receiver
      *      side, but the local UI never sees the cast-published stack
      *      snapshots — useful in tests, useless in production.
-     *   4. Subscribe to transport disconnect so a peer's goodbye tears
+     *   4. Start the periodic heartbeat timer (if enabled) so the receiver
+     *      can detect when a sleeping phone stops sending.
+     *   5. Subscribe to transport disconnect so a peer's goodbye tears
      *      the session down without a manual `dispose()` call.
      *
      * The returned handle exposes the three things the cast button
      * actually needs to surface to the rest of the page. The manager
-     * retains the bookkeeping (registry id, clock sync, disconnect
-     * unsubscribe) so disposal is a single call.
+     * retains the bookkeeping (registry id, clock sync, heartbeat timer,
+     * disconnect unsubscribe) so disposal is a single call.
      */
     connect(
         transport: IRpcTransport,
@@ -174,6 +246,7 @@ export class CastSessionManager {
         this.dispose();
 
         const subscriptionId = options.subscriptionId ?? 'chromecast';
+        const heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
         const subscription = this.deps.createSubscription(transport, subscriptionId);
         const eventProvider = this.deps.createEventProvider(transport);
         const clockSync = transport.needsClockSync
@@ -190,9 +263,25 @@ export class CastSessionManager {
             });
         }
 
-        const unsubDisconnected = transport.onDisconnected(() => this.dispose());
+        let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+        if (heartbeatIntervalMs > 0) {
+            heartbeatTimer = setInterval(() => {
+                if (!transport.connected) return;
+                try {
+                    transport.send({
+                        type: 'rpc-heartbeat',
+                        timestamp: Date.now(),
+                    });
+                } catch {
+                    /* transport mid-teardown; disconnect handler cleans up */
+                }
+            }, heartbeatIntervalMs);
+        }
 
-        this.activeHandle = {
+        const unsubDisconnected = transport.onDisconnected(() => this.dispose());
+        const sessionResyncUnsubs = new Set<() => void>();
+
+        const handle: CastSessionHandle = {
             transport,
             eventProvider,
             subscription,
@@ -206,13 +295,27 @@ export class CastSessionManager {
                     /* peer gone */
                 }
             },
+            requestResync: () => this.requestResync(),
+            onResyncRequested: (handler: () => void) => {
+                const unsub = this.onResyncRequested(handler);
+                const wrappedUnsub = () => {
+                    sessionResyncUnsubs.delete(wrappedUnsub);
+                    unsub();
+                };
+                sessionResyncUnsubs.add(wrappedUnsub);
+                return wrappedUnsub;
+            },
             dispose: () => this.dispose(),
         };
+
+        this.activeHandle = handle;
         this.activeMeta = {
             registry: subscriptionRegistry,
             subscriptionId,
             unsubDisconnected,
             clockSync,
+            heartbeatTimer,
+            sessionResyncUnsubs,
         };
 
         return this.activeHandle;
@@ -230,7 +333,7 @@ export class CastSessionManager {
      * doesn't have to know about transport lifecycle. The resolver stays at
      * the call site — this is the I/O seam, not the policy seam.
      */
-    pushInitialWorkbench(message: import('./RpcMessages').RpcWorkbenchUpdate): boolean {
+    pushInitialWorkbench(message: RpcWorkbenchUpdate): boolean {
         if (!this.activeHandle) return false;
         try {
             this.activeHandle.transport.send(message);
@@ -260,6 +363,15 @@ export class CastSessionManager {
         this.activeHandle = null;
         this.activeMeta = null;
 
+        if (meta?.heartbeatTimer !== null && meta?.heartbeatTimer !== undefined) {
+            clearInterval(meta.heartbeatTimer);
+        }
+        if (meta?.sessionResyncUnsubs) {
+            for (const unsub of [...meta.sessionResyncUnsubs]) {
+                unsub();
+            }
+            meta.sessionResyncUnsubs.clear();
+        }
         meta?.unsubDisconnected();
 
         if (notifyRemote && handle.transport.connected) {
@@ -287,4 +399,6 @@ interface ActiveMeta {
     subscriptionId: string;
     unsubDisconnected: RpcUnsubscribe;
     clockSync: ClockSyncService | null;
+    heartbeatTimer: ReturnType<typeof setInterval> | null;
+    sessionResyncUnsubs: Set<() => void>;
 }

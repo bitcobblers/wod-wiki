@@ -23,7 +23,10 @@
  *
  *   'unavailable'    — this backend cannot run in the current environment
  *                      (e.g. CAF in a non-Chrome browser). The button should
- *                      render hidden.
+ *                      render hidden or show platform diagnostics.
+ *   'loading'        — the underlying Cast SDK script is still loading
+ *                      asynchronously; wait before offering a cast gesture so
+ *                      early taps do not lose Chrome transient user activation.
  *   'ready'          — backend is wired up and waiting for a user gesture.
  *   'connecting'     — `startSession()` is in flight. The button should show
  *                      a spinner.
@@ -47,6 +50,7 @@ import type { IRpcTransport } from './rpc/IRpcTransport';
  */
 export type ICastBackendState =
     | 'unavailable'
+    | 'loading'
     | 'ready'
     | 'connecting'
     | 'session-active'

@@ -6,28 +6,38 @@
  *
  * Lifecycle
  * ---------
- * 1. Call `ChromecastSdk.load(appId)` once (idempotent).
- * 2. Await the returned promise — resolves when `window.__onGCastApiAvailable`
- *    fires and the SDK has been initialised with `appId`.
- * 3. Call `ChromecastSdk.requestSession()` to open the native device picker.
- * 4. Listen to `ChromecastSdk.on(event, handler)` for state changes.
- *
- * App ID
- * ------
- * You must register a Cast receiver at https://cast.google.com/publish.
- * Point the receiver URL to your TV page, e.g.:
- *   http://pluto:6006/#/tv?relay=ws://pluto:8080/ws
+ * 1. `index.html` preloads `cast_sender.js?loadCastFramework=1` with a safe
+ *    early `__onGCastApiAvailable` hook so availability is captured even if
+ *    the SDK finishes loading before app code boots.
+ * 2. Call `ChromecastSdk.load(appId)` once (idempotent).
+ * 3. Await the returned promise — resolves immediately if `window.cast.framework`
+ *    is already present, or once `window.__onGCastApiAvailable` fires and the
+ *    SDK has been initialised with `appId`.
+ * 4. Call `ChromecastSdk.requestSession()` synchronously from a user gesture
+ *    to open the native device picker.
+ * 5. Listen to `ChromecastSdk.on(event, handler)` for state changes.
  */
-import type { CastContextLike, CastSessionStateChangedEvent, SenderCastSessionLike } from '@/types/cast/sdk';
+import type {
+    CastContextLike,
+    CastSessionStateChangedEvent,
+    SenderCastSessionLike,
+} from '@/types/cast/sdk';
+import { rpcError, rpcLog, rpcWarn } from './rpc/rpcLogger';
+
+const CAST_SENDER_SCRIPT_SRC =
+    'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
 
 declare global {
     interface Window {
         __onGCastApiAvailable?: (isAvailable: boolean, error?: unknown) => void;
+        __wodCastApiAvailableResult?: { isAvailable: boolean; error?: unknown };
+        __wodCastApiAvailableListener?: (isAvailable: boolean, error?: unknown) => void;
+        __wodCastScriptError?: boolean;
         cast?: {
             framework?: {
                 CastContext: { getInstance(): CastContextLike };
                 CastContextEventType: { SESSION_STATE_CHANGED: string };
-                SessionState: {
+                SessionState?: {
                     SESSION_STARTED: string;
                     SESSION_RESUMED: string;
                     SESSION_ENDED: string;
@@ -37,7 +47,7 @@ declare global {
         };
         chrome?: {
             cast?: {
-                AutoJoinPolicy: { ORIGIN_SCOPED: string };
+                AutoJoinPolicy?: { ORIGIN_SCOPED?: string };
             };
         };
     }
@@ -53,11 +63,12 @@ export type CastSdkState =
 type SdkEventName = 'state-changed' | 'session-started' | 'session-ended';
 type SdkListener = (...args: unknown[]) => void;
 
-class ChromecastSdkClass {
+export class ChromecastSdkClass {
     private state: CastSdkState = 'not-loaded';
     private readonly listeners: Map<SdkEventName, SdkListener[]> = new Map();
     private loadPromise: Promise<void> | null = null;
     private appId: string | null = null;
+    private boundContext: CastContextLike | null = null;
 
     // ── Event bus ────────────────────────────────────────────────────────────
     on(event: SdkEventName, listener: SdkListener) {
@@ -106,16 +117,66 @@ class ChromecastSdkClass {
     }
 
     private _load(appId: string): Promise<void> {
+        // Fast path: `cast_sender.js` already finished loading and populated
+        // `window.cast.framework` before `ChromecastSdk.load()` was called.
+        if (window.cast?.framework) {
+            delete window.__wodCastApiAvailableResult;
+            delete window.__wodCastScriptError;
+            try {
+                this._initFramework(appId);
+                return Promise.resolve();
+            } catch (err) {
+                this.setState('unavailable');
+                return Promise.reject(err);
+            }
+        }
+
+        // Fast path: index.html's early `__onGCastApiAvailable` already fired.
+        if (window.__wodCastApiAvailableResult) {
+            const early = window.__wodCastApiAvailableResult;
+            delete window.__wodCastApiAvailableResult;
+            if (!early.isAvailable) {
+                rpcWarn('Cast SDK', 'Not available:', early.error);
+                this.setState('unavailable');
+                return Promise.reject(new Error('Cast SDK unavailable'));
+            }
+            try {
+                this._initFramework(appId);
+                return Promise.resolve();
+            } catch (err) {
+                this.setState('unavailable');
+                return Promise.reject(err);
+            }
+        }
+
+        // Fast path: preloaded script tag already failed before `load()` ran.
+        if (window.__wodCastScriptError) {
+            delete window.__wodCastScriptError;
+            const failedTag = document.querySelector(`script[src="${CAST_SENDER_SCRIPT_SRC}"]`);
+            failedTag?.remove();
+            this.setState('unavailable');
+            return Promise.reject(new Error('Failed to load cast_sender.js'));
+        }
+
         this.setState('loading');
 
         return new Promise((resolve, reject) => {
-            // Set callback BEFORE injecting the script — the SDK calls this
-            // after the script executes.
-            window.__onGCastApiAvailable = (isAvailable, error) => {
+            let settled = false;
+
+            const handleAvailable = (isAvailable: boolean, error?: unknown) => {
+                if (settled) return;
+                settled = true;
+                delete window.__wodCastApiAvailableListener;
+                delete window.__wodCastApiAvailableResult;
+
                 if (!isAvailable) {
-                    console.warn('[Cast SDK] Not available:', error);
+                    rpcWarn('Cast SDK', 'Not available:', error);
                     this.setState('unavailable');
-                    reject(new Error('Cast SDK unavailable'));
+                    reject(
+                        error instanceof Error
+                            ? error
+                            : new Error(typeof error === 'string' && error ? error : 'Cast SDK unavailable'),
+                    );
                     return;
                 }
 
@@ -128,20 +189,33 @@ class ChromecastSdkClass {
                 }
             };
 
-            // Inject SDK script if not already present
-            const SCRIPT_SRC =
-                'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+            // Register callback BEFORE injecting the script (and hook into any
+            // early wrapper installed by index.html).
+            window.__wodCastApiAvailableListener = handleAvailable;
+            window.__onGCastApiAvailable = handleAvailable;
 
-            if (!document.querySelector(`script[src="${SCRIPT_SRC}"]`)) {
+            const existingScript = document.querySelector<HTMLScriptElement>(
+                `script[src="${CAST_SENDER_SCRIPT_SRC}"]`,
+            );
+            if (!existingScript) {
                 const script = document.createElement('script');
-                script.src = SCRIPT_SRC;
+                script.async = true;
+                script.src = CAST_SENDER_SCRIPT_SRC;
                 script.onerror = () => {
-                    this.setState('unavailable');
-                    reject(new Error('Failed to load cast_sender.js'));
+                    script.remove();
+                    handleAvailable(false, 'Failed to load cast_sender.js');
                 };
                 document.head.appendChild(script);
+            } else {
+                existingScript.addEventListener(
+                    'error',
+                    () => {
+                        existingScript.remove();
+                        handleAvailable(false, 'Failed to load cast_sender.js');
+                    },
+                    { once: true },
+                );
             }
-            // If the script tag already exists the callback will fire on its own.
         });
     }
 
@@ -152,64 +226,83 @@ class ChromecastSdkClass {
         const ctx = cast.framework.CastContext.getInstance();
         ctx.setOptions({
             receiverApplicationId: appId,
-            autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+            autoJoinPolicy: chrome?.cast?.AutoJoinPolicy?.ORIGIN_SCOPED ?? 'origin_scoped',
             resumeSavedSession: true,
         });
 
-        // Listen for session state changes
-        ctx.addEventListener(
-            cast.framework.CastContextEventType.SESSION_STATE_CHANGED,
-            (event: CastSessionStateChangedEvent) => {
-                const SS = cast.framework.SessionState;
-                switch (event.sessionState) {
-                    case SS.SESSION_STARTED:
-                    case SS.SESSION_RESUMED:
-                        this.setState('session-active');
-                        this.emit('session-started', ctx.getCurrentSession());
-                        break;
-                    case SS.SESSION_ENDED:
-                    case SS.NO_SESSION:
-                        this.setState('ready');
-                        this.emit('session-ended');
-                        break;
-                }
-            }
-        );
+        // Listen for session state changes (guard against duplicate bindings on the same context)
+        if (this.boundContext !== ctx) {
+            this.boundContext = ctx;
+            ctx.addEventListener(
+                cast.framework.CastContextEventType.SESSION_STATE_CHANGED,
+                (event: CastSessionStateChangedEvent) => {
+                    const SS = window.cast?.framework?.SessionState;
+                    if (!SS) return;
+                    switch (event.sessionState) {
+                        case SS.SESSION_STARTED:
+                        case SS.SESSION_RESUMED:
+                            this.setState('session-active');
+                            this.emit('session-started', ctx.getCurrentSession());
+                            break;
+                        case SS.SESSION_ENDED:
+                        case SS.NO_SESSION:
+                            this.setState('ready');
+                            this.emit('session-ended');
+                            break;
+                    }
+                },
+            );
+        }
 
-        this.setState('ready');
-        console.log('[Cast SDK] Initialised with App ID:', appId);
+        const existingSession = ctx.getCurrentSession();
+        if (existingSession) {
+            this.setState('session-active');
+            this.emit('session-started', existingSession);
+        } else {
+            this.setState('ready');
+        }
+        rpcLog('Cast SDK', 'Initialised with App ID:', appId);
     }
 
     // ── Control ──────────────────────────────────────────────────────────────
     /**
      * Open the native Chromecast device picker.
-     * Returns once the user selects a device (or throws on cancel / error).
+     * Invokes `ctx.requestSession()` synchronously on the caller's turn (zero
+     * extra microtask overhead) so Chrome's transient user activation is never
+     * lost on mobile or desktop.
      */
-    async requestSession(): Promise<void> {
+    requestSession(): Promise<void> {
         const { cast } = window;
-        if (!cast?.framework) throw new Error('Cast SDK not loaded');
-
-        const ctx = cast.framework.CastContext.getInstance();
-        
-        // We call the SDK method immediately. Every microtask/log before this
-        // increases the risk of "Lost User Activation" in Chrome/iframes.
-        const err = await ctx.requestSession();
-
-        if (err) {
-            if (err === 'cancel') throw new Error('cancel');
-            console.error('[Cast SDK] requestSession() error code:', err);
-            throw new Error(`Cast session request failed: ${err}`);
+        if (!cast?.framework) {
+            return Promise.reject(new Error('Cast SDK not loaded'));
         }
 
-        const session = ctx.getCurrentSession();
-        console.log('[Cast SDK] requestSession() succeeded — sessionId:', session?.getSessionId?.());
+        const ctx = cast.framework.CastContext.getInstance();
+
+        let pending: Promise<unknown>;
+        try {
+            pending = ctx.requestSession();
+        } catch (err) {
+            return Promise.reject(err);
+        }
+
+        return Promise.resolve(pending).then((err) => {
+            if (err) {
+                if (err === 'cancel') throw new Error('cancel');
+                rpcError('Cast SDK', 'requestSession() error code:', err);
+                throw new Error(`Cast session request failed: ${String(err)}`);
+            }
+
+            const session = ctx.getCurrentSession();
+            rpcLog('Cast SDK', 'requestSession() succeeded — sessionId:', session?.getSessionId?.());
+        });
     }
 
     /** End the current cast session. */
     endSession() {
         window.cast?.framework?.CastContext.getInstance()
             ?.getCurrentSession()
-            ?.endSession(true);
+            ?.endSession?.(true);
     }
 
     isSessionActive(): boolean {
@@ -218,7 +311,7 @@ class ChromecastSdkClass {
 
     /**
      * Return the current Cast session, or null if none is active.
-     * Used by SenderCastSignaling to attach message listeners for WebRTC.
+     * Used by `ChromecastBackend` to build a `CastNamespaceRpcTransport`.
      */
     getSession(): SenderCastSessionLike | null {
         return window.cast?.framework?.CastContext.getInstance()

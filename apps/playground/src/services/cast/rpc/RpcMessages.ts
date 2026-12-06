@@ -401,7 +401,25 @@ export function parseOpenNotebookPayload(data: unknown): { href: string } | null
 }
 
 /**
- * Union of all RPC message types sent over the DataChannel.
+ * Periodic liveness heartbeat sent by the sender while a cast session is active.
+ * Allows the receiver to detect when the sender's phone has slept or lost
+ * background connectivity without tearing down the active TV workout display.
+ */
+export interface RpcHeartbeat {
+    type: 'rpc-heartbeat';
+    /** Sender epoch timestamp (ms) when the heartbeat was emitted */
+    timestamp: number;
+}
+
+/** Structural guard for `RpcHeartbeat` messages arriving from the sender. */
+export function isRpcHeartbeat(message: RpcMessage): message is RpcHeartbeat {
+    if (typeof message !== 'object' || message === null) return false;
+    const msg = message as RpcMessage & Record<string, unknown>;
+    return msg.type === 'rpc-heartbeat' && typeof msg.timestamp === 'number';
+}
+
+/**
+ * Union of all RPC message types sent over the Cast transport.
  */
 export type RpcMessage =
     | RpcStackUpdate
@@ -416,4 +434,5 @@ export type RpcMessage =
     | RpcAudio
     | RpcClockSnapshot
     | RpcLibraryState
-    | RpcSessionFrame;
+    | RpcSessionFrame
+    | RpcHeartbeat;

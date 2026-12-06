@@ -134,6 +134,39 @@ const versionManifestPlugin: Plugin = {
     },
 };
 
+// Inject the Google Cast sender SDK preload into the Playground web HTML shell
+// so first-tap Chrome user activation isn't lost waiting on script download.
+// Omitted for self-hosted API builds (VITE_STORAGE=api) and opt-out builds
+// (VITE_CAST_PRELOAD=false) to avoid unsolicited external requests offline.
+const shouldPreloadCastSender =
+    process.env.VITE_STORAGE !== 'api' &&
+    process.env.VITE_CAST_PRELOAD !== 'false';
+
+const castPreloadPlugin: Plugin = {
+    name: 'cast-sender-preload',
+    transformIndexHtml(_html, ctx) {
+        if (!shouldPreloadCastSender || ctx.path.includes('receiver')) {
+            return [];
+        }
+        return [
+            {
+                tag: 'script',
+                injectTo: 'head',
+                children: `(function(){window.__onGCastApiAvailable=function(isAvailable,error){window.__wodCastApiAvailableResult={isAvailable:Boolean(isAvailable),error:error};if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(Boolean(isAvailable),error);}};})();`,
+            },
+            {
+                tag: 'script',
+                injectTo: 'head',
+                attrs: {
+                    async: true,
+                    src: 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1',
+                    onerror: "window.__wodCastScriptError=true;if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(false,'Failed to load cast_sender.js');}",
+                },
+            },
+        ];
+    },
+};
+
 export default defineConfig({
     root: import.meta.dirname,
     envDir: projectRoot,
@@ -154,7 +187,7 @@ export default defineConfig({
         // runtime then always consults their manifest.
         __FEED_VERSIONS__: JSON.stringify(seedManifestVersions()),
     },
-    plugins: [react(), receiverRedirectPlugin, seedFilesPlugin, versionManifestPlugin],
+    plugins: [react(), receiverRedirectPlugin, seedFilesPlugin, versionManifestPlugin, castPreloadPlugin],
     resolve: {
         dedupe: ['react', 'react-dom', ...CODEMIRROR_SINGLETON_DEPS],
         alias: [

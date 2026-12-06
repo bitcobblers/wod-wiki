@@ -10,15 +10,16 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CAST_NAMESPACE } from '@/types/cast/messages';
-import type { WebRTCSignalMessage } from '@/types/cast/messages';
-import { ReceiverCastSignaling } from '@/services/cast/CastSignaling';
-import { WebRtcRpcTransport, type ISignaling } from '@/services/cast/rpc/WebRtcRpcTransport';
+import { CastNamespaceRpcTransport } from '@/services/cast/rpc/CastNamespaceRpcTransport';
 import type {
   RpcLibraryState,
   RpcSessionFrame,
   WorkbenchDisplayState,
 } from '@/services/cast/rpc/RpcMessages';
-import type { CastReceiverContextLike } from '@/types/cast/sdk';
+import type {
+  CastReceiverContextLike,
+  CastReceiverSystemEvent,
+} from '@/types/cast/sdk';
 import {
   createReceiverSession,
   type ReceiverSessionHandle,
@@ -50,13 +51,15 @@ import {
   RECEIVER_BOOT_DEGRADED_STATUS,
   RECEIVER_BOOT_READY_TIMEOUT_MS,
 } from '@/services/cast/receiverBootLoader';
+import { TEST_IDS } from '@/lib/testIds';
 import '@/index.css';
 
 const IDLE_CHROME_FADE_MS = 5000;
 
-const ReceiverApp: React.FC = () => {
+export const ReceiverApp: React.FC = () => {
   const [sessionConnected, setSessionConnected] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('waiting-for-cast');
+  const [senderStale, setSenderStale] = useState(false);
   const [workbenchState, setWorkbenchState] = useState<WorkbenchDisplayState>({ mode: 'idle' });
   const [sessionFrame, setSessionFrame] = useState<RpcSessionFrame | null>(null);
   const [library, setLibrary] = useState<RpcLibraryState | null>(null);
@@ -79,7 +82,6 @@ const ReceiverApp: React.FC = () => {
   const lastModeRef = useRef<string | null>(null);
   const lastTitleRef = useRef<string | undefined>(undefined);
   const modeStartRef = useRef<number>(Date.now());
-  const signalingRef = useRef<ReceiverCastSignaling | null>(null);
 
   const libraryVisible =
     library !== null &&
@@ -295,6 +297,19 @@ const ReceiverApp: React.FC = () => {
     ),
   });
 
+  const renderSenderStaleBadge = () =>
+    sessionConnected && senderStale ? (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid={TEST_IDS.RECEIVER_SENDER_STALE_BADGE}
+        className="pointer-events-none fixed right-6 top-4 z-40 flex items-center gap-2 rounded-full border border-amber-400/30 bg-black/75 px-3.5 py-1.5 font-mono text-xs text-amber-200/90"
+      >
+        <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
+        <span>Phone asleep — timer still running</span>
+      </div>
+    ) : null;
+
   const renderClockBoard = () =>
     clockSnapshot ? (
       <div className="absolute inset-x-0 bottom-0 flex w-full shrink-0 justify-center px-10 pb-6">
@@ -462,70 +477,47 @@ const ReceiverApp: React.FC = () => {
       const unsubFrame = handle.onSessionFrame(setSessionFrame);
       const unsubLibrary = handle.onLibraryUpdate(setLibrary);
       const unsubClock = handle.onClockSnapshot(setClockSnapshot);
-      const unsubDisconnect = handle.onDisconnected(() => {
-        console.log(options.disconnectedLog);
-        setConnectionStatus('disconnected');
-        setSessionConnected(false);
-        setSessionFrame(null);
-        setClockSnapshot(null);
-        setLibrary(null);
-        if (activeSessionHandleRef.current === handle) {
-          activeSessionHandleRef.current = null;
-        }
-        if (options.transport && transportRef.current === options.transport) {
-          transportRef.current = null;
-        }
-      });
+      const unsubStale = handle.onSenderStale(setSenderStale);
+      let unsubDisconnect: () => void = () => {};
+      let cleanedUp = false;
 
-      return () => {
+      const cleanupSession = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
         unsubWorkbench();
         unsubFrame();
         unsubClock();
         unsubLibrary();
+        unsubStale();
         unsubDisconnect();
         if (options.ownsLifetime) {
           handle.dispose();
         }
-        clearSessionRefs();
+        if (activeSessionHandleRef.current === handle) {
+          activeSessionHandleRef.current = null;
+        }
       };
+
+      unsubDisconnect = handle.onDisconnected(() => {
+        console.log(options.disconnectedLog);
+        setConnectionStatus('disconnected');
+        setSessionConnected(false);
+        setSenderStale(false);
+        setSessionFrame(null);
+        setClockSnapshot(null);
+        setLibrary(null);
+        setWorkbenchState({ mode: 'idle' });
+        cleanupSession();
+        if (options.transport instanceof CastNamespaceRpcTransport) {
+          options.transport.resetConnection();
+        } else if (options.transport && transportRef.current === options.transport) {
+          transportRef.current = null;
+        }
+      });
+
+      return cleanupSession;
     },
-    [dismissBootLoader, clearSessionRefs],
-  );
-
-  const setupTransport = useCallback(
-    (trigger?: WebRTCSignalMessage) => {
-      if (!signalingRef.current) return;
-      activeSessionHandleRef.current?.dispose();
-      activeSessionHandleRef.current = null;
-      transportRef.current?.dispose();
-      transportRef.current = null;
-      setSessionConnected(false);
-      setSessionFrame(null);
-
-      const sharedSignaling = signalingRef.current;
-      const signalingFacade: ISignaling = {
-        send: (signal) => sharedSignaling.send(signal),
-        onSignal: (handler) => sharedSignaling.onSignal(handler),
-        dispose: () => {},
-      };
-      const transportInstance = new WebRtcRpcTransport('answerer', signalingFacade);
-      if (trigger) transportInstance.receiveSignal(trigger);
-      const handle = createReceiverSession(transportInstance, {
-        disposeTransportOnDisconnect: true,
-      });
-
-      wireSession(handle, {
-        ownsLifetime: true,
-        transport: transportInstance,
-        disconnectedLog: '[ReceiverApp] RPC transport disconnected — returning to waiting screen',
-      });
-
-      transportInstance.connect().catch((err: unknown) => {
-        console.error('[ReceiverApp] RPC transport connect failed', err);
-        setConnectionStatus('error');
-      });
-    },
-    [wireSession],
+    [dismissBootLoader],
   );
 
   useEffect(() => {
@@ -534,7 +526,13 @@ const ReceiverApp: React.FC = () => {
         cast?: {
           framework?: {
             CastReceiverContext?: { getInstance(): CastReceiverContextLike };
-            system?: { EventType?: { READY?: string } };
+            system?: {
+              EventType?: {
+                READY?: string;
+                SENDER_CONNECTED?: string;
+                SENDER_DISCONNECTED?: string;
+              };
+            };
           };
         };
       }
@@ -547,7 +545,62 @@ const ReceiverApp: React.FC = () => {
       dismissBootLoader('error');
       return undefined;
     }
-    castContext.start({
+
+    const eventTypes = castGlobal?.framework?.system?.EventType;
+    const readyEvent = eventTypes?.READY ?? 'ready';
+    const senderConnectedEvent = eventTypes?.SENDER_CONNECTED ?? 'senderconnected';
+    const senderDisconnectedEvent = eventTypes?.SENDER_DISCONNECTED ?? 'senderdisconnected';
+
+    // Single persistent transport over the Cast custom namespace — eliminates
+    // WebRTC/ICE negotiation and per-offer teardown races.
+    const transport = new CastNamespaceRpcTransport('receiver', castContext, {
+      namespace: CAST_NAMESPACE,
+      readyEventType: readyEvent,
+    });
+    transportRef.current = transport;
+
+    let sessionCleanup: (() => void) | null = null;
+
+    const ensureSession = () => {
+      if (activeSessionHandleRef.current) return;
+      sessionCleanup?.();
+      sessionCleanup = null;
+      const handle = createReceiverSession(transport, {
+        disposeTransportOnDisconnect: false,
+      });
+      sessionCleanup = wireSession(handle, {
+        ownsLifetime: true,
+        transport,
+        disconnectedLog: '[ReceiverApp] RPC transport disconnected — returning to waiting screen',
+      });
+    };
+
+    const unsubConnected = transport.onConnected(() => {
+      ensureSession();
+    });
+
+    const onReady = () => {
+      dismissBootLoader('ready');
+      clearTimeout(bootTimeoutRef.current);
+      bootTimeoutRef.current = undefined;
+      setConnectionStatus((prev) => (prev === 'connected' ? prev : 'cast-ready'));
+    };
+
+    const onSenderConnected = (event: CastReceiverSystemEvent) => {
+      // Proactively announce readiness so newly joined or reconnected senders
+      // resolve connect() immediately without waiting on a retry tick.
+      transport.broadcastReady(event.senderId);
+    };
+
+    const onSenderDisconnected = (event: CastReceiverSystemEvent) => {
+      transport.handleSenderDisconnected(event.senderId);
+    };
+
+    castContext.addEventListener?.(readyEvent, onReady);
+    castContext.addEventListener?.(senderConnectedEvent, onSenderConnected);
+    castContext.addEventListener?.(senderDisconnectedEvent, onSenderDisconnected);
+
+    castContext.start?.({
       customNamespaces: {
         [CAST_NAMESPACE]: 'JSON',
       },
@@ -555,39 +608,27 @@ const ReceiverApp: React.FC = () => {
     });
     setConnectionStatus('cast-ready');
 
-    const readyEvent = castGlobal?.framework?.system?.EventType?.READY;
-    if (readyEvent) {
-      castContext.addEventListener(readyEvent, () => {
-        dismissBootLoader('ready');
-        clearTimeout(bootTimeoutRef.current);
-        bootTimeoutRef.current = undefined;
-        signalingRef.current?.send({ type: 'cast-ready' });
-      });
-    }
     bootTimeoutRef.current = armReceiverBootFallback(() => {
       setConnectionStatus(RECEIVER_BOOT_DEGRADED_STATUS);
       dismissBootLoader('timeout');
     }, RECEIVER_BOOT_READY_TIMEOUT_MS);
 
-    const signaling = new ReceiverCastSignaling(castContext);
-    signalingRef.current = signaling;
-    signaling.onSignal((signal) => {
-      if (signal.type === 'webrtc-offer') {
-        setupTransport(signal);
-      }
-    });
     return () => {
       clearTimeout(bootTimeoutRef.current);
       bootTimeoutRef.current = undefined;
       clearTimeout(bootFadeTimerRef.current);
       bootFadeTimerRef.current = undefined;
+      castContext.removeEventListener?.(readyEvent, onReady);
+      castContext.removeEventListener?.(senderConnectedEvent, onSenderConnected);
+      castContext.removeEventListener?.(senderDisconnectedEvent, onSenderDisconnected);
+      unsubConnected();
+      sessionCleanup?.();
+      sessionCleanup = null;
       activeSessionHandleRef.current?.dispose();
-      transportRef.current?.dispose();
-      signaling.dispose();
-      signalingRef.current = null;
+      transport.dispose();
       clearSessionRefs();
     };
-  }, [setupTransport, dismissBootLoader, clearSessionRefs]);
+  }, [wireSession, dismissBootLoader, clearSessionRefs]);
 
   if (libraryVisible && library) {
     return (
@@ -600,6 +641,7 @@ const ReceiverApp: React.FC = () => {
           onOpenNotebook={(href) => sendEvent('open-notebook', { href })}
           getFocusProps={getFocusProps}
         />
+        {renderSenderStaleBadge()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
         </div>
@@ -637,6 +679,7 @@ const ReceiverApp: React.FC = () => {
           getFocusProps={getFocusProps}
           onBlockSelect={(blockId, index) => sendSelectBlock(blockId, index)}
         />
+        {renderSenderStaleBadge()}
         {renderClockBoard()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
@@ -657,6 +700,7 @@ const ReceiverApp: React.FC = () => {
           onDismiss={dismissReview}
           getFocusProps={getFocusProps}
         />
+        {renderSenderStaleBadge()}
         {renderClockBoard()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
@@ -680,6 +724,7 @@ const ReceiverApp: React.FC = () => {
           getFocusProps={getFocusProps}
           workoutTitle={effectiveTitle}
         />
+        {renderSenderStaleBadge()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
         </div>

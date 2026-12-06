@@ -15,11 +15,11 @@
  * offered — a couch cannot import a package.
  */
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCastTransport } from '@/contexts/CastTransportContext';
 import { useLibraryList } from '@/hooks/useLibraryList';
-import { parseOpenNotebookPayload } from '@/hooks/useCastSignaling';
+import { parseOpenNotebookPayload, sharedCastSessionManager } from '@/hooks/useCastSignaling';
 import type { RpcLibraryState, RpcMessage } from '@/services/cast/rpc/RpcMessages';
 
 export const LibraryCastBridge: React.FC = () => {
@@ -28,17 +28,17 @@ export const LibraryCastBridge: React.FC = () => {
     const entries = useLibraryList();
 
     // Fingerprint of the last pushed list — avoids redundant sends, and
-    // resets on disconnect so a reconnect re-pushes the current list.
+    // resets on disconnect or resync so reconnect/wake re-pushes the list.
     const lastFingerprintRef = useRef('');
 
-    useEffect(() => {
+    const pushLibrary = useCallback((force = false) => {
         if (!castTransport?.connected) {
             lastFingerprintRef.current = '';
             return;
         }
         const message: RpcLibraryState = { type: 'rpc-library-state', entries };
         const fingerprint = JSON.stringify(message);
-        if (fingerprint === lastFingerprintRef.current) return;
+        if (!force && fingerprint === lastFingerprintRef.current) return;
         lastFingerprintRef.current = fingerprint;
         try {
             castTransport.send(message);
@@ -46,6 +46,16 @@ export const LibraryCastBridge: React.FC = () => {
             console.warn('[LibraryCastBridge] Failed to send library state:', err);
         }
     }, [castTransport, entries]);
+
+    useEffect(() => {
+        pushLibrary(false);
+    }, [pushLibrary]);
+
+    useEffect(() => {
+        return sharedCastSessionManager.onResyncRequested(() => {
+            pushLibrary(true);
+        });
+    }, [pushLibrary]);
 
     // Receiver picked an entry from the couch: route the browser to it.
     // Payload is validated at the cast boundary — only sender-relative

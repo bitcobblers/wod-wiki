@@ -10,7 +10,8 @@
  *   4. Projected Session frames (`rpc-session-frame`)
  *   5. Authoritative clock snapshots (`rpc-clock-snapshot`)
  *   6. Library catalog listings (`rpc-library-state`)
- *   7. Outbound `rpc-event` dispatch back to the browser authority
+ *   7. Sender liveness heartbeat / stale detection (`rpc-heartbeat` & any incoming RPC)
+ *   8. Outbound `rpc-event` dispatch back to the browser authority
  */
 
 import { wallClockNow, type INowProvider } from '@bitcobblers/wod-wiki-engine';
@@ -19,6 +20,7 @@ import type { ClockSnapshot } from '@/clock/clockCommands';
 import type { IRpcTransport, RpcUnsubscribe } from './IRpcTransport';
 import {
   isRpcClockSnapshot,
+  isRpcHeartbeat,
   isRpcLibraryState,
   isRpcSessionFrame,
   type RpcLibraryState,
@@ -26,6 +28,9 @@ import {
   type RpcSessionFrame,
   type WorkbenchDisplayState,
 } from './RpcMessages';
+
+/** Default duration (ms) without any incoming RPC message before marking sender stale. */
+export const DEFAULT_SENDER_STALE_TIMEOUT_MS = 35_000;
 
 export interface ReceiverSessionHandle {
   onDisconnected(handler: () => void): () => void;
@@ -36,6 +41,12 @@ export interface ReceiverSessionHandle {
   onClockSnapshot(handler: (snapshot: ClockSnapshot | null) => void): () => void;
   getClockSnapshot(): ClockSnapshot | null;
   onLibraryUpdate(handler: (library: RpcLibraryState | null) => void): () => void;
+  /** Subscribe to sender liveness stale state (`true` = silent >35s, `false` = fresh). Invoked immediately with current value. */
+  onSenderStale(handler: (stale: boolean) => void): () => void;
+  /** Whether the sender has exceeded the stale heartbeat threshold. */
+  isSenderStale(): boolean;
+  /** Receiver-clock epoch ms of the most recent incoming RPC message/heartbeat, or `null` if none yet. */
+  getLastHeartbeatMs(): number | null;
   sendEvent(name: string, data?: unknown): void;
   getSenderNowMs(): number;
   dispose(): void;
@@ -44,6 +55,12 @@ export interface ReceiverSessionHandle {
 export interface ReceiverSessionOptions {
   audio?: boolean;
   disposeTransportOnDisconnect?: boolean;
+  /**
+   * Duration (ms) without any incoming RPC message (including `rpc-heartbeat`)
+   * before marking the sender as stale (e.g., phone asleep). Set to `0` to
+   * disable stale detection. Default: `35_000` (35s).
+   */
+  senderStaleTimeoutMs?: number;
 }
 
 export interface ReceiverSessionDeps {
@@ -69,18 +86,25 @@ export function createReceiverSession(
     deps.setAudioEnabled(true);
   }
 
+  const staleTimeoutMs = options.senderStaleTimeoutMs ?? DEFAULT_SENDER_STALE_TIMEOUT_MS;
+
   let disposed = false;
+  let disconnectedNotified = false;
   let clockOffsetMs = 0;
   let workbenchState: WorkbenchDisplayState = { mode: 'idle' };
   let latestSessionFrame: RpcSessionFrame | null = null;
   let latestClockSnapshot: ClockSnapshot | null = null;
   let latestLibrary: RpcLibraryState | null = null;
+  let lastHeartbeatMs: number | null = null;
+  let senderStale = false;
+  let staleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const disconnectHandlers = new Set<() => void>();
   const workbenchListeners = new Set<(state: WorkbenchDisplayState) => void>();
   const sessionFrameListeners = new Set<(frame: RpcSessionFrame | null) => void>();
   const clockSnapshotListeners = new Set<(snapshot: ClockSnapshot | null) => void>();
   const libraryListeners = new Set<(library: RpcLibraryState | null) => void>();
+  const senderStaleListeners = new Set<(stale: boolean) => void>();
 
   const notifyWorkbench = () => {
     for (const listener of workbenchListeners) listener(workbenchState);
@@ -90,8 +114,71 @@ export function createReceiverSession(
     for (const listener of sessionFrameListeners) listener(latestSessionFrame);
   };
 
+  const setSenderStale = (next: boolean) => {
+    if (senderStale === next) return;
+    senderStale = next;
+    for (const listener of [...senderStaleListeners]) listener(next);
+  };
+
+  const clearStaleTimer = () => {
+    if (staleTimer !== null) {
+      clearTimeout(staleTimer);
+      staleTimer = null;
+    }
+  };
+
+  const armStaleTimer = () => {
+    clearStaleTimer();
+    if (disposed || staleTimeoutMs <= 0) return;
+    staleTimer = setTimeout(() => {
+      staleTimer = null;
+      if (!disposed) {
+        setSenderStale(true);
+      }
+    }, staleTimeoutMs);
+  };
+
+  const recordSenderActivity = () => {
+    lastHeartbeatMs = nowProvider.nowMs();
+    setSenderStale(false);
+    armStaleTimer();
+  };
+
+  const notifyDisconnectedOnce = () => {
+    if (disconnectedNotified || disposed) return;
+    disconnectedNotified = true;
+    clearStaleTimer();
+    setSenderStale(false);
+    latestSessionFrame = null;
+    latestClockSnapshot = null;
+    latestLibrary = null;
+    for (const handler of [...disconnectHandlers]) handler();
+  };
+
+  // Start watching sender liveness as soon as the receiver session attaches.
+  armStaleTimer();
+
   const messageUnsub: RpcUnsubscribe = transport.onMessage((msg: RpcMessage) => {
     if (disposed) return;
+
+    if (msg.type === 'rpc-dispose') {
+      clearStaleTimer();
+      setSenderStale(false);
+      if (options.disposeTransportOnDisconnect) {
+        transport.dispose();
+      }
+      notifyDisconnectedOnce();
+      handle.dispose();
+      return;
+    }
+
+    // Any incoming RPC message (including rpc-heartbeat) proves the sender is
+    // alive and immediately clears stale state.
+    recordSenderActivity();
+
+    if (isRpcHeartbeat(msg)) {
+      return;
+    }
 
     if (msg.type === 'rpc-audio') {
       deps.playAudio(msg.name, msg.volume ?? 1);
@@ -164,20 +251,14 @@ export function createReceiverSession(
       for (const listener of libraryListeners) listener(msg);
       return;
     }
-
-    if (msg.type === 'rpc-dispose') {
-      transport.dispose();
-      handle.dispose();
-    }
   });
 
   const transportDisconnectedUnsub: RpcUnsubscribe = transport.onDisconnected(() => {
     if (options.disposeTransportOnDisconnect) {
       transport.dispose();
     }
-    latestSessionFrame = null;
-    latestClockSnapshot = null;
-    for (const handler of disconnectHandlers) handler();
+    notifyDisconnectedOnce();
+    handle.dispose();
   });
 
   const handle: ReceiverSessionHandle = {
@@ -219,6 +300,18 @@ export function createReceiverSession(
       handler(latestLibrary);
       return () => libraryListeners.delete(handler);
     },
+    onSenderStale(handler) {
+      if (disposed) return () => {};
+      senderStaleListeners.add(handler);
+      handler(senderStale);
+      return () => senderStaleListeners.delete(handler);
+    },
+    isSenderStale() {
+      return senderStale;
+    },
+    getLastHeartbeatMs() {
+      return lastHeartbeatMs;
+    },
     sendEvent(name: string, data?: unknown) {
       if (disposed || !transport.connected) return;
       transport.send({
@@ -234,6 +327,7 @@ export function createReceiverSession(
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearStaleTimer();
       messageUnsub();
       transportDisconnectedUnsub();
       disconnectHandlers.clear();
@@ -241,6 +335,7 @@ export function createReceiverSession(
       sessionFrameListeners.clear();
       clockSnapshotListeners.clear();
       libraryListeners.clear();
+      senderStaleListeners.clear();
       latestSessionFrame = null;
       latestClockSnapshot = null;
       latestLibrary = null;

@@ -1,9 +1,9 @@
 /**
  * Minimal structural model of the Google Cast Application Framework (CAF)
  * surface this app uses. The SDK ships no type declarations — these shapes
- * are derived from the calls in `ChromecastSdk.ts` and `CastSignaling.ts`
- * and are intentionally narrow. `string` is used in place of the SDK's
- * enum members because CAF exposes them as string constants at runtime.
+ * are derived from the calls in `ChromecastSdk.ts`, `CastNamespaceRpcTransport.ts`,
+ * and `receiver-rpc.tsx` and are intentionally narrow. `string` is used in place
+ * of the SDK's enum members because CAF exposes them as string constants at runtime.
  */
 
 /** Message listener the CAF sender SDK invokes on a custom namespace. */
@@ -22,7 +22,19 @@ export interface CastReceiverMessageListener {
   (event: CastCustomMessageEvent): void;
 }
 
-/** The CAF sender `CastSession` surface used by the signaling bridge. */
+/** System event dispatched to a CAF receiver context listener (READY, SENDER_CONNECTED, SENDER_DISCONNECTED). */
+export interface CastReceiverSystemEvent {
+  readonly type?: string;
+  readonly senderId?: string;
+  readonly data?: unknown;
+}
+
+/** Receiver-side system event listener (CAF receiver SDK). */
+export interface CastReceiverEventListener {
+  (event: CastReceiverSystemEvent): void;
+}
+
+/** The CAF sender `CastSession` surface used by `CastNamespaceRpcTransport`. */
 export interface SenderCastSessionLike {
   addMessageListener(namespace: string, listener: CastMessageListener): void;
   removeMessageListener(namespace: string, listener: CastMessageListener): void;
@@ -52,8 +64,20 @@ export interface CastContextLike {
   getCurrentSession(): SenderCastSessionLike | null;
 }
 
-/** The CAF receiver `CastReceiverContext` surface used by `ReceiverCastSignaling`. */
+/** The CAF receiver `CastReceiverContext` surface used by `CastNamespaceRpcTransport` and `receiver-rpc.tsx`. */
 export interface CastReceiverContextLike {
+  start?(options?: {
+    customNamespaces?: Record<string, string>;
+    disableIdleTimeout?: boolean;
+  }): void;
+  addEventListener?(
+    type: string | string[],
+    handler: CastReceiverEventListener,
+  ): void;
+  removeEventListener?(
+    type: string | string[],
+    handler: CastReceiverEventListener,
+  ): void;
   addCustomMessageListener(
     namespace: string,
     listener: CastReceiverMessageListener,
@@ -64,7 +88,7 @@ export interface CastReceiverContextLike {
   ): void;
   sendCustomMessage(
     namespace: string,
-    senderId: string,
+    senderId: string | undefined,
     message: unknown,
   ): void;
 }
