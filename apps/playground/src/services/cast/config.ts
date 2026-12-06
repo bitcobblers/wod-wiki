@@ -1,8 +1,8 @@
 /**
  * Cast Configuration
  *
- * Signaling flows through the Google Cast SDK custom message namespace, and
- * all workout data is exchanged directly over an RTCDataChannel (WebRTC).
+ * All workout RPC messages flow directly over the Google Cast SDK custom
+ * message namespace (`CastNamespaceRpcTransport`).
  *
  * Set VITE_CAST_APP_ID in .env.local to the App ID of your registered
  * Custom Receiver at https://cast.google.com/publish.

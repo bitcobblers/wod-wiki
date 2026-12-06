@@ -268,12 +268,10 @@ export class CastSessionManager {
             heartbeatTimer = setInterval(() => {
                 if (!transport.connected) return;
                 try {
-                    // Merged with transport-dev's RpcHeartbeat
-                    const heartbeat = {
+                    transport.send({
                         type: 'rpc-heartbeat',
                         timestamp: Date.now(),
-                    } as unknown as RpcMessage;
-                    transport.send(heartbeat);
+                    });
                 } catch {
                     /* transport mid-teardown; disconnect handler cleans up */
                 }

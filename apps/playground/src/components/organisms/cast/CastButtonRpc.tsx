@@ -58,7 +58,7 @@ import {
 } from './castDiagnostics';
 
 /**
- * CAF and the WebRTC transport reject with different shapes: Error instances,
+ * CAF and the Cast RPC transport reject with different shapes: Error instances,
  * `{ code, description }` objects (chrome.cast.Error), and plain objects.
  * Logging them raw prints "[object Object]" and loses the failure code — the
  * thing you need when diagnosing a cast failure from console logs.
@@ -247,8 +247,7 @@ export const CastButtonRpc: React.FC = () => {
             } else if (
                 s === 'ready' ||
                 s === 'unavailable' ||
-                // Merged with transport-dev's ICastBackendState('loading')
-                (s as string) === 'loading'
+                s === 'loading'
             ) {
                 setIsCasting(false);
             } else if (s === 'session-ended') {
@@ -352,8 +351,7 @@ export const CastButtonRpc: React.FC = () => {
         return () => document.removeEventListener('visibilitychange', onVisibilityChange);
     }, [backend, sessionManager, adoptSession, pushWorkbenchState]);
 
-    // Merged with transport-dev's ICastBackendState('loading')
-    const isLoading = (backendState as string) === 'loading';
+    const isLoading = backendState === 'loading';
     const isUnavailable = backendState === 'unavailable';
     const isAvailable = backendState === 'ready';
     const isConnected = backendState === 'session-active';
@@ -368,8 +366,7 @@ export const CastButtonRpc: React.FC = () => {
         if (!btn) return;
 
         const onNativeClick = async () => {
-            // Merged with transport-dev's ICastBackendState('loading')
-            if ((backendStateRef.current as string) === 'loading') {
+            if (backendStateRef.current === 'loading') {
                 return;
             }
 

@@ -51,7 +51,7 @@ export interface IRpcTransport {
      *   offset is ~0ms and running a
      *   sync handshake would just add startup latency.
      * - `true` for transports that traverse a real network and may have
-     *   measurable clock skew (e.g. `WebRtcRpcTransport` over Chromecast):
+     *   measurable clock skew (e.g. `CastNamespaceRpcTransport` over Chromecast):
      *   the receiver needs the offset to align elapsed-time display.
      *
      * Session managers consult this flag to decide whether to instantiate

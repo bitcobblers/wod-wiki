@@ -25,7 +25,7 @@ export interface CastEnvironmentInput {
     protocol: string;
     hostname: string;
     isSecureContext: boolean;
-    /** Current ICastBackendState (includes `'loading'` from transport-dev) */
+    /** Current ICastBackendState */
     backendState: string;
     isCasting?: boolean;
     lastError?: string | null;
