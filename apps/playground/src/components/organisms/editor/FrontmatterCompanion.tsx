@@ -49,7 +49,7 @@ const LinkFrontmatterCompanion: React.FC<{
   const compact = !isActive;
 
   return (
-    <div className={cn("h-full w-full flex flex-col bg-popover/90 backdrop-blur-sm border-l border-border overflow-auto", compact ? "p-2" : "p-3")}>
+    <div className={cn("pointer-events-auto h-full w-full flex flex-col bg-popover/90 backdrop-blur-sm border-l border-border overflow-auto", compact ? "p-2" : "p-3")}>
       <div className="flex items-center gap-2 mb-1">
         <span className="rounded bg-blue-500/10 dark:bg-blue-900/30 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-500 dark:text-blue-400">
           Link
@@ -152,7 +152,7 @@ const YouTubePlayer: React.FC<{
   isActive: boolean;
 }> = ({ videoId, title, isActive }) => {
   return (
-    <div className={cn("h-full w-full flex flex-col", isActive ? "bg-popover/90 backdrop-blur-sm border-l border-border" : "bg-black dark:bg-black")}>
+    <div className={cn("pointer-events-auto h-full w-full flex flex-col", isActive ? "bg-popover/90 backdrop-blur-sm border-l border-border" : "bg-black dark:bg-black")}>
       <div className="relative flex-1 min-h-0">
         <iframe
           className="absolute inset-0 w-full h-full border-0"

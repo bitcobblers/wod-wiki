@@ -23,7 +23,7 @@ export type EntityPeekTarget =
   | { kind: 'equipment'; slug: string; label?: string }
   | { kind: 'tag'; tagType?: string; label: string }
   | { kind: 'unrecognized'; term: string }
-  | { kind: 'note'; noteId: string; title?: string }
+  | { kind: 'note'; noteId: string; title?: string; href?: string }
   | { kind: 'notebook'; slug: string; title?: string }
   | { kind: 'schedule'; scheduleId?: string; entry?: unknown }
   | { kind: 'day'; date: string }

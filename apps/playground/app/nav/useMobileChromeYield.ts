@@ -53,8 +53,38 @@ export function useMobileChromeYield(options?: {
         return
       }
     }
+    const containerEl = ignoreContainerRef?.current
+    if (containerEl) {
+      const dr = containerEl.getBoundingClientRect()
+      if (dr.width > 0 && dr.height > 0) {
+        const inputs = document.querySelectorAll<HTMLInputElement>('.cm-frontmatter-preview input')
+        for (const input of inputs) {
+          const ir = input.getBoundingClientRect()
+          if (ir.width <= 4 || ir.height <= 4) continue
+          if (
+            ir.bottom <= 0 ||
+            ir.top >= window.innerHeight ||
+            ir.right <= 0 ||
+            ir.left >= window.innerWidth
+          ) {
+            continue
+          }
+          const ics = window.getComputedStyle(input)
+          if (ics.display === 'none' || ics.visibility === 'hidden') continue
+          const overlaps =
+            ir.left < dr.right + 4 &&
+            dr.left - 4 < ir.right &&
+            ir.top < dr.bottom + 4 &&
+            dr.top - 4 < ir.bottom
+          if (overlaps) {
+            setYielded((prev) => (prev ? prev : true))
+            return
+          }
+        }
+      }
+    }
     setYielded((prev) => (prev ? false : prev))
-  }, [isMobile, forceYield])
+  }, [isMobile, forceYield, ignoreContainerRef])
 
   useLayoutEffect(() => {
     evaluate()
@@ -78,12 +108,14 @@ export function useMobileChromeYield(options?: {
       attributes: true,
       attributeFilter: ['hidden', 'style', 'class'],
     })
+    window.addEventListener('scroll', evaluate, { passive: true, capture: true })
     window.addEventListener('resize', evaluate, { passive: true })
     const vv = window.visualViewport
     vv?.addEventListener('resize', evaluate)
     vv?.addEventListener('scroll', evaluate)
     return () => {
       observer.disconnect()
+      window.removeEventListener('scroll', evaluate, { capture: true })
       window.removeEventListener('resize', evaluate)
       vv?.removeEventListener('resize', evaluate)
       vv?.removeEventListener('scroll', evaluate)

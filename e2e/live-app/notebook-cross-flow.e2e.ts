@@ -136,7 +136,7 @@ test.describe('NBK-04 — Cross-Route Notebook, Playground Widgets, Theme & Date
       await expect(page.locator('#dated-session-one')).toBeVisible({ timeout: 15_000 });
       await expect(page.locator('.cm-content').getByText('5 Burpees')).toBeVisible({ timeout: 15_000 });
 
-      await page.locator('.cm-content').getByText('5 Burpees').first().click();
+      await page.locator('.cm-content').getByText('5 Burpees').first().hover();
       const play = page.locator('button[aria-label="Play"]').first();
       await expect(play).toBeVisible({ timeout: 10_000 });
       await play.click();

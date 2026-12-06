@@ -2164,7 +2164,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       const note = data?.kind === 'note' ? data.note : null;
       kindBadge = note?.type === 'journal' ? 'Note · Journal' : 'Note';
       headingTitle = note?.title || target.title || target.noteId;
-      fullPageHref = resolveNoteHref(target.noteId);
+      fullPageHref = target.href ?? resolveNoteHref(target.noteId);
       filterNotesHref = buildNotesFilterPath('text', headingTitle);
       KindIcon = FileText;
       break;

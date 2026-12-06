@@ -15,6 +15,7 @@
  */
 import type { Entry } from '../lib/entryMapper';
 import { tagRowSegments } from '../lib/entryMapper';
+import { entryOpenHref } from '../lib/entryActions';
 import type { EntityPeekTarget } from './navTypes';
 
 export const PEEK_QUERY_PARAM = 'peek';
@@ -229,6 +230,9 @@ export function peekTargetsEqual(
     if (a.kind === 'schedule' && b.kind === 'schedule') {
       return (a.entry ?? null) === (b.entry ?? null);
     }
+    if (a.kind === 'note' && b.kind === 'note') {
+      return (a.href ?? null) === (b.href ?? null);
+    }
     return true;
   }
   return false;
@@ -288,13 +292,17 @@ export function entryToPeekTarget(
       }
       // Corpus dashboards / efforts surfaced in :note{} queries
       if (/^markdown\/dashboards\/.+\.md$/.test(entry.sourcePath ?? '')) {
-        return options?.browseOnly ? null : { kind: 'note', noteId: entry.id, title: entry.title };
+        return options?.browseOnly
+          ? null
+          : { kind: 'note', noteId: entry.id, title: entry.title, href: entryOpenHref(entry) };
       }
       const effortMatch = /^markdown\/efforts\/[^/]+\/(.+)\.md$/.exec(entry.sourcePath ?? '');
       if (effortMatch?.[1]) {
         return { kind: 'effort', slug: effortMatch[1], label: entry.title };
       }
-      return entry.id ? { kind: 'note', noteId: entry.id, title: entry.title } : null;
+      return entry.id
+        ? { kind: 'note', noteId: entry.id, title: entry.title, href: entryOpenHref(entry) }
+        : null;
     }
     case 'notebook': {
       if (options?.browseOnly) return null;
