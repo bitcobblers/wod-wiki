@@ -38,7 +38,7 @@ export const DEFAULT_HELLO_RETRY_INTERVAL_MS = 500;
 /** Default age (ms) after which incomplete incoming chunk assemblies are evicted. */
 export const DEFAULT_STALE_CHUNK_TIMEOUT_MS = 30_000;
 
-const MAX_CHUNKS_PER_MESSAGE = 1024;
+export const MAX_CHUNKS_PER_MESSAGE = 1024;
 const MAX_INFLIGHT_CHUNK_BUFFERS = 32;
 
 /** Wire envelope used when a serialized `RpcMessage` exceeds `chunkSizeBytes`. */
@@ -291,6 +291,13 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
         }
 
         const chunks = this.chunkSerializedJson(serialized);
+        if (chunks.length > MAX_CHUNKS_PER_MESSAGE) {
+            rpcError(
+                `CastNamespaceRpcTransport:${this.role}`,
+                `Dropping oversized message ${message.type}: ${chunks.length} chunks exceeds max ${MAX_CHUNKS_PER_MESSAGE}`,
+            );
+            return;
+        }
         const targetSenderId = this.role === 'receiver' ? (this.activeSenderId ?? undefined) : undefined;
         for (const chunk of chunks) {
             this.sendRaw(chunk, targetSenderId);

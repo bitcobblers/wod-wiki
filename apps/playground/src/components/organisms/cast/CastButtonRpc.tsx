@@ -81,10 +81,32 @@ export function describeCastError(err: unknown): string {
     return String(err);
 }
 
-// Module-scope publication dedupe: several CastButtonRpc mounts share one
-// cast session, and each would otherwise push the same snapshot per change.
+// Module-scope coordination: several CastButtonRpc mounts share one cast
+// session (e.g. mobile header + desktop PageActions + FullscreenTimer).
+// Dedupe snapshot pushes, session adoption, and visibilitychange wake resyncs
+// so they fire once per session instead of once per mounted button.
 let lastPushedFingerprint = '';
 let lastPushedTransport: IRpcTransport | null = null;
+let sharedAdoptPromise: Promise<void> | null = null;
+const mountedVisibilityHandlers = new Set<() => void>();
+
+function onSharedVisibilityChange(): void {
+    const first = mountedVisibilityHandlers.values().next().value;
+    if (first) first();
+}
+
+function registerVisibilityHandler(handler: () => void): () => void {
+    if (mountedVisibilityHandlers.size === 0) {
+        document.addEventListener('visibilitychange', onSharedVisibilityChange);
+    }
+    mountedVisibilityHandlers.add(handler);
+    return () => {
+        mountedVisibilityHandlers.delete(handler);
+        if (mountedVisibilityHandlers.size === 0) {
+            document.removeEventListener('visibilitychange', onSharedVisibilityChange);
+        }
+    };
+}
 
 export const CastButtonRpc: React.FC = () => {
     const backend: ICastBackend = getCastBackend();
@@ -221,17 +243,35 @@ export const CastButtonRpc: React.FC = () => {
         }
         if (handleRef.current || adoptingRef.current) return;
         if (typeof backend.resumeSession !== 'function') return;
-        adoptingRef.current = true;
-        try {
-            const transport = await backend.resumeSession();
-            await connectSession(transport);
-        } catch (err) {
-            console.warn('[CastButtonRpc] Session resume failed:', describeCastError(err));
-            cleanupCast(false);
-            backend.endSession();
-        } finally {
-            adoptingRef.current = false;
+        if (sharedAdoptPromise) {
+            await sharedAdoptPromise;
+            const adopted = sessionManager.getActiveHandle();
+            if (adopted) {
+                handleRef.current = adopted;
+                setSessionHandle(adopted);
+                setSessionSubscription(adopted.subscription);
+                setIsCasting(true);
+            }
+            return;
         }
+        adoptingRef.current = true;
+        const adoptWork = (async () => {
+            try {
+                const transport = await backend.resumeSession!();
+                await connectSession(transport);
+            } catch (err) {
+                console.warn('[CastButtonRpc] Session resume failed:', describeCastError(err));
+                cleanupCast(false);
+                backend.endSession();
+            }
+        })().finally(() => {
+            adoptingRef.current = false;
+            if (sharedAdoptPromise === adoptWork) {
+                sharedAdoptPromise = null;
+            }
+        });
+        sharedAdoptPromise = adoptWork;
+        await adoptWork;
     }, [backend, connectSession, cleanupCast, sessionManager]);
 
     // Subscribe to backend state changes.
@@ -347,8 +387,7 @@ export const CastButtonRpc: React.FC = () => {
             sessionManager.requestResync?.();
         };
 
-        document.addEventListener('visibilitychange', onVisibilityChange);
-        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+        return registerVisibilityHandler(onVisibilityChange);
     }, [backend, sessionManager, adoptSession, pushWorkbenchState]);
 
     const isLoading = backendState === 'loading';
@@ -356,7 +395,7 @@ export const CastButtonRpc: React.FC = () => {
     const isAvailable = backendState === 'ready';
     const isConnected = backendState === 'session-active';
     const isConnecting = backendState === 'connecting';
-    const isWebRtcActive = isCasting && isConnected;
+    const isCastActive = isCasting && isConnected;
     const isCurrentlyConnecting = isConnecting;
     const isCurrentlyBusy = isCurrentlyConnecting || isDisconnecting || isLoading;
     const canInteract = isAvailable || isConnected;
@@ -555,9 +594,10 @@ export const CastButtonRpc: React.FC = () => {
                     variant="ghost"
                     size="icon"
                     aria-disabled="true"
+                    aria-description="Opens Cast troubleshooting diagnostics"
                     className="min-h-11 min-w-11 opacity-40 cursor-not-allowed"
                     aria-label="Cast to TV (unavailable)"
-                    title="Cast to TV (unavailable)"
+                    title="Cast to TV (unavailable — click for diagnostics)"
                     onClick={handleUnavailableClick}
                 >
                     <Cast className="h-5 w-5" aria-hidden="true" />
@@ -568,12 +608,12 @@ export const CastButtonRpc: React.FC = () => {
         );
     }
 
-    const buttonAriaLabel = isWebRtcActive
+    const buttonAriaLabel = isCastActive
         ? 'Stop casting'
         : isLoading
             ? 'Cast to TV (loading)'
             : 'Cast to TV';
-    const buttonTitle = isWebRtcActive
+    const buttonTitle = isCastActive
         ? 'Stop casting'
         : isLoading
             ? 'Loading Cast...'
@@ -595,7 +635,7 @@ export const CastButtonRpc: React.FC = () => {
                     onClick={() => { /* listener attached imperatively */ }}
                     className={cn(
                         'min-h-11 min-w-11 transition-all',
-                        isWebRtcActive && 'text-signal-positive ring-2 ring-signal-positive/30',
+                        isCastActive && 'text-signal-positive ring-2 ring-signal-positive/30',
                         (isCurrentlyConnecting || isLoading) && 'animate-pulse',
                         isCurrentlyConnecting && 'text-signal-caution',
                         isLoading && 'opacity-60',
@@ -604,7 +644,7 @@ export const CastButtonRpc: React.FC = () => {
                     aria-label={buttonAriaLabel}
                     title={buttonTitle}
                 >
-                    {isWebRtcActive ? <TvMinimal className="h-5 w-5" aria-hidden="true" /> : <Cast className="h-5 w-5" aria-hidden="true" />}
+                    {isCastActive ? <TvMinimal className="h-5 w-5" aria-hidden="true" /> : <Cast className="h-5 w-5" aria-hidden="true" />}
                     <span className="sr-only">{buttonAriaLabel}</span>
                 </Button>
                 {diagnosticsModal}

@@ -290,4 +290,62 @@ describe('Phase 1 — Mobile lifecycle hardening & diagnostics', () => {
       expect(copied).toContain('Cast App ID:');
     });
   });
+
+  it('deduplicates visibilitychange wake resync and session adoption across multiple mounted buttons', async () => {
+    const fake = makeFakeHandle(true);
+    mockBackendState = 'session-active';
+    mockIsConnected = true;
+    mockActiveHandle = fake.handle;
+
+    render(
+      <>
+        <CastButtonRpc />
+        <CastButtonRpc />
+      </>,
+    );
+
+    const sentBefore = fake.sent.length;
+    setVisibilityState('visible');
+    await act(async () => {
+      fireEvent(document, new Event('visibilitychange'));
+    });
+
+    expect(requestResyncMock).toHaveBeenCalledTimes(1);
+    expect(fake.pushInitialWorkbench).toHaveBeenCalledTimes(1);
+    expect(fake.sent.length - sentBefore).toBe(1);
+  });
+
+  it('coalesces concurrent session adoption across multiple mounted buttons on reload', async () => {
+    const fresh = makeFakeHandle(true);
+    mockBackendState = 'session-active';
+    mockIsConnected = false;
+    mockActiveHandle = null;
+
+    let resolveResume!: (t: IRpcTransport) => void;
+    resumeSessionMock.mockImplementation(
+      () => new Promise<IRpcTransport>((resolve) => { resolveResume = resolve; }),
+    );
+    connectMock.mockImplementation(() => {
+      mockIsConnected = true;
+      mockActiveHandle = fresh.handle;
+      return fresh.handle;
+    });
+
+    render(
+      <>
+        <CastButtonRpc />
+        <CastButtonRpc />
+      </>,
+    );
+
+    expect(resumeSessionMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveResume(fresh.transport);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(connectMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });

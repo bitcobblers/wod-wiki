@@ -447,4 +447,35 @@ describe('CastNamespaceRpcTransport', () => {
         expect(bus.receiverMessageListenerCount()).toBe(0);
         expect(bus.receiverEventListenerCount('ready')).toBe(0);
     });
+
+    it('drops oversized messages on send when chunk count exceeds MAX_CHUNKS_PER_MESSAGE', async () => {
+        const bus = createFakeCastBus();
+        const receiver = new CastNamespaceRpcTransport('receiver', bus.receiverContext, {
+            chunkSizeBytes: 120,
+        });
+        const sender = new CastNamespaceRpcTransport('sender', bus.senderSession, {
+            chunkSizeBytes: 120,
+        });
+        await sender.connect();
+
+        const received: RpcMessage[] = [];
+        receiver.onMessage((m) => received.push(m));
+        const sentBefore = bus.senderSent.length;
+
+        // With chunkSizeBytes=120 (~39 bytes of data per chunk), 60 KB exceeds 1024 chunks.
+        sender.send({
+            type: 'rpc-workbench-update',
+            mode: 'preview',
+            previewData: {
+                title: 'Oversized',
+                blocks: [{ id: 'b1', title: 'X'.repeat(60_000), statementCount: 1, contentPreview: '' }],
+            },
+        });
+
+        expect(bus.senderSent.length).toBe(sentBefore);
+        expect(received).toHaveLength(0);
+
+        sender.dispose();
+        receiver.dispose();
+    });
 });

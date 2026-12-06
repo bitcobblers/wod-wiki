@@ -274,4 +274,36 @@ describe('ChromecastBackend resumeSession (adopt surviving platform session)', (
         expect(transport.disposed).toBe(1);
         backend.dispose();
     });
+
+    it('coalesces concurrent resumeSession() calls into a single transport', async () => {
+        sdk.state = 'session-active';
+        sdk.loadImpl = async () => {};
+        let createCount = 0;
+        let resolveConnect!: () => void;
+        const slowTransport = new TransportStub();
+        slowTransport.connectImpl = () => new Promise<void>((resolve) => {
+            resolveConnect = resolve;
+        });
+
+        const backend = new ChromecastBackend({
+            sdk,
+            createTransport: () => {
+                createCount += 1;
+                return slowTransport as unknown as IRpcTransport;
+            },
+            appId: 'TEST_APP_ID',
+            hasCustomAppId: true,
+        });
+
+        const p1 = backend.resumeSession();
+        const p2 = backend.resumeSession();
+        expect(createCount).toBe(1);
+
+        resolveConnect();
+        const [t1, t2] = await Promise.all([p1, p2]);
+        expect(t1).toBe(slowTransport);
+        expect(t2).toBe(slowTransport);
+        expect(createCount).toBe(1);
+        backend.dispose();
+    });
 });

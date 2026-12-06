@@ -73,6 +73,7 @@ export class ChromecastBackend implements ICastBackend {
     private readonly appId: string;
     private readonly hasCustomAppId: boolean;
     private activeTransport: IRpcTransport | null = null;
+    private pendingResume: Promise<IRpcTransport> | null = null;
     private disposed = false;
 
     constructor(deps: ChromecastBackendDeps = {}) {
@@ -215,36 +216,58 @@ export class ChromecastBackend implements ICastBackend {
             this.activeTransport.dispose();
             this.activeTransport = null;
         }
-
-        if (this.sdk.getState() !== 'session-active' && this.sdk.getState() !== 'ready') {
-            await this.sdk.load(this.appId);
+        if (this.pendingResume) {
+            return this.pendingResume;
         }
 
-        const castSession = this.sdk.getSession();
-        if (!castSession) {
-            throw new Error('ChromecastBackend: no Cast session to resume');
-        }
+        const pending = (async (): Promise<IRpcTransport> => {
+            if (this.sdk.getState() !== 'session-active' && this.sdk.getState() !== 'ready') {
+                await this.sdk.load(this.appId);
+            }
 
-        const transport = this.createTransport(castSession);
-        try {
-            await transport.connect();
-        } catch (err) {
-            transport.dispose();
-            throw err;
-        }
+            if (this.disposed) {
+                throw new Error('ChromecastBackend: dispose() called during resumeSession');
+            }
 
-        this.activeTransport = transport;
-        transport.onDisconnected(() => {
-            if (this._state === 'session-active') {
-                this.activeTransport = null;
-                this.setState('session-ended');
+            const castSession = this.sdk.getSession();
+            if (!castSession) {
+                throw new Error('ChromecastBackend: no Cast session to resume');
+            }
+
+            const transport = this.createTransport(castSession);
+            try {
+                await transport.connect();
+            } catch (err) {
+                transport.dispose();
+                throw err;
+            }
+
+            if (this.disposed) {
+                transport.dispose();
+                throw new Error('ChromecastBackend: dispose() called during resumeSession');
+            }
+
+            this.activeTransport = transport;
+            transport.onDisconnected(() => {
+                if (this._state === 'session-active') {
+                    this.activeTransport = null;
+                    this.setState('session-ended');
+                }
+            });
+            this.setState('session-active');
+            return transport;
+        })().finally(() => {
+            if (this.pendingResume === pending) {
+                this.pendingResume = null;
             }
         });
-        this.setState('session-active');
-        return transport;
+
+        this.pendingResume = pending;
+        return pending;
     }
 
     endSession(): void {
+        this.pendingResume = null;
         try {
             this.sdk.endSession();
         } catch {
