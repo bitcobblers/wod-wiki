@@ -477,26 +477,12 @@ export const ReceiverApp: React.FC = () => {
       const unsubLibrary = handle.onLibraryUpdate(setLibrary);
       const unsubClock = handle.onClockSnapshot(setClockSnapshot);
       const unsubStale = handle.onSenderStale(setSenderStale);
-      const unsubDisconnect = handle.onDisconnected(() => {
-        console.log(options.disconnectedLog);
-        setConnectionStatus('disconnected');
-        setSessionConnected(false);
-        setSenderStale(false);
-        setSessionFrame(null);
-        setClockSnapshot(null);
-        setLibrary(null);
-        setWorkbenchState({ mode: 'idle' });
-        if (activeSessionHandleRef.current === handle) {
-          activeSessionHandleRef.current = null;
-        }
-        if (options.transport instanceof CastNamespaceRpcTransport) {
-          options.transport.resetConnection();
-        } else if (options.transport && transportRef.current === options.transport) {
-          transportRef.current = null;
-        }
-      });
+      let unsubDisconnect: () => void = () => {};
+      let cleanedUp = false;
 
-      return () => {
+      const cleanupSession = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
         unsubWorkbench();
         unsubFrame();
         unsubClock();
@@ -510,6 +496,25 @@ export const ReceiverApp: React.FC = () => {
           activeSessionHandleRef.current = null;
         }
       };
+
+      unsubDisconnect = handle.onDisconnected(() => {
+        console.log(options.disconnectedLog);
+        setConnectionStatus('disconnected');
+        setSessionConnected(false);
+        setSenderStale(false);
+        setSessionFrame(null);
+        setClockSnapshot(null);
+        setLibrary(null);
+        setWorkbenchState({ mode: 'idle' });
+        cleanupSession();
+        if (options.transport instanceof CastNamespaceRpcTransport) {
+          options.transport.resetConnection();
+        } else if (options.transport && transportRef.current === options.transport) {
+          transportRef.current = null;
+        }
+      });
+
+      return cleanupSession;
     },
     [dismissBootLoader],
   );
@@ -557,6 +562,8 @@ export const ReceiverApp: React.FC = () => {
 
     const ensureSession = () => {
       if (activeSessionHandleRef.current) return;
+      sessionCleanup?.();
+      sessionCleanup = null;
       const handle = createReceiverSession(transport, {
         disposeTransportOnDisconnect: false,
       });

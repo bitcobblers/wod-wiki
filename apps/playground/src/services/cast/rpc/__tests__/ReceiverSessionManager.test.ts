@@ -145,19 +145,25 @@ describe('createReceiverSession (stateless frame receiver)', () => {
     handle.dispose();
   });
 
-  it('forwards transport disconnect and stops processing after idempotent dispose()', () => {
-    const handle = createReceiverSession(transport, { audio: false }, mgr.deps);
+  it('forwards transport disconnect, auto-disposes handle so persistent transport does not leak, and keeps dispose() idempotent', () => {
+    const handle = createReceiverSession(
+      transport,
+      { audio: false, disposeTransportOnDisconnect: false },
+      mgr.deps,
+    );
     const calls: number[] = [];
     handle.onDisconnected(() => calls.push(1));
 
     transport.disconnect();
     expect(calls).toEqual([1]);
 
-    handle.dispose();
-    expect(() => handle.dispose()).not.toThrow();
-
+    // After transport disconnect, handle must already be unsubscribed from persistent transport
     transport.receive({ type: 'rpc-audio', name: 'beep', volume: 0.5 });
+    transport.receive({ type: 'rpc-clock-sync-request', timestamp: 1234 });
     expect(mgr.playCalls).toEqual([]);
+    expect(transport.sent).toEqual([]);
+
+    expect(() => handle.dispose()).not.toThrow();
   });
 
   it('tracks rpc-heartbeat timestamps, marks sender stale after 35s, and clears immediately on any incoming message', () => {

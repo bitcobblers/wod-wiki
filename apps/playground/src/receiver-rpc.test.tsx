@@ -359,4 +359,43 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
 
         env.cleanup();
     });
+
+    it('disposes the prior session handle on SENDER_DISCONNECTED so reconnect sends exactly 1 rpc-clock-sync-response', () => {
+        const env = createFakeReceiverCastEnv();
+        render(<ReceiverApp />);
+
+        // First sender connects
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+        });
+
+        // First sender disconnects via CAF SENDER_DISCONNECTED
+        act(() => {
+            env.emitSystem('senderdisconnected', 'sender-1');
+        });
+
+        // Second sender connects on the same persistent CastNamespaceRpcTransport
+        act(() => {
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-2');
+        });
+
+        const sentBefore = env.sent.length;
+        act(() => {
+            env.deliverMessage({ type: 'rpc-clock-sync-request', timestamp: 50_000 }, 'sender-2');
+        });
+
+        const syncResponses = env.sent
+            .slice(sentBefore)
+            .filter(
+                (entry) =>
+                    typeof entry.message === 'object' &&
+                    entry.message !== null &&
+                    (entry.message as { type?: string }).type === 'rpc-clock-sync-response',
+            );
+        expect(syncResponses).toHaveLength(1);
+        expect(syncResponses[0]?.senderId).toBe('sender-2');
+
+        env.cleanup();
+    });
 });

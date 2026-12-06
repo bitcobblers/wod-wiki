@@ -258,6 +258,7 @@ export function createReceiverSession(
       transport.dispose();
     }
     notifyDisconnectedOnce();
+    handle.dispose();
   });
 
   const handle: ReceiverSessionHandle = {
