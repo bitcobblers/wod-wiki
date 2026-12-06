@@ -192,4 +192,28 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
     expect((screen.getByRole('button', { name: 'Digit 2' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Set reps' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('does not crash when nullable snapshot fields (entry, error, selectedOccurrenceId) arrive as undefined', () => {
+    const nullStrippedSnapshot = {
+      runId: 'welcome-run-1',
+      phase: 'ready',
+      status: 'idle',
+      canNext: true,
+      canStop: false,
+      stopRequested: false,
+      reps: [],
+      saving: false,
+    } as unknown as ClockSnapshot;
+
+    render(
+      <ClockCommandBoard
+        snapshot={nullStrippedSnapshot}
+        dispatch={() => true}
+        getFocusProps={() => ({ tabIndex: 0 }) as never}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Start Workout' })).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

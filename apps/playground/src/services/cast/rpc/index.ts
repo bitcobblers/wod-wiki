@@ -13,7 +13,12 @@ export type {
     SerializedTimer,
     SerializedTimeSpan,
 } from './RpcMessages';
-export { isRpcSessionFrame, isRpcHeartbeat } from './RpcMessages';
+export {
+    isRpcSessionFrame,
+    isRpcHeartbeat,
+    normalizeClockSnapshot,
+    normalizeSessionFrame,
+} from './RpcMessages';
 export {
     serializeBlock,
     serializeStackSnapshot,

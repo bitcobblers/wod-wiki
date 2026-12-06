@@ -197,7 +197,7 @@ export const ReceiverReviewPanel: React.FC<{
             ) : (
                 // Fallback to simple rows if no projections available
                 <div className="w-full max-w-md flex flex-col gap-2">
-                    {reviewData?.rows.map((row, i) => (
+                    {(reviewData?.rows ?? []).filter(Boolean).map((row, i) => (
                         <div
                             key={i}
                             className={cn(

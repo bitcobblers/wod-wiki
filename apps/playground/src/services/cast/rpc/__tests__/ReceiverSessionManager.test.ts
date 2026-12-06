@@ -224,4 +224,83 @@ describe('createReceiverSession (stateless frame receiver)', () => {
     expect(transport.disposed).toBe(0);
     handle.dispose();
   });
+
+  it('normalizes null-stripped rpc-clock-snapshot payloads (entry/error/selectedOccurrenceId/snapshot omitted on Android Cast)', () => {
+    const handle = createReceiverSession(transport, { audio: false }, mgr.deps);
+    const snapshots: Array<ReturnType<typeof handle.getClockSnapshot>> = [];
+    handle.onClockSnapshot((snap) => snapshots.push(snap));
+
+    // Simulate Android Chrome Cast sendMessage stripping null properties
+    transport.receive({
+      type: 'rpc-clock-snapshot',
+      snapshot: {
+        runId: 'welcome-run-1',
+        phase: 'ready',
+        status: 'paused',
+        canNext: true,
+        canStop: false,
+        stopRequested: false,
+        reps: [],
+        saving: false,
+      },
+    } as unknown as RpcMessage);
+
+    expect(handle.getClockSnapshot()).toEqual({
+      runId: 'welcome-run-1',
+      phase: 'ready',
+      status: 'paused',
+      canNext: true,
+      canStop: false,
+      stopRequested: false,
+      reps: [],
+      selectedOccurrenceId: null,
+      entry: null,
+      saving: false,
+      error: null,
+    });
+
+    // Simulate Android Chrome stripping snapshot: null -> { type: 'rpc-clock-snapshot' }
+    transport.receive({
+      type: 'rpc-clock-snapshot',
+    } as unknown as RpcMessage);
+
+    expect(handle.getClockSnapshot()).toBeNull();
+    expect(snapshots[snapshots.length - 1]).toBeNull();
+    handle.dispose();
+  });
+
+  it('normalizes null-stripped rpc-session-frame payloads and filters nullish timers/summaries', () => {
+    const handle = createReceiverSession(transport, { audio: false }, mgr.deps);
+
+    transport.receive({
+      type: 'rpc-session-frame',
+      frame: {
+        mainLabel: 'Count Down',
+        activeSpans: [],
+        sessionSpans: [],
+        isRunning: true,
+        isComplete: false,
+        direction: 'down',
+        durationMs: 3_000,
+        secondaryTimers: [null, { label: 'Rest', spans: [], isRunning: false }],
+        repTargets: [null],
+      },
+      telemetry: {
+        summaries: [null, { label: 'Count Down', value: '0:03' }],
+        splits: [null],
+      },
+      displayMode: 'active',
+    } as unknown as RpcMessage);
+
+    const msg = handle.getSessionFrame();
+    expect(msg).not.toBeNull();
+    expect(msg?.frame.upNext).toBeNull();
+    expect(msg?.frame.secondaryTimers).toHaveLength(1);
+    expect(msg?.frame.secondaryTimers[0]?.label).toBe('Rest');
+    expect(msg?.frame.repTargets).toEqual([]);
+    expect(msg?.telemetry.summaries).toHaveLength(1);
+    expect(msg?.telemetry.summaries[0]?.label).toBe('Count Down');
+    expect(msg?.telemetry.splits).toEqual([]);
+    handle.dispose();
+  });
 });

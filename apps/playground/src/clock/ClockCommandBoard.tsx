@@ -210,7 +210,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
   const [mode] = useState<ClockKeyMode>(() => getClockKeyMode());
 
   const focus = (id: string) => getFocusProps?.(id);
-  const entry = snapshot.entry;
+  const entry = snapshot.entry ?? null;
   const previousField = useRef(entry?.fieldId ?? null);
   React.useLayoutEffect(() => {
     const field = entry?.fieldId ?? null;
@@ -219,23 +219,25 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
   }, [entry?.fieldId, getFocusProps]);
   const entryError = snapshot.error ?? draftError;
   const isCompleted = snapshot.status === 'completed' || snapshot.phase === 'review';
+  const reps = Array.isArray(snapshot.reps) ? snapshot.reps : [];
+  const selectedOccurrenceId = snapshot.selectedOccurrenceId ?? null;
   const rep = isCompleted
     ? null
-    : (snapshot.reps.find((r) => r.occurrenceId === snapshot.selectedOccurrenceId) ?? null);
+    : (reps.find((r) => r.occurrenceId === selectedOccurrenceId) ?? null);
   const canEditReps =
     snapshot.phase === 'live' &&
     !isCompleted &&
-    snapshot.selectedOccurrenceId !== null &&
+    selectedOccurrenceId !== null &&
     rep !== null;
 
   return (
     <div data-testid={TEST_IDS.CLOCK_COMMAND_BOARD} className={className}>
-      {entryError !== null && (
+      {entryError != null && (
         <p data-testid={TEST_IDS.CLOCK_ERROR} role="status" className="px-3 pt-1 text-xs text-destructive">
           {entryError}
         </p>
       )}
-      {getFocusProps && snapshot.phase === 'ready' && entry === null && (
+      {getFocusProps && snapshot.phase === 'ready' && entry == null && (
         <button
           type="button"
           {...focus('board-ready-start')}
@@ -246,13 +248,13 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
         </button>
       )}
 
-      {mode === 'keypad' && entry === null && snapshot.phase !== 'review' && (
+      {mode === 'keypad' && entry == null && snapshot.phase !== 'review' && (
         <div
           role="group"
           aria-label="Numeric keypad"
           className="border-t border-border/60 px-3 py-2"
         >
-          {snapshot.reps.length > 0 && snapshot.selectedOccurrenceId ? (
+          {reps.length > 0 && selectedOccurrenceId ? (
             <div className="grid w-full grid-cols-6 gap-1.5">
               {(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const).map((digit) => (
                 <button
@@ -292,7 +294,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
                 onClick={() => {
                   const value = Number.parseInt(draft, 10);
                   if (!Number.isSafeInteger(value) || value < 0) return;
-                  if (dispatch({ kind: 'reps-set', occurrenceId: snapshot.selectedOccurrenceId!, value })) {
+                  if (dispatch({ kind: 'reps-set', occurrenceId: selectedOccurrenceId, value })) {
                     writeClockDraft('');
                   }
                 }}
@@ -304,7 +306,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
             </div>
           ) : (
             <p className="text-[11px] text-muted-foreground">
-              {snapshot.reps.length > 1
+              {reps.length > 1
                 ? 'Select a movement above to enter reps.'
                 : 'No rep movements active for keypad entry.'}
             </p>
@@ -312,7 +314,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
         </div>
       )}
 
-      {entry !== null && (
+      {entry != null && (
         <div
           data-testid={TEST_IDS.CLOCK_ENTRY_OVERLAY}
           className="fixed inset-0 z-[120] flex items-center justify-center bg-background/80 p-4"

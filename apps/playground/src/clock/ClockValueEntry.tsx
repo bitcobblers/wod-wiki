@@ -103,7 +103,9 @@ export const ClockValueEntry: React.FC<ClockValueEntryProps> = ({
     cardRef.current?.focus({ preventScroll: true });
     return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, []);
-  const alternatives = entry.alternatives ?? [];
+  const alternatives = Array.isArray(entry.alternatives)
+    ? entry.alternatives.filter((item): item is NonNullable<typeof item> => Boolean(item))
+    : [];
 
   const shownError = error ?? localError;
 

@@ -64,28 +64,34 @@ export const MetricTrackerCard: React.FC<MetricTrackerCardProps> = ({
 
     const items: Array<{ key: string; label: string; value: unknown; unit?: string; metricType: string }> =
         summariesOverride
-            ? summariesOverride.map((s) => ({
-                key: s.key,
-                label: s.label,
-                value: s.value,
-                unit: s.unit || undefined,
-                metricType: String(s.metricType || 'metric'),
-            }))
-            : entriesOverride
-                ? entriesOverride.map((entry) => ({
-                    key: entry.label,
-                    label: computeColumnLabel(entry.label),
-                    value: entry.value,
-                    unit: entry.unit || undefined,
-                    metricType: entry.metricType ?? 'metric',
-                }))
-                : liveTelemetry.summaries.map((s) => ({
+            ? summariesOverride
+                .filter((s): s is LiveSummaryMetric => Boolean(s))
+                .map((s) => ({
                     key: s.key,
                     label: s.label,
                     value: s.value,
                     unit: s.unit || undefined,
                     metricType: String(s.metricType || 'metric'),
-                }));
+                }))
+            : entriesOverride
+                ? entriesOverride
+                    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+                    .map((entry) => ({
+                        key: entry.label,
+                        label: computeColumnLabel(entry.label),
+                        value: entry.value,
+                        unit: entry.unit || undefined,
+                        metricType: entry.metricType ?? 'metric',
+                    }))
+                : liveTelemetry.summaries
+                    .filter((s): s is LiveSummaryMetric => Boolean(s))
+                    .map((s) => ({
+                        key: s.key,
+                        label: s.label,
+                        value: s.value,
+                        unit: s.unit || undefined,
+                        metricType: String(s.metricType || 'metric'),
+                    }));
 
     if (items.length === 0) {
         return null;

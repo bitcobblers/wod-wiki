@@ -583,15 +583,15 @@ function handleClockKeyDown(e: KeyboardEvent): void {
   // Editors, search fields and unrelated form inputs keep their keys.
   if (isForeignTextInput(target)) return;
 
-  const entry = snapshot.entry;
+  const entry = snapshot.entry ?? null;
   // The entry card's own input/buttons own their keys (Enter saves, grid
   // clicks edit); the global listener must not double-dispatch behind them.
-  if (entry !== null && target !== null && target.closest('[data-clock-entry]') !== null) return;
+  if (entry != null && target !== null && target.closest('[data-clock-entry]') !== null) return;
   // A modal owned by the board itself (key check) swallows everything.
   if (document.body.dataset.clockModal !== undefined && document.body.dataset.clockModal !== '') return;
 
   syncDraftToEntry(entry);
-  const resolved = normalizeClockKey(e, { entryOpen: entry !== null });
+  const resolved = normalizeClockKey(e, { entryOpen: entry != null });
   if (resolved.kind === 'none') return;
 
   // Held-key repeats: draft digits/backspace may repeat (editing); every
