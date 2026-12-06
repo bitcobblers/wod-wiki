@@ -227,6 +227,14 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     })
     fireEvent.click(screen.getByRole('button', { name: 'Planner' }))
     expect(layout).toBe('planner')
+    // Selecting a layout dismisses the popover cleanly; reopen to toggle visible fields
+    await waitFor(() => {
+      expect(screen.queryByTestId(TEST_IDS.STREAM_VIEW_POPOVER_CONTENT)).toBeNull()
+    })
+    fireEvent.click(screen.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_TRIGGER))
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.STREAM_VIEW_POPOVER_CONTENT)).toBeDefined()
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Title' }))
     expect(toggledField).toBe('title')
   })

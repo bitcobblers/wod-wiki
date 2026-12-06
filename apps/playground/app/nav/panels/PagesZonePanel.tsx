@@ -21,7 +21,7 @@ import {
   NOTES_STREAM_PROFILE,
 } from '../../views/stream/streamProfile'
 import type { NavItem, NavPanelProps } from '../navTypes'
-import { startsWithAny, guideChildrenFrom } from '../appNavTree'
+import { startsWithAny } from '../appNavTree'
 import { createConditionsNavPanel } from './ConditionsNavPanel'
 import type { CanvasRoute } from '../../canvas/canvasRoutes'
 
@@ -32,7 +32,7 @@ function isOrphanedNotesLocation(loc: Location): boolean {
   return new URLSearchParams(loc.search).get('q')?.trim() === ORPHANED_NOTES_WQL
 }
 
-export function pagesVariationChildren(canvasRoutes: CanvasRoute[] = []): NavItem[] {
+export function pagesVariationChildren(_canvasRoutes: CanvasRoute[] = []): NavItem[] {
   return [
     {
       id: 'pages-sub-all',
@@ -63,16 +63,12 @@ export function pagesVariationChildren(canvasRoutes: CanvasRoute[] = []): NavIte
       },
       isActive: isOrphanedNotesLocation,
     },
-    ...guideChildrenFrom(canvasRoutes),
   ]
 }
 
 export function createPagesZonePanel(canvasRoutes: CanvasRoute[] = []): (props: NavPanelProps) => React.ReactElement {
   const variations = pagesVariationChildren(canvasRoutes)
-  const pinnedGuides = guideChildrenFrom(canvasRoutes)
-  // On `/pages`, the built-in shortcuts own My Pages, Guides, and Notebooks;
-  // only pinned guide chapters are appended so there are no duplicate or
-  // conflicting rows. On `/notes` / `/note/:id`, keep the Notes fallback links.
+  // Guide chapters moved to the dedicated Guides L1 zone so Pages/Library L2 stays calm.
   const notesExtrasWithNotes = variations.map((item) =>
     item.id === 'pages-sub-notes'
       ? {
@@ -90,8 +86,9 @@ export function createPagesZonePanel(canvasRoutes: CanvasRoute[] = []): (props: 
     icon: File,
     route: ROUTE_PATTERNS.pages,
     profile: PAGES_STREAM_PROFILE,
-    extraChildren: pinnedGuides,
-    familyActive: (loc: Location) => startsWithAny(loc.pathname, '/pages', '/page'),
+    familyActive: (loc: Location) =>
+      startsWithAny(loc.pathname, '/pages') ||
+      (startsWithAny(loc.pathname, '/page') && !loc.pathname.startsWith('/page/guide-')),
   })
 
   const NotesConditionsPanel = createConditionsNavPanel({

@@ -8,11 +8,13 @@ import type {
 } from '@/nav/navTypes';
 
 /** Visual section grouping for top-level L1 rail items (dividers render between groups). */
-export type L1RailGroup = 'workspace' | 'analytics' | 'catalog';
+export type L1RailGroup = 'workspace' | 'analytics' | 'catalog' | 'learn';
 
 export interface NavItem extends BaseNavItem {
   /** Optional L1 rail section group; AppRail inserts a horizontal divider between adjacent groups. */
   railGroup?: L1RailGroup;
+  /** When true, NavSidebar renders this item's children under a flat labeled section heading instead of a collapsible accordion. */
+  staticGroup?: boolean;
   children?: NavItem[];
 }
 

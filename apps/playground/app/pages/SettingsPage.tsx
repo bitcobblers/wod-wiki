@@ -59,6 +59,8 @@ import { ProfileSection } from './ProfileSection'
 import { DataSection } from './DataSection'
 import { SyncSection } from './SyncSection'
 import { SoundProfilesSettingsSection } from './SoundProfilesSettingsSection'
+import { CalcAuthoringPanel } from '@/components/organisms/calc-authoring/CalcAuthoringPanel'
+import { BUY_ME_A_COFFEE_URL, BuyMeACoffeeIcon } from '../components/atoms/BuyMeACoffee'
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -73,7 +75,7 @@ import {
   SwitchThumb,
 } from '@bitcobblers/wod-wiki-ui/primitives'
 import { cn } from '@/lib/utils'
-import { readDataSettings, storage, storageBackend, storageService } from '@/services/storage'
+import { readDataSettings, storageBackend, storageService } from '@/services/storage'
 import type { Tag, TagTypeRecord } from '@/types/storage'
 
 // Subroute switching lives in the left L2 nav (appNavTree); no in-page tab bar.
@@ -84,7 +86,7 @@ const SETTINGS_SECTIONS = [
   { id: 'sync', content: <SyncSection /> },
   { id: 'tags', content: <TagsSettingsSection /> },
   { id: 'sound-profiles', content: <SoundProfilesSettingsSection /> },
-  { id: 'routes', content: <RoutesSection /> },
+  { id: 'calcs', content: <CalcAuthoringPanel /> },
   { id: 'system', content: <SystemSection /> },
 ] as const
 
@@ -106,8 +108,8 @@ export function SettingsPage() {
             ? 'tags'
             : location.pathname.endsWith('/sound-profiles')
               ? 'sound-profiles'
-              : location.pathname.endsWith('/routes')
-                ? 'routes'
+              : location.pathname.endsWith('/calcs')
+                ? 'calcs'
                 : 'appearance'
 
   return (
@@ -124,70 +126,6 @@ export function SettingsPage() {
         </div>
       </div>
     </div>
-  )
-}
-
-// ── Routes Section ────────────────────────────────────────────────────────────
-
-function RoutesSection() {
-  const [pages, setPages] = useState<Array<{ id: string; slug?: string; date?: string; title?: string }>>([])
-
-  useEffect(() => {
-    let mounted = true
-    storage.readonly('page').getAll().then(allPages => {
-      if (mounted) setPages(allPages)
-    }).catch(console.error)
-    return () => { mounted = false }
-  }, [])
-
-  return (
-    <section className="space-y-6">
-      <div>
-        <h3 className="text-lg font-medium">Route Review</h3>
-        <p className="text-sm text-muted-foreground">
-          All page routes (`/page/:slug`, `/notebook/:slug`, `/day/:date`) currently registered in storage.
-        </p>
-      </div>
-
-      <div className="border rounded-md">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-muted/50 border-b">
-            <tr>
-              <th className="px-4 py-2 font-medium">Route</th>
-              <th className="px-4 py-2 font-medium">Title</th>
-              <th className="px-4 py-2 font-medium">ID</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {pages.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="px-4 py-4 text-center text-muted-foreground">No pages found.</td>
-              </tr>
-            ) : pages.map(p => (
-              <tr key={p.id}>
-                <td className="px-4 py-2 font-mono text-xs">
-                  {p.slug ? (
-                    <span className="inline-flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-primary">SLUG</span>
-                      {p.slug}
-                    </span>
-                  ) : p.date ? (
-                    <span className="inline-flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-secondary/10 text-secondary">DATE</span>
-                      {p.date}
-                    </span>
-                  ) : (
-                    '—'
-                  )}
-                </td>
-                <td className="px-4 py-2">{p.title ?? '—'}</td>
-                <td className="px-4 py-2 font-mono text-[10px] text-muted-foreground">{p.id}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
   )
 }
 
@@ -406,27 +344,53 @@ function SystemSection() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <p className="text-sm font-medium text-foreground font-mono">v{APP_VERSION}</p>
-            <p className="text-xs text-muted-foreground">Wod Wiki playground build</p>
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-foreground font-mono">v{APP_VERSION}</p>
+              <p className="text-xs text-muted-foreground">Wod Wiki playground build</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              render={
+                <a
+                  href={releaseUrlFor(APP_VERSION)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="settings-release-link"
+                />
+              }
+            >
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span>Release notes</span>
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            render={
-              <a
-                href={releaseUrlFor(APP_VERSION)}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="settings-release-link"
-              />
-            }
-          >
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-            <span>Release notes</span>
-          </Button>
+          <div className="pt-3 border-t border-border/50 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-foreground">Support WOD Wiki</p>
+              <p className="text-xs text-muted-foreground">
+                WOD Wiki is local-first and open source — support development on Buy Me a Coffee.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              render={
+                <a
+                  href={BUY_ME_A_COFFEE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="settings-support-link"
+                />
+              }
+            >
+              <BuyMeACoffeeIcon className="size-4" aria-hidden="true" />
+              <span>Buy Me a Coffee</span>
+            </Button>
+          </div>
         </div>
       </section>
 

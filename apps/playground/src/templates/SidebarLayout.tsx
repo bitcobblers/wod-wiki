@@ -86,7 +86,7 @@ function MobileSidebar({
         <DrawerTitle className="sr-only">Navigation</DrawerTitle>
         <NavigationDrawerProvider close={close}>
           <div className="flex h-full min-h-0 bg-card">
-            <div className="flex h-full w-[156px] sm:w-44 shrink-0 flex-col overflow-y-auto border-r border-zinc-950/5 bg-background/72 px-2 py-3 dark:border-white/5">
+            <div className="flex h-full w-[156px] sm:w-44 shrink-0 flex-col overflow-y-auto border-r border-border/60 bg-background/72 px-2 py-3">
               <AppRail
                 variant="mobile-list"
                 onSearch={() => {
@@ -221,9 +221,10 @@ export function SidebarLayout({
   peekSlot?: React.ReactNode
   hideDesktopSidebar?: boolean
 }>) {
-  const [showSidebar, setShowSidebar] = useState(false)
+  const [showSidebar, setShowSidebarLocal] = useState(false)
   const is2xl = useIs2xlViewport()
   const isMobile = useIsMobile()
+  const location = useLocation()
   const {
     navState,
     dispatch,
@@ -232,11 +233,48 @@ export function SidebarLayout({
     analyticsControls,
   } = useNav()
 
+  // Keep local mobile sidebar state synchronized with NavContext.leftDrawerOpen /
+  // SET_LEFT_DRAWER so WebMCP `ui_preferences` can open/close the drawer while
+  // preserving explicit-close-only behavior across L1 route transitions inside
+  // MobileSidebar (and staying resilient to no-op test dispatches).
+  const setShowSidebar = useCallback(
+    (open: boolean) => {
+      setShowSidebarLocal(open)
+      dispatch({ type: 'SET_LEFT_DRAWER', open })
+    },
+    [dispatch],
+  )
+  const prevNavLeftRef = useRef(Boolean(navState?.leftDrawerOpen))
+  const prevPathRef = useRef(location.pathname)
+  const ignoreNextNavCloseRef = useRef(false)
+  useEffect(() => {
+    const nextLeft = Boolean(navState?.leftDrawerOpen)
+    const pathChanged = prevPathRef.current !== location.pathname
+    if (pathChanged) {
+      prevPathRef.current = location.pathname
+      // NavProvider resets leftDrawerOpen to false on pathname changes; ignore
+      // that automatic reset so MobileSidebar stays open across L1 switches
+      // until explicitly dismissed.
+      if (showSidebar && nextLeft) {
+        ignoreNextNavCloseRef.current = true
+      }
+    }
+    if (nextLeft !== prevNavLeftRef.current) {
+      prevNavLeftRef.current = nextLeft
+      if (!nextLeft && (pathChanged || ignoreNextNavCloseRef.current)) {
+        ignoreNextNavCloseRef.current = false
+        return
+      }
+      ignoreNextNavCloseRef.current = false
+      setShowSidebarLocal(nextLeft)
+    }
+  }, [navState?.leftDrawerOpen, location.pathname, showSidebar])
+
   // The home route and guide chapters suppress the 240px L2 sidebar
   // (hideDesktopSidebar), so the xl cap — budgeted for rail + sidebar — would
   // strand the remainder as dead space. They render wide instead; every other
   // route keeps the cap.
-  const isFullWidthRoute = useLocation().pathname === '/' || Boolean(hideDesktopSidebar)
+  const isFullWidthRoute = location.pathname === '/' || Boolean(hideDesktopSidebar)
   const showRightDrawer = Boolean(navState?.rightDrawerOpen)
   const inspectorActive = Boolean(navState?.inspectorDrawerOpen || peekTarget)
   const showPeekSlot = Boolean(peekTarget && peekSlot)
@@ -267,7 +305,7 @@ export function SidebarLayout({
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [showSidebar, showRightDrawer, peekTarget, setShowRightDrawer, closePeek])
+  }, [showSidebar, showRightDrawer, peekTarget, setShowSidebar, setShowRightDrawer, closePeek])
 
   // Keyboard shortcut `⌘.` / `Ctrl+.` toggles the L3 slide-over drawer when
   // the viewport is below `2xl` (1520px) and L3 has content.
@@ -320,13 +358,13 @@ export function SidebarLayout({
         {/* Desktop shell nav container — non-landmark wrapper so AppRail (<nav aria-label="Primary">)
             and NavSidebar (<nav aria-label="...">) stay flat sibling landmarks (no nested <nav>). */}
         <div data-shell-nav="desktop" className="hidden lg:flex">
-          <div className="w-14 shrink-0 sticky top-0 h-svh flex flex-col items-center border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm z-40 py-3">
+          <div className="w-[72px] shrink-0 sticky top-0 h-svh flex flex-col items-center border-r border-border/60 bg-background/72 backdrop-blur-sm z-40 py-3">
             <AppRail onSearch={onSearch ?? (() => {})} />
           </div>
 
           {/* overflow-hidden: SidebarBody is the single scroll owner; shell
               wrappers only size (min-h-0) so sticky sections resolve to it. */}
-          <div className={cn('w-60 shrink-0 sticky top-0 self-start h-svh min-h-0 overflow-hidden border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm flex flex-col', hideDesktopSidebar && 'lg:hidden')}>
+          <div className={cn('w-60 shrink-0 sticky top-0 self-start h-svh min-h-0 overflow-hidden border-r border-border/60 bg-background/72 backdrop-blur-sm flex flex-col', hideDesktopSidebar && 'lg:hidden')}>
             {sidebar}
           </div>
         </div>
@@ -366,8 +404,11 @@ export function SidebarLayout({
         {/* Right edge — 3-state mutually exclusive slot:
             1. Streams / empty L3: 0px (nothing rendered).
             2. Resting L3 at 2xl+: 240px inline `<aside aria-label="Page outline and actions">`.
-            3. Active Inspector or Entity/Schedule Peek: 340px `INSPECTOR_DRAWER_RAIL_SPACER`
-               at xl+ plus `peekSlot` (with overlay backdrop below xl). */}
+            3. Active Inspector or Entity/Schedule Peek:
+               - Below 2xl (<1520px): non-squeezing right overlay (z-[35] above
+                 StickyPageHeader/MobileQueryFooter z-30, below AppRail z-40) with
+                 subtle backdrop and NO 340px spacer squeezing main content.
+               - At 2xl+ (>=1520px): side-by-side docked peek with 340px spacer. */}
         {mountInlineL3 && (
           <aside
             aria-label="Page outline and actions"
@@ -378,11 +419,11 @@ export function SidebarLayout({
           </aside>
         )}
 
-        {inspectorActive && (
+        {is2xl && inspectorActive && (
           <div
             aria-hidden="true"
             data-testid={TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER}
-            className="hidden xl:block w-[340px] shrink-0"
+            className="hidden 2xl:block w-[340px] shrink-0"
           />
         )}
 
@@ -394,11 +435,11 @@ export function SidebarLayout({
               aria-label="Close peek drawer"
               data-testid={TEST_IDS.PEEK_DRAWER_BACKDROP}
               onClick={() => closePeek?.()}
-              className="xl:hidden fixed inset-0 z-[29] bg-black/25 dark:bg-black/40 cursor-default"
+              className="2xl:hidden fixed inset-0 lg:left-[72px] z-[34] bg-foreground/20 dark:bg-background/50 backdrop-blur-[1px]"
             />
             <div
               data-testid={TEST_IDS.PEEK_DRAWER_SLOT}
-              className="fixed right-0 top-0 bottom-0 z-30 flex w-[340px] max-w-[92vw] flex-col overflow-hidden max-xl:shadow-2xl xl:shadow-none"
+              className="fixed right-0 top-0 bottom-0 z-[35] flex w-[340px] max-w-[92vw] flex-col overflow-hidden border-l border-border bg-card max-2xl:shadow-2xl 2xl:shadow-none"
             >
               {peekSlot}
             </div>

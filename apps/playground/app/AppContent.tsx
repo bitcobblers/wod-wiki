@@ -409,11 +409,9 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     settings: () => <SettingsPage />,
   }
 
-  // Canvas home + guide chapters drop the desktop L2 sidebar — their chapter
-  // list renders at the end of the page (GuideIndexFooter) instead. The
-  // mobile drawer keeps the L2 at every breakpoint.
-  const canvasRoute = view.page === 'canvas' ? view.canvasPage?.route : undefined
-  const hideDesktopSidebar = view.page === 'home' || !!canvasRoute?.startsWith('/page/guide-')
+  // Canvas home drops the desktop L2 sidebar so the landing tour spans full width.
+  // Dedicated Guides chapters keep the Guides L2 chapter list visible.
+  const hideDesktopSidebar = view.page === 'home'
 
   // Guides only: the home page doesn't mount the Syntax Challenges badge —
   // its quests drive the tour and the outro chapter list instead.
@@ -476,8 +474,13 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
             {activeL1 && (
               <button
                 type="button"
+                aria-current={
+                  !crumbTitle || crumbTitle.toLowerCase() === activeL1.label.toLowerCase()
+                    ? 'page'
+                    : undefined
+                }
                 onClick={() => activeL1?.action?.type === 'route' && navigate(activeL1.action.to)}
-                className="min-h-11 inline-flex items-center shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                className="min-h-11 inline-flex items-center shrink-0 text-muted-foreground hover:text-foreground transition-colors motion-reduce:transition-none"
               >
                 {activeL1.label}
               </button>
@@ -486,7 +489,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
               <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">›</span>
             )}
             {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
-              <span className="min-w-0 truncate text-sm font-semibold text-zinc-950 dark:text-white">
+              <span aria-current="page" className="min-w-0 truncate text-sm font-semibold text-foreground">
                 {crumbTitle}
               </span>
             )}

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { LayoutGroup, motion } from 'motion/react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import React, { forwardRef, useId } from 'react';
 import { Link } from '@/components/atoms/primitives/link';
 import { useCloseNavigationDrawer } from '../../../../app/nav/NavigationDrawerContext';
@@ -16,7 +16,7 @@ export function SidebarHeader({ className, ...props }: React.ComponentPropsWitho
       {...props}
       className={clsx(
         className,
-        'flex flex-col border-b border-zinc-950/5 p-4 dark:border-white/5 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
+        'flex flex-col border-b border-border/60 p-4 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
       )}
     />
   );
@@ -40,7 +40,7 @@ export function SidebarFooter({ className, ...props }: React.ComponentPropsWitho
       {...props}
       className={clsx(
         className,
-        'flex flex-col border-t border-zinc-950/5 p-4 dark:border-white/5 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
+        'flex flex-col border-t border-border/60 p-4 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
       )}
     />
   );
@@ -84,25 +84,27 @@ export const SidebarItem = forwardRef(function SidebarItem(
   ref: React.ForwardedRef<HTMLAnchorElement | HTMLButtonElement>,
 ) {
   const closeDrawer = useCloseNavigationDrawer();
+  const prefersReducedMotion = useReducedMotion();
   const classes = clsx(
-    'group flex min-h-11 sm:min-h-9 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base/6 font-medium text-foreground sm:py-2 sm:text-sm/5 transition-all duration-200',
-    '[&>[data-slot=icon]]:size-6 [&>[data-slot=icon]]:shrink-0 [&>[data-slot=icon]]:text-muted-foreground sm:[&>[data-slot=icon]]:size-5 [&>[data-slot=icon]]:transition-colors',
-    '[&>[data-slot=icon]:last-child]:ml-auto [&>[data-slot=icon]:last-child]:size-5 sm:[&>[data-slot=icon]:last-child]:size-4',
-    '[&>[data-slot=avatar]]:-m-0.5 [&>[data-slot=avatar]]:size-7 sm:[&>[data-slot=avatar]]:size-6',
+    'group flex min-h-11 lg:min-h-9 w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base/6 font-medium text-foreground lg:py-2 lg:text-sm/5 transition-all duration-200 motion-reduce:transition-none',
+    '[&>[data-slot=icon]]:size-6 [&>[data-slot=icon]]:shrink-0 [&>[data-slot=icon]]:text-muted-foreground lg:[&>[data-slot=icon]]:size-5 [&>[data-slot=icon]]:transition-colors motion-reduce:[&>[data-slot=icon]]:transition-none',
+    '[&>[data-slot=icon]:last-child]:ml-auto [&>[data-slot=icon]:last-child]:size-5 lg:[&>[data-slot=icon]:last-child]:size-4',
+    '[&>[data-slot=avatar]]:-m-0.5 [&>[data-slot=avatar]]:size-7 lg:[&>[data-slot=avatar]]:size-6',
     'hover:bg-primary/10 hover:text-primary hover:[&>[data-slot=icon]]:text-primary',
-    'active:bg-primary/15 active:scale-[0.98]',
-    'data-[current]:bg-primary/10 data-[current]:text-primary data-[current]:[&>[data-slot=icon]]:text-primary font-bold',
+    'active:bg-primary/15 active:scale-[0.98] motion-reduce:active:scale-100',
+    'data-[current]:bg-primary/10 data-[current]:text-primary data-[current]:[&>[data-slot=icon]]:text-primary data-[current]:font-bold',
   );
 
   const linkProps = props as { href: string } & Omit<React.ComponentPropsWithoutRef<'a'>, 'className' | 'href'>;
   const buttonProps = props as Omit<React.ComponentPropsWithoutRef<'button'>, 'className'>;
 
   return (
-    <span className={clsx(className, 'relative')}>
+    <span className={clsx(className, 'relative block min-w-0')}>
       {current && (
         <motion.span
-          layoutId="current-indicator"
-          className="absolute inset-y-2 -left-4 w-1 rounded-full bg-primary shadow-[0_0_8px_rgba(129,140,248,0.5)]"
+          layoutId={prefersReducedMotion ? undefined : 'current-indicator'}
+          transition={prefersReducedMotion ? { duration: 0 } : undefined}
+          className="absolute inset-y-2 -left-4 w-1 rounded-full bg-primary motion-reduce:transition-none"
         />
       )}
       {typeof props.href === 'string' ? (
@@ -123,7 +125,7 @@ export const SidebarItem = forwardRef(function SidebarItem(
         <button
           type="button"
           {...buttonProps}
-          className={clsx('cursor-default', classes)}
+          className={classes}
           data-current={current ? 'true' : undefined}
           aria-current={current ? 'page' : undefined}
           ref={ref as React.ForwardedRef<HTMLButtonElement>}

@@ -56,7 +56,8 @@ describe('Unified L3 slide-over drawer (L3DrawerTrigger + RightL3Drawer)', () =>
       </MemoryRouter>,
     );
 
-    expect(screen.queryByRole('button', { name: 'Page options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Outline' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open page options' })).toBeNull();
   });
 
@@ -108,7 +109,7 @@ describe('Unified L3 slide-over drawer (L3DrawerTrigger + RightL3Drawer)', () =>
       </MemoryRouter>,
     );
 
-    const trigger = screen.getByRole('button', { name: 'Page options' });
+    const trigger = screen.getByRole('button', { name: 'Details' });
     expect(trigger.className).toContain('lg:inline-flex');
     expect(trigger.className).toContain('2xl:hidden');
 

@@ -967,7 +967,7 @@ describe('PlaygroundTestHost', () => {
           expect(screen.getByRole('heading', { level: 1, name: 'Trends Dashboard' })).toBeTruthy();
         });
 
-        const explorerBtn = screen.getAllByRole('button', { name: /^Explorer$/ })[0]!;
+        const explorerBtn = screen.getAllByRole('button', { name: /^(Metric )?Explorer$/ })[0]!;
         fireEvent.click(explorerBtn);
 
         await waitFor(() => {

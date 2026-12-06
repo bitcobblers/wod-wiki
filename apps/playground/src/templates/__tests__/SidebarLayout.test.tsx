@@ -371,7 +371,8 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
     openDrawer();
     const drawer = screen.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
     expect(within(drawer).getByText('Home')).toBeTruthy();
-    expect(within(drawer).getByText('Notebooks')).toBeTruthy();
+    expect(within(drawer).getByText('Journal')).toBeTruthy();
+    expect(within(drawer).getByText('Library')).toBeTruthy();
     expect(within(drawer).getByText('Find')).toBeTruthy();
     expect(within(drawer).queryAllByRole('tooltip')).toHaveLength(0);
 
@@ -510,6 +511,48 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
     const contentColumn = screen.getByText('Content').closest('[class*="xl:max-w-"]');
     expect(contentColumn?.className).toContain('xl:max-w-none');
     expect(contentColumn?.className).not.toContain('xl:max-w-[984px]');
+  });
+
+  it('renders peekSlot as a non-squeezing right overlay below 2xl (no 340px spacer)', () => {
+    mockViewport({ is2xl: false, isMobile: false });
+    const closePeek = mock(() => {});
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <NuqsAdapter>
+          <NavContext.Provider
+            value={makeBaseNavContext({
+              navState: {
+                ...initialNavState,
+                inspectorDrawerOpen: true,
+                peekTarget: { kind: 'day', date: '2026-12-06' },
+              },
+              peekTarget: { kind: 'day', date: '2026-12-06' },
+              closePeek,
+            })}
+          >
+            <SidebarLayout
+              navbar={<div>Navbar</div>}
+              sidebar={<div>Sidebar</div>}
+              peekSlot={<aside aria-label="Entity Peek Drawer">Day Summary</aside>}
+            >
+              <div>Calendar Planner</div>
+            </SidebarLayout>
+          </NavContext.Provider>
+        </NuqsAdapter>
+      </MemoryRouter>,
+    );
+
+    // Below 2xl (1024-1519px): NO 340px spacer squeezing main content!
+    expect(screen.queryByTestId(TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER)).toBeNull();
+    const slot = screen.getByTestId(TEST_IDS.PEEK_DRAWER_SLOT);
+    expect(slot.className).toContain('z-[35]');
+    expect(within(slot).getByText('Day Summary')).toBeTruthy();
+    const backdrop = screen.getByTestId(TEST_IDS.PEEK_DRAWER_BACKDROP);
+    expect(backdrop.className).toContain('2xl:hidden');
+    expect(backdrop.className).toContain('z-[34]');
+
+    fireEvent.click(backdrop);
+    expect(closePeek).toHaveBeenCalledTimes(1);
   });
 
   it('ignores defaultPrevented Cmd+. / Ctrl+. keydown events', () => {
