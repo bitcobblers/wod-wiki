@@ -284,6 +284,8 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await createDialog.getByTestId('create-reference-submit').click();
       await expect(createDialog).toBeHidden({ timeout: 10_000 });
 
+      await app.journal.expectNotePersisted(noteId, 'Zottman Curl');
+
       const zottmanBtn = sidebar.getByRole('button', { name: 'Zottman Curl', exact: true });
       await expect(zottmanBtn).toBeVisible({ timeout: 10_000 });
       await zottmanBtn.click();
@@ -291,11 +293,11 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await expect(peekDrawer).toBeVisible();
       await peekDrawer.getByTestId(TEST_IDS.ENTITY_PEEK_FILTER_NOTES).click();
       await expect(page).toHaveURL(/\/notes\?q=.*zottman-curl/);
+      await expect(page.getByTestId('conditions-nav-panel')).toBeVisible({ timeout: 15_000 });
 
       await page.goBack();
-      await expect(zottmanBtn).toBeVisible({ timeout: 15_000 });
-      await zottmanBtn.click();
-      await expect(peekDrawer).toBeVisible();
+      await expect(page).toHaveURL(/\/note\/nbk03-live-facets-note\?.*peek=effort(?::|%3A)zottman-curl/);
+      await expect(peekDrawer).toBeVisible({ timeout: 15_000 });
       await peekDrawer.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
       await expect(page).toHaveURL(/\/effort\/zottman-curl$/);
 

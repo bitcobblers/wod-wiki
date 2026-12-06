@@ -190,6 +190,19 @@ jobs:
       - name: Build packages (ESM + CJS + DTS)
         run: bun run build:packages
 
+      - name: Build CLI web assets & skills
+        run: bun run build:cli:assets
+
+      - name: Verify package prepack completeness
+        run: |
+          set -euo pipefail
+          for pkg in packages/*/; do
+            if [ -f "${pkg}package.json" ] && node -e "process.exit(require('./${pkg}package.json').scripts?.prepack ? 0 : 1)"; then
+              echo "Verifying prepack for ${pkg}"
+              bun run --cwd "${pkg}" prepack
+            fi
+          done
+
       - name: Upload packages-dist artifact
         uses: actions/upload-artifact@v7
         with:
@@ -224,8 +237,8 @@ jobs:
       - name: Check playground types
         run: bun run check:playground-types
 
-      - name: Build CLI web assets & smoke check
-        run: bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts
+      - name: CLI web assets smoke check
+        run: bun packages/tools/tests/cli-extension-check.ts
 
       - name: Run API storage & server contract check
         run: bun packages/storage/tests/sql-check.ts && bun run check:server
@@ -271,9 +284,6 @@ jobs:
         with:
           name: packages-dist
           path: packages/
-
-      - name: Build CLI assets
-        run: bun run build:cli:assets
 
       - name: Wait for libsql-server health endpoint
         run: |
