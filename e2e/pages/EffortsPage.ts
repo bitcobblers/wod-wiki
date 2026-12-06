@@ -153,6 +153,10 @@ export class EffortsPage {
 
   async clickEffortRow(slug: string) {
     await this.effortRow(slug).click();
+    const peek = this.page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    if (await peek.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true).catch(() => false)) {
+      await peek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
+    }
     await this.page.waitForURL(/\/effort\//, { timeout: 10_000 });
   }
 

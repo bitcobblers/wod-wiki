@@ -16,7 +16,10 @@ import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui';
 import { entryOpenHref } from '../lib/entryActions';
 import { searchEntries } from '../lib/entrySearch';
 import type { Entry, EntryKind } from '../lib/entryMapper';
+import { paletteItemToPeekTarget } from '../nav/peekUrl';
 import { readRouteWqlConfig, PALETTE_ROUTE_ID } from '../lib/routeWqlConfig';
+
+export { paletteItemToPeekTarget };
 
 const MAX_RESULTS = 20;
 

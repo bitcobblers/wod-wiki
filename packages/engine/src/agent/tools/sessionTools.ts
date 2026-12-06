@@ -18,13 +18,15 @@ import {
   createCompiler,
   createMockClock,
   createParser,
-  frozenNow,
   toStoredOutputStatement,
 } from '@bitcobblers/wod-wiki-lang';
 import { toEventRows, toSummaryEventRows } from '@bitcobblers/wod-wiki-wql';
 import { setSessionPublic } from '../../feed/ingestor';
 import { makeNotebookLinkId } from '../../notebook/membership';
-import { resolveScopedPropertyCatalog } from '../../notebook/propertyInheritance';
+import {
+  buildAnalyticsOptionsForNote,
+  resolveScopedPropertyCatalog,
+} from '../../notebook/propertyInheritance';
 import { attributeSession, localCivilDateKey } from '../../notebook/schedule';
 import { prepareJournalSessionRun } from '../../notebook/sessionIntake';
 import {
@@ -152,7 +154,10 @@ export const wodSessionRunHeadlessTool = defineAgentTool({
     const clock = createMockClock(new Date(startedAt));
     const stack = new RuntimeStack();
     const eventBus = new EventBus();
-    const nowProvider = frozenNow(new Date(startedAt));
+    const nowProvider = {
+      now: () => clock.currentDate,
+      nowMs: () => clock.currentDate.getTime(),
+    };
     const runtime = new ScriptRuntime(
       script,
       createCompiler(),
@@ -161,29 +166,33 @@ export const wodSessionRunHeadlessTool = defineAgentTool({
       nowProvider,
     );
 
-    const { engine, analyticsContext } = createAnalyticsEngineForBlock({
-      id: intake.session.blockId,
-      content: bodyWithCollectibles,
-      statements: script.statements,
-      sport,
-      version: intake.session.blockVersion,
-      startLine: 0,
-      endLine: 0,
-      dialect: intake.revision.dialect ?? 'time',
-      state: 'idle',
-      createdAt: startedAt,
-    });
+    const analyticsOptions = buildAnalyticsOptionsForNote(intake.note.rawContent, catalog);
+    const { engine, analyticsContext } = createAnalyticsEngineForBlock(
+      {
+        id: intake.session.blockId,
+        content: bodyWithCollectibles,
+        statements: script.statements,
+        sport,
+        version: intake.session.blockVersion,
+        startLine: 0,
+        endLine: 0,
+        dialect: intake.revision.dialect ?? 'time',
+        state: 'idle',
+        createdAt: startedAt,
+      },
+      analyticsOptions,
+    );
     runtime.analyticsContext = analyticsContext;
     runtime.setAnalyticsEngine(engine);
 
-    const outputs: IOutputStatement[] = [];
-    runtime.subscribeToOutput((out) => {
-      outputs.push(out);
-    });
+    runtime.subscribeToOutput(() => {});
 
     runtime.do(new StartSessionAction());
-    if (stack.current?.key.toString().startsWith('waiting-to-start')) {
-      runtime.handle(new NextEvent(undefined, { nowMs: () => clock.currentDate.getTime(), now: () => clock.currentDate }));
+    if (
+      stack.current?.blockType === 'WaitingToStart' ||
+      stack.current?.key.toString().startsWith('waiting-to-start')
+    ) {
+      runtime.handle(new NextEvent(undefined, nowProvider));
     }
 
     const stepAdvanceMs = args.stepAdvanceMs ?? 10_000;
@@ -191,11 +200,13 @@ export const wodSessionRunHeadlessTool = defineAgentTool({
     let steps = 0;
     while (stack.count > 0 && steps < maxSteps) {
       clock.advance(stepAdvanceMs);
-      runtime.handle(new NextEvent(undefined, { nowMs: () => clock.currentDate.getTime(), now: () => clock.currentDate }));
+      runtime.handle(new NextEvent(undefined, nowProvider));
       steps += 1;
     }
     const completed = stack.count === 0;
     const endTime = clock.currentDate.getTime();
+    runtime.finalizeAnalytics();
+    const outputs: IOutputStatement[] = runtime.getOutputStatements();
     runtime.dispose();
 
     const storedLogs = outputs.map(toStoredOutputStatement);

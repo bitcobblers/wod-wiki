@@ -206,9 +206,10 @@ export class NotebookService {
         icon: string,
         expectedSourceRevision?: number,
         scopedStore?: StorageService,
+        readmeBody?: string,
     ): Promise<Note> {
         const write = async (txStore: StorageService): Promise<Note> => {
-            const rawContent = landingRawContent(name, description, icon);
+            const rawContent = landingRawContent(name, description, icon, readmeBody);
             const saved = await txStore.saveNoteSource({
                 noteId: notebookId,
                 rawContent,
@@ -233,21 +234,24 @@ export class NotebookService {
         );
     }
 
-    /** Renames / redescribes / re-icons a user notebook via its landing note.
+    /** Renames / redescribes / re-icons a user notebook via its landing note (preserving README body).
      *  Reserved always-present slugs are refused at the service boundary. */
-    update(id: string, patch: Partial<Pick<Notebook, 'name' | 'description' | 'icon'>>): Promise<Notebook> {
+    update(id: string, patch: Partial<Pick<Notebook, 'name' | 'description' | 'icon'>> & { readme?: string }): Promise<Notebook> {
         return this.enqueue(async () => {
             const notebookId = toNotebookId(id);
             assertUserNotebook(notebookId);
             const note = await this.store.getNote(notebookId);
             if (!note || !isNotebookLanding(note)) throw new Error(`Notebook not found: ${id}`);
             const meta = readLandingMeta(note);
+            const existingBody = readLandingBody(note);
             const next = await this.saveLanding(
                 note.id,
                 patch.name ?? note.title,
                 patch.description ?? meta.description,
                 patch.icon ?? meta.icon,
                 note.sourceRevision,
+                undefined,
+                patch.readme !== undefined ? patch.readme : existingBody,
             );
             registerNotebookTitle(notebookSlugFromId(note.id), next.title);
             return landingToNotebook(next);
@@ -492,8 +496,17 @@ function assertUserNotebook(notebookId: string): void {
     }
 }
 
-function landingRawContent(name: string, description: string, icon: string): string {
-    return `---\ndescription: ${description ? JSON.stringify(description.replace(/\n/g, ' ')) : ''}\nicon: ${icon ? JSON.stringify(icon.replace(/\n/g, ' ')) : ''}\n---\n\n# ${name}\n`;
+function landingRawContent(name: string, description: string, icon: string, readmeBody?: string): string {
+    const trimmedBody = readmeBody?.trim();
+    const bodySuffix = trimmedBody ? `\n${trimmedBody}\n` : '';
+    return `---\ndescription: ${description ? JSON.stringify(description.replace(/\n/g, ' ')) : ''}\nicon: ${icon ? JSON.stringify(icon.replace(/\n/g, ' ')) : ''}\n---\n\n# ${name}\n${bodySuffix}`;
+}
+
+/** Extracts the editable markdown README body below the frontmatter and `# Title` heading. */
+export function readLandingBody(note: Pick<Note, 'rawContent'>): string {
+    const withoutFm = note.rawContent.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '');
+    const withoutHeading = withoutFm.replace(/^\s*#\s+[^\r\n]+\r?\n*/, '');
+    return withoutHeading.trim();
 }
 
 function readLandingMeta(note: Note): { description: string; icon: string } {

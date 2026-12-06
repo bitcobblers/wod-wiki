@@ -4,10 +4,18 @@
  * Format:
  *   ---
  *   title: "Basic EMOM — 3 Rounds"
+ *   dialect: time          # optional ('time' | 'log', default 'time')
  *   sport: crossfit        # optional
+ *   tags: strength, barbell # optional
+ *   vo2max: 50             # optional userProfile.vo2max
  *   ---
  *
  *   Optional description prose.
+ *
+ *   ## Properties          # optional Property Note rules
+ *
+ *   ### note: note-frontmatter
+ *   - metrics.work: reps * resistance
  *
  *   ## Script
  *
@@ -28,8 +36,15 @@
  *
  *   ### 2. tick 1:00 — R1 expires
  *   - round: EMOM 2/3
+ *   - assert: segments[effort="Pullups" round=1].rep == 5
+ *
+ *   ## Assertions          # optional scenario-level trace assertions (alias: ## Metrics)
+ *
+ *   - invariants
+ *   - summary["Total Reps"] == 15 reps
  */
 
+import type { PropertyRuleInput, PropertySourceLayer } from '../analytics/calc/shakeOutQueue';
 import { FixtureSyntaxError } from '../parser-fixture/metricLine';
 import type {
   SessionExecutionStatus,
@@ -39,6 +54,7 @@ import type {
   RoundExpectation,
   RuntimeScenario,
   RuntimeScenarioAction,
+  RuntimeScenarioDialect,
   RuntimeScenarioStep,
   RuntimeStepExpectation,
 } from './types';
@@ -47,7 +63,20 @@ const FRONTMATTER_KEYS: Record<string, true> = {
   title: true,
   sport: true,
   description: true,
+  dialect: true,
+  tags: true,
+  vo2max: true,
 };
+
+const VALID_DIALECTS = new Set<RuntimeScenarioDialect>(['time', 'log']);
+
+const VALID_PROPERTY_LAYERS = new Set<Exclude<PropertySourceLayer, 'statement'>>([
+  'tag',
+  'effort',
+  'equipment',
+  'note',
+  'category',
+]);
 
 const VALID_POLARITIES = new Set<SessionVisualPolarity>([
   'work',
@@ -115,6 +144,14 @@ export function formatActionToken(action: RuntimeScenarioAction): string {
       return 'start';
     case 'next':
       return 'next';
+    case 'pause':
+      return 'pause';
+    case 'resume':
+      return 'resume';
+    case 'abort':
+      return 'abort';
+    case 'finalize':
+      return 'finalize';
     case 'tick':
       return `tick ${formatDurationToken(action.ms)}`;
     case 'advance':
@@ -126,8 +163,13 @@ export function formatActionToken(action: RuntimeScenarioAction): string {
 
 export function parseActionToken(raw: string): RuntimeScenarioAction {
   const token = raw.trim();
-  if (token === 'start') return { kind: 'start' };
-  if (token === 'next') return { kind: 'next' };
+  const lower = token.toLowerCase();
+  if (lower === 'start') return { kind: 'start' };
+  if (lower === 'next') return { kind: 'next' };
+  if (lower === 'pause') return { kind: 'pause' };
+  if (lower === 'resume') return { kind: 'resume' };
+  if (lower === 'abort') return { kind: 'abort' };
+  if (lower === 'finalize') return { kind: 'finalize' };
 
   const tickMatch = token.match(/^tick\s+(.+)$/i);
   if (tickMatch) {
@@ -145,7 +187,7 @@ export function parseActionToken(raw: string): RuntimeScenarioAction {
   }
 
   throw new FixtureSyntaxError(
-    `unknown step action "${raw}" (expected start, next, tick <dur>, advance <dur>, or event <name>)`,
+    `unknown step action "${raw}" (expected start, next, pause, resume, abort, finalize, tick <dur>, advance <dur>, or event <name>)`,
   );
 }
 
@@ -169,6 +211,87 @@ function formatRoundExpectation(round: RoundExpectation): string {
   return round.blockType ? `${round.blockType} ${counts}` : counts;
 }
 
+interface MutablePropertyRule {
+  layer: Exclude<PropertySourceLayer, 'statement'>;
+  sourceSlug: string;
+  metrics?: Record<string, string | number>;
+  summaries?: Record<string, string>;
+  widgets?: Record<string, string>;
+}
+
+function parsePropertiesSection(
+  lines: string[],
+  at: (place: string, detail: string) => never,
+): PropertyRuleInput[] {
+  const rules: MutablePropertyRule[] = [];
+  let current: MutablePropertyRule | null = null;
+
+  const ensureCurrent = (): MutablePropertyRule => {
+    if (!current) {
+      current = { layer: 'note', sourceSlug: 'note-frontmatter' };
+      rules.push(current);
+    }
+    return current;
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('<!--')) continue;
+
+    const headingMatch = line.match(/^###\s+([a-zA-Z]+):\s*(.+)$/);
+    if (headingMatch) {
+      const layer = headingMatch[1]!.trim() as Exclude<PropertySourceLayer, 'statement'>;
+      const sourceSlug = headingMatch[2]!.trim();
+      if (!VALID_PROPERTY_LAYERS.has(layer)) {
+        at('Properties', `invalid property layer "${layer}"`);
+      }
+      current = { layer, sourceSlug };
+      rules.push(current);
+      continue;
+    }
+
+    const bulletMatch = line.match(/^-\s+(metrics|summaries|widgets)\.([a-zA-Z0-9_.-]+):\s*(.+)$/);
+    if (bulletMatch) {
+      const bucket = bulletMatch[1]! as 'metrics' | 'summaries' | 'widgets';
+      const key = bulletMatch[2]!.trim();
+      const val = bulletMatch[3]!.trim();
+      const rule = ensureCurrent();
+      if (bucket === 'metrics') {
+        rule.metrics = rule.metrics ?? {};
+        rule.metrics[key] = /^-?\d+(?:\.\d+)?$/.test(val) ? Number(val) : val;
+      } else if (bucket === 'summaries') {
+        rule.summaries = rule.summaries ?? {};
+        rule.summaries[key] = val;
+      } else {
+        rule.widgets = rule.widgets ?? {};
+        rule.widgets[key] = val;
+      }
+      continue;
+    }
+
+    at('Properties', `unexpected line "${line}"`);
+  }
+
+  return rules;
+}
+
+function parseAssertionsSection(
+  lines: string[],
+  at: (place: string, detail: string) => never,
+): string[] {
+  const assertions: string[] = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('<!--')) continue;
+    const m = line.match(/^-\s+(.+)$/);
+    if (!m) {
+      at('Assertions', `expected bullet "- <assertion>", got "${line}"`);
+    }
+    assertions.push(m[1]!.trim());
+  }
+  return assertions;
+}
+
 /**
  * Parse a runtime scenario `.md` file into a structured {@link RuntimeScenario}.
  */
@@ -186,7 +309,7 @@ export function parseRuntimeScenarioMarkdown(raw: string, file = '<inline>'): Ru
   let i = 1;
   for (; i < lines.length; i++) {
     if (lines[i] === '---') break;
-    const m = lines[i]!.match(/^([a-zA-Z]+):\s*(.*)$/);
+    const m = lines[i]!.match(/^([a-zA-Z0-9]+):\s*(.*)$/);
     if (!m) {
       return at('frontmatter', `line ${i + 1} is not a flat "key: value" entry`);
     }
@@ -202,7 +325,34 @@ export function parseRuntimeScenarioMarkdown(raw: string, file = '<inline>'): Ru
     at('frontmatter', 'title is required');
   }
 
-  // Locate ## Script and ## Timeline sections
+  let dialect: RuntimeScenarioDialect | undefined;
+  if (meta.dialect) {
+    if (!VALID_DIALECTS.has(meta.dialect as RuntimeScenarioDialect)) {
+      at('frontmatter', `invalid dialect "${meta.dialect}" (expected "time" or "log")`);
+    }
+    dialect = meta.dialect as RuntimeScenarioDialect;
+  }
+
+  let tags: string[] | undefined;
+  if (meta.tags) {
+    const parsedTags = meta.tags
+      .replace(/^\[|\]$/g, '')
+      .split(',')
+      .map((t) => t.trim().replace(/^"|"$/g, ''))
+      .filter(Boolean);
+    if (parsedTags.length > 0) tags = parsedTags;
+  }
+
+  let userProfile: { vo2max?: number } | undefined;
+  if (meta.vo2max) {
+    const n = Number(meta.vo2max);
+    if (!Number.isFinite(n) || n <= 0) {
+      at('frontmatter', `invalid vo2max "${meta.vo2max}"`);
+    }
+    userProfile = { vo2max: n };
+  }
+
+  // Locate ## sections
   const sections: Array<{ name: string; start: number }> = [];
   for (let l = i + 1; l < lines.length; l++) {
     const h = lines[l]!.match(/^##\s+(.+)$/);
@@ -229,13 +379,21 @@ export function parseRuntimeScenarioMarkdown(raw: string, file = '<inline>'): Ru
   const preamble = lines.slice(i + 1, preambleEnd).join('\n').trim();
   const description = meta.description || preamble || undefined;
 
+  // Optional ## Properties
+  const propertiesIdx = sections.findIndex((s) => s.name === 'Properties');
+  const propertySources =
+    propertiesIdx !== -1 ? parsePropertiesSection(sliceSection(propertiesIdx), at) : undefined;
+
   // Extract fenced script from ## Script
   const scriptLines = sliceSection(scriptIdx);
   let fenceStart = -1;
   let fenceEnd = -1;
+  let fenceLang = '';
   for (let l = 0; l < scriptLines.length; l++) {
-    if (fenceStart === -1 && /^```(?:wod|time|whiteboard)?\s*$/.test(scriptLines[l]!.trim())) {
+    const openMatch = scriptLines[l]!.trim().match(/^```(wod|time|log|whiteboard)?\s*$/);
+    if (fenceStart === -1 && openMatch) {
       fenceStart = l + 1;
+      fenceLang = openMatch[1] ?? '';
       continue;
     }
     if (fenceStart !== -1 && /^```\s*$/.test(scriptLines[l]!.trim())) {
@@ -244,7 +402,10 @@ export function parseRuntimeScenarioMarkdown(raw: string, file = '<inline>'): Ru
     }
   }
   if (fenceStart === -1 || fenceEnd === -1) {
-    at('Script', 'expected a fenced ```wod / ```time code block');
+    at('Script', 'expected a fenced ```wod / ```time / ```log code block');
+  }
+  if (!dialect && fenceLang === 'log') {
+    dialect = 'log';
   }
   const script = scriptLines.slice(fenceStart, fenceEnd).join('\n');
 
@@ -331,6 +492,11 @@ export function parseRuntimeScenarioMarkdown(raw: string, file = '<inline>'): Ru
           exp.popReason = val;
           break;
         }
+        case 'assert': {
+          exp.assertions = exp.assertions ?? [];
+          exp.assertions.push(val);
+          break;
+        }
         default:
           at('Timeline', `unknown expectation key "${key}"`);
       }
@@ -341,12 +507,22 @@ export function parseRuntimeScenarioMarkdown(raw: string, file = '<inline>'): Ru
     at('Timeline', `unexpected line "${line}"`);
   }
 
+  // Optional ## Assertions or ## Metrics section
+  const assertionsIdx = sections.findIndex((s) => s.name === 'Assertions' || s.name === 'Metrics');
+  const assertions =
+    assertionsIdx !== -1 ? parseAssertionsSection(sliceSection(assertionsIdx), at) : undefined;
+
   return {
     title: meta.title,
     ...(description ? { description } : {}),
+    ...(dialect ? { dialect } : {}),
     ...(meta.sport ? { sport: meta.sport } : {}),
+    ...(tags ? { tags } : {}),
+    ...(propertySources && propertySources.length > 0 ? { propertySources } : {}),
+    ...(userProfile ? { userProfile } : {}),
     script,
     steps,
+    ...(assertions && assertions.length > 0 ? { assertions } : {}),
   };
 }
 
@@ -357,7 +533,10 @@ export function formatRuntimeScenarioMarkdown(scenario: RuntimeScenario): string
   const out: string[] = [];
   out.push('---');
   out.push(`title: "${scenario.title.replace(/"/g, '\\"')}"`);
+  if (scenario.dialect) out.push(`dialect: ${scenario.dialect}`);
   if (scenario.sport) out.push(`sport: ${scenario.sport}`);
+  if (scenario.tags && scenario.tags.length > 0) out.push(`tags: ${scenario.tags.join(', ')}`);
+  if (scenario.userProfile?.vo2max !== undefined) out.push(`vo2max: ${scenario.userProfile.vo2max}`);
   out.push('---');
 
   if (scenario.description) {
@@ -365,10 +544,34 @@ export function formatRuntimeScenarioMarkdown(scenario: RuntimeScenario): string
     out.push(scenario.description.trim());
   }
 
+  if (scenario.propertySources && scenario.propertySources.length > 0) {
+    out.push('');
+    out.push('## Properties');
+    for (const source of scenario.propertySources) {
+      out.push('');
+      out.push(`### ${source.layer}: ${source.sourceSlug}`);
+      if (source.metrics) {
+        for (const [k, v] of Object.entries(source.metrics)) {
+          out.push(`- metrics.${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`);
+        }
+      }
+      if (source.summaries) {
+        for (const [k, v] of Object.entries(source.summaries)) {
+          out.push(`- summaries.${k}: ${v}`);
+        }
+      }
+      if (source.widgets) {
+        for (const [k, v] of Object.entries(source.widgets)) {
+          out.push(`- widgets.${k}: ${v}`);
+        }
+      }
+    }
+  }
+
   out.push('');
   out.push('## Script');
   out.push('');
-  out.push('```wod');
+  out.push(scenario.dialect === 'log' ? '```log' : '```wod');
   out.push(scenario.script);
   out.push('```');
 
@@ -394,7 +597,21 @@ export function formatRuntimeScenarioMarkdown(scenario: RuntimeScenario): string
     if (exp.clockMs !== undefined) out.push(`- clock: ${formatDurationToken(exp.clockMs)}`);
     if (exp.outputsAdded !== undefined) out.push(`- outputsAdded: ${exp.outputsAdded}`);
     if (exp.popReason !== undefined) out.push(`- popReason: ${exp.popReason}`);
+    if (exp.assertions) {
+      for (const expr of exp.assertions) {
+        out.push(`- assert: ${expr}`);
+      }
+    }
   });
+
+  if (scenario.assertions && scenario.assertions.length > 0) {
+    out.push('');
+    out.push('## Assertions');
+    out.push('');
+    for (const expr of scenario.assertions) {
+      out.push(`- ${expr}`);
+    }
+  }
 
   out.push('');
   return out.join('\n');

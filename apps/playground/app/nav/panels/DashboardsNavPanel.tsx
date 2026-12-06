@@ -23,7 +23,11 @@ import { parseFrontmatter } from '@/lib/frontmatter';
 import { dashboardsPath, dashboardViewPath } from '../../lib/routes';
 import { useCloseNavigationDrawer } from '../NavigationDrawerContext';
 
-export function DashboardsNavPanel({ itemsOverride, ..._props }: NavPanelProps & { itemsOverride?: DashboardListItem[] }) {
+export function DashboardsNavPanel({
+  itemsOverride,
+  hideExplorerRow = false,
+  ..._props
+}: NavPanelProps & { itemsOverride?: DashboardListItem[]; hideExplorerRow?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const closeDrawer = useCloseNavigationDrawer();
@@ -61,19 +65,21 @@ export function DashboardsNavPanel({ itemsOverride, ..._props }: NavPanelProps &
   };
 
   return (
-    <div className="flex flex-col gap-3 px-2 py-3" data-testid="dashboards-nav-panel">
-      <SidebarSection>
-        <SidebarItem
-          current={onExplorer}
-          onClick={() => {
-            void navigate(dashboardsPath());
-            closeDrawer();
-          }}
-        >
-          <Compass data-slot="icon" aria-hidden="true" />
-          <SidebarLabel>Explorer</SidebarLabel>
-        </SidebarItem>
-      </SidebarSection>
+    <div className={hideExplorerRow ? 'flex flex-col gap-3 py-2' : 'flex flex-col gap-3 px-2 py-3'} data-testid="dashboards-nav-panel">
+      {!hideExplorerRow && (
+        <SidebarSection>
+          <SidebarItem
+            current={onExplorer}
+            onClick={() => {
+              void navigate(dashboardsPath());
+              closeDrawer();
+            }}
+          >
+            <Compass data-slot="icon" aria-hidden="true" />
+            <SidebarLabel>Explorer</SidebarLabel>
+          </SidebarItem>
+        </SidebarSection>
+      )}
 
       {loading ? (
         <SidebarSection>

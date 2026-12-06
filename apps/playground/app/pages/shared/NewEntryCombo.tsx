@@ -52,7 +52,7 @@ const ENTRY_TYPES: Record<NewEntryKind, EntryType> = {
 export function routeSupportsCreation(pathname: string): boolean {
   // ponytail: literal '/' match; upgrade to normalized path regex if home gains subpath aliases.
   return pathname === '/'
-    || /^\/(?:journal|playgrounds|notebooks|pages|efforts|equipment|tags)\/?$/.test(pathname)
+    || /^\/(?:journal|notebooks|pages|efforts|equipment|tags)\/?$/.test(pathname)
     || /^\/notebook\/[^/]+\/?$/.test(pathname)
 }
 

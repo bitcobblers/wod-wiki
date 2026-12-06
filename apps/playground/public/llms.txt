@@ -47,7 +47,6 @@ WOD Wiki exposes identical structured capabilities across three agent surfaces:
 - `/sessions` (sessions)
 - `/results/:sessionId` (sessionDetail)
 - `/session/:date` (sessionDate)
-- `/playgrounds` (playgrounds)
 - `/tracker/:runtimeId` (tracker)
 - `/run/:runtimeId` (run)
 - `/load` (load)

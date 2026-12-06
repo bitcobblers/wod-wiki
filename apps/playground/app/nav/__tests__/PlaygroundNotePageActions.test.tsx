@@ -88,7 +88,7 @@ describe('PlaygroundNotePage responsive action placement', () => {
     const header = document.querySelector('[data-page-sticky-boundary="true"]') as HTMLElement;
     expect(header).toBeTruthy();
     const breadcrumb = within(header).getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB);
-    expect(breadcrumb.getAttribute('href')).toBe('/playgrounds');
+    expect(breadcrumb.getAttribute('href')).toBe(`/journal?q=${encodeURIComponent(':playground{}')}`);
     expect(within(header).queryByRole('button', { name: 'Move to journal' })).toBeNull();
 
     expect(await screen.findByTestId(TEST_IDS.L3_PLAYGROUND_MOVE_JOURNAL)).toBeTruthy();

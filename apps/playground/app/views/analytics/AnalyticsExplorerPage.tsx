@@ -603,7 +603,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
               type="button"
               data-testid={TEST_IDS.EXPLORER_QUERY_SETTINGS_BTN}
               onClick={() => setQuerySettingsOpen(true)}
-              aria-label="Query settings"
+              aria-label="Defaults — Query settings"
               title="Query settings"
               className="inline-flex min-h-9 max-lg:min-h-11 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >

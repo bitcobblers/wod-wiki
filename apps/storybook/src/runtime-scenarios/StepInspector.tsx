@@ -338,9 +338,11 @@ export function StepInspector({
                   ? val.length === 0
                     ? '(empty)'
                     : val.join(' > ')
-                  : field === 'round' && typeof val === 'object' && val !== null
-                    ? `${val.blockType ? `${val.blockType} ` : ''}${val.current}${val.total !== undefined ? `/${val.total}` : ''}`
-                    : String(val);
+                  : field === 'assertions' && Array.isArray(val)
+                    ? val.join('; ')
+                    : field === 'round' && typeof val === 'object' && val !== null && !Array.isArray(val)
+                      ? `${val.blockType ? `${val.blockType} ` : ''}${val.current}${val.total !== undefined ? `/${val.total}` : ''}`
+                      : String(val);
 
               return (
                 <span

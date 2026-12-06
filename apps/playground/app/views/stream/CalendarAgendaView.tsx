@@ -264,21 +264,17 @@ export function CalendarAgendaView({
                 />
                 <div className="divide-y divide-border/30">
                   {day.entries.map((entry, idx) => (
-                    <div
+                    <LibraryRow
                       key={entry.scheduleItemId ?? `${entry.id}-${idx}`}
-                      onClick={onInspectEntry ? () => onInspectEntry(entry) : undefined}
-                      className={onInspectEntry ? 'cursor-pointer' : undefined}
-                    >
-                      <LibraryRow
-                        entry={entry}
-                        visibleFieldIds={visibleFieldIds}
-                        tone={day.isToday ? 'primary' : 'secondary'}
-                        onAddToToday={onAddToToday}
-                        onRunStart={onRunStart}
-                        moveNotebookTargets={moveNotebookTargets}
-                        onMoveNotebook={onMoveNotebook}
-                      />
-                    </div>
+                      entry={entry}
+                      visibleFieldIds={visibleFieldIds}
+                      tone={day.isToday ? 'primary' : 'secondary'}
+                      onPeek={onInspectEntry}
+                      onAddToToday={onAddToToday}
+                      onRunStart={onRunStart}
+                      moveNotebookTargets={moveNotebookTargets}
+                      onMoveNotebook={onMoveNotebook}
+                    />
                   ))}
                 </div>
               </section>

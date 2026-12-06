@@ -49,7 +49,7 @@ import { resolveStreamProfile } from './views/stream/streamProfile'
 import { applyRouteWqlConfig, useAppliedRouteWqlConfig } from './lib/routeWqlConfig'
 import { PaletteQuerySettings } from './components/organisms/wql/PaletteQuerySettings'
 import { CastButtonRpc } from '@/components/organisms/cast/CastButtonRpc'
-import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
+import { GlobalHaltedRunBar } from './components/organisms/GlobalHaltedRunBar'
 import { CanvasPage } from '@/panels/page-shells'
 import { ChallengeHeaderBadge } from './components/molecules/ChallengeHeaderBadge'
 import { getChallengeSectionMap } from './canvas/parseCanvasMarkdown'
@@ -409,11 +409,9 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     settings: () => <SettingsPage />,
   }
 
-  // Canvas home + guide chapters drop the desktop L2 sidebar — their chapter
-  // list renders at the end of the page (GuideIndexFooter) instead. The
-  // mobile drawer keeps the L2 at every breakpoint.
-  const canvasRoute = view.page === 'canvas' ? view.canvasPage?.route : undefined
-  const hideDesktopSidebar = view.page === 'home' || !!canvasRoute?.startsWith('/page/guide-')
+  // Canvas home drops the desktop L2 sidebar so the landing tour spans full width.
+  // Dedicated Guides chapters keep the Guides L2 chapter list visible.
+  const hideDesktopSidebar = view.page === 'home'
 
   // Guides only: the home page doesn't mount the Syntax Challenges badge —
   // its quests drive the tour and the outro chapter list instead.
@@ -472,12 +470,17 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     <SidebarLayout
       navbar={
         <Navbar>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
             {activeL1 && (
               <button
                 type="button"
+                aria-current={
+                  !crumbTitle || crumbTitle.toLowerCase() === activeL1.label.toLowerCase()
+                    ? 'page'
+                    : undefined
+                }
                 onClick={() => activeL1?.action?.type === 'route' && navigate(activeL1.action.to)}
-                className="min-h-11 inline-flex items-center shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
               >
                 {activeL1.label}
               </button>
@@ -486,20 +489,15 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
               <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">›</span>
             )}
             {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
-              <span className="min-w-0 truncate text-sm font-semibold text-zinc-950 dark:text-white">
+              <span aria-current="page" className="min-w-0 truncate text-sm font-semibold text-foreground">
                 {crumbTitle}
               </span>
             )}
             {canvasTitleAccessory}
           </nav>
-          {/* Cast stays in the header at every breakpoint (navbar here on
-              mobile, PageActions bar in desktop page headers). Page-pinned
-              actions (the note Edit toggle) stay up beside it via
-              NavbarActions. The Page options ⋮ lives in the thumb dock
-              instead — its functions (secondary nav, On this page, download)
-              surface as stacked buttons in the dock sheet via the global
-              fallback registration below. */}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          {/* Cast, sync status, and page-pinned actions (Edit toggle, Create CTA)
+              stay in the mobile header alongside Search & Page options (⋮). */}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <SyncActivityIndicators />
             <NavbarActions />
             <CastButtonRpc />
@@ -529,9 +527,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       />
       <div className="flex flex-col h-full min-h-[calc(100vh-theme(spacing.20))]">
         <div className="flex-1 flex flex-col min-h-0">
-          {(view.page === 'home' || location.pathname === '/' || location.pathname === '/journal' || location.pathname === '/sessions') && (
-            <HaltedRunNotice />
-          )}
+          <GlobalHaltedRunBar />
           {renderShell(renderInner[view.page]())}
         </div>
       </div>

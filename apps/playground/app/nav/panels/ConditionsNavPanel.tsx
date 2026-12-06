@@ -63,10 +63,14 @@ export interface ConditionsPanelSpec {
   icon: NavItem['icon']
   route: string
   profile: StreamProfile
-  /** Plain page actions after the presets (e.g. Feeds). */
+  /** Plain page actions after the presets (e.g. Orphaned notes). */
   extraChildren?: NavItem[]
   /** Whole zone route family (drives landing-row + L1 activation). */
   familyActive: (loc: Location) => boolean
+  /** Omit the redundant landing row when an enclosing L2 zone switcher already owns the base route link. */
+  hideLandingRow?: boolean
+  /** Collapse saved views beyond this count into a calm disclosure (default 5). */
+  collapseAfter?: number
 }
 
 const urlQuery = (loc: Location): string => new URLSearchParams(loc.search).get('q') ?? ''
@@ -523,12 +527,71 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
 
     // Full-bleed over the SidebarBody gutter: sections span the whole L2
     // view; shortcuts rows and the Recent list re-inset rows.
+    const collapseThreshold = spec.collapseAfter ?? 5
+    const shouldCollapseOverflow = userShortcuts.length > collapseThreshold
+    const primaryShortcuts = shouldCollapseOverflow
+      ? userShortcuts.slice(0, collapseThreshold)
+      : userShortcuts
+    const overflowShortcuts = shouldCollapseOverflow
+      ? userShortcuts.slice(collapseThreshold)
+      : []
+    const activeInOverflow = overflowShortcuts.some(s => matchShortcut(s, matchCtx) !== 'none')
+
+    const renderShortcutRow = (s: WqlShortcut) => {
+      const Icon = SHORTCUT_ICONS[s.icon]!
+      const match = matchShortcut(s, matchCtx)
+      const isCurrent = match !== 'none'
+      const isDirty = match === 'layout-dirty'
+      const rowItem = (
+        <SidebarItem
+          key={isDirty ? undefined : `shortcut-${s.id}`}
+          className={isDirty ? 'min-w-0 flex-1' : undefined}
+          onClick={() => {
+            apply(s.wql, s.layout ?? null)
+            closeNavigationDrawer()
+          }}
+          current={isCurrent}
+          aria-label={s.layout ? `${s.label} (${LAYOUT_LABEL[s.layout]} view)` : undefined}
+          title={s.layout ? `${s.label} · ${LAYOUT_LABEL[s.layout]}` : undefined}
+          data-testid={`nav-shortcut-${s.id}`}
+        >
+          <Icon data-slot="icon" />
+          <SidebarLabel>{s.label}</SidebarLabel>
+          {!isDirty && s.layout && (
+            <LayoutIcon
+              mode={s.layout}
+              className="ml-auto size-3.5 shrink-0 text-muted-foreground/60 group-hover:text-muted-foreground"
+            />
+          )}
+        </SidebarItem>
+      )
+      return isDirty ? (
+        <div key={`shortcut-${s.id}`} className="flex items-center gap-1">
+          {rowItem}
+          <button
+            type="button"
+            onClick={() => void handleQuickSaveLayout(s)}
+            aria-label={`Update ${s.label} to ${LAYOUT_LABEL[activeLayout]} layout`}
+            title={`Save ${LAYOUT_LABEL[activeLayout]} layout to ${s.label}`}
+            data-testid={TEST_IDS.CONDITIONS_NAV_SHORTCUT_SAVE_LAYOUT}
+            className="grid size-7 max-lg:min-h-11 max-lg:min-w-11 shrink-0 place-items-center rounded-md text-primary transition-colors hover:bg-primary/10"
+          >
+            <Save className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        rowItem
+      )
+    }
+
     return (
-      <div className="-mx-4 flex flex-col gap-1 py-3" data-testid="conditions-nav-panel">
-        <SidebarSection className="px-6">
-          <div className="mb-1 flex items-center justify-between gap-1 px-2">
-            <span className="text-[11px] font-medium text-muted-foreground">Saved views</span>
-            <div className="flex items-center gap-0.5">
+      <div className="-mx-4 flex flex-col gap-1 py-2" data-testid="conditions-nav-panel">
+        <SidebarSection className="px-4">
+          <div className="mb-1 flex items-center justify-between gap-1 px-2 min-w-0">
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0">
+              Saved views
+            </span>
+            <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => openCreateEditor(customQuery ?? effectiveQuery)}
@@ -555,16 +618,16 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 aria-pressed={manageMode}
                 title={manageMode ? 'Done editing saved views' : 'Edit views'}
                 data-testid="conditions-nav-edit-toggle"
-                className={`inline-flex h-7 max-lg:min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
+                className={`inline-flex h-7 max-lg:min-h-11 items-center gap-1 rounded-md px-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   manageMode
                     ? 'bg-primary/10 text-primary'
                     : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                 }`}
               >
                 {manageMode ? (
-                  <Check className="size-3.5" aria-hidden="true" />
+                  <Check className="size-3.5 shrink-0" aria-hidden="true" />
                 ) : (
-                  <Pencil className="size-3" aria-hidden="true" />
+                  <Pencil className="size-3 shrink-0" aria-hidden="true" />
                 )}
                 <span>{manageMode ? 'Done' : 'Edit views'}</span>
               </button>
@@ -746,7 +809,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 )
                 return landingDirty ? (
                   <div className="flex items-center gap-1">
-                    {landingButton}
+                    {!spec.hideLandingRow && landingButton}
                     <button
                       type="button"
                       onClick={() => void handleQuickSaveLayout(resolvedLandingShortcut)}
@@ -758,56 +821,29 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                       <Save className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                ) : (
+                ) : spec.hideLandingRow ? null : (
                   landingButton
                 )
               })()}
-              {userShortcuts.map(s => {
-                const Icon = SHORTCUT_ICONS[s.icon]!
-                const match = matchShortcut(s, matchCtx)
-                const isCurrent = match !== 'none'
-                const isDirty = match === 'layout-dirty'
-                const rowItem = (
-                  <SidebarItem
-                    key={isDirty ? undefined : `shortcut-${s.id}`}
-                    className={isDirty ? 'min-w-0 flex-1' : undefined}
-                    onClick={() => {
-                      apply(s.wql, s.layout ?? null)
-                      closeNavigationDrawer()
-                    }}
-                    current={isCurrent}
-                    aria-label={s.layout ? `${s.label} (${LAYOUT_LABEL[s.layout]} view)` : undefined}
-                    title={s.layout ? `${s.label} · ${LAYOUT_LABEL[s.layout]}` : undefined}
-                    data-testid={`nav-shortcut-${s.id}`}
-                  >
-                    <Icon data-slot="icon" />
-                    <SidebarLabel>{s.label}</SidebarLabel>
-                    {!isDirty && s.layout && (
-                      <LayoutIcon
-                        mode={s.layout}
-                        className="ml-auto size-3.5 shrink-0 text-muted-foreground/60 group-hover:text-muted-foreground"
-                      />
-                    )}
-                  </SidebarItem>
-                )
-                return isDirty ? (
-                  <div key={`shortcut-${s.id}`} className="flex items-center gap-1">
-                    {rowItem}
-                    <button
-                      type="button"
-                      onClick={() => void handleQuickSaveLayout(s)}
-                      aria-label={`Update ${s.label} to ${LAYOUT_LABEL[activeLayout]} layout`}
-                      title={`Save ${LAYOUT_LABEL[activeLayout]} layout to ${s.label}`}
-                      data-testid={TEST_IDS.CONDITIONS_NAV_SHORTCUT_SAVE_LAYOUT}
-                      className="grid size-7 max-lg:min-h-11 max-lg:min-w-11 shrink-0 place-items-center rounded-md text-primary transition-colors hover:bg-primary/10"
-                    >
-                      <Save className="size-3.5" aria-hidden="true" />
-                    </button>
+              {primaryShortcuts.map(renderShortcutRow)}
+              {overflowShortcuts.length > 0 && (
+                <details
+                  open={activeInOverflow || undefined}
+                  data-testid={TEST_IDS.CONDITIONS_NAV_MORE_VIEWS}
+                  className="group mt-0.5"
+                >
+                  <summary className="flex min-h-9 max-lg:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    <ChevronDown
+                      className="size-3.5 shrink-0 transition-transform motion-reduce:transition-none group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                    <span>More views ({overflowShortcuts.length})</span>
+                  </summary>
+                  <div className="mt-0.5 flex flex-col gap-0.5">
+                    {overflowShortcuts.map(renderShortcutRow)}
                   </div>
-                ) : (
-                  rowItem
-                )
-              })}
+                </details>
+              )}
               {!editorDraft && storageError && (
                 <p role="alert" className="px-2 pt-1 text-[11px] text-destructive">
                   {storageError}
@@ -847,22 +883,25 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
         </SidebarSection>
 
         {recentEntries.length > 0 && (
-          <SidebarSection className="px-6" data-testid="conditions-nav-recent">
+          <SidebarSection className="px-4" data-testid="conditions-nav-recent">
             <SidebarHeading>Recent</SidebarHeading>
             {recentEntries.map(entry => {
+              const href = entryOpenHref(entry)
+              const isRecentCurrent = location.pathname === href
               const timeLabel = entry.execution?.timestamp
                 ? new Date(entry.execution.timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
                 : null
               return (
                 <SidebarItem
                   key={`${entry.id}:${entry.block?.blockId ?? ''}`}
-                  href={entryOpenHref(entry)}
+                  href={href}
+                  current={isRecentCurrent}
                   onClick={closeNavigationDrawer}
                   data-testid="conditions-nav-recent-link"
                 >
                   <SidebarLabel>{entry.title}</SidebarLabel>
                   {timeLabel && (
-                    <span className="ml-auto text-[11px] text-muted-foreground tabular-nums shrink-0">
+                    <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
                       {timeLabel}
                     </span>
                   )}

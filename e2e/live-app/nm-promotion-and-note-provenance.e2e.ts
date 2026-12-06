@@ -198,8 +198,11 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     await cloneDialog.getByRole('button', { name: 'Clone to Notebook', exact: true }).click();
     await expect(page.getByText(/Cloned "KB Day 1"/i).first()).toBeVisible();
 
-    // On-demand workout viewing loads the note read-only without importing the whole chunk
+    // On-demand workout viewing peeks first, then opens read-only full page without importing the whole chunk
     await stream.getByText('KB Day 1').first().click();
+    const remotePeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(remotePeek).toBeVisible({ timeout: 15_000 });
+    await remotePeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(page).toHaveURL(/\/notebook\/kettlebell-club\/day-1\?feed=peer-kettlebell-feed/);
     await expect(page.locator('.cm-content').first()).toContainText('100 Kettlebell Swings', { timeout: 15_000 });
     await expect(page.getByText(/Feed · Read-only/i).first()).toBeVisible();

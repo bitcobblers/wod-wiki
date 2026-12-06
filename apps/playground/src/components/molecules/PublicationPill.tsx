@@ -515,9 +515,11 @@ function formatSessionDuration(ms: number): string {
 export interface WorkoutSessionsListProps {
   sessions: readonly Session[];
   className?: string;
+  /** Peek-first callback: when provided, clicking a session opens `?peek=session:<id>` instead of routing away. */
+  onPeekSession?: (session: Session) => void;
 }
 
-export function WorkoutSessionsList({ sessions, className = '' }: WorkoutSessionsListProps) {
+export function WorkoutSessionsList({ sessions, className = '', onPeekSession }: WorkoutSessionsListProps) {
   const sorted = [...sessions].sort((a, b) => (b.startTime || b.createdAt) - (a.startTime || a.createdAt));
   return (
     <section
@@ -553,12 +555,22 @@ export function WorkoutSessionsList({ sessions, className = '' }: WorkoutSession
                     ? 'Completed'
                     : 'Logged';
             return (
-              <li key={sess.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
+              <li key={sess.id} className="flex items-center justify-between gap-3 py-1.5 max-lg:py-0 text-xs">
                 <Link
                   to={`/results/${encodeURIComponent(sess.id)}`}
-                  className="font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate"
+                  onClick={
+                    onPeekSession
+                      ? (e) => {
+                          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                            e.preventDefault();
+                            onPeekSession(sess);
+                          }
+                        }
+                      : undefined
+                  }
+                  className="min-h-8 max-lg:min-h-11 inline-flex flex-1 min-w-0 items-center font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate"
                 >
-                  {when} · {formatSessionDuration(sess.duration)}
+                  <span className="truncate">{when} · {formatSessionDuration(sess.duration)}</span>
                 </Link>
                 <div className="flex items-center gap-2 shrink-0">
                   {typeof sess.roundsCompleted === 'number' && !isPartial && (
@@ -569,7 +581,7 @@ export function WorkoutSessionsList({ sessions, className = '' }: WorkoutSession
                   <span
                     className={
                       isPartial
-                        ? 'text-[11px] font-medium text-amber-600 dark:text-amber-400'
+                        ? 'text-[11px] font-medium text-warning'
                         : 'text-[11px] font-medium text-muted-foreground'
                     }
                   >

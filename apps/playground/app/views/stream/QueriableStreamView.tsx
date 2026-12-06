@@ -14,14 +14,11 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CloudDownload,
-  Globe,
-  Lock,
-  Pencil,
   Plus,
   RefreshCw,
   Rss,
+  Send,
   Settings2,
-  Trash2,
   TriangleAlertIcon,
 } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -66,7 +63,13 @@ import { getSyncActivity, subscribeSyncActivity } from '@/services/syncActivity'
 import { CreateNotebookDialog } from '@/components/organisms/notebook/CreateNotebookDialog'
 import type { Notebook } from '@/types/notebook'
 import { notebookService } from '@/hooks/useBrowserServices'
-import { subscribeNotebooks } from '@/services/NotebookService'
+import { readLandingBody, subscribeNotebooks } from '@/services/NotebookService'
+import {
+  NotebookLandingHeader,
+  experienceModeDefaultLayout,
+  layoutToExperienceMode,
+  type NotebookExperienceMode,
+} from './NotebookLandingHeader'
 import { removeRecentVisit } from '../../nav/panels/ConditionsNavPanel'
 import { ProgressBar } from '../../components/atoms/ProgressBar'
 import { parseQuery, isFindQuery, isPipelineQuery, notebookSlugFromId, serialize, type NoteUsageCounts, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine'
@@ -96,13 +99,17 @@ import { queryConfigSurface } from '../../lib/queryConfigSurfaces'
 import { QuerySettingsDialog } from '../../components/organisms/wql/QuerySettingsDialog'
 import { defaultStreamQueryEngine, StreamQueryEngine } from '../../lib/entrySearch'
 import { publishStreamResults } from './streamResults'
-import { useNav } from '../../nav/NavContext'
+import { useNav, useOptionalNav } from '../../nav/NavContext'
+import { entryToPeekTarget, withPeekSearch } from '../../nav/peekUrl'
+import type { EntityPeekTarget } from '../../nav/navTypes'
+import { entryOpenHref } from '../../lib/entryActions'
 import { ResponsiveActions } from '../../nav/ResponsiveActions'
 import { cloneRemotePreviewNoteToNotebook, playgroundFeedCatalogStore } from '@/services/feed/feedCatalog'
 import { toggleNotebookSubscription, unsubscribeFeedSource } from '@/services/feed/feedSync'
 import { setNotebookPublic } from '@bitcobblers/wod-wiki-engine'
 import { storage, storageBackend } from '@/services/storage'
 import { exportFeedRepositoryZip, publishSelfHostedFeed } from '@/services/ExportImportService'
+import { PublishFeedDialog } from '@/components/organisms/feed/PublishFeedDialog'
 import { FeedIntakeBanner } from '../notebook-gallery/FeedIntakeBanner'
 import { OUTCOME_LABEL } from '../../pages/SyncSection'
 import { notebookPath, ROUTE_PATTERNS } from '../../lib/routes'
@@ -127,7 +134,6 @@ import { addEntryToTodayInput } from '../../lib/addToToday'
 import { startEntryRun } from '../../lib/entryRun'
 import { playgroundPath } from '../../lib/routes'
 import { StreamViewPopover } from './StreamViewPopover'
-import { SchedulePeekDrawer } from './SchedulePeekDrawer'
 import type { Note as StoredNote, Session as StoredSession, ScheduleItem } from '@/types/storage'
 import { storageService } from '@/services/storage'
 import { toEntry } from '../../lib/entryMapper'
@@ -162,7 +168,7 @@ function BatchingSentinel({
           observer on this same div. */}
       <button
         type="button"
-        className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+        className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2 max-lg:min-h-11 max-lg:px-3"
         data-testid={`${testId}-button`}
         onClick={() => batch.growTo(batch.visible.length + LIBRARY_BATCH_SIZE)}
       >
@@ -392,6 +398,8 @@ export interface QueriableStreamViewProps {
   queryEngine?: StreamQueryEngine
   /** Optional Add-to-today handler for cards. */
   onAddToToday?: (entry: Entry) => void
+  /** Optional Publish drawer hook (ADR 0010); falls back to direct feed publish/export. */
+  onOpenPublish?: (notebookSlug?: string) => void
   /** Register a getter and apply callback for the LIVE composer draft while
    *  this view is mounted (global ⌘K / ⌘/ palette). */
   registerStreamDraft?: (getDraft: () => string | null, applyDraft?: (wql: string) => void) => () => void
@@ -408,6 +416,7 @@ export function QueriableStreamView({
   queryEngine,
   deps,
   onAddToToday,
+  onOpenPublish,
   registerStreamDraft,
 }: QueriableStreamViewProps) {
   const navigate = useNavigate()
@@ -551,20 +560,48 @@ export function QueriableStreamView({
   // The calendar layouts start a new entry on a given day; the dialog lives
   // here so the calendar never owns a creation flow of its own.
   const [createOnDate, setCreateOnDate] = useState<string | null>(null)
-  const [inspectedEntry, setInspectedEntry] = useState<Entry | null>(null)
-  const [inspectedDay, setInspectedDay] = useState<string | null>(null)
-  const handleInspectEntry = useCallback((entry: Entry) => {
-    setInspectedDay(null)
-    setInspectedEntry(entry)
-  }, [])
-  const handleInspectDay = useCallback((dateKey: string) => {
-    setInspectedEntry(null)
-    setInspectedDay(dateKey)
-  }, [])
-  const handleClosePeek = useCallback(() => {
-    setInspectedEntry(null)
-    setInspectedDay(null)
-  }, [])
+  const optionalNav = useOptionalNav()
+  const openUnifiedPeek = useCallback(
+    (target: EntityPeekTarget) => {
+      if (optionalNav?.openPeek) {
+        optionalNav.openPeek(target)
+      } else {
+        const nextSearch = withPeekSearch(latestSearchRef.current, target)
+        if (nextSearch !== latestSearchRef.current) {
+          latestSearchRef.current = nextSearch
+          void navigate({ pathname: location.pathname, search: nextSearch })
+        }
+      }
+    },
+    [optionalNav, navigate, location.pathname],
+  )
+  const handleInspectEntry = useCallback(
+    (entry: Entry) => {
+      openUnifiedPeek({
+        kind: 'schedule',
+        scheduleId: entry.scheduleItemId ?? (entry.adHocSessionId ? `adhoc:${entry.adHocSessionId}` : undefined),
+        entry,
+      })
+    },
+    [openUnifiedPeek],
+  )
+  const handleInspectDay = useCallback(
+    (dateKey: string) => {
+      openUnifiedPeek({ kind: 'day', date: dateKey })
+    },
+    [openUnifiedPeek],
+  )
+  const handlePeekBrowseEntry = useCallback(
+    (entry: Entry) => {
+      const target = entryToPeekTarget(entry, { browseOnly: true })
+      if (target) {
+        openUnifiedPeek(target)
+      } else {
+        void navigate(entryOpenHref(entry))
+      }
+    },
+    [openUnifiedPeek, navigate],
+  )
   const [selectedBatchNoteIds, setSelectedBatchNoteIds] = useState<Set<string>>(() => new Set())
   const [batchScheduleDate, setBatchScheduleDate] = useState(() => todayKey())
   const [batchScheduling, setBatchScheduling] = useState(false)
@@ -623,6 +660,10 @@ export function QueriableStreamView({
     notebookId: NotebookId
     slug: string
     title: string
+    icon?: string
+    description?: string
+    readmeBody?: string
+    overrideCount: number
     isPublic: boolean
     notebook: Notebook | null
     caps: NotebookCapabilities
@@ -851,11 +892,12 @@ export function QueriableStreamView({
 
   const seedFiles = useSeedContent(Boolean(notebookStreamSlug))
   const [readmeContent, setReadmeContent] = useState<string | null>(null)
+  const effectiveReadmeContent = readmeContent || activeNotebookMeta?.readmeBody || null
   // WQL embed links (`[heading](:query)!`) — when any are present they
   // override the notebook's default item stream below the readme.
   const readmeSegments = useMemo(
-    () => (readmeContent ? splitReadmeQueries(readmeContent) : []),
-    [readmeContent],
+    () => (effectiveReadmeContent ? splitReadmeQueries(effectiveReadmeContent) : []),
+    [effectiveReadmeContent],
   )
   const readmeOverride = hasReadmeQuery(readmeSegments)
 
@@ -1636,7 +1678,8 @@ export function QueriableStreamView({
       cleanSlug !== notebookSlugParam
         ? storage.readonly('notes').get(`notebook/${notebookSlugParam}`).catch(() => undefined)
         : Promise.resolve(undefined),
-    ]).then(([registered, catalog, landingClean, landingRaw]) => {
+      storage.readonly('property_overrides').getAll().catch(() => []),
+    ]).then(([registered, catalog, landingClean, landingRaw, allOverrides]) => {
       if (cancelled) return
       const landing = landingClean ?? landingRaw
       const regMatch = registered.find(nb => nb.slug === notebookSlugParam || nb.slug === cleanSlug)
@@ -1663,10 +1706,16 @@ export function QueriableStreamView({
         origin: regMatch?.origin ?? (landing && !landing.feedOrigin && !landing.seedOrigin ? 'user' : undefined),
         feedId: regMatch?.feedEntryId ?? landing?.feedSourceId ?? 'local',
       })
+      const overrideCount = allOverrides.filter(o => o.notebookId === resolvedNbId).length
+      const readmeBody = landing ? readLandingBody(landing) : ''
       setActiveNotebookMeta({
         notebookId: resolvedNbId,
         slug: cleanSlug,
         title: name,
+        icon: regMatch?.icon ?? builtinSpec?.icon,
+        description: regMatch?.description ?? builtinSpec?.description ?? catMatch?.description,
+        readmeBody,
+        overrideCount,
         isPublic: landing?.public === true,
         notebook: regMatch ?? null,
         caps,
@@ -1932,6 +1981,17 @@ export function QueriableStreamView({
           <p className="text-sm font-medium">
             {emptyStateMessage}
           </p>
+          {isNotebooksRoute && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleStreamAddAction}
+              className="gap-1.5 text-xs"
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span>New Notebook</span>
+            </Button>
+          )}
           {emptyStateRemedies.length > 0 && (
             <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
               {emptyStateRemedies.map(r => (
@@ -1957,8 +2017,83 @@ export function QueriableStreamView({
   const feedSyncing = feedImportPending || feedReadiness === 'preparing'
   const awaitingFeedEntries = entries.length === 0 && feedSyncing
 
-  const visibleHeaderTitle = notebookSlugParam ? (resolvedNotebookTitle ?? profile.title ?? undefined) : undefined
+  const visibleHeaderTitle = notebookSlugParam && !activeNotebookMeta ? (resolvedNotebookTitle ?? profile.title ?? undefined) : undefined
   const streamHeading = resolvedNotebookTitle ?? profile.title ?? 'Stream'
+
+  const [publishDialogState, setPublishDialogState] = useState<{ open: boolean; notebookSlug?: string }>({
+    open: false,
+  })
+
+  const handleTriggerPublish = useCallback(
+    (targetSlug?: string) => {
+      if (onOpenPublish) {
+        onOpenPublish(targetSlug)
+        return
+      }
+      setPublishDialogState({ open: true, notebookSlug: targetSlug })
+    },
+    [onOpenPublish],
+  )
+
+  const handleNotebookModeChange = useCallback(
+    (nextMode: NotebookExperienceMode) => {
+      const nextLayout = experienceModeDefaultLayout(nextMode)
+      setLayout(nextLayout)
+      const params = new URLSearchParams(latestSearchRef.current)
+      params.set('layout', nextLayout)
+      void navigate(
+        { pathname: location.pathname, search: `?${params.toString()}` },
+        { replace: true },
+      )
+    },
+    [setLayout, navigate, location.pathname],
+  )
+
+  const handleNotebookAddNote = useCallback(() => {
+    if (!activeNotebookMeta) return
+    openCreateJournal({
+      kind: 'note',
+      notebookSlug: activeNotebookMeta.slug,
+      date: layoutToExperienceMode(layout) === 'calendar' ? todayKey() : undefined,
+    })
+  }, [activeNotebookMeta, layout, openCreateJournal])
+
+  const handleNotebookAddPage = useCallback(() => {
+    if (!activeNotebookMeta) return
+    openCreateJournal({
+      kind: 'page',
+      notebookSlug: activeNotebookMeta.slug,
+    })
+  }, [activeNotebookMeta, openCreateJournal])
+
+  const handleSaveNotebookReadme = useCallback(
+    async (nextReadme: string) => {
+      if (!activeNotebookMeta) return
+      try {
+        await notebookService.update(activeNotebookMeta.notebookId, { readme: nextReadme })
+        setSavedTick((t) => t + 1)
+        toast({
+          title: 'README saved',
+          description: `Updated landing README for “${activeNotebookMeta.title}”.`,
+        })
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : String(err))
+      }
+    },
+    [activeNotebookMeta],
+  )
+
+  const notebookMemberCounts = useMemo(() => {
+    let datedCount = 0
+    for (const entry of entries) {
+      if (entry.date) datedCount++
+    }
+    return {
+      total: entries.length,
+      datedCount,
+      undatedCount: entries.length - datedCount,
+    }
+  }, [entries])
 
   const desktopCreateTestId = isNotebooksRoute
     ? TEST_IDS.NOTEBOOKS_CREATE_BUTTON
@@ -2004,86 +2139,24 @@ export function QueriableStreamView({
     )
   }
 
-  const notebookDetailControls =
-    notebookSlugParam && activeNotebookMeta ? (
-      <>
-        {activeNotebookMeta.caps.canTogglePublic && (
-          <Button
-            type="button"
-            variant={activeNotebookMeta.isPublic ? 'secondary' : 'outline'}
-            size="sm"
-            disabled={togglingActiveNotebookPublic}
-            aria-busy={togglingActiveNotebookPublic}
-            data-testid={TEST_IDS.NOTEBOOK_DETAIL_TOGGLE_PUBLIC}
-            onClick={() => void handleToggleActiveNotebookPublic()}
-            className="h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
-          >
-            {togglingActiveNotebookPublic ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : activeNotebookMeta.isPublic ? (
-              <Lock className="size-3.5" aria-hidden="true" />
-            ) : (
-              <Globe className="size-3.5" aria-hidden="true" />
-            )}
-            <span>{activeNotebookMeta.isPublic ? 'Make Private' : 'Make Public'}</span>
-          </Button>
-        )}
-        {activeNotebookMeta.caps.isBuiltIn && !activeNotebookMeta.caps.canEdit && (
-          <span
-            className="inline-flex items-center rounded-md border border-border/60 bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground"
-            title="Built-in system notebook names cannot be renamed"
-          >
-            Built-in
-          </span>
-        )}
-        {activeNotebookMeta.caps.canEdit && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid={TEST_IDS.NOTEBOOK_DETAIL_EDIT}
-            onClick={() => {
-              void handleOpenEditNotebook({
-                id: activeNotebookMeta.notebookId,
-                kind: 'notebook',
-                sourceNotebook: activeNotebookMeta.slug,
-                sourceNote: activeNotebookMeta.slug,
-                notebookId: activeNotebookMeta.notebookId,
-                title: activeNotebookMeta.title,
-                date: null,
-              })
-            }}
-            className="h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-            <span>Edit notebook</span>
-          </Button>
-        )}
-        {activeNotebookMeta.caps.canDelete && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid={TEST_IDS.NOTEBOOK_DETAIL_DELETE}
-            onClick={() =>
-              handleDeleteNotebookEntry({
-                id: activeNotebookMeta.notebookId,
-                kind: 'notebook',
-                sourceNotebook: activeNotebookMeta.slug,
-                sourceNote: activeNotebookMeta.slug,
-                notebookId: activeNotebookMeta.notebookId,
-                title: activeNotebookMeta.title,
-                date: null,
-              })
-            }
-            className="h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium text-destructive hover:text-destructive whitespace-nowrap"
-          >
-            <Trash2 className="size-3.5" aria-hidden="true" />
-            <span>Delete notebook</span>
-          </Button>
-        )}
-      </>
-    ) : null
+  const renderedReadmeNode = effectiveReadmeContent ? (
+    <div data-testid="notebook-readme-note">
+      {readmeSegments.map((segment, index) =>
+        segment.kind === 'markdown' ? (
+          <CanvasProse key={index} prose={segment.text} />
+        ) : (
+          <ReadmeQueryBlock
+            key={index}
+            query={segment.query}
+            heading={segment.heading}
+            queryEngine={deps?.readmeQueryEngine}
+            onAddToToday={handleAddToToday}
+            onRunStart={handleRunEntry}
+          />
+        ),
+      )}
+    </div>
+  ) : null
 
   return (
     <div
@@ -2091,7 +2164,7 @@ export function QueriableStreamView({
       data-testid="queriable-stream-view"
       data-feed-sync={feedSyncing ? 'syncing' : 'settled'}
     >
-      {!visibleHeaderTitle && (
+      {!visibleHeaderTitle && !(notebookSlugParam && activeNotebookMeta) && (
         <h1 className="sr-only" data-testid={TEST_IDS.STREAM_PAGE_HEADING}>
           {streamHeading}
         </h1>
@@ -2127,24 +2200,40 @@ export function QueriableStreamView({
         title={visibleHeaderTitle}
         actions={
           <ResponsiveActions
+            navbar={
+              canCreateOnRoute && isMobile && isNotebooksRoute ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleStreamAddAction}
+                  aria-label="New Notebook"
+                  title="New Notebook"
+                  data-testid={TEST_IDS.NOTEBOOKS_CREATE_BUTTON}
+                  className="min-h-11 rounded-lg px-3 gap-1.5 text-xs font-semibold whitespace-nowrap"
+                >
+                  <span>{addActionLabel}</span>
+                </Button>
+              ) : undefined
+            }
             primary={
               canCreateOnRoute ? (
                 isMobile ? (
-                  isNotebooksRoute ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={handleStreamAddAction}
-                      aria-label="New notebook"
-                      title="New notebook"
-                      data-testid={TEST_IDS.NOTEBOOKS_CREATE_BUTTON}
-                      className="h-11 rounded-full px-3.5 gap-1.5 shadow-lg text-xs font-semibold whitespace-nowrap"
-                    >
-                      <span>{addActionLabel}</span>
-                    </Button>
-                  ) : (
+                  isNotebooksRoute ? undefined : (
                     <MobileNewEntryCombo />
                   )
+                ) : isNotebooksRoute ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleStreamAddAction}
+                    aria-label={addActionLabel}
+                    title={addActionLabel}
+                    data-testid={desktopCreateTestId}
+                    className="h-8 gap-1.5 px-3 text-xs font-semibold whitespace-nowrap"
+                  >
+                    <Plus className="size-3.5" strokeWidth={2.25} aria-hidden="true" />
+                    <span>New Notebook</span>
+                  </Button>
                 ) : (
                   <Button
                     type="button"
@@ -2162,7 +2251,25 @@ export function QueriableStreamView({
             }
             label="Stream actions"
           >
-            {notebookDetailControls}
+            {isNotebooksRoute && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={publishingFeed}
+                aria-busy={publishingFeed}
+                data-testid={TEST_IDS.NOTEBOOKS_PUBLISH_BUTTON}
+                onClick={() => handleTriggerPublish()}
+                className="h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
+              >
+                {publishingFeed ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send className="size-3.5" aria-hidden="true" />
+                )}
+                <span>Publish</span>
+              </Button>
+            )}
             <StreamViewPopover
               level={profile.level}
               settings={settings}
@@ -2194,6 +2301,55 @@ export function QueriableStreamView({
           ) : undefined
         }
       />
+
+      {notebookSlugParam && activeNotebookMeta && (
+        <NotebookLandingHeader
+          slug={activeNotebookMeta.slug}
+          title={activeNotebookMeta.title}
+          icon={activeNotebookMeta.icon}
+          description={activeNotebookMeta.description}
+          readmeBody={activeNotebookMeta.readmeBody}
+          isPublic={activeNotebookMeta.isPublic}
+          origin={activeNotebookMeta.notebook?.origin}
+          caps={activeNotebookMeta.caps}
+          memberCount={notebookMemberCounts.total}
+          datedCount={notebookMemberCounts.datedCount}
+          undatedCount={notebookMemberCounts.undatedCount}
+          overrideCount={activeNotebookMeta.overrideCount}
+          layout={layout}
+          onModeChange={handleNotebookModeChange}
+          onAddNote={handleNotebookAddNote}
+          onAddPage={handleNotebookAddPage}
+          onTogglePublic={() => void handleToggleActiveNotebookPublic()}
+          togglingPublic={togglingActiveNotebookPublic}
+          onEditNotebook={() => {
+            void handleOpenEditNotebook({
+              id: activeNotebookMeta.notebookId,
+              kind: 'notebook',
+              sourceNotebook: activeNotebookMeta.slug,
+              sourceNote: activeNotebookMeta.slug,
+              notebookId: activeNotebookMeta.notebookId,
+              title: activeNotebookMeta.title,
+              date: null,
+            })
+          }}
+          onDeleteNotebook={() =>
+            handleDeleteNotebookEntry({
+              id: activeNotebookMeta.notebookId,
+              kind: 'notebook',
+              sourceNotebook: activeNotebookMeta.slug,
+              sourceNote: activeNotebookMeta.slug,
+              notebookId: activeNotebookMeta.notebookId,
+              title: activeNotebookMeta.title,
+              date: null,
+            })
+          }
+          onSaveReadme={activeNotebookMeta.caps.canEdit ? handleSaveNotebookReadme : undefined}
+          onOpenPublish={(slug) => handleTriggerPublish(slug)}
+          publishing={publishingFeed}
+          renderedReadme={renderedReadmeNode}
+        />
+      )}
 
       {/* Query status strip — one instance under the header: calm athlete
           counts at rest, full query diagnostics when custom/advisory/error. */}
@@ -2355,10 +2511,11 @@ export function QueriableStreamView({
         </div>
       )}
 
-      {/* Read-only view of the notebook readme note. WQL embed links
-          (`[heading](:query)!`) inject live query results in place; any
-          embed suppresses the default stream below (the override). */}
-      {readmeContent && (
+      {/* Read-only view of the notebook readme note (when not already rendered
+          inside NotebookLandingHeader). WQL embed links (`[heading](:query)!`)
+          inject live query results in place; any embed suppresses the default
+          stream below (the override). */}
+      {effectiveReadmeContent && !(notebookSlugParam && activeNotebookMeta) && (
         <div
           className="border-b border-border/60 bg-card/20 px-6 py-4"
           data-testid="notebook-readme-note"
@@ -2426,6 +2583,7 @@ export function QueriableStreamView({
             groups={groupDims.length > 0 ? allGroups : undefined}
             level={profile.level}
             visibleFieldIds={settings.visibleFields}
+            onPeekRow={handlePeekBrowseEntry}
             stickyHeaderTop={stickyOffset}
             emptyMessage={profile.emptyMessage ?? 'No matching records found.'}
           />
@@ -2481,6 +2639,7 @@ export function QueriableStreamView({
             onEditNotebook={e => void handleOpenEditNotebook(e)}
             onDeleteNotebook={e => void handleDeleteNotebookEntry(e)}
             onDeleteSession={e => handleDeleteSessionEntry(e)}
+            onPeekEntry={handlePeekBrowseEntry}
           />
         ) : (loading || awaitingFeedEntries) && entries.length === 0 ? (
           <div className="py-16 text-center text-xs text-muted-foreground" data-testid="stream-loading">
@@ -2505,7 +2664,7 @@ export function QueriableStreamView({
                       <button
                         type="button"
                         onClick={() => setShelfOpen(prev => !prev)}
-                        className="w-full flex items-center justify-between px-6 py-2.5 bg-muted/20 hover:bg-muted/40 transition-colors text-left"
+                        className="w-full flex items-center justify-between px-6 py-2.5 max-lg:min-h-11 bg-muted/20 hover:bg-muted/40 transition-colors text-left"
                       >
                         <div className="flex items-center gap-2">
                           {shelfOpen ? (
@@ -2527,6 +2686,7 @@ export function QueriableStreamView({
                               key={entry.id}
                               entry={entry}
                               visibleFieldIds={settings.visibleFields}
+                              onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
                               onAddToToday={handleAddToToday}
                               onRunStart={handleRunEntry}
                               moveNotebookTargets={moveNotebookTargets}
@@ -2581,6 +2741,7 @@ export function QueriableStreamView({
                           tone={group.isToday ? 'primary' : 'secondary'}
                           selected={Boolean(notebookStreamSlug) && selectedBatchNoteIds.has(entry.id)}
                           onToggleSelect={notebookStreamSlug ? handleToggleBatchSelect : undefined}
+                          onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
                           onAddToToday={handleAddToToday}
                           onRunStart={handleRunEntry}
                           moveNotebookTargets={moveNotebookTargets}
@@ -2651,24 +2812,6 @@ export function QueriableStreamView({
         </div>
       )}
 
-      <SchedulePeekDrawer
-        entry={inspectedEntry}
-        dayDate={inspectedDay}
-        dayEntries={
-          inspectedDay
-            ? calendarOverlayEntries.filter(
-                (item) =>
-                  item.date === inspectedDay || item.scheduledDates?.includes(inspectedDay),
-              )
-            : undefined
-        }
-        onClose={handleClosePeek}
-        onRunEntry={(entry) => void handleRunEntry(entry)}
-        onPlanForDate={(dateKey) => setCreateOnDate(dateKey)}
-        onSelectEntry={handleInspectEntry}
-        onMutated={() => setSavedTick((t) => t + 1)}
-      />
-
       {/* The calendar layouts start a new entry on a day — the dialog opens
           with that date, and the user picks the notebook it lands in. */}
       <CreateJournalNoteDialog
@@ -2684,6 +2827,13 @@ export function QueriableStreamView({
           // shows it on its day without a reload.
           setSavedTick(t => t + 1)
         }}
+      />
+
+      <PublishFeedDialog
+        open={publishDialogState.open}
+        onOpenChange={(open) => setPublishDialogState((prev) => ({ ...prev, open }))}
+        notebookSlug={publishDialogState.notebookSlug}
+        onPublished={() => setSavedTick((t) => t + 1)}
       />
 
       {/* Safe User Notebook Delete Confirmation Dialog */}

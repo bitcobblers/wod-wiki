@@ -4,11 +4,10 @@ import { ROUTE_PATTERNS, LEGACY_REDIRECT_PATTERNS } from './lib/routes';
 import { AppContent } from './AppContent';
 import CalcAuthoringPrototypePage from './pages/CalcAuthoringPrototypePage';
 import QueryBlockComposerPrototypePage from './pages/QueryBlockComposerPrototypePage';
-import { CalcAuthoringPanel } from '@/components/organisms/calc-authoring/CalcAuthoringPanel';
 import { PlaygroundLandingPage } from './pages/PlaygroundLandingPage';
 import { SyntaxView } from './views/SyntaxView';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { PlanRedirect, ReviewRedirect, SegmentsRedirect, TrackerRedirect } from './lib/routeRedirects';
+import { PlanRedirect, PlaygroundsRedirect, ReviewRedirect, SegmentsRedirect, TrackerRedirect } from './lib/routeRedirects';
 import { PlaygroundRedirect } from './pages/PlaygroundRedirect';
 import { SubscribePage } from './pages/SubscribePage';
 import { WallClockPage } from './pages/WallClockPage';
@@ -57,7 +56,7 @@ export function AppRoutes({ searchHandlerRef, canvasRouteList = [], rootUnavaila
       <Route path={LEGACY_REDIRECT_PATTERNS.settingsQueries} element={<Navigate to={ROUTE_PATTERNS.journal} replace />} />
       <Route path={ROUTE_PATTERNS.settingsTags} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.settingsSoundProfiles} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
-      <Route path="/settings/library/calcs" element={<div className="p-6"><CalcAuthoringPanel /></div>} />
+      <Route path="/settings/library/calcs" element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path="/legacy" element={<PlaygroundLandingPage />} />
       <Route path="/syntax" element={<SyntaxView />} />
       <Route path={ROUTE_PATTERNS.plan} element={<PlanRedirect />} />
@@ -76,7 +75,7 @@ export function AppRoutes({ searchHandlerRef, canvasRouteList = [], rootUnavaila
       <Route path={ROUTE_PATTERNS.loadJournalDate} element={<Suspense fallback={<div className="flex-1 flex items-center justify-center text-muted-foreground">Loading…</div>}><JournalZipLoadPage /></Suspense>} />
       <Route path={ROUTE_PATTERNS.playgroundRoot} element={<PlaygroundRedirect />} />
       <Route path={ROUTE_PATTERNS.playground} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
-      <Route path={ROUTE_PATTERNS.playgrounds} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
+      <Route path={LEGACY_REDIRECT_PATTERNS.playgrounds} element={<PlaygroundsRedirect />} />
       <Route path={ROUTE_PATTERNS.notes} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.note} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.journal} element={<AppContent searchHandlerRef={searchHandlerRef} />} />

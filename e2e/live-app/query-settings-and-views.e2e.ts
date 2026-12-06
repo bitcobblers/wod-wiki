@@ -14,7 +14,7 @@ async function openQuerySettings(page: Page): Promise<void> {
 }
 
 async function closeQuerySettings(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
   await expect(page.getByTestId('query-settings-panel')).toBeHidden();
 }
 
@@ -113,7 +113,7 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
       await app.wql.openDashboard('anl01-nav-dashboard');
       const navigation = page.getByTestId('dashboards-nav-panel');
       await expect(navigation).toBeVisible();
-      const explore = navigation.getByRole('button', { name: 'Explorer', exact: true });
+      const explore = page.getByTestId(TEST_IDS.ANALYZE_PLACE_EXPLORER);
       await expect(explore).toBeVisible();
       await expect(navigation.getByRole('button', { name: 'ANL01 Nav Dashboard' })).toBeVisible({ timeout: 15_000 });
       await expect(navigation.getByRole('button', { name: 'New dashboard' })).toBeVisible();

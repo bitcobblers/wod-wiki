@@ -116,9 +116,10 @@ export class RuntimeBuilder {
      */
     build(): ScriptRuntime {
         // Create runtime with options
+        // Share `nowProvider` with RuntimeClock so span open/close and expiry agree.
         const dependencies = {
             stack: new RuntimeStack(),
-            clock: new RuntimeClock(),
+            clock: new RuntimeClock(this.nowProvider),
             eventBus: new EventBus()
         };
         return new ScriptRuntime(this.script, this.compiler, dependencies, this.options, this.nowProvider);

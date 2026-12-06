@@ -20,6 +20,9 @@ import {
   parseNoteMarkdown,
   publishFeedFromStorage,
   recordPublishedFeedCheckpoint,
+  resolvePublishTargets,
+  resolveSelfHostedFeedUrl,
+  resolveSubscribeUrl,
   checkUnpublishedFeedChanges,
   serializeNoteBundleToJsonl,
   sha256HexAsync,
@@ -35,6 +38,8 @@ import {
   type NoteTelemetryBundleResult,
   type PublishFeedOptions,
   type PublishFeedReport,
+  type PublishTarget,
+  type PublishTargetKind,
   type UnpublishedFeedStatus,
 } from '@bitcobblers/wod-wiki-engine';
 import { eventsToStoredLogs, toSummaryEventRows } from '@bitcobblers/wod-wiki-wql';
@@ -600,30 +605,94 @@ export async function importFromZip(file: File, provider: IContentProvider): Pro
   return { imported: noteIds.size, sessionsImported, eventsImported, errors };
 }
 
-// ── Consistent Feed Publishing (Self-Hosted Server vs Browser IndexedDB Repo) ─
+// ── Three-Plane Feed Publishing (Self-Hosted, Browser GitHub .zip, Cloud) ────
 
 export interface OutboundFeedStatus extends UnpublishedFeedStatus {
-  mode: 'self-hosted' | 'browser-repo';
+  mode: 'self-hosted' | 'browser-repo' | 'cloud';
+  activeTarget?: PublishTargetKind;
+  targets?: PublishTarget[];
   feedUrl?: string;
+  subscribeUrl?: string;
+  username?: string;
+}
+
+function currentOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+    return window.location.origin;
+  }
+  return 'https://wod.wiki';
+}
+
+function configuredCloudUsername(): string | undefined {
+  const raw = (import.meta.env as Record<string, string | undefined>).VITE_CLOUD_USERNAME;
+  return raw?.trim() || undefined;
 }
 
 export async function getOutboundFeedStatus(): Promise<OutboundFeedStatus> {
+  const origin = currentOrigin();
+  const envCloudUsername = configuredCloudUsername();
+
   if (storageBackend === 'api') {
     const apiBase = import.meta.env.VITE_API_URL ?? '/api';
     const res = await fetch(`${apiBase}/v1/feed/status`);
     if (res.ok) {
-      const data = (await res.json()) as UnpublishedFeedStatus & { feedUrl?: string };
-      return { ...data, mode: 'self-hosted' };
+      const data = (await res.json()) as UnpublishedFeedStatus & {
+        feedUrl?: string;
+        subscribeUrl?: string;
+        publishTarget?: PublishTargetKind;
+        username?: string;
+      };
+      const username = data.username ?? envCloudUsername;
+      const activeTarget: PublishTargetKind =
+        data.publishTarget ?? (username ? 'cloud' : 'self-hosted');
+      const feedUrl = data.feedUrl ?? resolveSelfHostedFeedUrl(origin);
+      const subscribeUrl = data.subscribeUrl ?? resolveSubscribeUrl(origin, feedUrl);
+      const targets = resolvePublishTargets({
+        activeKind: activeTarget,
+        origin,
+        cloudUsername: username,
+        hasApiBackend: true,
+      });
+      return {
+        ...data,
+        mode: activeTarget === 'cloud' ? 'cloud' : 'self-hosted',
+        activeTarget,
+        targets,
+        feedUrl,
+        subscribeUrl,
+        ...(username ? { username } : {}),
+      };
     }
   }
+
   await whenStorageReady();
   const localStatus = await checkUnpublishedFeedChanges(storage);
-  return { ...localStatus, mode: 'browser-repo' };
+  const targets = resolvePublishTargets({
+    activeKind: 'github-zip',
+    origin,
+    cloudUsername: envCloudUsername,
+    hasApiBackend: false,
+  });
+  return {
+    ...localStatus,
+    mode: 'browser-repo',
+    activeTarget: 'github-zip',
+    targets,
+    ...(envCloudUsername ? { username: envCloudUsername } : {}),
+  };
+}
+
+export interface ServerFeedPublishResult {
+  report: PublishFeedReport;
+  feedUrl: string;
+  subscribeUrl?: string;
+  publishTarget?: PublishTargetKind;
+  username?: string;
 }
 
 export async function publishSelfHostedFeed(
   options: Pick<PublishFeedOptions, 'name' | 'description' | 'repositoryUrl' | 'notebookSlug'> = {},
-): Promise<{ report: PublishFeedReport; feedUrl: string }> {
+): Promise<ServerFeedPublishResult> {
   const apiBase = import.meta.env.VITE_API_URL ?? '/api';
   const res = await fetch(`${apiBase}/v1/feed/publish`, {
     method: 'POST',
@@ -634,8 +703,19 @@ export async function publishSelfHostedFeed(
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `Publish failed (HTTP ${res.status})`);
   }
-  const data = (await res.json()) as PublishFeedReport & { feedUrl: string };
-  return { report: data, feedUrl: data.feedUrl };
+  const data = (await res.json()) as PublishFeedReport & {
+    feedUrl: string;
+    subscribeUrl?: string;
+    publishTarget?: PublishTargetKind;
+    username?: string;
+  };
+  return {
+    report: data,
+    feedUrl: data.feedUrl,
+    ...(data.subscribeUrl ? { subscribeUrl: data.subscribeUrl } : {}),
+    ...(data.publishTarget ? { publishTarget: data.publishTarget } : {}),
+    ...(data.username ? { username: data.username } : {}),
+  };
 }
 
 const DEFAULT_EXPORT_STAGE_TIMEOUT_MS = 30_000;
@@ -693,9 +773,14 @@ export async function exportFeedRepositoryZip(
       .replace(/^-+|-+$/g, '') || 'wod-wiki-feed-repository';
   downloadBlob(blob, `${slug}.zip`);
   // Persist checkpoint after the download is triggered so an IndexedDB lock cannot block export.
+  const exportedAt = new Date().toISOString();
   await withStageTimeout(
     'checkpoint persistence',
-    () => recordPublishedFeedCheckpoint(storage, report),
+    () =>
+      recordPublishedFeedCheckpoint(storage, report, {
+        targetKind: 'github-zip',
+        exportedAt,
+      }),
     Math.min(stageTimeoutMs, CHECKPOINT_STAGE_TIMEOUT_MS),
   ).catch(() => undefined);
   return report;
@@ -722,9 +807,14 @@ export async function exportFeedRepositoryToDirectory(
   }
   await whenStorageReady();
   const tree = new DirectoryHandleFeedTree(dirHandle);
-  return publishFeedFromStorage(storage, tree, {
+  const report = await publishFeedFromStorage(storage, tree, {
     ...options,
     layout: 'repository',
-    recordCheckpoint: true,
+    recordCheckpoint: false,
   });
+  await recordPublishedFeedCheckpoint(storage, report, {
+    targetKind: 'github-zip',
+    exportedAt: new Date().toISOString(),
+  }).catch(() => undefined);
+  return report;
 }

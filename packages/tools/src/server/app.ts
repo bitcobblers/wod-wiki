@@ -39,8 +39,16 @@ import {
   FeedTreeError,
   MemoryFeedTree,
   checkUnpublishedFeedChanges,
+  isAllowedFeedAssetSubpath,
+  isValidCloudUsername,
+  normalizeCloudUsername,
+  parseCloudHandlePath,
   publishFeedFromStorage,
+  resolveCloudFeedUrl,
+  resolveSelfHostedFeedUrl,
+  resolveSubscribeUrl,
   type FeedTree,
+  type PublishTargetKind,
 } from '@bitcobblers/wod-wiki-engine';
 import { exportAgentCapabilitiesManifest } from '@bitcobblers/wod-wiki-engine/agent';
 import { NodeFsFeedTree } from '../cli/nodeFeedTree';
@@ -311,17 +319,7 @@ function isPublishedFeedAssetPath(pathname: string): string | null {
   if (pathname === '/feed' || pathname === '/feed/') return 'index.html';
   if (!pathname.startsWith('/feed/')) return null;
   const sub = pathname.slice('/feed/'.length);
-  if (
-    sub === 'index.html' ||
-    sub === 'manifest.json' ||
-    sub === 'report.html' ||
-    sub.startsWith('chunks/') ||
-    sub.startsWith('indexes/') ||
-    sub.startsWith('markdown/')
-  ) {
-    return sub;
-  }
-  return null;
+  return isAllowedFeedAssetSubpath(sub) ? sub : null;
 }
 
 async function servePublishedFeed(feedTree: FeedTree, method: string, relPath: string): Promise<Response> {
@@ -366,7 +364,7 @@ async function apiRoutes(
   method: string,
   sub: string,
   url: URL,
-  mcpOptions?: { readonly?: boolean; authToken?: string },
+  mcpOptions?: { readonly?: boolean; authToken?: string; cloudUsername?: string },
 ): Promise<Response> {
   if (sub === '/health') {
     return json({ ok: true, driver: db.dialect }, 200);
@@ -380,10 +378,26 @@ async function apiRoutes(
       authToken: mcpOptions?.authToken,
     });
   }
+  const cloudUsername = mcpOptions?.cloudUsername;
+  const publishTarget: PublishTargetKind = cloudUsername ? 'cloud' : 'self-hosted';
+  const activeFeedUrl = cloudUsername
+    ? resolveCloudFeedUrl(url.origin, cloudUsername)
+    : resolveSelfHostedFeedUrl(url.origin);
+  const subscribeUrl = resolveSubscribeUrl(url.origin, activeFeedUrl);
+
   if (sub === '/v1/feed/status' && method === 'GET') {
     const storage = new SqlStorage(db);
     const status = await checkUnpublishedFeedChanges(storage, feedTree);
-    return json({ ...status, feedUrl: `${url.origin}/feed/` }, 200);
+    return json(
+      {
+        ...status,
+        publishTarget,
+        ...(cloudUsername ? { username: cloudUsername } : {}),
+        feedUrl: activeFeedUrl,
+        subscribeUrl,
+      },
+      200,
+    );
   }
   if (sub === '/v1/feed/publish' && method === 'POST') {
     const body = req.headers.get('content-length') === '0' ? {} : await readJsonBody(req).catch(() => ({}));
@@ -396,13 +410,19 @@ async function apiRoutes(
       ...(typeof opts.repositoryUrl === 'string' ? { repositoryUrl: opts.repositoryUrl } : {}),
       ...(typeof opts.notebookSlug === 'string' ? { notebookSlug: opts.notebookSlug } : {}),
     });
-    return json({
-      manifest: report.manifest,
-      notebooks: report.notebooks,
-      totalNotes: report.totalNotes,
-      totalPublicSessions: report.totalPublicSessions,
-      feedUrl: `${url.origin}/feed/`,
-    }, 200);
+    return json(
+      {
+        manifest: report.manifest,
+        notebooks: report.notebooks,
+        totalNotes: report.totalNotes,
+        totalPublicSessions: report.totalPublicSessions,
+        publishTarget,
+        ...(cloudUsername ? { username: cloudUsername } : {}),
+        feedUrl: activeFeedUrl,
+        subscribeUrl,
+      },
+      200,
+    );
   }
   if (sub === '/v1/wipe' && method === 'POST') {
     await db.transaction(async (tx) => {
@@ -447,12 +467,22 @@ export function createHandler(
     feedTree?: FeedTree;
     mcpReadonly?: boolean;
     mcpToken?: string;
+    /** Optional cloud account handle (`@username` or `username`) enabling `/@<username>/feed/*` & `/@<username>/<slug>`. */
+    cloudUsername?: string;
   },
 ): (request: Request) => Promise<Response> {
   const distRoot = distRootOf(options.playgroundDist);
   const feedTree: FeedTree =
     options.feedTree ??
     (options.feedDir ? new NodeFsFeedTree(options.feedDir) : new MemoryFeedTree());
+  const normalizedCloudUsername = (() => {
+    if (!options.cloudUsername) return undefined;
+    const clean = normalizeCloudUsername(options.cloudUsername);
+    if (!isValidCloudUsername(clean)) {
+      throw new Error(`Invalid cloudUsername "${options.cloudUsername}"`);
+    }
+    return clean;
+  })();
   return async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
@@ -467,7 +497,11 @@ export function createHandler(
               request.method === 'OPTIONS' ? 'OPTIONS' : method,
               path.slice('/api'.length) || '/',
               url,
-              { readonly: options.mcpReadonly, authToken: options.mcpToken },
+              {
+                readonly: options.mcpReadonly,
+                authToken: options.mcpToken,
+                cloudUsername: normalizedCloudUsername,
+              },
             )
           : notFound();
       }
@@ -490,6 +524,23 @@ export function createHandler(
         return json(exportAgentCapabilitiesManifest({ deploymentTarget: 'server' }), 200);
       }
       if (db) {
+        if (path.startsWith('/@')) {
+          const parsedCloud = parseCloudHandlePath(path);
+          if (parsedCloud?.kind === 'feed') {
+            if (!normalizedCloudUsername || parsedCloud.username !== normalizedCloudUsername) {
+              return notFound();
+            }
+            return await servePublishedFeed(
+              feedTree,
+              request.method === 'OPTIONS' ? 'OPTIONS' : method,
+              parsedCloud.assetPath,
+            );
+          }
+          // `/@<username>/<notebook-slug>` falls through to SPA shell when handle matches
+          if (parsedCloud?.kind === 'notebook' && normalizedCloudUsername && parsedCloud.username !== normalizedCloudUsername) {
+            return notFound();
+          }
+        }
         const feedAsset = isPublishedFeedAssetPath(path);
         if (feedAsset !== null) {
           return await servePublishedFeed(feedTree, request.method === 'OPTIONS' ? 'OPTIONS' : method, feedAsset);

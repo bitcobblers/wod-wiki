@@ -18,12 +18,14 @@ import {
 } from './uiToolSpecs';
 
 function buildPeekTargetFromArgs(args: {
-  kind?: 'effort' | 'equipment' | 'tag' | 'unrecognized' | 'note' | 'notebook' | 'day';
+  kind?: 'effort' | 'equipment' | 'tag' | 'unrecognized' | 'note' | 'notebook' | 'day' | 'schedule' | 'session' | 'guide';
   slug?: string;
   label?: string;
   tagType?: string;
   term?: string;
   noteId?: string;
+  scheduleId?: string;
+  sessionId?: string;
   title?: string;
   date?: string;
 }): PeekBridgeTarget {
@@ -69,6 +71,23 @@ function buildPeekTargetFromArgs(args: {
     case 'day':
       if (!args.date?.trim()) throw new Error("'date' is required when kind=\"day\".");
       return { kind: 'day', date: args.date.trim() };
+    case 'schedule':
+      if (!args.scheduleId?.trim()) throw new Error("'scheduleId' is required when kind=\"schedule\".");
+      return { kind: 'schedule', scheduleId: args.scheduleId.trim() };
+    case 'session':
+      if (!args.sessionId?.trim()) throw new Error("'sessionId' is required when kind=\"session\".");
+      return {
+        kind: 'session',
+        sessionId: args.sessionId.trim(),
+        ...(args.title?.trim() ? { title: args.title.trim() } : {}),
+      };
+    case 'guide':
+      if (!args.slug?.trim()) throw new Error("'slug' is required when kind=\"guide\".");
+      return {
+        kind: 'guide',
+        slug: args.slug.trim(),
+        ...(args.title?.trim() ? { title: args.title.trim() } : {}),
+      };
     default:
       throw new Error("'kind' is required when action=\"open\".");
   }
@@ -89,7 +108,7 @@ export function usePeekEntityWebMcp(): void {
     name: 'ui_peek_entity',
     title: 'Inspect, Open, or Close Entity Peek Drawer',
     description:
-      'Read active Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, or day (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.',
+      'Read active URL-backed `?peek=` Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, day, schedule, session, or guide (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.',
     inputSchema: uiPeekEntitySchema,
     annotations: {
       title: 'Inspect or Control Entity Peek Drawer',

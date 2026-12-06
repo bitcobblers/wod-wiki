@@ -26,10 +26,13 @@ export {
   exportNote,
   exportFeedRepositoryToDirectory,
   exportFeedRepositoryZip,
+  getOutboundFeedStatus,
   importFromZip,
   pickFile,
   publishSelfHostedFeed,
   supportsDirectoryPicker,
+  type OutboundFeedStatus,
+  type ServerFeedPublishResult,
 } from '@/services/ExportImportService';
 
 // ── Unload session durability ─────────────────────────────────────────────

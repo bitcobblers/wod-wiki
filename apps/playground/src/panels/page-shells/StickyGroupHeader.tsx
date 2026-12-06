@@ -104,7 +104,7 @@ export function StickyGroupHeader({
             aria-expanded={!isCollapsed}
             onClick={handleToggle}
             className={cn(
-              'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+              'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border px-2 py-1 max-lg:min-h-11 max-lg:min-w-11 max-lg:px-3 font-mono text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
               isCollapsed
                 ? 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15'
                 : 'border-transparent bg-transparent text-muted-foreground hover:border-border/70 hover:bg-muted/75 hover:text-foreground',

@@ -1,0 +1,147 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  NotebookLandingHeader,
+  experienceModeDefaultLayout,
+  layoutToExperienceMode,
+} from './NotebookLandingHeader'
+import { TEST_IDS } from '@/lib/testIds'
+
+const USER_CAPS = {
+  slug: 'strength-block',
+  isBuiltIn: false,
+  isSystem: false,
+  canEdit: true,
+  canDelete: true,
+  canTogglePublic: true,
+}
+
+const READONLY_CAPS = {
+  slug: 'defaults',
+  isBuiltIn: true,
+  isSystem: true,
+  canEdit: false,
+  canDelete: false,
+  canTogglePublic: false,
+}
+
+describe('NotebookLandingHeader', () => {
+  it('maps LayoutMode <-> NotebookExperienceMode cleanly', () => {
+    expect(layoutToExperienceMode('cards')).toBe('wiki')
+    expect(layoutToExperienceMode('rows')).toBe('wiki')
+    expect(layoutToExperienceMode('feed')).toBe('wiki')
+    expect(layoutToExperienceMode('agenda')).toBe('calendar')
+    expect(layoutToExperienceMode('planner')).toBe('calendar')
+    expect(experienceModeDefaultLayout('wiki')).toBe('cards')
+    expect(experienceModeDefaultLayout('calendar')).toBe('agenda')
+  })
+
+  it('renders notebook metadata, Wiki/Calendar switcher, Add Note/Page, and Publish hook', () => {
+    const onModeChange = vi.fn()
+    const onAddNote = vi.fn()
+    const onAddPage = vi.fn()
+    const onOpenPublish = vi.fn()
+
+    render(
+      <NotebookLandingHeader
+        slug="strength-block"
+        title="Strength Block"
+        icon="🏋️"
+        description="12-week linear progression"
+        isPublic={false}
+        caps={USER_CAPS}
+        memberCount={5}
+        datedCount={3}
+        undatedCount={2}
+        overrideCount={2}
+        layout="cards"
+        onModeChange={onModeChange}
+        onAddNote={onAddNote}
+        onAddPage={onAddPage}
+        onOpenPublish={onOpenPublish}
+      />,
+    )
+
+    expect(screen.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER)).toBeDefined()
+    expect(screen.getByTestId(TEST_IDS.STREAM_PAGE_HEADING).textContent).toBe('Strength Block')
+    expect(screen.getByText('notebook/strength-block')).toBeDefined()
+    expect(screen.getByText('5 notes')).toBeDefined()
+    expect(screen.getByText('2 wiki · 3 dated')).toBeDefined()
+    expect(screen.getByText('2 overrides')).toBeDefined()
+
+    const wikiBtn = screen.getByTestId(TEST_IDS.NOTEBOOK_MODE_WIKI)
+    const calBtn = screen.getByTestId(TEST_IDS.NOTEBOOK_MODE_CALENDAR)
+    expect(wikiBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(calBtn.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(calBtn)
+    expect(onModeChange).toHaveBeenCalledWith('calendar')
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_ADD_NOTE_BTN))
+    expect(onAddNote).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_ADD_PAGE_BTN))
+    expect(onAddPage).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_PUBLISH))
+    expect(onOpenPublish).toHaveBeenCalledWith('strength-block')
+  })
+
+  it('supports inline README editing and saving', async () => {
+    const onSaveReadme = vi.fn().mockResolvedValue(undefined)
+
+    render(
+      <NotebookLandingHeader
+        slug="guides-custom"
+        title="My Guides"
+        isPublic={true}
+        caps={USER_CAPS}
+        memberCount={1}
+        datedCount={0}
+        undatedCount={1}
+        overrideCount={0}
+        layout="cards"
+        onModeChange={vi.fn()}
+        onAddNote={vi.fn()}
+        onAddPage={vi.fn()}
+        onSaveReadme={onSaveReadme}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN))
+    const editor = screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR) as HTMLTextAreaElement
+    fireEvent.change(editor, { target: { value: 'Welcome to my wiki!' } })
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN))
+
+    await waitFor(() => {
+      expect(onSaveReadme).toHaveBeenCalledWith('Welcome to my wiki!')
+    })
+  })
+
+  it('hides write & publish actions for read-only built-in notebooks', () => {
+    render(
+      <NotebookLandingHeader
+        slug="defaults"
+        title="Defaults"
+        isPublic={false}
+        caps={READONLY_CAPS}
+        memberCount={10}
+        datedCount={0}
+        undatedCount={10}
+        overrideCount={0}
+        layout="cards"
+        onModeChange={vi.fn()}
+        onAddNote={vi.fn()}
+        onAddPage={vi.fn()}
+        onOpenPublish={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Built-in')).toBeDefined()
+    expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_ADD_NOTE_BTN)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_ADD_PAGE_BTN)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_PUBLISH)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+  })
+})

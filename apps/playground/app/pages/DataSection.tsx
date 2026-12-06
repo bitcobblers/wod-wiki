@@ -12,8 +12,10 @@
  */
 
 import { useEffect, useState } from 'react'
-import { RefreshCw, CheckCircle2, AlertCircle, CloudOff, Database, Server, Check, Lock, Search, Download, ArchiveRestore } from 'lucide-react'
+import { RefreshCw, CheckCircle2, AlertCircle, CloudOff, Database, Server, Check, Lock, Search, Download, ArchiveRestore, Upload } from 'lucide-react'
 import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
+import { TEST_IDS } from '@/lib/testIds'
+import { PublishFeedDialog } from '@/components/organisms/feed/PublishFeedDialog'
 import {
   readDataSettings,
   connectTurso,
@@ -500,6 +502,7 @@ const portableContentProvider = new IndexedDBContentProvider()
 
 function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean }) {
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false)
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     if (busyAction) return
@@ -585,8 +588,19 @@ function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean 
         </Button>
       </div>
       <div className="border-t border-border pt-3 flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          disabled={busyAction !== null}
+          data-testid={TEST_IDS.PUBLISH_FEED_OPEN_BTN}
+          onClick={() => setPublishDialogOpen(true)}
+          className="gap-1.5"
+        >
+          <Upload className="size-3.5" />
+          <span>Publish Feed…</span>
+        </Button>
         {isApiBuild ? (
           <Button
+            variant="outline"
             size="sm"
             disabled={busyAction !== null}
             data-testid="data-publish-server-feed"
@@ -605,6 +619,7 @@ function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean 
         ) : (
           <>
             <Button
+              variant="outline"
               size="sm"
               disabled={busyAction !== null}
               aria-busy={busyAction === 'pub-zip'}
@@ -651,6 +666,7 @@ function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean 
           </>
         )}
       </div>
+      <PublishFeedDialog open={publishDialogOpen} onOpenChange={setPublishDialogOpen} />
     </div>
   )
 }

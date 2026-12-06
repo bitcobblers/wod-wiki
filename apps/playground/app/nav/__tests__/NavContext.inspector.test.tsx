@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import {
   NavProvider,
   initialNavState,
@@ -185,5 +185,68 @@ describe('NavContext inspector/peek coordination & steady L2 contract', () => {
       render(<OptionalNavProbe onCapture={() => {}} />),
     ).not.toThrow();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('pushes ?peek= to router history on open, preserves ?q=, closes on Browser Back, and hydrates deep-links', () => {
+    let capturedNav: NavContextValue | null = null;
+    let latestLocation = '';
+    let goBack: (() => void) | null = null;
+
+    function UrlProbe() {
+      const nav = useNav();
+      const loc = useLocation();
+      const navigate = useNavigate();
+      capturedNav = nav;
+      latestLocation = `${loc.pathname}${loc.search}`;
+      goBack = () => void navigate(-1);
+      return null;
+    }
+
+    // 1. Open from /efforts?q=:effort{} -> pushes ?peek=effort:back-squat -> Back restores /efforts?q=:effort{}
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/efforts?q=%3Aeffort%7B%7D']}>
+        <NavProvider tree={[]}>
+          <UrlProbe />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    expect(capturedNav!.peekTarget).toBeNull();
+    expect(latestLocation).toBe('/efforts?q=%3Aeffort%7B%7D');
+
+    act(() => {
+      capturedNav!.openPeek?.({ kind: 'effort', slug: 'back-squat', label: 'Back Squat' });
+    });
+
+    expect(capturedNav!.peekTarget).toEqual({ kind: 'effort', slug: 'back-squat', label: 'Back Squat' });
+    expect(latestLocation).toBe('/efforts?q=%3Aeffort%7B%7D&peek=effort:back-squat');
+
+    // Simulate Browser Back popping the pushed ?peek= history entry
+    act(() => {
+      goBack!();
+    });
+
+    expect(latestLocation).toBe('/efforts?q=%3Aeffort%7B%7D');
+    expect(capturedNav!.peekTarget).toBeNull();
+    unmount();
+
+    // 2. Deep-link directly to /journal?peek=day:2026-12-06 -> hydrates immediately & close replaces URL in place
+    render(
+      <MemoryRouter initialEntries={['/journal?peek=day:2026-12-06']}>
+        <NavProvider tree={[]}>
+          <UrlProbe />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    expect(capturedNav!.peekTarget).toEqual({ kind: 'day', date: '2026-12-06' });
+    expect(latestLocation).toBe('/journal?peek=day:2026-12-06');
+
+    act(() => {
+      capturedNav!.closePeek?.();
+    });
+
+    expect(capturedNav!.peekTarget).toBeNull();
+    expect(latestLocation).toBe('/journal');
   });
 });

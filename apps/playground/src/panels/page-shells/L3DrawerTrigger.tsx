@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
+import { TEST_IDS } from '@/lib/testIds';
 import { useIsMobile } from '../../../app/hooks/useIsMobile';
-import { useNav } from '../../../app/nav/NavContext';
+import { useNav, useOptionalNav } from '../../../app/nav/NavContext';
 import { hasVisibleMenuEntries } from '../../../app/nav/SecondaryNav';
 
 const DESKTOP_2XL_QUERY = '(min-width: 1520px)';
@@ -79,30 +80,38 @@ export function useL3DrawerState(): L3DrawerState {
  */
 export function L3DrawerTrigger() {
   const { railHasContent, hasAppliedFilters, openRightDrawer } = useL3DrawerState();
+  const nav = useOptionalNav();
   const is2xl = useIs2xlViewport();
   const isMobile = useIsMobile();
   if (!railHasContent || is2xl || isMobile) return null;
 
+  const hasOutlineOnly =
+    Boolean(nav?.l3Items && nav.l3Items.length > 0) &&
+    !hasVisibleMenuEntries(nav?.l3Connections) &&
+    !(nav?.l3Actions && nav.l3Actions.length > 0) &&
+    !nav?.analyticsControls;
+  const label = hasOutlineOnly ? 'Outline' : 'Details';
+
   return (
     <Button
       type="button"
-      variant="ghost"
-      size="icon"
+      variant="outline"
+      size="sm"
       onClick={openRightDrawer}
-      aria-label="Page options"
-      title="Page options (⌘.)"
-      data-testid="l3-drawer-trigger"
-      className="relative hidden lg:inline-flex 2xl:hidden text-muted-foreground hover:text-foreground"
+      aria-label={label}
+      title={`${label} (⌘.)`}
+      data-testid={TEST_IDS.L3_DRAWER_TRIGGER}
+      className="relative hidden lg:inline-flex 2xl:hidden h-8 gap-1.5 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
     >
-      <SlidersHorizontal className="size-4" aria-hidden="true" />
+      <PanelRight className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
       {hasAppliedFilters && (
         <span
           data-testid="header-filters-active"
-          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-amber-500"
+          className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning"
           aria-hidden="true"
         />
       )}
-      <span className="sr-only">Page options</span>
     </Button>
   );
 }

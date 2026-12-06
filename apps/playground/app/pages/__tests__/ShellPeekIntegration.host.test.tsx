@@ -361,7 +361,7 @@ describe('Wave 2 Cross-Slice Integration (Shell + EntityPeek + Inspector + WebMC
       );
     }
 
-    // 1. <lg mobile: NO top-right L3DrawerTrigger or "Open page options"; thumb-zone dock owns L3 sheet
+    // 1. <lg mobile: NO L3DrawerTrigger; header ⋮ opens the unified mobile L3 bottom sheet
     mockViewport({ is2xl: false, isMobile: true });
     host = await renderWithPlaygroundHost(
       <IntegratedShellHost>
@@ -374,8 +374,7 @@ describe('Wave 2 Cross-Slice Integration (Shell + EntityPeek + Inspector + WebMC
     expect(screen.queryByRole('button', { name: 'Open page options' })).toBeNull();
     expect(screen.queryByTestId(TEST_IDS.L3_INLINE_RAIL)).toBeNull();
 
-    const dock = screen.getByTestId(TEST_IDS.ACTIONS_DOCK);
-    const overflowBtn = within(dock).getByTestId(TEST_IDS.ACTIONS_OVERFLOW);
+    const overflowBtn = screen.getByTestId(TEST_IDS.ACTIONS_OVERFLOW);
     fireEvent.click(overflowBtn);
 
     const mobileL3Sheet = await screen.findByTestId(TEST_IDS.ACTIONS_SHEET_L3);

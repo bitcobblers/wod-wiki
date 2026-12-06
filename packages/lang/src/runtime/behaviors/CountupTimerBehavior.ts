@@ -59,22 +59,22 @@ export class CountupTimerBehavior implements IRuntimeBehavior {
             polarity: this.config.polarity ?? 'work',
         })]);
 
-        // Pause — close current span
+        // Pause — close current span (bubble so parent timers pause alongside nested active blocks)
         this.subscriptions.push(
             ctx.subscribe('timer:pause', (_event, pCtx) => {
                 if (this.isPaused) return [];
                 if (mutateTimerSpans(pCtx, closeCurrentSpan)) this.isPaused = true;
                 return [];
-            })
+            }, { scope: 'bubble' })
         );
 
-        // Resume — open a new span
+        // Resume — open a new span (bubble so parent timers resume alongside nested active blocks)
         this.subscriptions.push(
             ctx.subscribe('timer:resume', (_event, rCtx) => {
                 if (!this.isPaused) return [];
                 if (mutateTimerSpans(rCtx, openSpan)) this.isPaused = false;
                 return [];
-            })
+            }, { scope: 'bubble' })
         );
 
         return [];

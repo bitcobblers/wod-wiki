@@ -110,10 +110,10 @@ describe('noteOwnership — source-aware zone / up / stamps', () => {
     expect(own.stamps).toEqual(['/effort/grace'])
   })
 
-  it('playground note: notebooks zone (the playgrounds view lives inside it), list up, /playground/ stamp', () => {
+  it('playground note: journal zone (playgrounds folded into journal), journal-scoped up, /playground/ stamp', () => {
     const own = noteOwnership({ id: '018f3c2a-0000-7000-8000-000000000001', type: 'playground' })
-    expect(own.zone).toBe('notebooks')
-    expect(own.up).toMatchObject({ title: 'Playgrounds', to: '/playgrounds' })
+    expect(own.zone).toBe('journal')
+    expect(own.up).toMatchObject({ title: 'Playgrounds', to: `/journal?q=${encodeURIComponent(':playground{}')}` })
     expect(own.stamps).toEqual(['/playground/018f3c2a-0000-7000-8000-000000000001'])
   })
 

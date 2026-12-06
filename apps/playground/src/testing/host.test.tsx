@@ -488,7 +488,6 @@ describe('PlaygroundTestHost', () => {
       { name: 'pages', path: ROUTE_PATTERNS.pages },
       { name: 'tags', path: ROUTE_PATTERNS.tags },
       { name: 'sessions', path: ROUTE_PATTERNS.sessions },
-      { name: 'playgrounds', path: ROUTE_PATTERNS.playgrounds },
       { name: 'load', path: ROUTE_PATTERNS.load },
       { name: 'loadJournal', path: ROUTE_PATTERNS.loadJournal },
       { name: 'efforts', path: ROUTE_PATTERNS.efforts },
@@ -664,7 +663,7 @@ describe('PlaygroundTestHost', () => {
         ...POPULATED_ROUTES.map((r) => r.name),
       ]);
       expect(covered).toEqual(new Set(Object.keys(ROUTE_PATTERNS)));
-      expect(covered.size).toBe(44);
+      expect(covered.size).toBe(43);
     });
 
     for (const route of POPULATED_ROUTES) {
@@ -968,7 +967,7 @@ describe('PlaygroundTestHost', () => {
           expect(screen.getByRole('heading', { level: 1, name: 'Trends Dashboard' })).toBeTruthy();
         });
 
-        const explorerBtn = screen.getAllByRole('button', { name: /^Explorer$/ })[0]!;
+        const explorerBtn = screen.getAllByRole('button', { name: /^(Metric )?Explorer$/ })[0]!;
         fireEvent.click(explorerBtn);
 
         await waitFor(() => {

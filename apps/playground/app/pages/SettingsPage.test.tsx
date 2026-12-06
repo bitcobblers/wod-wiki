@@ -71,6 +71,7 @@ describe('SettingsPage', () => {
       expect(screen.getByText('Audio Feedback')).toBeDefined()
       expect(screen.getByTestId('sound-toggle')).toBeDefined()
       expect(screen.getByTestId('play-test-sound-btn')).toBeDefined()
+      expect(screen.getByTestId('settings-support-link')).toBeDefined()
 
       expect(screen.getByText('Developer Diagnostics')).toBeDefined()
       expect(screen.getByTestId('debug-mode-toggle')).toBeDefined()

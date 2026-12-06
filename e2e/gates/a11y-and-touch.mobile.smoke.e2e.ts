@@ -169,17 +169,18 @@ for (const { route, primaryTestId, primaryLabel } of MOBILE_SURFACE_GATES) {
     await openReadyMobileRoute(page, route);
     await expectWcag21AA(page);
 
-    // Sticky mobile header primary controls (no top-right Open page options on mobile; dock owns L3/page sheet)
+    // Sticky mobile header controls + 5-slot mobile bottom navigation bar
     await expectTouchable(page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN), `${route} Open navigation`);
-    await expect(page.getByRole('button', { name: 'Open page options' })).toHaveCount(0);
     await expectTouchable(
       page.locator('header').getByRole('button', { name: /Cast to TV/i }),
       `${route} Cast to TV button`,
     );
-
-    // Mobile thumb-dock search + route primary CTA
-    await expectTouchable(page.getByTestId('search-fab'), `${route} Search FAB`);
-    await expectTouchable(page.getByTestId(primaryTestId), primaryLabel);
+    await expectTouchable(page.getByTestId(TEST_IDS.SEARCH_FAB), `${route} Header Search`);
+    const bottomNav = page.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV);
+    await expect(bottomNav).toBeVisible();
+    await expectTouchable(bottomNav.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV_CREATE), `${route} Bottom Nav Create (${primaryLabel})`);
+    await expectTouchable(bottomNav.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV_MORE), `${route} Bottom Nav More`);
+    void primaryTestId;
 
     expect(pageErrors, `Uncaught page errors on ${route}`).toEqual([]);
   });
@@ -202,14 +203,13 @@ test('Dashboard view (/dashboard/recovery-readiness) passes un-excluded WCAG 2.1
     page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN),
     '/dashboard/recovery-readiness Open navigation',
   );
-  await expect(page.getByRole('button', { name: 'Open page options' })).toHaveCount(0);
   await expectTouchable(
     page.getByTestId('actions-overflow'),
-    '/dashboard/recovery-readiness Dock Page options',
+    '/dashboard/recovery-readiness Header Page options',
   );
   await expectTouchable(
-    page.getByTestId('search-fab'),
-    '/dashboard/recovery-readiness Search FAB',
+    page.getByTestId(TEST_IDS.SEARCH_FAB),
+    '/dashboard/recovery-readiness Header Search',
   );
 
   expect(pageErrors).toEqual([]);
@@ -247,16 +247,14 @@ test('Mobile navigation & page-options drawers expose 44x44px rail/close/apply t
   await expect(navDrawer).toBeVisible();
 
   await expectTouchable(navDrawer.getByTestId(TEST_IDS.MOBILE_NAV_CLOSE), 'Close navigation');
-  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_JOURNAL), 'Rail Journal');
-  await expectTouchable(navDrawer.getByTestId('nav-l1-notebooks'), 'Rail Notebooks');
-  await expectTouchable(navDrawer.getByTestId('nav-l1-efforts'), 'Rail Efforts');
-  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_DASHBOARDS), 'Rail Dashboards');
-  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_SEARCH), 'Rail Find');
+  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_JOURNAL), 'Drawer Journal');
+  await expectTouchable(navDrawer.getByTestId('nav-l1-library'), 'Drawer Library');
+  await expectTouchable(navDrawer.getByTestId('nav-l1-analyze'), 'Drawer Analyze');
+  await expectTouchable(navDrawer.getByTestId('nav-l1-catalog'), 'Drawer Catalog');
+  await expectTouchable(navDrawer.getByTestId('nav-l1-guides'), 'Drawer Guides');
+  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_L1_SEARCH), 'Drawer Find');
   await expect(navDrawer.getByTestId('nav-profile')).toHaveCount(0);
-  await expectTouchable(navDrawer.getByTestId('nav-settings'), 'Rail Settings');
-  await expect(navDrawer.getByTestId('nav-l1-divider-home')).toBeVisible();
-  await expect(navDrawer.getByTestId('nav-l1-divider-analytics')).toBeVisible();
-  await expect(navDrawer.getByTestId('nav-l1-divider-catalog')).toBeVisible();
+  await expectTouchable(navDrawer.getByTestId(TEST_IDS.NAV_SETTINGS), 'Drawer Settings');
 
   const railResults = await new AxeBuilder({ page })
     .include('[data-testid="mobile-nav-drawer"] nav[aria-label="Primary"]')

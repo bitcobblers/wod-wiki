@@ -404,10 +404,9 @@ describe('resolveRouteView — canonical direct routes (/notebook, /effort, /das
     expect(retired.page).not.toBe('dashboardView')
   })
 
-  it('classifies /playgrounds as the playground listing stream', () => {
+  it('does not classify retired /playgrounds as a library stream (redirects to /journal in router)', () => {
     const view = resolveRouteView('/playgrounds', NO_PARAMS, makeDeps())
-    expect(view.page).toBe('library')
-    expect(view.workout.name).toBe('Playgrounds')
+    expect(view.page).not.toBe('library')
   })
 
   it('classifies /feed/:slug as the feed detail page and /notebook/:slug/:date/:item as the notebook item', () => {

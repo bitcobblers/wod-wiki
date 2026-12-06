@@ -49,8 +49,6 @@ export const ROUTE_PATTERNS = {
   /** /results/:sessionId — one session's execution detail (canonical). */
   sessionDetail: '/results/:sessionId',
   sessionDate: '/session/:date',
-  /** /playgrounds — list of all created playground entries. */
-  playgrounds: '/playgrounds',
   tracker: '/tracker/:runtimeId',
   run: '/run/:runtimeId',
   load: '/load',
@@ -86,4 +84,6 @@ export const LEGACY_REDIRECT_PATTERNS = {
   settingsData: '/settings/data',
   settingsDatabase: '/settings/database',
   settingsQueries: '/settings/queries',
+  /** Retired list route folded into `/journal?q=%3Aplayground%7B%7D` (ADR 0010). */
+  playgrounds: '/playgrounds',
 } as const;

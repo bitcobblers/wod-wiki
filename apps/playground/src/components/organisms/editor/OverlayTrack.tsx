@@ -320,6 +320,9 @@ export const OverlayTrack: React.FC<OverlayTrackProps> = ({
             view.focus();
           };
 
+          const isPassThroughSlot =
+            rect.type === "time" || rect.type === "log" || rect.type === "frontmatter";
+
           return (
             <div
               key={rect.sectionId}
@@ -330,11 +333,11 @@ export const OverlayTrack: React.FC<OverlayTrackProps> = ({
                 right: 0,
                 width: `${state.effectiveWidth}%`,
                 height: slotHeight,
-                pointerEvents: rect.type === "time" || rect.type === "log" ? "none" : "auto",
+                pointerEvents: isPassThroughSlot ? "none" : "auto",
                 transition: "width 150ms ease",
                 overflow: "visible",
               }}
-              onClick={rect.type !== "time" && rect.type !== "log" ? handleSlotClick : undefined}
+              onClick={!isPassThroughSlot ? handleSlotClick : undefined}
               onMouseEnter={() => setHoverSectionId(rect.sectionId)}
               onMouseLeave={() => setHoverSectionId(undefined)}
             >

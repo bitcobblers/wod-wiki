@@ -94,10 +94,10 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
     await expect(metInput).toBeVisible();
     await expect(properties.getByLabel('Value for discipline')).toBeVisible();
 
-    const dock = page.getByTestId('actions-dock');
+    const dock = page.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV);
     await expect(dock).toBeAttached();
 
-    // Tapping MET input must focus it cleanly without dock interception
+    // Tapping MET input must focus it cleanly without bottom-bar interception
     await metInput.click();
     await expect(metInput).toBeFocused();
 
@@ -117,8 +117,8 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
           }),
         y,
       );
-      const stepResult = await page.evaluate(() => {
-        const dockEl = document.querySelector<HTMLElement>('[data-testid="actions-dock"]');
+      const stepResult = await page.evaluate((bottomNavTestId) => {
+        const dockEl = document.querySelector<HTMLElement>(`[data-testid="${bottomNavTestId}"]`);
         if (!dockEl) return { revealed: false, hits: [] as string[] };
         const cs = getComputedStyle(dockEl);
         const dr = dockEl.getBoundingClientRect();
@@ -144,7 +144,7 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
           }
         }
         return { revealed: true, hits };
-      });
+      }, TEST_IDS.MOBILE_BOTTOM_NAV);
       if (stepResult.revealed) {
         revealedPositions += 1;
         conflicts.push(...stepResult.hits);

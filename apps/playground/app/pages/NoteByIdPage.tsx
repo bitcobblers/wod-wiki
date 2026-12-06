@@ -13,7 +13,7 @@ import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentPro
 import { storageService } from '@/services/storage'
 import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
-import { dayPath, notePath, pagePath, ROUTE_PATTERNS, runPath } from '../lib/routes'
+import { dayPath, notePath, pagePath, ROUTE_PATTERNS } from '../lib/routes'
 import { appendWidget, notebookOriginOfItem, resolveEntityScope } from '@bitcobblers/wod-wiki-wql'
 import { isNoteEditable, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
 import { journalSchedule, subscribeSchedule } from '../services/journalSchedule'
@@ -31,7 +31,7 @@ import {
 import { feedSourceById } from '@/services/feed/feedSources'
 import { captureStoredRun } from '@/services/runCapture'
 import { toast } from '@/hooks/use-toast'
-import { GitFork, Pencil, Play, RefreshCw } from 'lucide-react'
+import { BookOpen, Eye, GitFork, Pencil, Play, RefreshCw } from 'lucide-react'
 import { resolveNotePropertyStack } from '@/app/editor/runtimeTimerModel'
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog'
 import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
@@ -40,7 +40,7 @@ import { localDateKey } from '@/lib/dateFormat'
 import type { HistoryRecord } from '@/types/history'
 import type { Session } from '@/types/storage'
 import { onResultSaved } from '@/services/resultRecorder'
-import { pendingRuntimes } from '../runtimeStore'
+import { launchCapturedWorkoutRun } from '../lib/launchWorkoutRun'
 import type { ScriptBlock } from '@/components/Editor/types'
 import { useNotePageNav } from './shared/useNotePageNav'
 import { useNoteActions } from './shared/useNoteActions'
@@ -459,19 +459,12 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           );
           const refreshedRaw = await storageService.getNote(captured.note.id).catch(() => undefined);
           if (refreshedRaw) setRawNote(refreshedRaw);
-          pendingRuntimes.set(captured.session.id, {
-            block: captured.block,
-            noteId: captured.note.id,
-            captured,
-            returnTo: notePath(captured.note.id),
-          });
-          void navigate(runPath(captured.session.id));
+          launchCapturedWorkoutRun(captured, navigate, { returnTo: `${location.pathname}${location.search}` });
           return;
         }
         const captured = await draft.captureForRun(block, uuidv7());
         const targetNoteId = captured.note.id;
-        pendingRuntimes.set(captured.session.id, { block: captured.block, noteId: targetNoteId, captured, returnTo: notePath(targetNoteId) });
-        void navigate(runPath(captured.session.id));
+        launchCapturedWorkoutRun(captured, navigate, { returnTo: location.pathname.startsWith('/note/') ? notePath(targetNoteId) : `${location.pathname}${location.search}` });
       } catch (err) {
         toast({
           title: 'Workout not started',
@@ -747,7 +740,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                             data-testid={TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN}
                             onClick={() => noteActions.setPromotionOpen(true)}
                             aria-label={`Manage notebook membership (${notebookCount} notebook${notebookCount === 1 ? '' : 's'})`}
-                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/80 px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                           >
                             In {notebookCount} notebook
                             {notebookCount === 1 ? '' : 's'}
@@ -762,15 +755,39 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       </div>
                       {contextLinks.collections.length > 0 && (
                         <div aria-label="Notebooks" className="flex flex-wrap items-center gap-1.5">
-                          {contextLinks.collections.map((nb) => (
-                            <Link
-                              key={nb.id}
-                              to={nb.to}
-                              className="inline-flex items-center rounded-full border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
-                            >
-                              {nb.title}
-                            </Link>
-                          ))}
+                          {contextLinks.collections.map((nb) => {
+                            const slugMatch = nb.to?.match(/^\/notebook\/([^/?#]+)/)
+                            const nbSlug = slugMatch?.[1]
+                              ? decodeURIComponent(slugMatch[1])
+                              : nb.id.replace(/^notebook[/:]/, '')
+                            return (
+                              <Link
+                                key={nb.id}
+                                to={nb.to ?? ROUTE_PATTERNS.notebooks}
+                                onClick={(e) => {
+                                  if (
+                                    nav.openPeek &&
+                                    !e.metaKey &&
+                                    !e.ctrlKey &&
+                                    !e.shiftKey &&
+                                    !e.altKey &&
+                                    e.button === 0
+                                  ) {
+                                    e.preventDefault()
+                                    nav.openPeek({
+                                      kind: 'notebook',
+                                      slug: nbSlug,
+                                      title: nb.title,
+                                    })
+                                  }
+                                }}
+                                title={`Peek ${nb.title} notebook`}
+                                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <span>{nb.title}</span>
+                              </Link>
+                            )
+                          })}
                         </div>
                       )}
                       {results.length > 0 && (
@@ -788,7 +805,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                           variant="outline"
                           size="sm"
                           onClick={() => noteActions.setPromotionOpen(true)}
-                          className="h-7 px-2.5 text-[11px]"
+                          className="h-7 px-2.5 max-lg:min-h-11 max-lg:px-3 text-[11px]"
                         >
                           Add to notebook
                         </Button>
@@ -798,7 +815,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                         variant="outline"
                         size="sm"
                         onClick={() => noteActions.setPlacement('clone')}
-                        className="h-7 px-2.5 text-[11px]"
+                        className="h-7 px-2.5 max-lg:min-h-11 max-lg:px-3 text-[11px]"
                       >
                         Fork copy
                       </Button>
@@ -813,7 +830,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                         type="button"
                         size="sm"
                         onClick={() => void handleStartWorkout(firstRunnableBlock)}
-                        className="h-8 gap-1.5 px-3 text-xs"
+                        className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
                       >
                         <Play className="size-3.5" aria-hidden="true" />
                         Start / Log Workout
@@ -824,7 +841,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       variant="outline"
                       size="sm"
                       onClick={() => setForkOpen(true)}
-                      className="h-8 gap-1.5 px-3 text-xs"
+                      className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
                     >
                       <GitFork className="size-3.5" aria-hidden="true" />
                       Fork to My Notes
@@ -901,7 +918,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                             setEditingPageSlug(true)
                           }}
                           data-testid="note-edit-page-slug-btn"
-                          className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                          className="inline-flex items-center max-lg:min-h-11 max-lg:px-2 text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
                         >
                           Edit slug
                         </button>
@@ -986,8 +1003,8 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       noteBlocks={isReadOnly ? (entry.blocks ?? {}) : draft.committedBlocks}
                       sourceRevision={isReadOnly ? (entry.sourceRevision ?? 1) : draft.committedRevision}
                       readonly={isReadOnly}
-                      enableInlineRuntime={!ownershipMeta.isNonOwned}
-                      onStartWorkout={ownershipMeta.isNonOwned ? handleStartWorkout : undefined}
+                      enableInlineRuntime={false}
+                      onStartWorkout={handleStartWorkout}
                       theme={theme}
                       showLineNumbers={false}
                       onCompleteWorkout={handleCompleteWorkout}
@@ -996,6 +1013,29 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       onClosePeek={nav.closePeek}
                       placeholder="Write workout or notes here…"
                     />
+                  </div>
+                  <div
+                    data-testid={TEST_IDS.NOTE_EDITOR_PEEK_HINT}
+                    className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Eye className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      <span>
+                        {isReadOnly
+                          ? 'Click any movement, equipment, or #tag to peek details without leaving this note.'
+                          : 'Click any token pill or Ctrl/⌘+Click a movement, equipment, or #tag to peek without leaving your draft.'}
+                      </span>
+                    </span>
+                    {nav.openPeek && (
+                      <button
+                        type="button"
+                        onClick={() => nav.openPeek?.({ kind: 'guide', slug: 'syntax', title: 'Whiteboard Script Quick Reference' })}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:text-primary cursor-pointer"
+                      >
+                        <BookOpen className="size-3" aria-hidden="true" />
+                        <span>Syntax reference</span>
+                      </button>
+                    )}
                   </div>
                   {!isReadOnly && draft.saveError ? (
                     <p role="alert" className="text-sm text-destructive">
@@ -1006,7 +1046,19 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
               ) : (
                 <div className="flex items-center justify-center text-zinc-400 text-sm py-8">Loading…</div>
               )}
-              <WorkoutSessionsList sessions={results} />
+              <WorkoutSessionsList
+                sessions={results}
+                onPeekSession={
+                  nav.openPeek
+                    ? (sess) =>
+                        nav.openPeek?.({
+                          kind: 'session',
+                          sessionId: sess.id,
+                          title: entry.title,
+                        })
+                    : undefined
+                }
+              />
               <BlockHistory noteId={entry.id} blocks={isReadOnly ? (entry.blocks ?? {}) : draft.committedBlocks} sourceRevision={isReadOnly ? (entry.sourceRevision ?? 1) : draft.committedRevision} onRevert={isReadOnly ? undefined : draft.restoreRevision} />
               <ForkToMyNotesDialog
                 open={forkOpen}

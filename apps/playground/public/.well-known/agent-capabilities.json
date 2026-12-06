@@ -1995,7 +1995,7 @@
     {
       "name": "ui_peek_entity",
       "title": "Inspect, Open, or Close Entity Peek Drawer",
-      "description": "Read the active Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, or day (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.",
+      "description": "Read the active URL-backed `?peek=` Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, day, schedule, session, or guide (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.",
       "tier": 1,
       "surfaces": [
         "webmcp"
@@ -2030,11 +2030,14 @@
               "unrecognized",
               "note",
               "notebook",
-              "day"
+              "day",
+              "schedule",
+              "session",
+              "guide"
             ]
           },
           "slug": {
-            "description": "Canonical slug when kind is \"effort\", \"equipment\", or \"notebook\".",
+            "description": "Canonical slug when kind is \"effort\", \"equipment\", \"notebook\", or \"guide\".",
             "type": "string"
           },
           "label": {
@@ -2053,8 +2056,16 @@
             "description": "Target Note ID when kind=\"note\".",
             "type": "string"
           },
+          "scheduleId": {
+            "description": "Target ScheduleItem ID (or \"adhoc:<sessionId>\") when kind=\"schedule\".",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "Target Session ID when kind=\"session\".",
+            "type": "string"
+          },
           "title": {
-            "description": "Optional display title hint when kind is \"note\" or \"notebook\".",
+            "description": "Optional display title hint when kind is \"note\", \"notebook\", \"session\", or \"guide\".",
             "type": "string"
           },
           "date": {

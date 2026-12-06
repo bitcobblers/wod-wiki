@@ -64,20 +64,20 @@ jobs:
       - name: Typecheck packages
         run: bun run typecheck:package
 
-      - name: Typecheck API server
-        run: bun run typecheck:server
-
       - name: Check generated skill copies
         run: bun run check:skills
-
-      - name: Check agent action parity
-        run: bun run check:agent-parity
 
       - name: Unit tests (vitest workspace)
         run: bun run test:package
 
       - name: Build packages (ESM + CJS + DTS)
         run: bun run build:packages
+
+      - name: Check agent action parity
+        run: bun run check:agent-parity
+
+      - name: Typecheck API server
+        run: bun run typecheck:server
 
       - name: Build CLI web assets & smoke check
         run: bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts

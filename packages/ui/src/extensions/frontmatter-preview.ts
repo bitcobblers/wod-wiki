@@ -2096,7 +2096,7 @@ export class DefaultFrontmatterWidget extends WidgetType {
       addBtn.type = "button";
       addBtn.setAttribute("aria-label", "Add property");
       addBtn.className =
-        "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+        "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
       addBtn.appendChild(createPlusIcon());
       const addLabel = document.createElement("span");
       addLabel.textContent = "Add property";
@@ -2165,7 +2165,7 @@ export class DefaultFrontmatterWidget extends WidgetType {
         addMetricBtn.setAttribute("aria-label", "Add metric");
         addMetricBtn.setAttribute("data-testid", "editor-add-metric-note");
         addMetricBtn.className =
-          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
         addMetricBtn.appendChild(createPlusIcon());
         const addMetricLabel = document.createElement("span");
         addMetricLabel.textContent = "Add metric";
@@ -2201,7 +2201,7 @@ export class DefaultFrontmatterWidget extends WidgetType {
         addSummaryBtn.setAttribute("aria-label", "Add summary");
         addSummaryBtn.setAttribute("data-testid", "editor-add-summary-note");
         addSummaryBtn.className =
-          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
         addSummaryBtn.appendChild(createPlusIcon());
         const addSummaryLabel = document.createElement("span");
         addSummaryLabel.textContent = "Add summary";
@@ -2235,7 +2235,7 @@ export class DefaultFrontmatterWidget extends WidgetType {
         addTagBtn.type = "button";
         addTagBtn.setAttribute("aria-label", "Add tag");
         addTagBtn.className =
-          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
         addTagBtn.appendChild(createPlusIcon());
         const addTagLabel = document.createElement("span");
         addTagLabel.textContent = "Add tag";
@@ -2280,7 +2280,7 @@ export class DefaultFrontmatterWidget extends WidgetType {
         editYamlBtn.setAttribute("aria-label", "Edit YAML");
         editYamlBtn.setAttribute("data-testid", "editor-property-edit-yaml");
         editYamlBtn.className =
-          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+          "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
         const editYamlLabel = document.createElement("span");
         editYamlLabel.textContent = "Edit YAML";
         editYamlBtn.appendChild(editYamlLabel);
@@ -2379,7 +2379,7 @@ class EmptyFrontmatterWidget extends WidgetType {
     addBtn.type = "button";
     addBtn.setAttribute("aria-label", "Add property");
     addBtn.className =
-      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
     addBtn.appendChild(createPlusIcon());
     const addLabel = document.createElement("span");
     addLabel.textContent = "Add property";
@@ -2431,7 +2431,7 @@ class EmptyFrontmatterWidget extends WidgetType {
     addMetricBtn.setAttribute("aria-label", "Add metric");
     addMetricBtn.setAttribute("data-testid", "editor-add-metric-note");
     addMetricBtn.className =
-      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
     addMetricBtn.appendChild(createPlusIcon());
     const addMetricLabel = document.createElement("span");
     addMetricLabel.textContent = "Add metric";
@@ -2463,7 +2463,7 @@ class EmptyFrontmatterWidget extends WidgetType {
     addSummaryBtn.setAttribute("aria-label", "Add summary");
     addSummaryBtn.setAttribute("data-testid", "editor-add-summary-note");
     addSummaryBtn.className =
-      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
     addSummaryBtn.appendChild(createPlusIcon());
     const addSummaryLabel = document.createElement("span");
     addSummaryLabel.textContent = "Add summary";
@@ -2493,7 +2493,7 @@ class EmptyFrontmatterWidget extends WidgetType {
     addTagBtn.type = "button";
     addTagBtn.setAttribute("aria-label", "Add tag");
     addTagBtn.className =
-      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 cursor-pointer transition-colors select-none";
+      "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground px-1 py-1 max-lg:min-h-11 max-lg:px-2 cursor-pointer transition-colors select-none";
     addTagBtn.appendChild(createPlusIcon());
     const addTagLabel = document.createElement("span");
     addTagLabel.textContent = "Add tag";

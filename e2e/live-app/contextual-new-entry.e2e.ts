@@ -141,22 +141,22 @@ test.describe('JRN-03 — Contextual New Entry Creation & Title Persistence', ()
     await expect(page.getByTestId('new-entry-combo')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Cast to TV/ })).toBeVisible();
 
-    // Mobile 375x812 thumb-dock ordering & custom notebook New Note
+    // Mobile 375x812 5-slot bottom nav + top header Search/Page options (zero floating FABs)
     await page.setViewportSize({ width: 375, height: 812 });
     await app.journal.openStream();
-    await expect(page.getByTestId('new-entry-combo')).toHaveCount(1);
-    await expect(page.getByRole('button', { name: 'New Journal entry', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New journal note', exact: true })).toHaveCount(0);
+    const bottomNav = page.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV);
+    await expect(bottomNav).toBeVisible();
+    await expect(bottomNav.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV_CREATE)).toBeVisible();
     await expect(page.getByRole('button', { name: /Cast to TV/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open page options' })).toHaveCount(0);
+    await expect(page.getByTestId(TEST_IDS.SEARCH_FAB)).toBeVisible();
     await expect(page.getByTestId('actions-overflow')).toBeVisible();
 
-    const searchY = (await page.getByTestId('search-fab').boundingBox())!.y;
-    const newY = (await page.getByTestId(TEST_IDS.NEW_ENTRY_PRIMARY).boundingBox())!.y;
-    expect(searchY).toBeLessThan(newY);
+    const headerSearchY = (await page.getByTestId(TEST_IDS.SEARCH_FAB).boundingBox())!.y;
+    const bottomCreateY = (await bottomNav.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV_CREATE).boundingBox())!.y;
+    expect(headerSearchY).toBeLessThan(bottomCreateY);
 
     await app.notebooks.openNotebook('custom');
-    await expect(page.getByRole('button', { name: 'New Note', exact: true })).toBeVisible();
+    await expect(bottomNav.getByTestId(TEST_IDS.MOBILE_BOTTOM_NAV_CREATE)).toBeVisible();
 
     // Dashboard creation from WQL on guide vs absent on dashboard route (desktop + mobile)
     for (const viewport of [

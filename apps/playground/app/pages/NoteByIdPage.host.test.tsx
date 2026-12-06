@@ -475,8 +475,10 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('alert')?.textContent ?? null).toBeNull();
-      expect(screen.getByTestId('timer-stop-session')).toBeDefined();
+      expect(host.getLocation().pathname).toMatch(/^\/run\//);
     });
+    const runtimeId = host.getLocation().pathname.replace(/^\/run\//, '');
+    expect(pendingRuntimes.get(runtimeId)?.noteId).toBe('local-wod-template-note');
   });
 
   it('WW-019: holds non-definitive pending state and busy status during boot import, then auto-recovers once settled', async () => {

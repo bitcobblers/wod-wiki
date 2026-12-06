@@ -34,15 +34,15 @@ export function notePath(noteId: string): string {
 
 /** Build a fully-qualified path for a plan view */
 export function planPath(noteId: string): string {
-  return `/note/${noteId}/plan`;
+  return `/note/${encodeURIComponent(noteId)}/plan`;
 }
 
 /** Build a fully-qualified path for the track view */
 export function trackPath(noteId: string, sectionId?: string): string {
   if (sectionId) {
-    return `/note/${noteId}/track/${sectionId}`;
+    return `/note/${encodeURIComponent(noteId)}/track/${encodeURIComponent(sectionId)}`;
   }
-  return `/note/${noteId}/track`;
+  return `/note/${encodeURIComponent(noteId)}/track`;
 }
 
 /** /notebook/:slug — the canonical notebook landing. */
@@ -100,9 +100,9 @@ export function pagePath(slug: string): string {
   return `/page/${encodeURIComponent(slug)}`;
 }
 
-/** /playgrounds — the list of all created playground entries. */
+/** /journal?q=%3Aplayground%7B%7D — playground entries folded into Journal (ADR 0010). */
 export function playgroundsPath(): string {
-  return '/playgrounds';
+  return `/journal?q=${encodeURIComponent(':playground{}')}`;
 }
 
 export function effortsPath(): string {

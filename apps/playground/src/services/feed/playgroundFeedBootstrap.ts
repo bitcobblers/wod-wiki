@@ -21,7 +21,6 @@ import {
 
 export const PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS = [
   'samples-movement',
-  'samples-results',
 ] as const;
 
 const SUBSCRIPTIONS_STORAGE_KEY = 'wodwiki.seedSubscriptions';

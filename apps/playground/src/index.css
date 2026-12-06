@@ -95,6 +95,11 @@
     padding-right: 140px;
   }
 
+  html {
+    scroll-padding-top: calc(var(--mobile-sticky-top, 65px) + 16px);
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+
   html[data-mobile-editor-open="true"] {
     scroll-padding-top: calc(var(--mobile-sticky-top, 65px) + 16px);
     scroll-padding-bottom: calc(var(--mobile-editor-inset, 44svh) + 16px);

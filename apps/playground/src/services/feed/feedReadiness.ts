@@ -346,7 +346,7 @@ async function hasUnimportedAutoSyncFeed(
   for (const s of sources) {
     if (s.id === 'core' || !isFeedSubscribed(s.id) || !isFeedAutoSync(s.id)) continue;
     try {
-      // Index-only feeds (e.g. default samples-movement / samples-results)
+      // Index-only feeds (e.g. default samples-movement)
       // write `catalog:<id>` + `feed:index:<id>:<nb>` instead of `seed:<id>`
       // (feedSyncCore.ts). Checking only `seed:<id>` permanently tripped
       // `freshBootImporting` on every returning cold load (WW-036).

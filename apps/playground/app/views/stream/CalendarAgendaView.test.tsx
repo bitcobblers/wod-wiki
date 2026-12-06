@@ -114,3 +114,70 @@ describe('Calendar empty-search floating overlay', () => {
     expect(clearFilters).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('CalendarAgendaView & CalendarPlannerView peek-first clicks', () => {
+  it('invokes onInspectEntry when clicking a scheduled workout in Agenda instead of hard-routing via Link', () => {
+    const inspected: Entry[] = []
+    const scheduledEntry: Entry = {
+      ...makeDatedEntry('n-agenda-1', '2026-12-06', 'Fran Benchmark'),
+      scheduleItemId: 'sched-agenda-1',
+      overlayKind: 'planned',
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal?layout=agenda&month=2026-12']}>
+        <CalendarAgendaView
+          entries={[scheduledEntry]}
+          stickyOffset={0}
+          monthParam="2026-12"
+          onInspectEntry={(entry) => inspected.push(entry)}
+        />
+      </MemoryRouter>,
+    )
+
+    const titleBtn = screen.getByRole('button', { name: 'Fran Benchmark' })
+    fireEvent.click(titleBtn)
+    expect(inspected).toHaveLength(1)
+    expect(inspected[0]?.scheduleItemId).toBe('sched-agenda-1')
+  })
+
+  it('invokes onInspectEntry on mobile PlannerPhone when tapping a workout row', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('1023px') || query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia
+
+    try {
+      const inspected: Entry[] = []
+      const scheduledEntry: Entry = {
+        ...makeDatedEntry('n-phone-1', '2026-12-06', 'Cindy AMRAP'),
+        scheduleItemId: 'sched-phone-1',
+        overlayKind: 'planned',
+      }
+
+      render(
+        <MemoryRouter initialEntries={['/journal?layout=planner&month=2026-12']}>
+          <CalendarPlannerView
+            entries={[scheduledEntry]}
+            monthParam="2026-12"
+            onInspectEntry={(entry) => inspected.push(entry)}
+          />
+        </MemoryRouter>,
+      )
+
+      const titleBtn = screen.getByRole('button', { name: 'Cindy AMRAP' })
+      fireEvent.click(titleBtn)
+      expect(inspected).toHaveLength(1)
+      expect(inspected[0]?.scheduleItemId).toBe('sched-phone-1')
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+})

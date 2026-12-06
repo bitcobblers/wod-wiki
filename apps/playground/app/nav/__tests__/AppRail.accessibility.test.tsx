@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRail } from '../AppRail';
 import { NavProvider } from '../NavContext';
@@ -9,9 +9,10 @@ import { appNavTree } from '../appNavTree';
 afterEach(() => {
   cleanup();
 });
-describe('AppRail accessibility', () => {
-  it('exposes accessible names, titles, tooltips, and aria-current on active destination', () => {
-    const { container } = render(
+
+describe('AppRail accessibility & 5-zone labeled rail', () => {
+  it('places all primary rail links and utilities inside a single <nav aria-label="Primary"> landmark', () => {
+    const { container, getByRole, getByTestId } = render(
       <MemoryRouter initialEntries={['/']}>
         <NavProvider tree={appNavTree}>
           <AppRail onSearch={() => {}} />
@@ -19,30 +20,27 @@ describe('AppRail accessibility', () => {
       </MemoryRouter>,
     );
 
-    const controls = Array.from(container.querySelectorAll('button, a'));
-    expect(controls.length).toBeGreaterThan(0);
+    const primary = getByRole('navigation', { name: 'Primary' });
+    const allControls = Array.from(container.querySelectorAll('button, a'));
+    const navControls = Array.from(primary.querySelectorAll('button, a'));
 
-    for (const el of controls) {
-      // Must have aria-label or accessible text
+    // Every interactive rail control lives inside `<nav aria-label="Primary">` (no fragmented links outside nav)
+    expect(navControls.length).toBeGreaterThan(0);
+    expect(navControls.length).toBe(allControls.length);
+
+    for (const el of navControls) {
       const name = el.getAttribute('aria-label') || el.textContent;
       expect(name).toBeTruthy();
-
-      // Must have title attribute
-      const title = el.getAttribute('title');
-      expect(title).toBeTruthy();
-
-      // Must have visible tooltip element
-      const tooltip = el.querySelector('[role="tooltip"]');
-      expect(tooltip).not.toBeNull();
-      expect(tooltip?.textContent).toBeTruthy();
+      expect(el.getAttribute('title')).toBeTruthy();
     }
 
-    // Active destination should carry aria-current="page"
-    const homeBtn = container.querySelector('button[aria-current="page"]');
-    expect(homeBtn).not.toBeNull();
+    // Active destination carries aria-current="page" (single winner)
+    const activeControls = container.querySelectorAll('[aria-current="page"]');
+    expect(activeControls).toHaveLength(1);
+    expect(activeControls[0]).toBe(getByTestId('nav-l1-home'));
   });
 
-  it('renders every primary library destination with an accessible label, single Home button, and active highlight', () => {
+  it('renders 5 labeled task zones (Journal, Library, Analyze, Catalog, Guides) + bottom utility footer without Buy Me a Coffee', () => {
     const { container, getByRole, getByTestId } = render(
       <MemoryRouter initialEntries={['/']}>
         <NavProvider tree={appNavTree}>
@@ -52,53 +50,84 @@ describe('AppRail accessibility', () => {
     );
 
     expect(container.querySelectorAll('[data-testid="nav-l1-home"]')).toHaveLength(1);
+    expect(getByTestId('nav-l1-divider-home')).toBeTruthy();
 
     const primary = getByRole('navigation', { name: 'Primary' });
     const buttons = Array.from(primary.querySelectorAll('button'));
-    const labels = buttons.map(b => b.getAttribute('aria-label'));
+    const testIds = buttons.map(b => b.getAttribute('data-testid'));
 
-    expect(labels).toEqual([
-      'Notebooks',
-      'Journal',
-      'Pages',
-      'Dashboards',
-      'Sessions',
-      'Efforts',
-      'Equipment',
-      'Tags',
-    ]);
-
-    // Dividers separate Home | Notebooks/Journal/Pages | Dashboards/Sessions | Efforts/Equipment/Tags
-    expect(getByTestId('nav-l1-divider-home')).toBeTruthy();
-    const primaryChildren = Array.from(primary.children).map(el =>
-      el.tagName.toLowerCase() === 'hr'
-        ? `divider:${el.getAttribute('data-testid')}`
-        : el.getAttribute('data-testid'),
-    );
-    expect(primaryChildren).toEqual([
-      'nav-l1-notebooks',
+    expect(testIds).toEqual([
+      'nav-l1-home',
       'nav-l1-journal',
-      'nav-l1-pages',
-      'divider:nav-l1-divider-analytics',
-      'nav-l1-dashboards',
-      'nav-l1-sessions',
-      'divider:nav-l1-divider-catalog',
-      'nav-l1-efforts',
-      'nav-l1-equipment',
-      'nav-l1-tags',
+      'nav-l1-library',
+      'nav-l1-analyze',
+      'nav-l1-catalog',
+      'nav-l1-guides',
+      'nav-l1-search',
+      'nav-quick-utilities',
+      'nav-settings',
     ]);
 
-    // Bottom cluster: Find, Buy Me a Coffee, Settings (no direct Profile button)
-    const findBtn = getByTestId('nav-l1-search');
-    expect(findBtn.getAttribute('aria-label')).toBe('Find');
-    expect(findBtn.getAttribute('title')).toBe('Find (⌘/)');
-    expect(container.querySelector('[data-testid="nav-profile"]')).toBeNull();
-    expect(getByTestId('nav-settings')).toBeTruthy();
+    // Visible labels on all 5 primary task zones
+    for (const [testId, expectedLabel] of [
+      ['nav-l1-journal', 'Journal'],
+      ['nav-l1-library', 'Library'],
+      ['nav-l1-analyze', 'Analyze'],
+      ['nav-l1-catalog', 'Catalog'],
+      ['nav-l1-guides', 'Guides'],
+      ['nav-l1-search', 'Find'],
+      ['nav-quick-utilities', 'Quick'],
+      ['nav-settings', 'Settings'],
+    ] as const) {
+      expect(getByTestId(testId).textContent).toContain(expectedLabel);
+    }
 
-    const homeBtn = getByTestId('nav-l1-home');
-    expect(homeBtn.getAttribute('aria-label')).toBe('Wod Wiki home');
-    expect(homeBtn.getAttribute('aria-current')).toBe('page');
-    expect(homeBtn.className).toContain('bg-primary/10');
+    // Buy Me a Coffee moved out of L1 into Settings -> System / About
+    expect(container.querySelector('a[href*="buymeacoffee"]')).toBeNull();
+
+    // Settings preserves bottom-anchored version tooltip for smoke checks
+    const settingsBtn = getByTestId('nav-settings');
+    const settingsTooltip = settingsBtn.querySelector('[role="tooltip"]');
+    expect(settingsTooltip).not.toBeNull();
+    expect(settingsTooltip?.textContent).toMatch(/v.+/);
+  });
+
+  it('clears previous L1 active highlight cleanly after visiting /equipment or /tags', () => {
+    const { container, getByTestId } = render(
+      <MemoryRouter initialEntries={['/equipment']}>
+        <NavProvider tree={appNavTree}>
+          <AppRail onSearch={() => {}} />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    expect(getByTestId('nav-l1-catalog').getAttribute('aria-current')).toBe('page');
+    expect(container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+
+    // Navigate to Journal — Catalog highlight must clear completely
+    fireEvent.click(getByTestId('nav-l1-journal'));
+    expect(getByTestId('nav-l1-journal').getAttribute('aria-current')).toBe('page');
+    expect(getByTestId('nav-l1-catalog').getAttribute('aria-current')).toBeNull();
+    expect(container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  it('opens the Quick Utility Popover with Theme and Units controls', async () => {
+    const { getByTestId } = render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <NavProvider tree={appNavTree}>
+          <AppRail onSearch={() => {}} />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(getByTestId('nav-quick-utilities'));
+    await waitFor(() => {
+      expect(screen.getByTestId('nav-quick-utilities-popover')).toBeTruthy();
+    });
+    expect(screen.getByTestId('quick-theme-light')).toBeTruthy();
+    expect(screen.getByTestId('quick-theme-dark')).toBeTruthy();
+    expect(screen.getByTestId('quick-unit-kg')).toBeTruthy();
+    expect(screen.getByTestId('quick-unit-lb')).toBeTruthy();
   });
 
   it('renders visible labels, >=44px rows, dividers, and no floating tooltips in mobile-list mode', () => {
@@ -112,11 +141,10 @@ describe('AppRail accessibility', () => {
 
     expect(container.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
     expect(container.querySelectorAll('[data-testid="nav-l1-home"]')).toHaveLength(1);
-    expect(container.querySelectorAll('hr')).toHaveLength(3);
     expect(getByTestId('nav-l1-divider-home')).toBeTruthy();
     expect(getByTestId('nav-l1-divider-analytics')).toBeTruthy();
     expect(getByTestId('nav-l1-divider-catalog')).toBeTruthy();
-    expect(container.querySelector('[data-testid="nav-profile"]')).toBeNull();
+    expect(getByTestId('nav-l1-divider-learn')).toBeTruthy();
 
     const controls = Array.from(container.querySelectorAll('button, a'));
     expect(controls.length).toBeGreaterThan(0);
@@ -127,15 +155,13 @@ describe('AppRail accessibility', () => {
 
     for (const [testId, expectedText] of [
       ['nav-l1-home', 'Home'],
-      ['nav-l1-notebooks', 'Notebooks'],
       ['nav-l1-journal', 'Journal'],
-      ['nav-l1-pages', 'Pages'],
-      ['nav-l1-dashboards', 'Dashboards'],
-      ['nav-l1-sessions', 'Sessions'],
-      ['nav-l1-efforts', 'Efforts'],
-      ['nav-l1-equipment', 'Equipment'],
-      ['nav-l1-tags', 'Tags'],
+      ['nav-l1-library', 'Library'],
+      ['nav-l1-analyze', 'Analyze'],
+      ['nav-l1-catalog', 'Catalog'],
+      ['nav-l1-guides', 'Guides'],
       ['nav-l1-search', 'Find'],
+      ['nav-quick-utilities', 'Quick'],
       ['nav-settings', 'Settings'],
     ] as const) {
       expect(getByTestId(testId).textContent).toContain(expectedText);
@@ -143,7 +169,7 @@ describe('AppRail accessibility', () => {
 
     const homeBtn = getByTestId('nav-l1-home');
     expect(homeBtn.getAttribute('aria-current')).toBe('page');
-    expect(homeBtn.className).toContain('bg-primary/10');
+    expect(homeBtn.className).toContain('bg-primary/12');
   });
 
   it('keeps MobileSidebar open when tapping an inactive L1 section with an L2 panel and closes on active/Settings tap', () => {
@@ -158,7 +184,7 @@ describe('AppRail accessibility', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(getByTestId('nav-l1-notebooks'));
+    fireEvent.click(getByTestId('nav-l1-library'));
     expect(closeSpy).not.toHaveBeenCalled();
 
     fireEvent.click(getByTestId('nav-settings'));

@@ -635,4 +635,62 @@ describe('PaletteShell mobile keyboard adaptation', () => {
     await screen.findByRole('listbox')
     expect(screen.getByText('Fran')).toBeDefined()
   })
+
+  it('opens ?peek= via Shift+Enter and the explicit Peek (Eye) icon button without leaving the current page', async () => {
+    let latestLocation = ''
+    function LocationProbe() {
+      const loc = useLocation()
+      latestLocation = `${loc.pathname}${loc.search}`
+      return null
+    }
+
+    const effortItem: PaletteItem = {
+      id: 'entry:eff-back-squat',
+      label: 'Back Squat',
+      category: 'Efforts',
+      type: 'entry',
+      payload: {
+        id: 'eff-back-squat',
+        kind: 'effort',
+        sourceNotebook: 'efforts',
+        sourceNote: 'back-squat',
+        title: 'Back Squat',
+        date: null,
+        effort: { slug: 'back-squat', label: 'Back Squat' },
+      },
+    }
+    const search = mock(async (_q: string): Promise<PaletteItem[]> => [effortItem])
+
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <LocationProbe />
+        <PaletteShell />
+      </MemoryRouter>,
+    )
+
+    // 1. Click explicit Peek (Eye) button on the entity result
+    const res1 = openPalette({
+      wql: { initialQuery: ':effort{}', execute, defaultMode: 'find' },
+      sources: [{ id: 'wql-search', search }],
+    })
+    const peekBtn = await screen.findByTestId('palette-item-peek')
+    fireEvent.click(peekBtn)
+    expect(await res1).toEqual({ dismissed: true })
+    await waitFor(() => {
+      expect(latestLocation).toBe('/journal?peek=effort:back-squat')
+    })
+
+    // 2. Shift+Enter peeks without routing away
+    const res2 = openPalette({
+      wql: { initialQuery: ':effort{}', execute, defaultMode: 'find' },
+      sources: [{ id: 'wql-search', search }],
+    })
+    await screen.findByTestId('palette-item-peek')
+    const input = screen.getByTestId('palette-find-input')
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    expect(await res2).toEqual({ dismissed: true })
+    await waitFor(() => {
+      expect(latestLocation).toBe('/journal?peek=effort:back-squat')
+    })
+  })
 })

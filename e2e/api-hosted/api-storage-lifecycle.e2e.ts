@@ -97,7 +97,7 @@ test.describe('Hosted VITE_STORAGE=api + wod server SQLite lifecycle', () => {
     await app.page.addInitScript(() => {
       window.localStorage.setItem(
         'wodwiki.seedSubscriptions',
-        JSON.stringify({ 'samples-movement': false, 'samples-results': false }),
+        JSON.stringify({ 'samples-movement': false }),
       );
     });
   });

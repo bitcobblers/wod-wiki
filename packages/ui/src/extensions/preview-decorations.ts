@@ -428,7 +428,7 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
   },
   "&dark .cm-wod-dialect-time": {
     backgroundColor: "hsl(var(--metric-time) / 0.16)",
-    color: "color-mix(in srgb, hsl(var(--metric-time)) 78%, hsl(var(--foreground)))",
+    color: "color-mix(in srgb, hsl(var(--metric-time)) 30%, hsl(var(--foreground)))",
     borderColor: "hsl(var(--metric-time) / 0.34)",
   },
   "&dark .cm-wod-dialect-time:hover:not(:disabled)": {
@@ -446,7 +446,7 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
   },
   "&dark .cm-wod-dialect-log": {
     backgroundColor: "hsl(var(--metric-effort) / 0.16)",
-    color: "color-mix(in srgb, hsl(var(--metric-effort)) 78%, hsl(var(--foreground)))",
+    color: "color-mix(in srgb, hsl(var(--metric-effort)) 30%, hsl(var(--foreground)))",
     borderColor: "hsl(var(--metric-effort) / 0.34)",
   },
   "&dark .cm-wod-dialect-log:hover:not(:disabled)": {

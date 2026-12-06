@@ -36,7 +36,7 @@ describe('L3DrawerTrigger & JournalPageShell landmark parity', () => {
         <L3DrawerTrigger />
       </L3DrawerStateProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'Page options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
     unmount2xl();
 
     // <lg mobile: thumb-zone ResponsiveActionsDock owns L3, no top-right trigger
@@ -46,17 +46,20 @@ describe('L3DrawerTrigger & JournalPageShell landmark parity', () => {
         <L3DrawerTrigger />
       </L3DrawerStateProvider>,
     );
-    expect(screen.queryByRole('button', { name: 'Page options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
     unmountMobile();
 
-    // lg–2xl tablet/medium desktop: trigger renders cleanly
+    // lg–2xl tablet/medium desktop: labeled Details trigger with PanelRight icon renders cleanly
     setMockMedia(() => false);
     render(
       <L3DrawerStateProvider value={{ railHasContent: true, hasAppliedFilters: false, openRightDrawer: () => {} }}>
         <L3DrawerTrigger />
       </L3DrawerStateProvider>,
     );
-    expect(screen.getByRole('button', { name: 'Page options' })).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: 'Details' });
+    expect(trigger).toBeTruthy();
+    expect(trigger.textContent).toContain('Details');
+    expect(trigger.querySelector('svg.lucide-panel-right')).not.toBeNull();
   });
 
   it('renders a single <main> landmark when JournalPageShell is inside SidebarLayout', () => {

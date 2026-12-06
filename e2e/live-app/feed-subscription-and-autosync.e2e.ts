@@ -123,16 +123,13 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
       await expect(page.locator('a[href^="/c/"], a[href^="/collections"]')).toHaveCount(0);
       await expect(page.getByTestId('feed-settings-button')).toHaveCount(0);
 
-      // Reach /settings/sync through Settings L1 -> Sync L2 (desktop sidebar vs mobile drawer)
+      // Reach /settings/sync through Settings L1 -> Sync L2 (desktop sidebar vs mobile drill-down drawer)
       if (viewport.width === 375) {
         await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
         const drawer = page.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
         await expect(drawer).toBeVisible();
-        await drawer.getByTestId('nav-settings').click();
-        await expect(page).toHaveURL(/\/settings\/appearance$/);
-
-        await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
-        await expect(drawer).toBeVisible();
+        await drawer.getByTestId(TEST_IDS.NAV_SETTINGS).click();
+        await expect(drawer.getByTestId(TEST_IDS.MOBILE_NAV_BACK)).toBeVisible();
         await drawer.getByRole('button', { name: 'Sync', exact: true }).click();
       } else {
         await page.getByTestId('nav-settings').click();
@@ -628,12 +625,12 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
 
     // 3. WW-145: 2-source Sync now keeps pending state & progress until BOTH sources settle
     const movementBase = 'https://bitcobblers.github.io/wod-wiki-samples-movement/';
-    const resultsBase = 'https://bitcobblers.github.io/wod-wiki-samples-results/';
+    const yogaBase = 'https://bitcobblers.github.io/wod-wiki-sport-yoga/';
     let holdSync = false;
     const movementRequested = Promise.withResolvers<void>();
     const releaseMovement = Promise.withResolvers<void>();
-    const resultsRequested = Promise.withResolvers<void>();
-    const releaseResults = Promise.withResolvers<void>();
+    const yogaRequested = Promise.withResolvers<void>();
+    const releaseYoga = Promise.withResolvers<void>();
 
     await page.context().route(`${movementBase}manifest.json`, async (route) => {
       if (holdSync) {
@@ -679,23 +676,23 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
         },
       }),
     );
-    await page.context().route(`${resultsBase}manifest.json`, async (route) => {
+    await page.context().route(`${yogaBase}manifest.json`, async (route) => {
       if (holdSync) {
-        resultsRequested.resolve();
-        await releaseResults.promise;
+        yogaRequested.resolve();
+        await releaseYoga.promise;
       }
       await route.fulfill({
         json: {
           schema: 10,
           version: 6,
           builtAt: '2026-11-12T00:00:00.000Z',
-          name: 'Results Samples',
+          name: 'Yoga Examples',
           chunks: [],
           notebooks: [
             {
-              notebookId: 'notebook.results',
-              label: 'Results',
-              indexPath: 'indexes/notebooks/notebook.results.json',
+              notebookId: 'notebook.yoga',
+              label: 'Yoga',
+              indexPath: 'indexes/notebooks/notebook.yoga.json',
               version: 6,
               commit: 'v6',
               builtAt: '2026-11-12T00:00:00.000Z',
@@ -707,12 +704,12 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
         },
       });
     });
-    await page.context().route(`${resultsBase}indexes/notebooks/notebook.results.json`, (route) =>
+    await page.context().route(`${yogaBase}indexes/notebooks/notebook.yoga.json`, (route) =>
       route.fulfill({
         json: {
-          notebookId: 'notebook.results',
-          label: 'Results',
-          indexPath: 'indexes/notebooks/notebook.results.json',
+          notebookId: 'notebook.yoga',
+          label: 'Yoga',
+          indexPath: 'indexes/notebooks/notebook.yoga.json',
           version: 6,
           commit: 'v6',
           builtAt: '2026-11-12T00:00:00.000Z',
@@ -724,7 +721,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
       }),
     );
 
-    // Hydrate feedRegistryStore cleanly on /subscribe with only the 2 sample feeds subscribed
+    // Hydrate feedRegistryStore cleanly on /subscribe with only the 2 feeds subscribed
     await page.evaluate(() =>
       new Promise<void>((resolve, reject) => {
         const req = indexedDB.open('wodwiki-db');
@@ -738,7 +735,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
             key: 'feed:subscriptions',
             entries: {
               'samples-movement': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
-              'samples-results': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
+              'sport-yoga': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
             },
             updatedAt: Date.now(),
           });
@@ -749,8 +746,8 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     );
     await page.evaluate(() => {
       localStorage.removeItem('wodwiki.seedSources');
-      localStorage.setItem('wodwiki.seedSubscriptions', JSON.stringify({ 'samples-movement': true, 'samples-results': true }));
-      localStorage.setItem('wodwiki.seedAutoSync', JSON.stringify({ 'samples-movement': false, 'samples-results': false }));
+      localStorage.setItem('wodwiki.seedSubscriptions', JSON.stringify({ 'samples-movement': true, 'sport-yoga': true }));
+      localStorage.setItem('wodwiki.seedAutoSync', JSON.stringify({ 'samples-movement': false, 'sport-yoga': false }));
     });
 
     await app.goto('/subscribe');
@@ -801,7 +798,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
 
     // Resolve Source 1 -> banner and pending progress MUST remain mounted for Source 2
     releaseMovement.resolve();
-    await resultsRequested.promise;
+    await yogaRequested.promise;
     await expect(page.getByTestId('feed-library-notice')).toBeVisible();
     await expect(syncBtn).toBeDisabled();
     await expect(syncBtn).toHaveAttribute('aria-busy', 'true');
@@ -810,7 +807,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
 
     // Resolve Source 2 -> banner disappears and stays hidden after reload
     holdSync = false;
-    releaseResults.resolve();
+    releaseYoga.resolve();
     await expect(page.getByTestId('feed-library-notice')).toHaveCount(0, { timeout: 15_000 });
 
     await page.reload();

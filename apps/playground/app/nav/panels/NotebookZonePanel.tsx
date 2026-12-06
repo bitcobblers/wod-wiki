@@ -11,23 +11,19 @@
  */
 import { useLocation } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
-import { Calendar, FlaskConical, Library } from 'lucide-react'
+import { Calendar, Library } from 'lucide-react'
 
 import { ROUTE_PATTERNS } from '../../lib/routes'
 import {
   JOURNAL_STREAM_PROFILE,
   NOTEBOOKS_STREAM_PROFILE,
-  PLAYGROUNDS_STREAM_PROFILE,
 } from '../../views/stream/streamProfile'
 import type { NavPanelProps } from '../navTypes'
 import { startsWithAny } from '../appNavTree'
 import { createConditionsNavPanel } from './ConditionsNavPanel'
 
 const journalViewActive = (loc: Location): boolean =>
-  startsWithAny(loc.pathname, '/journal', '/day')
-
-const playgroundsViewActive = (loc: Location): boolean =>
-  startsWithAny(loc.pathname, '/playgrounds', '/playground')
+  startsWithAny(loc.pathname, '/journal', '/day', '/playground')
 
 const NotebooksConditionsPanel = createConditionsNavPanel({
   landingLabel: 'All notebooks',
@@ -35,7 +31,7 @@ const NotebooksConditionsPanel = createConditionsNavPanel({
   route: ROUTE_PATTERNS.notebooks,
   profile: NOTEBOOKS_STREAM_PROFILE,
   familyActive: (loc: Location) =>
-    startsWithAny(loc.pathname, '/notebooks', '/notebook', '/playgrounds', '/playground'),
+    startsWithAny(loc.pathname, '/notebooks', '/notebook'),
 })
 
 export const JournalViewConditionsPanel = createConditionsNavPanel({
@@ -46,23 +42,13 @@ export const JournalViewConditionsPanel = createConditionsNavPanel({
   familyActive: journalViewActive,
 })
 
-const PlaygroundsViewConditionsPanel = createConditionsNavPanel({
-  landingLabel: 'All playgrounds',
-  icon: FlaskConical,
-  route: ROUTE_PATTERNS.playgrounds,
-  profile: PLAYGROUNDS_STREAM_PROFILE,
-  familyActive: playgroundsViewActive,
-})
-
 /**
  * The notebooks-zone L2 panel selects the view by route identity: the
- * journal view's panel on /journal + /day/*, the playgrounds view's panel on
- * /playgrounds + /playground/*, the notebooks landing panel elsewhere in
- * the family.
+ * journal view's panel on /journal + /day/* + /playground/*, the notebooks
+ * landing panel elsewhere in the family.
  */
 export function NotebookZonePanel(props: NavPanelProps) {
   const location = useLocation()
   if (journalViewActive(location)) return <JournalViewConditionsPanel {...props} />
-  if (playgroundsViewActive(location)) return <PlaygroundsViewConditionsPanel {...props} />
   return <NotebooksConditionsPanel {...props} />
 }

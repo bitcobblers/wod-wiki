@@ -29,9 +29,9 @@ describe('Mobile drawer dismissal contract', () => {
     fireEvent.click(avatar)
     expect(closeMock).toHaveBeenCalledTimes(1)
 
-    // Clicking an L1 item (Notebooks) closes the drawer
-    const notebooks = screen.getByLabelText('Notebooks')
-    fireEvent.click(notebooks)
+    // Clicking an L1 item (Library) closes the drawer
+    const library = screen.getByLabelText('Library')
+    fireEvent.click(library)
     expect(closeMock).toHaveBeenCalledTimes(2)
 
     cleanup()
@@ -48,7 +48,7 @@ describe('Mobile drawer dismissal contract', () => {
     const tree = buildAppNavTree(() => {}, dummyRoutes)
 
     render(
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={['/page/guide-start']}>
         <NavProvider tree={tree}>
           <NavigationDrawerProvider close={closeMock}>
             <NavSidebar />

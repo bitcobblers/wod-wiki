@@ -19,7 +19,10 @@ import { useNav } from '../../app/nav/NavContext'
 import { useIsMobile } from '../../app/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
-import { ResponsiveActionsDockPort, ResponsiveActionsProvider } from '../../app/nav/ResponsiveActions'
+import { ResponsiveActionsDockPort, ResponsiveActionsHeaderControls, ResponsiveActionsProvider } from '../../app/nav/ResponsiveActions'
+import { MobileBottomNav } from '../../app/nav/MobileBottomNav'
+import { MobileNavDrawer } from '../../app/nav/MobileNavDrawer'
+import { useMobileChromeYield } from '../../app/nav/useMobileChromeYield'
 import { useSurfaceBusy } from '@/agent/surfaceBridges'
 import { feedProgressDetail, feedProgressLabel } from '@/services/feed/feedProgress'
 import { useActiveImportLabel, useFeedImportPending, useFeedReadiness, useFeedSyncProgress } from '@/services/feed/feedReadiness'
@@ -59,64 +62,6 @@ function CloseMenuIcon() {
     <svg data-slot="icon" viewBox="0 0 20 20" aria-hidden="true" className="[&>[data-slot=icon]]:size-5">
       <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
     </svg>
-  )
-}
-
-function MobileSidebar({
-  open,
-  close,
-  onSearch,
-  children,
-}: React.PropsWithChildren<{ open: boolean; close: () => void; onSearch?: () => void }>) {
-  const navBodyRef = useRef<HTMLDivElement>(null)
-  return (
-    <Drawer
-      side="start"
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) close()
-      }}
-    >
-      <DrawerBackdrop className="bg-black/30 dark:bg-black/30 transition-none data-[closed]:hidden lg:hidden" />
-      <DrawerContent
-        initialFocus={() => navBodyRef.current}
-        data-testid={TEST_IDS.MOBILE_NAV_DRAWER}
-        className="w-full max-w-none h-dvh max-h-dvh p-0 gap-0 rounded-none border-0 bg-card transition-none data-[closed]:hidden lg:hidden"
-      >
-        <DrawerTitle className="sr-only">Navigation</DrawerTitle>
-        <NavigationDrawerProvider close={close}>
-          <div className="flex h-full min-h-0 bg-card">
-            <div className="flex h-full w-[156px] sm:w-44 shrink-0 flex-col overflow-y-auto border-r border-zinc-950/5 bg-background/72 px-2 py-3 dark:border-white/5">
-              <AppRail
-                variant="mobile-list"
-                onSearch={() => {
-                  close()
-                  onSearch?.()
-                }}
-              />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <div className="flex items-center justify-end px-3 pt-3">
-                <DrawerClose
-                  render={
-                    <NavbarItem
-                      aria-label="Close navigation"
-                      title="Close navigation"
-                      data-testid={TEST_IDS.MOBILE_NAV_CLOSE}
-                    />
-                  }
-                >
-                  <CloseMenuIcon />
-                </DrawerClose>
-              </div>
-              <div ref={navBodyRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-                {children}
-              </div>
-            </div>
-          </div>
-        </NavigationDrawerProvider>
-      </DrawerContent>
-    </Drawer>
   )
 }
 
@@ -221,9 +166,10 @@ export function SidebarLayout({
   peekSlot?: React.ReactNode
   hideDesktopSidebar?: boolean
 }>) {
-  const [showSidebar, setShowSidebar] = useState(false)
+  const [showSidebar, setShowSidebarLocal] = useState(false)
   const is2xl = useIs2xlViewport()
   const isMobile = useIsMobile()
+  const location = useLocation()
   const {
     navState,
     dispatch,
@@ -232,11 +178,48 @@ export function SidebarLayout({
     analyticsControls,
   } = useNav()
 
+  // Keep local mobile sidebar state synchronized with NavContext.leftDrawerOpen /
+  // SET_LEFT_DRAWER so WebMCP `ui_preferences` can open/close the drawer while
+  // preserving explicit-close-only behavior across L1 route transitions inside
+  // MobileSidebar (and staying resilient to no-op test dispatches).
+  const setShowSidebar = useCallback(
+    (open: boolean) => {
+      setShowSidebarLocal(open)
+      dispatch({ type: 'SET_LEFT_DRAWER', open })
+    },
+    [dispatch],
+  )
+  const prevNavLeftRef = useRef(Boolean(navState?.leftDrawerOpen))
+  const prevPathRef = useRef(location.pathname)
+  const ignoreNextNavCloseRef = useRef(false)
+  useEffect(() => {
+    const nextLeft = Boolean(navState?.leftDrawerOpen)
+    const pathChanged = prevPathRef.current !== location.pathname
+    if (pathChanged) {
+      prevPathRef.current = location.pathname
+      // NavProvider resets leftDrawerOpen to false on pathname changes; ignore
+      // that automatic reset so MobileSidebar stays open across L1 switches
+      // until explicitly dismissed.
+      if (showSidebar && nextLeft) {
+        ignoreNextNavCloseRef.current = true
+      }
+    }
+    if (nextLeft !== prevNavLeftRef.current) {
+      prevNavLeftRef.current = nextLeft
+      if (!nextLeft && (pathChanged || ignoreNextNavCloseRef.current)) {
+        ignoreNextNavCloseRef.current = false
+        return
+      }
+      ignoreNextNavCloseRef.current = false
+      setShowSidebarLocal(nextLeft)
+    }
+  }, [navState?.leftDrawerOpen, location.pathname, showSidebar])
+
   // The home route and guide chapters suppress the 240px L2 sidebar
   // (hideDesktopSidebar), so the xl cap — budgeted for rail + sidebar — would
   // strand the remainder as dead space. They render wide instead; every other
   // route keeps the cap.
-  const isFullWidthRoute = useLocation().pathname === '/' || Boolean(hideDesktopSidebar)
+  const isFullWidthRoute = location.pathname === '/' || Boolean(hideDesktopSidebar)
   const showRightDrawer = Boolean(navState?.rightDrawerOpen)
   const inspectorActive = Boolean(navState?.inspectorDrawerOpen || peekTarget)
   const showPeekSlot = Boolean(peekTarget && peekSlot)
@@ -267,7 +250,7 @@ export function SidebarLayout({
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [showSidebar, showRightDrawer, peekTarget, setShowRightDrawer, closePeek])
+  }, [showSidebar, showRightDrawer, peekTarget, setShowSidebar, setShowRightDrawer, closePeek])
 
   // Keyboard shortcut `⌘.` / `Ctrl+.` toggles the L3 slide-over drawer when
   // the viewport is below `2xl` (1520px) and L3 has content.
@@ -320,54 +303,57 @@ export function SidebarLayout({
         {/* Desktop shell nav container — non-landmark wrapper so AppRail (<nav aria-label="Primary">)
             and NavSidebar (<nav aria-label="...">) stay flat sibling landmarks (no nested <nav>). */}
         <div data-shell-nav="desktop" className="hidden lg:flex">
-          <div className="w-14 shrink-0 sticky top-0 h-svh flex flex-col items-center border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm z-40 py-3">
+          <div className="w-[72px] shrink-0 sticky top-0 h-svh flex flex-col items-center border-r border-border/60 bg-background/72 backdrop-blur-sm z-40 py-3">
             <AppRail onSearch={onSearch ?? (() => {})} />
           </div>
 
           {/* overflow-hidden: SidebarBody is the single scroll owner; shell
               wrappers only size (min-h-0) so sticky sections resolve to it. */}
-          <div className={cn('w-60 shrink-0 sticky top-0 self-start h-svh min-h-0 overflow-hidden border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm flex flex-col', hideDesktopSidebar && 'lg:hidden')}>
+          <div className={cn('w-60 shrink-0 sticky top-0 self-start h-svh min-h-0 overflow-hidden border-r border-border/60 bg-background/72 backdrop-blur-sm flex flex-col', hideDesktopSidebar && 'lg:hidden')}>
             {sidebar}
           </div>
         </div>
-        <MobileSidebar open={showSidebar} close={() => setShowSidebar(false)} onSearch={onSearch}>
+        <MobileNavDrawer open={showSidebar} close={() => setShowSidebar(false)} onSearch={onSearch}>
           {sidebar}
-        </MobileSidebar>
+        </MobileNavDrawer>
 
         {/* Content column — on desktop, page headers (StickyPageHeader) own lg:top-0.
-            On mobile, this calm sticky navbar carries Menu + Breadcrumb + Sync + Cast
-            (L3 & page options live in the bottom thumb-zone ResponsiveActionsDock).
-            At xl (1280px), content halts growth at 984px (1280px viewport - 56px rail - 240px sidebar),
-            allowing right-side space to grow until the 240px secondary rail mounts at 2xl (1520px).
-            The home route (isFullWidthRoute) and active inspector/peek drawer skip the cap. */}
+            On mobile, the 64px top header carries Menu + Breadcrumb + Sync +
+            Page-pinned actions + Cast + Search + Page options (⋮), while the
+            5-slot MobileBottomNav owns primary thumb-zone navigation. */}
         <div className={cn('flex flex-1 flex-col min-w-0 2xl:max-w-none', isFullWidthRoute || inspectorActive ? 'xl:max-w-none' : 'xl:max-w-[984px]')}>
-          <header data-page-sticky-boundary="true" className="lg:hidden sticky top-0 z-20 flex items-center px-2 sm:px-4 bg-card">
-            <div className="py-2.5 shrink-0">
+          <header data-page-sticky-boundary="true" className="lg:hidden sticky top-0 z-20 flex h-16 min-h-16 items-center gap-1 border-b border-border/60 bg-card/95 px-2 backdrop-blur-md sm:px-4">
+            <div className="shrink-0">
               <NavbarItem onClick={() => setShowSidebar(true)} aria-label="Open navigation" title="Open navigation" data-testid={TEST_IDS.MOBILE_NAV_OPEN}>
                 <OpenMenuIcon />
                 <span className="sr-only">Open navigation</span>
               </NavbarItem>
             </div>
             <div className="min-w-0 flex-1">{navbar}</div>
+            <ResponsiveActionsHeaderControls />
           </header>
 
         <MainLandmark>
-          <div className="grow w-full max-lg:pb-[calc(12rem+var(--thumb-dock-lift,0px)+env(safe-area-inset-bottom,0px))] lg:overflow-visible">
+          <div className="grow w-full max-lg:pb-[calc(5.5rem+var(--thumb-dock-lift,0px)+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:overflow-visible">
             {children}
           </div>
-          {/* Mobile thumb-area footer + dock live inside <main> so interactive
-              controls never sit outside landmarks or occlude bottom content. */}
+          {/* Mobile query bar docks cleanly above the 64px bottom navigation bar;
+              the unified Page options bottom sheet mounts inside <main> only when opened. */}
           <MobileQueryFooter />
           <ResponsiveActionsDockPort />
         </MainLandmark>
+        <MobileBottomNav onOpenMore={() => setShowSidebar(true)} moreOpen={showSidebar} />
 
         </div>
 
         {/* Right edge — 3-state mutually exclusive slot:
             1. Streams / empty L3: 0px (nothing rendered).
             2. Resting L3 at 2xl+: 240px inline `<aside aria-label="Page outline and actions">`.
-            3. Active Inspector or Entity/Schedule Peek: 340px `INSPECTOR_DRAWER_RAIL_SPACER`
-               at xl+ plus `peekSlot` (with overlay backdrop below xl). */}
+            3. Active Inspector or Entity/Schedule Peek:
+               - Below 2xl (<1520px): non-squeezing right overlay (z-[35] above
+                 StickyPageHeader/MobileQueryFooter z-30, below AppRail z-40) with
+                 subtle backdrop and NO 340px spacer squeezing main content.
+               - At 2xl+ (>=1520px): side-by-side docked peek with 340px spacer. */}
         {mountInlineL3 && (
           <aside
             aria-label="Page outline and actions"
@@ -378,31 +364,37 @@ export function SidebarLayout({
           </aside>
         )}
 
-        {inspectorActive && (
+        {is2xl && inspectorActive && (
           <div
             aria-hidden="true"
             data-testid={TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER}
-            className="hidden xl:block w-[340px] shrink-0"
+            className="hidden 2xl:block w-[340px] shrink-0"
           />
         )}
 
         {showPeekSlot && (
-          <>
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="Close peek drawer"
-              data-testid={TEST_IDS.PEEK_DRAWER_BACKDROP}
-              onClick={() => closePeek?.()}
-              className="xl:hidden fixed inset-0 z-[29] bg-black/25 dark:bg-black/40 cursor-default"
-            />
-            <div
-              data-testid={TEST_IDS.PEEK_DRAWER_SLOT}
-              className="fixed right-0 top-0 bottom-0 z-30 flex w-[340px] max-w-[92vw] flex-col overflow-hidden max-xl:shadow-2xl xl:shadow-none"
-            >
+          isMobile ? (
+            <div data-testid={TEST_IDS.PEEK_DRAWER_SLOT} className="contents">
               {peekSlot}
             </div>
-          </>
+          ) : (
+            <>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Close peek drawer"
+                data-testid={TEST_IDS.PEEK_DRAWER_BACKDROP}
+                onClick={() => closePeek?.()}
+                className="2xl:hidden fixed inset-0 lg:left-[72px] z-[34] bg-foreground/20 dark:bg-background/50 backdrop-blur-[1px]"
+              />
+              <div
+                data-testid={TEST_IDS.PEEK_DRAWER_SLOT}
+                className="fixed right-0 top-0 bottom-0 z-[35] flex w-[340px] max-w-[92vw] flex-col overflow-hidden border-l border-border bg-card max-2xl:shadow-2xl 2xl:shadow-none"
+              >
+                {peekSlot}
+              </div>
+            </>
+          )
         )}
 
         {mountDesktopL3Drawer && (
@@ -446,7 +438,7 @@ export function MainLandmark({ children }: React.PropsWithChildren) {
           role="status"
           aria-live="polite"
           data-testid={TEST_IDS.BOOT_IMPORT_PROGRESS}
-          className="pointer-events-none fixed z-30 max-lg:bottom-[calc(0.75rem+var(--thumb-dock-lift,0px)+env(safe-area-inset-bottom,0px))] max-lg:left-3 max-lg:right-auto max-lg:max-w-[calc(100vw-5.5rem)] lg:bottom-4 lg:right-4 lg:left-auto flex items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-xs text-foreground shadow-sm"
+          className="pointer-events-none fixed z-30 max-lg:bottom-[calc(4.75rem+var(--thumb-dock-lift,0px)+env(safe-area-inset-bottom,0px))] max-lg:left-3 max-lg:right-3 lg:bottom-4 lg:right-4 lg:left-auto flex items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-xs text-foreground shadow-sm"
         >
           <span className="truncate">{activeImportLabel ?? (progress ? feedProgressLabel(progress) : 'Importing library…')}</span>
           {detail && <span className="text-muted-foreground shrink-0">{detail}</span>}
@@ -470,14 +462,16 @@ const MOBILE_QUERY_FOOTER_CHROME_PX = 17
 function MobileQueryFooter() {
   const barRef = useRef<HTMLDivElement>(null)
   const [innerHeight, setInnerHeight] = useState(0)
+  const nav = useNav()
+  const peekOpen = Boolean(nav?.navState?.inspectorDrawerOpen || nav?.peekTarget)
+  const yielded = useMobileChromeYield({
+    forceYield: peekOpen,
+    ignoreContainerRef: barRef,
+  })
 
   useEffect(() => {
     const el = barRef.current
     if (!el) return
-    // Measure the content-box of the fixed inner wrapper so padding added
-    // when innerHeight > 0 never feeds back into ResizeObserver measurements;
-    // add the constant outer chrome (16px py-2 + 1px border-t = 17px) when
-    // publishing `--thumb-dock-lift` so actions-dock clears the outer border.
     const observer = new ResizeObserver((entries) => {
       const h = Math.round(entries[0]?.contentRect.height ?? 0)
       setInnerHeight((prev) => (prev === h ? prev : h))
@@ -498,10 +492,15 @@ function MobileQueryFooter() {
   return (
     <>
       <div
+        aria-hidden={yielded || undefined}
         className={cn(
-          'lg:hidden fixed inset-x-0 bottom-0 z-30',
-          lift > 0 && 'bg-card border-t border-border/50 px-3 py-2',
+          'lg:hidden fixed inset-x-0 z-20 transition-opacity duration-150 ease-out',
+          lift > 0 && 'bg-card/95 backdrop-blur-md border-t border-border/60 px-3 py-2',
+          yielded && 'invisible pointer-events-none opacity-0',
         )}
+        style={{
+          bottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))',
+        }}
       >
         <div ref={barRef} className="w-full min-w-0">
           <MobileQuerySlotTarget className="flex w-full min-w-0" />
