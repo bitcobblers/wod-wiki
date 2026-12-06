@@ -26,9 +26,11 @@ export const ScenarioBuilder: Story = {
     await expect(canvas.getByTestId('scenario-status-pill')).toHaveTextContent(/passed/);
     await expect(canvas.getByTestId('scenario-quick-copy-md')).toBeVisible();
 
-    // Reset and step interactively
+    // Reset and step interactively through all 3 EMOM rounds
     await userEvent.click(canvas.getByTestId('step-btn-reset'));
     await userEvent.click(canvas.getByTestId('step-btn-next'));
+    await userEvent.click(canvas.getByTestId('step-btn-tick-60000'));
+    await userEvent.click(canvas.getByTestId('step-btn-tick-60000'));
     await userEvent.click(canvas.getByTestId('step-btn-tick-60000'));
     await expect(canvas.getByTestId('filmstrip-step-2')).toBeVisible();
 
@@ -56,7 +58,7 @@ export const ScenarioBuilder: Story = {
     await userEvent.keyboard('{Escape}');
 
     // Switch to a parse-only unified .scenario.md fixture (no ## Timeline) and verify graceful load
-    await userEvent.selectOptions(presetSelect, 'amrap-units-and-dialects');
+    await userEvent.selectOptions(presetSelect, 'amrap-with-units');
     await expect(canvas.getByTestId('scenario-capability-badge')).toHaveTextContent('language');
     await expect(canvas.getByTestId('scenario-parse-only-badge')).toBeVisible();
     await expect(canvas.getByTestId('scenario-extra-sections')).toHaveTextContent('## Expect Parse');
