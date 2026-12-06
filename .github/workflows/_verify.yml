@@ -2,14 +2,14 @@ name: Build Verify
 
 # Parallelized non-deploy verification leg:
 #   t=0s fan-out:
-#     - static-gates:    lint, typed-lint on changed PR files, typechecks, skills/parity/test-ids/e2e-specs/docs/scripts
+#     - static-gates:    lint, typed-lint on changed PR files, package/E2E typechecks, skills/test-ids/e2e-specs/docs/scripts
 #     - packages-tests:  headless vitest workspace (packages/*)
 #     - playground-node: pure-Node playground unit tests (zero JSDOM)
 #     - playground-dom:  JSDOM playground host/component tests (2 parallel shards)
 #     - storybook-tests: stateless Storybook visual + a11y + play() tests
 #     - build-packages:  single ESM+CJS+DTS build shared via packages-dist artifact
 #   after build-packages (~45s):
-#     - api-and-types:   playground type gate, CLI web assets smoke, SQLite server + hosted API E2E
+#     - api-and-types:   server typecheck, agent parity, playground type gate, CLI web assets smoke, SQLite server + hosted API E2E
 #     - databases:       PostgreSQL 16 + libsql-server (path-filtered on PRs, always-on on main)
 
 on:
@@ -90,16 +90,14 @@ jobs:
           echo "Running ESLINT_TYPED=1 on ${#CHANGED[@]} changed file(s)..."
           ESLINT_TYPED=1 bun x eslint --cache --cache-location .eslintcache-typed "${CHANGED[@]}"
 
-      - name: Typecheck packages, server & E2E
+      - name: Typecheck packages & E2E
         run: |
           bun run typecheck:package
-          bun run typecheck:server
           bun run typecheck:e2e
 
       - name: Contract & parity gates
         run: |
           bun run check:skills
-          bun run check:agent-parity
           bun run check:test-ids
           bun scripts/check-e2e-specs.ts
           bun run docs:check
@@ -217,6 +215,11 @@ jobs:
         with:
           name: packages-dist
           path: packages/
+
+      - name: Typecheck API server & check agent parity
+        run: |
+          bun run typecheck:server
+          bun run check:agent-parity
 
       - name: Check playground types
         run: bun run check:playground-types

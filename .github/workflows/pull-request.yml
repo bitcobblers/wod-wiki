@@ -3,7 +3,8 @@ name: CI – Pull Request
 # Merge Request pipeline (parallelized):
 #   Slug (fast API metadata + DB path filter)
 #     → [ Build Verify (parallel lanes) | Deploy Playground (no receiver) | Deploy Receiver (parallel) | Deploy Storybook | Deploy Ontology | Qodana (advisory) ]
-#     → E2E tests against deployed s3 branch (starts as soon as Playground + Storybook finish, never blocked by Chrome 92 receiver)
+#     → Playground E2E + WebKit smoke (starts as soon as Deploy Playground finishes)
+#     → Storybook E2E (starts independently as soon as Deploy Storybook finishes)
 #     → Report (or Destroy Preview on close)
 
 on:
@@ -179,18 +180,31 @@ jobs:
   e2e:
     name: E2E (S3 branch)
     if: github.event.action != 'closed'
-    needs: [slug, deploy-playground, deploy-storybook]
+    needs: [slug, deploy-playground]
     uses: ./.github/workflows/preview-e2e.yml
     secrets: inherit
     with:
       branch-slug: ${{ needs.slug.outputs.slug }}
       build-hash: ${{ needs.deploy-playground.outputs.bundle-hash }}
+      run-playground: true
+      run-storybook: false
+
+  storybook-e2e:
+    name: E2E Storybook (S3 branch)
+    if: github.event.action != 'closed'
+    needs: [slug, deploy-storybook]
+    uses: ./.github/workflows/preview-e2e.yml
+    secrets: inherit
+    with:
+      branch-slug: ${{ needs.slug.outputs.slug }}
+      run-playground: false
+      run-storybook: true
 
   report:
     name: Report
     runs-on: ubuntu-22.04
     if: always() && github.event_name == 'pull_request' && github.event.action != 'closed'
-    needs: [slug, build-verify, deploy-playground, deploy-receiver, deploy-storybook, e2e]
+    needs: [slug, build-verify, deploy-playground, deploy-receiver, deploy-storybook, e2e, storybook-e2e]
     permissions:
       contents: read
       pull-requests: write
@@ -210,7 +224,8 @@ jobs:
           DEPLOY_STORYBOOK_RESULT: ${{ needs.deploy-storybook.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           PLAYGROUND_E2E_RESULT: ${{ needs.e2e.outputs.playground-outcome }}
-          STORYBOOK_E2E_RESULT: ${{ needs.e2e.outputs.storybook-outcome }}
+          WEBKIT_E2E_RESULT: ${{ needs.e2e.outputs.webkit-outcome }}
+          STORYBOOK_E2E_RESULT: ${{ needs.storybook-e2e.result }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           retries: 3
@@ -230,6 +245,7 @@ jobs:
               process.env.DEPLOY_RECEIVER_RESULT,
               process.env.DEPLOY_STORYBOOK_RESULT,
               process.env.E2E_RESULT,
+              process.env.STORYBOOK_E2E_RESULT,
             ].every((r) => r === 'success');
 
             const headline = overallOk
@@ -245,7 +261,8 @@ jobs:
               ['Deploy: Chrome 92 Receiver -> S3 (parallel)', process.env.DEPLOY_RECEIVER_RESULT || 'skipped'],
               ['Deploy: Storybook -> S3', process.env.DEPLOY_STORYBOOK_RESULT || 'skipped'],
               ['E2E: Playground ({slug}.preview.wod.wiki)', process.env.PLAYGROUND_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],
-              ['E2E: Storybook ({slug}.story.wod.wiki)', process.env.STORYBOOK_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],
+              ['E2E: WebKit smoke ({slug}.preview.wod.wiki)', process.env.WEBKIT_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],
+              ['E2E: Storybook ({slug}.story.wod.wiki)', process.env.STORYBOOK_E2E_RESULT || 'skipped'],
             ];
 
             const table = rows
