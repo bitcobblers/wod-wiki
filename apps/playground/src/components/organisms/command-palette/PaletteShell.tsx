@@ -7,14 +7,18 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@bitcobblers/wod-wiki-ui/primitives';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Eye, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { usePaletteStore } from './palette-store';
 import { CommandListView } from '@/components/molecules/CommandListView';
-import type { IListItem } from '@/components/molecules/types';
+import { DefaultListItem } from '@/components/molecules/DefaultListItem';
+import type { IListItem, ListItemContext } from '@/components/molecules/types';
 import type { PaletteItem } from './palette-types';
 import { parseQuery, isFindQuery } from '@bitcobblers/wod-wiki-engine';
+import { getActivePeekBridge } from '@/agent/surfaceBridges';
 import { TEST_IDS } from '@/lib/testIds';
+import { paletteItemToPeekTarget, withPeekSearch } from '../../../../app/nav/peekUrl';
+import type { EntityPeekTarget } from '../../../../app/nav/navTypes';
 import {
   formatHumanQuerySummary,
   useVisualViewportRect,
@@ -147,23 +151,34 @@ export const PaletteShell: React.FC = () => {
     requestSeqRef.current += 1;
   }
   const navigate = useNavigate();
+  const location = useLocation();
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const paletteContainerRef = useRef<HTMLDivElement>(null);
+  const peekedDuringCloseRef = useRef(false);
 
   // ── Back navigation closes the palette ──────────────────────────────────
   // A sentinel history entry is pushed on open, so the Android back gesture
   // and the desktop back button pop it (popstate) and dismiss the palette
   // instead of leaving the page. Closing by any other path (Escape /
   // overlay / Cancel / selection) consumes the sentinel — unless a later
-  // navigation (e.g. a selected result) already superseded it as the
+  // navigation (e.g. a selected result or Peek) already superseded it as the
   // current entry.
   useEffect(() => {
     if (!isOpen) return;
-    void navigate(window.location.pathname + window.location.search + window.location.hash, {
+    peekedDuringCloseRef.current = false;
+    const loc = locationRef.current;
+    void navigate(`${loc.pathname}${loc.search}${loc.hash}`, {
       state: { ...(history.state?.usr ?? {}), paletteClose: true },
     });
     const onPopState = () => _dismiss();
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
+      if (peekedDuringCloseRef.current) {
+        peekedDuringCloseRef.current = false;
+        return;
+      }
       if ((history.state?.usr as { paletteClose?: boolean } | null | undefined)?.paletteClose) {
         void navigate(-1);
       }
@@ -316,6 +331,79 @@ export const PaletteShell: React.FC = () => {
       _select(item.payload);
     },
     [_select]
+  );
+
+  const handlePeekTarget = useCallback(
+    (target: EntityPeekTarget) => {
+      peekedDuringCloseRef.current = true;
+      const peekBridge = getActivePeekBridge();
+      if (peekBridge) {
+        try {
+          peekBridge.openPeek(target);
+        } catch {
+          const nextSearch = withPeekSearch(location.search, target);
+          void navigate(
+            { pathname: location.pathname, search: nextSearch, hash: location.hash },
+            { replace: true, state: { __peekPushed: true } },
+          );
+        }
+      } else {
+        const nextSearch = withPeekSearch(location.search, target);
+        void navigate(
+          { pathname: location.pathname, search: nextSearch, hash: location.hash },
+          { replace: true, state: { __peekPushed: true } },
+        );
+      }
+      _dismiss();
+    },
+    [_dismiss, location.pathname, location.search, location.hash, navigate],
+  );
+
+  const handlePaletteKeyDownCapture = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter' || !e.shiftKey || e.defaultPrevented || results.length === 0) return;
+      const listbox = paletteContainerRef.current?.querySelector<HTMLElement>('[role="listbox"]');
+      const activeId = listbox?.getAttribute('aria-activedescendant');
+      const targetItem =
+        (activeId ? results.find((item) => item.id === activeId) : undefined) ?? results[0];
+      if (!targetItem) return;
+      const peekTarget = paletteItemToPeekTarget(targetItem.payload);
+      if (!peekTarget) return;
+      e.preventDefault();
+      e.stopPropagation();
+      handlePeekTarget(peekTarget);
+    },
+    [results, handlePeekTarget],
+  );
+
+  const renderPaletteItem = useCallback(
+    (item: IListItem<PaletteItem>, ctx: ListItemContext) => {
+      const peekTarget = paletteItemToPeekTarget(item.payload);
+      if (!peekTarget) {
+        return <DefaultListItem item={item} ctx={ctx} />;
+      }
+      return (
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <DefaultListItem item={item} ctx={ctx} />
+          </div>
+          <button
+            type="button"
+            aria-label={`Peek ${item.label}`}
+            title="Peek without leaving page (Shift+Enter)"
+            data-testid="palette-item-peek"
+            onClick={(e) => {
+              e.stopPropagation();
+              handlePeekTarget(peekTarget);
+            }}
+            className="inline-flex size-8 max-lg:min-h-11 max-lg:min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <Eye className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      );
+    },
+    [handlePeekTarget],
   );
 
   // Apply consumes the exact visible draft: the composer's submit action
@@ -565,28 +653,35 @@ export const PaletteShell: React.FC = () => {
           Search and navigate. Press Escape to close.
         </DialogDescription>
 
-        <CommandListView
-          className="min-h-0 flex-1 border-border bg-card dark:bg-card"
-          items={results}
-          query={query}
-          onQueryChange={handleQueryChange}
-          onSelect={handleSelect}
-          isOpen={true}
-          onClose={_dismiss}
-          mobileClose
-          embedded
-          hideResults={resultsHidden}
-          placeholder={request?.placeholder ?? 'Search…'}
-          searchRow={searchRow}
-          footer={footer}
-          filterResults={!wqlConfig}
-          header={
-            typeof request?.header === 'function'
-              ? request.header({ query, onQueryChange: handleQueryChange })
-              : request?.header
-          }
-          emptyState={emptyState}
-        />
+        <div
+          ref={paletteContainerRef}
+          onKeyDownCapture={handlePaletteKeyDownCapture}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <CommandListView
+            className="min-h-0 flex-1 border-border bg-card dark:bg-card"
+            items={results}
+            query={query}
+            onQueryChange={handleQueryChange}
+            onSelect={handleSelect}
+            renderItem={renderPaletteItem}
+            isOpen={true}
+            onClose={_dismiss}
+            mobileClose
+            embedded
+            hideResults={resultsHidden}
+            placeholder={request?.placeholder ?? 'Search…'}
+            searchRow={searchRow}
+            footer={footer}
+            filterResults={!wqlConfig}
+            header={
+              typeof request?.header === 'function'
+                ? request.header({ query, onQueryChange: handleQueryChange })
+                : request?.header
+            }
+            emptyState={emptyState}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );

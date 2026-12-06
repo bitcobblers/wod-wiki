@@ -99,7 +99,10 @@ import { queryConfigSurface } from '../../lib/queryConfigSurfaces'
 import { QuerySettingsDialog } from '../../components/organisms/wql/QuerySettingsDialog'
 import { defaultStreamQueryEngine, StreamQueryEngine } from '../../lib/entrySearch'
 import { publishStreamResults } from './streamResults'
-import { useNav } from '../../nav/NavContext'
+import { useNav, useOptionalNav } from '../../nav/NavContext'
+import { entryToPeekTarget, withPeekSearch } from '../../nav/peekUrl'
+import type { EntityPeekTarget } from '../../nav/navTypes'
+import { entryOpenHref } from '../../lib/entryActions'
 import { ResponsiveActions } from '../../nav/ResponsiveActions'
 import { cloneRemotePreviewNoteToNotebook, playgroundFeedCatalogStore } from '@/services/feed/feedCatalog'
 import { toggleNotebookSubscription, unsubscribeFeedSource } from '@/services/feed/feedSync'
@@ -131,7 +134,6 @@ import { addEntryToTodayInput } from '../../lib/addToToday'
 import { startEntryRun } from '../../lib/entryRun'
 import { playgroundPath } from '../../lib/routes'
 import { StreamViewPopover } from './StreamViewPopover'
-import { SchedulePeekDrawer } from './SchedulePeekDrawer'
 import type { Note as StoredNote, Session as StoredSession, ScheduleItem } from '@/types/storage'
 import { storageService } from '@/services/storage'
 import { toEntry } from '../../lib/entryMapper'
@@ -558,20 +560,48 @@ export function QueriableStreamView({
   // The calendar layouts start a new entry on a given day; the dialog lives
   // here so the calendar never owns a creation flow of its own.
   const [createOnDate, setCreateOnDate] = useState<string | null>(null)
-  const [inspectedEntry, setInspectedEntry] = useState<Entry | null>(null)
-  const [inspectedDay, setInspectedDay] = useState<string | null>(null)
-  const handleInspectEntry = useCallback((entry: Entry) => {
-    setInspectedDay(null)
-    setInspectedEntry(entry)
-  }, [])
-  const handleInspectDay = useCallback((dateKey: string) => {
-    setInspectedEntry(null)
-    setInspectedDay(dateKey)
-  }, [])
-  const handleClosePeek = useCallback(() => {
-    setInspectedEntry(null)
-    setInspectedDay(null)
-  }, [])
+  const optionalNav = useOptionalNav()
+  const openUnifiedPeek = useCallback(
+    (target: EntityPeekTarget) => {
+      if (optionalNav?.openPeek) {
+        optionalNav.openPeek(target)
+      } else {
+        const nextSearch = withPeekSearch(latestSearchRef.current, target)
+        if (nextSearch !== latestSearchRef.current) {
+          latestSearchRef.current = nextSearch
+          void navigate({ pathname: location.pathname, search: nextSearch })
+        }
+      }
+    },
+    [optionalNav, navigate, location.pathname],
+  )
+  const handleInspectEntry = useCallback(
+    (entry: Entry) => {
+      openUnifiedPeek({
+        kind: 'schedule',
+        scheduleId: entry.scheduleItemId ?? (entry.adHocSessionId ? `adhoc:${entry.adHocSessionId}` : undefined),
+        entry,
+      })
+    },
+    [openUnifiedPeek],
+  )
+  const handleInspectDay = useCallback(
+    (dateKey: string) => {
+      openUnifiedPeek({ kind: 'day', date: dateKey })
+    },
+    [openUnifiedPeek],
+  )
+  const handlePeekBrowseEntry = useCallback(
+    (entry: Entry) => {
+      const target = entryToPeekTarget(entry, { browseOnly: true })
+      if (target) {
+        openUnifiedPeek(target)
+      } else {
+        void navigate(entryOpenHref(entry))
+      }
+    },
+    [openUnifiedPeek, navigate],
+  )
   const [selectedBatchNoteIds, setSelectedBatchNoteIds] = useState<Set<string>>(() => new Set())
   const [batchScheduleDate, setBatchScheduleDate] = useState(() => todayKey())
   const [batchScheduling, setBatchScheduling] = useState(false)
@@ -2550,6 +2580,7 @@ export function QueriableStreamView({
             groups={groupDims.length > 0 ? allGroups : undefined}
             level={profile.level}
             visibleFieldIds={settings.visibleFields}
+            onPeekRow={handlePeekBrowseEntry}
             stickyHeaderTop={stickyOffset}
             emptyMessage={profile.emptyMessage ?? 'No matching records found.'}
           />
@@ -2605,6 +2636,7 @@ export function QueriableStreamView({
             onEditNotebook={e => void handleOpenEditNotebook(e)}
             onDeleteNotebook={e => void handleDeleteNotebookEntry(e)}
             onDeleteSession={e => handleDeleteSessionEntry(e)}
+            onPeekEntry={handlePeekBrowseEntry}
           />
         ) : (loading || awaitingFeedEntries) && entries.length === 0 ? (
           <div className="py-16 text-center text-xs text-muted-foreground" data-testid="stream-loading">
@@ -2651,6 +2683,7 @@ export function QueriableStreamView({
                               key={entry.id}
                               entry={entry}
                               visibleFieldIds={settings.visibleFields}
+                              onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
                               onAddToToday={handleAddToToday}
                               onRunStart={handleRunEntry}
                               moveNotebookTargets={moveNotebookTargets}
@@ -2705,6 +2738,7 @@ export function QueriableStreamView({
                           tone={group.isToday ? 'primary' : 'secondary'}
                           selected={Boolean(notebookStreamSlug) && selectedBatchNoteIds.has(entry.id)}
                           onToggleSelect={notebookStreamSlug ? handleToggleBatchSelect : undefined}
+                          onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
                           onAddToToday={handleAddToToday}
                           onRunStart={handleRunEntry}
                           moveNotebookTargets={moveNotebookTargets}
@@ -2774,24 +2808,6 @@ export function QueriableStreamView({
           </Button>
         </div>
       )}
-
-      <SchedulePeekDrawer
-        entry={inspectedEntry}
-        dayDate={inspectedDay}
-        dayEntries={
-          inspectedDay
-            ? calendarOverlayEntries.filter(
-                (item) =>
-                  item.date === inspectedDay || item.scheduledDates?.includes(inspectedDay),
-              )
-            : undefined
-        }
-        onClose={handleClosePeek}
-        onRunEntry={(entry) => void handleRunEntry(entry)}
-        onPlanForDate={(dateKey) => setCreateOnDate(dateKey)}
-        onSelectEntry={handleInspectEntry}
-        onMutated={() => setSavedTick((t) => t + 1)}
-      />
 
       {/* The calendar layouts start a new entry on a day — the dialog opens
           with that date, and the user picks the notebook it lands in. */}

@@ -1846,7 +1846,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 ### `ui_peek_entity` (Tier 1 — WebMCP UI)
 - **Title**: Inspect, Open, or Close Entity Peek Drawer
 - **Mount Scope**: mounted Playground shell / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer)
-- **Description**: Read the active Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, or day (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.
+- **Description**: Read the active URL-backed `?peek=` Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, day, schedule, session, or guide (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.
 - **Input Schema**:
 ```json
 {
@@ -1872,11 +1872,14 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
         "unrecognized",
         "note",
         "notebook",
-        "day"
+        "day",
+        "schedule",
+        "session",
+        "guide"
       ]
     },
     "slug": {
-      "description": "Canonical slug when kind is \"effort\", \"equipment\", or \"notebook\".",
+      "description": "Canonical slug when kind is \"effort\", \"equipment\", \"notebook\", or \"guide\".",
       "type": "string"
     },
     "label": {
@@ -1895,8 +1898,16 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "description": "Target Note ID when kind=\"note\".",
       "type": "string"
     },
+    "scheduleId": {
+      "description": "Target ScheduleItem ID (or \"adhoc:<sessionId>\") when kind=\"schedule\".",
+      "type": "string"
+    },
+    "sessionId": {
+      "description": "Target Session ID when kind=\"session\".",
+      "type": "string"
+    },
     "title": {
-      "description": "Optional display title hint when kind is \"note\" or \"notebook\".",
+      "description": "Optional display title hint when kind is \"note\", \"notebook\", \"session\", or \"guide\".",
       "type": "string"
     },
     "date": {

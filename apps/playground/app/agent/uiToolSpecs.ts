@@ -209,13 +209,13 @@ export const uiPeekEntitySchema = z.strictObject({
     .enum(['status', 'open', 'close'])
     .describe('Read active Entity Peek Drawer state ("status"), open a preview for a target entity ("open"), or dismiss it ("close").'),
   kind: z
-    .enum(['effort', 'equipment', 'tag', 'unrecognized', 'note', 'notebook', 'day'])
+    .enum(['effort', 'equipment', 'tag', 'unrecognized', 'note', 'notebook', 'day', 'schedule', 'session', 'guide'])
     .optional()
     .describe('Target entity kind when action="open".'),
   slug: z
     .string()
     .optional()
-    .describe('Canonical slug when kind is "effort", "equipment", or "notebook".'),
+    .describe('Canonical slug when kind is "effort", "equipment", "notebook", or "guide".'),
   label: z
     .string()
     .optional()
@@ -232,10 +232,18 @@ export const uiPeekEntitySchema = z.strictObject({
     .string()
     .optional()
     .describe('Target Note ID when kind="note".'),
+  scheduleId: z
+    .string()
+    .optional()
+    .describe('Target ScheduleItem ID (or "adhoc:<sessionId>") when kind="schedule".'),
+  sessionId: z
+    .string()
+    .optional()
+    .describe('Target Session ID when kind="session".'),
   title: z
     .string()
     .optional()
-    .describe('Optional display title hint when kind is "note" or "notebook".'),
+    .describe('Optional display title hint when kind is "note", "notebook", "session", or "guide".'),
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD civil date')
@@ -370,7 +378,7 @@ export function exportPlaygroundUiToolsManifest(): AgentUiToolManifestEntry[] {
       name: 'ui_peek_entity',
       title: 'Inspect, Open, or Close Entity Peek Drawer',
       description:
-        'Read the active Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, or day (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.',
+        'Read the active URL-backed `?peek=` Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, day, schedule, session, or guide (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.',
       tier: 1,
       surfaces: ['webmcp'],
       mountScope: 'mounted Playground shell / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer)',
