@@ -47,13 +47,16 @@ function bytesToHex(bytes: Uint8Array): string {
   return hex;
 }
 
+const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
+  value instanceof ArrayBuffer || Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+
 function toCanonicalCell(value: unknown): CanonicalCell {
   if (value === null) return { z: null };
   if (typeof value === 'string') return { s: value };
   if (typeof value === 'number') return { n: value };
   if (typeof value === 'bigint') return { i: value.toString() };
   if (value instanceof Uint8Array) return { b: bytesToHex(value) };
-  if (value instanceof ArrayBuffer) return { b: bytesToHex(new Uint8Array(value)) };
+  if (isArrayBuffer(value)) return { b: bytesToHex(new Uint8Array(value)) };
   throw new StorageError(500, `fingerprint cannot encode cell of type ${typeof value}`, 'bad_fingerprint_cell');
 }
 

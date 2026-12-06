@@ -31,6 +31,8 @@ All commands run from the repo root with `bun`.
 | Ontology static HTML explorer | `bun run ontology:viewer` | Generates self-contained, offline `ontology/generated/explorer.html` for interactive 5-layer traversal |
 | Ontology bidirectional changeset gate | `bun run ontology:changeset` | Proposes, approves, and applies gated code-to-ontology changesets (`propose` / `approve` / `apply` / `sync-from-ontology`) |
 | API storage & server contract | `bun run check:server` | Verifies SQLite-backed Hono/engine server API endpoints (`apps/api/check.ts`) |
+| SQL storage conformance check | `bun run check:sql-conformance` | Bun-executed `SqlStorage` conformance check (SQLite default; accepts `DB_DRIVER`, `DATABASE_URL`, `WOD_CHECK_ALLOW_REMOTE=1` for PostgreSQL/Turso) |
+| Ephemeral PostgreSQL & libSQL container suite | `bun run test:db:containers` | Opt-in local Testcontainers verification for PostgreSQL 16 + `libsql-server` (requires Docker; supports `--only postgres|libsql`, `--skip-api`, `--skip-cli`; runs in CI via the `databases` job in `.github/workflows/_verify.yml`) |
 | Full E2E / milestone acceptance | `bun run test:e2e` | Playwright journal config; heavyweight |
 | Targeted preview acceptance | `bun run test:e2e:preview` | Runs E2E against a production preview build; the UI-worker done gate |
 | Hosted API-mode SQLite E2E | `bun run test:e2e:api` | Builds `VITE_STORAGE=api` Playground bundle and runs Playwright against disposable SQLite `wod server` (`playwright.api.config.ts`) |

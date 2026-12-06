@@ -2,9 +2,12 @@ import { validateNoteBlocks, type BlockRevision, type Note, type Session } from 
 import type { StoreName } from './contract';
 import { StorageError } from './sql/errors';
 
+const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
+  value instanceof ArrayBuffer || Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+
 export function rowsEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
-  if (left instanceof ArrayBuffer && right instanceof ArrayBuffer) {
+  if (isArrayBuffer(left) && isArrayBuffer(right)) {
     const a = new Uint8Array(left), b = new Uint8Array(right);
     return a.length === b.length && a.every((value, i) => value === b[i]);
   }

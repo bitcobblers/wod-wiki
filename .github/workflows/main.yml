@@ -153,7 +153,7 @@ jobs:
 
           ### Job Results
           - \`slug\`: \`${{ needs.slug.result }}\`
-          - \`build-verify\`: \`${{ needs.build-verify.result }}\` (packages=\`${{ needs.build-verify.outputs.packages-status }}\`, playground=\`${{ needs.build-verify.outputs.playground-status }}\`, storybook=\`${{ needs.build-verify.outputs.storybook-status }}\`)
+          - \`build-verify\`: \`${{ needs.build-verify.result }}\` (packages=\`${{ needs.build-verify.outputs.packages-status }}\`, playground=\`${{ needs.build-verify.outputs.playground-status }}\`, storybook=\`${{ needs.build-verify.outputs.storybook-status }}\`, databases=\`${{ needs.build-verify.outputs.databases-status }}\`)
           - \`deploy-playground\`: \`${{ needs.deploy-playground.result }}\`
           - \`deploy-storybook\`: \`${{ needs.deploy-storybook.result }}\`
           - \`deploy-ontology\`: \`${{ needs.deploy-ontology.result }}\`

@@ -27,6 +27,7 @@ import {
 import { X } from 'lucide-react';
 import { storage } from '@/hooks/useBrowserServices';
 import { toast } from '@/hooks/use-toast';
+import { TEST_IDS } from '@/lib/testIds';
 
 export interface PropertyOverrideSheetProps {
   open: boolean;
@@ -271,7 +272,7 @@ export function PropertyOverrideSheet({
                 disabled={busy}
                 onClick={() => void handleRemoveTarget('notebook/custom')}
                 aria-label="Remove personal Custom runtime override"
-                data-testid="override-remove-notebook/custom"
+                data-testid={TEST_IDS.OVERRIDE_REMOVE_CUSTOM}
                 className="shrink-0 min-h-12 px-3 text-xs text-destructive hover:text-destructive"
               >
                 Remove
@@ -358,7 +359,7 @@ export function PropertyOverrideSheet({
               </Button>
             </div>
             {formError && (
-              <p role="alert" data-testid="override-form-error" className="text-xs text-destructive">
+              <p role="alert" data-testid={TEST_IDS.OVERRIDE_FORM_ERROR} className="text-xs text-destructive">
                 {formError}
               </p>
             )}

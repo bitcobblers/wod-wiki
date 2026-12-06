@@ -1,6 +1,7 @@
 /**
  * Zero-Orphan Gate: Verifies all `*.{test,spec}.{ts,tsx}` files in `packages/*`
- * and `apps/*` are matched by an active runner glob in `bun run test`.
+ * and `apps/*` are matched by an active runner glob in `bun run test` (or by a
+ * dedicated regression runner when named `*.regression.test.{ts,tsx}`).
  */
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -9,6 +10,8 @@ export interface ActiveRunnerRule {
   name: string;
   pattern: RegExp;
 }
+
+const REGRESSION_SUFFIX = /\.regression\.test\.(ts|tsx)$/;
 
 export const ACTIVE_RUNNER_RULES: ActiveRunnerRule[] = [
   { name: 'vitest-core', pattern: /^packages\/core\/tests\/.*\.test\.ts$/ },
@@ -20,6 +23,13 @@ export const ACTIVE_RUNNER_RULES: ActiveRunnerRule[] = [
   { name: 'vitest-ui', pattern: /^packages\/ui\/(src|test)\/.*\.(test|spec)\.(ts|tsx)$/ },
   { name: 'vitest-playground', pattern: /^apps\/playground\/(src|app)\/.*\.(test|spec)\.(ts|tsx)$/ },
   { name: 'vitest-storybook', pattern: /^apps\/storybook\/test\/.*\.(test|spec)\.(ts|tsx)$/ },
+];
+
+export const REGRESSION_RUNNER_RULES: ActiveRunnerRule[] = [
+  { name: 'vitest-packages-regression', pattern: /^packages\/(core|lang|storage|wql|engine|tools)\/tests\/.*\.regression\.test\.ts$/ },
+  { name: 'vitest-ui-regression', pattern: /^packages\/ui\/(src|test)\/.*\.regression\.test\.(ts|tsx)$/ },
+  { name: 'vitest-playground-regression', pattern: /^apps\/playground\/src\/regression\/.*\.regression\.test\.(ts|tsx)$/ },
+  { name: 'vitest-storybook-regression', pattern: /^apps\/storybook\/test\/regression\/.*\.regression\.test\.(ts|tsx)$/ },
 ];
 
 export function scanTestFiles(baseDir: string): string[] {
@@ -61,7 +71,9 @@ export function findOrphanTests(rootDir: string = process.cwd()): string[] {
   const orphans: string[] = [];
   for (const absPath of allTestFiles) {
     const relPath = relative(rootDir, absPath).replace(/\\/g, '/');
-    const isMatched = ACTIVE_RUNNER_RULES.some((rule) => rule.pattern.test(relPath));
+    const isMatched = REGRESSION_SUFFIX.test(relPath)
+      ? REGRESSION_RUNNER_RULES.some((rule) => rule.pattern.test(relPath))
+      : ACTIVE_RUNNER_RULES.some((rule) => rule.pattern.test(relPath));
     if (!isMatched) {
       orphans.push(relPath);
     }
