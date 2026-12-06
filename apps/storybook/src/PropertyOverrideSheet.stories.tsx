@@ -40,7 +40,7 @@ const openSnatchOverrideSheet = () => (
 );
 
 const meta: Meta<typeof PropertyOverrideSheet> = {
-  title: 'Plan/Dialogs & Sheets/PropertyOverrideSheet',
+  title: 'Components/Dialogs & Sheets/PropertyOverrideSheet',
   component: PropertyOverrideSheet,
   parameters: { layout: 'fullscreen' },
 };

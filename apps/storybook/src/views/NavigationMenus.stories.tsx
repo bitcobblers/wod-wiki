@@ -146,7 +146,7 @@ interface NavigationStoryArgs {
 }
 
 const meta: Meta<NavigationStoryArgs> = {
-  title: 'Plan/Navigation/Navigation & Menus',
+  title: 'Components/Navigation & Surfaces/Navigation & Menus',
   parameters: {
     layout: 'fullscreen',
   },

@@ -4,25 +4,22 @@ import react from '@vitejs/plugin-react';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import { CODEMIRROR_SINGLETON_DEPS, workspaceAliases } from './aliases.ts';
-import { runtimeFixtureVitePlugin } from './.storybook/runtimeFixturePlugin.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '../..');
-const storybookRoot = path.resolve(import.meta.dirname);
 
 const resolveConfig = {
   dedupe: ['react', 'react-dom', ...CODEMIRROR_SINGLETON_DEPS],
   alias: workspaceAliases(rootDir),
 };
 
-// Two projects: the storybook browser runner (one test per story) and a
-// node runner for plain unit tests under test/ (e.g. the gallery manifest
-// coverage guard, which needs no DOM and no browser).
+// Two projects: the stateless Storybook browser runner (one test per story)
+// and a jsdom runner for plain unit tests under test/ (e.g. gallery manifest
+// and MDX link integrity guards). Regression tests run via `bun run test:regression`.
 export default defineConfig({
   test: {
     projects: [
       {
         plugins: [
-          runtimeFixtureVitePlugin(storybookRoot),
           react(),
           storybookTest({
             configDir: path.resolve(import.meta.dirname, '.storybook'),
@@ -74,10 +71,11 @@ export default defineConfig({
         test: {
           name: 'app-unit',
           environment: 'jsdom',
+          pool: 'threads',
           globals: true,
           setupFiles: [path.resolve(import.meta.dirname, 'test/setup.ts')],
           include: ['test/**/*.{test,spec}.{ts,tsx}'],
-          exclude: [...configDefaults.exclude, '**/*.regression.test.{ts,tsx}'],
+          exclude: [...configDefaults.exclude, '**/regression/**', '**/*.regression.test.{ts,tsx}'],
         },
       },
     ],

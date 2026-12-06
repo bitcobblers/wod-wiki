@@ -64,7 +64,7 @@ interface LibraryRowStoryArgs {
 }
 
 const meta: Meta<LibraryRowStoryArgs> = {
-  title: 'Plan/Library/LibraryRow & Entry Types',
+  title: 'Components/Navigation & Surfaces/LibraryRow & Entry Types',
   decorators: [
     (Story) => (
       <MemoryRouter>

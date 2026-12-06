@@ -119,7 +119,7 @@ jobs:
           E2E_APP_URL: ${{ env.TARGET_URL }}
 
       - name: Run Playground smoke suite
-        if: matrix.shard == 1
+        if: matrix.shard == 4
         run: bun run test:e2e:smoke
         env:
           CI: true

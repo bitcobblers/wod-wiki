@@ -165,7 +165,7 @@ function InteractiveSummaryHarness({ readOnly = false }: { readOnly?: boolean })
 }
 
 const meta: Meta<typeof SessionSummaryCard> = {
-  title: 'Analyze/Sessions/SessionSummaryCard',
+  title: 'Components/Sessions/SessionSummaryCard',
   component: SessionSummaryCard,
   parameters: { layout: 'padded' },
 };

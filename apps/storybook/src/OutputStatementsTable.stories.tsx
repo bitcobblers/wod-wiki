@@ -138,7 +138,7 @@ function OutputTableHarness({ filter: initialFilter, showFilterPills }: OutputTa
 }
 
 const meta: Meta<OutputTableStoryArgs> = {
-  title: 'Analyze/Sessions/OutputStatementsTable',
+  title: 'Components/Sessions/OutputStatementsTable',
   component: OutputTableHarness,
   args: {
     filter: '',

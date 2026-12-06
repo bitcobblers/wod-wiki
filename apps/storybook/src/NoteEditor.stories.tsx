@@ -273,7 +273,7 @@ async function requestCompletion(view: CodeMirrorTarget) {
 }
 
 const meta: Meta<NoteEditorStoryArgs> = {
-  title: 'Plan/Editor/NoteEditor',
+  title: 'Components/Editor/NoteEditor',
   component: UniversalNoteEditorHarness,
   parameters: {
     domainState: 'populatedJournal',

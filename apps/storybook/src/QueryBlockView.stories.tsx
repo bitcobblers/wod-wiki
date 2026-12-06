@@ -16,7 +16,7 @@ const executor: QueryExecutor = {
 };
 
 const meta: Meta<typeof QueryBlockView> = {
-  title: 'Analyze/WQL/QueryBlockView',
+  title: 'Components/Analytics & WQL/QueryBlockView',
   component: QueryBlockView,
   parameters: { domainState: 'populatedJournal' },
   args: {

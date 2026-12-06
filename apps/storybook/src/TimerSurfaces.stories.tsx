@@ -11,7 +11,7 @@ import { GeneralTimerSurface } from '@/components/organisms/workout/GeneralTimer
 import type { TimerSurfaceModel } from '@/components/organisms/workout/useTimerSurfaceModel';
 
 const meta: Meta<TimerSurfaceModel & { workoutTitle?: string; showPrompts?: boolean }> = {
-  title: 'Track/Timer Surfaces',
+  title: 'Components/Timer/Timer Surfaces',
   parameters: { layout: 'fullscreen', domainState: 'activeSession' },
   args: {
     mainLabel: 'Rest',

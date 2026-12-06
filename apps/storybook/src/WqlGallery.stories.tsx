@@ -15,7 +15,7 @@ import { GallerySectionView } from './gallery/GalleryCard';
 import type { GallerySection } from './gallery/galleryManifest';
 
 const meta: Meta = {
-  title: 'Analyze/WQL/WQL Example Gallery',
+  title: 'Components/Analytics & WQL/WQL Example Gallery',
   parameters: { layout: 'padded' },
 };
 export default meta;

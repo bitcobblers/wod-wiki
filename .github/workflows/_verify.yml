@@ -1,13 +1,16 @@
 name: Build Verify
 
-# Unified non-deploy verification leg (docs/build-process.canvas):
-#   - packages:   lint, typecheck, skill sync check, vitest, full package build,
-#                 CLI web assets smoke check, API storage/server contract check,
-#                 hosted SQLite browser E2E, and Storybook interaction tests
-#                 (sharing the single package build in one VM to save CPU)
-#   - playground: validation script tests, baseline type gate, isolated unit suite
-#   - databases:  PostgreSQL 16 + libsql-server (sqld) SqlStorage conformance,
-#                 apps/api/check.ts, and cli-extension-check.ts
+# Parallelized non-deploy verification leg:
+#   t=0s fan-out:
+#     - static-gates:    lint, typed-lint on changed PR files, typechecks, skills/parity/test-ids/e2e-specs/docs/scripts
+#     - packages-tests:  headless vitest workspace (packages/*)
+#     - playground-node: pure-Node playground unit tests (zero JSDOM)
+#     - playground-dom:  JSDOM playground host/component tests (2 parallel shards)
+#     - storybook-tests: stateless Storybook visual + a11y + play() tests
+#     - build-packages:  single ESM+CJS+DTS build shared via packages-dist artifact
+#   after build-packages (~45s):
+#     - api-and-types:   playground type gate, CLI web assets smoke, SQLite server + hosted API E2E
+#     - databases:       PostgreSQL 16 + libsql-server (path-filtered on PRs, always-on on main)
 
 on:
   workflow_call:
@@ -18,19 +21,29 @@ on:
         type: string
         default: ''
       upload-packages-dist:
-        description: Upload stamped packages-dist artifact for downstream npm publishing on main
+        description: Keep stamped packages-dist artifact for 7 days for downstream npm publishing on main
         required: false
         type: boolean
         default: false
+      run-databases:
+        description: Run PostgreSQL 16 + libSQL container conformance job (path-filtered on PRs, true on main)
+        required: false
+        type: boolean
+        default: true
+      pr-base-sha:
+        description: Base commit SHA on pull requests for scoped type-aware ESLint (lint:typed)
+        required: false
+        type: string
+        default: ''
     outputs:
       packages-status:
-        value: ${{ jobs.packages.outputs.packages-status }}
+        value: ${{ jobs.verify-summary.outputs.packages-status }}
       playground-status:
-        value: ${{ jobs.playground.outputs.status }}
+        value: ${{ jobs.verify-summary.outputs.playground-status }}
       storybook-status:
-        value: ${{ jobs.packages.outputs.storybook-status }}
+        value: ${{ jobs.verify-summary.outputs.storybook-status }}
       databases-status:
-        value: ${{ jobs.databases.outputs.status }}
+        value: ${{ jobs.verify-summary.outputs.databases-status }}
 
 permissions:
   contents: read
@@ -39,73 +52,114 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  packages:
-    name: Verify packages & Storybook
+  static-gates:
+    name: Static & contract gates
     runs-on: ubuntu-22.04
-    outputs:
-      packages-status: ${{ steps.pkg-status.outputs.status }}
-      storybook-status: ${{ steps.sb-status.outputs.status }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ inputs.pr-base-sha != '' && 0 || 1 }}
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Lint workspace (fast syntax/AST)
+        run: bun run lint
+
+      - name: Type-aware lint on changed PR files (blocking Qodana parity gate)
+        if: inputs.pr-base-sha != ''
+        env:
+          BASE_SHA: ${{ inputs.pr-base-sha }}
+        run: |
+          set -euo pipefail
+          mapfile -t CHANGED < <(git diff --name-only --diff-filter=ACMR "$BASE_SHA...HEAD" -- \
+            'packages/*/src/**/*.ts' 'packages/*/src/**/*.tsx' \
+            'packages/*/tests/**/*.ts' 'packages/*/tests/**/*.tsx' \
+            'packages/ui/test/**/*.ts' 'packages/ui/test/**/*.tsx' \
+            'apps/playground/src/**/*.ts' 'apps/playground/src/**/*.tsx' \
+            'apps/playground/app/**/*.ts' 'apps/playground/app/**/*.tsx' \
+            'apps/storybook/src/**/*.ts' 'apps/storybook/src/**/*.tsx' \
+            'apps/storybook/test/**/*.ts' 'apps/storybook/test/**/*.tsx' \
+            'apps/api/**/*.ts' 'e2e/**/*.ts' 'scripts/**/*.ts')
+          if [ "${#CHANGED[@]}" -eq 0 ]; then
+            echo "No lintable TypeScript files changed in this PR; skipping scoped lint:typed."
+            exit 0
+          fi
+          echo "Running ESLINT_TYPED=1 on ${#CHANGED[@]} changed file(s)..."
+          ESLINT_TYPED=1 bun x eslint --cache --cache-location .eslintcache-typed "${CHANGED[@]}"
+
+      - name: Typecheck packages, server & E2E
+        run: |
+          bun run typecheck:package
+          bun run typecheck:server
+          bun run typecheck:e2e
+
+      - name: Contract & parity gates
+        run: |
+          bun run check:skills
+          bun run check:agent-parity
+          bun run check:test-ids
+          bun scripts/check-e2e-specs.ts
+          bun run docs:check
+          bun run test:validation-scripts
+
+  packages-tests:
+    name: Packages unit & integration tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Run packages Vitest workspace
+        run: bun run test:package
+
+  playground-node:
+    name: Playground unit tests (Node)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Run pure-Node playground unit tests
+        run: bun run --filter '@bitcobblers/wod-wiki-playground' test -- --project playground-node
+
+  playground-dom:
+    name: Playground DOM tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Run Playground DOM shard ${{ matrix.shard }}/2
+        run: bun run --filter '@bitcobblers/wod-wiki-playground' test -- --project playground-dom --shard=${{ matrix.shard }}/2
+
+  storybook-tests:
+    name: Storybook visual & interaction tests
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
 
       - name: Set up environment (Bun + caches + chromium)
         uses: ./.github/actions/setup-env
 
-      - name: Stamp version
-        if: inputs.version != ''
-        run: bun scripts/stamp-version.ts --version "${{ inputs.version }}"
-
-      - name: Lint packages
-        run: bun run lint:packages
-
-      - name: Lint storybook
-        run: bun run lint:storybook
-
-      - name: Typecheck packages
-        run: bun run typecheck:package
-
-      - name: Check generated skill copies
-        run: bun run check:skills
-
-      - name: Unit tests (vitest workspace)
-        run: bun run test:package
-
-      - name: Build packages (ESM + CJS + DTS)
-        run: bun run build:packages
-
-      - name: Check agent action parity
-        run: bun run check:agent-parity
-
-      - name: Typecheck API server
-        run: bun run typecheck:server
-
-      - name: Build CLI web assets & smoke check
-        run: bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts
-
-      - name: Run API storage & server contract check
-        run: bun packages/storage/tests/sql-check.ts && bun run check:server
-
-      - name: Build API-mode Playground & run hosted SQLite browser E2E
-        run: bun run --filter '@bitcobblers/wod-wiki-playground' build:api && bun x playwright test --config playwright.api.config.ts
-
-      - name: Upload packages-dist artifact
-        if: inputs.upload-packages-dist
-        uses: actions/upload-artifact@v7
-        with:
-          name: packages-dist
-          path: |
-            packages/*/dist/
-            packages/*/package.json
-          include-hidden-files: true
-          retention-days: 7
-
-      - name: Record packages status
-        id: pkg-status
-        if: always()
-        run: echo "status=${{ job.status }}" >> "$GITHUB_OUTPUT"
-
-      # Reuses the already-built workspace packages in the same runner; one
-      # bounded retry absorbs cold Vite dev-server dynamic-import races.
       - name: Storybook interaction tests (attempt 1)
         id: sb-attempt-1
         continue-on-error: true
@@ -116,22 +170,13 @@ jobs:
         if: steps.sb-attempt-1.outcome == 'failure'
         run: bun run --filter '@bitcobblers/wod-wiki-storybook' test
 
-      - name: Record Storybook status
-        id: sb-status
-        if: always()
-        run: |
-          if [ "${{ steps.sb-attempt-1.outcome }}" = "success" ] || [ "${{ steps.sb-attempt-2.outcome }}" = "success" ]; then
-            echo "status=success" >> "$GITHUB_OUTPUT"
-          else
-            echo "status=failure" >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
+      - name: Enforce Storybook test outcome
+        if: steps.sb-attempt-1.outcome != 'success' && steps.sb-attempt-2.outcome != 'success'
+        run: exit 1
 
-  playground:
-    name: Verify playground
+  build-packages:
+    name: Build workspace packages
     runs-on: ubuntu-22.04
-    outputs:
-      status: ${{ steps.status.outputs.status }}
     steps:
       - uses: actions/checkout@v7
 
@@ -140,46 +185,56 @@ jobs:
         with:
           browsers: ''
 
-      - name: Build packages (ESM + CJS + DTS for type gate)
+      - name: Stamp version
+        if: inputs.version != ''
+        run: bun scripts/stamp-version.ts --version "${{ inputs.version }}"
+
+      - name: Build packages (ESM + CJS + DTS)
         run: bun run build:packages
 
-      - name: Run validation script tests
-        run: bun run test:validation-scripts
+      - name: Upload packages-dist artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-dist
+          path: |
+            packages/*/dist/
+            packages/*/package.json
+          include-hidden-files: true
+          retention-days: ${{ inputs.upload-packages-dist && 7 || 1 }}
 
-      - name: Check E2E Markdown <-> Playwright spec parity
-        run: bun scripts/check-e2e-specs.ts
+  api-and-types:
+    name: Playground types, CLI & API SQLite E2E
+    runs-on: ubuntu-22.04
+    needs: [build-packages]
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Check TEST_IDS contract
-        run: bun run check:test-ids
+      - name: Set up environment (Bun + caches + chromium)
+        uses: ./.github/actions/setup-env
 
-      - name: Lint playground
-        run: bun run lint:playground
-
-      - name: Lint E2E suite
-        run: bun run lint:e2e
-
-      - name: Typecheck E2E suite
-        run: bun run typecheck:e2e
-
-      - name: Check documentation links
-        run: bun run docs:check
+      - name: Download built packages-dist
+        uses: actions/download-artifact@v7
+        with:
+          name: packages-dist
+          path: packages/
 
       - name: Check playground types
         run: bun run check:playground-types
 
-      - name: Run playground unit tests
-        run: bun run test:playground:unit
+      - name: Build CLI web assets & smoke check
+        run: bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts
 
-      - name: Record status
-        id: status
-        if: always()
-        run: echo "status=${{ job.status }}" >> "$GITHUB_OUTPUT"
+      - name: Run API storage & server contract check
+        run: bun packages/storage/tests/sql-check.ts && bun run check:server
+
+      - name: Build API-mode Playground & run hosted SQLite browser E2E
+        run: bun run --filter '@bitcobblers/wod-wiki-playground' build:api && bun x playwright test --config playwright.api.config.ts
 
   databases:
     name: Verify PostgreSQL & libSQL
     runs-on: ubuntu-22.04
-    outputs:
-      status: ${{ steps.db-status.outputs.status }}
+    needs: [build-packages]
+    if: inputs.run-databases
     services:
       postgres:
         image: postgres:16-alpine
@@ -208,12 +263,14 @@ jobs:
         with:
           browsers: ''
 
-      - name: Stamp version
-        if: inputs.version != ''
-        run: bun scripts/stamp-version.ts --version "${{ inputs.version }}"
+      - name: Download built packages-dist
+        uses: actions/download-artifact@v7
+        with:
+          name: packages-dist
+          path: packages/
 
-      - name: Build packages & CLI assets
-        run: bun run build:packages && bun run build:cli:assets
+      - name: Build CLI assets
+        run: bun run build:cli:assets
 
       - name: Wait for libsql-server health endpoint
         run: |
@@ -251,7 +308,60 @@ jobs:
           WOD_CLI_CHECK_TURSO_URL: http://127.0.0.1:8080
         run: bun packages/tools/tests/cli-extension-check.ts
 
-      - name: Record databases status
-        id: db-status
-        if: always()
-        run: echo "status=${{ job.status }}" >> "$GITHUB_OUTPUT"
+  verify-summary:
+    name: Verify summary
+    runs-on: ubuntu-22.04
+    if: always()
+    needs:
+      - static-gates
+      - packages-tests
+      - playground-node
+      - playground-dom
+      - storybook-tests
+      - build-packages
+      - api-and-types
+      - databases
+    outputs:
+      packages-status: ${{ steps.agg.outputs.packages-status }}
+      playground-status: ${{ steps.agg.outputs.playground-status }}
+      storybook-status: ${{ steps.agg.outputs.storybook-status }}
+      databases-status: ${{ steps.agg.outputs.databases-status }}
+    steps:
+      - name: Aggregate verification statuses
+        id: agg
+        env:
+          STATIC_RES: ${{ needs.static-gates.result }}
+          PKG_TESTS_RES: ${{ needs.packages-tests.result }}
+          BUILD_RES: ${{ needs.build-packages.result }}
+          API_RES: ${{ needs.api-and-types.result }}
+          PG_NODE_RES: ${{ needs.playground-node.result }}
+          PG_DOM_RES: ${{ needs.playground-dom.result }}
+          SB_RES: ${{ needs.storybook-tests.result }}
+          DB_RES: ${{ needs.databases.result }}
+        run: |
+          set -euo pipefail
+          if [ "$STATIC_RES" = "success" ] && [ "$PKG_TESTS_RES" = "success" ] && [ "$BUILD_RES" = "success" ] && [ "$API_RES" = "success" ]; then
+            echo "packages-status=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "packages-status=failure" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$PG_NODE_RES" = "success" ] && [ "$PG_DOM_RES" = "success" ] && [ "$API_RES" = "success" ]; then
+            echo "playground-status=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "playground-status=failure" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "storybook-status=$SB_RES" >> "$GITHUB_OUTPUT"
+          echo "databases-status=$DB_RES" >> "$GITHUB_OUTPUT"
+
+          if [ "$STATIC_RES" != "success" ] || \
+             [ "$PKG_TESTS_RES" != "success" ] || \
+             [ "$BUILD_RES" != "success" ] || \
+             [ "$API_RES" != "success" ] || \
+             [ "$PG_NODE_RES" != "success" ] || \
+             [ "$PG_DOM_RES" != "success" ] || \
+             [ "$SB_RES" != "success" ] || \
+             { [ "$DB_RES" != "success" ] && [ "$DB_RES" != "skipped" ]; }; then
+            exit 1
+          fi

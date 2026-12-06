@@ -101,7 +101,7 @@ const visibilityHeader = (visibility: PublicationVisibilitySummary['visibility']
   `${visibility} · Journal stays private`;
 
 const meta: Meta<typeof NotePromotionSheet> = {
-  title: 'Plan/Dialogs & Sheets/NotePromotionSheet',
+  title: 'Components/Dialogs & Sheets/NotePromotionSheet',
   component: NotePromotionSheet,
   parameters: { layout: 'fullscreen' },
 };

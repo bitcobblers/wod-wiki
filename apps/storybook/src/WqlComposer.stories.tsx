@@ -49,7 +49,7 @@ import { isFindQuery } from '@bitcobblers/wod-wiki-engine';
 import { JOURNALS, buildServiceForJournal } from './gallery/journals';
 
 const meta: Meta<typeof WqlComposer> = {
-  title: 'Analyze/WQL/WQL Composer',
+  title: 'Components/Analytics & WQL/WQL Composer',
   component: WqlComposer,
   parameters: { layout: 'padded', domainState: 'populatedJournal' },
   args: {

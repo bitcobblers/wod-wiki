@@ -1,9 +1,10 @@
 name: CI – Pull Request
 
-# Merge Request pipeline (docs/build-process.canvas):
-#   Slug → [ Build Verify | Build Deploy Playground -> s3 | Build Deploy Storybook -> s3 ]
-#        → E2E tests against deployed s3 branch ({slug}.preview.wod.wiki + {slug}.story.wod.wiki)
-#        → Report (or Destroy Preview on close)
+# Merge Request pipeline (parallelized):
+#   Slug (fast API metadata + DB path filter)
+#     → [ Build Verify (parallel lanes) | Deploy Playground (no receiver) | Deploy Receiver (parallel) | Deploy Storybook | Deploy Ontology | Qodana (advisory) ]
+#     → E2E tests against deployed s3 branch (starts as soon as Playground + Storybook finish, never blocked by Chrome 92 receiver)
+#     → Report (or Destroy Preview on close)
 
 on:
   pull_request:
@@ -24,47 +25,94 @@ concurrency:
 
 jobs:
   slug:
-    name: Slug
+    name: Slug & path filter
     runs-on: ubuntu-22.04
     if: github.event.action != 'closed'
     outputs:
-      slug: ${{ steps.slug.outputs.slug }}
-      preview-version: ${{ steps.version.outputs.version }}
+      slug: ${{ steps.meta.outputs.slug }}
+      preview-version: ${{ steps.meta.outputs.version }}
+      run-databases: ${{ steps.meta.outputs.run-databases }}
+      base-sha: ${{ steps.meta.outputs.base-sha }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Derive branch slug
-        id: slug
+      - name: Compute slug, preview version & DB path filter
+        id: meta
+        uses: actions/github-script@v9
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          SLUG=$(echo "$BRANCH" | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-\+//;s/-\+$//' | tr '[:upper:]' '[:lower:]')
-          echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          RUN_NUMBER: ${{ github.run_number }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          retries: 3
+          script: |
+            const branch = process.env.BRANCH || 'pr';
+            const slug = branch
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, '-')
+              .replace(/-+/g, '-')
+              .replace(/^-+|-+$/g, '');
 
-      - name: Compute preview version
-        id: version
-        run: |
-          LATEST_TAG=$(git for-each-ref refs/tags \
-            --sort=-v:refname \
-            --format '%(refname:short)' \
-            | grep -E '^v?[0-9]+\.[0-9]+(\.[0-9]+)?$' \
-            | head -1)
+            // Resolve latest semver tag via GitHub API (no git checkout needed)
+            let base = '0.0.0';
+            try {
+              const { data: tags } = await github.rest.repos.listTags({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 50,
+              });
+              const semver = tags
+                .map((t) => t.name.replace(/^v/, ''))
+                .filter((v) => /^\d+\.\d+(?:\.\d+)?$/.test(v))
+                .sort((a, b) => {
+                  const pa = a.split('.').map(Number);
+                  const pb = b.split('.').map(Number);
+                  for (let i = 0; i < 3; i++) {
+                    if ((pa[i] || 0) !== (pb[i] || 0)) return (pb[i] || 0) - (pa[i] || 0);
+                  }
+                  return 0;
+                });
+              if (semver[0]) base = semver[0];
+            } catch (err) {
+              core.warning(`Could not list tags for preview version: ${err.message}`);
+            }
 
-          if [ -n "$LATEST_TAG" ]; then
-            BASE="${LATEST_TAG#v}"
-          else
-            BASE=$(node -p "require('./package.json').version")
-          fi
+            const [major = '0', minor = '0'] = base.split('.');
+            const prNum = process.env.PR_NUMBER || 'manual';
+            const version = `${major}.${minor}.${process.env.RUN_NUMBER}-pr.${prNum}`;
 
-          MAJOR=$(echo "$BASE" | cut -d. -f1)
-          MINOR=$(echo "$BASE" | cut -d. -f2)
-          VERSION="${MAJOR}.${MINOR}.${{ github.run_number }}-pr.${{ github.event.pull_request.number || 'manual' }}"
-          echo "Preview version: $VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            // Path-filter PostgreSQL & libSQL container job on PRs
+            let runDatabases = 'true';
+            if (process.env.PR_NUMBER) {
+              runDatabases = 'false';
+              const dbPatterns = [
+                /^packages\/storage\//,
+                /^packages\/engine\//,
+                /^packages\/tools\//,
+                /^apps\/api\//,
+                /^package\.json$/,
+                /^bun\.lock$/,
+                /^\.github\/workflows\/_verify\.yml$/,
+              ];
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: Number(process.env.PR_NUMBER),
+                per_page: 100,
+              });
+              if (files.some((f) => dbPatterns.some((re) => re.test(f.filename)))) {
+                runDatabases = 'true';
+              }
+            }
+
+            core.info(`slug=${slug} version=${version} run-databases=${runDatabases}`);
+            core.setOutput('slug', slug);
+            core.setOutput('version', version);
+            core.setOutput('run-databases', runDatabases);
+            core.setOutput('base-sha', process.env.PR_BASE_SHA || '');
 
   qodana:
+    name: Qodana (advisory)
     if: github.event.action != 'closed'
     permissions:
       contents: read
@@ -72,6 +120,8 @@ jobs:
       checks: write
     uses: ./.github/workflows/_code_quality.yml
     secrets: inherit
+    with:
+      continue-on-error: true
 
   build-verify:
     name: Build Verify
@@ -81,6 +131,8 @@ jobs:
     secrets: inherit
     with:
       version: ${{ needs.slug.outputs.preview-version }}
+      run-databases: ${{ needs.slug.outputs.run-databases == 'true' }}
+      pr-base-sha: ${{ needs.slug.outputs.base-sha }}
 
   deploy-playground:
     name: Build Deploy Playground -> s3
@@ -93,6 +145,17 @@ jobs:
       version: ${{ needs.slug.outputs.preview-version }}
       base-path: /${{ needs.slug.outputs.slug }}/dist/
       pr-number: ${{ github.event.pull_request.number && format('{0}', github.event.pull_request.number) || '' }}
+      include-receiver: false
+
+  deploy-receiver:
+    name: Build Deploy Chrome 92 Receiver -> s3
+    if: github.event.action != 'closed'
+    needs: [slug]
+    uses: ./.github/workflows/_deploy-receiver.yml
+    secrets: inherit
+    with:
+      slug: ${{ needs.slug.outputs.slug }}
+      version: ${{ needs.slug.outputs.preview-version }}
 
   deploy-storybook:
     name: Build Deploy Storybook -> s3
@@ -127,7 +190,7 @@ jobs:
     name: Report
     runs-on: ubuntu-22.04
     if: always() && github.event_name == 'pull_request' && github.event.action != 'closed'
-    needs: [slug, build-verify, deploy-playground, deploy-storybook, e2e]
+    needs: [slug, build-verify, deploy-playground, deploy-receiver, deploy-storybook, e2e]
     permissions:
       contents: read
       pull-requests: write
@@ -143,6 +206,7 @@ jobs:
           STORYBOOK_TEST_STATUS: ${{ needs.build-verify.outputs.storybook-status }}
           DATABASES_STATUS: ${{ needs.build-verify.outputs.databases-status }}
           DEPLOY_PLAYGROUND_RESULT: ${{ needs.deploy-playground.result }}
+          DEPLOY_RECEIVER_RESULT: ${{ needs.deploy-receiver.result }}
           DEPLOY_STORYBOOK_RESULT: ${{ needs.deploy-storybook.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           PLAYGROUND_E2E_RESULT: ${{ needs.e2e.outputs.playground-outcome }}
@@ -163,6 +227,7 @@ jobs:
             const overallOk = [
               process.env.VERIFY_RESULT,
               process.env.DEPLOY_PLAYGROUND_RESULT,
+              process.env.DEPLOY_RECEIVER_RESULT,
               process.env.DEPLOY_STORYBOOK_RESULT,
               process.env.E2E_RESULT,
             ].every((r) => r === 'success');
@@ -172,11 +237,12 @@ jobs:
               : '## ⚠️ PR verification needs attention';
 
             const rows = [
-              ['Verify: Packages (lint/typecheck/test/build)', process.env.PACKAGES_STATUS || process.env.VERIFY_RESULT || 'skipped'],
-              ['Verify: Playground (types/unit)', process.env.PLAYGROUND_UNIT_STATUS || process.env.VERIFY_RESULT || 'skipped'],
-              ['Verify: Storybook (interaction tests)', process.env.STORYBOOK_TEST_STATUS || process.env.VERIFY_RESULT || 'skipped'],
-              ['Verify: Databases (PostgreSQL & libSQL)', process.env.DATABASES_STATUS || process.env.VERIFY_RESULT || 'skipped'],
+              ['Verify: Packages & static gates (lint/typed/typecheck/test/build/API)', process.env.PACKAGES_STATUS || process.env.VERIFY_RESULT || 'skipped'],
+              ['Verify: Playground (Node + sharded DOM unit tests)', process.env.PLAYGROUND_UNIT_STATUS || process.env.VERIFY_RESULT || 'skipped'],
+              ['Verify: Storybook (visual & interaction tests)', process.env.STORYBOOK_TEST_STATUS || process.env.VERIFY_RESULT || 'skipped'],
+              ['Verify: Databases (PostgreSQL & libSQL, path-filtered)', process.env.DATABASES_STATUS || 'skipped'],
               ['Deploy: Playground -> S3', process.env.DEPLOY_PLAYGROUND_RESULT || 'skipped'],
+              ['Deploy: Chrome 92 Receiver -> S3 (parallel)', process.env.DEPLOY_RECEIVER_RESULT || 'skipped'],
               ['Deploy: Storybook -> S3', process.env.DEPLOY_STORYBOOK_RESULT || 'skipped'],
               ['E2E: Playground ({slug}.preview.wod.wiki)', process.env.PLAYGROUND_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],
               ['E2E: Storybook ({slug}.story.wod.wiki)', process.env.STORYBOOK_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],

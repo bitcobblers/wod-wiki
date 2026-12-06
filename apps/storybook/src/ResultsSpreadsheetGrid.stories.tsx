@@ -216,7 +216,7 @@ function WorkbookHarness({
 }
 
 const meta: Meta<typeof ResultsSpreadsheetGrid> = {
-  title: 'Analyze/Sessions/ResultsSpreadsheetGrid',
+  title: 'Components/Sessions/ResultsSpreadsheetGrid',
   component: ResultsSpreadsheetGrid,
   parameters: { layout: 'padded' },
 };

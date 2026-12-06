@@ -31,7 +31,7 @@ interface CalendarStoryArgs {
 }
 
 const meta: Meta<CalendarStoryArgs> = {
-  title: 'Plan/Calendar/Calendar Agenda & Planner',
+  title: 'Components/Navigation & Surfaces/Calendar Agenda & Planner',
   parameters: { domainState: 'populatedJournal' },
   args: {
     includeUndatedShelf: true,

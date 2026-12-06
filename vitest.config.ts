@@ -25,15 +25,16 @@ const workspaceAliases = {
   '@bitcobblers/wod-wiki-ui': resolve(import.meta.dirname, 'packages/ui/src'),
 };
 
-const REGRESSION_EXCLUDE = [...configDefaults.exclude, '**/*.regression.test.{ts,tsx}'];
+const REGRESSION_EXCLUDE = [...configDefaults.exclude, '**/regression/**', '**/*.regression.test.{ts,tsx}'];
 
-const sourceProject = (name: string, dir: string) => ({
+const sourceProject = (name: string, dir: string, pool: 'threads' | 'forks' = 'threads') => ({
   test: {
     name,
     include: [`${dir}/tests/**/*.test.ts`],
     exclude: REGRESSION_EXCLUDE,
     globals: true,
     environment: 'node',
+    pool,
     testTimeout: 20000,
     hookTimeout: 20000,
   },
@@ -50,7 +51,7 @@ export default defineConfig({
       sourceProject('storage', 'packages/storage'),
       sourceProject('wql', 'packages/wql'),
       sourceProject('engine', 'packages/engine'),
-      sourceProject('tools', 'packages/tools'),
+      sourceProject('tools', 'packages/tools', 'forks'),
       'packages/ui',
     ],
   },

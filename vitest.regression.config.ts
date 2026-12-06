@@ -28,9 +28,13 @@ const workspaceAliases = {
 const regressionProject = (name: string, dir: string) => ({
   test: {
     name: `${name}-regression`,
-    include: [`${dir}/tests/**/*.regression.test.ts`],
+    include: [
+      `${dir}/tests/**/regression/**/*.test.ts`,
+      `${dir}/tests/**/*.regression.test.ts`,
+    ],
     globals: true,
     environment: 'node',
+    pool: 'threads',
     testTimeout: 20000,
     hookTimeout: 20000,
   },
@@ -51,7 +55,10 @@ export default defineConfig({
       {
         test: {
           name: 'ui-regression',
-          include: ['packages/ui/{src,test}/**/*.regression.test.{ts,tsx}'],
+          include: [
+            'packages/ui/{src,test}/**/regression/**/*.{test,spec}.{ts,tsx}',
+            'packages/ui/{src,test}/**/*.regression.test.{ts,tsx}',
+          ],
           globals: true,
           environment: 'jsdom',
           setupFiles: [resolve(import.meta.dirname, 'packages/ui/test/setup.ts')],

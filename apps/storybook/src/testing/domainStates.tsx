@@ -9,7 +9,6 @@ import {
   PlaygroundProviderTree,
   hydratePlaygroundStorage,
 } from '@/testing/host';
-import { StaticDatabaseProvider } from '../database/DatabaseContext';
 import journalDateStackFixture from '../screens/data/journal-date-stack';
 import noteEditorFixture from '../screens/data/note-editor';
 import sessionDetailFixture from '../screens/data/session-detail';
@@ -296,7 +295,6 @@ export function StoryDomainStateProvider({
       ? 'dark'
       : 'light');
   const [readyStorage, setReadyStorage] = useState<IStorage | null>(null);
-  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -304,7 +302,6 @@ export function StoryDomainStateProvider({
     void hydratePlaygroundStorage(mem, resolveDomainStateWorld(spec)).then(() => {
       if (active) {
         setReadyStorage(mem);
-        setVersion((v) => v + 1);
       }
     });
     return () => {
@@ -323,10 +320,8 @@ export function StoryDomainStateProvider({
   }
 
   return (
-    <StaticDatabaseProvider dataVersion={version}>
-      <PlaygroundProviderTree route={route} routePath={routePath} theme={resolvedTheme}>
-        {children}
-      </PlaygroundProviderTree>
-    </StaticDatabaseProvider>
+    <PlaygroundProviderTree route={route} routePath={routePath} theme={resolvedTheme}>
+      {children}
+    </PlaygroundProviderTree>
   );
 }

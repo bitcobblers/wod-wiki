@@ -97,7 +97,6 @@ import { calculateDuration } from '@bitcobblers/wod-wiki-engine';
 import type { ITimerDisplayEntry } from '@/clock/types/DisplayTypes';
 import { completeWorkbenchRun, prepareWorkbenchRun } from './runPersistence';
 import { DEFAULT_NOTE } from './presets';
-import { ParserTestBuilder } from '../parser-tests/ParserTestBuilder';
 
 // ── Demo Language Pack (runtime registration proof) ────────────────────────
 
@@ -2060,8 +2059,6 @@ export interface LanguageWorkbenchProps {
   showWqlLane?: boolean;
   /** Show or hide 2x2 debug grid (defaults to true) */
   showDebugGrid?: boolean;
-  /** Show or hide the inline Parser Test Builder & Golden Diff panel (defaults to true) */
-  showParserTestPanel?: boolean;
   /** Opt-in run persistence: finished runs are stored as Sessions in the active database under this note. */
   runNote?: { id: string; title: string; persistRuns?: boolean };
   /** Optional custom test ID override */
@@ -2076,7 +2073,6 @@ export function LanguageWorkbench({
   dashboards = DEFAULT_DASHBOARD_QUERIES,
   showWqlLane = true,
   showDebugGrid = true,
-  showParserTestPanel = true,
   runNote,
   'data-testid': testId = 'language-workbench',
 }: LanguageWorkbenchProps = {}) {
@@ -2490,32 +2486,6 @@ export function LanguageWorkbench({
         ) : (
           <IdleDebugGrid script={parse.script} parseError={parse.error} controlsProps={controlsProps} />
         )
-      )}
-      {/* ── Section 6: Inline Parser Test Builder & Expectation Diff ── */}
-      {showParserTestPanel && (
-        <section
-          className="rounded-xl border border-border/70 bg-card/30 backdrop-blur-xs p-5 flex flex-col gap-3 shadow-xs"
-          data-testid="workbench-parser-test-section"
-        >
-          <div className="flex items-center justify-between border-b border-border/50 pb-2">
-            <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                  Parser Test Builder &amp; Golden Expectation Diff
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Seeded from the active workout block — curate expected metric chips per line and export golden JSON fixtures.
-                </p>
-              </div>
-            </div>
-          </div>
-          <ParserTestBuilder
-            key={runSource}
-            initialScript={runSource}
-            fileTitle={activeBlock?.label || 'workbench-parser-test'}
-          />
-        </section>
       )}
     </div>
   );

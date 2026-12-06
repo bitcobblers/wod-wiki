@@ -11,8 +11,8 @@
     "build:vite": "VITE_STORAGE=indexed-db vite build",
     "build:vite:api": "VITE_STORAGE=api VITE_API_URL=/api vite build --outDir dist-api",
     "preview": "vite preview",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "TZ=UTC vitest run",
+    "test:coverage": "TZ=UTC vitest run --coverage",
     "clean": "rm -rf dist dist-api",
     "typecheck": "echo '[skip] Playground compiles via Vite/esbuild without a tsc gate; strict tsc adoption tracked as follow-up'"
   },

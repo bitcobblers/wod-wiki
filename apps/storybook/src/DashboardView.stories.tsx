@@ -80,7 +80,7 @@ function DashboardHarness({ markdown, editMode, preferredUnit }: DashboardStoryA
 }
 
 const meta: Meta<DashboardStoryArgs> = {
-  title: 'Analyze/Dashboards/DashboardView',
+  title: 'Components/Analytics & WQL/DashboardView',
   component: DashboardHarness,
   parameters: { domainState: 'populatedJournal' },
   args: {

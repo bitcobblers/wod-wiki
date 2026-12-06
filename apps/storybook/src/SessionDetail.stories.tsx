@@ -27,7 +27,6 @@ import type { EventRecord, Session } from '@bitcobblers/wod-wiki-core';
 import type { RowsRun } from '@bitcobblers/wod-wiki-wql';
 import { notePersistence } from '@/services/persistence';
 import { storageService } from '@/services/storage';
-import { useDatabase } from './database/DatabaseContext';
 import { storyActions } from './testing/storyActions';
 import sessionDetailFixture from './screens/data/session-detail';
 
@@ -131,7 +130,6 @@ function CompletedHeroSessionView() {
 
 /** Reads one stored Session (hydrated via `parameters.domainState`) and its EventRecords. */
 function StoredSessionDetail({ sessionId }: { sessionId: string }) {
-  const { dataVersion } = useDatabase();
   const [view, setView] = useState<{ title: string; session: Session; events: EventRecord[] } | null>(null);
 
   useEffect(() => {
@@ -147,7 +145,7 @@ function StoredSessionDetail({ sessionId }: { sessionId: string }) {
       if (active) setView({ title: note?.title ?? session.noteId, session, events });
     })();
     return () => { active = false; };
-  }, [dataVersion, sessionId]);
+  }, [sessionId]);
 
   if (!view) {
     return (
@@ -160,7 +158,7 @@ function StoredSessionDetail({ sessionId }: { sessionId: string }) {
 }
 
 const meta: Meta<typeof SessionDetailCard> = {
-  title: 'Analyze/Sessions/Session Detail & Diagnostics',
+  title: 'Components/Sessions/Session Detail & Diagnostics',
   component: SessionDetailCard,
   parameters: { layout: 'padded' },
 };

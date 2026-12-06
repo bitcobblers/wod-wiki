@@ -158,7 +158,7 @@ function AgentConfirmHarness({
 }
 
 const meta: Meta = {
-  title: 'Plan/Dialogs & Sheets/Playground Dialogs',
+  title: 'Components/Dialogs & Sheets/Playground Dialogs',
   parameters: {
     layout: 'fullscreen',
     a11y: { test: 'error' },

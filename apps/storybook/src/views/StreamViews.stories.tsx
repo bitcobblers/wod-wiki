@@ -67,7 +67,7 @@ interface StreamViewsStoryArgs {
 }
 
 const meta: Meta<StreamViewsStoryArgs> = {
-  title: 'Plan/Library/Stream, Table & Feed Cards',
+  title: 'Components/Navigation & Surfaces/Stream, Table & Feed Cards',
   parameters: { domainState: 'populatedJournal' },
   args: {
     level: 'note',

@@ -27,7 +27,10 @@ export default defineConfig({
       path.resolve(import.meta.dirname, 'test/setup.ts'),
       path.resolve(rootDir, 'apps/playground/src/testing/vitest-setup.ts'),
     ],
-    include: ['test/regression/**/*.regression.test.{ts,tsx}'],
+    include: [
+      'test/regression/**/*.{test,spec}.{ts,tsx}',
+      'test/**/*.regression.test.{ts,tsx}',
+    ],
     exclude: ['**/node_modules/**', '**/dist/**'],
   },
 });

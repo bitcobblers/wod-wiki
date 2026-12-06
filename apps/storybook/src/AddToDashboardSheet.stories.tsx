@@ -81,7 +81,7 @@ function AddToDashboardSheetHarness() {
 }
 
 const meta: Meta = {
-  title: 'Analyze/Dashboards/AddToDashboardSheet',
+  title: 'Components/Analytics & WQL/AddToDashboardSheet',
   component: AddToDashboardSheetHarness,
   parameters: {
     domainState: 'populatedJournal',

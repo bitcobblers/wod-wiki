@@ -18,7 +18,7 @@ import { DefaultListItem } from '@/components/molecules/DefaultListItem';
 import type { ListItemContext } from '@/components/molecules/types';
 
 const meta: Meta = {
-  title: 'Plan/Library/Record Type Icons',
+  title: 'Components/Navigation & Surfaces/Record Type Icons',
   parameters: { layout: 'padded' },
 };
 export default meta;
