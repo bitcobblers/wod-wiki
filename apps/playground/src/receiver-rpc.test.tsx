@@ -6,9 +6,17 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, act } from '@testing-library/react';
 import { useSpatialNavigation } from './hooks/useSpatialNavigation';
+import { ReceiverApp } from '../app/receiver-rpc';
+import { CAST_NAMESPACE } from './types/cast/messages';
+import { DEFAULT_SENDER_STALE_TIMEOUT_MS } from './services/cast/rpc/ReceiverSessionManager';
+import type {
+    CastReceiverContextLike,
+    CastReceiverEventListener,
+    CastReceiverMessageListener,
+} from './types/cast/sdk';
 
 // ── JSDOM polyfill ─────────────────────────────────────────────────────────
 // JSDOM does not implement scrollIntoView; the hook calls it on focus changes.
@@ -168,5 +176,187 @@ describe('Cross-Mode Focus Transitions (WOD-662)', () => {
         });
 
         expect(getByTestId('focused-id').textContent).toBe('null');
+    });
+});
+
+// ── ReceiverApp CastNamespaceRpcTransport & stale heartbeat badge tests ───────
+
+function createFakeReceiverCastEnv() {
+    const msgListeners = new Set<CastReceiverMessageListener>();
+    const sysListeners = new Map<string, Set<CastReceiverEventListener>>();
+    const sent: Array<{ namespace: string; senderId: string | undefined; message: unknown }> = [];
+    const startCalls: unknown[] = [];
+
+    const context: CastReceiverContextLike = {
+        start: (opts) => {
+            startCalls.push(opts);
+        },
+        addEventListener: (type, handler) => {
+            const list = Array.isArray(type) ? type : [type];
+            for (const t of list) {
+                if (!sysListeners.has(t)) sysListeners.set(t, new Set());
+                sysListeners.get(t)!.add(handler);
+            }
+        },
+        removeEventListener: (type, handler) => {
+            const list = Array.isArray(type) ? type : [type];
+            for (const t of list) {
+                sysListeners.get(t)?.delete(handler);
+            }
+        },
+        addCustomMessageListener: (_ns, listener) => {
+            msgListeners.add(listener);
+        },
+        removeCustomMessageListener: (_ns, listener) => {
+            msgListeners.delete(listener);
+        },
+        sendCustomMessage: (namespace, senderId, message) => {
+            sent.push({ namespace, senderId, message });
+        },
+    };
+
+    (window as unknown as Record<string, unknown>).cast = {
+        framework: {
+            CastReceiverContext: {
+                getInstance: () => context,
+            },
+            system: {
+                EventType: {
+                    READY: 'ready',
+                    SENDER_CONNECTED: 'senderconnected',
+                    SENDER_DISCONNECTED: 'senderdisconnected',
+                },
+            },
+        },
+    };
+
+    return {
+        sent,
+        startCalls,
+        emitSystem: (type: string, senderId?: string) => {
+            for (const h of [...(sysListeners.get(type) ?? [])]) {
+                h({ type, senderId });
+            }
+        },
+        deliverMessage: (data: unknown, senderId = 'sender-1') => {
+            for (const l of [...msgListeners]) {
+                l({ senderId, data });
+            }
+        },
+        cleanup: () => {
+            delete (window as unknown as Record<string, unknown>).cast;
+        },
+    };
+}
+
+describe('ReceiverApp over CastNamespaceRpcTransport', () => {
+    afterEach(() => {
+        cleanup();
+        vi.useRealTimers();
+        delete (window as unknown as Record<string, unknown>).cast;
+    });
+
+    it('broadcasts cast-ready on READY and SENDER_CONNECTED, connects on cast-hello, and survives duplicate cast-hello without teardown', () => {
+        const env = createFakeReceiverCastEnv();
+        const { getByText, queryByText } = render(<ReceiverApp />);
+
+        expect(env.startCalls).toHaveLength(1);
+
+        // CAF READY broadcasts cast-ready with undefined senderId
+        act(() => {
+            env.emitSystem('ready');
+        });
+        expect(env.sent).toContainEqual({
+            namespace: CAST_NAMESPACE,
+            senderId: undefined,
+            message: { type: 'cast-ready' },
+        });
+
+        // CAF SENDER_CONNECTED announces cast-ready to the joining sender
+        act(() => {
+            env.emitSystem('senderconnected', 'sender-1');
+        });
+        expect(env.sent).toContainEqual({
+            namespace: CAST_NAMESPACE,
+            senderId: 'sender-1',
+            message: { type: 'cast-ready' },
+        });
+
+        // Sender initiates handshake and pushes preview workbench state
+        act(() => {
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Morning Fran',
+                    blocks: [{ id: 'b1', title: '21-15-9', statementCount: 3 }],
+                },
+            }, 'sender-1');
+        });
+        expect(getByText('Morning Fran')).toBeTruthy();
+
+        // Duplicate cast-hello must NOT tear down the live session
+        act(() => {
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+        });
+        expect(getByText('Morning Fran')).toBeTruthy();
+
+        // CAF SENDER_DISCONNECTED returns receiver to waiting screen
+        act(() => {
+            env.emitSystem('senderdisconnected', 'sender-1');
+        });
+        expect(queryByText('Morning Fran')).toBeNull();
+        expect(getByText(/Wod\.Wiki \/\/ disconnected/i)).toBeTruthy();
+
+        // Subsequent sender can reconnect cleanly without reloading receiver page
+        act(() => {
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-2');
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Evening Cindy',
+                    blocks: [{ id: 'b2', title: '20m AMRAP', statementCount: 4 }],
+                },
+            }, 'sender-2');
+        });
+        expect(getByText('Evening Cindy')).toBeTruthy();
+
+        env.cleanup();
+    });
+
+    it('renders non-blocking "Phone asleep — timer still running" badge when sender heartbeat goes stale (>35s) and clears on incoming message', () => {
+        vi.useFakeTimers();
+        const env = createFakeReceiverCastEnv();
+        const { getByTestId, queryByTestId } = render(<ReceiverApp />);
+
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'active',
+                previewData: { title: 'Murph', blocks: [] },
+            }, 'sender-1');
+        });
+
+        // Freshly connected: badge must not be shown
+        expect(queryByTestId('receiver-sender-stale-badge')).toBeNull();
+
+        // After 35s with no messages/heartbeats: stale badge renders
+        act(() => {
+            vi.advanceTimersByTime(DEFAULT_SENDER_STALE_TIMEOUT_MS);
+        });
+        const badge = getByTestId('receiver-sender-stale-badge');
+        expect(badge.textContent).toContain('Phone asleep — timer still running');
+
+        // Incoming heartbeat clears badge immediately
+        act(() => {
+            env.deliverMessage({ type: 'rpc-heartbeat', timestamp: Date.now() }, 'sender-1');
+        });
+        expect(queryByTestId('receiver-sender-stale-badge')).toBeNull();
+
+        env.cleanup();
     });
 });

@@ -7,19 +7,27 @@ export type {
     RpcDispose,
     RpcWorkbenchUpdate,
     RpcSessionFrame,
+    RpcHeartbeat,
     WorkbenchDisplayState,
     SerializedBlock,
     SerializedTimer,
     SerializedTimeSpan,
 } from './RpcMessages';
-export { isRpcSessionFrame } from './RpcMessages';
+export { isRpcSessionFrame, isRpcHeartbeat } from './RpcMessages';
 export {
     serializeBlock,
     serializeStackSnapshot,
     serializeOutput,
 } from './RpcSerializer';
-export { WebRtcRpcTransport } from './WebRtcRpcTransport';
-export type { ISignaling } from './WebRtcRpcTransport';
+export {
+    CastNamespaceRpcTransport,
+    DEFAULT_CAST_CHUNK_BYTES,
+    DEFAULT_CONNECT_TIMEOUT_MS,
+    DEFAULT_HELLO_RETRY_INTERVAL_MS,
+    DEFAULT_STALE_CHUNK_TIMEOUT_MS,
+    type CastChunkEnvelope,
+    type CastNamespaceRpcTransportOptions,
+} from './CastNamespaceRpcTransport';
 export { ChromecastRuntimeSubscription } from './ChromecastRuntimeSubscription';
 export { ChromecastEventProvider } from './ChromecastEventProvider';
 export {
@@ -36,6 +44,7 @@ export {
 } from './CastSessionManager';
 export {
     createReceiverSession,
+    DEFAULT_SENDER_STALE_TIMEOUT_MS,
     type ReceiverSessionHandle,
     type ReceiverSessionOptions,
 } from './ReceiverSessionManager';

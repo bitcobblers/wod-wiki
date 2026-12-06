@@ -1,14 +1,16 @@
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { IRpcTransport, RpcUnsubscribe } from '../IRpcTransport';
 import type { RpcMessage, WorkbenchDisplayState } from '../RpcMessages';
 import {
   createReceiverSession,
+  DEFAULT_SENDER_STALE_TIMEOUT_MS,
   type ReceiverSessionDeps,
 } from '../ReceiverSessionManager';
 
 class MockTransport implements IRpcTransport {
   connected = true;
   sent: RpcMessage[] = [];
+  disposed = 0;
   private readonly messageHandlers = new Set<(m: RpcMessage) => void>();
   private readonly disconnectedHandlers = new Set<() => void>();
   private readonly connectedHandlers = new Set<() => void>();
@@ -36,7 +38,10 @@ class MockTransport implements IRpcTransport {
     return false;
   }
   async connect(): Promise<void> {}
-  dispose(): void {}
+  dispose(): void {
+    this.disposed += 1;
+    this.connected = false;
+  }
 
   receive(msg: RpcMessage): void {
     for (const h of [...this.messageHandlers]) h(msg);
@@ -47,16 +52,18 @@ class MockTransport implements IRpcTransport {
   }
 }
 
-function makeDeps(nowMs = 10_000): {
+function makeDeps(initialNowMs = 10_000): {
   deps: ReceiverSessionDeps;
   playCalls: { name: string; volume: number }[];
   setEnabledCalls: boolean[];
+  setNowMs: (ms: number) => void;
 } {
+  let currentNowMs = initialNowMs;
   const playCalls: { name: string; volume: number }[] = [];
   const setEnabledCalls: boolean[] = [];
   return {
     deps: {
-      now: { now: () => new Date(nowMs), nowMs: () => nowMs },
+      now: { now: () => new Date(currentNowMs), nowMs: () => currentNowMs },
       playAudio: (name, volume) => {
         playCalls.push({ name, volume });
       },
@@ -66,6 +73,9 @@ function makeDeps(nowMs = 10_000): {
     },
     playCalls,
     setEnabledCalls,
+    setNowMs: (ms: number) => {
+      currentNowMs = ms;
+    },
   };
 }
 
@@ -76,6 +86,10 @@ describe('createReceiverSession (stateless frame receiver)', () => {
   beforeEach(() => {
     transport = new MockTransport();
     mgr = makeDeps(10_000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('enables audio by default and routes rpc-audio messages', () => {
@@ -144,5 +158,64 @@ describe('createReceiverSession (stateless frame receiver)', () => {
 
     transport.receive({ type: 'rpc-audio', name: 'beep', volume: 0.5 });
     expect(mgr.playCalls).toEqual([]);
+  });
+
+  it('tracks rpc-heartbeat timestamps, marks sender stale after 35s, and clears immediately on any incoming message', () => {
+    vi.useFakeTimers();
+    const handle = createReceiverSession(transport, { audio: false }, mgr.deps);
+    const staleTransitions: boolean[] = [];
+    handle.onSenderStale((stale) => staleTransitions.push(stale));
+
+    // Initial callback reports fresh (false)
+    expect(staleTransitions).toEqual([false]);
+    expect(handle.isSenderStale()).toBe(false);
+    expect(handle.getLastHeartbeatMs()).toBeNull();
+
+    // Heartbeat updates lastHeartbeatMs and keeps session fresh
+    mgr.setNowMs(20_000);
+    transport.receive({ type: 'rpc-heartbeat', timestamp: 19_950 });
+    expect(handle.getLastHeartbeatMs()).toBe(20_000);
+    expect(handle.isSenderStale()).toBe(false);
+
+    // 34.9s without messages is still fresh
+    vi.advanceTimersByTime(DEFAULT_SENDER_STALE_TIMEOUT_MS - 100);
+    expect(handle.isSenderStale()).toBe(false);
+
+    // Crossing 35s triggers stale transition
+    vi.advanceTimersByTime(100);
+    expect(handle.isSenderStale()).toBe(true);
+    expect(staleTransitions).toEqual([false, true]);
+
+    // Any incoming RPC message (not just heartbeat) clears stale immediately
+    mgr.setNowMs(60_000);
+    transport.receive({ type: 'rpc-audio', name: 'beep', volume: 0.5 });
+    expect(handle.isSenderStale()).toBe(false);
+    expect(handle.getLastHeartbeatMs()).toBe(60_000);
+    expect(staleTransitions).toEqual([false, true, false]);
+
+    // Timer was re-armed and triggers again after another 35s of silence
+    vi.advanceTimersByTime(DEFAULT_SENDER_STALE_TIMEOUT_MS);
+    expect(handle.isSenderStale()).toBe(true);
+    expect(staleTransitions).toEqual([false, true, false, true]);
+
+    handle.dispose();
+  });
+
+  it('notifies onDisconnected on rpc-dispose without disposing a persistent transport when disposeTransportOnDisconnect is false', () => {
+    const handle = createReceiverSession(
+      transport,
+      { audio: false, disposeTransportOnDisconnect: false },
+      mgr.deps,
+    );
+    let disconnects = 0;
+    handle.onDisconnected(() => {
+      disconnects += 1;
+    });
+
+    transport.receive({ type: 'rpc-dispose' });
+
+    expect(disconnects).toBe(1);
+    expect(transport.disposed).toBe(0);
+    handle.dispose();
   });
 });
