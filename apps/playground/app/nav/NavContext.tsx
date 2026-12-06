@@ -372,17 +372,20 @@ export function NavProvider({ tree, children }: NavProviderProps) {
   const [contextNav, setContextNavInternal] = useState<ContextNav | undefined>(undefined)
   const [streamControls, setStreamControlsInternal] = useState<StreamNavControls | null>(null)
   const [analyticsControls, setAnalyticsControlsInternal] = useState<AnalyticsNavControls | null>(null)
+  const [popStateSeq, setPopStateSeq] = useState(0)
 
   const richPeekCacheRef = useRef<{ key: string; target: EntityPeekTarget } | null>(null)
   const skipHistoryOnNextCloseRef = useRef(false)
   const popStateClosingRef = useRef(false)
 
   // Capture-phase popstate marker: runs before SidebarLayout's bubble listener so
-  // Browser Back closing `?peek=` never triggers a duplicate `navigate(-1)`.
+  // Browser Back closing `?peek=` never triggers a duplicate `navigate(-1)`, and
+  // bumps `popStateSeq` so interrupted `<Link>` transitions still re-sync `?peek=`.
   useEffect(() => {
     if (typeof window === 'undefined') return
     const onPopState = () => {
       popStateClosingRef.current = true
+      setPopStateSeq((seq) => seq + 1)
       queueMicrotask(() => {
         popStateClosingRef.current = false
       })
@@ -592,6 +595,8 @@ export function NavProvider({ tree, children }: NavProviderProps) {
 
   // Bidirectional URL `?peek=` -> NavContext sync (handles deep-links, browser
   // Back/Forward, and external URL updates without re-pushing history).
+  // `popStateSeq` guarantees re-sync even when an in-flight `<Link>` transition
+  // is interrupted by Back before committing, leaving `location` unchanged.
   useEffect(() => {
     const urlPeek = parsePeekFromSearch(location.search)
     if (urlPeek) {
@@ -605,7 +610,7 @@ export function NavProvider({ tree, children }: NavProviderProps) {
       richPeekCacheRef.current = null
       rawDispatch({ type: 'CLOSE_PEEK' })
     }
-  }, [location.pathname, location.search])
+  }, [location.pathname, location.search, popStateSeq])
 
   const l3CallHandlersRef = useRef<Map<string, () => void>>(new Map())
   const setL3Items = useCallback((items: NavItemL3[]) => {

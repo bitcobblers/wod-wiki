@@ -249,4 +249,36 @@ describe('NavContext inspector/peek coordination & steady L2 contract', () => {
     expect(capturedNav!.peekTarget).toBeNull();
     expect(latestLocation).toBe('/journal');
   });
+
+  it('re-syncs ?peek= on popstate even when closePeekSilent ran before an interrupted navigation committed', () => {
+    let capturedNav: NavContextValue | null = null;
+
+    function PeekProbe() {
+      capturedNav = useNav();
+      return null;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/note/nbk03-note?edit=1&peek=effort:zottman-curl']}>
+        <NavProvider tree={[]}>
+          <PeekProbe />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    expect(capturedNav!.peekTarget).toEqual({ kind: 'effort', slug: 'zottman-curl' });
+
+    // Simulate clicking a <Link> inside EntityPeekDrawer (closePeekSilent + closePeek)
+    // followed immediately by browser Back before the destination route commits.
+    act(() => {
+      capturedNav!.closePeekSilent?.();
+      capturedNav!.closePeek?.();
+    });
+    expect(capturedNav!.peekTarget).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new window.PopStateEvent('popstate'));
+    });
+    expect(capturedNav!.peekTarget).toEqual({ kind: 'effort', slug: 'zottman-curl' });
+  });
 });
