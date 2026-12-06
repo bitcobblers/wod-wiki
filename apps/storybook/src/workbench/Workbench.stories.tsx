@@ -110,7 +110,7 @@ type Story = StoryObj<WorkbenchStoryArgs>;
 
 /**
  * Full Runtime Pipeline Tour (Fran 21-15-9):
- * Shows the complete Parse -> Compile -> Execute -> Analyze loop with the
+ * Shows the complete Parse -> Compile -> Execute -> Query loop with the
  * 2x2 Diagnostics Grid (Parser AST, RuntimeStack, Block Memory, Event Logs) enabled.
  */
 export const RuntimePipelineTour: Story = {

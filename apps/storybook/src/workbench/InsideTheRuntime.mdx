@@ -4,7 +4,7 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 # Inside the WOD Wiki Runtime
 
-The **Workbench** section opens up WOD Wiki's execution engine so engineers, coaches, and contributors can trace how plain-text Whiteboard Script turns into a live workout clock, `RuntimeStack` frames, and queryable analytics.
+The **Workbench** section is a **100% stateless visual debugger** for WOD Wiki's execution engine (zero browser IndexedDB or background persistence). Engineers, coaches, and contributors can trace how plain-text Whiteboard Script turns into a live workout clock, `RuntimeStack` frames, and queryable WQL analytics.
 
 ---
 
@@ -15,11 +15,11 @@ Every workout `Note` flows through four deterministic, inspectable stages:
 1. **Parse (`packages/lang`)**: `whiteboardscript.grammar` (Lezer) → `syntax-parser.ts` → `semantic-classifier.ts` → dialect stack → `ICodeStatement[]` carrying typed `IMetric` values (`time`, `rep`, `effort`, `rounds`, `distance`, `resistance`, `action`, `rest`, `equipment`).
 2. **Compile & Shake-Out (`packages/engine`)**: The JIT compiler resolves `Property Note` definitions, `Scoped Property Override`s, and the `Metric Shake-Out Queue` (`parser → dialect → compiler → runtime → user → analyzed` origin precedence) without overwriting earlier layers.
 3. **Execute (`RuntimeStack` & `SessionClockProjection`)**: Blocks initialize in constructors, push onto `RuntimeStack` lazily, emit immutable `OutputStatement` / `EventRecord` entries as time and reps advance, and clean up via consumer-managed `dispose()`.
-4. **Query (`packages/wql`)**: Emitted outputs project immediately into WQL pipelines and `Dashboard Widget`s.
+4. **Query (`packages/wql`)**: Emitted outputs project immediately into WQL pipelines and `Dashboard Widget`s over an in-memory event store.
 
 ---
 
-## Interactive Runtime Inspectors
+## Consolidated Workbench Tools
 
 <table>
   <thead>
@@ -33,7 +33,7 @@ Every workout `Note` flows through four deterministic, inspectable stages:
     <tr>
       <td><strong>Full Pipeline</strong></td>
       <td><a href="?path=/story/workbench-language-workbench--runtime-pipeline-tour"><code>Workbench / Language Workbench / 1. Runtime Pipeline Tour (Fran)</code></a></td>
-      <td>Edit Markdown live and watch the 2×2 Diagnostics Grid (Parser AST, <code>RuntimeStack</code>, Block Memory, Event Logs) update in real time.</td>
+      <td>Edit Markdown live and watch the 2×2 Diagnostics Grid (Parser AST, <code>RuntimeStack</code>, Block Memory, Event Logs) and live WQL outputs update in real time.</td>
     </tr>
     <tr>
       <td><strong>Stack Lifecycle</strong></td>
@@ -46,14 +46,24 @@ Every workout `Note` flows through four deterministic, inspectable stages:
       <td>Inspect how <code>Property Note</code> formulas, <code>#tonnage</code>, and <code>Summary Metric</code> equations resolve through the <code>Metric Shake-Out Queue</code>.</td>
     </tr>
     <tr>
+      <td><strong>Scratchpad</strong></td>
+      <td><a href="?path=/story/workbench-language-workbench--interactive-scratchpad"><code>Workbench / Language Workbench / 4. Interactive Scratchpad</code></a></td>
+      <td>Blank stateless editor wired directly to the live parser, JIT compiler, and wall clock for ad-hoc Whiteboard Language experiments.</td>
+    </tr>
+    <tr>
       <td><strong>MockClock Stepper</strong></td>
       <td><a href="?path=/story/workbench-runtime-scenarios--scenario-builder"><code>Workbench / Runtime Scenarios / Scenario Builder</code></a></td>
-      <td>Load any headless scenario fixture preset, step deterministically on <code>MockClock</code>, scrub through stack push/pop diffs and outputs, and export Markdown scenario files for Vitest.</td>
+      <td>Load any unified <code>.scenario.md</code> fixture from <code>packages/engine/tests/scenarios/</code>, step deterministically on <code>MockClock</code>, scrub stack push/pop diffs and outputs, and copy/export unified <code>.scenario.md</code> specs for Vitest.</td>
     </tr>
     <tr>
       <td><strong>Live Stack Panel</strong></td>
       <td><a href="?path=/story/workbench-runtime-debug-panel--embedded-debugger"><code>Workbench / Runtime Debug Panel</code></a></td>
       <td>Inspect the embedded <code>RuntimeDebugPanel</code> (Parser AST tab + live Stack &amp; Memory table) used inside the Playground wall clock.</td>
+    </tr>
+    <tr>
+      <td><strong>Shared Fixtures</strong></td>
+      <td><a href="?path=/docs/workbench-fixtures-gallery--docs"><code>Workbench / Fixtures &amp; Gallery</code></a></td>
+      <td>Browse the in-memory corpus journals and golden fixture architecture powering WQL widgets and stateless stories.</td>
     </tr>
   </tbody>
 </table>

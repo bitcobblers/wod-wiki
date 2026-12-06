@@ -202,7 +202,7 @@ function DesignTokensShowcase({
               <div>
                 <div className="text-xs font-mono uppercase text-muted-foreground">WQL Expression</div>
                 <code className="font-mono text-xs text-primary block mt-1 break-all">
-                  :journal&#123;effort:thruster&#125; last 8w | :sum&#123;metric:volume&#125;
+                  sum:totalVolume&#123;effort:thrusters&#125; by &#123;week&#125;
                 </code>
               </div>
             </div>

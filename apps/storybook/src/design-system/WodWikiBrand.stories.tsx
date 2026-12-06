@@ -2,24 +2,42 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { WodWikiMark, WodWikiWordmark } from '@/components/atoms/WodWikiBrand';
 
-const meta: Meta = {
-  title: 'Design System/Brand & Identity',
-  parameters: {
-    layout: 'padded',
-  },
-};
-
-export default meta;
-type Story = StoryObj;
+interface BrandIdentityStoryArgs {
+  markSize: number;
+  wordmarkSize: 'sm' | 'md' | 'lg';
+  showMark: boolean;
+}
 
 const MARK_SIZES = [16, 24, 32, 48, 64] as const;
 
-export const BrandMarkAndWordmark: Story = {
-  render: () => (
+function BrandIdentityShowcase({
+  markSize,
+  wordmarkSize,
+  showMark,
+}: BrandIdentityStoryArgs) {
+  return (
     <div className="max-w-4xl space-y-6" data-testid="brand-identity-story">
-      <div className="rounded-xl border border-border bg-card p-6 space-y-4">
+      <section className="rounded-xl border border-border bg-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-sm font-bold uppercase tracking-wider text-foreground">
+            Interactive Lockup
+          </h1>
+          <span className="font-mono text-xs text-muted-foreground">
+            size=&quot;{wordmarkSize}&quot; showMark={String(showMark)}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-6">
+          <WodWikiWordmark size={wordmarkSize} showMark={showMark} />
+          <div className="flex items-center gap-2 border-l border-border pl-6">
+            <WodWikiMark size={markSize} aria-label="WOD Wiki executable fence mark" />
+            <span className="font-mono text-xs text-muted-foreground">{markSize}px</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-6 space-y-4">
         <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-          Executable Fence Mark (Mineral Slate Squircle)
+          Executable Fence Mark Scale (Mineral Slate Squircle)
         </h2>
         <div className="flex flex-wrap items-end gap-6">
           {MARK_SIZES.map((size) => (
@@ -29,45 +47,83 @@ export const BrandMarkAndWordmark: Story = {
             </div>
           ))}
         </div>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-border bg-[#f7f5f0] text-[#2c2620] p-6 space-y-4">
-          <div className="text-xs font-semibold text-[#574c42]">Mineral Light</div>
-          <div className="space-y-4">
-            <div>
-              <WodWikiWordmark size="sm" />
-            </div>
-            <div>
-              <WodWikiWordmark size="md" />
-            </div>
-            <div>
-              <WodWikiWordmark size="lg" />
-            </div>
+      <section className="rounded-xl border border-border bg-card p-6 space-y-4">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+          Wordmark Scale (Active Theme)
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Switch the Storybook <strong>Theme</strong> toolbar between Mineral (Light) and Arctic Frost (Dark) to verify semantic token contrast on <code>&lt;html&gt;</code>.
+        </p>
+        <div className="flex flex-wrap items-baseline gap-8">
+          <div className="space-y-1">
+            <WodWikiWordmark size="sm" />
+            <div className="font-mono text-xs text-muted-foreground">sm</div>
+          </div>
+          <div className="space-y-1">
+            <WodWikiWordmark size="md" />
+            <div className="font-mono text-xs text-muted-foreground">md</div>
+          </div>
+          <div className="space-y-1">
+            <WodWikiWordmark size="lg" />
+            <div className="font-mono text-xs text-muted-foreground">lg</div>
           </div>
         </div>
-
-        <div className="dark rounded-xl border border-[#3f4859] bg-[#2e3440] text-[#eceff4] p-6 space-y-4">
-          <div className="text-xs font-semibold text-[#bac3d1]">Arctic Frost Dark</div>
-          <div className="space-y-4">
-            <div>
-              <WodWikiWordmark size="sm" />
-            </div>
-            <div>
-              <WodWikiWordmark size="md" />
-            </div>
-            <div>
-              <WodWikiWordmark size="lg" />
-            </div>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
-  ),
+  );
+}
+
+const meta: Meta<typeof BrandIdentityShowcase> = {
+  title: 'Design System/Brand & Identity',
+  component: BrandIdentityShowcase,
+  parameters: {
+    layout: 'padded',
+    a11y: { test: 'error' },
+  },
+  args: {
+    markSize: 40,
+    wordmarkSize: 'lg',
+    showMark: true,
+  },
+  argTypes: {
+    markSize: {
+      control: { type: 'range', min: 16, max: 96, step: 4 },
+      description: 'Pixel size for the interactive Executable Fence mark',
+    },
+    wordmarkSize: {
+      control: 'inline-radio',
+      options: ['sm', 'md', 'lg'],
+      description: 'Size preset for the hybrid sans + mono wordmark',
+    },
+    showMark: {
+      control: 'boolean',
+      description: 'Include the squircle mark alongside the wordmark',
+    },
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof BrandIdentityShowcase>;
+
+export const BrandMarkAndWordmark: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('brand-identity-story')).toBeVisible();
-    await expect(canvas.getAllByText('WOD').length).toBeGreaterThanOrEqual(6);
-    await expect(canvas.getAllByText('.wiki').length).toBeGreaterThanOrEqual(6);
+    await expect(canvas.getByRole('img', { name: 'WOD Wiki executable fence mark' })).toBeVisible();
+    await expect(canvas.getAllByText('WOD').length).toBeGreaterThanOrEqual(4);
+    await expect(canvas.getAllByText('.wiki').length).toBeGreaterThanOrEqual(4);
+  },
+};
+
+export const DarkArcticFrost: Story = {
+  globals: {
+    theme: 'dark',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('brand-identity-story')).toBeVisible();
+    await expect(document.documentElement.classList.contains('dark')).toBe(true);
   },
 };

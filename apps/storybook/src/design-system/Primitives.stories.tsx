@@ -165,7 +165,7 @@ function PrimitivesShowcase() {
           <Collapsible>
             <CollapsibleTrigger>Toggle Advanced Feed Options</CollapsibleTrigger>
             <CollapsiblePanel className="pt-2 text-sm text-muted-foreground">
-              Content-addressed static Markdown feeds sync locally into IndexedDB.
+              Content-addressed static Markdown feeds sync locally into workspace storage.
             </CollapsiblePanel>
           </Collapsible>
 
@@ -365,6 +365,10 @@ export const BadgePropertyMatrix: StoryObj<{
       <Badge variant="destructive">Destructive</Badge>
     </div>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Benchmark')).toBeVisible();
+  },
 };
 
 export const FieldAndInputStates: StoryObj<{

@@ -13,10 +13,9 @@ type Story = StoryObj<typeof RuntimeScenarioBuilder>;
 
 /**
  * Interactive Runtime Scenario Builder:
- * Workflow-first view for editing Whiteboard Script, stepping deterministically on
- * MockClock, scrubbing the timeline, and exporting directly to
- * `packages/lang/tests/fixtures/runtime/*.md` (where each `.md` file automatically
- * becomes its own story under `Workbench/Runtime Scenarios/Fixtures`).
+ * Workflow-first stateless view for loading unified `.scenario.md` fixtures from
+ * `packages/engine/tests/scenarios/`, stepping deterministically on
+ * MockClock, scrubbing the timeline, and exporting unified `.scenario.md` specs.
  */
 export const ScenarioBuilder: Story = {
   name: 'Scenario Builder (MockClock Stepper)',
@@ -25,6 +24,7 @@ export const ScenarioBuilder: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('runtime-scenario-builder')).toBeVisible();
     await expect(canvas.getByTestId('scenario-status-pill')).toHaveTextContent(/passed/);
+    await expect(canvas.getByTestId('scenario-quick-copy-md')).toBeVisible();
 
     // Reset and step interactively
     await userEvent.click(canvas.getByTestId('step-btn-reset'));
@@ -37,14 +37,28 @@ export const ScenarioBuilder: Story = {
     await userEvent.click(canvas.getByTestId('pin-all-actuals'));
     await expect(canvas.getByTestId('scenario-status-pill')).toHaveTextContent(/0 failed/);
 
+    // Switch to a unified .scenario.md preset with ## Queries and verify it loads cleanly
+    const presetSelect = canvas.getByTestId('scenario-preset-select');
+    await userEvent.selectOptions(presetSelect, 'emom-3-rounds-and-wql');
+    await expect(canvas.getByTestId('scenario-capability-badge')).toHaveTextContent('queries');
+    await expect(canvas.getByTestId('scenario-extra-sections')).toHaveTextContent('## Queries');
+    await expect(canvas.getByTestId('scenario-status-pill')).toHaveTextContent(/0 failed/);
+
     // Open Parsed Metrics dialog and close it
     await userEvent.click(canvas.getByTestId('open-parsed-dialog'));
     await expect(canvas.getByTestId('parsed-metrics-dialog')).toBeVisible();
     await userEvent.keyboard('{Escape}');
 
-    // Open Export .md dialog and verify markdown preview is rendered
+    // Open Export .scenario.md dialog and verify unified markdown preview is rendered
     await userEvent.click(canvas.getByTestId('open-export-dialog'));
-    await expect(canvas.getByTestId('scenario-markdown-preview')).toBeVisible();
+    await expect(canvas.getByTestId('scenario-markdown-preview')).toHaveTextContent('capability: queries');
+    await expect(canvas.getByTestId('scenario-markdown-preview')).toHaveTextContent('## Queries');
     await userEvent.keyboard('{Escape}');
+
+    // Switch to a parse-only unified .scenario.md fixture (no ## Timeline) and verify graceful load
+    await userEvent.selectOptions(presetSelect, 'amrap-units-and-dialects');
+    await expect(canvas.getByTestId('scenario-capability-badge')).toHaveTextContent('language');
+    await expect(canvas.getByTestId('scenario-parse-only-badge')).toBeVisible();
+    await expect(canvas.getByTestId('scenario-extra-sections')).toHaveTextContent('## Expect Parse');
   },
 };

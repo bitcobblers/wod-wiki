@@ -7,7 +7,7 @@
  *   3. Inspect the active step, Wall Clock, and Dual-Lens Trace/Analytics (right & bottom)
  *
  * Secondary details (Parsed Statement Metrics, Scenario Options, Extra Step
- * Controls, and Markdown Fixture Export / Dev Save) live cleanly inside popovers & dialogs.
+ * Controls, and Unified `.scenario.md` Export) live cleanly inside popovers & dialogs.
  */
 
 import { useMemo, useRef, useState } from 'react';
@@ -28,7 +28,6 @@ import {
   Play,
   Plus,
   RotateCcw,
-  Save,
   SlidersHorizontal,
   SkipForward,
   Square,
@@ -39,9 +38,7 @@ import {
 import {
   formatActionToken,
   formatDurationToken,
-  formatRuntimeScenarioMarkdown,
   parseDurationToken,
-  parseRuntimeScenarioMarkdown,
   runRuntimeScenario,
   type RuntimeScenario,
   type RuntimeScenarioAction,
@@ -51,45 +48,71 @@ import {
 import type { RuntimeScenarioDialect } from '@bitcobblers/wod-wiki-lang';
 import { useCodeMirror } from '../workbench/LanguageWorkbench';
 import { ScenarioDialog, ScenarioPopover } from './OverlayPrimitives';
+import {
+  buildPresetScenarios,
+  formatUnifiedScenarioMarkdown,
+  parseScenarioForBuilder,
+  resolveInitialPreset,
+  sanitizeScenarioFilename,
+  type ExtraScenarioSection,
+  type ParsedBuilderScenario,
+  type ScenarioPresetEntry,
+  type UnifiedScenarioCapability,
+} from './scenarioCodec';
 import { StepInspector } from './StepInspector';
 import { StepUiPreview } from './StepUiPreview';
 
-const FIXTURE_MODULES = import.meta.glob<string>(
+const UNIFIED_SCENARIO_MODULES = import.meta.glob<string>(
+  '../../../../packages/engine/tests/scenarios/**/*.scenario.md',
+  { query: '?raw', import: 'default', eager: true },
+);
+
+const LEGACY_RUNTIME_MODULES = import.meta.glob<string>(
   '../../../../packages/lang/tests/fixtures/runtime/*.md',
   { query: '?raw', import: 'default', eager: true },
 );
 
-const PRESET_SCENARIOS: Array<{ id: string; file: string; scenario: RuntimeScenario }> =
-  Object.entries(FIXTURE_MODULES)
-    .map(([path, raw]) => {
-      const file = path.split('/').pop() ?? path;
-      return {
-        id: file.replace(/\.md$/, ''),
-        file,
-        scenario: parseRuntimeScenarioMarkdown(raw, file),
-      };
-    })
-    .sort((a, b) => a.file.localeCompare(b.file));
+const PRESET_SCENARIOS: ScenarioPresetEntry[] = buildPresetScenarios(
+  UNIFIED_SCENARIO_MODULES,
+  LEGACY_RUNTIME_MODULES,
+);
+
+const CAPABILITY_LABELS: Record<ScenarioPresetEntry['capability'], string> = {
+  protocols: 'Protocols (packages/engine/tests/scenarios/protocols)',
+  analytics: 'Analytics (packages/engine/tests/scenarios/analytics)',
+  queries: 'Queries (packages/engine/tests/scenarios/queries)',
+  language: 'Language / Parse-Only (packages/engine/tests/scenarios/language)',
+  lifecycle: 'Lifecycle (packages/engine/tests/scenarios/lifecycle)',
+  runtime: 'Runtime Fixtures (legacy)',
+};
+
+const PRESET_GROUPS: Array<{
+  capability: ScenarioPresetEntry['capability'];
+  label: string;
+  items: ScenarioPresetEntry[];
+}> = (() => {
+  const byCap = new Map<ScenarioPresetEntry['capability'], ScenarioPresetEntry[]>();
+  for (const preset of PRESET_SCENARIOS) {
+    const list = byCap.get(preset.capability) ?? [];
+    list.push(preset);
+    byCap.set(preset.capability, list);
+  }
+  return Array.from(byCap.entries()).map(([capability, items]) => ({
+    capability,
+    label: CAPABILITY_LABELS[capability],
+    items,
+  }));
+})();
 
 const DEFAULT_SCRIPT = '(3) :60 EMOM\n  5 Pullups';
-const IS_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
-
-function sanitizeFixtureFilename(rawName: string): string {
-  const base = rawName
-    .replace(/\.md$/i, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  return `${base || 'scenario'}.md`;
-}
 
 export interface RuntimeScenarioBuilderProps {
   initialPreset?: string;
-  /** Optional raw `.md` content to preload (used by in-place Revise mode in RuntimeScenarioView). */
+  /** Optional raw `.scenario.md` or `.md` content to preload. */
   initialRaw?: string;
-  /** Optional target `.md` filename when revising an existing fixture. */
+  /** Optional target filename when revising an existing fixture. */
   initialFile?: string;
-  /** Optional callback to exit Revise mode back to read-only RuntimeScenarioView. */
+  /** Optional callback to exit Revise mode. */
   onExitRevise?: () => void;
   'data-testid'?: string;
 }
@@ -101,27 +124,51 @@ export function RuntimeScenarioBuilder({
   onExitRevise,
   'data-testid': testId = 'runtime-scenario-builder',
 }: RuntimeScenarioBuilderProps) {
-  const initialScenario: RuntimeScenario = useMemo(() => {
+  const initialEntry = useMemo(
+    () => (initialRaw === undefined ? resolveInitialPreset(PRESET_SCENARIOS, initialPreset) : undefined),
+    [initialRaw, initialPreset],
+  );
+
+  const initialParsed: ParsedBuilderScenario = useMemo(() => {
     if (initialRaw !== undefined) {
-      return parseRuntimeScenarioMarkdown(initialRaw, initialFile ?? 'custom.md');
+      return parseScenarioForBuilder(initialRaw, initialFile ?? 'custom.scenario.md');
     }
-    return (
-      PRESET_SCENARIOS.find((p) => p.id === initialPreset)?.scenario ??
-      PRESET_SCENARIOS[0]?.scenario ?? {
+    if (initialEntry) {
+      return initialEntry.parsed;
+    }
+    return {
+      runtime: {
         title: 'Custom Runtime Scenario',
         dialect: 'time',
         script: DEFAULT_SCRIPT,
         steps: [{ action: { kind: 'start' } }],
-      }
-    );
-  }, [initialRaw, initialFile, initialPreset]);
+      },
+      hasTimeline: true,
+      meta: { capability: 'protocols', extraSections: [] },
+    };
+  }, [initialRaw, initialFile, initialEntry]);
 
+  const initialScenario = initialParsed.runtime;
+
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(() => initialEntry?.id ?? '');
   const [activeFile, setActiveFile] = useState<string | null>(
-    () =>
-      initialFile ??
-      PRESET_SCENARIOS.find((p) => p.id === initialPreset)?.file ??
-      null,
+    () => initialFile ?? initialEntry?.file ?? null,
   );
+  const [capability, setCapability] = useState<UnifiedScenarioCapability | ''>(
+    initialParsed.meta.capability ?? '',
+  );
+  const [matchMode, setMatchMode] = useState<'closed' | 'subset' | undefined>(
+    initialParsed.meta.match,
+  );
+  const [withoutDialects, setWithoutDialects] = useState<boolean | undefined>(
+    initialParsed.meta.withoutDialects,
+  );
+  const [startedAt, setStartedAt] = useState<string | undefined>(initialParsed.meta.startedAt);
+  const [extraSections, setExtraSections] = useState<ExtraScenarioSection[]>(
+    initialParsed.meta.extraSections,
+  );
+  const [hasTimeline, setHasTimeline] = useState<boolean>(initialParsed.hasTimeline);
+
   const [title, setTitle] = useState(initialScenario.title);
   const [description, setDescription] = useState(initialScenario.description ?? '');
   const [dialect, setDialect] = useState<RuntimeScenarioDialect>(initialScenario.dialect ?? 'time');
@@ -140,11 +187,6 @@ export function RuntimeScenarioBuilder({
   const [customTick, setCustomTick] = useState('45s');
   const [tickError, setTickError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-
-  // Dev-mode save-to-disk state
-  const [saveState, setSaveState] = useState<
-    { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; message: string } | { kind: 'error'; message: string }
-  >({ kind: 'idle' });
 
   // Progressive-disclosure overlays
   const [parsedDialogOpen, setParsedDialogOpen] = useState(false);
@@ -194,12 +236,23 @@ export function RuntimeScenarioBuilder({
   );
 
   const result = useMemo(() => runRuntimeScenario(scenario), [scenario]);
-  const markdownText = useMemo(() => formatRuntimeScenarioMarkdown(scenario), [scenario]);
+  const markdownText = useMemo(
+    () =>
+      formatUnifiedScenarioMarkdown(scenario, {
+        ...(capability ? { capability } : {}),
+        ...(matchMode ? { match: matchMode } : {}),
+        ...(withoutDialects ? { withoutDialects } : {}),
+        ...(startedAt ? { startedAt } : {}),
+        extraSections,
+      }),
+    [scenario, capability, matchMode, withoutDialects, startedAt, extraSections],
+  );
 
   const safeSelected = Math.min(selectedStep, Math.max(0, result.steps.length - 1));
   const currentSnapshot = result.steps[safeSelected];
 
   const appendStep = (action: RuntimeScenarioAction) => {
+    setHasTimeline(true);
     setSteps((prev) => {
       const next = [...prev, { action }];
       setSelectedStep(next.length - 1);
@@ -224,21 +277,28 @@ export function RuntimeScenarioBuilder({
   const loadPreset = (id: string) => {
     const found = PRESET_SCENARIOS.find((p) => p.id === id);
     if (!found) return;
+    const loaded = found.parsed;
+    setSelectedPresetId(found.id);
     setActiveFile(found.file);
-    setTitle(found.scenario.title);
-    setDescription(found.scenario.description ?? '');
-    setDialect(found.scenario.dialect ?? 'time');
-    setSport(found.scenario.sport ?? '');
-    setTagsText((found.scenario.tags ?? []).join(', '));
-    setPropertySources(found.scenario.propertySources);
-    setUserProfile(found.scenario.userProfile);
-    setReferences(found.scenario.references);
-    setScript(found.scenario.script);
-    setDoc(found.scenario.script);
-    setSteps(found.scenario.steps);
-    setAssertions(found.scenario.assertions ?? []);
-    setSelectedStep(Math.max(0, found.scenario.steps.length - 1));
-    setSaveState({ kind: 'idle' });
+    setCapability(loaded.meta.capability ?? '');
+    setMatchMode(loaded.meta.match);
+    setWithoutDialects(loaded.meta.withoutDialects);
+    setStartedAt(loaded.meta.startedAt);
+    setExtraSections(loaded.meta.extraSections);
+    setHasTimeline(loaded.hasTimeline);
+    setTitle(loaded.runtime.title);
+    setDescription(loaded.runtime.description ?? '');
+    setDialect(loaded.runtime.dialect ?? 'time');
+    setSport(loaded.runtime.sport ?? '');
+    setTagsText((loaded.runtime.tags ?? []).join(', '));
+    setPropertySources(loaded.runtime.propertySources);
+    setUserProfile(loaded.runtime.userProfile);
+    setReferences(loaded.runtime.references);
+    setScript(loaded.runtime.script);
+    setDoc(loaded.runtime.script);
+    setSteps(loaded.runtime.steps);
+    setAssertions(loaded.runtime.assertions ?? []);
+    setSelectedStep(Math.max(0, loaded.runtime.steps.length - 1));
   };
 
   const updateStepNote = (idx: number, note: string) => {
@@ -289,41 +349,14 @@ export function RuntimeScenarioBuilder({
     }
   };
 
-  const fileName = activeFile ? sanitizeFixtureFilename(activeFile) : sanitizeFixtureFilename(title);
+  const fileName = activeFile ? sanitizeScenarioFilename(activeFile) : sanitizeScenarioFilename(title);
+  const targetFolder = capability ? `packages/engine/tests/scenarios/${capability}` : 'packages/engine/tests/scenarios/protocols';
 
-  const handleSaveToDisk = async () => {
-    setSaveState({ kind: 'saving' });
-    try {
-      const resp = await fetch('/__runtime-fixtures/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: fileName, content: markdownText }),
-      });
-      if (!resp.ok) {
-        const errPayload = (await resp.json().catch(() => null)) as { error?: string } | null;
-        if (resp.status === 404 || resp.status === 405) {
-          setSaveState({
-            kind: 'error',
-            message: 'Dev save unavailable in static build — use Copy or Download .md.',
-          });
-          return;
-        }
-        setSaveState({
-          kind: 'error',
-          message: errPayload?.error ?? `Save failed (${resp.status})`,
-        });
-        return;
-      }
-      setSaveState({ kind: 'saved', message: `Saved ${fileName}` });
-      setTimeout(() => {
-        setSaveState((prev) => (prev.kind === 'saved' ? { kind: 'idle' } : prev));
-      }, 2500);
-    } catch {
-      setSaveState({
-        kind: 'error',
-        message: 'Dev save unavailable — use Copy or Download .md.',
-      });
-    }
+  const handleCopyScenarioMarkdown = () => {
+    void navigator.clipboard?.writeText(markdownText).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   };
 
   const failedAssertionSet = useMemo(
@@ -360,16 +393,39 @@ export function RuntimeScenarioBuilder({
             onChange={(e) => {
               if (e.target.value) loadPreset(e.target.value);
             }}
-            defaultValue={initialPreset}
+            value={selectedPresetId}
             className="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
             data-testid="scenario-preset-select"
           >
-            {PRESET_SCENARIOS.map((p) => (
-              <option key={p.id} value={p.id}>
-                Preset: {p.file}
-              </option>
+            {PRESET_GROUPS.map((group) => (
+              <optgroup key={group.capability} label={group.label}>
+                {group.items.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.file}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
+        )}
+
+        {capability && (
+          <span
+            className="rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300"
+            data-testid="scenario-capability-badge"
+          >
+            {capability}
+          </span>
+        )}
+
+        {!hasTimeline && (
+          <span
+            className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300"
+            data-testid="scenario-parse-only-badge"
+            title="This fixture has no ## Timeline section; step interactively with MockClock to build one."
+          >
+            parse-only
+          </span>
         )}
 
         <span
@@ -428,6 +484,25 @@ export function RuntimeScenarioBuilder({
               <div className="font-semibold text-slate-700 dark:text-slate-200">
                 Scenario Options
               </div>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Capability suite
+                </span>
+                <select
+                  aria-label="Capability suite"
+                  value={capability}
+                  onChange={(e) => setCapability(e.target.value as UnifiedScenarioCapability | '')}
+                  data-testid="scenario-capability-select"
+                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                >
+                  <option value="">None (unscoped)</option>
+                  <option value="protocols">protocols</option>
+                  <option value="analytics">analytics</option>
+                  <option value="queries">queries</option>
+                  <option value="language">language</option>
+                  <option value="lifecycle">lifecycle</option>
+                </select>
+              </label>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Block dialect
@@ -490,23 +565,16 @@ export function RuntimeScenarioBuilder({
             </div>
           </ScenarioPopover>
 
-          {IS_DEV && (
-            <button
-              type="button"
-              onClick={() => void handleSaveToDisk()}
-              disabled={saveState.kind === 'saving'}
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-              data-testid="scenario-save-md"
-              title={`Save directly to packages/lang/tests/fixtures/runtime/${fileName}`}
-            >
-              {saveState.kind === 'saved' ? <Check size={13} /> : <Save size={13} />}
-              {saveState.kind === 'saving'
-                ? 'Saving…'
-                : saveState.kind === 'saved'
-                  ? saveState.message
-                  : 'Save to .md'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleCopyScenarioMarkdown}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+            data-testid="scenario-quick-copy-md"
+            title={`Copy unified .scenario.md for ${targetFolder}/${fileName}`}
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            {copied ? 'Copied .scenario.md' : 'Copy as .scenario.md'}
+          </button>
 
           <button
             type="button"
@@ -515,19 +583,10 @@ export function RuntimeScenarioBuilder({
             data-testid="open-export-dialog"
           >
             <FileCode2 size={13} />
-            Export .md
+            Export .scenario.md
           </button>
         </div>
       </div>
-
-      {saveState.kind === 'error' && (
-        <div
-          className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
-          data-testid="scenario-save-error"
-        >
-          {saveState.message}
-        </div>
-      )}
 
       {/* Main 2-column workflow */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -655,6 +714,40 @@ export function RuntimeScenarioBuilder({
               </button>
             </div>
           </div>
+
+          {/* Unified .scenario.md extra sections (## Expect Parse, ## Expect Errors, ## Queries, ## Lifecycle) */}
+          {extraSections.length > 0 && (
+            <div
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-3 space-y-2"
+              data-testid="scenario-extra-sections"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Unified Spec Sections ({extraSections.length})
+                </span>
+                {matchMode && (
+                  <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                    match: {matchMode}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-2">
+                {extraSections.map((sec) => (
+                  <div
+                    key={sec.name}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-2"
+                  >
+                    <div className="mb-1 font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      ## {sec.name}
+                    </div>
+                    <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-slate-700 dark:text-slate-300">
+                      {sec.body}
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right: Stepper + Timeline + Active Step Inspector */}
@@ -982,32 +1075,16 @@ export function RuntimeScenarioBuilder({
         )}
       </ScenarioDialog>
 
-      {/* Export Markdown Fixture Dialog */}
+      {/* Export Unified Scenario Dialog */}
       <ScenarioDialog
         open={exportDialogOpen}
         onClose={() => setExportDialogOpen(false)}
-        title="Export Runtime Scenario Fixture"
-        subtitle={`Drop into packages/lang/tests/fixtures/runtime/${fileName} — Vitest & Storybook discover it automatically.`}
+        title="Export Unified Scenario (.scenario.md)"
+        subtitle={`Drop into ${targetFolder}/${fileName} — discovered automatically by packages/engine Vitest & Storybook.`}
         data-testid="export-markdown-dialog"
       >
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            {IS_DEV && (
-              <button
-                type="button"
-                onClick={() => void handleSaveToDisk()}
-                disabled={saveState.kind === 'saving'}
-                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-                data-testid="scenario-dialog-save-md"
-              >
-                {saveState.kind === 'saved' ? <Check size={13} /> : <Save size={13} />}
-                {saveState.kind === 'saving'
-                  ? 'Saving…'
-                  : saveState.kind === 'saved'
-                    ? saveState.message
-                    : `Save to ${fileName}`}
-              </button>
-            )}
             <a
               href={`data:text/markdown;charset=utf-8,${encodeURIComponent(markdownText)}`}
               download={fileName}
@@ -1018,24 +1095,14 @@ export function RuntimeScenarioBuilder({
             </a>
             <button
               type="button"
-              onClick={() => {
-                void navigator.clipboard.writeText(markdownText).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                });
-              }}
+              onClick={handleCopyScenarioMarkdown}
               className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
               data-testid="scenario-copy-md"
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? 'Copied .md' : 'Copy .md'}
+              {copied ? 'Copied .scenario.md' : 'Copy .scenario.md'}
             </button>
           </div>
-          {saveState.kind === 'error' && (
-            <div className="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
-              {saveState.message}
-            </div>
-          )}
           <pre
             className="max-h-80 overflow-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-[11px]"
             data-testid="scenario-markdown-preview"
