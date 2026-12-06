@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, act } from '@testing-library/react';
 import { useSpatialNavigation } from './hooks/useSpatialNavigation';
 import { ReceiverApp } from '../app/receiver-rpc';
+import { TEST_IDS } from './lib/testIds';
 import { CAST_NAMESPACE } from './types/cast/messages';
 import { DEFAULT_SENDER_STALE_TIMEOUT_MS } from './services/cast/rpc/ReceiverSessionManager';
 import type {
@@ -342,20 +343,20 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
         });
 
         // Freshly connected: badge must not be shown
-        expect(queryByTestId('receiver-sender-stale-badge')).toBeNull();
+        expect(queryByTestId(TEST_IDS.RECEIVER_SENDER_STALE_BADGE)).toBeNull();
 
         // After 35s with no messages/heartbeats: stale badge renders
         act(() => {
             vi.advanceTimersByTime(DEFAULT_SENDER_STALE_TIMEOUT_MS);
         });
-        const badge = getByTestId('receiver-sender-stale-badge');
+        const badge = getByTestId(TEST_IDS.RECEIVER_SENDER_STALE_BADGE);
         expect(badge.textContent).toContain('Phone asleep — timer still running');
 
         // Incoming heartbeat clears badge immediately
         act(() => {
             env.deliverMessage({ type: 'rpc-heartbeat', timestamp: Date.now() }, 'sender-1');
         });
-        expect(queryByTestId('receiver-sender-stale-badge')).toBeNull();
+        expect(queryByTestId(TEST_IDS.RECEIVER_SENDER_STALE_BADGE)).toBeNull();
 
         env.cleanup();
     });

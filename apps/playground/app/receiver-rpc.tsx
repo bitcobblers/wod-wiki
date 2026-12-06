@@ -51,6 +51,7 @@ import {
   RECEIVER_BOOT_DEGRADED_STATUS,
   RECEIVER_BOOT_READY_TIMEOUT_MS,
 } from '@/services/cast/receiverBootLoader';
+import { TEST_IDS } from '@/lib/testIds';
 import '@/index.css';
 
 const IDLE_CHROME_FADE_MS = 5000;
@@ -301,7 +302,7 @@ export const ReceiverApp: React.FC = () => {
       <div
         role="status"
         aria-live="polite"
-        data-testid="receiver-sender-stale-badge"
+        data-testid={TEST_IDS.RECEIVER_SENDER_STALE_BADGE}
         className="pointer-events-none fixed right-6 top-4 z-40 flex items-center gap-2 rounded-full border border-amber-400/30 bg-black/75 px-3.5 py-1.5 font-mono text-xs text-amber-200/90"
       >
         <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
