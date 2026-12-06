@@ -257,7 +257,7 @@ describe('Phase 1 — Mobile lifecycle hardening & diagnostics', () => {
     render(<CastButtonRpc />);
 
     const btn = screen.getByRole('button', { name: 'Cast to TV (loading)' });
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
     expect(btn.getAttribute('aria-busy')).toBe('true');
 
     fireEvent.click(btn);

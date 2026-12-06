@@ -590,6 +590,7 @@ export const CastButtonRpc: React.FC = () => {
                     variant="ghost"
                     size="icon"
                     disabled={isCurrentlyBusy}
+                    focusableWhenDisabled={isLoading}
                     aria-busy={isLoading || isCurrentlyConnecting ? 'true' : undefined}
                     onClick={() => { /* listener attached imperatively */ }}
                     className={cn(
