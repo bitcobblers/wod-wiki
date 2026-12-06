@@ -95,9 +95,9 @@
     --popover: 222 17% 28%;
     --popover-foreground: 218 22% 76%;
 
-    /* Primary — Nord frost blue */
-    --primary: 210 35% 64%;            /* #83a3c3 */
-    --primary-foreground: 222 16% 18%;
+    /* Primary — Nord frost blue (calibrated >=4.5:1 on both --background and --card/tinted pills) */
+    --primary: 210 52% 78%;            /* #abc9e7 */
+    --primary-foreground: 222 16% 14%;
 
     /* Secondary — darker surface */
     --secondary: 222 15% 22%;
@@ -360,7 +360,7 @@
     }
 
     html:not([data-mobile-editor-open="true"]) [data-slot="toast-region"][data-side="bottom"] {
-      bottom: calc(var(--thumb-dock-lift, 0px) + env(safe-area-inset-bottom, 0px));
+      bottom: calc(4.5rem + var(--thumb-dock-lift, 0px) + env(safe-area-inset-bottom, 0px));
     }
   }
 }

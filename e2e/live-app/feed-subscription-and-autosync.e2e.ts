@@ -123,16 +123,13 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
       await expect(page.locator('a[href^="/c/"], a[href^="/collections"]')).toHaveCount(0);
       await expect(page.getByTestId('feed-settings-button')).toHaveCount(0);
 
-      // Reach /settings/sync through Settings L1 -> Sync L2 (desktop sidebar vs mobile drawer)
+      // Reach /settings/sync through Settings L1 -> Sync L2 (desktop sidebar vs mobile drill-down drawer)
       if (viewport.width === 375) {
         await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
         const drawer = page.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
         await expect(drawer).toBeVisible();
-        await drawer.getByTestId('nav-settings').click();
-        await expect(page).toHaveURL(/\/settings\/appearance$/);
-
-        await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
-        await expect(drawer).toBeVisible();
+        await drawer.getByTestId(TEST_IDS.NAV_SETTINGS).click();
+        await expect(drawer.getByTestId(TEST_IDS.MOBILE_NAV_BACK)).toBeVisible();
         await drawer.getByRole('button', { name: 'Sync', exact: true }).click();
       } else {
         await page.getByTestId('nav-settings').click();

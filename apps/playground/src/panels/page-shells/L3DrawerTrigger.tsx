@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { PanelRight } from 'lucide-react';
 import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
+import { TEST_IDS } from '@/lib/testIds';
 import { useIsMobile } from '../../../app/hooks/useIsMobile';
 import { useNav, useOptionalNav } from '../../../app/nav/NavContext';
 import { hasVisibleMenuEntries } from '../../../app/nav/SecondaryNav';
@@ -99,7 +100,7 @@ export function L3DrawerTrigger() {
       onClick={openRightDrawer}
       aria-label={label}
       title={`${label} (⌘.)`}
-      data-testid="l3-drawer-trigger"
+      data-testid={TEST_IDS.L3_DRAWER_TRIGGER}
       className="relative hidden lg:inline-flex 2xl:hidden h-8 gap-1.5 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
     >
       <PanelRight className="size-3.5 shrink-0" aria-hidden="true" />

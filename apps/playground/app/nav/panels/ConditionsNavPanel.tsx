@@ -829,7 +829,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
               {overflowShortcuts.length > 0 && (
                 <details
                   open={activeInOverflow || undefined}
-                  data-testid="conditions-nav-more-views"
+                  data-testid={TEST_IDS.CONDITIONS_NAV_MORE_VIEWS}
                   className="group mt-0.5"
                 >
                   <summary className="flex min-h-9 max-lg:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden">

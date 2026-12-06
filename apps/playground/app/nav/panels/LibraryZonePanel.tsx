@@ -105,11 +105,11 @@ export function LibraryZonePanel(props: NavPanelProps) {
   }
 
   return (
-    <div className="flex flex-col" data-testid="library-zone-panel">
-      <SidebarSection data-testid="library-zone-places">
+    <div className="flex flex-col" data-testid={TEST_IDS.LIBRARY_ZONE_PANEL}>
+      <SidebarSection data-testid={TEST_IDS.LIBRARY_ZONE_PLACES}>
         <SidebarItem
           current={onNotes && !hasQuery}
-          data-testid="library-place-notes"
+          data-testid={TEST_IDS.LIBRARY_PLACE_NOTES}
           onClick={() => go(ROUTE_PATTERNS.notes)}
         >
           <FileText data-slot="icon" aria-hidden="true" />
@@ -117,7 +117,7 @@ export function LibraryZonePanel(props: NavPanelProps) {
         </SidebarItem>
         <SidebarItem
           current={onNotebooks && !hasQuery}
-          data-testid="library-place-notebooks"
+          data-testid={TEST_IDS.LIBRARY_PLACE_NOTEBOOKS}
           onClick={() => go(ROUTE_PATTERNS.notebooks)}
         >
           <Library data-slot="icon" aria-hidden="true" />
@@ -125,7 +125,7 @@ export function LibraryZonePanel(props: NavPanelProps) {
         </SidebarItem>
         <SidebarItem
           current={onPages && !hasQuery}
-          data-testid="library-place-pages"
+          data-testid={TEST_IDS.LIBRARY_PLACE_PAGES}
           onClick={() => go(ROUTE_PATTERNS.pages)}
         >
           <File data-slot="icon" aria-hidden="true" />
@@ -133,7 +133,7 @@ export function LibraryZonePanel(props: NavPanelProps) {
         </SidebarItem>
         <SidebarItem
           current={onFeeds && !hasQuery}
-          data-testid="library-place-feeds"
+          data-testid={TEST_IDS.LIBRARY_PLACE_FEEDS}
           onClick={() => go(ROUTE_PATTERNS.feeds)}
         >
           <Rss data-slot="icon" aria-hidden="true" />

@@ -70,6 +70,9 @@ test.describe('WebKit Cross-Browser Smoke Gate', () => {
     expect(firstEffortTitle.length).toBeGreaterThan(0);
 
     await firstEffortRow.click();
+    const effortPeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(effortPeek).toBeVisible({ timeout: 15_000 });
+    await effortPeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(page).toHaveURL(/\/effort\/.+/, { timeout: 15_000 });
     await expect(effortsPage.detailRoot()).toBeVisible({ timeout: 15_000 });
     await expect(effortsPage.detailLabel()).toContainText(firstEffortTitle);
@@ -83,7 +86,7 @@ test.describe('WebKit Cross-Browser Smoke Gate', () => {
     if ((page.viewportSize()?.width ?? 1280) >= 1024) {
       await expect(page.getByRole('heading', { name: 'Metric Explorer' })).toBeVisible();
     } else {
-      await expect(page.getByLabel('Breadcrumb')).toContainText('Dashboards');
+      await expect(page.getByLabel('Breadcrumb')).toContainText(/Analyze|Dashboards/);
     }
     expect(new URL(page.url()).searchParams.get('q')).toBe('sum:totalVolume{}');
   });
@@ -108,27 +111,28 @@ test.describe('WebKit Cross-Browser Smoke Gate', () => {
 
     await expectNoHorizontalOverflow('/journal');
 
-    // Open mobile navigation drawer and switch to /dashboards via L1 rail
+    // Open mobile drill-down drawer and switch to /dashboards via Analyze -> Metric Explorer
     await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
     const navDrawer = page.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
     await expect(navDrawer).toBeVisible();
 
-    await navDrawer.getByTestId(TEST_IDS.NAV_L1_DASHBOARDS).click();
+    await navDrawer.getByTestId('nav-l1-analyze').click();
+    await expect(navDrawer.getByTestId(TEST_IDS.ANALYZE_ZONE_PANEL)).toBeVisible();
+    await navDrawer.getByTestId(TEST_IDS.ANALYZE_PLACE_EXPLORER).click();
     await expect(page).toHaveURL(/\/dashboards$/, { timeout: 15_000 });
-    await expect(navDrawer.getByTestId('dashboards-nav-panel')).toBeVisible();
-    await navDrawer.getByRole('button', { name: 'Explorer', exact: true }).click();
     await expect(navDrawer).toBeHidden();
     await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', {
       timeout: 20_000,
     });
     await expectNoHorizontalOverflow('/dashboards');
 
-    // Re-open mobile navigation drawer and switch to /efforts via L1 rail
+    // Re-open mobile drill-down drawer and switch to /efforts via Catalog -> Efforts
     await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
     await expect(navDrawer).toBeVisible();
-    await navDrawer.getByTestId('nav-l1-efforts').click();
+    await navDrawer.getByTestId('nav-l1-catalog').click();
+    await expect(navDrawer.getByTestId(TEST_IDS.CATALOG_ZONE_PANEL)).toBeVisible();
+    await navDrawer.getByTestId(TEST_IDS.CATALOG_PLACE_EFFORTS).click();
     await expect(page).toHaveURL(/\/efforts$/, { timeout: 15_000 });
-    await navDrawer.getByTestId(TEST_IDS.MOBILE_NAV_CLOSE).click();
     await expect(navDrawer).toBeHidden();
     await expect(page.getByTestId(TEST_IDS.STREAM_VIEW)).toBeVisible();
     await expectNoHorizontalOverflow('/efforts');

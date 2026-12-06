@@ -627,7 +627,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   const cueSheetTrigger = (
     <button
       type="button"
-      data-testid="run-cue-sheet-trigger"
+      data-testid={TEST_IDS.RUN_CUE_SHEET_TRIGGER}
       onClick={() => setCueSheetOpen(true)}
       aria-label="Workout notes and script"
       aria-expanded={cueSheetOpen}
@@ -680,7 +680,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         >
           <AlertDialogBackdrop />
           <AlertDialogContent
-            data-testid="run-leave-guard-dialog"
+            data-testid={TEST_IDS.RUN_LEAVE_GUARD_DIALOG}
             className="max-w-md"
           >
             <DialogHeader>
@@ -696,7 +696,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
               <AlertDialogClose
                 autoFocus
                 data-size="lg"
-                data-testid="run-leave-guard-keep"
+                data-testid={TEST_IDS.RUN_LEAVE_GUARD_KEEP}
                 onClick={() => setLeaveGuardOpen(false)}
                 className="min-h-11 min-w-11 bg-primary text-primary-foreground font-semibold hover:opacity-90"
               >
@@ -706,7 +706,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
                 value="confirm"
                 data-variant="secondary"
                 data-size="lg"
-                data-testid="run-leave-guard-pause"
+                data-testid={TEST_IDS.RUN_LEAVE_GUARD_PAUSE}
                 onClick={handlePauseAndLeave}
                 className="min-h-11 min-w-11"
               >
@@ -728,7 +728,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         >
           <DrawerBackdrop className="bg-background/60 backdrop-blur-xs" />
           <DrawerContent
-            data-testid="run-cue-sheet"
+            data-testid={TEST_IDS.RUN_CUE_SHEET}
             aria-label="Workout notes and script"
             className="flex h-dvh max-h-dvh w-full max-w-md flex-col gap-0 rounded-none border-l border-border bg-card p-0 text-card-foreground shadow-xl"
           >
@@ -744,7 +744,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
               </div>
               <DrawerClose
                 aria-label="Close workout notes"
-                data-testid="run-cue-sheet-close"
+                data-testid={TEST_IDS.RUN_CUE_SHEET_CLOSE}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X className="h-5 w-5" aria-hidden="true" />

@@ -5,6 +5,7 @@
  */
 
 import { Laptop, Moon, Sun, Volume2, VolumeX } from 'lucide-react'
+import { TEST_IDS } from '@/lib/testIds'
 import { useAnalyticsUnitPreference } from '@bitcobblers/wod-wiki-ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@bitcobblers/wod-wiki-ui/primitives'
 import { useTheme } from '@/contexts/ThemeProvider'
@@ -40,7 +41,7 @@ export function QuickUtilityPopover({ variant = 'rail' }: QuickUtilityPopoverPro
             data-variant="ghost"
             title="Quick settings (Theme, Units, Sound)"
             aria-label="Quick settings"
-            data-testid="nav-quick-utilities"
+            data-testid={TEST_IDS.NAV_QUICK_UTILITIES}
             className={
               isMobileList
                 ? 'flex w-full min-h-11 h-auto items-center justify-start gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left text-[13px] font-medium text-muted-foreground shadow-none transition-colors motion-reduce:transition-none hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
@@ -59,7 +60,7 @@ export function QuickUtilityPopover({ variant = 'rail' }: QuickUtilityPopoverPro
         side={isMobileList ? 'top' : 'right'}
         align="end"
         sideOffset={10}
-        data-testid="nav-quick-utilities-popover"
+        data-testid={TEST_IDS.NAV_QUICK_UTILITIES_POPOVER}
         className="w-64 space-y-3 p-3"
       >
         <div>
@@ -136,7 +137,7 @@ export function QuickUtilityPopover({ variant = 'rail' }: QuickUtilityPopoverPro
             <button
               type="button"
               aria-pressed={!audioEnabled}
-              data-testid="quick-sound-toggle"
+              data-testid={TEST_IDS.QUICK_SOUND_TOGGLE}
               onClick={() => audio.toggleAudio()}
               className={cn(
                 'flex w-full min-h-9 max-lg:min-h-11 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors motion-reduce:transition-none',

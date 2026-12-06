@@ -77,6 +77,8 @@ export interface LibraryRowProps {
    * opens `?peek=<kind>:<id>` instead of hard-routing via `<Link>`.
    */
   onPeek?: (entry: Entry) => void
+  /** Alias for `onPeek` kept for compatibility with mobile inspect callers. */
+  onInspect?: (entry: Entry) => void
 }
 
 const KIND_ICON: Record<Entry['kind'], React.FC<{ className?: string }>> = {
@@ -141,6 +143,7 @@ export function LibraryRow({
   selected,
   onToggleSelect,
   onPeek,
+  onInspect,
 }: LibraryRowProps) {
   // Annotation 4 — plain `note` kind conflates journal/guide/playground and
   // feed-delivered notebook notes by design; All-view rows pick the
@@ -240,10 +243,10 @@ export function LibraryRow({
             title instead of squeezing the truncated title out. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-sm font-bold text-foreground min-w-0 basis-full sm:basis-auto sm:truncate">
-            {onPeek ? (
+            {onPeek || onInspect ? (
               <button
                 type="button"
-                onClick={() => onPeek(entry)}
+                onClick={() => (onPeek ?? onInspect)?.(entry)}
                 className="after:absolute after:inset-0 text-left hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer"
               >
                 {entry.title}
@@ -367,7 +370,7 @@ export function LibraryRow({
               onClick={e => e.stopPropagation()}
               onKeyDown={e => e.stopPropagation()}
               data-testid="library-row-effort-link"
-              className="relative z-10 text-xs font-semibold tracking-wide text-primary bg-primary/15 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 transition-colors shrink-0"
+              className="relative z-10 inline-flex items-center text-xs font-semibold tracking-wide text-primary bg-primary/15 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 transition-colors shrink-0"
               title={`View movement history for ${entry.detail ?? entry.execution.effortSlug}`}
             >
               {entry.detail ?? entry.execution.effortSlug}
@@ -378,7 +381,7 @@ export function LibraryRow({
               <Link
                 to={openHref}
                 data-testid="library-row-details-link"
-                className="text-[11px] font-semibold tracking-wide text-foreground bg-muted hover:bg-muted/80 border border-border rounded-full px-2 py-0.5 transition-colors"
+                className="inline-flex items-center text-[11px] font-semibold tracking-wide text-foreground bg-muted hover:bg-muted/80 border border-border rounded-full px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 transition-colors"
                 title="View notebook details"
               >
                 Details
@@ -386,7 +389,7 @@ export function LibraryRow({
               <Link
                 to={notebookHref}
                 data-testid="library-row-feed-link"
-                className="text-[11px] font-semibold tracking-wide text-primary bg-primary/15 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 transition-colors"
+                className="inline-flex items-center text-[11px] font-semibold tracking-wide text-primary bg-primary/15 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 transition-colors"
                 title="View feed"
               >
                 Feed
@@ -470,6 +473,8 @@ interface RowActionsProps {
    * opens `?peek=<kind>:<id>` instead of hard-routing via `<Link>`.
    */
   onPeek?: (entry: Entry) => void
+  /** Alias for `onPeek` kept for compatibility with mobile inspect callers. */
+  onInspect?: (entry: Entry) => void
 }
 
 function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession }: RowActionsProps) {
@@ -529,7 +534,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
           aria-busy={Boolean(subscribing)}
           onClick={() => onToggleSubscribe!(entry)}
           data-testid={entry.subscribed ? `row-unsubscribe-${entry.sourceNote}` : `row-subscribe-${entry.sourceNote}`}
-          className={`h-8 max-sm:min-h-11 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait ${
+          className={`h-8 max-lg:min-h-11 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait ${
             entry.subscribed
               ? 'border border-border text-foreground hover:text-destructive hover:border-destructive/40'
               : 'bg-primary text-primary-foreground hover:bg-primary/90'
@@ -546,7 +551,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
           aria-busy={Boolean(publishing)}
           onClick={() => onPublishFeed!(entry)}
           data-testid={TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED}
-          className="h-8 max-sm:min-h-11 px-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait"
+          className="h-8 max-lg:min-h-11 px-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait"
         >
           {publishing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Share2 className="size-3.5" aria-hidden="true" />}
           <span>{publishing ? 'Exporting…' : 'Publish / Export'}</span>
@@ -557,7 +562,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
           type="button"
           onClick={() => onCloneRemote!(entry)}
           data-testid={`row-clone-remote-${entry.id}`}
-          className="h-8 max-sm:min-h-11 px-3 rounded-lg border border-primary/40 bg-primary/15 text-primary hover:bg-primary/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+          className="h-8 max-lg:min-h-11 px-3 rounded-lg border border-primary/40 bg-primary/15 text-primary hover:bg-primary/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
         >
           <Copy className="size-3.5" aria-hidden="true" />
           <span>Clone</span>
@@ -579,7 +584,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
             aria-label={`Actions for ${entry.title}`}
             title={`Actions for ${entry.title}`}
             data-testid={TEST_IDS.LIBRARY_ROW_OVERFLOW}
-            className="size-8 max-sm:min-h-11 max-sm:min-w-11 inline-flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+            className="size-8 max-lg:min-h-11 max-lg:min-w-11 inline-flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
           >
             <MoreHorizontal className="size-4 sm:size-5" aria-hidden="true" />
           </MenuTrigger>
@@ -773,7 +778,7 @@ function ActionButton({ title, testId, onClick, children }: ActionButtonProps) {
       aria-label={title}
       onClick={onClick}
       data-testid={testId}
-      className="size-8 max-sm:min-h-11 max-sm:min-w-11 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+      className="size-8 max-lg:min-h-11 max-lg:min-w-11 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
     >
       {children}
     </button>

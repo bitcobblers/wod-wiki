@@ -6,6 +6,7 @@
  */
 
 import { useLocation, useNavigate } from 'react-router-dom'
+import { TEST_IDS } from '@/lib/testIds'
 import type { Location } from 'react-router-dom'
 import { ClipboardList, Compass } from 'lucide-react'
 import { SidebarItem, SidebarLabel, SidebarSection } from '@/components/organisms/layout/Sidebar'
@@ -42,11 +43,11 @@ export function AnalyzeZonePanel(props: NavPanelProps) {
   }
 
   return (
-    <div className="flex flex-col" data-testid="analyze-zone-panel">
-      <SidebarSection data-testid="analyze-zone-places">
+    <div className="flex flex-col" data-testid={TEST_IDS.ANALYZE_ZONE_PANEL}>
+      <SidebarSection data-testid={TEST_IDS.ANALYZE_ZONE_PLACES}>
         <SidebarItem
           current={onSessions && !hasQuery}
-          data-testid="analyze-place-sessions"
+          data-testid={TEST_IDS.ANALYZE_PLACE_SESSIONS}
           onClick={() => go(ROUTE_PATTERNS.sessions)}
         >
           <ClipboardList data-slot="icon" aria-hidden="true" />
@@ -54,7 +55,7 @@ export function AnalyzeZonePanel(props: NavPanelProps) {
         </SidebarItem>
         <SidebarItem
           current={onExplorer}
-          data-testid="analyze-place-explorer"
+          data-testid={TEST_IDS.ANALYZE_PLACE_EXPLORER}
           onClick={() => go(ROUTE_PATTERNS.dashboards)}
         >
           <Compass data-slot="icon" aria-hidden="true" />

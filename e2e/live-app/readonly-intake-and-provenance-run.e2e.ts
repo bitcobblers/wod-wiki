@@ -313,6 +313,9 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     const stream = page.getByTestId(TEST_IDS.STREAM_VIEW);
     await expect(stream.getByText('Cloud Cindy').first()).toBeVisible({ timeout: 15_000 });
     await stream.getByText('Cloud Cindy').first().click();
+    const cloudPeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(cloudPeek).toBeVisible({ timeout: 15_000 });
+    await cloudPeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(page).toHaveURL(/\/notebook\/cloud-wod-source\/cloud-cindy\?feed=cloud-wod-feed/);
     await expect(page.locator('.cm-content').first()).toContainText('0:03 AMRAP', { timeout: 15_000 });
 
@@ -406,7 +409,7 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     await expect(page.getByTestId(TEST_IDS.PUBLICATION_PILL)).toHaveAttribute('data-ownership', 'user');
 
     const l3Start = page.locator('button[title="Start workout"]:visible').first();
-    const l3Trigger = page.getByRole('button', { name: 'Page options' });
+    const l3Trigger = page.getByTestId(TEST_IDS.L3_DRAWER_TRIGGER);
     await expect(l3Start.or(l3Trigger).first()).toBeVisible({ timeout: 15_000 });
     if (!(await l3Start.isVisible().catch(() => false))) {
       await l3Trigger.click();

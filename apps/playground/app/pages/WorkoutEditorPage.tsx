@@ -8,7 +8,7 @@
 
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { formatDateHeader } from '@/lib/dateFormat'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from '@/hooks/use-toast'
 import { EditorView } from '@codemirror/view'
 import { v7 as uuidv7 } from 'uuid'
@@ -110,6 +110,7 @@ export function WorkoutEditorPage({
   const shouldResolveLocalNotebook = isNotebookItem || (!hasBundledContent && category !== 'canvas' && category !== 'syntax')
   const noteId = pageId(category, name)
   const navigate = useNavigate()
+  const location = useLocation()
   const { openPeek, closePeek } = useNav()
   const [searchParams] = useSearchParams()
   const feedParam = searchParams.get('feed') ?? undefined
@@ -307,7 +308,7 @@ export function WorkoutEditorPage({
           const captured = await captureRun({ noteId: canonicalNoteId, rawContent: effectiveContent, blocks: effectiveBlocks, expectedSourceRevision: committedSourceRevision(), metadata: { title: effectiveTitle }, noteType: 'playground' }, block, runtimeId, undefined, undefined, { deferPersist: true });
           onSaved({ rawContent: captured.note.rawContent, blocks: captured.note.blocks, sourceRevision: captured.note.sourceRevision });
           launchCapturedWorkoutRun(captured, navigate, {
-            returnTo: isNotebookItem ? notebookItemPath(category, name) : undefined,
+            returnTo: isNotebookItem ? `${location.pathname}${location.search}` : undefined,
           });
         } catch (error) {
           toast({ title: 'Workout not started', description: error instanceof Error ? error.message : 'Save failed. Your draft is kept.', variant: 'destructive' });
@@ -326,7 +327,7 @@ export function WorkoutEditorPage({
           if (refreshed) setStoredNote(refreshed)
           launchCapturedWorkoutRun(captured, navigate, {
             origin: 'journal',
-            returnTo: notebookItemPath(category, name),
+            returnTo: `${location.pathname}${location.search}`,
           })
           return
         }
@@ -339,13 +340,13 @@ export function WorkoutEditorPage({
         }, block, runtimeId, 'journal', undefined, { deferPersist: true })
         launchCapturedWorkoutRun(captured, navigate, {
           origin: 'journal',
-          returnTo: notebookItemPath(category, name),
+          returnTo: `${location.pathname}${location.search}`,
         })
       } catch (error) {
         toast({ title: 'Workout not started', description: error instanceof Error ? error.message : 'Save failed. Your draft is kept.', variant: 'destructive' });
       }
     },
-    [usePopup, isNotebookItem, canonicalNoteId, runTargetId, effectiveContent, effectiveBlocks, effectiveRevision, effectiveTitle, storedNote, resolvedRemote, buildRemoteResolver, name, category, navigate, flush, committedSourceRevision, onSaved],
+    [usePopup, isNotebookItem, canonicalNoteId, runTargetId, effectiveContent, effectiveBlocks, effectiveRevision, effectiveTitle, storedNote, resolvedRemote, buildRemoteResolver, location.pathname, location.search, navigate, flush, committedSourceRevision, onSaved],
   )
 
   const handleScheduleBlock = useCallback(
@@ -467,7 +468,7 @@ export function WorkoutEditorPage({
             type="button"
             size="sm"
             onClick={() => void handleStartWorkout(firstWodBlock)}
-            className="h-8 gap-1.5 px-3 text-xs"
+            className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
           >
             <Play className="size-3.5" aria-hidden="true" />
             Start / Log Workout
@@ -478,7 +479,7 @@ export function WorkoutEditorPage({
           variant="outline"
           size="sm"
           onClick={() => setForkOpen(true)}
-          className="h-8 gap-1.5 px-3 text-xs"
+          className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
         >
           <GitFork className="size-3.5" aria-hidden="true" />
           Fork to My Notes

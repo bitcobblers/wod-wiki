@@ -88,6 +88,8 @@ import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
 import type { BlockEffort } from '@/types/storage';
 import type { Notebook } from '@/types/notebook';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { MobileDetentSheet } from './MobileDetentSheet';
 import { useOptionalEffortRegistry } from '../../contexts/EffortRegistryContext';
 import { useOptionalEquipmentRegistry } from '../../contexts/EquipmentRegistryContext';
 import { entryOpenHref } from '../../lib/entryActions';
@@ -508,17 +510,19 @@ type LoadedPeekData =
 
 const SafeLink: React.FC<{
   to: string;
+  replace?: boolean;
   className?: string;
   onClick?: () => void;
   testId?: string;
   title?: string;
   children: React.ReactNode;
-}> = ({ to, className, onClick, testId, title, children }) => {
+}> = ({ to, replace, className, onClick, testId, title, children }) => {
   const inRouter = useInRouterContext();
   if (inRouter) {
     return (
       <Link
         to={to}
+        replace={replace}
         onClick={onClick}
         data-testid={testId}
         title={title}
@@ -1566,6 +1570,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
   const inRouter = useInRouterContext();
   const pathname = useOptionalRouterPathname(inRouter);
   const nav = useOptionalNav();
+  const isMobile = useIsMobile();
   const stickyTop = useStickyBoundaryOffset(65);
   const isBelowXl = useMediaQueryMatch('(max-width: 1279px)');
   const isCoarsePointer = useMediaQueryMatch('(pointer: coarse)');
@@ -1603,7 +1608,9 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
 
   // Focus management: capture opener on open, move focus inside when overlaying,
   // trap Tab within the dialog when overlaying, and restore focus on close.
+  // On mobile (<lg), MobileDetentSheet manages focus and Escape.
   useEffect(() => {
+    if (isMobile) return;
     const isOpen = Boolean(target);
     if (isOpen && !wasOpenRef.current) {
       previousActiveRef.current =
@@ -1624,11 +1631,11 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       }
     }
     wasOpenRef.current = isOpen;
-  }, [target, isOverlayMode]);
+  }, [target, isOverlayMode, isMobile]);
 
-  // Single Escape handler + focus trap (capture phase so SidebarLayout never double-fires).
+  // Single Escape handler + focus trap on desktop (MobileDetentSheet handles Escape on mobile).
   useEffect(() => {
-    if (!target) return;
+    if (!target || isMobile) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -1661,7 +1668,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     };
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [target, onClose, isOverlayMode]);
+  }, [target, isMobile, onClose, isOverlayMode]);
 
   const targetKey = useMemo(() => {
     if (!target) return '';
@@ -2229,7 +2236,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
   const peekModeAttr = target.kind === 'day' ? 'day' : target.kind === 'schedule' ? 'entry' : target.kind;
 
   // Device & route-aware hint copy (hidden on coarse/touch pointers).
-  const footerHint = isCoarsePointer
+  const footerHint = isCoarsePointer || isMobile
     ? null
     : isEditorRoute && !isOverlayMode
       ? 'Editor scroll & cursor stay active · Press Esc to close'
@@ -2268,44 +2275,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     }
   };
 
-  return (
-    <>
-      {!isSlotLayout && (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label="Close entity peek drawer"
-          data-testid={backdropTestIdOverride ?? TEST_IDS.ENTITY_PEEK_BACKDROP}
-          onClick={onClose}
-          className={cn(
-            'fixed inset-0 z-[29] bg-foreground/25 dark:bg-background/60 cursor-default',
-            layout === 'docked-right' && 'xl:hidden',
-          )}
-        />
-      )}
-      <aside
-        ref={drawerRef}
-        tabIndex={isOverlayMode ? -1 : undefined}
-        role={isOverlayMode ? 'dialog' : 'complementary'}
-        aria-modal={isOverlayMode ? 'true' : undefined}
-        aria-label={isOverlayMode ? `${headingTitle} — Entity Peek` : 'Entity Peek Drawer'}
-        data-testid={testIdOverride ?? TEST_IDS.ENTITY_PEEK_DRAWER}
-        data-peek-mode={peekModeAttr}
-        style={
-          layout === 'docked-right'
-            ? ({ '--peek-sticky-top': `${stickyTop}px` } as React.CSSProperties)
-            : undefined
-        }
-        className={cn(
-          'flex flex-col overflow-hidden border-l border-border bg-card text-card-foreground focus:outline-none',
-          isSlotLayout
-            ? 'h-full w-full'
-            : layout === 'docked-right'
-              ? 'fixed right-0 bottom-0 z-30 w-[340px] max-w-[92vw] max-xl:top-[var(--peek-sticky-top)] max-xl:shadow-xl xl:top-0 xl:shadow-none'
-              : 'fixed right-0 top-0 bottom-0 z-30 w-[340px] max-w-[92vw] shadow-2xl',
-        )}
-      >
-        {/* Header */}
+  const headerContent = (
         <header className="flex items-start justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
@@ -2334,7 +2304,9 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           </button>
         </header>
 
-        {/* Body */}
+  );
+
+  const bodyContent = (
         <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-3.5">
           {loading && target.kind !== 'unrecognized' && (
             <div role="status" className="text-xs text-muted-foreground">
@@ -3066,7 +3038,9 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           )}
         </div>
 
-        {/* Footer */}
+  );
+
+  const footerContent = (
         <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-3.5 py-2.5">
           {target.kind === 'day' && dayPlanHandler && (
             <Button
@@ -3104,14 +3078,78 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
               <span>Filter in Notes →</span>
             </SafeLink>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground cursor-pointer whitespace-nowrap"
-          >
-            {isCoarsePointer ? 'Close' : 'Close (Esc)'}
-          </button>
+          {!isMobile && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground cursor-pointer whitespace-nowrap"
+            >
+              {isCoarsePointer ? 'Close' : 'Close (Esc)'}
+            </button>
+          )}
         </footer>
+  );
+
+  if (isMobile) {
+    return (
+      <MobileDetentSheet
+        open={Boolean(target)}
+        onClose={onClose}
+        ariaLabel={isOverlayMode ? `${headingTitle} — Entity Peek` : 'Entity Peek Drawer'}
+        testId={testIdOverride ?? TEST_IDS.ENTITY_PEEK_DRAWER}
+        backdropTestId={
+          backdropTestIdOverride ??
+          (isSlotLayout ? TEST_IDS.PEEK_DRAWER_BACKDROP : TEST_IDS.ENTITY_PEEK_BACKDROP)
+        }
+        dataPeekMode={peekModeAttr}
+        header={headerContent}
+        footer={footerContent}
+      >
+        {bodyContent}
+      </MobileDetentSheet>
+    );
+  }
+
+  return (
+    <>
+      {!isSlotLayout && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Close entity peek drawer"
+          data-testid={backdropTestIdOverride ?? TEST_IDS.ENTITY_PEEK_BACKDROP}
+          onClick={onClose}
+          className={cn(
+            'fixed inset-0 z-[29] bg-foreground/25 dark:bg-background/60 cursor-default',
+            layout === 'docked-right' && 'xl:hidden',
+          )}
+        />
+      )}
+      <aside
+        ref={drawerRef}
+        tabIndex={isOverlayMode ? -1 : undefined}
+        role={isOverlayMode ? 'dialog' : 'complementary'}
+        aria-modal={isOverlayMode ? 'true' : undefined}
+        aria-label={isOverlayMode ? `${headingTitle} — Entity Peek` : 'Entity Peek Drawer'}
+        data-testid={testIdOverride ?? TEST_IDS.ENTITY_PEEK_DRAWER}
+        data-peek-mode={peekModeAttr}
+        style={
+          layout === 'docked-right'
+            ? ({ '--peek-sticky-top': `${stickyTop}px` } as React.CSSProperties)
+            : undefined
+        }
+        className={cn(
+          'flex flex-col overflow-hidden border-l border-border bg-card text-card-foreground focus:outline-none',
+          isSlotLayout
+            ? 'h-full w-full'
+            : layout === 'docked-right'
+              ? 'fixed right-0 bottom-0 z-30 w-[340px] max-w-[92vw] max-xl:top-[var(--peek-sticky-top)] max-xl:shadow-xl xl:top-0 xl:shadow-none'
+              : 'fixed right-0 top-0 bottom-0 z-30 w-[340px] max-w-[92vw] shadow-2xl',
+        )}
+      >
+        {headerContent}
+        {bodyContent}
+        {footerContent}
       </aside>
     </>
   );
@@ -3122,8 +3160,9 @@ const RelatedNotesSection: React.FC<{
   notes: readonly RelatedNoteItem[];
   totalCount: number;
   filterHref: string;
+  replace?: boolean;
   onNavigate: () => void;
-}> = ({ heading, notes, totalCount, filterHref, onNavigate }) => {
+}> = ({ heading, notes, totalCount, filterHref, replace, onNavigate }) => {
   return (
     <div className="space-y-1.5">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -3137,8 +3176,9 @@ const RelatedNotesSection: React.FC<{
             <SafeLink
               key={item.id}
               to={item.href}
+              replace={replace}
               onClick={onNavigate}
-              className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted"
+              className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground no-underline transition-colors motion-reduce:transition-none hover:bg-muted"
             >
               <span className="truncate">{item.title}</span>
               <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -3149,6 +3189,7 @@ const RelatedNotesSection: React.FC<{
       {totalCount > MAX_PREVIEW_NOTES && (
         <SafeLink
           to={filterHref}
+          replace={replace}
           onClick={onNavigate}
           testId={TEST_IDS.ENTITY_PEEK_VIEW_ALL_NOTES}
           className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary hover:underline max-lg:min-h-11"

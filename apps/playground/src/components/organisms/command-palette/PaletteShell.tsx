@@ -391,7 +391,7 @@ export const PaletteShell: React.FC = () => {
             type="button"
             aria-label={`Peek ${item.label}`}
             title="Peek without leaving page (Shift+Enter)"
-            data-testid="palette-item-peek"
+            data-testid={TEST_IDS.PALETTE_ITEM_PEEK}
             onClick={(e) => {
               e.stopPropagation();
               handlePeekTarget(peekTarget);

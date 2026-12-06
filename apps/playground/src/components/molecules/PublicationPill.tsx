@@ -555,23 +555,23 @@ export function WorkoutSessionsList({ sessions, className = '', onPeekSession }:
                     ? 'Completed'
                     : 'Logged';
             return (
-              <li key={sess.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
-                {onPeekSession ? (
-                  <button
-                    type="button"
-                    onClick={() => onPeekSession(sess)}
-                    className="min-h-8 max-lg:min-h-11 inline-flex items-center font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate cursor-pointer text-left"
-                  >
-                    {when} · {formatSessionDuration(sess.duration)}
-                  </button>
-                ) : (
-                  <Link
-                    to={`/results/${encodeURIComponent(sess.id)}`}
-                    className="font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate"
-                  >
-                    {when} · {formatSessionDuration(sess.duration)}
-                  </Link>
-                )}
+              <li key={sess.id} className="flex items-center justify-between gap-3 py-1.5 max-lg:py-0 text-xs">
+                <Link
+                  to={`/results/${encodeURIComponent(sess.id)}`}
+                  onClick={
+                    onPeekSession
+                      ? (e) => {
+                          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                            e.preventDefault();
+                            onPeekSession(sess);
+                          }
+                        }
+                      : undefined
+                  }
+                  className="min-h-8 max-lg:min-h-11 inline-flex flex-1 min-w-0 items-center font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate"
+                >
+                  <span className="truncate">{when} · {formatSessionDuration(sess.duration)}</span>
+                </Link>
                 <div className="flex items-center gap-2 shrink-0">
                   {typeof sess.roundsCompleted === 'number' && !isPartial && (
                     <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">

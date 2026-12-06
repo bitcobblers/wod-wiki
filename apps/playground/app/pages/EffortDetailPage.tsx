@@ -734,8 +734,8 @@ export function EffortDetailPage() {
     // only collision is the URL path itself (unavoidable for any hard-coded
     // create alias).
     const createActions = (
-      <ResponsiveActions primary={(
-        <Button onClick={handleCreateSubmit} data-testid="effort-create-btn" className="shrink-0 whitespace-nowrap">
+      <ResponsiveActions navbar={(
+        <Button onClick={handleCreateSubmit} data-testid="effort-create-btn" className="shrink-0 max-lg:min-h-11 max-lg:px-2.5 max-lg:text-xs whitespace-nowrap">
           Create Effort
         </Button>
       )}>

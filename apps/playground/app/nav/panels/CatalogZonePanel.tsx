@@ -7,6 +7,7 @@
  */
 
 import { useLocation, useNavigate } from 'react-router-dom'
+import { TEST_IDS } from '@/lib/testIds'
 import type { Location } from 'react-router-dom'
 import { Dumbbell, Flame, Tag } from 'lucide-react'
 import { SidebarItem, SidebarLabel, SidebarSection } from '@/components/organisms/layout/Sidebar'
@@ -69,11 +70,11 @@ export function CatalogZonePanel(props: NavPanelProps) {
   }
 
   return (
-    <div className="flex flex-col" data-testid="catalog-zone-panel">
-      <SidebarSection data-testid="catalog-zone-places">
+    <div className="flex flex-col" data-testid={TEST_IDS.CATALOG_ZONE_PANEL}>
+      <SidebarSection data-testid={TEST_IDS.CATALOG_ZONE_PLACES}>
         <SidebarItem
           current={onEfforts && !hasQuery}
-          data-testid="catalog-place-efforts"
+          data-testid={TEST_IDS.CATALOG_PLACE_EFFORTS}
           onClick={() => go(ROUTE_PATTERNS.efforts)}
         >
           <Flame data-slot="icon" aria-hidden="true" />
@@ -81,7 +82,7 @@ export function CatalogZonePanel(props: NavPanelProps) {
         </SidebarItem>
         <SidebarItem
           current={onEquipment && !hasQuery}
-          data-testid="catalog-place-equipment"
+          data-testid={TEST_IDS.CATALOG_PLACE_EQUIPMENT}
           onClick={() => go(ROUTE_PATTERNS.equipment)}
         >
           <Dumbbell data-slot="icon" aria-hidden="true" />
@@ -89,7 +90,7 @@ export function CatalogZonePanel(props: NavPanelProps) {
         </SidebarItem>
         <SidebarItem
           current={onTags && !hasQuery}
-          data-testid="catalog-place-tags"
+          data-testid={TEST_IDS.CATALOG_PLACE_TAGS}
           onClick={() => go(ROUTE_PATTERNS.tags)}
         >
           <Tag data-slot="icon" aria-hidden="true" />

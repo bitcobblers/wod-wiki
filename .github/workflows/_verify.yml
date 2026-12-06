@@ -64,9 +64,6 @@ jobs:
       - name: Typecheck packages
         run: bun run typecheck:package
 
-      - name: Typecheck API server
-        run: bun run typecheck:server
-
       - name: Check generated skill copies
         run: bun run check:skills
 
@@ -78,6 +75,9 @@ jobs:
 
       - name: Build packages (ESM + CJS + DTS)
         run: bun run build:packages
+
+      - name: Typecheck API server
+        run: bun run typecheck:server
 
       - name: Build CLI web assets & smoke check
         run: bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts

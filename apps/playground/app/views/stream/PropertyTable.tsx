@@ -6,8 +6,9 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { TEST_IDS } from '@/lib/testIds'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import type { Entry } from '../../lib/entryMapper'
 import type { StreamGroup } from '../../lib/entryGrouping'
 import { entryOpenHref, entryNotebookHref } from '../../lib/entryActions'
@@ -85,6 +86,7 @@ export function PropertyTable({
   stickyHeaderTop,
 }: PropertyTableProps) {
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
 
   const activeGroups = useMemo(
     () => groups?.filter(g => g.entries.length > 0) ?? [],
@@ -286,6 +288,101 @@ export function PropertyTable({
           )
         })}
       </tr>
+    )
+  }
+
+  if (isMobile) {
+    const primaryField =
+      activeFields.find(f => f.id === 'title' || f.id === 'label') ?? activeFields[0]
+    const secondaryFields = activeFields.filter(f => f.id !== primaryField?.id)
+
+    const renderMobileCard = (entry: Entry) => {
+      const primaryRaw = primaryField ? primaryField.getValue(entry) : entry.title
+      const primaryText = primaryField ? primaryField.formatValue(primaryRaw, entry) : entry.title
+      const metaParts = secondaryFields
+        .map(field => {
+          const val = field.getValue(entry)
+          const formatted = field.formatValue(val, entry)
+          if (!formatted || formatted === '—' || formatted === '-') return null
+          return { field, formatted }
+        })
+        .filter((item): item is { field: FieldDefinition; formatted: string } => item !== null)
+
+      return (
+        <button
+          key={entry.id}
+          type="button"
+          onClick={() => handleRowClick(entry)}
+          data-testid={`property-table-row-${entry.id}`}
+          className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+        >
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-sm font-semibold text-foreground break-words">
+                {primaryText}
+              </span>
+              {entry.effort?.discipline && (
+                <span className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-semibold capitalize text-muted-foreground">
+                  {entry.effort.discipline}
+                </span>
+              )}
+            </div>
+            {metaParts.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                {metaParts
+                  .filter(({ field }) => field.id !== 'discipline')
+                  .slice(0, 4)
+                  .map(({ field, formatted }) => (
+                    <span
+                      key={field.id}
+                      data-testid={`property-table-cell-${field.id}`}
+                      className={
+                        field.align === 'right' || field.id === 'met' || field.id === 'canonicalSlug'
+                          ? 'font-mono text-[11px] tabular-nums'
+                          : 'truncate max-w-full'
+                      }
+                    >
+                      {field.id === 'met' ? `MET ${formatted}` : formatted}
+                    </span>
+                  ))}
+              </div>
+            )}
+          </div>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+      )
+    }
+
+    return (
+      <div
+        className={`w-full overflow-x-hidden border-y border-border bg-card ${className}`}
+        data-testid="property-table"
+      >
+        {hasGroupedRows ? (
+          activeGroups.map(group => (
+            <section key={group.id} id={group.id} className="divide-y divide-border/50">
+              <div
+                data-testid={TEST_IDS.PROPERTY_TABLE_GROUP_HEADER}
+                data-group-id={group.id}
+                data-group-key={group.key}
+                className="flex items-center gap-2 border-y border-border/80 bg-muted/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                <span className={group.isToday ? 'text-primary font-bold' : 'text-foreground/90'}>
+                  {group.label}
+                </span>
+                <span className="font-mono text-[10px] font-normal tabular-nums text-muted-foreground">
+                  {group.entries.length}
+                </span>
+              </div>
+              {sortEntries(group.entries, sortFieldId, sortDir, allFields).map(renderMobileCard)}
+            </section>
+          ))
+        ) : (
+          <div className="divide-y divide-border/50">
+            {sortedEntries.map(renderMobileCard)}
+          </div>
+        )}
+      </div>
     )
   }
 

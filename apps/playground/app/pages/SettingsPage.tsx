@@ -26,6 +26,7 @@
  */
 
 import { useState, useEffect, useCallback, type SyntheticEvent } from 'react'
+import { TEST_IDS } from '@/lib/testIds'
 import { useLocation } from 'react-router-dom'
 import { clearWebMcpToolLogs, useWebMcpInspectorState } from '../agent/toolLogStore'
 import {
@@ -383,7 +384,7 @@ function SystemSection() {
                   href={BUY_ME_A_COFFEE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  data-testid="settings-support-link"
+                  data-testid={TEST_IDS.SETTINGS_SUPPORT_LINK}
                 />
               }
             >

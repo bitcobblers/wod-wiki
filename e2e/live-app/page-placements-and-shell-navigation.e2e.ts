@@ -140,18 +140,15 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await expect(page.getByTestId('profile-weight')).toHaveValue('78');
       await expect(page.getByTestId('profile-height')).toHaveValue('179');
 
-      // 2. Mobile 375x812 navigation drawer -> Settings -> Settings L2 Profile + overflow gate
+      // 2. Mobile 375x812 drill-down navigation drawer -> Settings -> Settings L2 Profile + overflow gate
       await page.setViewportSize({ width: 375, height: 812 });
       await app.journal.openStream();
 
       await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
       const drawer = page.getByTestId(TEST_IDS.MOBILE_NAV_DRAWER);
       await expect(drawer).toBeVisible();
-      await drawer.getByTestId('nav-settings').click();
-      await expect(page).toHaveURL(/\/settings\/appearance/);
-
-      await page.getByTestId(TEST_IDS.MOBILE_NAV_OPEN).click();
-      await expect(drawer).toBeVisible();
+      await drawer.getByTestId(TEST_IDS.NAV_SETTINGS).click();
+      await expect(drawer.getByTestId(TEST_IDS.MOBILE_NAV_BACK)).toBeVisible();
       await drawer.getByRole('button', { name: 'Profile', exact: true }).click();
 
       await expect(page).toHaveURL(/\/settings\/profile/);

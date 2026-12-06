@@ -168,7 +168,7 @@ function BatchingSentinel({
           observer on this same div. */}
       <button
         type="button"
-        className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+        className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2 max-lg:min-h-11 max-lg:px-3"
         data-testid={`${testId}-button`}
         onClick={() => batch.growTo(batch.visible.length + LIBRARY_BATCH_SIZE)}
       >
@@ -2200,22 +2200,25 @@ export function QueriableStreamView({
         title={visibleHeaderTitle}
         actions={
           <ResponsiveActions
+            navbar={
+              canCreateOnRoute && isMobile && isNotebooksRoute ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleStreamAddAction}
+                  aria-label="New Notebook"
+                  title="New Notebook"
+                  data-testid={TEST_IDS.NOTEBOOKS_CREATE_BUTTON}
+                  className="min-h-11 rounded-lg px-3 gap-1.5 text-xs font-semibold whitespace-nowrap"
+                >
+                  <span>{addActionLabel}</span>
+                </Button>
+              ) : undefined
+            }
             primary={
               canCreateOnRoute ? (
                 isMobile ? (
-                  isNotebooksRoute ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={handleStreamAddAction}
-                      aria-label="New Notebook"
-                      title="New Notebook"
-                      data-testid={TEST_IDS.NOTEBOOKS_CREATE_BUTTON}
-                      className="h-11 rounded-full px-3.5 gap-1.5 shadow-lg text-xs font-semibold whitespace-nowrap"
-                    >
-                      <span>{addActionLabel}</span>
-                    </Button>
-                  ) : (
+                  isNotebooksRoute ? undefined : (
                     <MobileNewEntryCombo />
                   )
                 ) : isNotebooksRoute ? (
@@ -2661,7 +2664,7 @@ export function QueriableStreamView({
                       <button
                         type="button"
                         onClick={() => setShelfOpen(prev => !prev)}
-                        className="w-full flex items-center justify-between px-6 py-2.5 bg-muted/20 hover:bg-muted/40 transition-colors text-left"
+                        className="w-full flex items-center justify-between px-6 py-2.5 max-lg:min-h-11 bg-muted/20 hover:bg-muted/40 transition-colors text-left"
                       >
                         <div className="flex items-center gap-2">
                           {shelfOpen ? (

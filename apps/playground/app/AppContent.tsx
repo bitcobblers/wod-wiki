@@ -470,7 +470,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     <SidebarLayout
       navbar={
         <Navbar>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
             {activeL1 && (
               <button
                 type="button"
@@ -480,7 +480,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
                     : undefined
                 }
                 onClick={() => activeL1?.action?.type === 'route' && navigate(activeL1.action.to)}
-                className="min-h-11 inline-flex items-center shrink-0 text-muted-foreground hover:text-foreground transition-colors motion-reduce:transition-none"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
               >
                 {activeL1.label}
               </button>
@@ -495,14 +495,9 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
             )}
             {canvasTitleAccessory}
           </nav>
-          {/* Cast stays in the header at every breakpoint (navbar here on
-              mobile, PageActions bar in desktop page headers). Page-pinned
-              actions (the note Edit toggle) stay up beside it via
-              NavbarActions. The Page options ⋮ lives in the thumb dock
-              instead — its functions (secondary nav, On this page, download)
-              surface as stacked buttons in the dock sheet via the global
-              fallback registration below. */}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          {/* Cast, sync status, and page-pinned actions (Edit toggle, Create CTA)
+              stay in the mobile header alongside Search & Page options (⋮). */}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <SyncActivityIndicators />
             <NavbarActions />
             <CastButtonRpc />

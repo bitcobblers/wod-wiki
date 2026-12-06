@@ -6,7 +6,7 @@ import React, { forwardRef, useId } from 'react';
 import { Link } from '@/components/atoms/primitives/link';
 
 export function Navbar({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
-  return <div {...props} className={clsx(className, 'flex flex-1 items-center gap-2 sm:gap-4 py-2.5 min-w-0')} />;
+  return <div {...props} className={clsx(className, 'flex flex-1 items-center gap-1.5 sm:gap-3 py-1.5 min-w-0')} />;
 }
 
 export function NavbarDivider({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {

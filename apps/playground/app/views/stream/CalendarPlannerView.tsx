@@ -359,6 +359,7 @@ function PlannerPhone({
                       onRunStart={onRunStart}
                       moveNotebookTargets={moveNotebookTargets}
                       onMoveNotebook={onMoveNotebook}
+                      onInspect={onInspectEntry}
                     />
                   ))}
                 </div>

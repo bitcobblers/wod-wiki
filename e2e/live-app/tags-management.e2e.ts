@@ -1,6 +1,6 @@
 // spec: e2e/specs/properties/tags-management.md
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures/playgroundActor';
+import { expect, test, TEST_IDS } from '../fixtures/playgroundActor';
 
 const TAG_NAME = 'e2e-heavy';
 const VISIBLE_COMPOSER = '[data-testid="wql-composer-root"]:visible';
@@ -59,6 +59,9 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect(row).toContainText('contributes metric intensity');
 
     await row.click();
+    const peek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(peek).toBeVisible({ timeout: 10_000 });
+    await peek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(`/t/general/${TAG_NAME}`);
 
     await page.getByRole('button', { name: 'Delete' }).click();
