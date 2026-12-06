@@ -40,7 +40,7 @@ import { markFeedSyncSettled, markFeedSyncStarted, resetFeedReadinessForTest } f
 import { reportSyncResult, resetSyncActivityForTest } from '@/services/syncActivity'
 import { resetFeedSubscriptionsForTest, setFeedSubscribed } from '@/services/feed/feedSubscriptions'
 import { NavContext, initialNavState, type StreamNavControls } from '../../nav/NavContext'
-import { ResponsiveActionsProvider } from '../../nav/ResponsiveActions'
+import { NavbarActions, ResponsiveActionsProvider } from '../../nav/ResponsiveActions'
 import type { NavItemL3 } from '../../nav/navTypes'
 import { getActiveStreamBridge, getSurfaceBusy } from '@/agent/surfaceBridges'
 
@@ -2335,7 +2335,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
     })
   })
 
-  it('WW-109: renders a reachable + New notebook primary button in the mobile dock on /notebooks at 375x812', async () => {
+  it('WW-109: renders a reachable + New notebook button in the mobile header on /notebooks at 375x812', async () => {
     const originalMatchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: query.includes('max-width'),
@@ -2350,13 +2350,16 @@ describe('QueriableStreamView — query truth and retained state', () => {
       render(
         <MemoryRouter initialEntries={['/notebooks']}>
           <ResponsiveActionsProvider>
+            <header data-testid="mobile-header-actions">
+              <NavbarActions />
+            </header>
             <QueriableStreamView profile={NOTEBOOKS_STREAM_PROFILE} queryEngine={engine} />
           </ResponsiveActionsProvider>
         </MemoryRouter>,
       )
 
-      const dock = await waitFor(() => screen.getByTestId(TEST_IDS.ACTIONS_DOCK))
-      const createBtn = within(dock).getByTestId(TEST_IDS.NOTEBOOKS_CREATE_BUTTON)
+      const header = await waitFor(() => screen.getByTestId('mobile-header-actions'))
+      const createBtn = await waitFor(() => within(header).getByTestId(TEST_IDS.NOTEBOOKS_CREATE_BUTTON))
       expect(createBtn.textContent).toBe('+ New notebook')
       fireEvent.click(createBtn)
       await waitFor(() => {

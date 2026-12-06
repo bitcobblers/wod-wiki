@@ -254,6 +254,7 @@ function PlannerPhone({
   moveNotebookTargets,
   onMoveNotebook,
   onCreateOnDay,
+  onInspectEntry,
   onInspectDay,
   hideEmptyFallback,
 }: {
@@ -264,6 +265,7 @@ function PlannerPhone({
   moveNotebookTargets?: ReadonlyArray<{ id: string; name: string; icon: string }>
   onMoveNotebook?: (entry: Entry, notebookId: string) => void
   onCreateOnDay: (dateKey: string) => void
+  onInspectEntry?: (entry: Entry) => void
   onInspectDay?: (dateKey: string) => void
   hideEmptyFallback?: boolean
 }) {
@@ -346,9 +348,9 @@ function PlannerPhone({
                   </span>
                 </div>
                 <div className="divide-y divide-border/30">
-                  {day.entries.map(entry => (
+                  {day.entries.map((entry, idx) => (
                     <LibraryRow
-                      key={entry.id}
+                      key={entry.scheduleItemId ?? `${entry.id}-${idx}`}
                       entry={entry}
                       visibleFieldIds={visibleFieldIds}
                       tone={day.isToday ? 'primary' : 'secondary'}
@@ -356,6 +358,7 @@ function PlannerPhone({
                       onRunStart={onRunStart}
                       moveNotebookTargets={moveNotebookTargets}
                       onMoveNotebook={onMoveNotebook}
+                      onInspect={onInspectEntry}
                     />
                   ))}
                 </div>
@@ -430,6 +433,7 @@ export function CalendarPlannerView({
             moveNotebookTargets={moveNotebookTargets}
             onMoveNotebook={onMoveNotebook}
             onCreateOnDay={onCreateOnDay ?? (() => {})}
+            onInspectEntry={onInspectEntry}
             onInspectDay={onInspectDay}
             hideEmptyFallback={isEmpty}
           />

@@ -553,12 +553,12 @@ export function WorkoutSessionsList({ sessions, className = '' }: WorkoutSession
                     ? 'Completed'
                     : 'Logged';
             return (
-              <li key={sess.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
+              <li key={sess.id} className="flex items-center justify-between gap-3 py-1.5 max-lg:py-0 text-xs">
                 <Link
                   to={`/results/${encodeURIComponent(sess.id)}`}
-                  className="font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate"
+                  className="inline-flex flex-1 min-w-0 items-center max-lg:min-h-11 font-medium text-foreground hover:text-primary hover:underline underline-offset-2 truncate"
                 >
-                  {when} · {formatSessionDuration(sess.duration)}
+                  <span className="truncate">{when} · {formatSessionDuration(sess.duration)}</span>
                 </Link>
                 <div className="flex items-center gap-2 shrink-0">
                   {typeof sess.roundsCompleted === 'number' && !isPartial && (

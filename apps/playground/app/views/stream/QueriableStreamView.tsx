@@ -129,6 +129,7 @@ import { createJournalNoteFromWorkout } from '../../services/journalWorkout'
 import { ensurePlaygroundEntry } from '../../services/createPlaygroundPage'
 import { addEntryToTodayInput } from '../../lib/addToToday'
 import { startEntryRun } from '../../lib/entryRun'
+import { entryOpenHref } from '../../lib/entryActions'
 import { playgroundPath } from '../../lib/routes'
 import { StreamViewPopover } from './StreamViewPopover'
 import { SchedulePeekDrawer } from './SchedulePeekDrawer'
@@ -166,7 +167,7 @@ function BatchingSentinel({
           observer on this same div. */}
       <button
         type="button"
-        className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+        className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2 max-lg:min-h-11 max-lg:px-3"
         data-testid={`${testId}-button`}
         onClick={() => batch.growTo(batch.visible.length + LIBRARY_BATCH_SIZE)}
       >
@@ -1768,7 +1769,36 @@ export function QueriableStreamView({
 
   // Streams retire resting L3 (0px right rail) — filters and grouping live in
   // WqlComposer, while layout/fields/actions live inside StreamViewPopover.
-  const { setL3Items, setL3Actions, scrollToSection, navState, openCreateJournal } = useNav()
+  const { setL3Items, setL3Actions, scrollToSection, navState, openCreateJournal, openPeek } = useNav()
+  const handleMobileCatalogPeek = useCallback(
+    (entry: Entry) => {
+      if (openPeek) {
+        if (entry.kind === 'effort') {
+          openPeek({ kind: 'effort', slug: entry.effort?.slug ?? entry.sourceNote, label: entry.title })
+          return
+        }
+        if (entry.kind === 'equipment') {
+          openPeek({ kind: 'equipment', slug: entry.sourceNote, label: entry.title })
+          return
+        }
+        if (entry.kind === 'tag') {
+          openPeek({ kind: 'tag', label: entry.title })
+          return
+        }
+        if (entry.kind === 'note') {
+          openPeek({ kind: 'note', noteId: entry.id, title: entry.title })
+          return
+        }
+        if (entry.kind === 'notebook') {
+          openPeek({ kind: 'notebook', slug: entry.sourceNotebook ?? entry.sourceNote, title: entry.title })
+          return
+        }
+      }
+      void navigate(entryOpenHref(entry))
+    },
+    [openPeek, navigate],
+  )
+  const isCatalogLevel = profile.target === 'effort' || profile.target === 'equipment' || profile.target === 'tag'
   useEffect(() => {
     setL3Items([])
     setL3Actions?.([])
@@ -2170,22 +2200,25 @@ export function QueriableStreamView({
         title={visibleHeaderTitle}
         actions={
           <ResponsiveActions
+            navbar={
+              canCreateOnRoute && isMobile && isNotebooksRoute ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleStreamAddAction}
+                  aria-label="New Notebook"
+                  title="New Notebook"
+                  data-testid={TEST_IDS.NOTEBOOKS_CREATE_BUTTON}
+                  className="min-h-11 rounded-lg px-3 gap-1.5 text-xs font-semibold whitespace-nowrap"
+                >
+                  <span>{addActionLabel}</span>
+                </Button>
+              ) : undefined
+            }
             primary={
               canCreateOnRoute ? (
                 isMobile ? (
-                  isNotebooksRoute ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={handleStreamAddAction}
-                      aria-label="New Notebook"
-                      title="New Notebook"
-                      data-testid={TEST_IDS.NOTEBOOKS_CREATE_BUTTON}
-                      className="h-11 rounded-full px-3.5 gap-1.5 shadow-lg text-xs font-semibold whitespace-nowrap"
-                    >
-                      <span>{addActionLabel}</span>
-                    </Button>
-                  ) : (
+                  isNotebooksRoute ? undefined : (
                     <MobileNewEntryCombo />
                   )
                 ) : isNotebooksRoute ? (
@@ -2550,6 +2583,7 @@ export function QueriableStreamView({
             groups={groupDims.length > 0 ? allGroups : undefined}
             level={profile.level}
             visibleFieldIds={settings.visibleFields}
+            onRowClick={isMobile ? handleMobileCatalogPeek : undefined}
             stickyHeaderTop={stickyOffset}
             emptyMessage={profile.emptyMessage ?? 'No matching records found.'}
           />
@@ -2629,7 +2663,7 @@ export function QueriableStreamView({
                       <button
                         type="button"
                         onClick={() => setShelfOpen(prev => !prev)}
-                        className="w-full flex items-center justify-between px-6 py-2.5 bg-muted/20 hover:bg-muted/40 transition-colors text-left"
+                        className="w-full flex items-center justify-between px-6 py-2.5 max-lg:min-h-11 bg-muted/20 hover:bg-muted/40 transition-colors text-left"
                       >
                         <div className="flex items-center gap-2">
                           {shelfOpen ? (
@@ -2651,6 +2685,7 @@ export function QueriableStreamView({
                               key={entry.id}
                               entry={entry}
                               visibleFieldIds={settings.visibleFields}
+                              onInspect={isMobile && isCatalogLevel ? handleMobileCatalogPeek : undefined}
                               onAddToToday={handleAddToToday}
                               onRunStart={handleRunEntry}
                               moveNotebookTargets={moveNotebookTargets}
@@ -2703,6 +2738,7 @@ export function QueriableStreamView({
                           entry={entry}
                           visibleFieldIds={settings.visibleFields}
                           tone={group.isToday ? 'primary' : 'secondary'}
+                          onInspect={isMobile && isCatalogLevel ? handleMobileCatalogPeek : undefined}
                           selected={Boolean(notebookStreamSlug) && selectedBatchNoteIds.has(entry.id)}
                           onToggleSelect={notebookStreamSlug ? handleToggleBatchSelect : undefined}
                           onAddToToday={handleAddToToday}

@@ -16,7 +16,7 @@ export function SidebarHeader({ className, ...props }: React.ComponentPropsWitho
       {...props}
       className={clsx(
         className,
-        'flex flex-col border-b border-zinc-950/5 p-4 dark:border-white/5 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
+        'flex flex-col border-b border-border/50 p-4 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
       )}
     />
   );
@@ -40,7 +40,7 @@ export function SidebarFooter({ className, ...props }: React.ComponentPropsWitho
       {...props}
       className={clsx(
         className,
-        'flex flex-col border-t border-zinc-950/5 p-4 dark:border-white/5 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
+        'flex flex-col border-t border-border/50 p-4 [&>[data-slot=section]+[data-slot=section]]:mt-2.5',
       )}
     />
   );
@@ -85,10 +85,10 @@ export const SidebarItem = forwardRef(function SidebarItem(
 ) {
   const closeDrawer = useCloseNavigationDrawer();
   const classes = clsx(
-    'group flex min-h-11 sm:min-h-9 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base/6 font-medium text-foreground sm:py-2 sm:text-sm/5 transition-all duration-200',
-    '[&>[data-slot=icon]]:size-6 [&>[data-slot=icon]]:shrink-0 [&>[data-slot=icon]]:text-muted-foreground sm:[&>[data-slot=icon]]:size-5 [&>[data-slot=icon]]:transition-colors',
-    '[&>[data-slot=icon]:last-child]:ml-auto [&>[data-slot=icon]:last-child]:size-5 sm:[&>[data-slot=icon]:last-child]:size-4',
-    '[&>[data-slot=avatar]]:-m-0.5 [&>[data-slot=avatar]]:size-7 sm:[&>[data-slot=avatar]]:size-6',
+    'group flex min-h-11 lg:min-h-9 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base/6 font-medium text-foreground lg:py-2 lg:text-sm/5 transition-all duration-200',
+    '[&>[data-slot=icon]]:size-5 [&>[data-slot=icon]]:shrink-0 [&>[data-slot=icon]]:text-muted-foreground [&>[data-slot=icon]]:transition-colors',
+    '[&>[data-slot=icon]:last-child]:ml-auto [&>[data-slot=icon]:last-child]:size-4',
+    '[&>[data-slot=avatar]]:-m-0.5 [&>[data-slot=avatar]]:size-7 lg:[&>[data-slot=avatar]]:size-6',
     'hover:bg-primary/10 hover:text-primary hover:[&>[data-slot=icon]]:text-primary',
     'active:bg-primary/15 active:scale-[0.98]',
     'data-[current]:bg-primary/10 data-[current]:text-primary data-[current]:[&>[data-slot=icon]]:text-primary font-bold',
@@ -102,7 +102,7 @@ export const SidebarItem = forwardRef(function SidebarItem(
       {current && (
         <motion.span
           layoutId="current-indicator"
-          className="absolute inset-y-2 -left-4 w-1 rounded-full bg-primary shadow-[0_0_8px_rgba(129,140,248,0.5)]"
+          className="absolute inset-y-2 -left-4 w-1 rounded-full bg-primary"
         />
       )}
       {typeof props.href === 'string' ? (

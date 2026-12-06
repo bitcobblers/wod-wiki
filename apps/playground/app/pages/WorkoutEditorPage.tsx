@@ -462,7 +462,7 @@ export function WorkoutEditorPage({
             type="button"
             size="sm"
             onClick={() => void handleStartWorkout(firstWodBlock)}
-            className="h-8 gap-1.5 px-3 text-xs"
+            className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
           >
             <Play className="size-3.5" aria-hidden="true" />
             Start / Log Workout
@@ -473,7 +473,7 @@ export function WorkoutEditorPage({
           variant="outline"
           size="sm"
           onClick={() => setForkOpen(true)}
-          className="h-8 gap-1.5 px-3 text-xs"
+          className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
         >
           <GitFork className="size-3.5" aria-hidden="true" />
           Fork to My Notes

@@ -747,7 +747,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                             data-testid={TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN}
                             onClick={() => noteActions.setPromotionOpen(true)}
                             aria-label={`Manage notebook membership (${notebookCount} notebook${notebookCount === 1 ? '' : 's'})`}
-                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/80 px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                           >
                             In {notebookCount} notebook
                             {notebookCount === 1 ? '' : 's'}
@@ -766,7 +766,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                             <Link
                               key={nb.id}
                               to={nb.to}
-                              className="inline-flex items-center rounded-full border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
+                              className="inline-flex items-center rounded-full border border-border/70 bg-background px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
                             >
                               {nb.title}
                             </Link>
@@ -788,7 +788,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                           variant="outline"
                           size="sm"
                           onClick={() => noteActions.setPromotionOpen(true)}
-                          className="h-7 px-2.5 text-[11px]"
+                          className="h-7 px-2.5 max-lg:min-h-11 max-lg:px-3 text-[11px]"
                         >
                           Add to notebook
                         </Button>
@@ -798,7 +798,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                         variant="outline"
                         size="sm"
                         onClick={() => noteActions.setPlacement('clone')}
-                        className="h-7 px-2.5 text-[11px]"
+                        className="h-7 px-2.5 max-lg:min-h-11 max-lg:px-3 text-[11px]"
                       >
                         Fork copy
                       </Button>
@@ -813,7 +813,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                         type="button"
                         size="sm"
                         onClick={() => void handleStartWorkout(firstRunnableBlock)}
-                        className="h-8 gap-1.5 px-3 text-xs"
+                        className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
                       >
                         <Play className="size-3.5" aria-hidden="true" />
                         Start / Log Workout
@@ -824,7 +824,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       variant="outline"
                       size="sm"
                       onClick={() => setForkOpen(true)}
-                      className="h-8 gap-1.5 px-3 text-xs"
+                      className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
                     >
                       <GitFork className="size-3.5" aria-hidden="true" />
                       Fork to My Notes
@@ -901,7 +901,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                             setEditingPageSlug(true)
                           }}
                           data-testid="note-edit-page-slug-btn"
-                          className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                          className="inline-flex items-center max-lg:min-h-11 max-lg:px-2 text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
                         >
                           Edit slug
                         </button>

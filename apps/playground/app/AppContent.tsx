@@ -472,12 +472,12 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     <SidebarLayout
       navbar={
         <Navbar>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
             {activeL1 && (
               <button
                 type="button"
                 onClick={() => activeL1?.action?.type === 'route' && navigate(activeL1.action.to)}
-                className="min-h-11 inline-flex items-center shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
               >
                 {activeL1.label}
               </button>
@@ -486,20 +486,15 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
               <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">›</span>
             )}
             {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
-              <span className="min-w-0 truncate text-sm font-semibold text-zinc-950 dark:text-white">
+              <span className="min-w-0 truncate text-sm font-semibold text-foreground">
                 {crumbTitle}
               </span>
             )}
             {canvasTitleAccessory}
           </nav>
-          {/* Cast stays in the header at every breakpoint (navbar here on
-              mobile, PageActions bar in desktop page headers). Page-pinned
-              actions (the note Edit toggle) stay up beside it via
-              NavbarActions. The Page options ⋮ lives in the thumb dock
-              instead — its functions (secondary nav, On this page, download)
-              surface as stacked buttons in the dock sheet via the global
-              fallback registration below. */}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          {/* Cast, sync status, and page-pinned actions (Edit toggle, Create CTA)
+              stay in the mobile header alongside Search & Page options (⋮). */}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <SyncActivityIndicators />
             <NavbarActions />
             <CastButtonRpc />

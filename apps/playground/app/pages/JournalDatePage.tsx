@@ -813,21 +813,21 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
           editor={
         <div className="flex flex-col gap-8 px-4 py-6 sm:px-6">
           {runError && <p role="alert">Workout not started. {runError} Your draft is kept.</p>}
-          <nav aria-label="Journal navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <nav aria-label="Journal navigation" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
             <button
               type="button"
               onClick={() => (canGoBack() ? navigate(-1) : navigate('/journal'))}
-              className="rounded-pill border border-border px-2 py-0.5 hover:bg-accent hover:text-foreground transition-colors"
+              className="inline-flex items-center rounded-pill border border-border px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 hover:bg-accent hover:text-foreground transition-colors"
             >
               ‹ Journal
             </button>
             {prevNext && (
-              <span className="flex items-center gap-2">
-                <Link to={dayPath(prevNext.prev)} aria-label="Previous day" className="hover:bg-accent hover:text-foreground rounded-pill border border-border px-2 py-0.5 transition-colors">
+              <span className="flex flex-wrap items-center gap-2">
+                <Link to={dayPath(prevNext.prev)} aria-label="Previous day" className="inline-flex items-center hover:bg-accent hover:text-foreground rounded-pill border border-border px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 transition-colors">
                   ‹ {prevNext.prev}
                 </Link>
                 <span className="font-semibold text-foreground">{journalDate}</span>
-                <Link to={dayPath(prevNext.next)} aria-label="Next day" className="hover:bg-accent hover:text-foreground rounded-pill border border-border px-2 py-0.5 transition-colors">
+                <Link to={dayPath(prevNext.next)} aria-label="Next day" className="inline-flex items-center hover:bg-accent hover:text-foreground rounded-pill border border-border px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 transition-colors">
                   {prevNext.next} ›
                 </Link>
               </span>

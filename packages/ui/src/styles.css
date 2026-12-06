@@ -360,7 +360,7 @@
     }
 
     html:not([data-mobile-editor-open="true"]) [data-slot="toast-region"][data-side="bottom"] {
-      bottom: calc(var(--thumb-dock-lift, 0px) + env(safe-area-inset-bottom, 0px));
+      bottom: calc(4.5rem + var(--thumb-dock-lift, 0px) + env(safe-area-inset-bottom, 0px));
     }
   }
 }

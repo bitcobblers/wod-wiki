@@ -65,6 +65,9 @@ import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
 import type { BlockEffort } from '@/types/storage';
 import type { Notebook } from '@/types/notebook';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { encodeEntityPeekParam, useMobilePeekHistorySync } from '../../lib/peekUrlSync';
+import { MobileDetentSheet } from './MobileDetentSheet';
 import { useOptionalEffortRegistry } from '../../contexts/EffortRegistryContext';
 import { useOptionalEquipmentRegistry } from '../../contexts/EquipmentRegistryContext';
 import {
@@ -251,17 +254,19 @@ type LoadedPeekData =
 
 const SafeLink: React.FC<{
   to: string;
+  replace?: boolean;
   className?: string;
   onClick?: () => void;
   testId?: string;
   title?: string;
   children: React.ReactNode;
-}> = ({ to, className, onClick, testId, title, children }) => {
+}> = ({ to, replace, className, onClick, testId, title, children }) => {
   const inRouter = useInRouterContext();
   if (inRouter) {
     return (
       <Link
         to={to}
+        replace={replace}
         onClick={onClick}
         data-testid={testId}
         title={title}
@@ -650,19 +655,27 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
   layout = 'docked-right',
   onCreatedReference,
 }) => {
+  const isMobile = useIsMobile();
   const stickyTop = useStickyBoundaryOffset(65);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<LoadedPeekData | null>(null);
   const [createdResult, setCreatedResult] = useState<QuickCreateResult | null>(null);
 
+  const peekUrlValue = useMemo(() => encodeEntityPeekParam(target), [target]);
+  const { dismissWithHistory, prepareNavigateAway, hasPeekInUrl } = useMobilePeekHistorySync({
+    enabled: isMobile,
+    peekValue: peekUrlValue,
+    onDismissFromHistory: onClose,
+  });
+
   // Publish live rendered peek state to the zero-dependency WebMCP bridge seam.
   useEffect(() => {
-    return registerRenderedPeekState(target, onClose);
-  }, [target, onClose]);
+    return registerRenderedPeekState(target, dismissWithHistory);
+  }, [target, dismissWithHistory]);
 
-  // Dismiss on Escape from anywhere in the document while open.
+  // Dismiss on Escape from anywhere in the document while open (desktop; MobileDetentSheet handles Escape on mobile).
   useEffect(() => {
-    if (!target) return;
+    if (!target || isMobile) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -672,7 +685,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     };
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [target, onClose]);
+  }, [target, isMobile, onClose]);
 
   const targetKey = useMemo(() => {
     if (!target) return '';
@@ -1078,6 +1091,471 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
   }
 
   const isSlotLayout = layout === 'slot';
+  const handleDismiss = isMobile ? dismissWithHistory : onClose;
+  const handleLinkNavigate = isMobile ? prepareNavigateAway : onClose;
+
+  const headerContent = (
+    <header className="flex items-start justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3 lg:px-3.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <KindIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{kindBadge}</span>
+        </div>
+        <h2 className="mt-0.5 break-words text-[15px] font-bold leading-snug text-foreground">
+          {headingTitle}
+        </h2>
+        {slugSubtitle && (
+          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+            {slugSubtitle}
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={handleDismiss}
+        aria-label="Close entity peek drawer"
+        title={isMobile ? 'Close' : 'Close (Esc)'}
+        data-testid={TEST_IDS.ENTITY_PEEK_CLOSE}
+        className="inline-flex h-8 w-8 max-lg:min-h-11 max-lg:min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </header>
+  );
+
+  const bodyContent = (
+    <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3.5 lg:px-3.5">
+      {loading && target.kind !== 'unrecognized' && (
+        <div role="status" className="text-xs text-muted-foreground">
+          Loading preview…
+        </div>
+      )}
+
+      {/* Effort Preview */}
+      {data?.kind === 'effort' && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Discipline</span>
+              <strong className="text-sm font-semibold capitalize text-foreground">
+                {data.effort?.baseAttributes?.discipline ?? '—'}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">MET</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.effort?.baseAttributes?.met !== undefined
+                  ? data.effort.baseAttributes.met.toFixed(1)
+                  : '—'}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Intensity</span>
+              <strong className="text-sm font-semibold capitalize text-foreground">
+                {data.effort?.baseAttributes?.intensityTier ?? '—'}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Used in</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+              </strong>
+            </div>
+          </div>
+
+          {data.effort?.aliases && data.effort.aliases.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Aliases
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {data.effort.aliases.map((alias) => (
+                  <span
+                    key={alias}
+                    className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
+                  >
+                    {alias}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {data.overrides.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Scoped Overrides ({data.overrides.length})
+              </h3>
+              <div className="flex flex-col gap-1">
+                {data.overrides.map((ov) => {
+                  const nbSlug = notebookSlugFromId(ov.notebookId);
+                  const overrideHref = `${effortPath(data.slug)}?notebook=${encodeURIComponent(nbSlug)}`;
+                  return (
+                    <SafeLink
+                      key={ov.id}
+                      to={overrideHref}
+                      replace={hasPeekInUrl}
+                      onClick={handleLinkNavigate}
+                      className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 max-lg:min-h-11 text-xs text-foreground no-underline hover:bg-muted"
+                    >
+                      <span className="truncate font-medium">
+                        {nbSlug} · {ov.label}
+                      </span>
+                      <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </SafeLink>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {data.effort?.body?.trim() && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {data.effort.body.trim().slice(0, 220)}
+              {data.effort.body.trim().length > 220 ? '…' : ''}
+            </p>
+          )}
+
+          <RelatedNotesSection
+            heading={`Used in Notes (${data.totalNotes})`}
+            notes={data.notes}
+            totalCount={data.totalNotes}
+            filterHref={buildNotesFilterPath('effort', data.slug)}
+            replace={hasPeekInUrl}
+            onNavigate={handleLinkNavigate}
+          />
+        </>
+      )}
+
+      {/* Equipment Preview */}
+      {data?.kind === 'equipment' && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Source</span>
+              <strong className="text-sm font-semibold capitalize text-foreground">
+                {data.equipment?.registrySource ?? 'catalog'}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Related Notes</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+              </strong>
+            </div>
+          </div>
+
+          {data.equipment?.aliases && data.equipment.aliases.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Aliases
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {data.equipment.aliases.map((alias) => (
+                  <span
+                    key={alias}
+                    className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
+                  >
+                    {alias}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {data.equipment?.body?.trim() && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {data.equipment.body.trim().slice(0, 220)}
+              {data.equipment.body.trim().length > 220 ? '…' : ''}
+            </p>
+          )}
+
+          <RelatedNotesSection
+            heading={`Related Notes (${data.totalNotes})`}
+            notes={data.notes}
+            totalCount={data.totalNotes}
+            filterHref={buildNotesFilterPath('equipment', data.slug)}
+            replace={hasPeekInUrl}
+            onNavigate={handleLinkNavigate}
+          />
+        </>
+      )}
+
+      {/* Tag Preview */}
+      {data?.kind === 'tag' && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Category</span>
+              <strong className="text-sm font-semibold capitalize text-foreground">
+                {data.category}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Tagged Notes</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+              </strong>
+            </div>
+          </div>
+
+          <RelatedNotesSection
+            heading={`Top Notes (${data.totalNotes})`}
+            notes={data.notes}
+            totalCount={data.totalNotes}
+            filterHref={filterNotesHref ?? ROUTE_PATTERNS.notes}
+            replace={hasPeekInUrl}
+            onNavigate={handleLinkNavigate}
+          />
+        </>
+      )}
+
+      {/* Unrecognized Term Inline Quick-Create */}
+      {target.kind === 'unrecognized' && (
+        createdResult ? (
+          <div className="space-y-3 rounded-lg border border-success/30 bg-success/10 p-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-success">
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              <span>Saved to {createdResult.kind} catalog</span>
+            </div>
+            <p className="text-xs text-foreground">
+              <strong>{createdResult.label}</strong> (<code>{createdResult.slug}</code>) is now
+              recognized across your notes without leaving your current draft.
+            </p>
+          </div>
+        ) : (
+          <UnrecognizedQuickCreateForm
+            term={target.term}
+            onCreated={(result) => {
+              setCreatedResult(result);
+              onCreatedReference?.();
+            }}
+          />
+        )
+      )}
+
+      {/* Note Preview */}
+      {data?.kind === 'note' && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Scheduled</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.schedules.length} {data.schedules.length === 1 ? 'day' : 'days'}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Sessions</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.sessions.length} logged
+              </strong>
+            </div>
+          </div>
+
+          {data.tags.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Tags
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {data.tags.map((tagLabel) => (
+                  <span
+                    key={tagLabel}
+                    className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary"
+                  >
+                    #{tagLabel}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {data.wodBlock && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Workout Preview
+              </h3>
+              <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs leading-relaxed text-foreground">
+                {data.wodBlock}
+              </pre>
+            </div>
+          )}
+
+          {data.excerpt && (
+            <div className="space-y-1">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Excerpt
+              </h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">{data.excerpt}</p>
+            </div>
+          )}
+
+          {!data.note && !loading && (
+            <p className="text-xs text-muted-foreground">
+              This note was not found in local storage.
+            </p>
+          )}
+        </>
+      )}
+
+      {/* Notebook Preview */}
+      {data?.kind === 'notebook' && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Notes</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Origin</span>
+              <strong className="text-sm font-semibold capitalize text-foreground">
+                {data.notebook?.origin ?? 'notebook'}
+              </strong>
+            </div>
+          </div>
+
+          {data.notebook?.description && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {data.notebook.description}
+            </p>
+          )}
+
+          <RelatedNotesSection
+            heading={`Recent Notes (${data.totalNotes})`}
+            notes={data.notes}
+            totalCount={data.totalNotes}
+            filterHref={buildNotesFilterPath('notebook', data.slug)}
+            replace={hasPeekInUrl}
+            onNavigate={handleLinkNavigate}
+          />
+        </>
+      )}
+
+      {/* Day Preview */}
+      {data?.kind === 'day' && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Planned</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.overlay?.planned.length ?? 0}
+              </strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-muted-foreground">Logged</span>
+              <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {data.overlay?.allSessions.length ??
+                  ((data.overlay?.adhocSessions.length ?? 0) +
+                    (data.overlay?.planned.reduce((sum, entry) => sum + entry.pairedSessions.length, 0) ?? 0))}
+              </strong>
+            </div>
+          </div>
+          {data.overlay && data.overlay.planned.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Scheduled Items
+              </h3>
+              <div className="flex flex-col gap-1">
+                {data.overlay.planned.slice(0, MAX_PREVIEW_NOTES).map((entry) => (
+                  <SafeLink
+                    key={entry.item.id}
+                    to={resolveNoteHref(entry.item.noteId)}
+                    replace={hasPeekInUrl}
+                    onClick={handleLinkNavigate}
+                    className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 max-lg:min-h-11 text-xs text-foreground no-underline hover:bg-muted"
+                  >
+                    <span className="truncate">{entry.note?.title || entry.item.noteId}</span>
+                    <span className="shrink-0 text-xs capitalize text-muted-foreground">
+                      {entry.item.status}
+                    </span>
+                  </SafeLink>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Schedule Entry Preview */}
+      {data?.kind === 'schedule' && (
+        <div className="space-y-2.5">
+          {data.date && (
+            <div className="text-xs text-muted-foreground">
+              Scheduled for <strong className="text-foreground">{data.date}</strong>
+              {data.status ? ` · ${data.status}` : ''}
+            </div>
+          )}
+          {data.notes && (
+            <p className="rounded-md border border-border/60 bg-muted/30 p-2.5 text-xs text-foreground whitespace-pre-wrap">
+              {data.notes}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!isMobile && (
+        <p className="border-t border-border pt-2.5 text-xs text-muted-foreground">
+          Editor scroll &amp; cursor stay active · Press <strong className="text-foreground">Esc</strong> to close
+        </p>
+      )}
+    </div>
+  );
+
+  const footerContent = (
+    <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-4 py-3 lg:px-3.5 lg:py-2.5 max-lg:border-t-0 max-lg:bg-transparent">
+      {fullPageHref && (
+        <SafeLink
+          to={fullPageHref}
+          replace={hasPeekInUrl}
+          onClick={handleLinkNavigate}
+          testId={TEST_IDS.ENTITY_PEEK_OPEN_FULL}
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 max-lg:min-h-11 text-xs font-semibold text-primary-foreground no-underline transition-opacity hover:opacity-90 whitespace-nowrap"
+        >
+          <span>{isMobile ? 'Open full page' : 'Open full page →'}</span>
+          {isMobile && <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />}
+        </SafeLink>
+      )}
+      {filterNotesHref && (
+        <SafeLink
+          to={filterNotesHref}
+          replace={hasPeekInUrl}
+          onClick={handleLinkNavigate}
+          testId={TEST_IDS.ENTITY_PEEK_FILTER_NOTES}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground no-underline transition-colors hover:bg-muted whitespace-nowrap"
+        >
+          <Filter className="size-3.5" aria-hidden="true" />
+          <span>{isMobile ? 'Filter Notes' : 'Filter in Notes →'}</span>
+        </SafeLink>
+      )}
+      {!isMobile && (
+        <button
+          type="button"
+          onClick={handleDismiss}
+          className="inline-flex items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer whitespace-nowrap"
+        >
+          Close (Esc)
+        </button>
+      )}
+    </footer>
+  );
+
+  if (isMobile) {
+    return (
+      <MobileDetentSheet
+        open={Boolean(target)}
+        onClose={handleDismiss}
+        ariaLabel="Entity Peek Drawer"
+        testId={TEST_IDS.ENTITY_PEEK_DRAWER}
+        backdropTestId={isSlotLayout ? TEST_IDS.PEEK_DRAWER_BACKDROP : TEST_IDS.ENTITY_PEEK_BACKDROP}
+        header={headerContent}
+        footer={footerContent}
+      >
+        {bodyContent}
+      </MobileDetentSheet>
+    );
+  }
 
   return (
     <>
@@ -1112,436 +1590,9 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
               : 'fixed right-0 top-0 bottom-0 z-30 w-[340px] max-w-[92vw] shadow-2xl',
         )}
       >
-        {/* Header */}
-        <header className="flex items-start justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-              <KindIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{kindBadge}</span>
-            </div>
-            <h2 className="mt-0.5 break-words text-[15px] font-bold leading-snug text-foreground">
-              {headingTitle}
-            </h2>
-            {slugSubtitle && (
-              <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                {slugSubtitle}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close entity peek drawer"
-            title="Close (Esc)"
-            data-testid={TEST_IDS.ENTITY_PEEK_CLOSE}
-            className="inline-flex h-8 w-8 max-lg:min-h-11 max-lg:min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </header>
-
-        {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-3.5">
-          {loading && target.kind !== 'unrecognized' && (
-            <div role="status" className="text-xs text-muted-foreground">
-              Loading preview…
-            </div>
-          )}
-
-          {/* Effort Preview */}
-          {data?.kind === 'effort' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Discipline</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.effort?.baseAttributes?.discipline ?? '—'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">MET</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.effort?.baseAttributes?.met !== undefined
-                      ? data.effort.baseAttributes.met.toFixed(1)
-                      : '—'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Intensity</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.effort?.baseAttributes?.intensityTier ?? '—'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Used in</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-              </div>
-
-              {data.effort?.aliases && data.effort.aliases.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Aliases
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.effort.aliases.map((alias) => (
-                      <span
-                        key={alias}
-                        className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
-                      >
-                        {alias}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {data.overrides.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Scoped Overrides ({data.overrides.length})
-                  </h3>
-                  <div className="flex flex-col gap-1">
-                    {data.overrides.map((ov) => {
-                      const nbSlug = notebookSlugFromId(ov.notebookId);
-                      const overrideHref = `${effortPath(data.slug)}?notebook=${encodeURIComponent(nbSlug)}`;
-                      return (
-                        <SafeLink
-                          key={ov.id}
-                          to={overrideHref}
-                          onClick={onClose}
-                          className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 max-lg:min-h-11 text-xs text-foreground hover:bg-muted"
-                        >
-                          <span className="truncate font-medium">
-                            {nbSlug} · {ov.label}
-                          </span>
-                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        </SafeLink>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {data.effort?.body?.trim() && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.effort.body.trim().slice(0, 220)}
-                  {data.effort.body.trim().length > 220 ? '…' : ''}
-                </p>
-              )}
-
-              <RelatedNotesSection
-                heading={`Used in Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={buildNotesFilterPath('effort', data.slug)}
-                onNavigate={onClose}
-              />
-            </>
-          )}
-
-          {/* Equipment Preview */}
-          {data?.kind === 'equipment' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Source</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.equipment?.registrySource ?? 'catalog'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Related Notes</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-              </div>
-
-              {data.equipment?.aliases && data.equipment.aliases.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Aliases
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.equipment.aliases.map((alias) => (
-                      <span
-                        key={alias}
-                        className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
-                      >
-                        {alias}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {data.equipment?.body?.trim() && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.equipment.body.trim().slice(0, 220)}
-                  {data.equipment.body.trim().length > 220 ? '…' : ''}
-                </p>
-              )}
-
-              <RelatedNotesSection
-                heading={`Related Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={buildNotesFilterPath('equipment', data.slug)}
-                onNavigate={onClose}
-              />
-            </>
-          )}
-
-          {/* Tag Preview */}
-          {data?.kind === 'tag' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Category</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.category}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Tagged Notes</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-              </div>
-
-              <RelatedNotesSection
-                heading={`Top Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={filterNotesHref ?? ROUTE_PATTERNS.notes}
-                onNavigate={onClose}
-              />
-            </>
-          )}
-
-          {/* Unrecognized Term Inline Quick-Create */}
-          {target.kind === 'unrecognized' && (
-            createdResult ? (
-              <div className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-                  <span>Saved to {createdResult.kind} catalog</span>
-                </div>
-                <p className="text-xs text-foreground">
-                  <strong>{createdResult.label}</strong> (<code>{createdResult.slug}</code>) is now
-                  recognized across your notes without leaving your current draft.
-                </p>
-              </div>
-            ) : (
-              <UnrecognizedQuickCreateForm
-                term={target.term}
-                onCreated={(result) => {
-                  setCreatedResult(result);
-                  onCreatedReference?.();
-                }}
-              />
-            )
-          )}
-
-          {/* Note Preview */}
-          {data?.kind === 'note' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Scheduled</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.schedules.length} {data.schedules.length === 1 ? 'day' : 'days'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Sessions</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.sessions.length} logged
-                  </strong>
-                </div>
-              </div>
-
-              {data.tags.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Tags
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.tags.map((tagLabel) => (
-                      <span
-                        key={tagLabel}
-                        className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary"
-                      >
-                        #{tagLabel}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {data.wodBlock && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Workout Preview
-                  </h3>
-                  <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs leading-relaxed text-foreground">
-                    {data.wodBlock}
-                  </pre>
-                </div>
-              )}
-
-              {data.excerpt && (
-                <div className="space-y-1">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Excerpt
-                  </h3>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{data.excerpt}</p>
-                </div>
-              )}
-
-              {!data.note && !loading && (
-                <p className="text-xs text-muted-foreground">
-                  This note was not found in local storage.
-                </p>
-              )}
-            </>
-          )}
-
-          {/* Notebook Preview */}
-          {data?.kind === 'notebook' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Notes</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Origin</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.notebook?.origin ?? 'notebook'}
-                  </strong>
-                </div>
-              </div>
-
-              {data.notebook?.description && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.notebook.description}
-                </p>
-              )}
-
-              <RelatedNotesSection
-                heading={`Recent Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={buildNotesFilterPath('notebook', data.slug)}
-                onNavigate={onClose}
-              />
-            </>
-          )}
-
-          {/* Day Preview */}
-          {data?.kind === 'day' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Planned</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.overlay?.planned.length ?? 0}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Logged</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.overlay?.allSessions.length ??
-                      ((data.overlay?.adhocSessions.length ?? 0) +
-                        (data.overlay?.planned.reduce((sum, entry) => sum + entry.pairedSessions.length, 0) ?? 0))}
-                  </strong>
-                </div>
-              </div>
-              {data.overlay && data.overlay.planned.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Scheduled Items
-                  </h3>
-                  <div className="flex flex-col gap-1">
-                    {data.overlay.planned.slice(0, MAX_PREVIEW_NOTES).map((entry) => (
-                      <SafeLink
-                        key={entry.item.id}
-                        to={resolveNoteHref(entry.item.noteId)}
-                        onClick={onClose}
-                        className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 max-lg:min-h-11 text-xs text-foreground hover:bg-muted"
-                      >
-                        <span className="truncate">{entry.note?.title || entry.item.noteId}</span>
-                        <span className="shrink-0 text-xs capitalize text-muted-foreground">
-                          {entry.item.status}
-                        </span>
-                      </SafeLink>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Schedule Entry Preview */}
-          {data?.kind === 'schedule' && (
-            <div className="space-y-2.5">
-              {data.date && (
-                <div className="text-xs text-muted-foreground">
-                  Scheduled for <strong className="text-foreground">{data.date}</strong>
-                  {data.status ? ` · ${data.status}` : ''}
-                </div>
-              )}
-              {data.notes && (
-                <p className="rounded-md border border-border/60 bg-muted/30 p-2.5 text-xs text-foreground whitespace-pre-wrap">
-                  {data.notes}
-                </p>
-              )}
-            </div>
-          )}
-
-          <p className="border-t border-border pt-2.5 text-xs text-muted-foreground">
-            Editor scroll &amp; cursor stay active · Press <strong className="text-foreground">Esc</strong> to close
-          </p>
-        </div>
-
-        {/* Footer */}
-        <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-3.5 py-2.5">
-          {fullPageHref && (
-            <SafeLink
-              to={fullPageHref}
-              onClick={onClose}
-              testId={TEST_IDS.ENTITY_PEEK_OPEN_FULL}
-              className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-primary px-3 py-1.5 max-lg:min-h-11 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 whitespace-nowrap"
-            >
-              <span>Open full page →</span>
-            </SafeLink>
-          )}
-          {filterNotesHref && (
-            <SafeLink
-              to={filterNotesHref}
-              onClick={onClose}
-              testId={TEST_IDS.ENTITY_PEEK_FILTER_NOTES}
-              className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground transition-colors hover:bg-muted whitespace-nowrap"
-            >
-              <Filter className="size-3" aria-hidden="true" />
-              <span>Filter in Notes →</span>
-            </SafeLink>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer whitespace-nowrap"
-          >
-            Close (Esc)
-          </button>
-        </footer>
+        {headerContent}
+        {bodyContent}
+        {footerContent}
       </aside>
     </>
   );
@@ -1552,8 +1603,9 @@ const RelatedNotesSection: React.FC<{
   notes: readonly RelatedNoteItem[];
   totalCount: number;
   filterHref: string;
+  replace?: boolean;
   onNavigate: () => void;
-}> = ({ heading, notes, totalCount, filterHref, onNavigate }) => {
+}> = ({ heading, notes, totalCount, filterHref, replace, onNavigate }) => {
   return (
     <div className="space-y-1.5">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1567,8 +1619,9 @@ const RelatedNotesSection: React.FC<{
             <SafeLink
               key={item.id}
               to={item.href}
+              replace={replace}
               onClick={onNavigate}
-              className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground no-underline transition-colors hover:bg-muted"
             >
               <span className="truncate">{item.title}</span>
               <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -1579,6 +1632,7 @@ const RelatedNotesSection: React.FC<{
       {totalCount > MAX_PREVIEW_NOTES && (
         <SafeLink
           to={filterHref}
+          replace={replace}
           onClick={onNavigate}
           testId={TEST_IDS.ENTITY_PEEK_VIEW_ALL_NOTES}
           className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary hover:underline max-lg:min-h-11"

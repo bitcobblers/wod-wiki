@@ -1,12 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { memo } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v7';
 import { TEST_IDS } from '@/lib/testIds';
-import { setFabAlignment } from '../../lib/fabAlignment';
 import { NavContext, initialNavState, type NavContextValue } from '../NavContext';
-import { ResponsiveActions, ResponsiveActionsProvider, NavbarActions } from '../ResponsiveActions';
+import {
+  ResponsiveActions,
+  ResponsiveActionsProvider,
+  ResponsiveActionsHeaderControls,
+  NavbarActions,
+} from '../ResponsiveActions';
 
 let isMobile = true;
 let originalMatchMedia: typeof window.matchMedia;
@@ -30,14 +34,18 @@ beforeAll(() => {
 afterAll(() => {
   window.matchMedia = originalMatchMedia;
 });
-function Shell({ children }: { children: React.ReactNode }) {
+
+function Shell({ children, onSearch = () => {} }: { children: React.ReactNode; onSearch?: () => void }) {
   return (
     <MemoryRouter>
-      <ResponsiveActionsProvider onSearch={() => {}}>
-        {/* NavbarActions mirrors its real mount point beside the cast button. */}
-        <div data-testid="app-navbar">
-          <NavbarActions />
-        </div>
+      <ResponsiveActionsProvider onSearch={onSearch}>
+        {/* Mirrors SidebarLayout's 64px mobile top header: NavbarActions + Search + ⋮ */}
+        <header data-testid="app-header">
+          <div data-testid="app-navbar">
+            <NavbarActions />
+          </div>
+          <ResponsiveActionsHeaderControls />
+        </header>
         {children}
       </ResponsiveActionsProvider>
     </MemoryRouter>
@@ -52,7 +60,8 @@ describe('ResponsiveActions navbar slot', () => {
     cleanup();
     isMobile = true;
   });
-  it('pins the navbar action beside the cast button on mobile instead of the dock', () => {
+
+  it('pins the navbar action beside the cast button on mobile instead of the overflow sheet', () => {
     render(
       <Shell>
         <ResponsiveActions navbar={<button>Edit</button>} />
@@ -61,7 +70,6 @@ describe('ResponsiveActions navbar slot', () => {
 
     const navbar = screen.getByTestId('app-navbar');
     expect(navbar.querySelector('button')?.textContent).toBe('Edit');
-    // The dock never receives it: no other Edit button mounts anywhere else.
     expect(screen.getAllByText('Edit')).toHaveLength(1);
   });
 
@@ -73,8 +81,6 @@ describe('ResponsiveActions navbar slot', () => {
       </Shell>,
     );
 
-    // Desktop navbar target renders nothing (registrations are mobile-only);
-    // the action shows inline in the page's own actions row instead.
     expect(screen.getByTestId('app-navbar').querySelector('button')).toBeNull();
     expect(screen.getByText('Edit')).toBeTruthy();
   });
@@ -106,7 +112,6 @@ describe('ResponsiveActions navbar slot', () => {
     const navbar = screen.getByTestId('app-navbar');
     expect(navbar.textContent).toBe('Modal Child');
 
-    // Updating parent content must not bump parent to the end of registrations array
     rerender(<TestComponent parentLabel="Parent v2" />);
     expect(navbar.textContent).toBe('Modal Child');
   });
@@ -123,7 +128,7 @@ describe('ResponsiveActions navbar slot', () => {
   });
 });
 
-describe('ResponsiveActions dock trigger', () => {
+describe('ResponsiveActions mobile header controls & bottom sheet (zero floating FABs)', () => {
   beforeEach(() => {
     installMobileMatchMedia();
   });
@@ -131,120 +136,55 @@ describe('ResponsiveActions dock trigger', () => {
     cleanup();
   });
 
-  it('hides the ⋮ when the sheet has no rows; when rows exist, ⋮ sits last with the sheet above it', () => {
+  it('places Search and ⋮ Page options cleanly in the mobile top header with 44×44px touch targets and hides ⋮ when empty', () => {
+    const onSearch = mock(() => {});
     const { rerender } = render(
-      <Shell>
-        {/* Children that render nothing (e.g. mobile-suppressed page bars):
-            the sheet would be empty, so the ⋮ must not appear at all —
-            matching the sticky header's ⋮. */}
+      <Shell onSearch={onSearch}>
         <ResponsiveActions>{false}</ResponsiveActions>
         <ResponsiveActions fallback label="Page options" />
       </Shell>,
     );
-    expect(screen.queryByTestId('actions-overflow')).toBeNull();
+
+    const header = screen.getByTestId('app-header');
+    const searchBtn = within(header).getByTestId('search-fab');
+    expect(searchBtn.className).toContain('min-h-11');
+    expect(searchBtn.className).toContain('min-w-11');
+    expect(screen.queryByTestId(TEST_IDS.ACTIONS_OVERFLOW)).toBeNull();
+    expect(screen.queryByTestId(TEST_IDS.ACTIONS_DOCK)).toBeNull();
+
+    fireEvent.click(searchBtn);
+    expect(onSearch).toHaveBeenCalledTimes(1);
 
     rerender(
-      <Shell>
+      <Shell onSearch={onSearch}>
         <ResponsiveActions fallback label="Page options">
-          <button>Download</button>
+          <button type="button">Download</button>
         </ResponsiveActions>
       </Shell>,
     );
 
-    const trigger = screen.getByTestId('actions-overflow');
-    const dock = trigger.closest('[data-testid="actions-dock"]')!;
-    // Stack top→bottom: sheet, buttons (search + primary), ⋮ at the corner.
-    expect(dock.lastElementChild).toBe(trigger);
-    // Closed sheet stays mounted and hidden without exposing role="dialog" (WW-087).
+    const trigger = within(header).getByTestId(TEST_IDS.ACTIONS_OVERFLOW);
+    expect(trigger.className).toContain('min-h-11');
+    expect(trigger.className).toContain('min-w-11');
+
+    // Closed sheet stays hidden without exposing role="dialog" (WW-087)
+    const dock = screen.getByTestId(TEST_IDS.ACTIONS_DOCK);
     expect(dock.querySelector('[role="dialog"]')).toBeNull();
     const sheetId = trigger.getAttribute('aria-controls');
     expect(sheetId).toBeTruthy();
     const sheet = document.getElementById(sheetId!);
     expect(sheet).not.toBeNull();
     expect(sheet!.hidden).toBe(true);
-    const searchFab = screen.getByTestId('search-fab');
-    const buttonsContainer = searchFab.parentElement!;
-    expect([...dock.children].indexOf(sheet!)).toBeLessThan([...dock.children].indexOf(buttonsContainer));
-    expect([...dock.children].indexOf(buttonsContainer)).toBeLessThan([...dock.children].indexOf(trigger));
 
-    // Opening the overflow trigger exposes the sheet as a dialog above the button stack and ⋮.
+    // Opening ⋮ exposes a full-width bottom sheet dialog
     fireEvent.click(trigger);
     const openSheet = dock.querySelector<HTMLElement>('[role="dialog"]');
     expect(openSheet).toBe(sheet);
     expect(openSheet!.hidden).toBe(false);
     expect(openSheet!.getAttribute('aria-modal')).toBe('true');
-    expect([...dock.children].indexOf(openSheet!)).toBeLessThan([...dock.children].indexOf(buttonsContainer));
-    expect([...dock.children].indexOf(openSheet!)).toBeLessThan([...dock.children].indexOf(trigger));
-  });
-});
-
-describe('ResponsiveActions mobile fixed thumb dock', () => {
-  beforeEach(() => {
-    installMobileMatchMedia();
-    setFabAlignment('right');
-  });
-  afterEach(() => {
-    cleanup();
-    setFabAlignment('right');
-  });
-
-  it('pins the thumb dock fixed to the corner with --thumb-dock-lift and honors fabAlignment', () => {
-    render(
-      <Shell>
-        <ResponsiveActions fallback label="Page options">
-          <button>Download</button>
-        </ResponsiveActions>
-      </Shell>,
-    );
-
-    const dock = screen.getByTestId('actions-dock');
-    expect(dock.className).toContain('fixed');
-    expect(dock.className).toContain('z-40');
-    expect(dock.className).toContain('lg:hidden');
-    expect(dock.className).toContain('w-auto');
-    expect(dock.className).toContain('right-4');
-    expect(dock.className).toContain('items-end');
-    expect(dock.className).not.toContain('relative');
-    expect(dock.className).not.toContain('mt-4');
-    expect(dock.className).not.toContain('w-full');
-    expect(dock.getAttribute('style')).toContain('--thumb-dock-lift');
-    expect(dock.getAttribute('style')).toContain('safe-area-inset-bottom');
-
-    act(() => {
-      setFabAlignment('left');
-    });
-    expect(dock.className).toContain('left-4');
-    expect(dock.className).toContain('items-start');
-    expect(dock.className).not.toContain('right-4');
-  });
-
-  it('orders the overflow sheet above primary/search/trigger and caps sheet height with --thumb-dock-lift', () => {
-    render(
-      <Shell>
-        <ResponsiveActions primary={<button type="button">New Note</button>} label="Note actions">
-          <button type="button">Duplicate</button>
-        </ResponsiveActions>
-      </Shell>,
-    );
-
-    const dock = screen.getByTestId('actions-dock');
-    const trigger = screen.getByTestId('actions-overflow');
-    const sheetId = trigger.getAttribute('aria-controls')!;
-    const sheet = document.getElementById(sheetId)!;
-    const searchFab = screen.getByTestId('search-fab');
-    const primaryBtn = screen.getByRole('button', { name: 'New Note' });
-    const buttonsCluster = searchFab.parentElement!;
-
-    expect(buttonsCluster.contains(primaryBtn)).toBe(true);
-    const children = [...dock.children];
-    expect(children.indexOf(sheet)).toBeLessThan(children.indexOf(buttonsCluster));
-    expect(children.indexOf(buttonsCluster)).toBeLessThan(children.indexOf(trigger));
-    expect(dock.lastElementChild).toBe(trigger);
-
-    fireEvent.click(trigger);
-    expect(sheet.hidden).toBe(false);
-    expect(sheet.getAttribute('style')).toContain('8rem');
-    expect(sheet.getAttribute('style')).toContain('--thumb-dock-lift');
+    expect(openSheet!.className).toContain('rounded-t-2xl');
+    expect(openSheet!.className).toContain('inset-x-0');
+    expect(openSheet!.className).toContain('bottom-0');
   });
 
   it('auto-yields (invisible pointer-events-none) and closes sheet when mobile-wheel-composer or mobile-typing-bar mounts', async () => {
@@ -261,12 +201,10 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
     }
 
     const { rerender } = render(<Harness />);
-    const dock = screen.getByTestId('actions-dock');
-    const trigger = screen.getByTestId('actions-overflow');
+    const dock = screen.getByTestId(TEST_IDS.ACTIONS_DOCK);
+    const trigger = screen.getByTestId(TEST_IDS.ACTIONS_OVERFLOW);
 
     expect(dock.className).not.toContain('invisible');
-    expect(dock.className).not.toContain('pointer-events-none');
-
     fireEvent.click(trigger);
     const sheet = document.getElementById(trigger.getAttribute('aria-controls')!)!;
     expect(sheet.hidden).toBe(false);
@@ -281,7 +219,6 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
     rerender(<Harness />);
     await waitFor(() => {
       expect(dock.className).not.toContain('invisible');
-      expect(dock.className).not.toContain('pointer-events-none');
     });
 
     rerender(<Harness showTyping />);
@@ -344,7 +281,7 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
     }
 
     const { rerender } = render(<Harness showResultsBar={false} />);
-    const dock = screen.getByTestId('actions-dock');
+    const dock = screen.getByTestId(TEST_IDS.ACTIONS_DOCK);
     expect(dock.className).not.toContain('invisible');
 
     rerender(<Harness showResultsBar={true} />);
@@ -359,56 +296,7 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
     });
   });
 
-  it('auto-yields when a visible .cm-frontmatter-preview input geometrically intersects the dock footprint', async () => {
-    let inputRect: DOMRect = new DOMRect(200, 680, 140, 36);
-    const dockRect: DOMRect = new DOMRect(300, 660, 56, 120);
-
-    const origInnerHeight = window.innerHeight;
-    const origInnerWidth = window.innerWidth;
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 812 });
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
-
-    try {
-      render(
-        <Shell>
-          <ResponsiveActions fallback label="Page options">
-            <button type="button">Download</button>
-          </ResponsiveActions>
-          <div className="cm-frontmatter-preview">
-            <input aria-label="Value for metrics.met" defaultValue="5" />
-          </div>
-        </Shell>,
-      );
-
-      const dock = screen.getByTestId('actions-dock');
-      const input = document.querySelector<HTMLInputElement>('.cm-frontmatter-preview input')!;
-      dock.getBoundingClientRect = () => dockRect;
-      input.getBoundingClientRect = () => inputRect;
-
-      act(() => {
-        window.dispatchEvent(new Event('scroll'));
-      });
-      await waitFor(() => {
-        expect(dock.className).toContain('invisible');
-        expect(dock.className).toContain('pointer-events-none');
-      });
-
-      // Scroll input above the dock footprint (no longer intersecting)
-      inputRect = new DOMRect(200, 100, 140, 36);
-      act(() => {
-        window.dispatchEvent(new Event('scroll'));
-      });
-      await waitFor(() => {
-        expect(dock.className).not.toContain('invisible');
-        expect(dock.className).not.toContain('pointer-events-none');
-      });
-    } finally {
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
-    }
-  });
-
-  it('unifies detail/board SecondaryNav L3 lazily inside the mobile dock sheet with honest Done/Reset and yields on peek', async () => {
+  it('unifies detail/board SecondaryNav L3 lazily inside the mobile bottom sheet with honest Done/Reset and yields on peek', async () => {
     const onRun = mock(() => {});
     const onReset = mock(() => {});
     const baseNav = (over: Partial<NavContextValue> = {}): NavContextValue => ({
@@ -457,6 +345,7 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
               })}
             >
               <ResponsiveActionsProvider onSearch={() => {}}>
+                <ResponsiveActionsHeaderControls />
                 <div>Note</div>
               </ResponsiveActionsProvider>
             </NavContext.Provider>
@@ -467,11 +356,9 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
 
     const { rerender } = render(<L3Harness />);
 
-    // Overflow trigger appears because L3 has content; SecondaryNav is NOT mounted while closed
     const trigger = screen.getByTestId(TEST_IDS.ACTIONS_OVERFLOW);
     expect(screen.queryByTestId(TEST_IDS.ACTIONS_SHEET_L3)).toBeNull();
 
-    // Opening the bottom sheet mounts SecondaryNav ONCE with honest Done & Reset controls
     fireEvent.click(trigger);
     const l3Sheet = screen.getByTestId(TEST_IDS.ACTIONS_SHEET_L3);
     expect(within(l3Sheet).getByText('On this page')).toBeTruthy();
@@ -485,7 +372,6 @@ describe('ResponsiveActions mobile fixed thumb dock', () => {
     expect(onRun).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId(TEST_IDS.ACTIONS_SHEET_L3)).toBeNull();
 
-    // Auto-yields when a mobile peek drawer is active
     rerender(<L3Harness peekActive />);
     const dock = screen.getByTestId(TEST_IDS.ACTIONS_DOCK);
     await waitFor(() => {
