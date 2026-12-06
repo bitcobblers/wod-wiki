@@ -72,6 +72,11 @@ export interface LibraryRowProps {
   /** Multi-select checkbox support (used for Notebook batch scheduling). */
   selected?: boolean
   onToggleSelect?: (entry: Entry) => void
+  /**
+   * Peek-first handler: when provided, clicking the stretched row title/body
+   * opens `?peek=<kind>:<id>` instead of hard-routing via `<Link>`.
+   */
+  onPeek?: (entry: Entry) => void
 }
 
 const KIND_ICON: Record<Entry['kind'], React.FC<{ className?: string }>> = {
@@ -135,6 +140,7 @@ export function LibraryRow({
   onDeleteSession,
   selected,
   onToggleSelect,
+  onPeek,
 }: LibraryRowProps) {
   // Annotation 4 — plain `note` kind conflates journal/guide/playground and
   // feed-delivered notebook notes by design; All-view rows pick the
@@ -234,12 +240,22 @@ export function LibraryRow({
             title instead of squeezing the truncated title out. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-sm font-bold text-foreground min-w-0 basis-full sm:basis-auto sm:truncate">
-            <Link
-              to={openHref}
-              className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-            >
-              {entry.title}
-            </Link>
+            {onPeek ? (
+              <button
+                type="button"
+                onClick={() => onPeek(entry)}
+                className="after:absolute after:inset-0 text-left hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer"
+              >
+                {entry.title}
+              </button>
+            ) : (
+              <Link
+                to={openHref}
+                className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+              >
+                {entry.title}
+              </Link>
+            )}
           </h3>
           {entry.block && (
             <span
@@ -449,6 +465,11 @@ interface RowActionsProps {
   /** Multi-select checkbox support (used for Notebook batch scheduling). */
   selected?: boolean
   onToggleSelect?: (entry: Entry) => void
+  /**
+   * Peek-first handler: when provided, clicking the stretched row title/body
+   * opens `?peek=<kind>:<id>` instead of hard-routing via `<Link>`.
+   */
+  onPeek?: (entry: Entry) => void
 }
 
 function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession }: RowActionsProps) {

@@ -189,6 +189,7 @@ afterEach(() => {
     fireEvent.click(effortLink)
     expect(handleRowClick).not.toHaveBeenCalled()
   })
+
   it('sorts entries when clicking column headers', () => {
     render(
       <MemoryRouter>
@@ -226,6 +227,37 @@ afterEach(() => {
     expect(link.getAttribute('href')).toBe('/effort/back-squat')
     fireEvent.click(link)
     expect(handleRowClick).not.toHaveBeenCalled()
+  })
+
+  it('supports peek-first click anywhere on row, keyboard Space on focused row, and explicit Open full page link', () => {
+    const peeked: Entry[] = []
+    render(
+      <MemoryRouter>
+        <PropertyTable
+          entries={sampleEntries}
+          level="effort"
+          onPeekRow={(entry) => peeked.push(entry)}
+        />
+      </MemoryRouter>,
+    )
+
+    // Clicking title button peeks
+    fireEvent.click(screen.getByRole('button', { name: 'Back Squat' }))
+    expect(peeked).toHaveLength(1)
+    expect(peeked[0]?.id).toBe('eff-1')
+
+    // Pressing Space on focused row peeks
+    const row2 = screen.getByTestId('property-table-row-eff-2')
+    expect(row2.getAttribute('tabindex')).toBe('0')
+    fireEvent.keyDown(row2, { key: ' ' })
+    expect(peeked).toHaveLength(2)
+    expect(peeked[1]?.id).toBe('eff-2')
+
+    // Explicit Open link still carries native href and stops propagation
+    const openLink = screen.getByTestId('property-table-open-eff-1')
+    expect(openLink.getAttribute('href')).toBe('/effort/back-squat')
+    fireEvent.click(openLink)
+    expect(peeked).toHaveLength(2)
   })
 
   it('WW-174: renders grouped sections with colgroup headers in group order and sorts within each group', () => {

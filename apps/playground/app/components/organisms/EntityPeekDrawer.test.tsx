@@ -831,4 +831,135 @@ describe('EntityPeekDrawer', () => {
 
     unmount();
   });
+
+  it('renders first-class session peek (duration, RPE, PRs, splits, Open full analysis) and guide peek (syntax & WQL quick reference)', async () => {
+    const note = await storageService.saveNoteSource({
+      noteId: 'note-session-peek',
+      rawContent: '# Fran Session\n\n```time\n(21-15-9)\n  Thruster\n  Pull-up\n```\n',
+      expectedSourceRevision: 0,
+      metadata: { title: 'Fran Session', type: 'note' },
+    });
+    const wodBlock = Object.values(note.blocks).find((b) => b.kind === 'wod')!;
+    await storageService.saveSession({
+      id: 'sess-peek-42',
+      noteId: 'note-session-peek',
+      blockId: wodBlock.id,
+      blockVersion: wodBlock.version,
+      startTime: 1_700_000_000_000,
+      endTime: 1_700_000_215_000,
+      duration: 215_000,
+      completed: true,
+      status: 'completed',
+      sessionDate: '2026-12-06',
+      createdAt: 1_700_000_215_000,
+    });
+    await storageService.storage.readwrite('events').put({
+      id: 'sess-peek-42:summary:rpe',
+      resultId: 'sess-peek-42',
+      noteId: 'note-session-peek',
+      timestamp: 1_700_000_215_000,
+      grain: 'summary',
+      outputType: 'summary',
+      metrics: [
+        { type: MetricType.Custom, value: 9, image: 'RPE 9', origin: 'user', metadata: { canonicalKey: 'rpe' } },
+      ],
+    });
+    await storageService.storage.readwrite('events').put({
+      id: 'sess-peek-42:0',
+      resultId: 'sess-peek-42',
+      noteId: 'note-session-peek',
+      timestamp: 1_700_000_060_000,
+      grain: 'event',
+      effortSlug: 'thruster',
+      outputType: 'segment',
+      timeSpan: { started: 1_700_000_000_000, ended: 1_700_000_060_000 },
+      metrics: [
+        { type: MetricType.Rep, value: 21, image: '21', origin: 'runtime', metadata: { isPr: true } },
+      ],
+    });
+
+    const { rerender } = render(
+      <EntityPeekDrawer
+        target={{ kind: 'session', sessionId: 'sess-peek-42' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Fran Session');
+      expect(drawer.textContent).toContain('03:35');
+      expect(drawer.textContent).toContain('9/10');
+      expect(drawer.textContent).toContain('Thruster');
+    });
+    const openAnalysis = screen.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL);
+    expect(openAnalysis.getAttribute('href')).toBe('/results/sess-peek-42');
+    expect(openAnalysis.textContent).toContain('Open full analysis ↗');
+    // Zero raw emerald/sky tokens
+    expect(drawer.innerHTML).not.toContain('emerald-');
+    expect(drawer.innerHTML).not.toContain('sky-');
+
+    // Guide quick reference peek
+    rerender(
+      <EntityPeekDrawer
+        target={{ kind: 'guide', slug: 'wql' }}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('WQL Quick Reference');
+      expect(drawer.textContent).toContain('sum:totalVolume');
+    });
+    const openGuide = screen.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL);
+    expect(openGuide.getAttribute('href')).toBe('/page/guide-wql');
+    expect(openGuide.textContent).toContain('Open full guide ↗');
+  });
+
+  it('uses role="dialog" + aria-modal="true" with focus management in overlay mode and hides Esc copy on coarse pointers', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('1279px') || query.includes('coarse'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+
+    const opener = document.createElement('button');
+    opener.textContent = 'Open Peek';
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <EntityPeekDrawer
+        target={{ kind: 'effort', slug: 'back-squat' }}
+        onClose={onClose}
+        layout="overlay"
+      />,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    expect(drawer.getAttribute('role')).toBe('dialog');
+    expect(drawer.getAttribute('aria-modal')).toBe('true');
+    // Coarse pointer hides desktop keyboard Esc hint
+    expect(drawer.textContent).not.toContain('Press Esc');
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByTestId(TEST_IDS.ENTITY_PEEK_CLOSE));
+    });
+
+    // Closing restores focus to opener
+    rerender(<EntityPeekDrawer target={null} onClose={onClose} layout="overlay" />);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
+    opener.remove();
+  });
 });

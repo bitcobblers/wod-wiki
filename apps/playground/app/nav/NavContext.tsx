@@ -31,8 +31,14 @@ import {
   useRef,
   type ComponentType,
 } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
+import {
+  parsePeekFromSearch,
+  peekTargetsEqual,
+  serializePeekTarget,
+  withPeekSearch,
+} from './peekUrl'
 import type {
   EntityPeekTarget,
   L3ActionGroup,
@@ -92,7 +98,7 @@ export function navReducer(state: NavState, action: NavStateAction): NavState {
         ? state
         : { ...state, inspectorDrawerOpen: false, peekTarget: null }
     case 'OPEN_PEEK':
-      return state.peekTarget === action.target && state.inspectorDrawerOpen && !state.rightDrawerOpen
+      return peekTargetsEqual(state.peekTarget, action.target) && state.inspectorDrawerOpen && !state.rightDrawerOpen
         ? state
         : { ...state, peekTarget: action.target, inspectorDrawerOpen: true, rightDrawerOpen: false }
     case 'CLOSE_PEEK':
@@ -194,6 +200,8 @@ export interface NavContextValue {
   peekTarget?: EntityPeekTarget | null
   openPeek?: (target: EntityPeekTarget) => void
   closePeek?: () => void
+  /** Clear active peek state without mutating browser history (used when a Link inside the drawer navigates away). */
+  closePeekSilent?: () => void
   l3Items: NavItemL3[]
   setL3Items: (items: NavItemL3[]) => void
   l3Connections?: MenuSpec
@@ -245,6 +253,7 @@ const DEFAULT_NAV_CONTEXT: NavContextValue = {
   peekTarget: null,
   openPeek: () => {},
   closePeek: () => {},
+  closePeekSilent: () => {},
   l3Items: [],
   setL3Items: () => {},
   l3Connections: undefined,
@@ -345,7 +354,17 @@ function menuSpecEqual(a?: MenuSpec, b?: MenuSpec): boolean {
 }
 
 export function NavProvider({ tree, children }: NavProviderProps) {
-  const [navState, dispatch] = useReducer(navReducer, initialNavState)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const locationRef = useRef(location)
+  locationRef.current = location
+
+  const [navState, rawDispatch] = useReducer(navReducer, location.search, (search) => {
+    const initialPeek = parsePeekFromSearch(search)
+    return initialPeek
+      ? { ...initialNavState, peekTarget: initialPeek, inspectorDrawerOpen: true }
+      : initialNavState
+  })
   const [l3Items, setL3ItemsInternal] = useState<NavItemL3[]>([])
   const [l3ConnectionsState, setL3ConnectionsInternal] = useState<MenuSpec | undefined>(undefined)
   const [l3Actions, setL3ActionsInternal] = useState<L3ActionItem[]>([])
@@ -354,13 +373,109 @@ export function NavProvider({ tree, children }: NavProviderProps) {
   const [streamControls, setStreamControlsInternal] = useState<StreamNavControls | null>(null)
   const [analyticsControls, setAnalyticsControlsInternal] = useState<AnalyticsNavControls | null>(null)
 
-  const openPeek = useCallback((target: EntityPeekTarget) => {
-    dispatch({ type: 'OPEN_PEEK', target })
+  const richPeekCacheRef = useRef<{ key: string; target: EntityPeekTarget } | null>(null)
+  const skipHistoryOnNextCloseRef = useRef(false)
+  const popStateClosingRef = useRef(false)
+
+  // Capture-phase popstate marker: runs before SidebarLayout's bubble listener so
+  // Browser Back closing `?peek=` never triggers a duplicate `navigate(-1)`.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onPopState = () => {
+      popStateClosingRef.current = true
+      queueMicrotask(() => {
+        popStateClosingRef.current = false
+      })
+    }
+    window.addEventListener('popstate', onPopState, true)
+    return () => window.removeEventListener('popstate', onPopState, true)
+  }, [])
+
+  const dispatch: NavDispatch = useCallback(
+    (action) => {
+      if (
+        (action.type === 'SET_RIGHT_DRAWER' && action.open) ||
+        action.type === 'SET_INSPECTOR_DRAWER'
+      ) {
+        const loc = locationRef.current
+        if (parsePeekFromSearch(loc.search)) {
+          richPeekCacheRef.current = null
+          const nextSearch = withPeekSearch(loc.search, null)
+          void navigate(
+            { pathname: loc.pathname, search: nextSearch, hash: loc.hash },
+            { replace: true, state: loc.state },
+          )
+        }
+      }
+      rawDispatch(action)
+    },
+    [navigate],
+  )
+
+  const openPeek = useCallback(
+    (target: EntityPeekTarget) => {
+      const serialized = serializePeekTarget(target)
+      if (serialized) {
+        richPeekCacheRef.current = { key: serialized, target }
+      }
+      rawDispatch({ type: 'OPEN_PEEK', target })
+      if (!serialized) return
+
+      const loc = locationRef.current
+      const nextSearch = withPeekSearch(loc.search, target)
+      if (nextSearch === loc.search) return
+
+      const alreadyPeeking = Boolean(parsePeekFromSearch(loc.search))
+      const existingState =
+        loc.state && typeof loc.state === 'object'
+          ? (loc.state as Record<string, unknown>)
+          : {}
+      void navigate(
+        { pathname: loc.pathname, search: nextSearch, hash: loc.hash },
+        {
+          replace: alreadyPeeking,
+          state: alreadyPeeking
+            ? existingState
+            : { ...existingState, __peekPushed: true },
+        },
+      )
+    },
+    [navigate],
+  )
+
+  const closePeekSilent = useCallback(() => {
+    skipHistoryOnNextCloseRef.current = true
+    richPeekCacheRef.current = null
+    rawDispatch({ type: 'CLOSE_PEEK' })
   }, [])
 
   const closePeek = useCallback(() => {
-    dispatch({ type: 'CLOSE_PEEK' })
-  }, [])
+    richPeekCacheRef.current = null
+    rawDispatch({ type: 'CLOSE_PEEK' })
+
+    if (skipHistoryOnNextCloseRef.current) {
+      skipHistoryOnNextCloseRef.current = false
+      return
+    }
+    if (popStateClosingRef.current) return
+
+    const loc = locationRef.current
+    if (!parsePeekFromSearch(loc.search)) return
+
+    const stateObj =
+      loc.state && typeof loc.state === 'object'
+        ? (loc.state as Record<string, unknown>)
+        : null
+    if (stateObj?.__peekPushed === true) {
+      void navigate(-1)
+    } else {
+      const nextSearch = withPeekSearch(loc.search, null)
+      void navigate(
+        { pathname: loc.pathname, search: nextSearch, hash: loc.hash },
+        { replace: true },
+      )
+    }
+  }, [navigate])
 
   const setSecondarySpec = useCallback((next?: MenuSpec) => {
     setSecondarySpecInternal(prev => (prev === next ? prev : next))
@@ -436,8 +551,6 @@ export function NavProvider({ tree, children }: NavProviderProps) {
     })
   }, [])
 
-  const location = useLocation()
-
   // Bridge deprecated `setContextNav` into `l3Connections` for callers not yet
   // migrated to `setL3Connections`, ensuring L2 stays steady while relationships
   // still surface in L3.
@@ -467,15 +580,32 @@ export function NavProvider({ tree, children }: NavProviderProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname])
 
-  // Close drawers & active peek on route change. Analytics controls and
-  // connections are NOT cleared here: this effect fires after children on
-  // mount/update, which would wipe a view's just-published state. Each view's
-  // unmount cleanup clears them.
+  // Close drawers & non-URL-backed inspector on route change. Preserve deep-linked
+  // `?peek=` targets when landing on a route with `?peek=` in the search string.
   useEffect(() => {
-    dispatch({ type: 'SET_LEFT_DRAWER', open: false })
-    dispatch({ type: 'SET_RIGHT_DRAWER', open: false })
-    dispatch({ type: 'SET_INSPECTOR_DRAWER', open: false })
+    rawDispatch({ type: 'SET_LEFT_DRAWER', open: false })
+    rawDispatch({ type: 'SET_RIGHT_DRAWER', open: false })
+    if (!parsePeekFromSearch(locationRef.current.search)) {
+      rawDispatch({ type: 'SET_INSPECTOR_DRAWER', open: false })
+    }
   }, [location.pathname])
+
+  // Bidirectional URL `?peek=` -> NavContext sync (handles deep-links, browser
+  // Back/Forward, and external URL updates without re-pushing history).
+  useEffect(() => {
+    const urlPeek = parsePeekFromSearch(location.search)
+    if (urlPeek) {
+      const key = serializePeekTarget(urlPeek)
+      const resolved =
+        key && richPeekCacheRef.current?.key === key
+          ? richPeekCacheRef.current.target
+          : urlPeek
+      rawDispatch({ type: 'OPEN_PEEK', target: resolved })
+    } else {
+      richPeekCacheRef.current = null
+      rawDispatch({ type: 'CLOSE_PEEK' })
+    }
+  }, [location.pathname, location.search])
 
   const l3CallHandlersRef = useRef<Map<string, () => void>>(new Map())
   const setL3Items = useCallback((items: NavItemL3[]) => {
@@ -547,6 +677,7 @@ export function NavProvider({ tree, children }: NavProviderProps) {
       peekTarget,
       openPeek,
       closePeek,
+      closePeekSilent,
       l3Items,
       setL3Items,
       l3Connections,
@@ -572,6 +703,7 @@ export function NavProvider({ tree, children }: NavProviderProps) {
       peekTarget,
       openPeek,
       closePeek,
+      closePeekSilent,
       l3Items,
       setL3Items,
       l3Connections,

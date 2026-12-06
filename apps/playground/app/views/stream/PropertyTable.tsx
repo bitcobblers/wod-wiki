@@ -6,10 +6,12 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import { ArrowUpRight } from 'lucide-react'
 import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
 import type { StreamGroup } from '../../lib/entryGrouping'
 import { entryOpenHref, entryNotebookHref } from '../../lib/entryActions'
+import { entryToPeekTarget } from '../../nav/peekUrl'
 import { effortPath } from '../../lib/routes'
 import {
   type EntityLevel,
@@ -27,6 +29,8 @@ export interface PropertyTableProps {
   level?: EntityLevel
   visibleFieldIds?: readonly string[]
   onRowClick?: (entry: Entry) => void
+  /** Peek-first handler for browse/reference rows (click or keyboard Space). */
+  onPeekRow?: (entry: Entry) => void
   emptyMessage?: string
   className?: string
   /** Viewport `top` for the sticky column-header row — the page sticky
@@ -75,6 +79,7 @@ export function PropertyTable({
   level,
   visibleFieldIds,
   onRowClick,
+  onPeekRow,
   emptyMessage = 'No entries to display',
   className = '',
   stickyHeaderTop,
@@ -111,6 +116,8 @@ export function PropertyTable({
   const handleRowClick = (entry: Entry) => {
     if (onRowClick) {
       onRowClick(entry)
+    } else if (onPeekRow && entryToPeekTarget(entry, { browseOnly: true })) {
+      onPeekRow(entry)
     } else {
       void navigate(entryOpenHref(entry))
     }
@@ -147,14 +154,30 @@ export function PropertyTable({
   const renderEntryRow = (entry: Entry) => {
     const notebookHref = entryNotebookHref(entry)
     const openHref = entryOpenHref(entry)
+    const canPeekRow = Boolean(onPeekRow && entryToPeekTarget(entry, { browseOnly: true }))
     return (
       <tr
         key={entry.id}
+        tabIndex={0}
         onClick={e => {
           if ((e.target as HTMLElement).closest('a, button')) return
           handleRowClick(entry)
         }}
-        className="hover:bg-muted/40 transition-colors cursor-pointer group"
+        onKeyDown={e => {
+          if ((e.target as HTMLElement).closest('a, button, input, select, textarea')) return
+          if (e.key === ' ') {
+            e.preventDefault()
+            if (onPeekRow && entryToPeekTarget(entry, { browseOnly: true })) {
+              onPeekRow(entry)
+            } else {
+              handleRowClick(entry)
+            }
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            handleRowClick(entry)
+          }
+        }}
+        className="hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring transition-colors motion-reduce:transition-none cursor-pointer group"
         data-testid={`property-table-row-${entry.id}`}
       >
         {activeFields.map((field, fieldIndex) => {
@@ -191,7 +214,33 @@ export function PropertyTable({
                 </Link>
               ) : field.id === 'title' || field.id === 'label' || (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label')) ? (
                 <div className="flex items-center gap-2">
-                  {openHref ? (
+                  {canPeekRow ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation()
+                          onPeekRow?.(entry)
+                        }}
+                        className="flex-1 text-left font-medium text-foreground group-hover:text-primary transition-colors motion-reduce:transition-none hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded cursor-pointer"
+                      >
+                        {formatted}
+                      </button>
+                      {openHref && !notebookHref && (
+                        <Link
+                          to={openHref}
+                          onClick={e => e.stopPropagation()}
+                          onKeyDown={e => e.stopPropagation()}
+                          aria-label={`Open ${formatted}`}
+                          title={`Open ${formatted}`}
+                          data-testid={`property-table-open-${entry.id}`}
+                          className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none"
+                        >
+                          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                      )}
+                    </>
+                  ) : openHref ? (
                     <Link
                       to={openHref}
                       onClick={e => e.stopPropagation()}
