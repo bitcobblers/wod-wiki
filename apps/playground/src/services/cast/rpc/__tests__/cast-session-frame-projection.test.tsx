@@ -18,6 +18,7 @@ import type { ClockSnapshot } from '@/clock/clockCommands';
 import { FakeRpcTransport, connectPair } from '@/testing/transport';
 import { createReceiverSession } from '../ReceiverSessionManager';
 import { attachSessionCastProjector } from '../SessionCastProjector';
+import { sharedCastSessionManager } from '../CastSessionManager';
 
 function makeClockSnapshot(overrides: Partial<ClockSnapshot> = {}): ClockSnapshot {
   return {
@@ -131,6 +132,50 @@ describe('SessionCastProjector + stateless ReceiverTimerPanel over IRpcTransport
 
     detachProjector();
     receiverSession.dispose();
+    runtime.dispose();
+    sender.dispose();
+    receiver.dispose();
+  });
+
+  it('re-transmits RpcSessionFrame on forcePush() and sharedCastSessionManager.requestResync() even when fingerprint is unchanged', () => {
+    const sender = new FakeRpcTransport();
+    const receiver = new FakeRpcTransport();
+    connectPair(sender, receiver);
+
+    const scriptText = '10:00\n  10 Air Squats';
+    const script = createParser().read(scriptText) as WhiteboardScript;
+    const clock = createMockClock(new Date('2026-04-01T15:00:00Z'));
+    const runtime = new ScriptRuntime(
+      script,
+      createCompiler(),
+      { stack: new RuntimeStack(), clock, eventBus: new EventBus() },
+      {},
+      { now: () => new Date(clock.currentDate.getTime()), nowMs: () => clock.currentDate.getTime() },
+    );
+    runtime.do(new StartSessionAction());
+    runtime.handle(new NextEvent(undefined, runtime.nowProvider));
+
+    const detachProjector = attachSessionCastProjector(runtime, sender, {
+      workoutTitle: 'Resync Test',
+      getExecutionStatus: () => 'running',
+    });
+
+    const initialCount = sender.filter('rpc-session-frame').length;
+    expect(initialCount).toBeGreaterThanOrEqual(1);
+
+    // Explicit forcePush() bypasses unchanged structural fingerprint
+    detachProjector.forcePush();
+    expect(sender.filter('rpc-session-frame').length).toBe(initialCount + 1);
+
+    // Mobile wake resync via sharedCastSessionManager also forces full frame re-push
+    sharedCastSessionManager.requestResync();
+    expect(sender.filter('rpc-session-frame').length).toBe(initialCount + 2);
+
+    // After detach, further resyncs do not push
+    detachProjector();
+    sharedCastSessionManager.requestResync();
+    expect(sender.filter('rpc-session-frame').length).toBe(initialCount + 2);
+
     runtime.dispose();
     sender.dispose();
     receiver.dispose();

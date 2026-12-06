@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { IEvent } from '@bitcobblers/wod-wiki-engine';
 import type { IRuntimeEventProvider } from '@bitcobblers/wod-wiki-engine';
 import type { IRuntimeSubscription } from '@bitcobblers/wod-wiki-engine';
@@ -7,6 +7,7 @@ import { RpcMessage } from '../RpcMessages';
 import type { ClockSyncService } from '../ClockSync';
 import {
     CastSessionManager,
+    DEFAULT_HEARTBEAT_INTERVAL_MS,
     type CastSessionHandle,
     type CastSessionManagerDeps,
     type SubscriptionRegistry,
@@ -79,11 +80,15 @@ class MockEventProvider implements IRuntimeEventProvider {
 class MockSubscription implements IRuntimeSubscription {
     id: string;
     disposeCalls = 0;
+    forcePushCalls = 0;
     constructor(id: string = 'chromecast') {
         this.id = id;
     }
     onStackSnapshot(): void {}
     onOutput(): void {}
+    forcePush(): void {
+        this.forcePushCalls++;
+    }
     dispose(): void {
         this.disposeCalls++;
     }
@@ -142,6 +147,11 @@ describe('CastSessionManager', () => {
         eventProvider = built.eventProvider;
         clockSync = built.clockSync;
         mgr = new CastSessionManager(deps);
+    });
+
+    afterEach(() => {
+        mgr.dispose();
+        vi.useRealTimers();
     });
 
     it('connects a session: builds subscription, event provider, and registers with the registry', () => {
@@ -302,5 +312,84 @@ describe('CastSessionManager', () => {
 
         expect(registry.removed).toEqual(['chromecast']);
         expect(nextRegistry.added).toHaveLength(1);
+    });
+
+    describe('heartbeat timer', () => {
+        it('sends periodic rpc-heartbeat every 10s while connected and stops on dispose', () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-04-01T12:00:00.000Z'));
+
+            transport.connected = true;
+            mgr.connect(transport, registry);
+
+            vi.advanceTimersByTime(DEFAULT_HEARTBEAT_INTERVAL_MS * 2 + 100);
+            const heartbeats = transport.sent.filter(
+                (m) => (m as unknown as { type: string }).type === 'rpc-heartbeat',
+            );
+            expect(heartbeats).toHaveLength(2);
+            expect((heartbeats[0] as unknown as { timestamp: number }).timestamp).toBeGreaterThan(0);
+
+            mgr.dispose();
+            vi.advanceTimersByTime(DEFAULT_HEARTBEAT_INTERVAL_MS * 3);
+            const heartbeatsAfterDispose = transport.sent.filter(
+                (m) => (m as unknown as { type: string }).type === 'rpc-heartbeat',
+            );
+            expect(heartbeatsAfterDispose).toHaveLength(2);
+        });
+
+        it('skips sending heartbeat when transport.connected is false', () => {
+            vi.useFakeTimers();
+            transport.connected = false;
+            mgr.connect(transport, registry, { heartbeatIntervalMs: 1000 });
+
+            vi.advanceTimersByTime(3500);
+            expect(transport.sent).toHaveLength(0);
+
+            transport.connected = true;
+            vi.advanceTimersByTime(1000);
+            expect(transport.sent).toHaveLength(1);
+        });
+
+        it('disables heartbeat timer when heartbeatIntervalMs is 0', () => {
+            vi.useFakeTimers();
+            transport.connected = true;
+            mgr.connect(transport, registry, { heartbeatIntervalMs: 0 });
+
+            vi.advanceTimersByTime(DEFAULT_HEARTBEAT_INTERVAL_MS * 3);
+            expect(transport.sent).toHaveLength(0);
+        });
+    });
+
+    describe('requestResync / onResyncRequested', () => {
+        it('notifies listeners, triggers subscription.forcePush, and re-runs clockSync.sync()', async () => {
+            transport = new MockTransport(true);
+            transport.connected = true;
+            const handle = mgr.connect(transport, registry, { heartbeatIntervalMs: 0 });
+            await new Promise<void>(r => setTimeout(r, 0));
+            expect(clockSync.syncCalls).toBe(1);
+
+            const mgrListener = vi.fn();
+            const handleListener = vi.fn();
+            const unsubMgr = mgr.onResyncRequested(mgrListener);
+            handle.onResyncRequested(handleListener);
+
+            handle.requestResync();
+            await new Promise<void>(r => setTimeout(r, 0));
+
+            expect(mgrListener).toHaveBeenCalledTimes(1);
+            expect(handleListener).toHaveBeenCalledTimes(1);
+            expect((handle.subscription as unknown as MockSubscription).forcePushCalls).toBe(1);
+            expect(clockSync.syncCalls).toBe(2);
+
+            // Disposing cleans up handle-scoped listeners, but manager-scoped listeners stay registered
+            mgr.dispose();
+            mgr.requestResync();
+            expect(mgrListener).toHaveBeenCalledTimes(2);
+            expect(handleListener).toHaveBeenCalledTimes(1);
+
+            unsubMgr();
+            mgr.requestResync();
+            expect(mgrListener).toHaveBeenCalledTimes(2);
+        });
     });
 });

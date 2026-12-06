@@ -15,12 +15,25 @@ import {
 } from '@bitcobblers/wod-wiki-engine';
 import type { IRpcTransport } from './IRpcTransport';
 import type { RpcSessionFrame } from './RpcMessages';
+import { sharedCastSessionManager } from './CastSessionManager';
 
 export interface SessionCastProjectorOptions {
   readonly workoutTitle?: string;
   readonly workoutFormat?: string;
   readonly getExecutionStatus?: () => SessionExecutionStatus;
   readonly getCanNext?: () => boolean | undefined;
+  /**
+   * Optional custom resync subscription hook (defaults to
+   * `sharedCastSessionManager.onResyncRequested`). Pass `null` to disable
+   * automatic manager resync subscription in isolated tests.
+   */
+  readonly onResyncRequested?: ((handler: () => void) => () => void) | null;
+}
+
+export interface SessionCastProjectorDetach {
+  (): void;
+  /** Clear structural fingerprint and immediately push the latest frame. */
+  forcePush(): void;
 }
 
 function computeFrameFingerprint(payload: RpcSessionFrame): string {
@@ -64,7 +77,7 @@ export function attachSessionCastProjector(
   runtime: IScriptRuntime,
   transport: IRpcTransport,
   options: SessionCastProjectorOptions = {},
-): () => void {
+): SessionCastProjectorDetach {
   let skipFlash = false;
   let skipFlashKey = 0;
   let lastFingerprint = '';
@@ -100,6 +113,11 @@ export function attachSessionCastProjector(
     }
   };
 
+  const forcePush = () => {
+    lastFingerprint = '';
+    pushFrame();
+  };
+
   pushFrame();
 
   const unsubInputs = observeSessionClockInputs(runtime, (signal) => {
@@ -111,14 +129,24 @@ export function attachSessionCastProjector(
     pushFrame();
   });
   const unsubConnected = transport.onConnected(() => {
-    lastFingerprint = '';
-    pushFrame();
+    forcePush();
   });
+  const subscribeResync =
+    options.onResyncRequested === undefined
+      ? (handler: () => void) => sharedCastSessionManager.onResyncRequested(handler)
+      : options.onResyncRequested;
+  const unsubResync = subscribeResync ? subscribeResync(() => forcePush()) : null;
 
-  return () => {
-    disposed = true;
-    unsubInputs();
-    unsubOutput();
-    unsubConnected();
-  };
+  const detach: SessionCastProjectorDetach = Object.assign(
+    () => {
+      disposed = true;
+      unsubInputs();
+      unsubOutput();
+      unsubConnected();
+      unsubResync?.();
+    },
+    { forcePush },
+  );
+
+  return detach;
 }

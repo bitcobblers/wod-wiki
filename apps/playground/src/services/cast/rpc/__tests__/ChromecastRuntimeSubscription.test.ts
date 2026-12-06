@@ -21,6 +21,7 @@ class MockTransport implements IRpcTransport {
     onConnected(): RpcUnsubscribe { return () => {}; }
     onDisconnected(): RpcUnsubscribe { return () => {}; }
     get needsClockSync(): boolean { return false; }
+    async connect(): Promise<void> { this.connected = true; }
     dispose(): void {}
 }
 
@@ -249,6 +250,68 @@ describe('ChromecastRuntimeSubscription', () => {
             // (need new subscription since dispose clears fingerprint)
             subscription.onStackSnapshot(snapshot);
             expect(transport.sent).toHaveLength(1);
+        });
+    });
+
+    describe('resync / forcePush', () => {
+        it('forcePush clears fingerprint and immediately re-transmits the latest snapshot', () => {
+            const snapshot: StackSnapshot = {
+                type: 'push',
+                blocks: [createMockBlock('b1', 'Run')],
+                depth: 1,
+                clockTime: new Date(),
+            };
+
+            subscription.onStackSnapshot(snapshot);
+            subscription.onStackSnapshot(snapshot);
+            expect(transport.sent).toHaveLength(1);
+
+            subscription.forcePush();
+            expect(transport.sent).toHaveLength(2);
+            expect((transport.sent[1] as RpcStackUpdate).type).toBe('rpc-stack-update');
+            expect((transport.sent[1] as RpcStackUpdate).blocks[0].label).toBe('Run');
+        });
+
+        it('resetFingerprint allows the next identical snapshot to be sent', () => {
+            const snapshot: StackSnapshot = {
+                type: 'push',
+                blocks: [createMockBlock('b1', 'Run')],
+                depth: 1,
+                clockTime: new Date(),
+            };
+
+            subscription.onStackSnapshot(snapshot);
+            expect(transport.sent).toHaveLength(1);
+
+            subscription.resetFingerprint();
+            subscription.onStackSnapshot(snapshot);
+            expect(transport.sent).toHaveLength(2);
+        });
+
+        it('subscribes to onResyncRequested option and unsubscribes on dispose', () => {
+            const listeners = new Set<() => void>();
+            const sub = new ChromecastRuntimeSubscription(transport, {
+                onResyncRequested: (handler) => {
+                    listeners.add(handler);
+                    return () => listeners.delete(handler);
+                },
+            });
+
+            const snapshot: StackSnapshot = {
+                type: 'push',
+                blocks: [createMockBlock('b1', 'Run')],
+                depth: 1,
+                clockTime: new Date(),
+            };
+
+            sub.onStackSnapshot(snapshot);
+            expect(transport.sent).toHaveLength(1);
+
+            for (const h of listeners) h();
+            expect(transport.sent).toHaveLength(2);
+
+            sub.dispose();
+            expect(listeners.size).toBe(0);
         });
     });
 });
