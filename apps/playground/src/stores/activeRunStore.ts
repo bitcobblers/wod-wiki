@@ -283,6 +283,10 @@ export interface ActiveRunState {
   subscriptionManager: SubscriptionManager | null;
   execution: ActiveExecutionSnapshot;
   userOutputOverrides: Map<string, MetricContainer>;
+  /** Number of mounted shell-level GlobalHaltedRunBar instances (suppresses duplicate inline notices). */
+  globalHaltedBarCount: number;
+  /** Registered handler from the live RuntimeTimerPanel to pause and persist a checkpoint before leaving `/run/:id`. */
+  pauseAndCheckpointActiveRun: ((overrideReturnTo?: string) => LiveRunCheckpoint | null) | null;
 
   setRuntime: (runtime: IScriptRuntime | null, activeNoteId?: string | null) => void;
   setActiveSessionMeta: (sessionId: string | null, noteId?: string | null) => void;
@@ -293,6 +297,10 @@ export interface ActiveRunState {
   resetExecution: () => void;
   setUserOverride: (blockKey: string, metrics: MetricContainer | IMetric[]) => void;
   clearUserOverride: (blockKey: string) => void;
+  registerGlobalHaltedBar: () => () => void;
+  setPauseAndCheckpointHandler: (
+    handler: ((overrideReturnTo?: string) => LiveRunCheckpoint | null) | null,
+  ) => void;
 }
 
 const IDLE_EXECUTION: ActiveExecutionSnapshot = {
@@ -311,6 +319,8 @@ export const useActiveRunStore = create<ActiveRunState>((set) => ({
   subscriptionManager: null,
   execution: IDLE_EXECUTION,
   userOutputOverrides: new Map<string, MetricContainer>(),
+  globalHaltedBarCount: 0,
+  pauseAndCheckpointActiveRun: null,
 
   setRuntime: (runtime, activeNoteId = null) =>
     set((state) => ({
@@ -359,6 +369,19 @@ export const useActiveRunStore = create<ActiveRunState>((set) => ({
       next.delete(blockKey);
       return { userOutputOverrides: next };
     }),
+
+  registerGlobalHaltedBar: () => {
+    set((state) => ({ globalHaltedBarCount: state.globalHaltedBarCount + 1 }));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      set((state) => ({ globalHaltedBarCount: Math.max(0, state.globalHaltedBarCount - 1) }));
+    };
+  },
+
+  setPauseAndCheckpointHandler: (pauseAndCheckpointActiveRun) =>
+    set({ pauseAndCheckpointActiveRun }),
 }));
 
 export function recordHaltedRun(marker: HaltedRunMarker): void {

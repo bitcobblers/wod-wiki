@@ -66,6 +66,10 @@ export interface FullscreenTimerProps {
   resultId?: string;
   /** Optional parent note identifier for reload halted-run scoping. */
   noteId?: string;
+  /** Safe non-`/run` return destination recorded in live checkpoints. */
+  returnTo?: string;
+  /** Optional extra controls rendered in the top action bar during active tracking. */
+  headerActions?: React.ReactNode;
   /** Whether the timer should start automatically on mount. */
   autoStart?: boolean;
   /** Prior elapsed ms to restore when resuming an interrupted run (WW-142). */
@@ -120,6 +124,8 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
   onCompleteWorkout,
   resultId,
   noteId,
+  returnTo,
+  headerActions,
   autoStart,
   initialElapsedMs,
   initialStartedAt,
@@ -646,6 +652,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
       closeLabel="Exit"
       actions={
         <>
+          {headerActions}
           <button
             type="button"
             onClick={handleClose}
@@ -670,6 +677,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
             block={preparedBlock}
             resultId={resultId}
             noteId={noteId}
+            returnTo={returnTo}
             noteContent={noteContent}
             view={view}
             onClose={handleClose}

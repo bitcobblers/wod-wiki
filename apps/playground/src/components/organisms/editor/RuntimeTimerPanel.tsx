@@ -20,7 +20,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useInRouterContext, useNavigate } from "react-router-dom";
-import { v7 as uuidv7 } from "uuid";
 import type { EditorView } from "@codemirror/view";
 import { TimerDisplay } from "@/panels/wallclock-panel";
 import { TimerSurface } from "@/components/organisms/workout/TimerSurface";
@@ -33,7 +32,6 @@ import {
   clearLiveRunCheckpoint,
   getHaltedRun,
   getLiveRunCheckpoint,
-  pendingRuntimes,
   recordHaltedRun,
   sameRunNoteId,
   saveLiveRunCheckpoint,
@@ -48,12 +46,13 @@ import {
   playgroundRecorder,
   stagePendingUnloadResult,
 } from "@/hooks/useWorkbenchServices";
-import { runPath, sessionDetailPath } from "@/lib/routes";
+import { sessionDetailPath } from "@/lib/routes";
+import { launchResumedCheckpointRun, resolveRunReturnTo } from "../../../../app/lib/launchWorkoutRun";
 import { getActiveCastTransport } from "@/hooks/useCastSignaling";
 import { useSessionCastBridge } from "@/hooks/useSessionCastBridge";
 import type { ScriptBlock, Sessions } from '@/components/Editor/types';
 import { formatDurationMMSS } from '@bitcobblers/wod-wiki-core';
-import { createParser, MetricType, seedRuntimeElapsed, type IOutputStatement } from '@bitcobblers/wod-wiki-engine';
+import { MetricType, seedRuntimeElapsed, type IOutputStatement } from '@bitcobblers/wod-wiki-engine';
 import { dispatchGutterHighlights } from '@bitcobblers/wod-wiki-ui/extensions';
 import { buildCompletedRuntimeProjection } from "@/app/cast/workbenchProjection";
 import { useUserOverrides } from '@/components/organisms/review/useUserOverrides';
@@ -140,6 +139,8 @@ export interface RuntimeTimerPanelProps {
   resultId?: string;
   /** Optional parent note identifier for scoping halted-run notices. */
   noteId?: string;
+  /** Safe non-`/run` return destination recorded in live checkpoints. */
+  returnTo?: string;
   /** Prior elapsed ms to restore when resuming an interrupted run (WW-142). */
   initialElapsedMs?: number;
   /** Original wall-clock start timestamp from checkpoint (WW-142). */
@@ -158,6 +159,14 @@ export interface HaltedRunNoticeProps {
   noteId?: string | null;
   /** Optional runtime/session route guard so /run/:id only displays matching markers (WW-202). */
   runtimeId?: string | null;
+  /**
+   * `'global'` mounts as the shell-wide persistent banner across all non-`/run` routes.
+   * `'inline'` (default) suppresses itself automatically when a global bar is active
+   * so note editors never render duplicate notices.
+   */
+  variant?: 'inline' | 'global';
+  /** Optional extra classes for the outer banner container. */
+  className?: string;
 }
 
 function RouterNavigateBridge({ onReady }: { onReady: (nav: (to: string) => void) => void }) {
@@ -168,10 +177,16 @@ function RouterNavigateBridge({ onReady }: { onReady: (nav: (to: string) => void
   return null;
 }
 
-export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtimeId }) => {
+export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({
+  noteId,
+  runtimeId,
+  variant = 'inline',
+  className,
+}) => {
   const haltedRun = useActiveRunStore((state) => state.haltedRun);
   const liveCheckpoint = useActiveRunStore((state) => state.liveCheckpoint);
   const activeRuntime = useActiveRunStore((state) => state.runtime);
+  const globalHaltedBarCount = useActiveRunStore((state) => state.globalHaltedBarCount);
   const inRouter = useInRouterContext();
   const navigateRef = useRef<((to: string) => void) | null>(null);
   const [, setUnloadTick] = useState(0);
@@ -221,44 +236,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
       : null;
 
   const handleResumeCheckpoint = useCallback((cp: LiveRunCheckpoint) => {
-    const content = cp.blockContent ?? '';
-    const block: ScriptBlock = {
-      id: cp.blockId,
-      dialect: (cp.blockDialect as ScriptBlock['dialect']) ?? 'time',
-      startLine: 0,
-      endLine: Math.max(0, content.split('\n').length - 1),
-      content,
-      statements: content ? createParser().read(content).statements : [],
-      state: 'idle',
-      version: cp.blockVersion ?? 1,
-      createdAt: cp.startedAt,
-      widgetIds: {},
-      ...(cp.blockContentId ? { contentId: cp.blockContentId } : {}),
-      ...(cp.blockSport ? { sport: cp.blockSport } : {}),
-    };
-    // Allocate a fresh continuation session ID so resuming after a mid-run
-    // reload (where `cp.sessionId` may already be committed as a partial
-    // session in IndexedDB) never collides with "Session already exists".
-    const nextRuntimeId = uuidv7();
-    pendingRuntimes.set(nextRuntimeId, {
-      block,
-      noteId: cp.noteId ?? '',
-      returnTo: cp.returnTo,
-      ...(cp.elapsedMs > 0 ? { resumeElapsedMs: cp.elapsedMs } : {}),
-      ...(cp.startedAt > 0 ? { resumeStartedAt: cp.startedAt } : {}),
-      resumeStatus: cp.status,
-      ...(cp.advanceCount && cp.advanceCount > 0 ? { resumeAdvanceCount: cp.advanceCount } : {}),
-      ...(cp.stepDurationsMs && cp.stepDurationsMs.length > 0
-        ? { resumeStepDurationsMs: cp.stepDurationsMs }
-        : {}),
-      ...(cp.stepActualReps && Object.keys(cp.stepActualReps).length > 0
-        ? { resumeStepActualReps: cp.stepActualReps }
-        : {}),
-      supersedesSessionId: cp.sessionId,
-    });
-    clearLiveRunCheckpoint(cp.sessionId);
-    clearHaltedRun(cp.sessionId);
-    goTo(runPath(nextRuntimeId));
+    launchResumedCheckpointRun(cp, goTo);
   }, [goTo]);
 
   const handleSaveCheckpointPartial = useCallback(async (cp: LiveRunCheckpoint) => {
@@ -297,11 +275,25 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
     clearPendingUnloadResult(sessionId);
   }, []);
 
+  // Deduplicate inline notices inside editors when the shell-wide GlobalHaltedRunBar is mounted.
+  if (variant === 'inline' && !runtimeId && globalHaltedBarCount > 0) {
+    return null;
+  }
+
   if (!activeMarker && !activeCheckpoint) return null;
 
   const routerBridge = inRouter ? (
     <RouterNavigateBridge onReady={(fn) => { navigateRef.current = fn; }} />
   ) : null;
+
+  const containerSpacing = variant === 'global' ? 'mx-3 sm:mx-4 my-2' : 'mx-4 my-2';
+  const baseBannerClass = `${containerSpacing} flex max-w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs text-foreground ${className ?? ''}`;
+  const primaryBtnClass =
+    'min-h-11 min-w-11 inline-flex items-center justify-center rounded-md bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+  const secondaryBtnClass =
+    'min-h-11 min-w-11 inline-flex items-center justify-center rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50';
+  const quietBtnClass =
+    'min-h-11 min-w-11 inline-flex items-center justify-center rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
   if (activeMarker) {
     const unloadState = getPendingUnloadState(activeMarker.sessionId);
@@ -319,13 +311,13 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
           {routerBridge}
           <div
             role="alert"
-            data-testid="halted-run-notice"
-            className="mx-4 my-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-foreground"
+            data-testid={TEST_IDS.HALTED_RUN_NOTICE}
+            className={`${baseBannerClass} border-destructive/40 bg-destructive/10`}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span>Previous workout run could not be saved on reload.</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-medium">Previous workout run could not be saved on reload.</span>
               {(activeMarker.workoutTitle || (activeMarker.elapsedMs !== undefined && activeMarker.elapsedMs > 0)) && (
-                <span className="font-medium text-muted-foreground">
+                <span className="font-medium text-muted-foreground tabular-nums">
                   {activeMarker.workoutTitle}
                   {activeMarker.elapsedMs !== undefined && activeMarker.elapsedMs > 0
                     ? `${activeMarker.workoutTitle ? ' · ' : ''}${formatDurationMMSS(activeMarker.elapsedMs)}`
@@ -336,13 +328,13 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
                 <span className="text-destructive">{unloadState.error}</span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {activeCheckpoint?.blockContent && (
                 <button
                   type="button"
                   data-testid={TEST_IDS.LIVE_RUN_RESUME}
                   onClick={() => handleResumeCheckpoint(activeCheckpoint)}
-                  className="min-h-11 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  className={primaryBtnClass}
                 >
                   Resume workout
                 </button>
@@ -350,7 +342,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
               <button
                 type="button"
                 onClick={() => { void flushPendingUnloadResults(); }}
-                className="min-h-11 rounded border border-border/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                className={secondaryBtnClass}
               >
                 Retry save
               </button>
@@ -358,7 +350,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
                 type="button"
                 onClick={handleDismissFailure}
                 aria-label="Dismiss partial results notice"
-                className="min-h-11 min-w-11 rounded border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className={quietBtnClass}
               >
                 Dismiss
               </button>
@@ -375,13 +367,13 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
         {routerBridge}
         <div
           role="status"
-          data-testid="halted-run-notice"
-          className="mx-4 my-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
+          data-testid={TEST_IDS.HALTED_RUN_NOTICE}
+          className={`${baseBannerClass} border-warning/40 bg-warning/10`}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <span>Previous workout run was saved as partial results on reload.</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium">Previous workout run was saved as partial results on reload.</span>
             {(activeMarker.workoutTitle || (activeMarker.elapsedMs !== undefined && activeMarker.elapsedMs > 0)) && (
-              <span className="font-medium text-muted-foreground">
+              <span className="font-medium text-muted-foreground tabular-nums">
                 {activeMarker.workoutTitle}
                 {activeMarker.elapsedMs !== undefined && activeMarker.elapsedMs > 0
                   ? `${activeMarker.workoutTitle ? ' · ' : ''}${formatDurationMMSS(activeMarker.elapsedMs)}`
@@ -395,7 +387,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
                   clearHaltedRun(activeMarker.sessionId);
                   clearLiveRunCheckpoint(activeMarker.sessionId);
                 }}
-                className="font-semibold underline underline-offset-2 hover:text-primary"
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2 hover:text-primary"
               >
                 View partial results
               </Link>
@@ -406,19 +398,19 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
                   clearHaltedRun(activeMarker.sessionId);
                   clearLiveRunCheckpoint(activeMarker.sessionId);
                 }}
-                className="font-semibold underline underline-offset-2 hover:text-primary"
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2 hover:text-primary"
               >
                 View partial results
               </a>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {activeCheckpoint?.blockContent && (
               <button
                 type="button"
                 data-testid={TEST_IDS.LIVE_RUN_RESUME}
                 onClick={() => handleResumeCheckpoint(activeCheckpoint)}
-                className="min-h-11 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                className={primaryBtnClass}
               >
                 Resume workout
               </button>
@@ -427,7 +419,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
               type="button"
               onClick={() => handleDiscardAll(activeMarker.sessionId)}
               aria-label="Dismiss partial results notice"
-              className="min-h-11 min-w-11 rounded border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className={quietBtnClass}
             >
               Dismiss
             </button>
@@ -437,21 +429,25 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
     );
   }
 
-  // Case D (WW-142): Interrupted live session checkpoint found in localStorage
-  // without a committed halted-run marker — offer explicit Resume / Save Partial / Discard.
+  // Case D (WW-142 & Mid-workout Pause & leave): Paused or interrupted live
+  // session checkpoint found in localStorage — offer explicit Resume / Save Partial / Discard.
   if (!activeCheckpoint) return routerBridge;
+  const isPausedRun = activeCheckpoint.status === 'paused';
+
   return (
     <>
       {routerBridge}
       <div
         role="status"
-        data-testid="halted-run-notice"
-        className="mx-4 my-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
+        data-testid={TEST_IDS.HALTED_RUN_NOTICE}
+        className={`${baseBannerClass} border-warning/40 bg-warning/10`}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span>Interrupted workout session detected.</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold text-foreground">
+            {isPausedRun ? 'Paused workout' : 'Interrupted workout session detected.'}
+          </span>
           {(activeCheckpoint.workoutTitle || activeCheckpoint.elapsedMs > 0) && (
-            <span className="font-medium text-muted-foreground">
+            <span className="min-w-0 truncate font-medium text-muted-foreground tabular-nums">
               {activeCheckpoint.workoutTitle}
               {activeCheckpoint.elapsedMs > 0
                 ? `${activeCheckpoint.workoutTitle ? ' · ' : ''}${formatDurationMMSS(activeCheckpoint.elapsedMs)}`
@@ -459,15 +455,15 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeCheckpoint.blockContent && (
             <button
               type="button"
               data-testid={TEST_IDS.LIVE_RUN_RESUME}
               onClick={() => handleResumeCheckpoint(activeCheckpoint)}
-              className="min-h-11 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className={primaryBtnClass}
             >
-              Resume workout
+              {isPausedRun ? 'Resume' : 'Resume workout'}
             </button>
           )}
           <button
@@ -476,7 +472,7 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
             aria-busy={savingPartial}
             data-testid={TEST_IDS.LIVE_RUN_SAVE_PARTIAL}
             onClick={() => void handleSaveCheckpointPartial(activeCheckpoint)}
-            className="min-h-11 rounded border border-border/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+            className={secondaryBtnClass}
           >
             {savingPartial ? 'Saving…' : 'Save partial'}
           </button>
@@ -484,8 +480,8 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({ noteId, runtim
             type="button"
             data-testid={TEST_IDS.LIVE_RUN_DISCARD}
             onClick={() => handleDiscardAll(activeCheckpoint.sessionId)}
-            aria-label="Discard interrupted workout session"
-            className="min-h-11 min-w-11 rounded border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-label={isPausedRun ? 'Discard paused workout' : 'Discard interrupted workout session'}
+            className={quietBtnClass}
           >
             Discard
           </button>
@@ -667,6 +663,7 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
   onPark,
   resultId,
   noteId,
+  returnTo,
   initialElapsedMs,
   initialStartedAt,
   initialResumeStatus,
@@ -1136,78 +1133,114 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
       hasFiredRunStartedRef.current) &&
     execution.status !== 'completed';
 
-  const persistCheckpointNow = useCallback(() => {
-    if (explicitEndRef.current || !isLiveRun) return;
-    const sessionId = resolvedSessionId || block.id;
-    const stepDurationsMs: number[] = [];
-    const stepActualReps: Record<string, number> = { ...stepRepsHistoryRef.current };
-    if (runtime) {
-      for (const out of runtime.getOutputStatements()) {
-        if (
-          out.outputType !== 'segment' ||
-          out.sourceBlockKey === 'waiting-to-start' ||
-          out.sourceBlockKey.startsWith('session-root') ||
-          out.completionReason === 'rounds-complete' ||
-          (out.sourceStatementId === undefined && !out.sourceBlockKey.startsWith('rest'))
-        ) {
-          continue;
+  const persistCheckpointNow = useCallback(
+    (overrides?: { status?: 'running' | 'paused'; returnTo?: string }): LiveRunCheckpoint | null => {
+      if (explicitEndRef.current || !isLiveRun) return null;
+      const sessionId = resolvedSessionId || block.id;
+      const stepDurationsMs: number[] = [];
+      const stepActualReps: Record<string, number> = { ...stepRepsHistoryRef.current };
+      if (runtime) {
+        for (const out of runtime.getOutputStatements()) {
+          if (
+            out.outputType !== 'segment' ||
+            out.sourceBlockKey === 'waiting-to-start' ||
+            out.sourceBlockKey.startsWith('session-root') ||
+            out.completionReason === 'rounds-complete' ||
+            (out.sourceStatementId === undefined && !out.sourceBlockKey.startsWith('rest'))
+          ) {
+            continue;
+          }
+          const elapsedVal = out.getMetric(MetricType.Elapsed)?.value;
+          const fallbackSpan =
+            out.timeSpan.ended !== undefined ? Math.max(0, out.timeSpan.ended - out.timeSpan.started) : 0;
+          stepDurationsMs.push(
+            typeof elapsedVal === 'number' && Number.isFinite(elapsedVal) && elapsedVal >= 0
+              ? elapsedVal
+              : fallbackSpan,
+          );
         }
-        const elapsedVal = out.getMetric(MetricType.Elapsed)?.value;
-        const fallbackSpan =
-          out.timeSpan.ended !== undefined ? Math.max(0, out.timeSpan.ended - out.timeSpan.started) : 0;
-        stepDurationsMs.push(
-          typeof elapsedVal === 'number' && Number.isFinite(elapsedVal) && elapsedVal >= 0
-            ? elapsedVal
-            : fallbackSpan,
-        );
+        const activeStep = advanceCountRef.current;
+        const activeTargets = getActualRepTargets(runtime);
+        activeTargets.forEach((target, targetIdx) => {
+          const found = findActualRepOccurrence(runtime, target.occurrenceId);
+          const actual = found ? readActualReps(found.block, found.occurrence) : null;
+          if (actual !== null) {
+            stepActualReps[`${activeStep}:${targetIdx}`] = actual;
+          } else {
+            delete stepActualReps[`${activeStep}:${targetIdx}`];
+          }
+        });
+        stepRepsHistoryRef.current = stepActualReps;
       }
-      const activeStep = advanceCountRef.current;
-      const activeTargets = getActualRepTargets(runtime);
-      activeTargets.forEach((target, targetIdx) => {
-        const found = findActualRepOccurrence(runtime, target.occurrenceId);
-        const actual = found ? readActualReps(found.block, found.occurrence) : null;
-        if (actual !== null) {
-          stepActualReps[`${activeStep}:${targetIdx}`] = actual;
-        } else {
-          delete stepActualReps[`${activeStep}:${targetIdx}`];
-        }
-      });
-      stepRepsHistoryRef.current = stepActualReps;
+      const safeReturnTo = resolveRunReturnTo(overrides?.returnTo ?? returnTo, resolvedNoteId);
+      const checkpoint: LiveRunCheckpoint = {
+        sessionId,
+        ...(resolvedNoteId ? { noteId: resolvedNoteId } : {}),
+        blockId: block.id,
+        ...(typeof block.version === 'number' ? { blockVersion: block.version } : {}),
+        ...(block.contentId ? { blockContentId: block.contentId } : {}),
+        ...(block.content ? { blockContent: block.content } : {}),
+        ...(block.dialect ? { blockDialect: block.dialect } : {}),
+        ...(block.sport ? { blockSport: block.sport } : {}),
+        workoutTitle: workoutIdentity.workoutTitle,
+        startedAt: execution.startTime ?? Date.now(),
+        lastCheckpointAt: Date.now(),
+        elapsedMs: execution.getElapsedTime(),
+        status: overrides?.status ?? (execution.status === 'paused' ? 'paused' : 'running'),
+        stepCount: execution.stepCount,
+        advanceCount: advanceCountRef.current,
+        ...(stepDurationsMs.length > 0 ? { stepDurationsMs } : {}),
+        ...(Object.keys(stepActualReps).length > 0 ? { stepActualReps } : {}),
+        returnTo: safeReturnTo,
+      };
+      saveLiveRunCheckpoint(checkpoint);
+      return checkpoint;
+    },
+    [
+      isLiveRun,
+      resolvedSessionId,
+      resolvedNoteId,
+      returnTo,
+      runtime,
+      block.id,
+      block.version,
+      block.contentId,
+      block.content,
+      block.dialect,
+      block.sport,
+      workoutIdentity.workoutTitle,
+      execution,
+    ],
+  );
+
+  // Register a synchronous pause-and-checkpoint bridge so WallClockPage's
+  // active-run Back navigation guard ("Pause & leave") can cleanly pause the
+  // timer, persist a paused checkpoint, and clear the live runtime reference.
+  const pauseAndCheckpointRef = useRef<(overrideReturnTo?: string) => LiveRunCheckpoint | null>(
+    () => null,
+  );
+  pauseAndCheckpointRef.current = (overrideReturnTo?: string) => {
+    if (execution.status === 'running') {
+      execution.pause();
     }
-    saveLiveRunCheckpoint({
-      sessionId,
-      ...(resolvedNoteId ? { noteId: resolvedNoteId } : {}),
-      blockId: block.id,
-      ...(typeof block.version === 'number' ? { blockVersion: block.version } : {}),
-      ...(block.contentId ? { blockContentId: block.contentId } : {}),
-      ...(block.content ? { blockContent: block.content } : {}),
-      ...(block.dialect ? { blockDialect: block.dialect } : {}),
-      ...(block.sport ? { blockSport: block.sport } : {}),
-      workoutTitle: workoutIdentity.workoutTitle,
-      startedAt: execution.startTime ?? Date.now(),
-      lastCheckpointAt: Date.now(),
-      elapsedMs: execution.getElapsedTime(),
-      status: execution.status === 'paused' ? 'paused' : 'running',
-      stepCount: execution.stepCount,
-      advanceCount: advanceCountRef.current,
-      ...(stepDurationsMs.length > 0 ? { stepDurationsMs } : {}),
-      ...(Object.keys(stepActualReps).length > 0 ? { stepActualReps } : {}),
-      ...(typeof window !== 'undefined' ? { returnTo: window.location.pathname } : {}),
-    });
-  }, [
-    isLiveRun,
-    resolvedSessionId,
-    resolvedNoteId,
-    runtime,
-    block.id,
-    block.version,
-    block.contentId,
-    block.content,
-    block.dialect,
-    block.sport,
-    workoutIdentity.workoutTitle,
-    execution,
-  ]);
+    const saved = persistCheckpointNow({ status: 'paused', returnTo: overrideReturnTo });
+    explicitEndRef.current = true;
+    useActiveRunStore.getState().setActiveSessionMeta(null, null);
+    if (runtime && useActiveRunStore.getState().runtime === runtime) {
+      useActiveRunStore.getState().setRuntime(null);
+    }
+    return saved;
+  };
+
+  useEffect(() => {
+    const handler = (overrideReturnTo?: string) => pauseAndCheckpointRef.current(overrideReturnTo);
+    useActiveRunStore.getState().setPauseAndCheckpointHandler(handler);
+    return () => {
+      if (useActiveRunStore.getState().pauseAndCheckpointActiveRun === handler) {
+        useActiveRunStore.getState().setPauseAndCheckpointHandler(null);
+      }
+    };
+  }, []);
 
   // Live checkpointing to localStorage during an active run (WW-142):
   // writes on start, pause/resume, output emission, every 1s while running,

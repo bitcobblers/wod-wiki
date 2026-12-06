@@ -40,8 +40,8 @@ import { onResultSaved } from '@/services/resultRecorder'
 import { GitFork, Play, RefreshCw } from 'lucide-react'
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent'
 import { pageId } from '../services/playgroundContent'
-import { pendingRuntimes } from '../runtimeStore'
-import { dayPath, notePath, runPath, notebookItemPath } from '../lib/routes'
+import { dayPath, notePath, notebookItemPath } from '../lib/routes'
+import { launchCapturedWorkoutRun } from '../lib/launchWorkoutRun'
 import { createJournalNoteFromWorkout } from '../services/journalWorkout'
 import { PageActions } from './shared/PageActions'
 import { useNotePageNav } from './shared/useNotePageNav'
@@ -306,8 +306,9 @@ export function WorkoutEditorPage({
           await flush();
           const captured = await captureRun({ noteId: canonicalNoteId, rawContent: effectiveContent, blocks: effectiveBlocks, expectedSourceRevision: committedSourceRevision(), metadata: { title: effectiveTitle }, noteType: 'playground' }, block, runtimeId, undefined, undefined, { deferPersist: true });
           onSaved({ rawContent: captured.note.rawContent, blocks: captured.note.blocks, sourceRevision: captured.note.sourceRevision });
-          pendingRuntimes.set(runtimeId, { block: captured.block, noteId: captured.session.noteId, captured });
-          void navigate(runPath(runtimeId));
+          launchCapturedWorkoutRun(captured, navigate, {
+            returnTo: isNotebookItem ? notebookItemPath(category, name) : undefined,
+          });
         } catch (error) {
           toast({ title: 'Workout not started', description: error instanceof Error ? error.message : 'Save failed. Your draft is kept.', variant: 'destructive' });
         }
@@ -323,8 +324,10 @@ export function WorkoutEditorPage({
           })
           const refreshed = await storageService.getNote(captured.note.id).catch(() => undefined)
           if (refreshed) setStoredNote(refreshed)
-          pendingRuntimes.set(runtimeId, { block: captured.block, noteId: captured.note.id, captured, returnTo: notebookItemPath(category, name) })
-          void navigate(runPath(captured.session.id))
+          launchCapturedWorkoutRun(captured, navigate, {
+            origin: 'journal',
+            returnTo: notebookItemPath(category, name),
+          })
           return
         }
         const captured = await captureRun({
@@ -334,8 +337,10 @@ export function WorkoutEditorPage({
           expectedSourceRevision: effectiveRevision,
           metadata: { title: effectiveTitle },
         }, block, runtimeId, 'journal', undefined, { deferPersist: true })
-        pendingRuntimes.set(runtimeId, { block: captured.block, noteId: captured.note.id, captured, returnTo: notebookItemPath(category, name) })
-        void navigate(runPath(captured.session.id))
+        launchCapturedWorkoutRun(captured, navigate, {
+          origin: 'journal',
+          returnTo: notebookItemPath(category, name),
+        })
       } catch (error) {
         toast({ title: 'Workout not started', description: error instanceof Error ? error.message : 'Save failed. Your draft is kept.', variant: 'destructive' });
       }
