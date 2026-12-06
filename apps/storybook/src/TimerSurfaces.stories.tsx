@@ -1,5 +1,5 @@
 /**
- * Track / Timer Surfaces — Minimal (Phone) & General (Chromecast TV 16:9) tiers.
+ * Components / Timer / Timer Surfaces — Minimal (Phone) & General (Chromecast TV 16:9) tiers.
  *
  * Uses Storybook's real Viewport presets (`mobilePortrait` 375x812 and
  * `chromecastTv` 1920x1080) instead of inner double-framed device bezels so

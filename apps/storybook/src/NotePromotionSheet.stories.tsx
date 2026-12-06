@@ -1,5 +1,5 @@
 /**
- * Playground / Organisms / NotePromotionSheet — Notebook membership and
+ * Components / Dialogs & Sheets / NotePromotionSheet — Notebook membership and
  * publication visibility over isolated domain states
  * (`parameters.domainState`). A stateful wrapper re-reads the live
  * `getNotePublicationSummary` + `getSessionsForNote` rows after every sheet

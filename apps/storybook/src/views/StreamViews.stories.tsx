@@ -1,5 +1,5 @@
 /**
- * Playground / Views / Stream, Table & Feed Cards
+ * Components / Navigation & Surfaces / Stream, Table & Feed Cards
  *
  * Documents the three non-calendar Library / Stream layouts:
  * 1. `StreamFeed`: Rich-preview feed grouped by date/dimension with readable

@@ -1,5 +1,5 @@
 /**
- * Playground / Views / Effort Detail
+ * Components / Sessions / Effort Detail
  *
  * Mounts the real `EffortDetailPage` (`/effort/:slug`) over isolated in-memory
  * domain states (`parameters.domainState`) and asserts the three data-state

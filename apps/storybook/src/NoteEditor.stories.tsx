@@ -105,7 +105,7 @@ function UniversalNoteEditorHarness({ initialDoc, mode: initialMode }: NoteEdito
     <div className="max-w-4xl mx-auto space-y-4">
       <header className="flex items-center justify-between border-b border-border pb-3">
         <div>
-          <div className="text-xs font-mono uppercase text-muted-foreground">Playground / Organisms / Editor</div>
+          <div className="text-xs font-mono uppercase text-muted-foreground">Components / Editor / NoteEditor</div>
           <h1 className="text-lg font-bold text-foreground">Universal Note Editor</h1>
         </div>
         <div className="flex border border-border rounded-lg p-0.5 bg-muted/40 text-xs font-medium">

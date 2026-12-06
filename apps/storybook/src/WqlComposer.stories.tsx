@@ -1,5 +1,5 @@
 /**
- * Forms / Organisms / WqlComposer
+ * Components / Analytics & WQL / WQL Composer
  *
  * Renders the shared WqlComposer organism exported from @bitcobblers/wod-wiki-ui.
  *

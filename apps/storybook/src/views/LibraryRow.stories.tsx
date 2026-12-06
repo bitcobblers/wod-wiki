@@ -1,5 +1,5 @@
 /**
- * Playground / Views / LibraryRow & Content Types
+ * Components / Navigation & Surfaces / LibraryRow & Entry Types
  *
  * Documents how `LibraryRow` adapts its icon, semantic color badge, metadata
  * chips, inline preview lines, and hover action bar across all 12 Entry types

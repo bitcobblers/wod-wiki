@@ -1,5 +1,5 @@
 /**
- * Catalog / Molecules / Record Type Icons (#485)
+ * Components / Navigation & Surfaces / Record Type Icons (#485)
  *
  * Demonstrates consistent icon branding across record types:
  * - playground -> BeakerIcon

@@ -48,8 +48,8 @@ const REGRESSION_EXCLUDE = [
  * rather than the fast pure-Node project.
  */
 const DOM_TS_TESTS = [
-  '**/hooks/**/*.{test,spec}.ts',
-  '**/use*.{test,spec}.ts',
+  'app/hooks/**/*.{test,spec}.ts',
+  'app/canvas/use*.{test,spec}.ts',
   'app/lib/launchWorkoutRun.test.ts',
   'app/lib/routeWqlConfig.test.ts',
   'app/lib/telemetry-gtag.test.ts',
@@ -58,13 +58,19 @@ const DOM_TS_TESTS = [
   'app/services/playgroundProfile.test.ts',
   'app/services/wqlSearchSource.test.ts',
   'src/components/organisms/editor/mobileEditViewport.test.ts',
+  'src/hooks/useCastWakeLock.test.ts',
+  'src/hooks/__tests__/useHistorySelection.test.ts',
+  'src/hooks/__tests__/useRuntimeDebug.test.ts',
+  'src/hooks/__tests__/useRuntimeParser.test.ts',
+  'src/hooks/__tests__/useSpatialNavigation.test.ts',
+  'src/hooks/__tests__/useWorkbenchServices.test.ts',
   'src/services/bootDiagnostics.test.ts',
   'src/services/cast/__tests__/ChromecastSdk.test.ts',
   'src/services/cast/receiverBootLoader.test.ts',
   'src/services/feed/feedReadiness.test.ts',
   'src/services/feed/feedSources.test.ts',
   'src/services/feed/feedSubscriptions.test.ts',
-  'src/services/storage/StorageService.test.ts',
+  'src/services/telemetry/useScrollTelemetry.test.ts',
 ];
 
 export default defineConfig({
