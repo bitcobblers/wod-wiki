@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useQueryState } from 'nuqs'
 import { ListFilter } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -129,8 +129,9 @@ function MenuRow({
     <button
       type="button"
       onClick={() => onActivate(entry)}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 max-lg:min-h-11 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
+        'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 max-lg:min-h-11 text-left transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
         !run && !filterTo && 'w-full',
         entry.muted ? 'text-xs' : 'text-[13px]',
         active
@@ -209,8 +210,10 @@ export function MenuList({
   onSelect?: (entry: MenuLink) => void
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { scrollToSection } = useNav()
   const closeDrawer = useCloseNavigationDrawer()
+  const currentHref = `${location.pathname}${location.search}`
 
   const activate = (entry: MenuLink) => {
     closeDrawer()
@@ -263,7 +266,10 @@ export function MenuList({
           <MenuRow
             key={entry.id}
             entry={entry}
-            active={activeId != null && entry.sectionId === activeId}
+            active={
+              (activeId != null && entry.sectionId === activeId) ||
+              (entry.to != null && (entry.to === currentHref || entry.to === location.pathname))
+            }
             onActivate={activate}
             onRunAction={runAction}
             onFilter={activateFilter}

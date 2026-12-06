@@ -4,7 +4,6 @@ import { ROUTE_PATTERNS, LEGACY_REDIRECT_PATTERNS } from './lib/routes';
 import { AppContent } from './AppContent';
 import CalcAuthoringPrototypePage from './pages/CalcAuthoringPrototypePage';
 import QueryBlockComposerPrototypePage from './pages/QueryBlockComposerPrototypePage';
-import { CalcAuthoringPanel } from '@/components/organisms/calc-authoring/CalcAuthoringPanel';
 import { PlaygroundLandingPage } from './pages/PlaygroundLandingPage';
 import { SyntaxView } from './views/SyntaxView';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -57,7 +56,7 @@ export function AppRoutes({ searchHandlerRef, canvasRouteList = [], rootUnavaila
       <Route path={LEGACY_REDIRECT_PATTERNS.settingsQueries} element={<Navigate to={ROUTE_PATTERNS.journal} replace />} />
       <Route path={ROUTE_PATTERNS.settingsTags} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.settingsSoundProfiles} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
-      <Route path="/settings/library/calcs" element={<div className="p-6"><CalcAuthoringPanel /></div>} />
+      <Route path="/settings/library/calcs" element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path="/legacy" element={<PlaygroundLandingPage />} />
       <Route path="/syntax" element={<SyntaxView />} />
       <Route path={ROUTE_PATTERNS.plan} element={<PlanRedirect />} />

@@ -17,7 +17,15 @@ import type { Location } from 'react-router-dom'
 import { PinOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-import { Sidebar, SidebarBody, SidebarHeader, SidebarItem, SidebarLabel, SidebarSection } from '@/components/organisms/layout/Sidebar'
+import {
+  Sidebar,
+  SidebarBody,
+  SidebarHeader,
+  SidebarHeading,
+  SidebarItem,
+  SidebarLabel,
+  SidebarSection,
+} from '@/components/organisms/layout/Sidebar'
 import { SidebarAccordion } from '@/components/organisms/layout/SidebarAccordion'
 
 import { useNav } from './NavContext'
@@ -74,6 +82,50 @@ function L2ChildrenList({ items }: { items: NavItem[] }) {
   const location = useLocation()
   const handleAction = useNavAction()
 
+  const hasStaticGroups = items.some(child => child.staticGroup && child.children && child.children.length > 0)
+
+  if (hasStaticGroups) {
+    return (
+      <div className="flex flex-col gap-5">
+        {items.map(child => {
+          if (child.staticGroup && child.children && child.children.length > 0) {
+            return (
+              <SidebarSection key={child.id} data-testid={child.id}>
+                <SidebarHeading className="text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                  {child.label}
+                </SidebarHeading>
+                {child.children.map(gc => {
+                  const gcActive = isItemActive(gc, navState, location)
+                  return (
+                    <SidebarItem
+                      key={gc.id}
+                      onClick={() => handleAction(gc)}
+                      current={gcActive}
+                    >
+                      {gc.icon && <gc.icon data-slot="icon" aria-hidden="true" />}
+                      <SidebarLabel>{gc.label}</SidebarLabel>
+                    </SidebarItem>
+                  )
+                })}
+              </SidebarSection>
+            )
+          }
+          const active = isItemActive(child, navState, location)
+          return (
+            <SidebarItem
+              key={child.id}
+              onClick={() => handleAction(child)}
+              current={active}
+            >
+              {child.icon && <child.icon data-slot="icon" aria-hidden="true" />}
+              <SidebarLabel>{child.label}</SidebarLabel>
+            </SidebarItem>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <SidebarSection>
       {items.map(child => {
@@ -109,13 +161,13 @@ function L2ChildrenList({ items }: { items: NavItem[] }) {
 
         // Flat item
         return (
-          <div key={child.id} className="group relative flex items-center">
+          <div key={child.id} className="group relative flex min-w-0 items-center">
             <SidebarItem
               onClick={child.disabled ? undefined : () => handleAction(child)}
               current={active}
               disabled={child.disabled}
               aria-label={child.disabled ? `${child.label} (coming soon)` : undefined}
-              className={cn('flex-1', child.disabled && 'opacity-60')}
+              className={cn('min-w-0 flex-1', child.disabled && 'opacity-60')}
             >
               {child.icon && <child.icon data-slot="icon" />}
               <SidebarLabel>{child.disabled ? '+' : child.label}</SidebarLabel>
@@ -145,10 +197,14 @@ function L2ChildrenList({ items }: { items: NavItem[] }) {
 
 export function NavSidebar({ navSpec }: { navSpec?: MenuSpec }) {
   const { tree, navState, dispatch } = useNav()
+  const location = useLocation()
   const resolvedNav = useResolvedMenu(navSpec)
 
-  // Find which L1 is currently active
-  const activeL1 = (tree ?? []).find(item => item?.id === navState.activeL1Id) ?? null
+  // Find which L1 is currently active (fall back to location match on initial render)
+  const activeL1 =
+    (tree ?? []).find(item => item?.id === navState.activeL1Id) ??
+    (tree ?? []).find(item => item != null && isItemActive(item, navState, location)) ??
+    null
 
   // Render the steady L2 zone for the active L1 — never replaced by route
   // context links (detail relationships publish to L3 `l3Connections` instead).

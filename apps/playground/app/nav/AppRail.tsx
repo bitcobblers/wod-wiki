@@ -1,10 +1,10 @@
 /**
- * AppRail — 56px icon rail (general layout, leftmost column).
+ * AppRail — 72px labeled icon rail (general layout, leftmost column).
  *
- * Carries the L1 destinations (Home / Library / Dashboards / Efforts) as
- * icon-only buttons, the app avatar on top, and search pinned to the bottom.
- * Labels/children live in the context sidebar (NavSidebar); the rail is the
- * only constant chrome across sections.
+ * Carries the brand Home trigger, the 5 labeled task-oriented L1 zones
+ * (Journal, Library, Analyze, Catalog, Guides), and the bottom utility cluster
+ * (Find, Quick Settings popover, Settings) inside a single `<nav aria-label="Primary">`
+ * landmark so there are no fragmented links outside navigation semantics.
  */
 
 import { Fragment, type ComponentType } from 'react'
@@ -14,7 +14,6 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
-import { BUY_ME_A_COFFEE_URL, BuyMeACoffeeIcon } from '../components/atoms/BuyMeACoffee'
 import { WodWikiMark } from '@/components/atoms/WodWikiBrand'
 
 import { useNav } from './NavContext'
@@ -23,6 +22,7 @@ import { isItemActive } from './NavSidebar'
 import { useCloseNavigationDrawer } from './NavigationDrawerContext'
 import type { NavItem, NavActionDeps } from './navTypes'
 import { APP_VERSION } from '../lib/appVersion'
+import { QuickUtilityPopover } from './QuickUtilityPopover'
 
 export function AppRail({
   onSearch,
@@ -50,36 +50,60 @@ export function AppRail({
   }
 
   const isMobileList = variant === 'mobile-list'
-  const homeItem = (tree ?? []).find(item => item?.id === 'home')
-  const isHomeActive = homeItem
-    ? isItemActive(homeItem, navState, location as unknown as Location)
-    : location.pathname === '/' || location.pathname === ''
+  const loc = location as unknown as Location
 
-  // Home owns the single top brand button; buy-me-a-coffee and settings render
-  // in the trailing cluster below the spacer.
+  // Primary task zones (Home owns the top brand mark; Settings sits in the
+  // bottom utility cluster).
   const items = (tree ?? []).filter(
     (item): item is NavItem =>
       item != null &&
       item.icon != null &&
       item.id !== 'home' &&
-      item.id !== 'settings' &&
-      item.id !== 'buy-me-a-coffee',
+      item.id !== 'settings',
   )
-  const isSettingsActive = location.pathname.startsWith('/settings')
-  // ponytail: fixed 56px rail keeps labels in tooltips/screen-readers; add persistent labels when rail widens to 72px+.
-  const TOOLTIP_CLASS =
-    'pointer-events-none absolute left-full top-1/2 -translate-y-1/2 z-50 ml-2 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100'
+
+  // Single-winner active L1 resolution directly from current location so no
+  // stale highlight pill can linger after navigating from /equipment, /tags,
+  // or nested detail routes.
+  const matchedTreeItem = (tree ?? []).find(
+    (item) => item != null && isItemActive(item, navState, loc),
+  )
+  const activeL1Id =
+    matchedTreeItem?.id ??
+    (location.pathname === '/' || location.pathname === ''
+      ? 'home'
+      : location.pathname.startsWith('/settings')
+        ? 'settings'
+        : null)
+
+  const isHomeActive = activeL1Id === 'home'
+  const isSettingsActive = activeL1Id === 'settings'
 
   const mobileRowClass = (active: boolean) =>
     cn(
-      'flex w-full min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors',
+      'flex w-full min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
       active
-        ? 'bg-primary/10 font-semibold text-primary'
+        ? 'bg-primary/12 font-semibold text-primary'
         : 'font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground',
     )
 
+  const railButtonClass = (active: boolean) =>
+    cn(
+      'group relative flex w-[60px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+      active
+        ? 'bg-primary/12 text-primary font-semibold'
+        : 'text-muted-foreground font-medium hover:bg-muted/60 hover:text-foreground',
+    )
+
   return (
-    <>
+    <nav
+      aria-label="Primary"
+      className={
+        isMobileList
+          ? 'flex h-full w-full flex-col gap-0.5'
+          : 'flex h-full w-full flex-col items-center'
+      }
+    >
       {/* Brand logo — single Home trigger */}
       <button
         type="button"
@@ -96,20 +120,17 @@ export function AppRail({
           isMobileList
             ? cn(mobileRowClass(isHomeActive), 'shrink-0')
             : cn(
-                'group relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors',
+                'group relative grid size-10 shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
                 isHomeActive
-                  ? 'bg-primary/10 text-primary'
+                  ? 'bg-primary/12 text-primary ring-1 ring-primary/25'
                   : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
               )
         }
       >
-        {!isMobileList && isHomeActive && (
-          <span className="absolute -left-[14px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
-        )}
         <WodWikiMark
           size={isMobileList ? 24 : 32}
           className={cn(
-            'shrink-0 shadow-sm shadow-black/15',
+            'shrink-0 shadow-xs shadow-black/15',
             isMobileList ? 'size-6 rounded-[6px]' : 'size-8 rounded-[8px]',
           )}
         />
@@ -118,12 +139,17 @@ export function AppRail({
         ) : (
           <>
             <span className="sr-only">Wod Wiki home</span>
-            <span role="tooltip" className={TOOLTIP_CLASS}>
+            {/* Positioned below the brand icon inside the rail column so it never overlaps L2 headings. */}
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 z-50 mt-1.5 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity motion-reduce:transition-none group-focus-within:opacity-100 group-hover:opacity-100"
+            >
               Wod Wiki home
             </span>
           </>
         )}
       </button>
+
       {items.length > 0 && (
         <hr
           aria-orientation="horizontal"
@@ -131,21 +157,22 @@ export function AppRail({
           className={
             isMobileList
               ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
-              : 'my-2 h-px w-6 shrink-0 border-0 bg-border/80'
+              : 'my-2 h-px w-8 shrink-0 border-0 bg-border/80'
           }
         />
       )}
-      <nav
-        aria-label="Primary"
+
+      {/* 5 Labeled Primary Destinations */}
+      <div
         className={
           isMobileList
             ? 'flex w-full flex-col gap-0.5'
-            : 'flex w-full flex-col items-center gap-1.5'
+            : 'flex w-full flex-col items-center gap-1'
         }
       >
         {items.map((item, idx) => {
           const Icon = item.icon as unknown as ComponentType<{ className?: string }>
-          const active = isItemActive(item, navState, location as unknown as Location)
+          const active = activeL1Id === item.id
           const prevGroup = idx > 0 ? items[idx - 1]?.railGroup : undefined
           const showDivider =
             idx > 0 &&
@@ -161,7 +188,7 @@ export function AppRail({
                   className={
                     isMobileList
                       ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
-                      : 'my-1 h-px w-6 shrink-0 border-0 bg-border/80'
+                      : 'my-1 h-px w-8 shrink-0 border-0 bg-border/80'
                   }
                 />
               )}
@@ -179,129 +206,96 @@ export function AppRail({
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
                 data-testid={`nav-l1-${item.id}`}
-                className={
-                  isMobileList
-                    ? mobileRowClass(active)
-                    : cn(
-                        'group relative grid size-9 place-items-center rounded-lg transition-colors',
-                        active
-                          ? 'bg-primary/10 text-primary'
-                          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                      )
-                }
+                className={isMobileList ? mobileRowClass(active) : railButtonClass(active)}
               >
-                {!isMobileList && active && (
-                  <span className="absolute -left-[14px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
-                )}
-                <Icon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
-                {isMobileList ? (
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                ) : (
-                  <>
-                    <span className="sr-only">{item.label}</span>
-                    <span role="tooltip" className={TOOLTIP_CLASS}>
-                      {item.label}
-                    </span>
-                  </>
-                )}
+                <Icon
+                  className={isMobileList ? 'size-4 shrink-0' : 'size-5 shrink-0'}
+                  aria-hidden="true"
+                />
+                <span
+                  className={
+                    isMobileList
+                      ? 'min-w-0 flex-1 truncate'
+                      : 'w-full truncate text-center text-xs leading-tight'
+                  }
+                >
+                  {item.label}
+                </span>
               </button>
             </Fragment>
           )
         })}
-      </nav>
+      </div>
 
       <div className="flex-1 min-h-2" />
 
-      <button
-        type="button"
-        onClick={onSearch}
-        title="Find (⌘/)"
-        aria-label="Find"
-        data-testid={TEST_IDS.NAV_L1_SEARCH}
+      {/* Bottom Utility Footer: Find (⌘K), Quick Utility Popover, Settings */}
+      <hr
+        aria-orientation="horizontal"
         className={
           isMobileList
-            ? mobileRowClass(false)
-            : 'group relative grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground'
+            ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
+            : 'my-2 h-px w-8 shrink-0 border-0 bg-border/80'
         }
-      >
-        <MagnifyingGlassIcon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
-        {isMobileList ? (
-          <span className="min-w-0 flex-1 truncate">Find</span>
-        ) : (
-          <>
-            <span className="sr-only">Find</span>
-            <span role="tooltip" className={TOOLTIP_CLASS}>
-              Find (⌘/)
-            </span>
-          </>
-        )}
-      </button>
-      {/* Buy Me a Coffee — under Find, above Settings; external link. */}
-      <a
-        href={BUY_ME_A_COFFEE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Buy Me a Coffee"
-        aria-label="Buy Me a Coffee"
-        className={
-          isMobileList
-            ? cn(mobileRowClass(false), 'mt-0.5')
-            : 'group relative mt-1.5 grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground'
-        }
-      >
-        <BuyMeACoffeeIcon className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
-        {isMobileList ? (
-          <span className="min-w-0 flex-1 truncate">Buy Me a Coffee</span>
-        ) : (
-          <>
-            <span className="sr-only">Buy Me a Coffee</span>
-            <span role="tooltip" className={TOOLTIP_CLASS}>
-              Buy Me a Coffee
-            </span>
-          </>
-        )}
-      </a>
+      />
 
-      <button
-        type="button"
-        onClick={() => {
-          closeDrawer()
-          void navigate('/settings/appearance')
-        }}
-        title="Settings"
-        aria-label="Settings"
-        aria-current={isSettingsActive ? 'page' : undefined}
-        data-testid="nav-settings"
+      <div
         className={
           isMobileList
-            ? cn(mobileRowClass(isSettingsActive), 'mt-0.5')
-            : cn(
-                'group relative grid size-9 place-items-center rounded-lg transition-colors mt-1.5',
-                isSettingsActive
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              )
+            ? 'flex w-full flex-col gap-0.5'
+            : 'flex w-full flex-col items-center gap-1'
         }
       >
-        {!isMobileList && isSettingsActive && (
-          <span className="absolute -left-[14px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
-        )}
-        <Settings className={isMobileList ? 'size-4 shrink-0' : 'size-5'} />
-        {isMobileList ? (
-          <span className="min-w-0 flex-1 truncate">Settings</span>
-        ) : (
-          <>
-            <span className="sr-only">Settings</span>
-            {/* Hover/focus popover: label + build version. */}
+        <button
+          type="button"
+          onClick={onSearch}
+          title="Find (⌘K)"
+          aria-label="Find"
+          data-testid={TEST_IDS.NAV_L1_SEARCH}
+          className={isMobileList ? mobileRowClass(false) : railButtonClass(false)}
+        >
+          <MagnifyingGlassIcon
+            className={isMobileList ? 'size-4 shrink-0' : 'size-[18px] shrink-0'}
+            aria-hidden="true"
+          />
+          <span className={isMobileList ? 'min-w-0 flex-1 truncate' : 'text-xs leading-none'}>
+            Find
+          </span>
+        </button>
+
+        <QuickUtilityPopover variant={variant} />
+
+        <button
+          type="button"
+          onClick={() => {
+            closeDrawer()
+            dispatch({ type: 'SET_ACTIVE_L1', id: 'settings' })
+            void navigate('/settings/appearance')
+          }}
+          title="Settings"
+          aria-label="Settings"
+          aria-current={isSettingsActive ? 'page' : undefined}
+          data-testid="nav-settings"
+          className={isMobileList ? mobileRowClass(isSettingsActive) : railButtonClass(isSettingsActive)}
+        >
+          <Settings
+            className={isMobileList ? 'size-4 shrink-0' : 'size-[18px] shrink-0'}
+            aria-hidden="true"
+          />
+          <span className={isMobileList ? 'min-w-0 flex-1 truncate' : 'text-xs leading-none'}>
+            Settings
+          </span>
+          {!isMobileList && (
+            /* Hover/focus popover anchored at bottom edge so it never overlaps L2 sidebar headings. */
             <span
               role="tooltip"
-              className="pointer-events-none absolute bottom-0 left-full z-50 ml-2 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+              className="pointer-events-none absolute bottom-0 left-full z-50 ml-3 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity motion-reduce:transition-none group-focus-within:opacity-100 group-hover:opacity-100"
             >
               Settings (v{APP_VERSION})
             </span>
-          </>
-        )}
-      </button>
-    </>
+          )}
+        </button>
+      </div>
+    </nav>
   )
 }

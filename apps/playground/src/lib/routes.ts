@@ -34,15 +34,15 @@ export function notePath(noteId: string): string {
 
 /** Build a fully-qualified path for a plan view */
 export function planPath(noteId: string): string {
-  return `/note/${noteId}/plan`;
+  return `/note/${encodeURIComponent(noteId)}/plan`;
 }
 
 /** Build a fully-qualified path for the track view */
 export function trackPath(noteId: string, sectionId?: string): string {
   if (sectionId) {
-    return `/note/${noteId}/track/${sectionId}`;
+    return `/note/${encodeURIComponent(noteId)}/track/${encodeURIComponent(sectionId)}`;
   }
-  return `/note/${noteId}/track`;
+  return `/note/${encodeURIComponent(noteId)}/track`;
 }
 
 /** /notebook/:slug — the canonical notebook landing. */

@@ -306,8 +306,10 @@ function computePosition(
 
     const contentLeft = Math.max(0, contentRect.left - editorRect.left);
     const contentRight = contentLeft + Math.max(240, contentRect.width);
+    const visibleRight =
+      editorRect.width > 0 ? Math.min(contentRight, editorRect.width - 8) : contentRight;
     const endLeft = endCoords.left - editorRect.left + 12;
-    const roomAtEnd = contentRight - endLeft;
+    const roomAtEnd = visibleRight - endLeft;
 
     // Hysteresis prevents inline <-> below-line thrashing near the boundary while typing.
     const stayInline = prevBelowLine ? roomAtEnd > 210 : roomAtEnd >= 160;
@@ -316,15 +318,19 @@ function computePosition(
       return {
         top: Math.max(0, rowTop - editorRect.top - 1),
         left: endLeft,
-        maxWidth: roomAtEnd - 4,
+        maxWidth: Math.max(0, roomAtEnd - 4),
         belowLine: false,
       };
     }
 
+    const belowWidth =
+      editorRect.width > 0
+        ? Math.min(contentRect.width, Math.max(0, visibleRight - contentLeft))
+        : contentRect.width;
     return {
       top: endCoords.bottom - editorRect.top + 3,
       left: contentLeft,
-      maxWidth: Math.max(220, contentRect.width),
+      maxWidth: Math.max(160, belowWidth),
       belowLine: true,
     };
   } catch {
@@ -984,7 +990,7 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
           pos.belowLine
             ? "pointer-events-auto bg-card/95 border border-border rounded-md shadow-xs"
             : "pointer-events-none bg-transparent",
-          "transition-opacity duration-100 max-w-full",
+          "transition-opacity duration-100 motion-reduce:transition-none max-w-full overflow-hidden",
         )}
         style={{
           top: pos.top,

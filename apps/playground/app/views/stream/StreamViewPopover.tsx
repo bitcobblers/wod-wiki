@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   Check,
   Plus,
@@ -48,14 +49,26 @@ export function StreamViewPopover({
   onAddToDashboard,
   addToDashboardDisabled = false,
 }: StreamViewPopoverProps) {
+  const [open, setOpen] = useState(false)
   const activeLayout = layout ?? settings.layout
   const fields = getFieldsForLevel(level)
   const visibleSet = new Set(settings.visibleFields)
   const visibleCount = fields.filter((f) => visibleSet.has(f.id)).length
   const hasFooterActions = Boolean(onAddAction || onAddToDashboard || onOpenQuerySettings)
+  const isFiveLayouts = availableLayouts.length === 5
+  const layoutGridClass =
+    availableLayouts.length === 2
+      ? 'grid-cols-2'
+      : availableLayouts.length === 3
+        ? 'grid-cols-3'
+        : availableLayouts.length === 4
+          ? 'grid-cols-2 sm:grid-cols-4'
+          : isFiveLayouts
+            ? 'grid-cols-5'
+            : 'grid-cols-2 sm:grid-cols-3'
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button
@@ -79,11 +92,11 @@ export function StreamViewPopover({
         className="w-80 space-y-3 p-3"
       >
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.065em] text-muted-foreground">
             Layout
           </p>
           <div
-            className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:flex sm:flex-wrap"
+            className={`grid ${layoutGridClass} gap-px overflow-hidden rounded-md border border-border bg-border`}
             role="group"
             aria-label="Stream layout"
           >
@@ -93,16 +106,21 @@ export function StreamViewPopover({
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => onLayoutChange(mode)}
+                  onClick={() => {
+                    onLayoutChange(mode)
+                    setOpen(false)
+                  }}
                   aria-pressed={active}
-                  className={`inline-flex flex-1 min-w-[4.5rem] items-center justify-center gap-1.5 px-2 py-1.5 text-xs transition-colors max-lg:min-h-11 ${
+                  className={`inline-flex items-center justify-center text-xs transition-colors motion-reduce:transition-none max-lg:min-h-11 ${
+                    isFiveLayouts ? 'flex-col gap-1 px-1 py-2' : 'gap-1.5 px-2 py-1.5'
+                  } ${
                     active
                       ? 'bg-primary/12 font-semibold text-primary'
                       : 'bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground'
                   }`}
                 >
                   <LayoutIcon mode={mode} className="size-3.5 shrink-0" />
-                  <span>{LAYOUT_LABEL[mode]}</span>
+                  <span className="truncate">{LAYOUT_LABEL[mode]}</span>
                 </button>
               )
             })}
@@ -158,7 +176,10 @@ export function StreamViewPopover({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={onAddAction}
+                onClick={() => {
+                  setOpen(false)
+                  onAddAction()
+                }}
                 data-testid={TEST_IDS.STREAM_VIEW_ADD_ACTION}
                 className="h-8 max-lg:min-h-11 w-full justify-start gap-2 rounded-sm text-xs font-medium"
               >
@@ -172,7 +193,10 @@ export function StreamViewPopover({
                 variant="ghost"
                 size="sm"
                 disabled={addToDashboardDisabled}
-                onClick={onAddToDashboard}
+                onClick={() => {
+                  setOpen(false)
+                  onAddToDashboard()
+                }}
                 data-testid={TEST_IDS.SAVE_STREAM_QUERY}
                 className="h-8 max-lg:min-h-11 w-full justify-start gap-2 rounded-sm text-xs font-medium"
               >
@@ -185,7 +209,10 @@ export function StreamViewPopover({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={onOpenQuerySettings}
+                onClick={() => {
+                  setOpen(false)
+                  onOpenQuerySettings()
+                }}
                 className="h-8 max-lg:min-h-11 w-full justify-start rounded-sm text-xs"
               >
                 Configure view defaults…

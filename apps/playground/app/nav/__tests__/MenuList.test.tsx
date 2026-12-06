@@ -71,11 +71,13 @@ describe('MenuList', () => {
     );
 
     const active = screen.getByText('Session Insights').closest('button')!;
+    expect(active.getAttribute('aria-current')).toBe('page');
     expect(active.className).toContain('bg-primary/10');
     expect(active.className).toContain('font-semibold');
     expect(active.className).toContain('text-primary');
 
     const inactive = screen.getByText('Welcome').closest('button')!;
+    expect(inactive.getAttribute('aria-current')).toBeNull();
     expect(inactive.className).not.toContain('bg-primary/10');
     expect(inactive.className).not.toContain('text-primary');
     expect(inactive.className).toContain('text-muted-foreground');

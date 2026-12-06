@@ -268,6 +268,9 @@ function deriveWorkout(
   if (cleanPath.startsWith('/results/')) {
     return { name: 'Result', content: PLAYGROUND_CONTENT, category: 'Results' }
   }
+  if (cleanPath === '/settings/library/calcs') {
+    return { name: 'Calculations', content: PLAYGROUND_CONTENT, category: 'Settings' }
+  }
   if (cleanPath === '/settings' || cleanPath.startsWith('/settings/')) {
     return { name: 'Settings', content: PLAYGROUND_CONTENT, category: 'Settings' }
   }
