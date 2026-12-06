@@ -13,7 +13,7 @@ import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentPro
 import { storageService } from '@/services/storage'
 import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
-import { dayPath, notePath, pagePath, ROUTE_PATTERNS, runPath } from '../lib/routes'
+import { dayPath, notePath, pagePath, ROUTE_PATTERNS } from '../lib/routes'
 import { appendWidget, notebookOriginOfItem, resolveEntityScope } from '@bitcobblers/wod-wiki-wql'
 import { isNoteEditable, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
 import { journalSchedule, subscribeSchedule } from '../services/journalSchedule'
@@ -40,7 +40,7 @@ import { localDateKey } from '@/lib/dateFormat'
 import type { HistoryRecord } from '@/types/history'
 import type { Session } from '@/types/storage'
 import { onResultSaved } from '@/services/resultRecorder'
-import { pendingRuntimes } from '../runtimeStore'
+import { launchCapturedWorkoutRun } from '../lib/launchWorkoutRun'
 import type { ScriptBlock } from '@/components/Editor/types'
 import { useNotePageNav } from './shared/useNotePageNav'
 import { useNoteActions } from './shared/useNoteActions'
@@ -459,19 +459,12 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           );
           const refreshedRaw = await storageService.getNote(captured.note.id).catch(() => undefined);
           if (refreshedRaw) setRawNote(refreshedRaw);
-          pendingRuntimes.set(captured.session.id, {
-            block: captured.block,
-            noteId: captured.note.id,
-            captured,
-            returnTo: notePath(captured.note.id),
-          });
-          void navigate(runPath(captured.session.id));
+          launchCapturedWorkoutRun(captured, navigate, { returnTo: notePath(captured.note.id) });
           return;
         }
         const captured = await draft.captureForRun(block, uuidv7());
         const targetNoteId = captured.note.id;
-        pendingRuntimes.set(captured.session.id, { block: captured.block, noteId: targetNoteId, captured, returnTo: notePath(targetNoteId) });
-        void navigate(runPath(captured.session.id));
+        launchCapturedWorkoutRun(captured, navigate, { returnTo: notePath(targetNoteId) });
       } catch (err) {
         toast({
           title: 'Workout not started',
@@ -1010,8 +1003,8 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       noteBlocks={isReadOnly ? (entry.blocks ?? {}) : draft.committedBlocks}
                       sourceRevision={isReadOnly ? (entry.sourceRevision ?? 1) : draft.committedRevision}
                       readonly={isReadOnly}
-                      enableInlineRuntime={!ownershipMeta.isNonOwned}
-                      onStartWorkout={ownershipMeta.isNonOwned ? handleStartWorkout : undefined}
+                      enableInlineRuntime={false}
+                      onStartWorkout={handleStartWorkout}
                       theme={theme}
                       showLineNumbers={false}
                       onCompleteWorkout={handleCompleteWorkout}

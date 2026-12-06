@@ -49,7 +49,7 @@ import { resolveStreamProfile } from './views/stream/streamProfile'
 import { applyRouteWqlConfig, useAppliedRouteWqlConfig } from './lib/routeWqlConfig'
 import { PaletteQuerySettings } from './components/organisms/wql/PaletteQuerySettings'
 import { CastButtonRpc } from '@/components/organisms/cast/CastButtonRpc'
-import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
+import { GlobalHaltedRunBar } from './components/organisms/GlobalHaltedRunBar'
 import { CanvasPage } from '@/panels/page-shells'
 import { ChallengeHeaderBadge } from './components/molecules/ChallengeHeaderBadge'
 import { getChallengeSectionMap } from './canvas/parseCanvasMarkdown'
@@ -532,9 +532,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       />
       <div className="flex flex-col h-full min-h-[calc(100vh-theme(spacing.20))]">
         <div className="flex-1 flex flex-col min-h-0">
-          {(view.page === 'home' || location.pathname === '/' || location.pathname === '/journal' || location.pathname === '/sessions') && (
-            <HaltedRunNotice />
-          )}
+          <GlobalHaltedRunBar />
           {renderShell(renderInner[view.page]())}
         </div>
       </div>
