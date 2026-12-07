@@ -48,8 +48,10 @@ import {
   extractPropertyRulesFromMeta,
   getNotePublicationSummary,
   isFindQuery,
+  KNOWN_SECTION_WIDGETS,
   makeNotebookLinkId,
   MemoryFeedTree,
+  parseDocumentSections,
   parseQuery,
   prepareJournalSessionRun,
   promoteNoteToNotebooks,
@@ -471,7 +473,6 @@ export class DomainScenarioHarness {
     );
     runtime.analyticsContext = analyticsContext;
     runtime.setAnalyticsEngine(engine);
-
     runtime.subscribeToOutput(() => {});
     runtime.do(new StartSessionAction());
     if (

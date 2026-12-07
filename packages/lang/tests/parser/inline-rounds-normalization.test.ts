@@ -127,4 +127,39 @@ describe('inline rounds normalization (parser output)', () => {
         expect(JSON.stringify(parseScript(source).statements))
             .toBe(JSON.stringify(parseScript(source).statements));
     });
+
+    it('WW-212: bare rep-scheme headers stay single statements without phantom empty children', () => {
+        for (const source of ['21-15-9', '(21-15-9)', 'Rounds of 21-15-9', 'FOR TIME (21-15-9)']) {
+            const script = parseScript(source);
+            expect(script.statements).toHaveLength(1);
+            expect(script.statements[0]!.children).toEqual([]);
+            expect(metricOf(script.statements[0]!, MetricType.Rounds)?.value).toBe(3);
+        }
+    });
+
+    it('WW-212: unindented 21-15-9 / Thrusters 42.5 kg / Pull-ups adopts contiguous movement lines as children', () => {
+        for (const source of [
+            '21-15-9\nThrusters 42.5 kg\nPull-ups',
+            '(21-15-9)\nThrusters 42.5 kg\nPull-ups',
+            'FOR TIME (21-15-9)\nThrusters 42.5 kg\nPull-ups',
+        ]) {
+            const script = parseScript(source);
+            expect(script.statements).toHaveLength(3);
+            const [rounds, thrusters, pullups] = script.statements;
+            expect(rounds!.children).toEqual([[thrusters!.id], [pullups!.id]]);
+            expect(thrusters!.parent).toBe(rounds!.id);
+            expect(pullups!.parent).toBe(rounds!.id);
+            expect(metricOf(thrusters!, MetricType.Effort)?.value).toBe('Thrusters');
+            expect(metricOf(thrusters!, MetricType.Resistance)?.value).toEqual({ amount: 42.5, unit: 'kg' });
+            expect(metricOf(pullups!, MetricType.Effort)?.value).toBe('Pull-ups');
+        }
+    });
+
+    it('WW-212: unindented adoption stops at a blank line or subsequent header', () => {
+        const script = parseScript('21-15-9\nThrusters 42.5 kg\nPull-ups\n\n5:00 Cool down');
+        expect(script.statements).toHaveLength(4);
+        const [rounds, thrusters, pullups, cooldown] = script.statements;
+        expect(rounds!.children).toEqual([[thrusters!.id], [pullups!.id]]);
+        expect(cooldown!.parent).toBeUndefined();
+    });
 });
