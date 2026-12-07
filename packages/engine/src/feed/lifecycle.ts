@@ -1,12 +1,30 @@
-import type { Note } from '@bitcobblers/wod-wiki-core';
-import { parseEffortFile, parseEquipmentFile } from '@bitcobblers/wod-wiki-lang';
+import {
+  notebookSlugFromId,
+  toNotebookId,
+  type Note,
+  type ScopedPropertyOverride,
+  type Tag,
+  type TagContribution,
+  type TagTypeRecord,
+} from '@bitcobblers/wod-wiki-core';
+import {
+  documentToEffort,
+  documentToEquipment,
+  documentToTag,
+  parseEffortFile,
+  parseEquipmentFile,
+} from '@bitcobblers/wod-wiki-lang';
 import type { IStorage, IStorageTransaction } from '@bitcobblers/wod-wiki-storage';
+import { readFrontmatterMeta } from '../exchange';
+import { makeScopedOverrideId } from '../notebook/propertyInheritance';
 import {
   FEED_INDEX_META_PREFIX,
   emptySeedMeta,
+  notebookSlugForChunkId,
   seedMetaKey,
   seedPrecedenceRank,
   type FeedOfflinePolicy,
+  type NotebookOverrideEntry,
   type SeedMetaRecord,
 } from '../seed/contract';
 
@@ -17,6 +35,7 @@ export interface FeedSubscriptionEntry {
   subscribed: boolean;
   notebookIds?: string[] | null;
   offlinePolicy?: FeedOfflinePolicy;
+  offlineNotebookIds?: string[];
   autoSync?: boolean;
   checkedAt?: number | null;
   hidden?: boolean;
@@ -360,8 +379,10 @@ export async function removeFeedNotebookContent(
   feedId: string,
   chunkId: string,
 ): Promise<RemoveSeedSourceResult> {
+  const nbSlug = notebookSlugForChunkId(chunkId) ?? notebookSlugFromId(chunkId);
+  const targetNbId = nbSlug ? toNotebookId(nbSlug) : undefined;
   return storage.transaction(
-    ['notes', 'attachments', 'tags', 'note_tags', 'block_index', 'block_efforts', 'block_equipment', 'page_notes', 'schedule_items', 'sessions', 'meta'],
+    ['notes', 'attachments', 'tags', 'note_tags', 'block_index', 'block_efforts', 'block_equipment', 'page_notes', 'schedule_items', 'sessions', 'property_overrides', 'meta'],
     'readwrite',
     async (tx) => {
       const notes = tx.readwrite('notes');
@@ -379,11 +400,193 @@ export async function removeFeedNotebookContent(
         else deleted++;
       }
 
+      if (targetNbId) {
+        try {
+          const overrideStore = tx.readwrite('property_overrides');
+          for (const ov of await overrideStore.getAllFromIndex('by-notebook', targetNbId)) {
+            if (ov.seedOrigin === 'seed' && ov.feedSourceId === feedId) {
+              await overrideStore.delete(ov.id);
+            }
+          }
+        } catch {
+          // Optional index or store on lightweight test doubles
+        }
+      }
+
       await pruneOrphanTags(tx, touchedTagIds);
       await tx.readwrite('meta').delete(`${FEED_INDEX_META_PREFIX}${feedId}:${chunkId}`);
       return { deleted, preservedPinned };
     },
   );
+}
+
+function tagContributionsFromParsed(parsed: {
+  metrics: Record<string, string | number | readonly string[]>;
+  summaries: Record<string, string>;
+  widgets?: Record<string, string>;
+  tags: string[];
+  functions: string[];
+}): TagContribution[] {
+  const contributions: TagContribution[] = [];
+  for (const [mKey, mVal] of Object.entries(parsed.metrics)) {
+    if (typeof mVal !== 'string' && typeof mVal !== 'number') continue;
+    const strVal = String(mVal).trim();
+    const qtyMatch = strVal.match(/^([+-]?\d+(?:\.\d+)?)\s*([A-Za-z%/][\w%/.-]*)$/);
+    if (qtyMatch) {
+      contributions.push({ kind: 'metric', type: mKey, value: Number(qtyMatch[1]), unit: qtyMatch[2] });
+    } else {
+      contributions.push({ kind: 'metric', type: mKey, value: mVal });
+    }
+  }
+  for (const [sKey, sExpr] of Object.entries(parsed.summaries)) {
+    contributions.push({ kind: 'metric', type: `summaries.${sKey}`, value: sExpr });
+  }
+  for (const [wKey, wSpec] of Object.entries(parsed.widgets ?? {})) {
+    contributions.push({ kind: 'metric', type: `widgets.${wKey}`, value: wSpec });
+  }
+  for (const tSlug of parsed.tags) {
+    contributions.push({ kind: 'tag', slug: tSlug });
+  }
+  for (const fnName of parsed.functions) {
+    contributions.push({ kind: 'function', name: fnName });
+  }
+  return contributions;
+}
+
+/**
+ * Ingest lightweight per-notebook Property Note overrides from a `NotebookIndex`
+ * into `property_overrides` (works in both `index-only` and `offline-full` modes).
+ * User-origin overrides are never overwritten, and stale seed overrides for that
+ * `(feedId, notebookId)` are pruned cleanly.
+ */
+export async function applyNotebookIndexOverrides(
+  storage: IStorage,
+  input: {
+    feedId: string;
+    notebookId: string;
+    overrides?: readonly NotebookOverrideEntry[];
+    importedAt?: number;
+  },
+): Promise<{ upserted: number; deleted: number }> {
+  const nbSlug = notebookSlugForChunkId(input.notebookId) ?? notebookSlugFromId(input.notebookId);
+  if (!nbSlug) return { upserted: 0, deleted: 0 };
+  const scope = toNotebookId(nbSlug);
+  const now = input.importedAt ?? Date.now();
+  const entries = input.overrides ?? [];
+
+  return storage.transaction(['property_overrides'], 'readwrite', async (tx) => {
+    const store = tx.readwrite('property_overrides');
+    let existing: ScopedPropertyOverride[] = [];
+    try {
+      existing = await store.getAllFromIndex('by-notebook', scope);
+    } catch {
+      existing = (await store.getAll()).filter((ov) => ov.notebookId === scope);
+    }
+    const existingById = new Map(existing.map((ov) => [ov.id, ov]));
+    const wantedIds = new Set<string>();
+    const toPut: ScopedPropertyOverride[] = [];
+
+    for (const entry of entries) {
+      const cleanSlug = entry.slug.trim().toLowerCase();
+      if (!cleanSlug) continue;
+      const ovId = makeScopedOverrideId(scope, entry.kind, cleanSlug);
+      wantedIds.add(ovId);
+      const prior = existingById.get(ovId);
+      // User-origin overrides are untouchable on feed sync.
+      if (prior && prior.seedOrigin !== 'seed') continue;
+
+      const ownerNoteId = `override/${nbSlug}/${entry.kind}/${cleanSlug}`;
+      let payload: Record<string, unknown> | undefined;
+      let label = entry.label || cleanSlug;
+
+      if (entry.kind === 'effort') {
+        const parsed = documentToEffort(entry.rawContent);
+        if (parsed.errors.length === 0) {
+          label = parsed.effort.label || label;
+          payload = {
+            ...parsed.effort,
+            slug: cleanSlug,
+            label,
+            ownerNoteId,
+            sourceId: scope,
+          } as unknown as Record<string, unknown>;
+        }
+      } else if (entry.kind === 'equipment') {
+        const parsed = documentToEquipment(entry.rawContent);
+        if (parsed.errors.length === 0) {
+          label = parsed.equipment.label || label;
+          payload = {
+            ...parsed.equipment,
+            slug: cleanSlug,
+            label,
+            ownerNoteId,
+            sourceId: scope,
+          } as unknown as Record<string, unknown>;
+        }
+      } else if (entry.kind === 'tag') {
+        const parsed = documentToTag(entry.rawContent, 'tag');
+        if (parsed.errors.length === 0) {
+          const resolvedCat = parsed.tag.category || 'tag';
+          label = parsed.tag.label || label;
+          const tagRow: Tag = {
+            id: parsed.tag.id || `${input.feedId}:${ownerNoteId}`,
+            label: cleanSlug,
+            ...(resolvedCat !== 'tag' ? { type: resolvedCat } : {}),
+            contributions: tagContributionsFromParsed(parsed.tag),
+            createdAt: now,
+          };
+          payload = tagRow as unknown as Record<string, unknown>;
+        }
+      } else {
+        const parsed = documentToTag(entry.rawContent, 'tag');
+        const fm = readFrontmatterMeta(entry.rawContent);
+        const contributions = tagContributionsFromParsed(parsed.tag);
+        label = (typeof fm['label'] === 'string' && fm['label'].trim()) || label;
+        const ttRow: TagTypeRecord = {
+          id: `${input.feedId}:${ownerNoteId}`,
+          name: cleanSlug,
+          label,
+          ...(typeof fm['color'] === 'string' && fm['color'].trim() ? { color: fm['color'].trim() } : {}),
+          ...(contributions.length > 0 ? { contributions } : {}),
+          createdAt: now,
+        };
+        payload = ttRow as unknown as Record<string, unknown>;
+      }
+
+      toPut.push({
+        id: ovId,
+        notebookId: scope,
+        kind: entry.kind,
+        slug: cleanSlug,
+        label,
+        ownerNoteId,
+        rawContent: entry.rawContent,
+        ...(payload ? { payload } : {}),
+        seedOrigin: 'seed',
+        feedSourceId: input.feedId,
+        updatedAt: now,
+      });
+    }
+
+    if (toPut.length > 0) {
+      await store.putMany(toPut);
+    }
+
+    let deleted = 0;
+    for (const prior of existing) {
+      if (
+        prior.seedOrigin === 'seed' &&
+        prior.feedSourceId === input.feedId &&
+        prior.notebookId === scope &&
+        !wantedIds.has(prior.id)
+      ) {
+        await store.delete(prior.id);
+        deleted++;
+      }
+    }
+
+    return { upserted: toPut.length, deleted };
+  });
 }
 
 /**

@@ -46,6 +46,7 @@ import { getNoteNotebooks, makeNotebookLinkId } from '../notebook/membership';
 import {
   composeNoteMarkdown,
   csvToTelemetryBundle,
+  extractTypedTags,
   parseFrontmatterDateMs,
   parseNoteMarkdown,
   readFrontmatterMeta,
@@ -664,7 +665,7 @@ export async function materializeCachedRemoteRecord(
   const now = Date.now();
 
   return storage.transaction(
-    ['notes', 'block_revisions', 'block_index', 'block_efforts', 'block_equipment'],
+    ['notes', 'block_revisions', 'block_index', 'block_efforts', 'block_equipment', 'tags', 'note_tags'],
     'readwrite',
     async (tx) => {
       const notesStore = tx.readwrite('notes');
@@ -777,6 +778,38 @@ export async function materializeCachedRemoteRecord(
       if (blockIndex.length > 0) await blockIndexStore.putMany(blockIndex);
       if (blockEfforts.length > 0) await blockEffortsStore.putMany(blockEfforts);
       if (blockEquipment.length > 0) await blockEquipmentStore.putMany(blockEquipment);
+
+      const noteTagsStore = tx.readwrite('note_tags');
+      const tagsStore = tx.readwrite('tags');
+      await clearRowsByNoteIndex(noteTagsStore, canonicalId, (r) => r.id);
+      const extractedTags = extractTypedTags(input.seedRow.content);
+      if (extractedTags.length > 0) {
+        const allTags = await tagsStore.getAll();
+        const tagsByLabel = new Map(allTags.map((t) => [t.label, t]));
+        const changedTags: Tag[] = [];
+        const newLinks: NoteTag[] = [];
+        const seenTagIds = new Set<string>();
+        for (const item of extractedTags) {
+          let tag = tagsByLabel.get(item.label);
+          if (!tag) {
+            const tagId = await seedNoteId(`tag:${item.label}`);
+            tag = { id: tagId, label: item.label, ...(item.type ? { type: item.type } : {}), createdAt: now };
+            tagsByLabel.set(item.label, tag);
+            changedTags.push(tag);
+          } else if (item.type && !tag.type) {
+            tag = { ...tag, type: item.type };
+            tagsByLabel.set(item.label, tag);
+            changedTags.push(tag);
+          }
+          if (!seenTagIds.has(tag.id)) {
+            seenTagIds.add(tag.id);
+            newLinks.push({ id: `${canonicalId}:${tag.id}`, noteId: canonicalId, tagId: tag.id });
+          }
+        }
+        if (changedTags.length > 0) await tagsStore.putMany(changedTags);
+        if (newLinks.length > 0) await noteTagsStore.putMany(newLinks);
+      }
+
       return cachedNote;
     },
   );

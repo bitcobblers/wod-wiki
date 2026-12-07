@@ -250,8 +250,8 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     await app.goto('/settings/sync');
     const row = page.getByTestId('feed-source-e2e-readonly-run-feed');
     await expect(row).toBeVisible();
-    await row.getByTestId('feed-more-e2e-readonly-run-feed').locator('summary').click();
-    await row.getByTestId('feed-unsubscribe-e2e-readonly-run-feed').click();
+    await row.getByTestId('feed-more-e2e-readonly-run-feed').click();
+    await page.getByTestId('feed-unsubscribe-e2e-readonly-run-feed').click();
     const confirmDialog = page.getByRole('dialog');
     await expect(confirmDialog).toBeVisible();
     await confirmDialog.getByRole('button', { name: 'Unsubscribe', exact: true }).click();

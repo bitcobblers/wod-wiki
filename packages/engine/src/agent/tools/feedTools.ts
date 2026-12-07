@@ -42,6 +42,10 @@ const feedManageInputSchema = z.strictObject({
   notebookSlug: z.string().optional().describe('Optional Notebook slug filter when publishing.'),
   name: z.string().optional().describe('Optional Feed display name when publishing or subscribing.'),
   description: z.string().optional().describe('Optional Feed description when publishing.'),
+  promoteGlobalOverrides: z
+    .boolean()
+    .optional()
+    .describe('Opt-in flag when publishing a Notebook to promote referenced Global Overrides from notebook/custom into the published bundle (default false).'),
   files: z
     .array(
       z.strictObject({
@@ -81,6 +85,7 @@ export const wodFeedManageTool = defineAgentTool({
         chunkCount: number;
         subscribed?: boolean;
         offlinePolicy?: 'index-only' | 'offline-full';
+        offlineNotebookIds?: string[];
         autoSync?: boolean;
       }> = [];
       for (const row of metaRows) {
@@ -102,6 +107,7 @@ export const wodFeedManageTool = defineAgentTool({
             chunkCount: Object.keys(obj.chunks ?? {}).length,
             subscribed: sub?.subscribed ?? true,
             offlinePolicy: sub?.offlinePolicy ?? (sourceId === 'core' ? 'offline-full' : 'index-only'),
+            offlineNotebookIds: sub?.offlineNotebookIds ?? [],
             autoSync: sub?.autoSync ?? (sourceId === 'core'),
           });
         }
@@ -227,6 +233,7 @@ export const wodFeedManageTool = defineAgentTool({
         notebookSlug: args.notebookSlug,
         name: args.name,
         description: args.description,
+        ...(args.promoteGlobalOverrides ? { promoteGlobalOverrides: true } : {}),
       });
       await ctx.onMutated?.(['meta', 'property_overrides']);
       return {

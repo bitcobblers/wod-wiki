@@ -43,6 +43,7 @@ import {
   type ResolvedRemoteWorkout,
 } from '@/services/feed/feedCatalog';
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent';
+import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices';
 import { createJournalNoteFromWorkout } from '../services/journalWorkout';
 import { pendingRuntimes } from '../runtimeStore';
 import { dayPath, notePath, runPath } from '../lib/routes';
@@ -86,6 +87,12 @@ export function NotebookItemPage({
   const remoteParam = searchParams.get('remote') ?? undefined;
 
   const files = useSeedContent();
+  useEffect(() => {
+    void preloadScopedEditorCatalog(toNotebookId(slug));
+    return () => {
+      void preloadScopedEditorCatalog(undefined);
+    };
+  }, [slug]);
   const [storedNote, setStoredNote] = useState<Note | null>(null);
   const [resolvedRemote, setResolvedRemote] = useState<ResolvedRemoteWorkout | null>(null);
   const [resolvingNote, setResolvingNote] = useState(true);

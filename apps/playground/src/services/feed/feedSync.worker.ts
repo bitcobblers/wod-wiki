@@ -28,6 +28,7 @@ interface WorkerSourceSpec {
   notebookIds?: string[];
   granularRecords?: boolean;
   offlinePolicy?: FeedOfflinePolicy;
+  offlineNotebookIds?: string[] | null;
 }
 
 interface RunMessage {
@@ -79,6 +80,7 @@ ctx.onmessage = (event: MessageEvent<RunMessage>): void => {
             notebookIds: spec.notebookIds,
             granularRecords: spec.granularRecords ?? true,
             ...(spec.offlinePolicy ? { offlinePolicy: spec.offlinePolicy } : {}),
+            ...(spec.offlineNotebookIds !== undefined ? { offlineNotebookIds: spec.offlineNotebookIds } : {}),
           },
           { storage, owner: msg.owner, now: Date.now, force: msg.force, probeManifests: msg.probeManifests, background: msg.background },
           {

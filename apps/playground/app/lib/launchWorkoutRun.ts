@@ -161,16 +161,28 @@ export function launchCapturedWorkoutRun(
 export function launchResumedCheckpointRun(
   cp: LiveRunCheckpoint,
   navigate: RunNavigateFn,
-  options: { returnTo?: string | null; replace?: boolean } = {},
+  options: {
+    returnTo?: string | null
+    replace?: boolean
+    tags?: NonNullable<Parameters<typeof createParser>[0]>['tags']
+    references?: NonNullable<Parameters<typeof createParser>[0]>['references']
+  } = {},
 ): LaunchWorkoutRunResult {
   const content = cp.blockContent ?? ''
+  const parserOpts =
+    options.tags || options.references
+      ? {
+          ...(options.tags ? { tags: options.tags } : {}),
+          ...(options.references ? { references: options.references } : {}),
+        }
+      : undefined
   const block: ScriptBlock = {
     id: cp.blockId,
     dialect: (cp.blockDialect as ScriptBlock['dialect']) ?? 'time',
     startLine: 0,
     endLine: Math.max(0, content.split('\n').length - 1),
     content,
-    statements: content ? createParser().read(content).statements : [],
+    statements: content ? createParser(parserOpts).read(content).statements : [],
     state: 'idle',
     version: cp.blockVersion ?? 1,
     createdAt: cp.startedAt,

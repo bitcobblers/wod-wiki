@@ -198,21 +198,25 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
       'Edited on mobile after create.',
     );
 
-    // 2. Desktop inline edit on bundled /equipment/kettlebell auto-clones to kettlebell-custom
+    // 2. Desktop Override globally on bundled /equipment/kettlebell saves under override/custom/ without mutating bundled
     await app.page.setViewportSize(VIEWPORTS[0]!);
     await app.seed.bundledEquipment();
     const kettlebell = await app.properties.openEquipment('kettlebell');
     await kettlebell.waitForDetailLoaded();
 
+    await app.page.getByTestId(TEST_IDS.PROPERTY_LAYER_OVERRIDE_GLOBAL).click();
+    await expect(
+      app.page.getByTestId(`${TEST_IDS.PROPERTY_LAYER_PILL_PREFIX}notebook/custom`),
+    ).toBeVisible({ timeout: 15_000 });
     await app.page.getByRole('button', { name: 'Show property details' }).first().click();
     const labelInput = kettlebell.notebookEditor().locator('.cm-frontmatter-preview').getByLabel('Value for label');
     await labelInput.fill('Kettlebell Heavy');
     await labelInput.press('Enter');
 
-    await expect(app.page).toHaveURL(/\/equipment\/kettlebell-custom$/, { timeout: 15_000 });
+    await expect(app.page).toHaveURL(/\/equipment\/kettlebell$/, { timeout: 15_000 });
     await expect(kettlebell.detailSource()).toContainText('Custom');
     await expect
-      .poll(() => getNoteContentByRouteId(app.page, 'equipment/kettlebell-custom'), { timeout: 15_000 })
+      .poll(() => getNoteContentByRouteId(app.page, 'override/custom/equipment/kettlebell'), { timeout: 15_000 })
       .toContain('Kettlebell Heavy');
     await expect
       .poll(() => getNoteContentByRouteId(app.page, 'equipment/kettlebell'))
@@ -224,7 +228,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     await app.page.getByRole('button', { name: 'Show property details' }).first().click();
     await expect(
       kettlebell.notebookEditor().locator('.cm-frontmatter-preview').getByLabel('Value for label'),
-    ).toHaveValue('Kettlebell Heavy (Custom)');
+    ).toHaveValue('Kettlebell Heavy');
 
     // 3. Unknown Equipment slug renders recoverable not-found view
     const missing = await app.properties.openEquipment('nonexistent-apparatus-12345');

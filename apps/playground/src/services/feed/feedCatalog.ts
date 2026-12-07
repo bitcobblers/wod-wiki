@@ -909,6 +909,18 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
           indexPath: nbSummary.indexPath,
           subscribed: isNotebookSubscribed(src.id, nbSummary.notebookId),
           installed: Boolean(chunkMeta || indexedMeta),
+          indexed: Boolean(indexedMeta),
+          offlineReady: Boolean(chunkMeta),
+          ...(nbSummary.overrideCount !== undefined
+            ? { overrideCount: nbSummary.overrideCount }
+            : indexedMeta?.overrideCount !== undefined
+              ? { overrideCount: indexedMeta.overrideCount }
+              : {}),
+          ...(nbSummary.overrideCounts !== undefined
+            ? { overrideCounts: nbSummary.overrideCounts }
+            : indexedMeta?.overrideCounts !== undefined
+              ? { overrideCounts: indexedMeta.overrideCounts }
+              : {}),
           origin: 'feed',
         });
       }
@@ -937,6 +949,10 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
           indexPath: `indexes/notebooks/${chunk.id}.json`,
           subscribed: isNotebookSubscribed(src.id, chunk.id),
           installed: Boolean(chunkMeta || indexedMeta),
+          indexed: Boolean(indexedMeta),
+          offlineReady: Boolean(chunkMeta),
+          ...(indexedMeta?.overrideCount !== undefined ? { overrideCount: indexedMeta.overrideCount } : {}),
+          ...(indexedMeta?.overrideCounts !== undefined ? { overrideCounts: indexedMeta.overrideCounts } : {}),
           origin: 'feed',
         });
       }
@@ -963,6 +979,10 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
           indexPath: `indexes/notebooks/${def.chunkId}.json`,
           subscribed: isNotebookSubscribed(src.id, def.chunkId),
           installed: Boolean(chunkMeta || indexedMeta),
+          indexed: Boolean(indexedMeta),
+          offlineReady: Boolean(chunkMeta),
+          ...(indexedMeta?.overrideCount !== undefined ? { overrideCount: indexedMeta.overrideCount } : {}),
+          ...(indexedMeta?.overrideCounts !== undefined ? { overrideCounts: indexedMeta.overrideCounts } : {}),
           origin: 'feed',
         });
       }
@@ -974,7 +994,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
 
 export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
   async getAllFeeds(): Promise<FeedSourceCatalogRow[]> {
-    const [{ catalogs, checkpoints }, outbound] = await Promise.all([
+    const [{ catalogs, checkpoints, indexes }, outbound] = await Promise.all([
       readAllMetaMaps(),
       getOutboundFeedStatus().catch(
         (): OutboundFeedStatus => ({
@@ -1022,7 +1042,17 @@ export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
       const manifest = catalogs.get(src.id);
       const cp = checkpoints.get(seedMetaKey(src.id));
       const sub = src.id === 'core' ? true : isFeedSubscribed(src.id);
-      const installed = (cp?.seedVersion ?? 0) > 0;
+      const offlineReady = (cp?.seedVersion ?? 0) > 0;
+      const feedIndexPrefix = `${FEED_INDEX_META_PREFIX}${src.id}:`;
+      let hasIndexedNb = false;
+      for (const idxKey of indexes.keys()) {
+        if (idxKey.startsWith(feedIndexPrefix)) {
+          hasIndexedNb = true;
+          break;
+        }
+      }
+      const indexed = offlineReady || (sub && (hasIndexedNb || Boolean(manifest && manifest.version > 0)));
+      const installed = indexed;
       const fallbackNbs = notebooksOfFeed(src.id);
 
       const notebookCount = manifest?.notebooks
@@ -1045,7 +1075,15 @@ export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
 
       const localVer = cp?.seedVersion || undefined;
       const remoteVer = manifest?.version;
-      const updateAvailable = Boolean(sub && localVer && remoteVer && remoteVer > localVer);
+      const indexUpdateAvailable =
+        Boolean(sub && manifest?.notebooks?.length) &&
+        (manifest?.notebooks ?? []).some((nb) => {
+          const cached = indexes.get(feedIndexMetaKey(src.id, nb.notebookId));
+          if (!cached) return false;
+          return nb.version > (cached.version ?? 0) || Boolean(nb.sha256 && cached.sha256 !== nb.sha256);
+        });
+      const updateAvailable =
+        Boolean(sub && localVer && remoteVer && remoteVer > localVer) || indexUpdateAvailable;
 
       rows.push({
         id: src.id,
@@ -1056,6 +1094,8 @@ export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
         tier: src.id === 'core' ? 'core' : (src.tier ?? 'imported'),
         subscribed: sub,
         installed,
+        indexed,
+        offlineReady,
         notebookCount,
         itemCount: manifestItemCount || cpNoteCount,
         localVersion: localVer,

@@ -17,6 +17,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { v7 as uuidv7 } from 'uuid';
 import { Copy, Eye, Trash2 } from 'lucide-react';
 import {
+  GLOBAL_OVERRIDE_SCOPE,
   deleteScopedPropertyOverride,
   listScopedPropertyOverrides,
   notebookSlugFromId,
@@ -49,7 +50,13 @@ import type { ScriptBlock } from '@/components/Editor/types';
 import type { Session } from '@/types/storage';
 import { storageService } from '@/services/storage';
 import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
-import { ensureEditableBodyLine, readCreateDraft, writeCreateDraft, clearCreateDraft } from '../hooks/usePropertyNote';
+import {
+  ensureEditableBodyLine,
+  readCreateDraft,
+  writeCreateDraft,
+  clearCreateDraft,
+  useScopedPropertyLayers,
+} from '../hooks/usePropertyNote';
 import { useEffortContent } from '../hooks/useEffortContent';
 import { useEditorSave } from '../hooks/useEditorSave';
 import { useNotePageNav } from './shared/useNotePageNav';
@@ -89,6 +96,7 @@ import { queryService } from '@/services/queryService';
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog';
 import { pendingRuntimes } from '../runtimeStore';
 import { PropertyOverrideSheet } from '@/components/organisms/notebook/PropertyOverrideSheet';
+import { PropertyLayerStrip } from '@/components/organisms/notebook/PropertyLayerStrip';
 /* ── Resolved view (inline widget) ─────────────────────────────────────────── */
 
 function EffortResolvedInline({ resolved, effort }: { resolved: ResolvedEffort; effort: IEffort }) {
@@ -104,16 +112,16 @@ function EffortResolvedInline({ resolved, effort }: { resolved: ResolvedEffort; 
       <div className="grid grid-cols-2 gap-4 text-sm">
         <div>
           <p className="text-xs text-muted-foreground uppercase">Effective MET</p>
-          <p className="text-xl font-bold">{resolved.met.toFixed(1)}</p>
+          <p className="text-xl font-bold tabular-nums">{resolved.met.toFixed(1)}</p>
           {Math.abs(resolved.met - (effort.baseAttributes.met || 0)) > 0.01 && (
-            <span className="text-xs text-amber-600 dark:text-amber-400">
+            <span className="text-xs text-warning tabular-nums">
               (base: {effort.baseAttributes.met.toFixed(1)})
             </span>
           )}
         </div>
         <div>
           <p className="text-xs text-muted-foreground uppercase">Discipline Factor</p>
-          <p className="text-xl font-bold">{resolved.disciplineFactor.toFixed(2)}×</p>
+          <p className="text-xl font-bold tabular-nums">{resolved.disciplineFactor.toFixed(2)}×</p>
         </div>
       </div>
       {Object.keys(resolved.modifiers).length > 0 && (
@@ -250,37 +258,72 @@ export function EffortDetailPage() {
     [onScopedChange],
   );
 
+  const scopedLayers = useScopedPropertyLayers({
+    kind: 'effort',
+    slug: effort?.slug ?? slug,
+    scopedNotebookId,
+    fallbackRawContent: document,
+    onMutated: refresh,
+  });
+
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingEffort, setDeletingEffort] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const isDeletingRef = useRef(false);
 
-  const activeDocument = scopedNotebookId ? scopedDocument : document;
+  const inspectedCustomOverride = Boolean(
+    !scopedNotebookId && scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE && scopedLayers.activeLayer,
+  );
+  const inspectedReadOnlyLayer = Boolean(
+    !scopedNotebookId && scopedLayers.layers.length > 0 && scopedLayers.isReadOnly,
+  );
+
+  const activeDocument = scopedNotebookId
+    ? scopedDocument
+    : inspectedCustomOverride || inspectedReadOnlyLayer
+      ? ensureEditableBodyLine(scopedLayers.rawContent || document)
+      : document;
   const activeSetDocument = useCallback(
     (value: string) => {
       if (isDeletingRef.current) return;
       if (scopedNotebookId) {
         setScopedDocument(value);
-      } else {
+      } else if (inspectedCustomOverride) {
+        scopedLayers.setRawContent(value);
+        setDocument(value);
+      } else if (!inspectedReadOnlyLayer) {
         setDocument(value);
       }
     },
-    [scopedNotebookId, setScopedDocument, setDocument],
+    [scopedNotebookId, setScopedDocument, inspectedCustomOverride, inspectedReadOnlyLayer, scopedLayers, setDocument],
   );
   const activeOnLineChange = scopedNotebookId ? onScopedLineChange : onLineChange;
   const activeOnBlur = useCallback(() => {
     if (isDeletingRef.current) return;
     if (scopedNotebookId) {
       onScopedBlur();
-    } else {
+    } else if (!inspectedReadOnlyLayer) {
       onBlur();
     }
-  }, [scopedNotebookId, onScopedBlur, onBlur]);
+  }, [scopedNotebookId, onScopedBlur, inspectedReadOnlyLayer, onBlur]);
   const activeFlush = useCallback(() => {
     if (isDeletingRef.current) return Promise.resolve();
-    return scopedNotebookId ? flushScoped() : flush();
-  }, [scopedNotebookId, flushScoped, flush]);
-  const activeIsEditable = Boolean(scopedNotebookId) || isEditable;
+    if (scopedNotebookId) return flushScoped();
+    if (inspectedReadOnlyLayer) return Promise.resolve();
+    return flush();
+  }, [scopedNotebookId, flushScoped, inspectedReadOnlyLayer, flush]);
+  const activeIsEditable = scopedNotebookId
+    ? !(scopedLayers.activeLayer?.readOnly)
+    : scopedLayers.layers.length > 0
+      ? !scopedLayers.isReadOnly
+      : isEditable;
+
+  const hasDefaultLayer = scopedLayers.layers.some((l) => l.scope === 'notebook/defaults');
+  const isRevertingGlobalOverride = Boolean(
+    !scopedNotebookId &&
+      hasDefaultLayer &&
+      (scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE || effort?.sourceId === GLOBAL_OVERRIDE_SCOPE),
+  );
 
   const handleConfirmDelete = useCallback(async () => {
     if (!effort || deletingEffort) return;
@@ -296,12 +339,24 @@ export function EffortDetailPage() {
           slug: effort.slug,
         });
         await refresh();
+        await scopedLayers.reload();
         setConfirmDeleteOpen(false);
         toast({
-          title: 'Override deleted',
+          title: 'Override removed',
           description: `Removed the ${notebookSlugFromId(scopedNotebookId)} override for "${effort.label}".`,
         });
         void navigate(effortPath(effort.slug), { replace: true });
+        return;
+      }
+
+      if (isRevertingGlobalOverride) {
+        await scopedLayers.removeOverride(GLOBAL_OVERRIDE_SCOPE);
+        setConfirmDeleteOpen(false);
+        isDeletingRef.current = false;
+        toast({
+          title: 'Global Override removed',
+          description: `Reverted "${effort.label}" back to its inherited definition.`,
+        });
         return;
       }
 
@@ -318,7 +373,7 @@ export function EffortDetailPage() {
     } finally {
       setDeletingEffort(false);
     }
-  }, [effort, deletingEffort, scopedNotebookId, cancelScoped, refresh, remove, navigate]);
+  }, [effort, deletingEffort, scopedNotebookId, cancelScoped, refresh, scopedLayers, isRevertingGlobalOverride, remove, navigate]);
 
   const previousSlugRef = useRef(effort?.slug);
   useEffect(() => {
@@ -493,15 +548,26 @@ export function EffortDetailPage() {
     }
   }, [slug, refresh, navigate]);
 
-  // Resolve effort for the inline "resolved" widget
-  const resolver = useMemo(() => new EffortResolver(registry), [registry]);
+  // Resolve effort for the inline "resolved" widget (respecting active/inspected layer)
   const resolved = useMemo((): ResolvedEffort | null => {
     if (!effort || !isReady) return null;
-    return resolver.resolveEffort(
+    let activeEffort = effort;
+    if (activeDocument) {
+      const parsed = documentToEffort(activeDocument, effort);
+      if (parsed.errors.length === 0) {
+        activeEffort = { ...parsed.effort, slug: effort.slug };
+      }
+    }
+    const overlayRegistry = {
+      resolve: (s: string) => (s === effort.slug ? activeEffort : registry.resolve(s)),
+      resolveByAlias: (s: string) => registry.resolveByAlias(s),
+      list: () => registry.list().map((item) => (item.slug === effort.slug ? activeEffort : item)),
+    };
+    return new EffortResolver(overlayRegistry as never).resolveEffort(
       effort.slug,
       Object.keys(routeModifiers).length > 0 ? { modifiers: routeModifiers } : undefined,
     );
-  }, [effort, isReady, resolver, routeModifiers]);
+  }, [effort, isReady, registry, activeDocument, routeModifiers]);
 
   // ── WOD block handlers ───────────────────────────────────────────────────
   const handleStartWorkout = useCallback(async (block: ScriptBlock) => {
@@ -599,7 +665,7 @@ export function EffortDetailPage() {
         ? [
             {
               id: 'clone',
-              label: 'Clone to my catalog',
+              label: 'Duplicate as new…',
               icon: Copy,
               testId: TEST_IDS.EFFORT_DETAIL_CLONE_BTN,
               group: 'organize' as const,
@@ -623,7 +689,7 @@ export function EffortDetailPage() {
         ? [
             {
               id: 'delete',
-              label: 'Delete effort',
+              label: isRevertingGlobalOverride ? 'Revert Global Override' : 'Delete effort',
               icon: Trash2,
               testId: TEST_IDS.EFFORT_DETAIL_DELETE_BTN,
               group: 'danger' as const,
@@ -685,7 +751,7 @@ export function EffortDetailPage() {
   // ── Page title ───────────────────────────────────────────────────────────
   useEffect(() => {
     if (effort) {
-      window.document.title = `Wod.Wiki - ${effort.label}`;
+      window.document.title = `WOD Wiki - ${effort.label}`;
     }
   }, [effort]);
 
@@ -910,20 +976,69 @@ export function EffortDetailPage() {
         actions={pageActions}
         editor={
           <div className="relative" data-testid={TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR}>
-            <div className="flex flex-wrap items-center gap-2 px-6 lg:px-10 pt-4">
-              <Badge
-                data-testid={TEST_IDS.EFFORT_DETAIL_SOURCE}
-                variant={!activeIsEditable ? 'secondary' : 'default'}
-              >
-                {sourceLabel}
-              </Badge>
+            <div className="px-6 lg:px-10 pt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  data-testid={TEST_IDS.EFFORT_DETAIL_SOURCE}
+                  variant={!activeIsEditable ? 'secondary' : 'default'}
+                >
+                  {sourceLabel}
+                </Badge>
+              </div>
+              <PropertyLayerStrip
+                kind="effort"
+                slug={effort.slug}
+                layers={scopedLayers.layers}
+                winningScope={scopedLayers.winningScope}
+                shadowedScopes={scopedLayers.shadowedScopes}
+                inspectedScope={scopedLayers.inspectedScope}
+                scopedNotebookId={scopedNotebookId}
+                rulePrecedence={scopedLayers.rulePrecedence}
+                busy={scopedLayers.saving}
+                onSelectScope={(scope) => {
+                  if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
+                    void navigate(`${effortPath(effort.slug)}?notebook=${encodeURIComponent(scope)}`);
+                  } else if (scopedNotebookId) {
+                    scopedLayers.selectScope(scope);
+                    void navigate(effortPath(effort.slug));
+                  } else {
+                    scopedLayers.selectScope(scope);
+                  }
+                }}
+                onOverrideGlobally={() => {
+                  void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activeDocument, effort.label).then(() => {
+                    toast({
+                      title: 'Global Override created',
+                      description: `"${effort.label}" now uses your personal rules across all notebooks.`,
+                    });
+                    if (scopedNotebookId) {
+                      void navigate(effortPath(effort.slug));
+                    }
+                  });
+                }}
+                onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
+                onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
+                onRevertOverride={(scope) => {
+                  if (scope === GLOBAL_OVERRIDE_SCOPE && hasDefaultLayer) {
+                    setDeleteError(null);
+                    setConfirmDeleteOpen(true);
+                  } else {
+                    void scopedLayers.removeOverride(scope).then(() => {
+                      toast({ title: 'Override removed', description: `Reverted "${effort.label}".` });
+                      if (scopedNotebookId === scope) {
+                        void navigate(effortPath(effort.slug), { replace: true });
+                      }
+                    });
+                  }
+                }}
+              />
             </div>
             {unsupportedTab && (
               <div className="px-6 lg:px-10 pt-3">
                 <div
                   role="alert"
                   data-testid={TEST_IDS.EFFORT_DETAIL_UNSUPPORTED_TAB_NOTICE}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
                 >
                   <span>
                     Unsupported view <code className="font-mono">?tab={unsupportedTab}</code>. Supported views:{' '}
@@ -934,7 +1049,7 @@ export function EffortDetailPage() {
                       <button
                         type="button"
                         onClick={() => handleSetTab('resolved')}
-                        className="rounded border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                        className="min-h-11 lg:min-h-0 rounded border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
                       >
                         Show Resolved
                       </button>
@@ -942,7 +1057,7 @@ export function EffortDetailPage() {
                     <button
                       type="button"
                       onClick={() => handleSetTab('definition')}
-                      className="rounded border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                      className="min-h-11 lg:min-h-0 rounded border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
                     >
                       Dismiss
                     </button>
@@ -957,7 +1072,7 @@ export function EffortDetailPage() {
               </div>
             )}
             <NoteEditor
-              key={`effort-detail-${noteId}`}
+              key={`effort-detail-${noteId}-${scopedLayers.inspectedScope ?? 'default'}`}
               noteId={noteId}
               value={activeDocument}
               onChange={activeSetDocument}
@@ -966,12 +1081,12 @@ export function EffortDetailPage() {
               onSaveRequest={activeFlush}
               onCommitChange={activeFlush}
               theme={actualTheme}
-              readonly={false}
+              readonly={!activeIsEditable}
               showLineNumbers={true}
               enablePreview={true}
               enableLinting={true}
               enableOverlay={true}
-              mode="edit"
+              mode={activeIsEditable ? 'edit' : 'view'}
               commands={commands}
               onBlocksChange={setScriptBlocks}
             />
@@ -1023,9 +1138,11 @@ export function EffortDetailPage() {
         label={effort.label}
         rawContent={activeDocument}
         storageOverride={storageService.storage}
+        onInspectScope={(scope) => scopedLayers.selectScope(scope)}
         onSaved={(targetNotebookId) => {
-          if (targetNotebookId === 'notebook/custom') {
-            void refresh();
+          void refresh();
+          void scopedLayers.reload();
+          if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
             if (scopedNotebookId) {
               void navigate(effortPath(effort.slug));
             }
@@ -1035,6 +1152,7 @@ export function EffortDetailPage() {
         }}
         onRemoved={(targetNotebookId) => {
           void refresh();
+          void scopedLayers.reload();
           if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
             void navigate(effortPath(effort.slug), { replace: true });
           }
@@ -1052,11 +1170,19 @@ export function EffortDetailPage() {
         <AlertDialogBackdrop />
         <AlertDialogContent data-testid="effort-delete-dialog">
           <DialogHeader>
-            <AlertDialogTitle>{scopedNotebookId ? 'Delete scoped override?' : 'Delete custom effort?'}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {scopedNotebookId
+                ? 'Delete scoped override?'
+                : isRevertingGlobalOverride
+                  ? 'Revert Global Override?'
+                  : 'Delete custom effort?'}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {scopedNotebookId
-                ? `Remove the ${notebookSlugFromId(scopedNotebookId)} override for "${effort.label}"? The bundled catalog definition remains untouched.`
-                : `Permanently delete custom effort "${effort.label}"? Bundled efforts and your workout sessions remain untouched.`}
+                ? `Remove the ${notebookSlugFromId(scopedNotebookId)} override for "${effort.label}"? The inherited definition remains untouched.`
+                : isRevertingGlobalOverride
+                  ? `Remove your Global Override for "${effort.label}" and revert to the inherited definition? Your workout sessions remain untouched.`
+                  : `Permanently delete custom effort "${effort.label}"? Bundled efforts and your workout sessions remain untouched.`}
             </AlertDialogDescription>
           </DialogHeader>
           {deleteError && (
@@ -1080,7 +1206,13 @@ export function EffortDetailPage() {
               action={() => handleConfirmDelete()}
               data-testid="effort-delete-confirm"
             >
-              {deletingEffort ? 'Deleting…' : scopedNotebookId ? 'Delete override' : 'Delete effort'}
+              {deletingEffort
+                ? 'Deleting…'
+                : scopedNotebookId
+                  ? 'Delete override'
+                  : isRevertingGlobalOverride
+                    ? 'Revert override'
+                    : 'Delete effort'}
             </AlertDialogClose>
           </DialogFooter>
         </AlertDialogContent>

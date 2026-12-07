@@ -1,4 +1,5 @@
 import {
+  applyNotebookIndexOverrides,
   applySeedChunk,
   applySeedChunks,
   backfillFeedProvenance,
@@ -7,6 +8,7 @@ import {
   removeFeedNotebookContent,
   removeFeedSourceContentById,
   removeSeedSourceContent,
+  type NotebookOverrideEntry,
   type RemoveSeedSourceResult,
   type SeedChunkResult,
   type SeedChunkWrite,
@@ -48,6 +50,12 @@ export interface FeedImportStorage {
     notebookId: string,
     liveUuids: ReadonlySet<string>,
   ): Promise<RemoveSeedSourceResult>;
+  applyNotebookIndexOverrides?(
+    feedId: string,
+    notebookId: string,
+    overrides?: readonly NotebookOverrideEntry[],
+    importedAt?: number,
+  ): Promise<{ upserted: number; deleted: number }>;
   getNoteCommits?(noteIds: string[]): Promise<Map<string, string | undefined>>;
   getMeta?<T = unknown>(key: string): Promise<T | undefined>;
   putMeta?<T = unknown>(row: T): Promise<void>;
@@ -123,6 +131,19 @@ export class IndexedDBFeedImportStorage implements FeedImportStorage {
     liveUuids: ReadonlySet<string>,
   ): Promise<RemoveSeedSourceResult> {
     return reconcileRemovedFeedRecords(this.storageInstance, feedId, notebookId, liveUuids);
+  }
+  async applyNotebookIndexOverrides(
+    feedId: string,
+    notebookId: string,
+    overrides?: readonly NotebookOverrideEntry[],
+    importedAt?: number,
+  ): Promise<{ upserted: number; deleted: number }> {
+    return applyNotebookIndexOverrides(this.storageInstance, {
+      feedId,
+      notebookId,
+      overrides,
+      importedAt,
+    });
   }
 }
 export class InMemoryFeedStorage extends IndexedDBFeedImportStorage {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, CloudDownload, ExternalLink, HardDriveDownload, Loader2, X } from 'lucide-react';
+import { AlertCircle, CloudDownload, ExternalLink, HardDriveDownload, Loader2, X } from 'lucide-react';
 import { Button, Input } from '@bitcobblers/wod-wiki-ui/primitives';
 import {
   addCustomFeedSource,
@@ -86,6 +86,7 @@ interface NotebookChecklistItem {
   id: string;
   label: string;
   count: number | null;
+  overrideCount?: number;
 }
 
 function notebooksFromProbed(probed: ProbedFeedManifest): NotebookChecklistItem[] {
@@ -93,6 +94,7 @@ function notebooksFromProbed(probed: ProbedFeedManifest): NotebookChecklistItem[
     id: nb.notebookId,
     label: nb.label,
     count: nb.count,
+    overrideCount: nb.overrideCount ?? 0,
   }));
 }
 
@@ -310,7 +312,13 @@ export function FeedInspectCard({
 
       let outcome: string;
       if (deps?.syncFeedSource && !deps?.subscribeFeed) {
-        setFeedSubscribed(feedId, true);
+        if (isPartial) {
+          for (const nb of checklist) {
+            setNotebookSubscribed(feedId, nb.id, selectedIds.includes(nb.id), allIds);
+          }
+        } else {
+          setFeedSubscribed(feedId, true);
+        }
         setFeedOfflinePolicy(feedId, offlinePolicy);
         setFeedAutoSync(feedId, autoSyncChecked);
         await flushFeedStatePersistence();
@@ -481,11 +489,18 @@ export function FeedInspectCard({
                       />
                       <span className="font-medium text-foreground truncate">{nb.label}</span>
                     </span>
-                    {nb.count !== null && (
-                      <span className="text-xs tabular-nums text-muted-foreground shrink-0">
-                        {nb.count.toLocaleString()} {nb.count === 1 ? 'item' : 'items'}
-                      </span>
-                    )}
+                    <span className="flex items-center gap-2 shrink-0">
+                      {(nb.overrideCount ?? 0) > 0 && (
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {nb.overrideCount} custom {nb.overrideCount === 1 ? 'rule' : 'rules'}
+                        </span>
+                      )}
+                      {nb.count !== null && (
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {nb.count.toLocaleString()} {nb.count === 1 ? 'item' : 'items'}
+                        </span>
+                      )}
+                    </span>
                   </label>
                 </li>
               );
@@ -663,7 +678,6 @@ export function FeedIntakeBanner({
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <CheckCircle2 className="size-4 text-muted-foreground shrink-0 hidden" aria-hidden="true" />
             <AlertCircle className="size-4 text-primary shrink-0" aria-hidden="true" />
             <span>Feed &quot;{feedParam}&quot; is not registered</span>
           </div>
@@ -685,12 +699,12 @@ export function FeedIntakeBanner({
             value={customInputUrl}
             onValueChange={setCustomInputUrl}
             placeholder="https://example.com/seed/"
-            className="w-full sm:w-auto sm:flex-1 min-w-0 h-10 text-sm"
+            className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-11 lg:min-h-10 h-11 lg:h-10 text-base lg:text-sm"
           />
           <Button
             type="submit"
             disabled={!customInputUrl.trim()}
-            className="h-10 shrink-0"
+            className="min-h-11 lg:min-h-10 h-11 lg:h-10 shrink-0"
           >
             Inspect Feed
           </Button>

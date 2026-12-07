@@ -253,6 +253,15 @@ export const TEST_IDS = {
   PROPERTY_OVERRIDE_EDITOR: 'property-override-editor',
   PROPERTY_OVERRIDE_SAVE_BTN: 'property-override-save-btn',
   PROPERTY_OVERRIDE_CANCEL_BTN: 'property-override-cancel-btn',
+  PROPERTY_LAYER_STRIP: 'property-layer-strip',
+  PROPERTY_LAYER_PILL_PREFIX: 'property-layer-pill-',
+  PROPERTY_LAYER_OVERRIDE_GLOBAL: 'property-layer-override-global',
+  PROPERTY_LAYER_OVERRIDE_NOTEBOOK: 'property-layer-override-notebook',
+  PROPERTY_LAYER_PRECEDENCE_TOGGLE: 'property-layer-precedence-toggle',
+  PROPERTY_LAYER_DUPLICATE: 'property-layer-duplicate',
+  NOTEBOOK_RULES_BADGE: 'notebook-rules-badge',
+  NOTEBOOK_OFFLINE_BADGE: 'notebook-offline-badge',
+  FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX: 'feed-notebook-offline-toggle-',
 
   // ── Runtime overlays & Feeds ───────────────────────────────────────────────
   TIMER_FULLSCREEN_OVERLAY: 'timer-fullscreen-overlay',

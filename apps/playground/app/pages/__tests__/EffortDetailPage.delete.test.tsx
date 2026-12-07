@@ -271,10 +271,10 @@ describe('EffortDetailPage — header cleanup, parent breadcrumb & L3 deletion (
       expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE).textContent).toBe('Custom');
     });
 
-    // Reopen sheet -> Active badge and Remove button must be visible for Personal Runtime
+    // Reopen sheet -> Update override badge and Remove button must be visible for Global Override
     fireEvent.click(screen.getByTestId(TEST_IDS.L3_EFFORT_OVERRIDE));
     await waitFor(() => {
-      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Active');
+      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Update override');
       expect(screen.getByTestId('override-remove-notebook/custom')).toBeTruthy();
     });
 
@@ -325,7 +325,8 @@ describe('EffortDetailPage — header cleanup, parent breadcrumb & L3 deletion (
     fireEvent.click(screen.getByTestId('effort-delete-confirm'));
 
     await waitFor(() => {
-      expect(host!.getLocation().pathname).toBe('/efforts');
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE).textContent).toBe('Bundled');
+      expect(host!.getLocation().pathname).toBe('/effort/burpee');
     });
 
     expect((await host.storageService.getEffort('burpee'))?.registrySource).toBe('bundled');

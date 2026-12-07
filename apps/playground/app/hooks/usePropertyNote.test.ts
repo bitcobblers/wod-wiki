@@ -153,7 +153,7 @@ describe('useRegistryPropertyNote — bundled auto-clone race safety', () => {
     registrySource: 'bundled',
   };
 
-  it('keeps cloned document across pre-navigation revision bumps and idempotently handles back-to-back saves', async () => {
+  it('keeps bundled items read-only on save without silent -custom auto-cloning and supports explicit duplicateAsNew', async () => {
     const catalog = new Map<string, IEffort>([['thruster', bundledThruster]]);
     let latest: UseRegistryPropertyNoteResult<IEffort> | null = null;
 
@@ -180,30 +180,34 @@ describe('useRegistryPropertyNote — bundled auto-clone race safety', () => {
       return null;
     }
 
-    render(createElement(EffortProbe, { slug: 'thruster' }));
+    const { rerender } = render(createElement(EffortProbe, { slug: 'thruster' }));
     await waitFor(() => expect(latest?.item?.slug).toBe('thruster'));
 
+    // Direct save on a bundled item must NOT silently auto-clone to `<slug>-custom`
     const firstEdit = latest!.document.replace('  met: 8', '  met: 9');
     await act(async () => {
-      await latest!.save(firstEdit);
+      const res = await latest!.save(firstEdit);
+      expect(res).toBeNull();
     });
+    expect(latest!.item?.slug).toBe('thruster');
+    expect(await storageService.getEffort('thruster-custom')).toBeUndefined();
 
-    // Even though `refresh()` bumped `revision` while `slug` prop is still `'thruster'`,
-    // the hook must keep the newly cloned `thruster-custom` item & document rather
-    // than reloading the bundled `thruster` definition.
-    expect(latest!.item?.slug).toBe('thruster-custom');
+    // Explicit `duplicateAsNew` creates a new editable user effort
+    let duplicated: IEffort | null = null;
+    await act(async () => {
+      duplicated = await latest!.duplicateAsNew('thruster-custom', 'Thruster (Custom)');
+    });
+    expect(duplicated?.slug).toBe('thruster-custom');
+
+    rerender(createElement(EffortProbe, { slug: 'thruster-custom' }));
+    await waitFor(() => expect(latest!.item?.slug).toBe('thruster-custom'));
     expect(latest!.item?.registrySource).toBe('user');
     expect(latest!.document).toContain('slug: thruster-custom');
-    expect(latest!.document).toContain('met: 9');
 
     const firstId = latest!.item!.id;
-
-    // A second save arriving with a bundled-shaped draft before navigation completes
-    // must update `thruster-custom` with the SAME record id instead of throwing a
-    // re-keying error.
-    const secondBundledDraft = effortToDocument(bundledThruster).replace('  met: 8', '  met: 9.5');
+    const secondDraft = latest!.document.replace('  met: 8', '  met: 9.5');
     await act(async () => {
-      await latest!.save(secondBundledDraft);
+      await latest!.save(secondDraft);
     });
 
     expect(latest!.item?.id).toBe(firstId);

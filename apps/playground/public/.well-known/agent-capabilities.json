@@ -1140,7 +1140,7 @@
     {
       "name": "wod_catalog_lookup",
       "title": "Lookup Efforts, Equipment & Tags",
-      "description": "Search or inspect the Effort movement registry, Equipment catalog, Tags, and Tag Categories with Notebook-scoped override precedence (`notebook/defaults` -> Feed/Notebook -> `notebook/custom`).",
+      "description": "Search or inspect the Effort movement registry, Equipment catalog, Tags, and Tag Categories with 4-layer override precedence (`notebook/defaults` -> Subscribed Feed -> User Notebook -> `notebook/custom` Global Personal Override).",
       "tier": 0,
       "domain": "catalog",
       "surfaces": [
@@ -1179,8 +1179,16 @@
             "type": "string"
           },
           "notebookId": {
-            "description": "Optional Notebook scope for property inheritance resolution.",
+            "description": "Optional Notebook scope for 4-layer property inheritance resolution.",
             "type": "string"
+          },
+          "mode": {
+            "description": "Precedence rule: \"global-first\" (default, My Global Overrides win) or \"notebook-first\" (author notebook rules win over global overrides).",
+            "type": "string",
+            "enum": [
+              "global-first",
+              "notebook-first"
+            ]
           },
           "limit": {
             "description": "Max entries to return (default 50).",
@@ -1198,7 +1206,7 @@
     {
       "name": "wod_catalog_upsert",
       "title": "Save Effort, Equipment, or Tag Property Note",
-      "description": "Create or update a Scoped Property Override (`effort`, `equipment`, `tag`, or `tag-type`) in `notebook/custom` or a shared user Notebook.",
+      "description": "Create or update a Scoped Property Override (`effort`, `equipment`, `tag`, or `tag-type`) in `\"global\"` (`notebook/custom`, Global Personal Override) or a writable user Notebook.",
       "tier": 1,
       "domain": "catalog",
       "surfaces": [
@@ -1238,7 +1246,7 @@
             "type": "string"
           },
           "targetNotebookId": {
-            "description": "Target Notebook scope: defaults to \"notebook/custom\" (personal runtime) or a writable user Notebook.",
+            "description": "Target Notebook scope: defaults to \"global\" (\"notebook/custom\", Global Personal Override across all notebooks) or a writable user Notebook.",
             "type": "string"
           },
           "markdown": {
@@ -1346,6 +1354,10 @@
           "description": {
             "description": "Optional Feed description when publishing.",
             "type": "string"
+          },
+          "promoteGlobalOverrides": {
+            "description": "Opt-in flag when publishing a Notebook to promote referenced Global Overrides from notebook/custom into the published bundle (default false).",
+            "type": "boolean"
           },
           "files": {
             "description": "Portable `.md` / `.jsonl` / `.csv` files when action=\"import-bundle\".",

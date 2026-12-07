@@ -228,4 +228,68 @@ describe('EquipmentDetailPage — custom deletion & create-mode draft lifecycle 
       await listScopedPropertyOverrides(host.storage, { kind: 'equipment', slug: 'heavy-sled' }),
     ).toHaveLength(0);
   });
+
+  it('renders PropertyLayerStrip and supports ?notebook= scoped override load & delete for equipment', async () => {
+    host = await renderWithPlaygroundHost(
+      <>
+        <EquipmentDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        route: '/equipment/kettlebell?notebook=barbell-club',
+        routePath: '/equipment/:slug',
+        world: {
+          propertyNotes: [
+            {
+              kind: 'equipment',
+              slug: 'kettlebell',
+              label: 'Kettlebell',
+              seedOrigin: 'seed',
+            },
+          ],
+        },
+      },
+    );
+
+    await saveScopedPropertyOverride(host.storage, {
+      targetNotebookId: 'notebook/barbell-club',
+      kind: 'equipment',
+      slug: 'kettlebell',
+      title: 'Competition Bell',
+      rawContent: '---\ntype: equipment\nslug: kettlebell\nlabel: Competition Bell\n---\n# Competition Bell\n',
+    });
+
+    const sharedStorage = host.storage;
+    await host.cleanup();
+    cleanup();
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <EquipmentDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        storage: sharedStorage,
+        route: '/equipment/kettlebell?notebook=barbell-club',
+        routePath: '/equipment/:slug',
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.PROPERTY_LAYER_STRIP)).toBeTruthy();
+      expect(screen.getByTestId(TEST_IDS.EQUIPMENT_DETAIL_SOURCE).textContent).toContain('Scoped');
+    });
+
+    fireEvent.click(await screen.findByTestId(TEST_IDS.EQUIPMENT_DETAIL_DELETE_BTN));
+    await screen.findByTestId('equipment-delete-dialog');
+    fireEvent.click(screen.getByTestId('equipment-delete-confirm'));
+
+    await waitFor(() => {
+      expect(host!.getLocation().pathname).toBe('/equipment/kettlebell');
+      expect(host!.getLocation().search).toBe('');
+    });
+    expect(
+      await listScopedPropertyOverrides(host.storage, { notebookId: 'notebook/barbell-club', kind: 'equipment', slug: 'kettlebell' }),
+    ).toHaveLength(0);
+  });
 });

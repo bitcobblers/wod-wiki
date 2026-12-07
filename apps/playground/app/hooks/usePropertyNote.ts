@@ -8,12 +8,28 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { patchFrontmatterProperty, type Tag, type TagTypeRecord } from '@bitcobblers/wod-wiki-core';
+import {
+  patchFrontmatterProperty,
+  toNotebookId,
+  type OverridePropertyKind,
+  type Tag,
+  type TagTypeRecord,
+} from '@bitcobblers/wod-wiki-core';
 import {
   tagCategoryRecordToDocument,
   tagRecordToDocument,
 } from '@bitcobblers/wod-wiki-lang';
-import { deleteScopedPropertyOverride, saveScopedPropertyOverride } from '@bitcobblers/wod-wiki-engine';
+import {
+  GLOBAL_OVERRIDE_SCOPE,
+  deleteScopedPropertyOverride,
+  getNotebookRulePrecedence,
+  resolveScopedPropertyCatalog,
+  saveScopedPropertyOverride,
+  setNotebookRulePrecedence,
+  type CanonicalPropertyInheritanceMode,
+  type PropertyLayerEntry,
+} from '@bitcobblers/wod-wiki-engine';
+import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import { commitReferenceNote, deleteReferenceNote, type ReferenceKind } from '@/repositories/referenceNotes';
 import { storageService } from '@/services/storage';
 import { refreshTagIndex } from '@/services/tags/tagCatalogue';
@@ -124,6 +140,7 @@ export interface UseRegistryPropertyNoteResult<T extends RegistryEntityBase> {
   save: (value?: string) => Promise<T | null>;
   remove: () => Promise<void>;
   cloneForEdit: () => Promise<T | null>;
+  duplicateAsNew: (newSlug: string, newLabel?: string) => Promise<T | null>;
   overrideInNotebook: (targetNotebookId: string, rawOverride?: string) => Promise<void>;
   error: string | null;
   isAliasMatch: boolean;
@@ -292,47 +309,20 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       }
       parsed.updatedAt = new Date().toISOString();
 
-      const autoCloned = parsed.registrySource === 'bundled';
-      const sourceLabel = item?.label ?? parsed.label;
-      if (autoCloned) {
-        const targetCloneSlug = `${parsed.slug}-custom`;
-        const existingClone =
-          resolveDirect(targetCloneSlug) ??
-          (kind === 'effort'
-            ? await storageService.getEffort(targetCloneSlug)
-            : await storageService.getEquipment(targetCloneSlug));
-        const existingUserClone = existingClone?.registrySource === 'user' ? existingClone : undefined;
-        const patched = patchPropertyCloneSource(
-          kind,
-          source,
-          parsed.slug,
-          parsed.label,
-          existingUserClone?.id,
-        );
-        source = patched.raw;
-        parsed.id = patched.id;
-        parsed.slug = patched.slug;
-        parsed.label = patched.label;
-        parsed.registrySource = 'user';
-        parsed.ownerNoteId = existingUserClone?.ownerNoteId ?? `${kind}/${parsed.slug}`;
-        if (applyCloneFields && item) {
-          Object.assign(parsed, applyCloneFields(parsed, item, patched));
-        }
-        if (existingUserClone && committedNote.current?.id !== parsed.ownerNoteId) {
-          const existingNote = await storageService.getNote(parsed.ownerNoteId);
-          if (existingNote) {
-            committedNote.current = { id: parsed.ownerNoteId, revision: existingNote.sourceRevision };
-          }
-        }
-      }
-
       try {
         const isOverrideOwned =
-          !autoCloned &&
-          (item?.sourceId === 'notebook/custom' || Boolean(item?.ownerNoteId?.startsWith('override/')));
+          item?.sourceId === 'notebook/custom' ||
+          Boolean(item?.sourceId?.startsWith('notebook/')) ||
+          Boolean(item?.ownerNoteId?.startsWith('override/'));
+        if (parsed.registrySource === 'bundled' && !isOverrideOwned) {
+          // Built-in Default and Subscribed Feed entries are read-only until the
+          // user explicitly creates a Global Override, Notebook Override, or
+          // duplicates to a new slug (no silent `-custom` auto-cloning).
+          return null;
+        }
         if (isOverrideOwned) {
           const targetNotebookId =
-            item?.sourceId && item.sourceId.startsWith('notebook/') ? item.sourceId : 'notebook/custom';
+            item?.sourceId && item.sourceId.startsWith('notebook/') ? item.sourceId : GLOBAL_OVERRIDE_SCOPE;
           const savedOverride = await saveScopedPropertyOverride(storageService.storage, {
             targetNotebookId,
             kind,
@@ -363,20 +353,8 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
           noteId,
         });
         committedNote.current = { id: saved.id, revision: saved.sourceRevision };
-        if (autoCloned) {
-          if (slug && slug !== parsed.slug) {
-            autoClonedFromSlug.current = slug;
-          }
-          setDocumentState(ensureEditableBodyLine(source));
-        }
         setItem(parsed);
         await refresh();
-        if (autoCloned) {
-          toast({
-            title: `Saved custom copy: ${parsed.label}`,
-            description: `Built-in "${sourceLabel}" is unchanged. Editing /${kind}/${parsed.slug}.`,
-          });
-        }
         return parsed;
       } catch (err) {
         toast({
@@ -387,7 +365,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
         throw err;
       }
     },
-    [kind, slug, item, resolveDirect, fromDocument, applyCloneFields, refresh],
+    [kind, slug, item, fromDocument, refresh],
   );
 
   const { onChange, onLineChange, onBlur, flush, cancel } = useEditorSave({
@@ -502,6 +480,56 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     [kind, item, document, toDocument, refresh],
   );
 
+  const duplicateAsNew = useCallback(
+    async (newSlug: string, newLabel?: string): Promise<T | null> => {
+      if (!item) return null;
+      const cleanSlug = newSlug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      if (!cleanSlug) {
+        throw new Error('Enter a valid slug for the duplicated definition.');
+      }
+      const cleanLabel = newLabel?.trim() || `${item.label} (Copy)`;
+      const source = document || toDocument(item);
+      const id = `${kind}-user-${crypto.randomUUID()}`;
+      let raw = patchFrontmatterProperty(source, ['id'], id);
+      raw = patchFrontmatterProperty(raw, ['slug'], cleanSlug);
+      raw = patchFrontmatterProperty(raw, ['label'], cleanLabel);
+      raw = patchFrontmatterProperty(raw, ['registrySource'], 'user');
+      if (kind === 'effort') {
+        raw = patchFrontmatterProperty(raw, ['derivation', 'parentSlug'], item.slug);
+      }
+      const now = new Date().toISOString();
+      let duplicated: T = {
+        ...item,
+        id,
+        slug: cleanSlug,
+        label: cleanLabel,
+        registrySource: 'user',
+        ownerNoteId: `${kind}/${cleanSlug}`,
+        sourceId: kind === 'effort' ? 'efforts' : 'equipment',
+        sourcePath: `${kind}/${cleanSlug}`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (applyCloneFields) {
+        duplicated = applyCloneFields(duplicated, item, { id, slug: cleanSlug, label: cleanLabel });
+      }
+      await commitReferenceNote({
+        kind,
+        slug: cleanSlug,
+        rawContent: raw,
+        title: cleanLabel,
+        expectedSourceRevision: 0,
+      });
+      await refresh();
+      return duplicated;
+    },
+    [kind, item, document, toDocument, applyCloneFields, refresh],
+  );
+
   return {
     document,
     setDocument,
@@ -515,9 +543,239 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     save,
     remove,
     cloneForEdit,
+    duplicateAsNew,
     overrideInNotebook,
     error,
     isAliasMatch,
+  };
+}
+
+export interface UseScopedPropertyLayersInput {
+  kind: OverridePropertyKind;
+  slug: string | undefined;
+  scopedNotebookId?: string | null;
+  fallbackRawContent?: string;
+  storageOverride?: IStorage;
+  onMutated?: () => Promise<void> | void;
+}
+
+export interface UseScopedPropertyLayersResult {
+  layers: PropertyLayerEntry[];
+  winningScope: string | undefined;
+  shadowedScopes: string[];
+  inspectedScope: string | undefined;
+  activeLayer: PropertyLayerEntry | undefined;
+  rawContent: string;
+  setRawContent: (next: string) => void;
+  isReadOnly: boolean;
+  rulePrecedence: CanonicalPropertyInheritanceMode;
+  isLoading: boolean;
+  saving: boolean;
+  error: string | null;
+  selectScope: (scope: string) => void;
+  saveOverride: (targetScope: string, nextRaw?: string, title?: string) => Promise<void>;
+  removeOverride: (targetScope: string) => Promise<void>;
+  toggleRulePrecedence: (mode: CanonicalPropertyInheritanceMode) => Promise<void>;
+  reload: () => Promise<void>;
+}
+
+export function useScopedPropertyLayers({
+  kind,
+  slug,
+  scopedNotebookId,
+  fallbackRawContent = '',
+  storageOverride,
+  onMutated,
+}: UseScopedPropertyLayersInput): UseScopedPropertyLayersResult {
+  const activeStorage = storageOverride ?? storageService.storage;
+  const [layers, setLayers] = useState<PropertyLayerEntry[]>([]);
+  const [winningScope, setWinningScope] = useState<string | undefined>(undefined);
+  const [shadowedScopes, setShadowedScopes] = useState<string[]>([]);
+  const [rulePrecedence, setRulePrecedence] = useState<CanonicalPropertyInheritanceMode>('global-first');
+  const [inspectedScope, setInspectedScope] = useState<string | undefined>(undefined);
+  const [rawContent, setRawContent] = useState<string>(fallbackRawContent);
+  const [isLoading, setIsLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const preferredScopeRef = useRef<string | undefined>(undefined);
+
+  const normalizedNbId = scopedNotebookId ? toNotebookId(scopedNotebookId) : undefined;
+  const cleanSlug = slug?.trim().toLowerCase();
+
+  const load = useCallback(async () => {
+    if (!cleanSlug) {
+      setLayers([]);
+      setWinningScope(undefined);
+      setShadowedScopes([]);
+      setInspectedScope(undefined);
+      setRawContent(fallbackRawContent);
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    try {
+      const mode = await getNotebookRulePrecedence(activeStorage, normalizedNbId);
+      const resolved = await resolveScopedPropertyCatalog(activeStorage, {
+        ...(normalizedNbId ? { notebookId: normalizedNbId } : {}),
+        mode,
+      });
+      const key = `${kind}:${cleanSlug}`;
+      let foundLayers = resolved.layersByKey.get(key) ?? [];
+      let win = resolved.originByKey.get(key);
+      const shadowed = resolved.shadowedByKey.get(key) ?? [];
+
+      if (foundLayers.length === 0 && fallbackRawContent) {
+        foundLayers = [
+          {
+            tier: 'default',
+            scope: 'notebook/defaults',
+            label: cleanSlug,
+            ownerNoteId: '',
+            rawContent: fallbackRawContent,
+            readOnly: true,
+            active: true,
+            shadowed: false,
+          },
+        ];
+        win = 'notebook/defaults';
+      }
+
+      setRulePrecedence(mode);
+      setLayers(foundLayers);
+      setWinningScope(win);
+      setShadowedScopes(shadowed);
+
+      const candidateScope =
+        preferredScopeRef.current && foundLayers.some((l) => l.scope === preferredScopeRef.current)
+          ? preferredScopeRef.current
+          : normalizedNbId && foundLayers.some((l) => l.scope === normalizedNbId)
+            ? normalizedNbId
+            : win ?? foundLayers[foundLayers.length - 1]?.scope;
+
+      setInspectedScope(candidateScope);
+      const chosen = foundLayers.find((l) => l.scope === candidateScope);
+      setRawContent(chosen?.rawContent ?? fallbackRawContent);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load property layers.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeStorage, cleanSlug, fallbackRawContent, kind, normalizedNbId]);
+
+  useEffect(() => {
+    preferredScopeRef.current = normalizedNbId;
+  }, [normalizedNbId, cleanSlug]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const selectScope = useCallback(
+    (scope: string) => {
+      preferredScopeRef.current = scope;
+      setInspectedScope(scope);
+      const found = layers.find((l) => l.scope === scope);
+      if (found) {
+        setRawContent(found.rawContent);
+      }
+    },
+    [layers],
+  );
+
+  const saveOverride = useCallback(
+    async (targetScope: string, nextRaw?: string, title?: string) => {
+      if (!cleanSlug || saving) return;
+      setSaving(true);
+      setError(null);
+      try {
+        const contentToSave = nextRaw ?? rawContent;
+        const saved = await saveScopedPropertyOverride(activeStorage, {
+          targetNotebookId: targetScope,
+          kind,
+          slug: cleanSlug,
+          rawContent: contentToSave,
+          ...(title ? { title } : {}),
+        });
+        preferredScopeRef.current = saved.notebookId;
+        await onMutated?.();
+        await load();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to save override.';
+        setError(msg);
+        throw err;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [activeStorage, cleanSlug, kind, load, onMutated, rawContent, saving],
+  );
+
+  const removeOverride = useCallback(
+    async (targetScope: string) => {
+      if (!cleanSlug || saving) return;
+      setSaving(true);
+      setError(null);
+      try {
+        await deleteScopedPropertyOverride(activeStorage, {
+          targetNotebookId: targetScope,
+          kind,
+          slug: cleanSlug,
+        });
+        if (preferredScopeRef.current === targetScope) {
+          preferredScopeRef.current = undefined;
+        }
+        await onMutated?.();
+        await load();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to remove override.';
+        setError(msg);
+        throw err;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [activeStorage, cleanSlug, kind, load, onMutated, saving],
+  );
+
+  const toggleRulePrecedence = useCallback(
+    async (mode: CanonicalPropertyInheritanceMode) => {
+      if (!normalizedNbId) return;
+      setSaving(true);
+      setError(null);
+      try {
+        await setNotebookRulePrecedence(activeStorage, normalizedNbId, mode);
+        await onMutated?.();
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update rule precedence.');
+      } finally {
+        setSaving(false);
+      }
+    },
+    [activeStorage, load, normalizedNbId, onMutated],
+  );
+
+  const activeLayer = layers.find((l) => l.scope === inspectedScope);
+  const isReadOnly = activeLayer ? activeLayer.readOnly : inspectedScope === 'notebook/defaults';
+
+  return {
+    layers,
+    winningScope,
+    shadowedScopes,
+    inspectedScope,
+    activeLayer,
+    rawContent,
+    setRawContent,
+    isReadOnly,
+    rulePrecedence,
+    isLoading,
+    saving,
+    error,
+    selectScope,
+    saveOverride,
+    removeOverride,
+    toggleRulePrecedence,
+    reload: load,
   };
 }
 

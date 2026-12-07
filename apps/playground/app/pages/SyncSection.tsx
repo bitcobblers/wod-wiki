@@ -4,16 +4,36 @@
  * feed, built-in community catalogs, and user-registered feeds.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CloudDownload, RefreshCw, CheckCircle2, AlertCircle, Link2, HardDriveDownload, Loader2 } from 'lucide-react'
-import { Button, Input } from '@bitcobblers/wod-wiki-ui/primitives'
+import {
+  Cloud,
+  CloudDownload,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  Link2,
+  HardDriveDownload,
+  Loader2,
+  MoreHorizontal,
+} from 'lucide-react'
+import {
+  Button,
+  Input,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '@bitcobblers/wod-wiki-ui/primitives'
 import { EditorDialog } from '@bitcobblers/wod-wiki-ui'
 import {
   deleteFeedSource,
   downloadFeedOffline,
+  downloadNotebookOffline,
   probeFeedManifest,
   readFeedStatus,
+  removeNotebookOffline,
   runFeedSync,
   subscribeFeed,
   subscribeFeedUpdates,
@@ -80,7 +100,7 @@ type UpdateCheckNotice = {
 
 function summarizeUpdateCheck(status: FeedStatus): UpdateCheckNotice & { destructive?: boolean } {
   const updatesAvailable = status.sources.filter(
-    (s) => s.subscribed && (s.autoImport || s.offlinePolicy === 'offline-full') && !s.upToDate && s.remote !== null,
+    (s) => s.subscribed && !s.upToDate && s.remote !== null,
   )
   const erroredSources = status.sources.filter((s) => s.remoteError !== null)
 
@@ -145,15 +165,17 @@ function progressLabel(event: FeedSyncProgress): string {
   }
 }
 
-function SourceCard({ source, running, subscribing = false, disabled, onSync, onSubscribe, onDownloadOffline, onSwitchIndexOnly, onUnsubscribe, onDelete, onAutoSync, onToggleNotebook }: {
+function SourceCard({ source, running, subscribing = false, disabled, notebookOfflineBusyKey, onSync, onSubscribe, onDownloadOffline, onSwitchIndexOnly, onToggleNotebookOffline, onUnsubscribe, onDelete, onAutoSync, onToggleNotebook }: {
   source: FeedSourceStatus
   running: boolean
   subscribing?: boolean
   disabled: boolean
+  notebookOfflineBusyKey: string | null
   onSync: (id: string) => void
   onSubscribe: (id: string) => void
   onDownloadOffline: (id: string) => void
   onSwitchIndexOnly: (id: string) => void
+  onToggleNotebookOffline: (feedId: string, chunkId: string, download: boolean) => void
   onUnsubscribe: (id: string) => void
   onDelete: (id: string) => void
   onAutoSync: (id: string, enabled: boolean) => void
@@ -165,31 +187,18 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
   const subMode = getFeedSubscriptionMode(source.id)
   const subscribedCount = allNotebooks.filter(notebook => notebook.subscribed).length
   const core = source.autoImport
-  const isOfflineFull = core || source.offlinePolicy === 'offline-full'
-  const isIndexActive = source.subscribed && !isOfflineFull
-  const pending = source.subscribed && isOfflineFull && !source.upToDate && source.remote !== null
-  const moreDetailsRef = useRef<HTMLDetailsElement>(null)
-
-  useLayoutEffect(() => {
-    const onDocKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && moreDetailsRef.current?.open) {
-        e.preventDefault()
-        moreDetailsRef.current.open = false
-        moreDetailsRef.current.removeAttribute('open')
-        moreDetailsRef.current.querySelector('summary')?.focus()
-      }
-    }
-    document.addEventListener('keydown', onDocKeyDown)
-    return () => document.removeEventListener('keydown', onDocKeyDown)
-  }, [])
-
-  const closeDetails = (e: React.SyntheticEvent) => {
-    const details = (e.currentTarget as HTMLElement).closest('details')
-    if (details) details.open = false
-  }
+  const subscribedNotebooks = allNotebooks.filter(nb => nb.subscribed)
+  const allNotebooksOfflineReady =
+    core ||
+    (subscribedNotebooks.length > 0
+      ? subscribedNotebooks.every(nb => nb.offlineReady ?? nb.imported)
+      : source.offlinePolicy === 'offline-full')
+  const isIndexActive = source.subscribed && !allNotebooksOfflineReady
+  const pending = source.subscribed && !source.upToDate && source.remote !== null
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const sizeSummary = isIndexActive
-    ? (source.indexBytes && source.indexBytes > 0 ? `${formatFeedBytes(source.indexBytes)} index` : 'Index-only')
+    ? (source.indexBytes && source.indexBytes > 0 ? `${formatFeedBytes(source.indexBytes)} index` : 'Online index')
     : formatFeedBytes(source.chunkBytes ?? source.bytes)
 
   return (
@@ -203,16 +212,30 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
             {source.label}
           </Link>
           <span
-            className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded shrink-0 ${
+            className={`text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded shrink-0 ${
               source.subscribed
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                ? 'bg-success/15 text-success'
                 : 'bg-muted text-muted-foreground'
             }`}
           >
             {source.subscribed ? 'Subscribed' : 'Not subscribed'}
           </span>
+          {source.subscribed && !core && (
+            <span
+              className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded shrink-0 ${
+                allNotebooksOfflineReady ? 'bg-success/15 text-success' : 'bg-muted text-foreground'
+              }`}
+            >
+              {allNotebooksOfflineReady ? (
+                <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+              {allNotebooksOfflineReady ? 'Offline ready' : 'Online index'}
+            </span>
+          )}
           {core && (
-            <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+            <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
               Core
             </span>
           )}
@@ -225,7 +248,7 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
               disabled={disabled || Boolean(subscribing)}
               aria-busy={running || Boolean(subscribing)}
               data-testid={`feed-subscribe-${source.id}`}
-              className="gap-2"
+              className="min-h-11 lg:min-h-8 gap-2 text-xs"
             >
               {running || subscribing ? (
                 <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
@@ -242,30 +265,34 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
               disabled={disabled}
               aria-busy={running}
               data-testid={`feed-sync-${source.id}`}
-              className="gap-2"
+              className="min-h-11 lg:min-h-8 gap-2 text-xs"
             >
               <RefreshCw className={`size-3.5 ${running ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{running ? 'Syncing…' : 'Sync'}</span>
             </Button>
           ) : (
             <span className="text-xs text-muted-foreground flex items-center gap-1.5" data-testid={`feed-current-${source.id}`}>
-              <CheckCircle2 className="size-3.5 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
+              {isIndexActive ? (
+                <Cloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
+              )}
               {isIndexActive
-                ? 'Index active'
+                ? 'Online index'
                 : source.remote === null
                   ? 'Remote unreachable'
-                  : 'Up to date'}
+                  : 'Offline ready'}
             </span>
           )}
           <label
-            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground min-h-11 lg:min-h-0"
             title={source.subscribed
               ? 'Apply new published versions automatically during the load-time check. Turning it off never removes content.'
               : 'Unsubscribed sources never auto-import.'}
           >
             <input
               type="checkbox"
-              className="size-3.5 accent-primary"
+              className="size-4 lg:size-3.5 accent-primary"
               checked={autoSync}
               disabled={disabled || !source.subscribed}
               onChange={(event) => onAutoSync(source.id, event.target.checked)}
@@ -274,113 +301,118 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
             />
             <span>Auto-sync</span>
           </label>
-          {/* Native details/summary overflow — opens without JavaScript, keyboard reachable. */}
-          <details
-            ref={moreDetailsRef}
-            className="relative shrink-0"
-            data-testid={`feed-more-${source.id}`}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                e.currentTarget.open = false
-                e.currentTarget.querySelector('summary')?.focus()
+          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+            <MenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`More actions for ${source.label}`}
+                  data-testid={`feed-more-${source.id}`}
+                  className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 h-11 lg:h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+                />
               }
-            }}
-          >
-            <summary
-              aria-label={`More actions for ${source.label}`}
-              className="flex cursor-pointer list-none items-center justify-center rounded-md border border-border px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
             >
-              …
-            </summary>
-            <div
-              className="fixed inset-0 z-50"
-              data-testid="feed-more-backdrop"
-              aria-hidden="true"
-              onClick={(e) => {
-                e.stopPropagation()
-                closeDetails(e)
-              }}
-            />
-            <div
-              className="absolute right-0 z-[60] mt-1 flex w-64 max-w-[80vw] flex-col items-stretch gap-1.5 rounded-lg border border-border bg-card p-2 text-xs shadow-lg"
-              onClick={(e) => {
-                const target = e.target as HTMLElement
-                if (target.closest('button') || target.closest('a')) {
-                  closeDetails(e)
-                }
-              }}
-            >
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent align="end" sideOffset={6} className="w-64">
               {source.url ? (
-                <a href={source.url} target="_blank" rel="noopener noreferrer" className="no-underline hover:underline break-all font-mono text-primary">
-                  Published HTML: {source.url}
-                </a>
+                <MenuItem
+                  value="open-html"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    window.open(source.url, '_blank', 'noopener,noreferrer')
+                  }}
+                >
+                  Published directory
+                </MenuItem>
               ) : (
-                <span className="text-muted-foreground">Published HTML: bundled with this app (no standalone URL)</span>
+                <MenuItem value="bundled-info" disabled>
+                  Bundled with WOD Wiki
+                </MenuItem>
               )}
-              {source.repositoryUrl ? (
-                <a href={source.repositoryUrl} target="_blank" rel="noopener noreferrer" className="no-underline hover:underline break-all text-primary">
+              {source.repositoryUrl && (
+                <MenuItem
+                  value="open-repo"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    window.open(source.repositoryUrl, '_blank', 'noopener,noreferrer')
+                  }}
+                >
                   Git source directory
-                </a>
-              ) : (
-                <span className="text-muted-foreground">Git repository: not published</span>
+                </MenuItem>
               )}
               {!core && source.subscribed && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => onSync(source.id)}
+                  <MenuSeparator />
+                  <MenuItem
+                    value="refresh-now"
                     disabled={disabled}
-                    className="min-h-8 rounded-md px-2 text-left text-foreground hover:bg-muted disabled:opacity-50"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onSync(source.id)
+                    }}
                   >
                     Refresh now
-                  </button>
-                  {source.hasOfflineChunks && !isOfflineFull ? (
-                    <button
-                      type="button"
-                      onClick={() => onDownloadOffline(source.id)}
+                  </MenuItem>
+                  {source.hasOfflineChunks && !allNotebooksOfflineReady ? (
+                    <MenuItem
+                      value="download-offline"
                       disabled={disabled}
-                      className="min-h-8 rounded-md px-2 text-left text-foreground hover:bg-muted disabled:opacity-50"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onDownloadOffline(source.id)
+                      }}
                     >
-                      Download for offline
+                      Save all offline
                       {source.chunkBytes && source.chunkBytes > 0 ? ` (${formatFeedBytes(source.chunkBytes)})` : ''}
-                    </button>
-                  ) : isOfflineFull ? (
-                    <button
-                      type="button"
-                      onClick={() => onSwitchIndexOnly(source.id)}
+                    </MenuItem>
+                  ) : !allNotebooksOfflineReady ? null : (
+                    <MenuItem
+                      value="use-index-only"
                       disabled={disabled}
-                      className="min-h-8 rounded-md px-2 text-left text-foreground hover:bg-muted disabled:opacity-50"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onSwitchIndexOnly(source.id)
+                      }}
                     >
-                      Use index-only for future updates
-                    </button>
-                  ) : null}
+                      Use online index for future updates
+                    </MenuItem>
+                  )}
                 </>
               )}
               {!core && (
-                <button
-                  type="button"
-                  onClick={() => onUnsubscribe(source.id)}
-                  disabled={disabled || !source.subscribed}
-                  data-testid={`feed-unsubscribe-${source.id}`}
-                  className="min-h-8 rounded-md px-2 text-left text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                >
-                  Unsubscribe
-                </button>
+                <>
+                  <MenuSeparator />
+                  <MenuItem
+                    value="unsubscribe"
+                    disabled={disabled || !source.subscribed}
+                    data-testid={`feed-unsubscribe-${source.id}`}
+                    className="text-destructive data-highlighted:text-destructive"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onUnsubscribe(source.id)
+                    }}
+                  >
+                    Unsubscribe
+                  </MenuItem>
+                  <MenuItem
+                    value="delete-source"
+                    disabled={disabled}
+                    data-testid={`feed-delete-${source.id}`}
+                    className="text-destructive data-highlighted:text-destructive"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onDelete(source.id)
+                    }}
+                  >
+                    Delete source
+                  </MenuItem>
+                </>
               )}
-              {!core && (
-                <button
-                  type="button"
-                  onClick={() => onDelete(source.id)}
-                  disabled={disabled}
-                  data-testid={`feed-delete-${source.id}`}
-                  className="min-h-8 rounded-md px-2 text-left text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                >
-                  Delete source
-                </button>
-              )}
-            </div>
-          </details>
+            </MenuContent>
+          </Menu>
         </div>
       </div>
 
@@ -398,62 +430,94 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
       <div className="border-t border-border/60 pt-3 space-y-2.5" data-testid={`feed-notebooks-${source.id}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Subscription
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Notebooks
             </span>
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold ${
                 subMode === 'full'
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                  ? 'bg-success/15 text-success'
                   : subMode === 'partial'
-                    ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300'
+                    ? 'bg-warning/15 text-warning'
                     : 'bg-muted text-muted-foreground'
               }`}
               data-testid={`feed-sub-mode-${source.id}`}
             >
               {subMode === 'full' ? 'Full' : subMode === 'partial' ? `Partial (${subscribedCount} of ${allNotebooks.length} subscribed)` : 'Unsubscribed'}
             </span>
-            {source.subscribed && !core && (
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-foreground">
-                {isOfflineFull ? 'Offline copy' : 'Index-only'}
-              </span>
-            )}
           </div>
           <button
             type="button"
             onClick={() => navigate(`/notebooks?q=:notebook{feed:${source.id},subscribed:true,false}`)}
             data-testid={`browse-notebooks-link-${source.id}`}
-            className="no-underline hover:underline text-xs font-semibold text-primary flex items-center gap-1 cursor-pointer"
+            className="no-underline hover:underline text-xs font-semibold text-primary flex items-center gap-1 cursor-pointer min-h-11 lg:min-h-0"
           >
             Browse notebooks in Library →
           </button>
         </div>
 
         {!core && allNotebooks.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            {allNotebooks.map((notebook) => (
-              <label
-                key={notebook.chunkId}
-                className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs hover:bg-muted/50 cursor-pointer"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(notebook.subscribed)}
-                    disabled={disabled}
-                    onChange={(e) => onToggleNotebook(source.id, notebook.chunkId, e.target.checked)}
-                    data-testid={`feed-notebook-toggle-${source.id}-${notebook.chunkId}`}
-                    className="size-3.5 accent-primary rounded shrink-0"
-                  />
-                  <span className="truncate text-foreground font-medium">{notebook.label}</span>
-                </span>
-                {notebook.count > 0 && (
-                  <span className="text-[11px] tabular-nums text-muted-foreground shrink-0">
-                    {notebook.count.toLocaleString()}
-                  </span>
-                )}
-              </label>
-            ))}
+          <div className="divide-y divide-border/50 rounded-lg border border-border/60">
+            {allNotebooks.map((notebook) => {
+              const nbOffline = Boolean(notebook.offlineReady ?? notebook.imported)
+              const nbBusy = notebookOfflineBusyKey === `${source.id}:${notebook.chunkId}`
+              const nbOverrideCount = notebook.overrideCount ?? 0
+              return (
+                <div
+                  key={notebook.chunkId}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-muted/30"
+                >
+                  <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer min-h-11 lg:min-h-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(notebook.subscribed)}
+                      disabled={disabled}
+                      onChange={(e) => onToggleNotebook(source.id, notebook.chunkId, e.target.checked)}
+                      data-testid={`feed-notebook-toggle-${source.id}-${notebook.chunkId}`}
+                      className="size-4 lg:size-3.5 accent-primary rounded shrink-0"
+                    />
+                    <span className="truncate text-foreground font-medium">{notebook.label}</span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {nbOverrideCount > 0 && (
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {nbOverrideCount} {nbOverrideCount === 1 ? 'rule' : 'rules'}
+                      </span>
+                    )}
+                    {notebook.count > 0 && (
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {notebook.count.toLocaleString()}
+                      </span>
+                    )}
+                    {notebook.subscribed && (source.hasOfflineChunks || nbOffline) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={disabled || nbBusy}
+                        onClick={() => onToggleNotebookOffline(source.id, notebook.chunkId, !nbOffline)}
+                        data-testid={`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}${notebook.chunkId}`}
+                        className="min-h-11 lg:min-h-7 h-11 lg:h-7 px-2.5 text-xs gap-1"
+                      >
+                        {nbBusy ? (
+                          <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                        ) : nbOffline ? (
+                          <>
+                            <CheckCircle2 className="size-3 text-success" aria-hidden="true" />
+                            <span>Offline ready</span>
+                          </>
+                        ) : (
+                          <>
+                            <Cloud className="size-3 text-muted-foreground" aria-hidden="true" />
+                            <span>Save offline</span>
+                          </>
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
@@ -464,29 +528,29 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
           <span className="font-medium flex items-center gap-1.5 text-foreground" data-testid="feed-sync-status">
             {!source.subscribed ? (
               'Not subscribed'
+            ) : !source.upToDate && source.remote != null ? (
+              autoSync
+                ? 'Update available. Applied automatically on next load.'
+                : 'Update available. Sync to apply.'
             ) : isIndexActive ? (
               <>
-                <CheckCircle2 className="size-3.5 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
-                Index active. Workouts load on demand.
+                <Cloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                Online index. Workouts load on demand.
               </>
             ) : source.upToDate ? (
               <>
-                <CheckCircle2 className="size-3.5 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
-                Up to date
+                <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
+                Offline ready
               </>
-            ) : source.remote == null ? (
-              'Status unknown (remote unreachable)'
-            ) : autoSync ? (
-              'Update available. Applied automatically on next load.'
             ) : (
-              'Update available. Sync to apply.'
+              'Status unknown (remote unreachable)'
             )}
           </span>
           <div className="flex items-center gap-3">
             <span className="font-medium text-muted-foreground tabular-nums" data-testid="feed-source-size">
               {source.count.toLocaleString()} feed {source.count === 1 ? 'item' : 'items'} · {sizeSummary}
             </span>
-            {!core && source.subscribed && !isOfflineFull && source.hasOfflineChunks && (
+            {!core && source.subscribed && isIndexActive && source.hasOfflineChunks && (
               <Button
                 type="button"
                 variant="outline"
@@ -494,11 +558,11 @@ function SourceCard({ source, running, subscribing = false, disabled, onSync, on
                 disabled={disabled}
                 onClick={() => onDownloadOffline(source.id)}
                 data-testid={`feed-download-offline-${source.id}`}
-                className="h-7 px-2.5 text-xs gap-1.5"
+                className="min-h-11 lg:min-h-7 h-11 lg:h-7 px-2.5 text-xs gap-1.5"
               >
                 <HardDriveDownload className="size-3" aria-hidden="true" />
-                <span>
-                  Download offline{source.chunkBytes && source.chunkBytes > 0 ? ` (${formatFeedBytes(source.chunkBytes)})` : ''}
+                <span className="tabular-nums">
+                  Save all offline{source.chunkBytes && source.chunkBytes > 0 ? ` (${formatFeedBytes(source.chunkBytes)})` : ''}
                 </span>
               </Button>
             )}
@@ -552,6 +616,8 @@ export interface SyncSectionDeps {
   syncFeedSource?: typeof syncFeedSource
   subscribeFeed?: typeof subscribeFeed
   downloadFeedOffline?: typeof downloadFeedOffline
+  downloadNotebookOffline?: typeof downloadNotebookOffline
+  removeNotebookOffline?: typeof removeNotebookOffline
   toggleNotebookSubscription?: typeof toggleNotebookSubscription
   runFeedSync?: typeof runFeedSync
   probeFeedManifest?: typeof probeFeedManifest
@@ -571,6 +637,8 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     syncFeedSource: syncSource = syncFeedSource,
     subscribeFeed: subscribeFn = subscribeFeed,
     downloadFeedOffline: downloadOfflineFn = downloadFeedOffline,
+    downloadNotebookOffline: downloadNbOfflineFn = downloadNotebookOffline,
+    removeNotebookOffline: removeNbOfflineFn = removeNotebookOffline,
     toggleNotebookSubscription: toggleNotebookFn = toggleNotebookSubscription,
     runFeedSync: runAllSync = runFeedSync,
     probeFeedManifest: probeFn = probeFeedManifest,
@@ -585,6 +653,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   const [updateCheckNotice, setUpdateCheckNotice] = useState<UpdateCheckNotice | null>(null)
   const [busyId, setBusyId] = useState<null | 'all' | string>(null)
   const [subscribingId, setSubscribingId] = useState<string | null>(null)
+  const [notebookOfflineBusyKey, setNotebookOfflineBusyKey] = useState<string | null>(null)
   const [progress, setProgress] = useState<SourceProgress[]>([])
 
   const [newLabel, setNewLabel] = useState('')
@@ -766,6 +835,28 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     }
   }, [refresh, toggleNotebookFn])
 
+  const handleToggleNotebookOffline = useCallback(async (feedId: string, chunkId: string, download: boolean) => {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusyId(feedId)
+    setNotebookOfflineBusyKey(`${feedId}:${chunkId}`)
+    try {
+      if (download) {
+        const outcome = await downloadNbOfflineFn(feedId, chunkId)
+        const label = status?.sources.find(s => s.id === feedId)?.label ?? feedId
+        announceOutcome(outcome, label)
+      } else {
+        await removeNbOfflineFn(feedId, chunkId)
+        toast({ title: 'Removed offline copy', description: 'Notebook switched back to Online index mode.' })
+      }
+      await refresh(false)
+    } finally {
+      busyRef.current = false
+      setBusyId(null)
+      setNotebookOfflineBusyKey(null)
+    }
+  }, [downloadNbOfflineFn, refresh, removeNbOfflineFn, status])
+
   const handleInspectCustomUrl = useCallback(async (event?: SyntheticEvent) => {
     event?.preventDefault()
     if (!newUrl.trim() || probingCustomRef.current || probingCustom) return
@@ -887,17 +978,17 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
               updateCheckNotice.kind === 'error'
                 ? 'border-destructive/40 bg-destructive/10 text-destructive'
                 : updateCheckNotice.kind === 'updates'
-                  ? 'border-amber-500/40 bg-amber-500/10 text-foreground'
-                  : 'border-emerald-500/30 bg-emerald-500/10 text-foreground'
+                  ? 'border-warning/40 bg-warning/10 text-foreground'
+                  : 'border-success/30 bg-success/10 text-foreground'
             }`}
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
               {updateCheckNotice.kind === 'error' ? (
                 <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
               ) : updateCheckNotice.kind === 'updates' ? (
-                <RefreshCw className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <RefreshCw className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
               ) : (
-                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
+                <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden="true" />
               )}
               <span className="font-medium">{updateCheckNotice.message}</span>
               <span className={updateCheckNotice.kind === 'error' ? 'text-destructive/90' : 'text-muted-foreground'}>
@@ -907,7 +998,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             <button
               type="button"
               onClick={() => setUpdateCheckNotice(null)}
-              className="text-[11px] font-medium text-muted-foreground hover:text-foreground shrink-0"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground shrink-0 min-h-11 lg:min-h-0"
               aria-label="Dismiss update check status"
             >
               Dismiss
@@ -916,7 +1007,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
         )}
 
         {loadError && (
-          <div className="flex items-center gap-1.5 text-xs text-destructive" data-testid="feed-status-error">
+          <div role="alert" className="flex items-center gap-1.5 text-xs text-destructive" data-testid="feed-status-error">
             <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
             Couldn&apos;t read the feed status from the active storage: {loadError}
           </div>
@@ -984,7 +1075,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
               onChange={(e) => setFeedFilter(e.target.value ? e.target.value : undefined)}
               data-testid="sync-feed-source-filter"
               aria-label="Filter notebooks by feed"
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none transition-colors hover:border-foreground/25 focus:border-primary/50"
+              className="min-h-11 lg:min-h-8 h-11 lg:h-8 rounded-md border border-border bg-background px-2 text-base lg:text-xs text-foreground outline-none transition-colors hover:border-foreground/25 focus:border-primary/50"
             >
               <option value="">All feeds</option>
               {status?.sources.map((s) => (
@@ -1011,10 +1102,12 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
                 running={busyId === source.id || busyId === 'all'}
                 subscribing={subscribingId === source.id}
                 disabled={busyId !== null}
+                notebookOfflineBusyKey={notebookOfflineBusyKey}
                 onSync={(id) => { void handleSync(id) }}
                 onSubscribe={(id) => { void handleSubscribe(id) }}
                 onDownloadOffline={(id) => { void handleDownloadOffline(id) }}
                 onSwitchIndexOnly={handleSwitchIndexOnly}
+                onToggleNotebookOffline={(feedId, chunkId, dl) => { void handleToggleNotebookOffline(feedId, chunkId, dl) }}
                 onUnsubscribe={requestUnsubscribe}
                 onDelete={requestDelete}
                 onAutoSync={handleAutoSync}
@@ -1054,7 +1147,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             Add a Source
           </h2>
           <p className="text-sm text-muted-foreground text-pretty max-w-prose">
-            Inspect any URL serving a Wod Wiki feed (a directory with <code>manifest.json</code>). The host must allow cross-origin reads (CORS). Nothing is saved until you review the feed and confirm Subscribe.
+            Inspect any URL serving a WOD Wiki feed (a directory with <code>manifest.json</code>). The host must allow cross-origin reads (CORS). Nothing is saved until you review the feed and confirm Subscribe.
           </p>
         </div>
 
@@ -1073,7 +1166,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
                 value={newLabel}
                 onValueChange={setNewLabel}
                 placeholder="Defaults to manifest name"
-                className="h-10"
+                className="min-h-11 lg:min-h-10 h-11 lg:h-10 text-base lg:text-sm"
                 disabled={busyId !== null || probingCustom}
               />
             </div>
@@ -1093,7 +1186,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
                   if (addError) setAddError(null)
                 }}
                 placeholder="https://example.com/feed/library/"
-                className="h-10 font-mono"
+                className="min-h-11 lg:min-h-10 h-11 lg:h-10 font-mono text-base lg:text-sm"
                 disabled={busyId !== null || probingCustom}
               />
             </div>

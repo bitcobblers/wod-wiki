@@ -11,17 +11,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   CalendarIcon,
+  CheckCircle2,
   ChevronDownIcon,
   ChevronRightIcon,
+  Cloud,
   CloudDownload,
   Plus,
   RefreshCw,
   Rss,
   Send,
   Settings2,
+  SlidersHorizontal,
   TriangleAlertIcon,
+  X,
 } from 'lucide-react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -37,6 +41,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
   Input,
 } from "@bitcobblers/wod-wiki-ui/primitives";
 import {
@@ -46,6 +56,7 @@ import {
   toNotebookId,
   type NotebookCapabilities,
   type NotebookId,
+  type ScopedPropertyOverride,
 } from '@bitcobblers/wod-wiki-core'
 import { listWritableNotebooks, type WritableNotebookTarget } from '@/components/molecules/PublicationPill'
 import { createUserNotebookLanding } from '@bitcobblers/wod-wiki-engine'
@@ -72,7 +83,20 @@ import {
 } from './NotebookLandingHeader'
 import { removeRecentVisit } from '../../nav/panels/ConditionsNavPanel'
 import { ProgressBar } from '../../components/atoms/ProgressBar'
-import { parseQuery, isFindQuery, isPipelineQuery, notebookSlugFromId, serialize, type NoteUsageCounts, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine'
+import {
+  parseQuery,
+  isFindQuery,
+  isPipelineQuery,
+  notebookSlugFromId,
+  serialize,
+  getNotebookRulePrecedence,
+  listScopedPropertyOverrides,
+  resolveScopedPropertyCatalog,
+  setNotebookRulePrecedence,
+  type CanonicalPropertyInheritanceMode,
+  type NoteUsageCounts,
+  type ParsedFindQuery,
+} from '@bitcobblers/wod-wiki-engine'
 import { deleteSessionFromStorage } from '@bitcobblers/wod-wiki-engine/agent'
 import { clearPendingUnloadResult } from '@/hooks/useWorkbenchServices'
 import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore'
@@ -105,14 +129,27 @@ import type { EntityPeekTarget } from '../../nav/navTypes'
 import { entryOpenHref } from '../../lib/entryActions'
 import { ResponsiveActions } from '../../nav/ResponsiveActions'
 import { cloneRemotePreviewNoteToNotebook, playgroundFeedCatalogStore } from '@/services/feed/feedCatalog'
-import { toggleNotebookSubscription, unsubscribeFeedSource } from '@/services/feed/feedSync'
+import {
+  downloadNotebookOffline,
+  removeNotebookOffline,
+  toggleNotebookSubscription,
+  unsubscribeFeedSource,
+} from '@/services/feed/feedSync'
 import { setNotebookPublic } from '@bitcobblers/wod-wiki-engine'
 import { storage, storageBackend } from '@/services/storage'
 import { exportFeedRepositoryZip, publishSelfHostedFeed } from '@/services/ExportImportService'
 import { PublishFeedDialog } from '@/components/organisms/feed/PublishFeedDialog'
 import { FeedIntakeBanner } from '../notebook-gallery/FeedIntakeBanner'
 import { OUTCOME_LABEL } from '../../pages/SyncSection'
-import { notebookPath, ROUTE_PATTERNS } from '../../lib/routes'
+import {
+  effortPath,
+  equipmentPath,
+  notebookPath,
+  playgroundPath,
+  tagCategoryPath,
+  tagPath,
+  ROUTE_PATTERNS,
+} from '../../lib/routes'
 import { MobileNewEntryCombo, resolveNewEntryRoute, routeSupportsCreation } from '../../pages/shared/NewEntryCombo'
 import { salvagePlainTextQuery, useComposerQueryState } from '../../hooks/useComposerQueryState'
 import { useViewSettings, type LayoutMode } from '../../lib/viewSettingsStorage'
@@ -132,7 +169,6 @@ import { createJournalNoteFromWorkout } from '../../services/journalWorkout'
 import { ensurePlaygroundEntry } from '../../services/createPlaygroundPage'
 import { addEntryToTodayInput } from '../../lib/addToToday'
 import { startEntryRun } from '../../lib/entryRun'
-import { playgroundPath } from '../../lib/routes'
 import { StreamViewPopover } from './StreamViewPopover'
 import type { Note as StoredNote, Session as StoredSession, ScheduleItem } from '@/types/storage'
 import { storageService } from '@/services/storage'
@@ -684,7 +720,19 @@ export function QueriableStreamView({
     isPublic: boolean
     notebook: Notebook | null
     caps: NotebookCapabilities
+    feedId: string | null
+    chunkId: string | null
+    subscribed: boolean
+    offlineReady: boolean
+    isRemoteFeed: boolean
   } | null>(null)
+  const [notebookRules, setNotebookRules] = useState<{
+    rows: ScopedPropertyOverride[]
+    mode: CanonicalPropertyInheritanceMode
+    shadowedKeys: string[]
+  }>({ rows: [], mode: 'global-first', shadowedKeys: [] })
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false)
+  const [notebookOfflineBusy, setNotebookOfflineBusy] = useState(false)
   const [togglingActiveNotebookPublic, setTogglingActiveNotebookPublic] = useState(false)
   const notebookNotFound = notebookProbeState === 'not-found'
 
@@ -1399,8 +1447,8 @@ export function QueriableStreamView({
       }
       if (imported > 0) {
         toast({
-          title: imported === sources.length ? 'Libraries synced' : `${imported} of ${sources.length} libraries synced`,
-          description: 'Content was imported from the published seeds. Your own edits were kept.',
+          title: imported === sources.length ? 'Feeds synced' : `${imported} of ${sources.length} feeds synced`,
+          description: 'Content was synced from your subscribed feeds. Your own edits were kept.',
         })
       } else if (current > 0 && problems.length === 0) {
         toast({
@@ -1728,6 +1776,11 @@ export function QueriableStreamView({
       })
       const overrideCount = allOverrides.filter(o => o.notebookId === resolvedNbId).length
       const readmeBody = landing ? readLandingBody(landing) : ''
+      const feedId = catMatch?.feedId ?? regMatch?.feedEntryId ?? landing?.feedSourceId ?? null
+      const chunkId = catMatch?.chunkId ?? (catMatch ? `notebook.${cleanSlug}` : null)
+      const isRemoteFeed = Boolean(
+        feedId && feedId !== 'core' && feedId !== 'local' && !isBuiltin && regMatch?.origin !== 'user',
+      )
       setActiveNotebookMeta({
         notebookId: resolvedNbId,
         slug: cleanSlug,
@@ -1739,8 +1792,35 @@ export function QueriableStreamView({
         isPublic: landing?.public === true,
         notebook: regMatch ?? null,
         caps,
+        feedId,
+        chunkId,
+        subscribed: Boolean(catMatch?.subscribed),
+        offlineReady: Boolean(catMatch?.offlineReady),
+        isRemoteFeed,
       })
       setNotebookProbeState('found')
+
+      void Promise.all([
+        listScopedPropertyOverrides(storage, { notebookId: resolvedNbId }).catch(() => [] as ScopedPropertyOverride[]),
+        getNotebookRulePrecedence(storage, resolvedNbId).catch(() => 'global-first' as CanonicalPropertyInheritanceMode),
+      ]).then(async ([ruleRows, ruleMode]) => {
+        if (cancelled) return
+        let shadowedKeys: string[] = []
+        if (ruleRows.length > 0) {
+          const resolved = await resolveScopedPropertyCatalog(storage, {
+            notebookId: resolvedNbId,
+            mode: ruleMode,
+          }).catch(() => null)
+          if (resolved) {
+            shadowedKeys = ruleRows
+              .filter((r) => resolved.originByKey.get(`${r.kind}:${r.slug}`) !== resolvedNbId)
+              .map((r) => `${r.kind}:${r.slug}`)
+          }
+        }
+        if (!cancelled) {
+          setNotebookRules({ rows: ruleRows, mode: ruleMode, shadowedKeys })
+        }
+      })
     })
     return () => {
       cancelled = true
@@ -1749,7 +1829,7 @@ export function QueriableStreamView({
   useEffect(() => {
     if (!notebookSlugParam || !resolvedNotebookTitle) return
     const prevTitle = document.title
-    document.title = `Wod.Wiki - ${resolvedNotebookTitle}`
+    document.title = `WOD Wiki - ${resolvedNotebookTitle}`
     return () => {
       document.title = prevTitle
     }
@@ -2178,6 +2258,71 @@ export function QueriableStreamView({
     </div>
   ) : null
 
+  const notebookExtraControls =
+    notebookSlugParam && activeNotebookMeta ? (
+      <>
+        {activeNotebookMeta.isRemoteFeed && activeNotebookMeta.subscribed && activeNotebookMeta.feedId && activeNotebookMeta.chunkId && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={notebookOfflineBusy}
+            aria-busy={notebookOfflineBusy}
+            data-testid={TEST_IDS.NOTEBOOK_OFFLINE_BADGE}
+            onClick={() => {
+              const { feedId, chunkId, offlineReady, title } = activeNotebookMeta
+              if (!feedId || !chunkId || notebookOfflineBusy) return
+              setNotebookOfflineBusy(true)
+              if (offlineReady) {
+                void removeNotebookOffline(feedId, chunkId)
+                  .then(() => {
+                    toast({ title: 'Removed offline copy', description: `"${title}" now uses Online index mode.` })
+                    setSavedTick(t => t + 1)
+                  })
+                  .catch((err) => setActionError(err instanceof Error ? err.message : String(err)))
+                  .finally(() => setNotebookOfflineBusy(false))
+              } else {
+                void downloadNotebookOffline(feedId, chunkId)
+                  .then((outcome) => {
+                    if (outcome === 'error') {
+                      setActionError(`Could not download "${title}" for offline use.`)
+                    } else {
+                      toast({ title: 'Saved offline', description: `"${title}" is available offline.` })
+                      setSavedTick(t => t + 1)
+                    }
+                  })
+                  .catch((err) => setActionError(err instanceof Error ? err.message : String(err)))
+                  .finally(() => setNotebookOfflineBusy(false))
+              }
+            }}
+            className="h-9 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
+          >
+            {notebookOfflineBusy ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : activeNotebookMeta.offlineReady ? (
+              <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
+            ) : (
+              <Cloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            )}
+            <span>{activeNotebookMeta.offlineReady ? 'Offline ready' : 'Online index · Save offline'}</span>
+          </Button>
+        )}
+        {notebookRules.rows.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid={TEST_IDS.NOTEBOOK_RULES_BADGE}
+            onClick={() => setRulesDrawerOpen(true)}
+            className="h-9 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium tabular-nums whitespace-nowrap"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            <span>Rules ({notebookRules.rows.length})</span>
+          </Button>
+        )}
+      </>
+    ) : null
+
   return (
     <div
       className="bg-card flex flex-col flex-1"
@@ -2368,6 +2513,7 @@ export function QueriableStreamView({
           onOpenPublish={(slug) => handleTriggerPublish(slug)}
           publishing={publishingFeed}
           renderedReadme={renderedReadmeNode}
+          extraActions={notebookExtraControls}
         />
       )}
 
@@ -2417,16 +2563,16 @@ export function QueriableStreamView({
             <div className="flex-1 space-y-1">
               <p className="text-sm font-medium text-foreground flex items-center gap-2">
                 <CloudDownload className="size-4 text-primary" />
-                Only the core seed is imported
+                No community feeds subscribed yet
               </p>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {targetFeedFilter ? (
                   isFeedSubscribed(targetFeedFilter)
-                    ? `The content for this page comes from "${feedSourceById(targetFeedFilter)?.label ?? targetFeedFilter}", which has not been imported yet. Sync now to import its notebooks.`
-                    : `The content for this page comes from "${feedSourceById(targetFeedFilter)?.label ?? targetFeedFilter}", which is not subscribed yet. Subscribe in Sync settings to import its notebooks.`
+                    ? `The content for this page comes from "${feedSourceById(targetFeedFilter)?.label ?? targetFeedFilter}", which has not been synced yet. Sync now to index its notebooks.`
+                    : `The content for this page comes from "${feedSourceById(targetFeedFilter)?.label ?? targetFeedFilter}", which is not subscribed yet. Subscribe in Sync settings to access its notebooks.`
                 ) : subscribedLibraryIds.length > 0
-                  ? 'The content for this page comes from your subscribed libraries, which have not been imported yet. Sync now to import them — or open Sync settings to add more sources (mirrors, your own libraries).'
-                  : 'The content for this page comes from community libraries, and none are subscribed yet beyond the core seed. Browse the library manager to subscribe — mirrors and your own libraries both work.'}
+                  ? 'The content for this page comes from your subscribed feeds, which have not been synced yet. Sync now to update them — or open Sync settings to add more feeds.'
+                  : 'The content for this page comes from community feeds. Open Sync settings to subscribe — community feeds and your own mirrors both work.'}
               </p>
               {feedSyncEvent && (
                 <div className="space-y-1.5 pt-1" data-testid="feed-library-notice-progress">
@@ -2504,12 +2650,12 @@ export function QueriableStreamView({
           <TriangleAlertIcon className="size-5 flex-shrink-0 mt-0.5" />
           <div className="flex-1 text-xs">
             <p className="font-bold">Action failed</p>
-            <p className="mt-1 text-[11px] opacity-90">{actionError}</p>
+            <p className="mt-1 text-xs opacity-90">{actionError}</p>
           </div>
           <button
             type="button"
             onClick={() => setActionError(null)}
-            className="text-[11px] font-bold uppercase tracking-wider hover:opacity-80"
+            className="text-xs font-bold uppercase tracking-wider hover:opacity-80"
             data-testid="stream-action-error-dismiss"
           >
             Dismiss
@@ -2560,7 +2706,7 @@ export function QueriableStreamView({
 
       {/* Zero-import remote preview banner when viewing an unsubscribed remote Notebook */}
       {entries.length > 0 && entries.every(e => e.isRemotePreview) && notebookStreamSlug && (
-        <div className="mx-6 mt-4 rounded-xl border border-sky-700/30 dark:border-sky-400/30 bg-sky-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs" data-testid="remote-notebook-preview-banner">
+        <div className="mx-6 mt-4 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs" data-testid="remote-notebook-preview-banner">
           <div>
             <p className="font-semibold text-foreground">
               Index Preview · {entries.length} workout{entries.length === 1 ? '' : 's'} — loaded on demand
@@ -2578,8 +2724,15 @@ export function QueriableStreamView({
                 const feedId = entries[0]!.feedId!
                 const chunkId = entries[0]!.seedChunkId ?? `notebook.${notebookStreamSlug}`
                 setPullingRemotePreview(true)
-                void toggleNotebookSubscription(feedId, chunkId, true)
-                  .then(() => { setSavedTick(t => t + 1) })
+                void downloadNotebookOffline(feedId, chunkId)
+                  .then((outcome) => {
+                    if (outcome === 'error') {
+                      setActionError('Could not download this notebook for offline use.')
+                    } else {
+                      toast({ title: 'Saved offline', description: `Downloaded offline copy for this notebook.` })
+                      setSavedTick(t => t + 1)
+                    }
+                  })
                   .catch((err) => { setActionError(err instanceof Error ? err.message : String(err)) })
                   .finally(() => { setPullingRemotePreview(false) })
               }}
@@ -3033,6 +3186,96 @@ export function QueriableStreamView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {notebookSlugParam && activeNotebookMeta && (
+        <Drawer open={rulesDrawerOpen} onOpenChange={setRulesDrawerOpen}>
+          <DrawerBackdrop className="bg-background/80 backdrop-blur-[1px]" />
+          <DrawerContent
+            aria-label="Notebook rules"
+            data-testid="notebook-rules-drawer"
+            className="w-full lg:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-xl border border-border bg-card text-foreground p-5 sm:p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3.5">
+              <div className="space-y-0.5">
+                <DrawerTitle className="text-sm font-semibold tracking-tight">
+                  Custom Rules · {activeNotebookMeta.title}
+                </DrawerTitle>
+                <DrawerDescription className="text-xs text-muted-foreground">
+                  Efforts, equipment, and tags customized in this notebook.
+                </DrawerDescription>
+              </div>
+              <DrawerClose
+                aria-label="Close notebook rules"
+                className="min-h-11 min-w-11 lg:min-h-9 lg:min-w-9 h-auto w-auto p-0 inline-flex items-center justify-center rounded-md border border-border bg-transparent text-xs text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </DrawerClose>
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2 text-xs">
+              <div className="font-medium text-foreground">Rule precedence</div>
+              <p className="text-muted-foreground">
+                {notebookRules.mode === 'global-first'
+                  ? 'Your Global Overrides take priority over this notebook’s rules.'
+                  : 'This notebook’s author rules take priority over your Global Overrides.'}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const nextMode: CanonicalPropertyInheritanceMode =
+                    notebookRules.mode === 'global-first' ? 'notebook-first' : 'global-first'
+                  void setNotebookRulePrecedence(storage, activeNotebookMeta.notebookId, nextMode).then(() => {
+                    setSavedTick(t => t + 1)
+                  })
+                }}
+                className="min-h-11 lg:min-h-8 text-xs"
+              >
+                {notebookRules.mode === 'global-first'
+                  ? 'Use notebook author rules instead'
+                  : 'Prefer My Global Overrides (default)'}
+              </Button>
+            </div>
+
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {notebookRules.rows.map((rule) => {
+                const nbParam = encodeURIComponent(activeNotebookMeta.notebookId)
+                const href =
+                  rule.kind === 'effort'
+                    ? `${effortPath(rule.slug)}?notebook=${nbParam}`
+                    : rule.kind === 'equipment'
+                      ? `${equipmentPath(rule.slug)}?notebook=${nbParam}`
+                      : rule.kind === 'tag'
+                        ? `${tagPath('tag', rule.slug)}?notebook=${nbParam}`
+                        : `${tagCategoryPath(rule.slug)}?notebook=${nbParam}`
+                const isShadowed = notebookRules.shadowedKeys.includes(`${rule.kind}:${rule.slug}`)
+                return (
+                  <li key={rule.id}>
+                    <Link
+                      to={href}
+                      onClick={() => setRulesDrawerOpen(false)}
+                      className="no-underline flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-muted/40 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-foreground truncate">{rule.label || rule.slug}</div>
+                        <div className="font-mono text-xs text-muted-foreground">
+                          {rule.kind} · {rule.slug}
+                        </div>
+                      </div>
+                      {isShadowed && (
+                        <span className="shrink-0 rounded-full bg-warning/15 text-warning px-2 py-0.5 text-xs font-medium">
+                          Shadowed by Global
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </DrawerContent>
+        </Drawer>
+      )}
 
       {/* ponytail: L3 controls (filters, layout, visible fields, grouping) live in L3 (SecondaryNav) */}
     </div>

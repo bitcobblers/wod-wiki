@@ -12,6 +12,7 @@ async function deleteTagIfPresent(page: Page, gotoTags: (url: string) => Promise
     await page.goto(`/t/general/${TAG_NAME}`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
     await expect(page.getByRole('heading', { name: `Edit ${TAG_NAME}` })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByTestId('tag-delete-confirm').click();
     await expect(page.getByRole('heading', { name: `Edit ${TAG_NAME}` })).toHaveCount(0);
   }
 }
@@ -65,6 +66,7 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(`/t/general/${TAG_NAME}`);
 
     await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByTestId('tag-delete-confirm').click();
     await expect(page.getByRole('heading', { name: `Edit ${TAG_NAME}` })).toHaveCount(0);
     app.assertCleanConsole();
   });
@@ -94,6 +96,7 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect(page.getByLabel('Metric unit')).toHaveValue('kg');
 
     await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByTestId('tag-delete-confirm').click();
     await expect(page.getByRole('heading', { name: `Edit ${TAG_NAME}` })).toHaveCount(0);
     app.assertCleanConsole();
   });

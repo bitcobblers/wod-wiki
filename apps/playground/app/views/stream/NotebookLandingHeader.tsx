@@ -71,6 +71,8 @@ export interface NotebookLandingHeaderProps {
   publishing?: boolean
   /** Optional rendered README markdown/WQL content (seed or user landing body). */
   renderedReadme?: ReactNode
+  /** Optional supplemental controls (e.g. offline toggle, rules drawer). */
+  extraActions?: ReactNode
 }
 
 export function NotebookLandingHeader({
@@ -98,6 +100,7 @@ export function NotebookLandingHeader({
   onOpenPublish,
   publishing = false,
   renderedReadme,
+  extraActions,
 }: NotebookLandingHeaderProps) {
   const mode = layoutToExperienceMode(layout)
   const [editingReadme, setEditingReadme] = useState(false)
@@ -201,6 +204,7 @@ export function NotebookLandingHeader({
 
         {/* Management & Publish actions */}
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {extraActions}
           {caps.canTogglePublic && onOpenPublish && (
             <Button
               type="button"

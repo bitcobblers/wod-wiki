@@ -1,8 +1,14 @@
 /**
  * ScopedPropertyInheritance — Deep module owning Property Note override storage,
- * Notebook-scoped inheritance (`notebook/defaults` -> subscribed Feed or user
- * Notebook overrides -> `notebook/custom` overrides), runtime vs shared
- * Notebook target selection, and automatic override promotion upon publishing.
+ * 4-layer Notebook-scoped inheritance:
+ *   Layer 0: `notebook/defaults` (read-only WOD Wiki defaults)
+ *   Layer 1: Subscribed Feed / Notebook (`feed:<id>` & `notebook/<feed-nb>`, read-only)
+ *   Layer 2: User Notebook (`notebook/<user-nb>`, writable, travels on publish)
+ *   Layer 3: My Global Overrides (`notebook/custom`, alias `'global'`, writable)
+ *
+ * Default precedence is `'global-first'` (Layer 3 wins so the user's personal
+ * processing system applies across all Notebooks), with an explicit per-Notebook
+ * opt-in (`'notebook-first'`) so a Notebook author's rules can take precedence.
  */
 
 import {
@@ -42,12 +48,51 @@ import {
 } from '@bitcobblers/wod-wiki-lang';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import { notebookOfItem, notebooksOfItem, parseFrontmatter } from '@bitcobblers/wod-wiki-wql';
-import { readFrontmatterMeta } from '../exchange';
+import { effortToMarkdown, equipmentToMarkdown, readFrontmatterMeta } from '../exchange';
 
-export type PropertyInheritanceMode = 'source-first' | 'custom-runtime';
+export const GLOBAL_OVERRIDE_SCOPE: NotebookId = 'notebook/custom';
+export const NOTEBOOK_RULE_PRECEDENCE_META_KEY = 'notebook:rule-precedence';
+
+export type CanonicalPropertyInheritanceMode = 'global-first' | 'notebook-first';
+export type PropertyInheritanceMode =
+  | CanonicalPropertyInheritanceMode
+  | 'custom-runtime'
+  | 'source-first';
+
+export function normalizePropertyInheritanceMode(
+  mode?: PropertyInheritanceMode,
+): CanonicalPropertyInheritanceMode {
+  if (mode === 'notebook-first' || mode === 'source-first') {
+    return 'notebook-first';
+  }
+  return 'global-first';
+}
+
+export function resolveTargetOverrideScope(raw: string): NotebookId {
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed === 'global' || trimmed === 'notebook/custom') {
+    return GLOBAL_OVERRIDE_SCOPE;
+  }
+  return toNotebookId(raw);
+}
+
+export type PropertyLayerTier = 'default' | 'feed-notebook' | 'user-notebook' | 'global';
+
+export interface PropertyLayerEntry {
+  scope: string;
+  tier: PropertyLayerTier;
+  kind: OverridePropertyKind;
+  slug: string;
+  label: string;
+  rawContent: string;
+  active: boolean;
+  readOnly: boolean;
+  feedSourceId?: string;
+  ownerNoteId?: string;
+}
 
 export interface SaveScopedPropertyOverrideInput {
-  /** Target Notebook scope: `'notebook/custom'` (personal runtime) or `'notebook/<user-slug>'` (shared user Notebook). */
+  /** Target scope: `'global'` / `'notebook/custom'` (Global Override) or `'notebook/<user-slug>'` (User Notebook). */
   targetNotebookId: string;
   kind: OverridePropertyKind;
   /** Canonical slug — preserved verbatim (no `-custom` suffixing required). */
@@ -73,8 +118,64 @@ export interface ResolvedScopedCatalog {
   tagTypes: TagTypeRecord[];
   referenceIndex: ReferenceIndex;
   tagIndex: TagIndex;
-  /** Maps `${kind}:${slug}` -> winning scope identifier (`'notebook/defaults'`, `'notebook/custom'`, or `'notebook/<slug>'`). */
+  /** Maps `${kind}:${slug}` -> winning scope identifier (`'notebook/defaults'`, `'notebook/custom'`, `'feed:<id>'`, or `'notebook/<slug>'`). */
   originByKey: Map<string, string>;
+  /** Ordered layers (lowest to highest priority in effective precedence) per `${kind}:${slug}`. */
+  layersByKey: Map<string, PropertyLayerEntry[]>;
+  /** Maps `${kind}:${slug}` -> lower-priority non-default scopes shadowed by the winning layer. */
+  shadowedByKey: Map<string, string[]>;
+}
+
+export interface NotebookRulePrecedenceMeta {
+  key: typeof NOTEBOOK_RULE_PRECEDENCE_META_KEY;
+  modes: Record<string, CanonicalPropertyInheritanceMode>;
+}
+
+export async function getNotebookRulePrecedence(
+  storage: IStorage,
+  notebookId?: string,
+): Promise<CanonicalPropertyInheritanceMode> {
+  if (!notebookId) return 'global-first';
+  const normalized = toNotebookId(notebookId);
+  try {
+    const row = (await storage
+      .readonly('meta')
+      .get(NOTEBOOK_RULE_PRECEDENCE_META_KEY)) as NotebookRulePrecedenceMeta | undefined;
+    const saved = row?.modes?.[normalized];
+    if (saved === 'notebook-first' || saved === 'global-first') {
+      return saved;
+    }
+  } catch {
+    // Optional meta store on lightweight test doubles
+  }
+  return 'global-first';
+}
+
+export async function setNotebookRulePrecedence(
+  storage: IStorage,
+  notebookId: string,
+  mode: CanonicalPropertyInheritanceMode,
+): Promise<CanonicalPropertyInheritanceMode> {
+  const normalized = toNotebookId(notebookId);
+  await storage.transaction(['meta'], 'readwrite', async (tx) => {
+    const store = tx.readwrite('meta');
+    const existing = (await store.get(NOTEBOOK_RULE_PRECEDENCE_META_KEY)) as
+      | NotebookRulePrecedenceMeta
+      | undefined;
+    const nextModes: Record<string, CanonicalPropertyInheritanceMode> = {
+      ...(existing?.modes ?? {}),
+    };
+    if (mode === 'global-first') {
+      delete nextModes[normalized];
+    } else {
+      nextModes[normalized] = mode;
+    }
+    await store.put({
+      key: NOTEBOOK_RULE_PRECEDENCE_META_KEY,
+      modes: nextModes,
+    } satisfies NotebookRulePrecedenceMeta);
+  });
+  return mode;
 }
 
 export function makeScopedOverrideId(
@@ -83,6 +184,117 @@ export function makeScopedOverrideId(
   slug: string,
 ): string {
   return `${notebookId}:${kind}:${slug}`;
+}
+
+export function categoryDefinitionsFrom(records: readonly TagTypeRecord[]): TagDefinition[] {
+  return records
+    .filter((record) => record.name.trim().length > 0)
+    .map((record) => ({
+      slug: record.name.trim(),
+      isCategory: true,
+      contributions: record.contributions ?? [],
+    }));
+}
+
+export function buildTagDefinitions(
+  tags: readonly Tag[],
+  categories: readonly TagTypeRecord[] = [],
+  inferContributions?: (slug: string) => TagContribution[],
+  seedBuiltInSlugs: readonly string[] = [],
+): TagDefinition[] {
+  const definitions: TagDefinition[] = [];
+  const slugs = new Set<string>([
+    ...seedBuiltInSlugs,
+    ...categories.map((category) => category.name.trim()),
+  ]);
+  for (const tag of tags) {
+    const slug = tag.label.trim();
+    if (slug.length > 0) slugs.add(slug);
+  }
+
+  for (const tag of tags) {
+    const slug = tag.label.trim();
+    if (slug.length === 0) continue;
+
+    const contributions = tag.contributions?.length
+      ? [...tag.contributions]
+      : [...(inferContributions?.(slug) ?? [])];
+
+    const category = tag.type?.trim();
+    if (
+      category &&
+      category !== slug &&
+      category !== 'category' &&
+      slugs.has(category) &&
+      !contributions.some((c) => c.kind === 'tag' && c.slug === category)
+    ) {
+      contributions.push({ kind: 'tag', slug: category });
+    }
+
+    definitions.push({
+      slug,
+      ...(category === 'category' ? { isCategory: true } : {}),
+      contributions,
+    });
+  }
+  return definitions;
+}
+
+export function tagToMarkdown(tag: Tag): string {
+  const lines: string[] = [
+    '---',
+    'type: tag',
+    `id: ${tag.id}`,
+    `slug: ${tag.label}`,
+    `label: ${JSON.stringify(tag.label)}`,
+    ...(tag.type ? [`category: ${tag.type}`] : []),
+  ];
+  const metricLines: string[] = [];
+  const summaryLines: string[] = [];
+  const widgetLines: string[] = [];
+  const tagRefs: string[] = [];
+  const fnRefs: string[] = [];
+
+  for (const c of tag.contributions ?? []) {
+    if (c.kind === 'metric') {
+      if (c.type.startsWith('summaries.')) {
+        summaryLines.push(`  ${c.type.slice('summaries.'.length)}: ${JSON.stringify(String(c.value ?? ''))}`);
+      } else if (c.type.startsWith('widgets.')) {
+        widgetLines.push(`  ${c.type.slice('widgets.'.length)}: ${JSON.stringify(String(c.value ?? ''))}`);
+      } else {
+        const formatted = c.unit ? `${c.value ?? ''} ${c.unit}`.trim() : c.value;
+        metricLines.push(`  ${c.type}: ${typeof formatted === 'number' ? formatted : JSON.stringify(String(formatted ?? ''))}`);
+      }
+    } else if (c.kind === 'tag') {
+      tagRefs.push(c.slug);
+    } else if (c.kind === 'function') {
+      fnRefs.push(c.name);
+    }
+  }
+
+  if (metricLines.length > 0) lines.push('metrics:', ...metricLines);
+  if (summaryLines.length > 0) lines.push('summaries:', ...summaryLines);
+  if (widgetLines.length > 0) lines.push('widgets:', ...widgetLines);
+  if (tagRefs.length > 0) lines.push('tags:', ...tagRefs.map((s) => `  - ${s}`));
+  if (fnRefs.length > 0) lines.push('functions:', ...fnRefs.map((fn) => `  - ${fn}`));
+  lines.push('---', '', `# ${tag.label}`, '');
+  return lines.join('\n');
+}
+
+export function tagTypeToMarkdown(record: TagTypeRecord): string {
+  const lines: string[] = [
+    '---',
+    'type: tag-type',
+    `id: ${record.id}`,
+    `slug: ${record.name}`,
+    `label: ${JSON.stringify(record.label || record.name)}`,
+    ...(record.color ? [`color: ${JSON.stringify(record.color)}`] : []),
+    '---',
+    '',
+    `# ${record.label || record.name}`,
+    '',
+  ];
+  return lines.join('\n');
 }
 
 function contributionsFromParsedTag(parsed: {
@@ -122,13 +334,13 @@ export async function saveScopedPropertyOverride(
   storage: IStorage,
   input: SaveScopedPropertyOverrideInput,
 ): Promise<ScopedPropertyOverride> {
-  const targetNotebookId = toNotebookId(input.targetNotebookId);
+  const targetNotebookId = resolveTargetOverrideScope(input.targetNotebookId);
   if (isSystemReadOnlyNotebook(targetNotebookId)) {
     throw new Error(`Notebook '${targetNotebookId}' is read-only and cannot store overrides.`);
   }
   if (targetNotebookId === 'notebook/journal' || targetNotebookId === 'notebook/playground') {
     throw new Error(
-      `Property overrides belong in 'notebook/custom' or a shared user Notebook, not '${targetNotebookId}'.`,
+      `Property overrides belong in Global Overrides ('notebook/custom') or a shared user Notebook, not '${targetNotebookId}'.`,
     );
   }
 
@@ -281,7 +493,7 @@ export async function saveScopedPropertyOverride(
       }
       await tx.readwrite('property_overrides').put(overrideRecord);
 
-      if (targetNotebookId === 'notebook/custom') {
+      if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
         if (input.kind === 'effort') {
           const existingEffort = await tx.readonly('efforts').get(cleanSlug);
           const isBundledSlug = bundledEfforts.some((e) => e.slug === cleanSlug);
@@ -350,7 +562,7 @@ export async function deleteScopedPropertyOverride(
   storage: IStorage,
   input: DeleteScopedPropertyOverrideInput,
 ): Promise<DeleteScopedPropertyOverrideResult> {
-  const targetNotebookId = toNotebookId(input.targetNotebookId);
+  const targetNotebookId = resolveTargetOverrideScope(input.targetNotebookId);
   const cleanSlug = input.slug.trim().toLowerCase();
   if (!cleanSlug) {
     throw new Error('Deleting a property override requires a non-empty canonical slug.');
@@ -384,7 +596,7 @@ export async function deleteScopedPropertyOverride(
         // Optional index on lightweight test doubles
       }
 
-      if (targetNotebookId === 'notebook/custom') {
+      if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
         if (input.kind === 'effort') {
           const existingEffort = await tx.readonly('efforts').get(cleanSlug);
           if (existingEffort && existingEffort.registrySource === 'user') {
@@ -432,7 +644,7 @@ export async function deleteScopedPropertyOverride(
         }
       }
 
-      if (existing && targetNotebookId === 'notebook/custom') {
+      if (existing && targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
         const payloadId =
           typeof (existing.payload as { id?: unknown } | undefined)?.id === 'string'
             ? (existing.payload as { id: string }).id
@@ -459,7 +671,9 @@ export async function listScopedPropertyOverrides(
   storage: IStorage,
   filter?: { notebookId?: string; kind?: OverridePropertyKind; slug?: string },
 ): Promise<ScopedPropertyOverride[]> {
-  const normalizedNotebookId = filter?.notebookId ? toNotebookId(filter.notebookId) : undefined;
+  const normalizedNotebookId = filter?.notebookId
+    ? resolveTargetOverrideScope(filter.notebookId)
+    : undefined;
   const normalizedSlug = filter?.slug?.trim().toLowerCase();
   let rows: ScopedPropertyOverride[];
   try {
@@ -498,7 +712,7 @@ function deriveSourceScopes(context: PropertyResolutionContext): string[] {
     const nb = toNotebookId(raw);
     if (
       nb === 'notebook/defaults' ||
-      nb === 'notebook/custom' ||
+      nb === GLOBAL_OVERRIDE_SCOPE ||
       nb === 'notebook/journal' ||
       nb === 'notebook/playground'
     ) {
@@ -551,63 +765,6 @@ export async function resolveScopedPropertyCatalog(
     // Partial mock fallback
   }
 
-  const effortsBySlug = new Map<string, IEffort>();
-  const equipmentBySlug = new Map<string, IEquipment>();
-  const tagsBySlug = new Map<string, Tag>();
-  const tagTypesByName = new Map<string, TagTypeRecord>();
-  const originByKey = new Map<string, string>();
-
-  // Base layer 0: core bundled primitives from global stores (`notebook/defaults`)
-  for (const eff of storedEfforts) {
-    if (eff.registrySource === 'bundled' && (!eff.sourceId || eff.sourceId === 'core' || eff.sourceId === 'efforts')) {
-      effortsBySlug.set(eff.slug, eff);
-      originByKey.set(`effort:${eff.slug}`, 'notebook/defaults');
-    }
-  }
-  for (const eq of storedEquipment) {
-    if (eq.registrySource === 'bundled' && (!eq.sourceId || eq.sourceId === 'core' || eq.sourceId === 'equipment')) {
-      equipmentBySlug.set(eq.slug, eq);
-      originByKey.set(`equipment:${eq.slug}`, 'notebook/defaults');
-    }
-  }
-  for (const t of storedTags) {
-    tagsBySlug.set(t.label, t);
-    originByKey.set(`tag:${t.label}`, 'notebook/defaults');
-  }
-  for (const tt of storedTagTypes) {
-    tagTypesByName.set(tt.name, tt);
-    originByKey.set(`tag-type:${tt.name}`, 'notebook/defaults');
-  }
-
-  const explicitNb = context.notebookId ? toNotebookId(context.notebookId) : undefined;
-  const mode: PropertyInheritanceMode = context.mode ?? 'source-first';
-  const sourceScopes = deriveSourceScopes(context);
-
-  let orderedScopes: string[];
-  if (explicitNb === 'notebook/defaults') {
-    orderedScopes = ['notebook/defaults'];
-  } else if (mode === 'custom-runtime' || sourceScopes.length === 0) {
-    orderedScopes = ['notebook/defaults', ...sourceScopes, 'notebook/custom'];
-  } else {
-    orderedScopes = ['notebook/defaults', 'notebook/custom', ...sourceScopes];
-  }
-
-  // Also include user-created `-custom` / standalone definitions in global stores when `notebook/custom` is active
-  if (orderedScopes.includes('notebook/custom')) {
-    for (const eff of storedEfforts) {
-      if (eff.registrySource === 'user' && !effortsBySlug.has(eff.slug)) {
-        effortsBySlug.set(eff.slug, eff);
-        originByKey.set(`effort:${eff.slug}`, 'notebook/custom');
-      }
-    }
-    for (const eq of storedEquipment) {
-      if (eq.registrySource === 'user' && !equipmentBySlug.has(eq.slug)) {
-        equipmentBySlug.set(eq.slug, eq);
-        originByKey.set(`equipment:${eq.slug}`, 'notebook/custom');
-      }
-    }
-  }
-
   const byScope = new Map<string, ScopedPropertyOverride[]>();
   for (const ov of allOverrides) {
     const arr = byScope.get(ov.notebookId) ?? [];
@@ -615,31 +772,352 @@ export async function resolveScopedPropertyCatalog(
     byScope.set(ov.notebookId, arr);
   }
 
-  for (const scope of orderedScopes) {
+  const sourceScopes = deriveSourceScopes(context);
+  const landingFeedStatus = new Map<string, boolean>();
+  const notebookCandidates = sourceScopes.filter((s) => !s.startsWith('feed:'));
+  if (notebookCandidates.length > 0) {
+    try {
+      const landings = await storage.readonly('notes').getMany(notebookCandidates);
+      for (let i = 0; i < notebookCandidates.length; i++) {
+        const landing = landings[i];
+        if (landing && (landing.feedOrigin === 'feed' || landing.seedOrigin === 'seed')) {
+          landingFeedStatus.set(notebookCandidates[i]!, true);
+        }
+      }
+    } catch {
+      // Optional on lightweight mocks
+    }
+  }
+
+  const isFeedScope = (scope: string): boolean => {
+    if (scope.startsWith('feed:')) return true;
+    if (landingFeedStatus.get(scope)) return true;
     const rows = byScope.get(scope) ?? [];
+    return rows.some((r) => r.seedOrigin === 'seed' || Boolean(r.feedSourceId));
+  };
+
+  const feedScopes: string[] = [];
+  const userNotebookScopes: string[] = [];
+  for (const scope of sourceScopes) {
+    if (isFeedScope(scope)) {
+      feedScopes.push(scope);
+    } else {
+      userNotebookScopes.push(scope);
+    }
+  }
+
+  const explicitNb = context.notebookId ? resolveTargetOverrideScope(context.notebookId) : undefined;
+  const effectiveMode = normalizePropertyInheritanceMode(context.mode);
+
+  let orderedScopes: string[];
+  if (explicitNb === 'notebook/defaults') {
+    orderedScopes = ['notebook/defaults'];
+  } else if (effectiveMode === 'notebook-first' && (feedScopes.length > 0 || userNotebookScopes.length > 0)) {
+    orderedScopes = ['notebook/defaults', GLOBAL_OVERRIDE_SCOPE, ...feedScopes, ...userNotebookScopes];
+  } else {
+    orderedScopes = ['notebook/defaults', ...feedScopes, ...userNotebookScopes, GLOBAL_OVERRIDE_SCOPE];
+  }
+
+  const effortsBySlug = new Map<string, IEffort>();
+  const equipmentBySlug = new Map<string, IEquipment>();
+  const tagsBySlug = new Map<string, Tag>();
+  const tagTypesByName = new Map<string, TagTypeRecord>();
+  const originByKey = new Map<string, string>();
+  const layersByKey = new Map<string, PropertyLayerEntry[]>();
+
+  const pushLayer = (key: string, entry: Omit<PropertyLayerEntry, 'active'>) => {
+    const arr = layersByKey.get(key) ?? [];
+    const existingIdx = arr.findIndex((item) => item.scope === entry.scope);
+    const fullEntry: PropertyLayerEntry = { ...entry, active: false };
+    if (existingIdx >= 0) {
+      arr[existingIdx] = fullEntry;
+    } else {
+      arr.push(fullEntry);
+    }
+    layersByKey.set(key, arr);
+  };
+
+  // Layer 0: core bundled primitives (`notebook/defaults`)
+  for (const eff of storedEfforts) {
+    if (eff.registrySource === 'bundled' && (!eff.sourceId || eff.sourceId === 'core' || eff.sourceId === 'efforts')) {
+      effortsBySlug.set(eff.slug, eff);
+      originByKey.set(`effort:${eff.slug}`, 'notebook/defaults');
+      pushLayer(`effort:${eff.slug}`, {
+        scope: 'notebook/defaults',
+        tier: 'default',
+        kind: 'effort',
+        slug: eff.slug,
+        label: eff.label || eff.slug,
+        rawContent: effortToMarkdown(eff),
+        readOnly: true,
+        ...(eff.ownerNoteId ? { ownerNoteId: eff.ownerNoteId } : {}),
+      });
+    }
+  }
+  for (const eq of storedEquipment) {
+    if (eq.registrySource === 'bundled' && (!eq.sourceId || eq.sourceId === 'core' || eq.sourceId === 'equipment')) {
+      equipmentBySlug.set(eq.slug, eq);
+      originByKey.set(`equipment:${eq.slug}`, 'notebook/defaults');
+      pushLayer(`equipment:${eq.slug}`, {
+        scope: 'notebook/defaults',
+        tier: 'default',
+        kind: 'equipment',
+        slug: eq.slug,
+        label: eq.label || eq.slug,
+        rawContent: equipmentToMarkdown(eq),
+        readOnly: true,
+        ...(eq.ownerNoteId ? { ownerNoteId: eq.ownerNoteId } : {}),
+      });
+    }
+  }
+  for (const t of storedTags) {
+    tagsBySlug.set(t.label, t);
+    originByKey.set(`tag:${t.label}`, 'notebook/defaults');
+    pushLayer(`tag:${t.label}`, {
+      scope: 'notebook/defaults',
+      tier: 'default',
+      kind: 'tag',
+      slug: t.label,
+      label: t.label,
+      rawContent: tagToMarkdown(t),
+      readOnly: true,
+    });
+  }
+  for (const tt of storedTagTypes) {
+    tagTypesByName.set(tt.name, tt);
+    originByKey.set(`tag-type:${tt.name}`, 'notebook/defaults');
+    pushLayer(`tag-type:${tt.name}`, {
+      scope: 'notebook/defaults',
+      tier: 'default',
+      kind: 'tag-type',
+      slug: tt.name,
+      label: tt.label || tt.name,
+      rawContent: tagTypeToMarkdown(tt),
+      readOnly: true,
+    });
+  }
+
+  // Standalone user-created `-custom` / standalone definitions in global stores when `notebook/custom` is active
+  const includeGlobalUserDefinitions = orderedScopes.includes(GLOBAL_OVERRIDE_SCOPE);
+  if (includeGlobalUserDefinitions && effectiveMode === 'notebook-first') {
+    for (const eff of storedEfforts) {
+      if (eff.registrySource === 'user' && !effortsBySlug.has(eff.slug)) {
+        effortsBySlug.set(eff.slug, eff);
+        originByKey.set(`effort:${eff.slug}`, GLOBAL_OVERRIDE_SCOPE);
+        pushLayer(`effort:${eff.slug}`, {
+          scope: GLOBAL_OVERRIDE_SCOPE,
+          tier: 'global',
+          kind: 'effort',
+          slug: eff.slug,
+          label: eff.label || eff.slug,
+          rawContent: effortToMarkdown(eff),
+          readOnly: false,
+          ...(eff.ownerNoteId ? { ownerNoteId: eff.ownerNoteId } : {}),
+        });
+      }
+    }
+    for (const eq of storedEquipment) {
+      if (eq.registrySource === 'user' && !equipmentBySlug.has(eq.slug)) {
+        equipmentBySlug.set(eq.slug, eq);
+        originByKey.set(`equipment:${eq.slug}`, GLOBAL_OVERRIDE_SCOPE);
+        pushLayer(`equipment:${eq.slug}`, {
+          scope: GLOBAL_OVERRIDE_SCOPE,
+          tier: 'global',
+          kind: 'equipment',
+          slug: eq.slug,
+          label: eq.label || eq.slug,
+          rawContent: equipmentToMarkdown(eq),
+          readOnly: false,
+          ...(eq.ownerNoteId ? { ownerNoteId: eq.ownerNoteId } : {}),
+        });
+      }
+    }
+  }
+
+  const tierForScope = (scope: string): PropertyLayerTier => {
+    if (scope === 'notebook/defaults') return 'default';
+    if (scope === GLOBAL_OVERRIDE_SCOPE) return 'global';
+    if (isFeedScope(scope)) return 'feed-notebook';
+    return 'user-notebook';
+  };
+
+  for (const scope of orderedScopes) {
+    if (scope === 'notebook/defaults') {
+      const defaultRows = byScope.get('notebook/defaults') ?? [];
+      for (const row of defaultRows) {
+        const key = `${row.kind}:${row.slug}`;
+        if (row.kind === 'effort') {
+          const eff = (row.payload as unknown as IEffort | undefined) ?? documentToEffort(row.rawContent).effort;
+          effortsBySlug.set(row.slug, { ...eff, slug: row.slug });
+          originByKey.set(key, 'notebook/defaults');
+        } else if (row.kind === 'equipment') {
+          const eq = (row.payload as unknown as IEquipment | undefined) ?? documentToEquipment(row.rawContent).equipment;
+          equipmentBySlug.set(row.slug, { ...eq, slug: row.slug });
+          originByKey.set(key, 'notebook/defaults');
+        } else if (row.kind === 'tag' && row.payload) {
+          tagsBySlug.set(row.slug, row.payload as unknown as Tag);
+          originByKey.set(key, 'notebook/defaults');
+        } else if (row.kind === 'tag-type' && row.payload) {
+          tagTypesByName.set(row.slug, row.payload as unknown as TagTypeRecord);
+          originByKey.set(key, 'notebook/defaults');
+        }
+        pushLayer(key, {
+          scope: 'notebook/defaults',
+          tier: 'default',
+          kind: row.kind,
+          slug: row.slug,
+          label: row.label || row.slug,
+          rawContent: row.rawContent,
+          readOnly: true,
+          ...(row.ownerNoteId ? { ownerNoteId: row.ownerNoteId } : {}),
+        });
+      }
+      continue;
+    }
+
+    const rows = byScope.get(scope) ?? [];
+    const tier = tierForScope(scope);
+    const readOnly = tier === 'feed-notebook' || tier === 'default';
     for (const row of rows) {
-      const originLabel = scope.startsWith('feed:') ? scope : scope;
+      const key = `${row.kind}:${row.slug}`;
       if (row.kind === 'effort') {
         const eff = (row.payload as unknown as IEffort | undefined) ?? documentToEffort(row.rawContent).effort;
         effortsBySlug.set(row.slug, { ...eff, slug: row.slug });
-        originByKey.set(`effort:${row.slug}`, originLabel);
+        originByKey.set(key, scope);
+        pushLayer(key, {
+          scope,
+          tier,
+          kind: 'effort',
+          slug: row.slug,
+          label: row.label || eff.label || row.slug,
+          rawContent: row.rawContent,
+          readOnly,
+          ...(row.feedSourceId ? { feedSourceId: row.feedSourceId } : {}),
+          ...(row.ownerNoteId ? { ownerNoteId: row.ownerNoteId } : {}),
+        });
       } else if (row.kind === 'equipment') {
         const eq = (row.payload as unknown as IEquipment | undefined) ?? documentToEquipment(row.rawContent).equipment;
         equipmentBySlug.set(row.slug, { ...eq, slug: row.slug });
-        originByKey.set(`equipment:${row.slug}`, originLabel);
+        originByKey.set(key, scope);
+        pushLayer(key, {
+          scope,
+          tier,
+          kind: 'equipment',
+          slug: row.slug,
+          label: row.label || eq.label || row.slug,
+          rawContent: row.rawContent,
+          readOnly,
+          ...(row.feedSourceId ? { feedSourceId: row.feedSourceId } : {}),
+          ...(row.ownerNoteId ? { ownerNoteId: row.ownerNoteId } : {}),
+        });
       } else if (row.kind === 'tag') {
-        const tag = row.payload as unknown as Tag | undefined;
-        if (tag) {
-          tagsBySlug.set(row.slug, tag);
-          originByKey.set(`tag:${row.slug}`, originLabel);
-        }
+        const tag =
+          (row.payload as unknown as Tag | undefined) ??
+          (() => {
+            const parsed = documentToTag(row.rawContent, 'tag');
+            const resolvedCat = parsed.tag.category || 'tag';
+            return {
+              id: parsed.tag.id || row.ownerNoteId || `tag:${row.slug}`,
+              label: row.slug,
+              ...(resolvedCat !== 'tag' ? { type: resolvedCat } : {}),
+              contributions: contributionsFromParsedTag(parsed.tag),
+              createdAt: row.updatedAt,
+            } satisfies Tag;
+          })();
+        tagsBySlug.set(row.slug, tag);
+        originByKey.set(key, scope);
+        pushLayer(key, {
+          scope,
+          tier,
+          kind: 'tag',
+          slug: row.slug,
+          label: row.label || row.slug,
+          rawContent: row.rawContent,
+          readOnly,
+          ...(row.feedSourceId ? { feedSourceId: row.feedSourceId } : {}),
+          ...(row.ownerNoteId ? { ownerNoteId: row.ownerNoteId } : {}),
+        });
       } else if (row.kind === 'tag-type') {
-        const tt = row.payload as unknown as TagTypeRecord | undefined;
-        if (tt) {
-          tagTypesByName.set(row.slug, tt);
-          originByKey.set(`tag-type:${row.slug}`, originLabel);
-        }
+        const tt =
+          (row.payload as unknown as TagTypeRecord | undefined) ??
+          (() => {
+            const parsed = documentToTag(row.rawContent, 'tag');
+            const fm = readFrontmatterMeta(row.rawContent);
+            const contributions = contributionsFromParsedTag(parsed.tag);
+            return {
+              id: row.ownerNoteId || `tag-type:${row.slug}`,
+              name: row.slug,
+              label: row.label || row.slug,
+              ...(typeof fm['color'] === 'string' && fm['color'].trim() ? { color: fm['color'].trim() } : {}),
+              ...(contributions.length > 0 ? { contributions } : {}),
+              createdAt: row.updatedAt,
+            } satisfies TagTypeRecord;
+          })();
+        tagTypesByName.set(row.slug, tt);
+        originByKey.set(key, scope);
+        pushLayer(key, {
+          scope,
+          tier,
+          kind: 'tag-type',
+          slug: row.slug,
+          label: row.label || tt.label || row.slug,
+          rawContent: row.rawContent,
+          readOnly,
+          ...(row.feedSourceId ? { feedSourceId: row.feedSourceId } : {}),
+          ...(row.ownerNoteId ? { ownerNoteId: row.ownerNoteId } : {}),
+        });
       }
+    }
+  }
+
+  if (includeGlobalUserDefinitions && effectiveMode === 'global-first') {
+    for (const eff of storedEfforts) {
+      if (eff.registrySource === 'user' && !effortsBySlug.has(eff.slug)) {
+        effortsBySlug.set(eff.slug, eff);
+        originByKey.set(`effort:${eff.slug}`, GLOBAL_OVERRIDE_SCOPE);
+        pushLayer(`effort:${eff.slug}`, {
+          scope: GLOBAL_OVERRIDE_SCOPE,
+          tier: 'global',
+          kind: 'effort',
+          slug: eff.slug,
+          label: eff.label || eff.slug,
+          rawContent: effortToMarkdown(eff),
+          readOnly: false,
+          ...(eff.ownerNoteId ? { ownerNoteId: eff.ownerNoteId } : {}),
+        });
+      }
+    }
+    for (const eq of storedEquipment) {
+      if (eq.registrySource === 'user' && !equipmentBySlug.has(eq.slug)) {
+        equipmentBySlug.set(eq.slug, eq);
+        originByKey.set(`equipment:${eq.slug}`, GLOBAL_OVERRIDE_SCOPE);
+        pushLayer(`equipment:${eq.slug}`, {
+          scope: GLOBAL_OVERRIDE_SCOPE,
+          tier: 'global',
+          kind: 'equipment',
+          slug: eq.slug,
+          label: eq.label || eq.slug,
+          rawContent: equipmentToMarkdown(eq),
+          readOnly: false,
+          ...(eq.ownerNoteId ? { ownerNoteId: eq.ownerNoteId } : {}),
+        });
+      }
+    }
+  }
+
+  const shadowedByKey = new Map<string, string[]>();
+  for (const [key, entries] of layersByKey.entries()) {
+    const winningScope = originByKey.get(key);
+    if (!winningScope || entries.length === 0) continue;
+    const shadowed: string[] = [];
+    for (const entry of entries) {
+      entry.active = entry.scope === winningScope;
+      if (!entry.active && entry.scope !== 'notebook/defaults') {
+        shadowed.push(entry.scope);
+      }
+    }
+    if (shadowed.length > 0) {
+      shadowedByKey.set(key, shadowed);
     }
   }
 
@@ -649,16 +1127,8 @@ export async function resolveScopedPropertyCatalog(
   const tagTypes = [...tagTypesByName.values()];
 
   const tagDefs: TagDefinition[] = [
-    ...tagTypes
-      .filter((tt) => tt.contributions && tt.contributions.length > 0)
-      .map((tt): TagDefinition => ({
-        slug: `category:${tt.name}`,
-        contributions: tt.contributions ?? [],
-      })),
-    ...tags.map((t): TagDefinition => ({
-      slug: t.label,
-      contributions: t.contributions ?? [],
-    })),
+    ...categoryDefinitionsFrom(tagTypes),
+    ...buildTagDefinitions(tags, tagTypes),
   ];
 
   return {
@@ -669,11 +1139,13 @@ export async function resolveScopedPropertyCatalog(
     referenceIndex: createReferenceIndex({ efforts, equipment }),
     tagIndex: createTagIndex(tagDefs),
     originByKey,
+    layersByKey,
+    shadowedByKey,
   };
 }
 
 /**
- * Promote any `notebook/custom` Property Note overrides referenced by a
+ * Promote any Global (`notebook/custom`) Property Note overrides referenced by a
  * publishable user Notebook directly into that Notebook's `property_overrides`
  * scope, returning the Notebook's complete override rows for Feed emission.
  */
@@ -693,7 +1165,7 @@ export async function promoteReferencedOverridesToNotebook(
   let existingNbOverrides: ScopedPropertyOverride[];
   try {
     [customOverrides, existingNbOverrides] = await Promise.all([
-      storage.readonly('property_overrides').getAllFromIndex('by-notebook', 'notebook/custom'),
+      storage.readonly('property_overrides').getAllFromIndex('by-notebook', GLOBAL_OVERRIDE_SCOPE),
       storage.readonly('property_overrides').getAllFromIndex('by-notebook', targetNb),
     ]);
   } catch {

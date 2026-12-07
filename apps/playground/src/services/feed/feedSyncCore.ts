@@ -52,6 +52,8 @@ export interface SourceSyncCoreInput {
   granularRecords?: boolean;
   /** Default `'index-only'` for non-core distributed feeds; `'offline-full'` downloads chunks/records. */
   offlinePolicy?: FeedOfflinePolicy;
+  /** Explicit per-notebook offline list when `offlinePolicy === 'index-only'`. */
+  offlineNotebookIds?: string[] | null;
 }
 
 export interface SourceSyncCoreDeps {
@@ -230,6 +232,7 @@ export async function runSourceSyncCore(
       });
 
       let anyFetched = false;
+      let anyMissingOverrides = false;
       let preservedPinned = 0;
       const emitIndexProgress = (
         phase: FeedImportProgress['phase'],
@@ -264,18 +267,95 @@ export async function runSourceSyncCore(
           index: nbIndex,
           updatedAt: now(),
         });
+        if (nbIndex.overrides && nbIndex.overrides.length > 0) {
+          await storage.applyNotebookIndexOverrides?.(
+            input.id,
+            nb.notebookId,
+            nbIndex.overrides,
+            now(),
+          );
+        } else {
+          anyMissingOverrides = true;
+        }
         const liveUuids = new Set(nbIndex.records.map((r) => r.uuid));
         const sweep = await storage.reconcileRemovedRecords?.(input.id, nb.notebookId, liveUuids);
         preservedPinned += sweep?.preservedPinned ?? 0;
         anyFetched = true;
         emitIndexProgress('committed', nb.notebookId, idx + 1);
       }
+
+      // Legacy feed compatibility: if a feed hasn't published per-notebook
+      // `overrides` inside `NotebookIndex` yet, still pull its lightweight
+      // `efforts` / `equipment` chunks when changed so overrides apply in `index-only` mode.
+      const legacyDefChunks = anyMissingOverrides
+        ? manifest.chunks.filter((c) => c.id === EFFORTS_CHUNK_ID || c.id === EQUIPMENT_CHUNK_ID)
+        : [];
+      const staleDefChunks = legacyDefChunks.filter((c) => stored?.chunks[c.id]?.sha256 !== c.sha256);
+      if (staleDefChunks.length > 0) {
+        let baseMeta = stored ?? emptySeedMeta(metaKey);
+        const targetNbIds = targetNotebooks.map((n) => n.notebookId);
+        for (const defChunk of staleDefChunks) {
+          try {
+            const rawRows = await input.source.fetchChunk(defChunk.path);
+            const rows = Array.isArray(rawRows) ? rawRows : [];
+            const nextMeta: SeedMetaRecord = {
+              ...baseMeta,
+              ...(input.tier ? { tier: input.tier } : {}),
+              chunks: {
+                ...baseMeta.chunks,
+                [defChunk.id]: {
+                  sha256: defChunk.sha256,
+                  builtAt: manifest.builtAt,
+                  importedAt: now(),
+                  noteIds: [],
+                },
+              },
+              importedAt: now(),
+            };
+            await storage.applyChunk({
+              chunkId: defChunk.id,
+              rows,
+              manifest,
+              expectedMeta: baseMeta.seedVersion > 0 || Object.keys(baseMeta.chunks).length > 0 ? baseMeta : undefined,
+              meta: nextMeta,
+              targetNotebookIds: targetNbIds,
+            });
+            baseMeta = nextMeta;
+            anyFetched = true;
+          } catch {
+            // Non-fatal fallback for legacy definition chunks
+          }
+        }
+      }
+
+      // Per-notebook offline downloads when feed-wide policy is `'index-only'`
+      const explicitOfflineIds = Array.isArray(input.offlineNotebookIds)
+        ? targetNotebooks
+            .map((nb) => nb.notebookId)
+            .filter((id) => input.offlineNotebookIds!.includes(id))
+        : [];
+      if (explicitOfflineIds.length > 0) {
+        const appliedOffline = await new FeedImporter(storage, input.source, input.id, now).applyAll({
+          forceAll: deps.force === true,
+          onProgress: callbacks.onProgress,
+          notebookIds: explicitOfflineIds,
+          granularRecords: !deps.force && Boolean(input.granularRecords),
+          manifest,
+          stored: stored ?? emptySeedMeta(metaKey),
+        });
+        if (appliedOffline.status === 'imported') {
+          anyFetched = true;
+          result.added = (result.added ?? 0) + appliedOffline.addedNotes;
+          result.updated = (result.updated ?? 0) + appliedOffline.updatedNotes;
+        }
+      }
+
       result.outcome = anyFetched ? 'imported' : 'current';
       if (anyFetched) {
         result.applied = true;
         result.importedVersion = manifest.version;
-        result.added = 0;
-        result.updated = 0;
+        result.added = result.added ?? 0;
+        result.updated = result.updated ?? 0;
       }
       if (preservedPinned > 0) result.preservedPinned = preservedPinned;
       return result;

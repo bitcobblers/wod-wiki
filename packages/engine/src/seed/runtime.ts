@@ -53,6 +53,8 @@ export interface SeedChunkWrite {
   manifest: SeedManifest;
   expectedMeta: SeedMetaRecord | undefined;
   meta: SeedMetaRecord;
+  /** Optional list of subscribed `notebook.<slug>` chunk ids when scoping `efforts`/`equipment` overrides. */
+  targetNotebookIds?: string[];
 }
 export interface SeedChunkResult {
   totalNotes: number;
@@ -595,14 +597,23 @@ async function applyPreparedSeedChunkInTx(
       } catch {
         return;
       }
+      const targetNbChunkIds = write.targetNotebookIds
+        ? write.targetNotebookIds.filter((cId) => cId.startsWith('notebook.'))
+        : [
+            ...new Set([
+              ...write.manifest.chunks.filter((c) => c.id.startsWith('notebook.')).map((c) => c.id),
+              ...(write.manifest.notebooks ?? []).filter((n) => n.notebookId.startsWith('notebook.')).map((n) => n.notebookId),
+            ]),
+          ];
       const scopes: string[] =
         feedSourceId === 'core'
           ? ['notebook/defaults']
           : [
               `feed:${feedSourceId}`,
-              ...write.manifest.chunks
-                .filter((c) => c.id.startsWith('notebook.'))
-                .map((c) => `notebook/${notebookSlugForChunkId(c.id)}`),
+              ...targetNbChunkIds
+                .map((cId) => notebookSlugForChunkId(cId))
+                .filter((slug): slug is string => Boolean(slug))
+                .map((slug) => `notebook/${slug}`),
             ];
       const existingAll = await overrideStore.getAll();
       const existingByOvId = new Map(existingAll.map((ov) => [ov.id, ov]));

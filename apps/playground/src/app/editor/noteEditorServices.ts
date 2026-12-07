@@ -25,6 +25,11 @@ import {
   type ReferenceResolutionDefaults,
 } from '@bitcobblers/wod-wiki-lang';
 import { parseFrontmatter } from '@bitcobblers/wod-wiki-wql';
+import {
+  getNotebookRulePrecedence,
+  resolveScopedPropertyCatalog,
+  type TagIndex,
+} from '@bitcobblers/wod-wiki-engine';
 import { storageService } from '@/services/storage';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { getAppEffortRegistry, hydrateAppEffortRegistry } from '@/services/effortRegistry';
@@ -74,6 +79,65 @@ let providerCache: {
   provider: FrontmatterReferenceProvider;
   signature: string;
 } | null = null;
+
+let activeEditorNotebookId: string | undefined;
+let scopedCatalogCache: {
+  notebookId?: string;
+  referenceIndex: ReferenceIndex;
+  tagIndex: TagIndex;
+  efforts: IEffort[];
+  equipment: IEquipment[];
+  provider: FrontmatterReferenceProvider;
+} | null = null;
+const scopedCatalogListeners = new Set<() => void>();
+
+export function subscribeScopedEditorCatalog(listener: () => void): () => void {
+  scopedCatalogListeners.add(listener);
+  return () => scopedCatalogListeners.delete(listener);
+}
+
+/**
+ * Preload and cache the 4-layer scoped catalog (`notebook/defaults` -> Feed ->
+ * User Notebook -> Global Overrides) for the currently open Notebook so
+ * synchronous CodeMirror parsing matches `captureRun()` without async flicker.
+ */
+export async function preloadScopedEditorCatalog(notebookId?: string): Promise<void> {
+  activeEditorNotebookId = notebookId;
+  if (!notebookId) {
+    if (scopedCatalogCache !== null) {
+      scopedCatalogCache = null;
+      for (const listener of scopedCatalogListeners) listener();
+    }
+    return;
+  }
+  try {
+    const mode = await getNotebookRulePrecedence(storageService.storage, notebookId);
+    const resolved = await resolveScopedPropertyCatalog(storageService.storage, {
+      notebookId,
+      mode,
+    });
+    if (activeEditorNotebookId !== notebookId) return;
+    scopedCatalogCache = {
+      notebookId,
+      referenceIndex: resolved.referenceIndex,
+      tagIndex: resolved.tagIndex,
+      efforts: resolved.efforts,
+      equipment: resolved.equipment,
+      provider: buildProvider(resolved.referenceIndex),
+    };
+    for (const listener of scopedCatalogListeners) listener();
+  } catch {
+    // Best-effort preload; falls back to global registries + Global Overrides.
+  }
+}
+
+export function getScopedTagIndex(notebookId?: string): TagIndex {
+  const targetNb = notebookId ?? activeEditorNotebookId;
+  if (targetNb && scopedCatalogCache?.notebookId === targetNb) {
+    return scopedCatalogCache.tagIndex;
+  }
+  return getTagIndex();
+}
 
 /** Route href for an existing effort/equipment page via the app's entry actions. */
 function referenceOpenHref(kind: 'effort' | 'equipment', slug: string, label: string): string {
@@ -138,7 +202,11 @@ function catalogSignature(snapshot: CatalogSnapshot): string {
  * registry singletons; returns null until hydration completes (no chips, no
  * diagnostics — never a wrong "unknown").
  */
-export function getFrontmatterReferenceProvider(): FrontmatterReferenceProvider | null {
+export function getFrontmatterReferenceProvider(notebookId?: string): FrontmatterReferenceProvider | null {
+  const targetNb = notebookId ?? activeEditorNotebookId;
+  if (targetNb && scopedCatalogCache?.notebookId === targetNb) {
+    return scopedCatalogCache.provider;
+  }
   const effortRegistry = getAppEffortRegistry();
   const equipmentRegistry = getAppEquipmentRegistry();
   // Null until BOTH registries hydrate — never diagnose against a half-loaded catalog.
@@ -160,8 +228,12 @@ export function getFrontmatterReferenceProvider(): FrontmatterReferenceProvider 
  * the raw index (e.g. `createParser({ references })`). Null until both
  * registries hydrate.
  */
-export function getSharedReferenceIndex(): ReferenceIndex | null {
-  getFrontmatterReferenceProvider();
+export function getSharedReferenceIndex(notebookId?: string): ReferenceIndex | null {
+  const targetNb = notebookId ?? activeEditorNotebookId;
+  if (targetNb && scopedCatalogCache?.notebookId === targetNb) {
+    return scopedCatalogCache.referenceIndex;
+  }
+  getFrontmatterReferenceProvider(targetNb);
   return providerCache?.index ?? null;
 }
 
@@ -175,6 +247,7 @@ export function createFrontmatterReferenceProvider(): Extension {
     class {
       private readonly channel: BroadcastChannel | null = null;
       private readonly unsubscribeTags: () => void;
+      private readonly unsubscribeScoped: () => void;
       private readonly onReload = () => {
         this.view.dispatch({ effects: referenceIndexReload.of(null) });
       };
@@ -184,14 +257,16 @@ export function createFrontmatterReferenceProvider(): Extension {
           this.channel.onmessage = this.onReload;
         }
         this.unsubscribeTags = subscribeTagIndex(this.onReload);
+        this.unsubscribeScoped = subscribeScopedEditorCatalog(this.onReload);
       }
       destroy() {
         this.channel?.close();
         this.unsubscribeTags();
+        this.unsubscribeScoped();
       }
     },
   );
-  return [frontmatterReferenceIndex.of(getFrontmatterReferenceProvider), reloadListener];
+  return [frontmatterReferenceIndex.of(() => getFrontmatterReferenceProvider()), reloadListener];
 }
 
 /** Catalog rows for palette pickers and completions (registry-backed). */

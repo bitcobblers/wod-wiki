@@ -8,6 +8,7 @@ import {
   type OverridePropertyKind,
 } from '@bitcobblers/wod-wiki-core';
 import {
+  GLOBAL_OVERRIDE_SCOPE,
   createUserNotebookLanding,
   deleteScopedPropertyOverride,
   listScopedPropertyOverrides,
@@ -24,7 +25,7 @@ import {
   DrawerTitle,
   Input,
 } from '@bitcobblers/wod-wiki-ui/primitives';
-import { X } from 'lucide-react';
+import { Lock, X } from 'lucide-react';
 import { storage } from '@/hooks/useBrowserServices';
 import { toast } from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
@@ -39,6 +40,7 @@ export interface PropertyOverrideSheetProps {
   storageOverride?: IStorage;
   onSaved?: (targetNotebookId: string) => void;
   onRemoved?: (targetNotebookId: string) => void;
+  onInspectScope?: (scope: string) => void;
 }
 
 interface TargetNotebookItem {
@@ -46,6 +48,12 @@ interface TargetNotebookItem {
   slug: string;
   title: string;
   hasExistingOverride: boolean;
+}
+
+interface FeedInheritedItem {
+  scope: string;
+  label: string;
+  feedSourceId?: string;
 }
 
 export function PropertyOverrideSheet({
@@ -58,16 +66,20 @@ export function PropertyOverrideSheet({
   storageOverride,
   onSaved,
   onRemoved,
+  onInspectScope,
 }: PropertyOverrideSheetProps) {
   const activeStorage = storageOverride ?? storage;
   const [targets, setTargets] = useState<TargetNotebookItem[]>([]);
+  const [feedInherited, setFeedInherited] = useState<FeedInheritedItem[]>([]);
   const [customHasOverride, setCustomHasOverride] = useState(false);
   const [newNotebookName, setNewNotebookName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const loadTargets = useCallback(
     async (isCancelled?: () => boolean) => {
+      setLoadError(null);
       try {
         const [allNotes, overrides] = await Promise.all([
           activeStorage.readonly('notes').getAll(),
@@ -75,10 +87,26 @@ export function PropertyOverrideSheet({
         ]);
         if (isCancelled?.()) return;
         const overriddenNotebooks = new Set(overrides.map((o) => o.notebookId));
-        setCustomHasOverride(overriddenNotebooks.has('notebook/custom'));
+        setCustomHasOverride(overriddenNotebooks.has(GLOBAL_OVERRIDE_SCOPE));
+
+        const feedItems: FeedInheritedItem[] = [];
+        for (const ov of overrides) {
+          if (ov.seedOrigin === 'seed' || ov.feedSourceId || ov.notebookId.startsWith('feed:')) {
+            if (ov.notebookId === 'notebook/defaults') continue;
+            const labelText = ov.notebookId.startsWith('feed:')
+              ? `Feed: ${ov.notebookId.slice('feed:'.length)}`
+              : `Subscribed Notebook: ${notebookSlugFromId(ov.notebookId)}`;
+            feedItems.push({
+              scope: ov.notebookId,
+              label: labelText,
+              feedSourceId: ov.feedSourceId,
+            });
+          }
+        }
+        setFeedInherited(feedItems);
 
         const rows: TargetNotebookItem[] = [];
-        const seen = new Set<string>(['notebook/custom']);
+        const seen = new Set<string>([GLOBAL_OVERRIDE_SCOPE]);
         for (const n of allNotes) {
           const isTargetNotebook =
             isPublishableNotebookLanding(n) ||
@@ -100,8 +128,10 @@ export function PropertyOverrideSheet({
           }
         }
         setTargets(rows);
-      } catch {
-        // Ignore transient errors
+      } catch (err) {
+        if (!isCancelled?.()) {
+          setLoadError(err instanceof Error ? err.message : 'Could not load notebooks.');
+        }
       }
     },
     [activeStorage, kind, slug],
@@ -128,7 +158,7 @@ export function PropertyOverrideSheet({
         rawContent,
         title: label,
       });
-      if (targetNotebookId === 'notebook/custom') {
+      if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
         setCustomHasOverride(true);
       } else {
         setTargets((prev) =>
@@ -138,9 +168,9 @@ export function PropertyOverrideSheet({
       toast({
         title: 'Override saved',
         description:
-          targetNotebookId === 'notebook/custom'
-            ? `Saved '${slug}' to your personal Custom runtime.`
-            : `Scoped '${slug}' override to ${targetNotebookId}.`,
+          targetNotebookId === GLOBAL_OVERRIDE_SCOPE
+            ? `Saved '${slug}' to My Global Overrides.`
+            : `Saved '${slug}' override to ${notebookSlugFromId(targetNotebookId)}.`,
       });
       onSaved?.(targetNotebookId);
       onOpenChange(false);
@@ -164,7 +194,7 @@ export function PropertyOverrideSheet({
         kind,
         slug,
       });
-      if (targetNotebookId === 'notebook/custom') {
+      if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
         setCustomHasOverride(false);
       } else {
         setTargets((prev) =>
@@ -174,9 +204,9 @@ export function PropertyOverrideSheet({
       toast({
         title: 'Override removed',
         description:
-          targetNotebookId === 'notebook/custom'
-            ? `Removed '${slug}' override from your personal Custom runtime.`
-            : `Removed '${slug}' override from ${targetNotebookId}.`,
+          targetNotebookId === GLOBAL_OVERRIDE_SCOPE
+            ? `Removed '${slug}' from My Global Overrides.`
+            : `Removed '${slug}' override from ${notebookSlugFromId(targetNotebookId)}.`,
       });
       onRemoved?.(targetNotebookId);
       onOpenChange(false);
@@ -218,7 +248,7 @@ export function PropertyOverrideSheet({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerBackdrop className="bg-black/30" />
+      <DrawerBackdrop className="bg-background/80 backdrop-blur-[1px]" />
       <DrawerContent
         initialFocus="content"
         aria-label={`Override ${label}`}
@@ -232,49 +262,51 @@ export function PropertyOverrideSheet({
             <DrawerTitle className="text-sm font-semibold tracking-tight">
               Override {label}
             </DrawerTitle>
-            <DrawerDescription className="font-mono text-[11px] text-muted-foreground">
-              Canonical slug: {slug}
+            <DrawerDescription className="font-mono text-xs text-muted-foreground">
+              Slug: {slug}
             </DrawerDescription>
           </div>
           <DrawerClose
             aria-label="Close override sheet"
-            className="min-h-9 min-w-9 h-auto w-auto p-0 inline-flex items-center justify-center rounded-md border border-border bg-transparent text-xs font-mono text-muted-foreground hover:text-foreground"
+            className="min-h-11 min-w-11 lg:min-h-9 lg:min-w-9 h-auto w-auto p-0 inline-flex items-center justify-center rounded-md border border-border bg-transparent text-xs font-mono text-muted-foreground hover:text-foreground"
           >
-            <X className="size-3.5" aria-hidden="true" />
+            <X className="size-4" aria-hidden="true" />
           </DrawerClose>
         </div>
 
+        {loadError && (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {loadError}
+          </p>
+        )}
+
         <div className="space-y-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-            Personal Runtime
+          <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+            Global Personal Layer
           </span>
           <div className="flex items-stretch gap-2">
             <button
               type="button"
               disabled={busy}
               aria-pressed={customHasOverride}
-              onClick={() =>
-                void (customHasOverride
-                  ? handleRemoveTarget('notebook/custom')
-                  : handleSelectTarget('notebook/custom'))
-              }
+              onClick={() => void handleSelectTarget(GLOBAL_OVERRIDE_SCOPE)}
               data-testid="override-target-notebook/custom"
               className="flex-1 min-h-12 text-left rounded-lg border border-border bg-muted/30 hover:border-foreground p-3.5 transition-colors flex items-center justify-between gap-3"
             >
               <div className="space-y-0.5">
-                <div className="text-xs font-semibold">My Custom Runtime (notebook/custom)</div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-xs font-semibold">My Global Override</div>
+                <div className="text-xs text-muted-foreground">
                   {customHasOverride
-                    ? 'Active personal override on this slug. Click to remove and revert to defaults.'
-                    : 'Processes workouts in your personal runtime using this definition on the same canonical slug.'}
+                    ? 'Active across all notebooks. Click to update with current edits.'
+                    : 'Applies across all your notebooks, overriding defaults and subscribed feeds.'}
                 </div>
               </div>
               {customHasOverride ? (
-                <span className="shrink-0 rounded-full bg-success/15 text-success px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider">
-                  Active
+                <span className="shrink-0 rounded-full bg-success/15 text-success px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider">
+                  Update override
                 </span>
               ) : (
-                <span className="shrink-0 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[10px] text-foreground">
+                <span className="shrink-0 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-xs text-foreground">
                   Save override
                 </span>
               )}
@@ -284,8 +316,8 @@ export function PropertyOverrideSheet({
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => void handleRemoveTarget('notebook/custom')}
-                aria-label="Remove personal Custom runtime override"
+                onClick={() => void handleRemoveTarget(GLOBAL_OVERRIDE_SCOPE)}
+                aria-label="Remove Global Override"
                 data-testid={TEST_IDS.OVERRIDE_REMOVE_CUSTOM}
                 className="shrink-0 min-h-12 px-3 text-xs text-destructive hover:text-destructive"
               >
@@ -295,10 +327,48 @@ export function PropertyOverrideSheet({
           </div>
         </div>
 
+        {feedInherited.length > 0 && (
+          <div className="space-y-2 border-t border-border pt-4">
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Inherited from Subscribed Feeds
+            </span>
+            <div className="space-y-1.5">
+              {feedInherited.map((item) => (
+                <div
+                  key={item.scope}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Lock className="size-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                    <span className="truncate font-medium">{item.label}</span>
+                  </div>
+                  {onInspectScope && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onInspectScope(item.scope);
+                        onOpenChange(false);
+                      }}
+                      className="max-lg:min-h-11 text-xs shrink-0"
+                    >
+                      Inspect
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-2 border-t border-border pt-4">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-            Shared User Notebooks (Promoted on Publish)
+          <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+            Notebook Overrides
           </span>
+          <p className="text-xs text-muted-foreground">
+            Applies only inside that notebook and travels with it if published.
+          </p>
 
           {targets.length > 0 && (
             <div className="space-y-1.5">
@@ -308,24 +378,20 @@ export function PropertyOverrideSheet({
                     type="button"
                     disabled={busy}
                     aria-pressed={nb.hasExistingOverride}
-                    onClick={() =>
-                      void (nb.hasExistingOverride
-                        ? handleRemoveTarget(nb.id)
-                        : handleSelectTarget(nb.id))
-                    }
+                    onClick={() => void handleSelectTarget(nb.id)}
                     data-testid={`override-target-${nb.id}`}
                     className="flex-1 min-h-11 text-left rounded-lg border border-border hover:border-foreground px-3.5 py-2.5 transition-colors flex items-center justify-between gap-3 text-xs"
                   >
                     <div>
                       <div className="font-medium">{nb.title}</div>
-                      <div className="font-mono text-[10px] text-muted-foreground">notebook/{nb.slug}</div>
+                      <div className="font-mono text-xs text-muted-foreground">notebook/{nb.slug}</div>
                     </div>
                     {nb.hasExistingOverride ? (
-                      <span className="shrink-0 rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider">
-                        Overridden
+                      <span className="shrink-0 rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider">
+                        Update override
                       </span>
                     ) : (
-                      <span className="shrink-0 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[10px] text-foreground">
+                      <span className="shrink-0 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-xs text-foreground">
                         Save override
                       </span>
                     )}
@@ -358,10 +424,10 @@ export function PropertyOverrideSheet({
                   if (formError) setFormError(null);
                 }}
                 placeholder="Override in new Notebook..."
-                aria-label="New shared Notebook name"
+                aria-label="New Notebook name"
                 aria-invalid={Boolean(formError)}
                 data-testid="override-new-notebook-input"
-                className="min-h-11 h-11 flex-1 text-xs"
+                className="min-h-11 h-11 flex-1 text-base lg:text-xs"
               />
               <Button
                 type="submit"

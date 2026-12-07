@@ -27,6 +27,7 @@ import {
   type Note,
   type NoteBlock,
   type NoteTelemetryBundle,
+  type OverridePropertyKind,
   type Session,
 } from '@bitcobblers/wod-wiki-core';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
@@ -41,6 +42,7 @@ import {
   type ManifestChunk,
   type NotebookIndex,
   type NotebookIndexSummary,
+  type NotebookOverrideEntry,
   type SeedManifest,
   type SeedRecordRef,
   type SeedRow,
@@ -96,8 +98,10 @@ export interface PublishFeedOptions {
   name?: string;
   description?: string;
   repositoryUrl?: string;
-  /** Includeall user-owned notebooks even when `public` is not set (explicit CLI single-notebook publish). */
+  /** Include all user-owned notebooks even when `public` is not set (explicit CLI single-notebook publish). */
   includePrivateWhenFiltered?: boolean;
+  /** Copy referenced Global Overrides (`notebook/custom`) into each published Notebook before emitting. */
+  promoteGlobalOverrides?: boolean;
   /** Fixed ISO timestamp for deterministic dirty-checking. */
   builtAt?: string;
   /** Update the storage checkpoint (`publish:local-feed`) on completion (default true when layout === 'feed'). */
@@ -722,7 +726,9 @@ export async function publishFeedFromStorage(
     throw new Error('No public notebooks found to publish. Mark at least one user-owned notebook as Public first.');
   }
 
-  const globalCatalog = await resolveScopedPropertyCatalog(storage, { mode: 'custom-runtime' });
+  const globalCatalog = await resolveScopedPropertyCatalog(storage, {
+    mode: options.promoteGlobalOverrides ? 'global-first' : 'notebook-first',
+  });
   const mergedEffortsBySlug = new Map<string, IEffort>(state.efforts.map((e) => [e.slug, e]));
   for (const eff of globalCatalog.efforts) mergedEffortsBySlug.set(eff.slug, eff);
   const mergedEquipBySlug = new Map<string, IEquipment>(state.equipment.map((e) => [e.slug, e]));
@@ -741,6 +747,8 @@ export async function publishFeedFromStorage(
   const landingNotebooks: LandingNotebook[] = [];
   const referencedUserEfforts = new Set<string>();
   const referencedUserEquipment = new Set<string>();
+  const publishedOverrideEffortBySlug = new Map<string, { eff: IEffort; md: string }>();
+  const publishedOverrideEquipBySlug = new Map<string, { eq: IEquipment; md: string }>();
 
   let totalNotes = 0;
   let totalPublicSessions = 0;
@@ -872,12 +880,44 @@ export async function publishFeedFromStorage(
     });
     totalNotes += rows.length;
 
-    await promoteReferencedOverridesToNotebook(storage, {
-      notebookId: `notebook/${notebookSlug}`,
-      effortSlugs: nbReferencedEfforts,
-      equipmentSlugs: nbReferencedEquipment,
-      tagSlugs: nbReferencedTags,
-    });
+    if (options.promoteGlobalOverrides === true) {
+      await promoteReferencedOverridesToNotebook(storage, {
+        notebookId: `notebook/${notebookSlug}`,
+        effortSlugs: nbReferencedEfforts,
+        equipmentSlugs: nbReferencedEquipment,
+        tagSlugs: nbReferencedTags,
+      });
+    }
+
+    const rawNbOverrides = (
+      await listScopedPropertyOverrides(storage, { notebookId: `notebook/${notebookSlug}` })
+    ).filter((ov) => ov.seedOrigin !== 'seed');
+    rawNbOverrides.sort((a, b) =>
+      a.kind !== b.kind ? (a.kind < b.kind ? -1 : 1) : a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0,
+    );
+    const nbOverrideEntries: NotebookOverrideEntry[] = [];
+    const overrideCounts: Partial<Record<OverridePropertyKind, number>> = {};
+    for (const ov of rawNbOverrides) {
+      overrideCounts[ov.kind] = (overrideCounts[ov.kind] ?? 0) + 1;
+      nbOverrideEntries.push({
+        kind: ov.kind,
+        slug: ov.slug,
+        label: ov.label,
+        rawContent: ov.rawContent,
+        sha256: await sha256HexAsync(encodeUtf8(ov.rawContent)),
+      });
+      if (ov.kind === 'effort' && ov.payload) {
+        publishedOverrideEffortBySlug.set(ov.slug, {
+          eff: ov.payload as unknown as IEffort,
+          md: ov.rawContent,
+        });
+      } else if (ov.kind === 'equipment' && ov.payload) {
+        publishedOverrideEquipBySlug.set(ov.slug, {
+          eq: ov.payload as unknown as IEquipment,
+          md: ov.rawContent,
+        });
+      }
+    }
 
     const indexPath = `indexes/notebooks/${chunkId}.json`;
     const summary: NotebookIndexSummary = {
@@ -892,10 +932,14 @@ export async function publishFeedFromStorage(
       sha256: chunkSha,
       bytes: chunkBytes.byteLength,
       count: rows.length,
+      ...(nbOverrideEntries.length > 0
+        ? { overrideCount: nbOverrideEntries.length, overrideCounts }
+        : {}),
     };
     const notebookIndex: NotebookIndex = {
       ...summary,
       records,
+      ...(nbOverrideEntries.length > 0 ? { overrides: nbOverrideEntries } : {}),
     };
     assertNotebookIndex(notebookIndex);
     await tree.write(`${artifactPrefix}${indexPath}`, encodeUtf8(JSON.stringify(notebookIndex, null, 2) + '\n'));
@@ -907,29 +951,28 @@ export async function publishFeedFromStorage(
     });
   }
 
-  // Emit referenced user-authored and promoted Effort & Equipment Property Notes
-  const promotedOverrides = await listScopedPropertyOverrides(storage);
-  const overrideEffortBySlug = new Map<string, { eff: IEffort; md: string }>();
-  const overrideEquipBySlug = new Map<string, { eq: IEquipment; md: string }>();
-  for (const ov of promotedOverrides) {
-    if (ov.seedOrigin === 'seed') continue;
-    if (ov.kind === 'effort' && ov.payload) {
-      overrideEffortBySlug.set(ov.slug, { eff: ov.payload as unknown as IEffort, md: ov.rawContent });
-    } else if (ov.kind === 'equipment' && ov.payload) {
-      overrideEquipBySlug.set(ov.slug, { eq: ov.payload as unknown as IEquipment, md: ov.rawContent });
-    }
-  }
+  // Emit referenced user-authored and notebook-scoped Effort & Equipment Property Notes
+  // Strictly scoped to published Notebooks (never leaking private notebook overrides).
+  const publishedSlugsSet = new Set(sortedSlugs);
+  const isOwnerScopedToPublished = (ownerNoteId?: string): boolean => {
+    if (!ownerNoteId || !ownerNoteId.startsWith('override/')) return true;
+    const nbSlug = ownerNoteId.slice('override/'.length).split('/')[0];
+    return Boolean(nbSlug && publishedSlugsSet.has(nbSlug));
+  };
 
   const userEffortMap = new Map<string, { eff: IEffort; md: string }>();
   for (const e of state.efforts) {
-    if (e.registrySource !== 'bundled' && referencedUserEfforts.has(e.slug)) {
+    if (
+      e.registrySource !== 'bundled' &&
+      referencedUserEfforts.has(e.slug) &&
+      isOwnerScopedToPublished(e.ownerNoteId)
+    ) {
       const owner = e.ownerNoteId ? state.notesById.get(e.ownerNoteId) : undefined;
       userEffortMap.set(e.slug, { eff: e, md: owner?.rawContent ?? effortToMarkdown(e) });
     }
   }
-  for (const slug of referencedUserEfforts) {
-    const ov = overrideEffortBySlug.get(slug);
-    if (ov) userEffortMap.set(slug, ov);
+  for (const [slug, ov] of publishedOverrideEffortBySlug.entries()) {
+    userEffortMap.set(slug, ov);
   }
 
   if (userEffortMap.size > 0) {
@@ -960,14 +1003,17 @@ export async function publishFeedFromStorage(
 
   const userEquipMap = new Map<string, { eq: IEquipment; md: string }>();
   for (const eq of state.equipment) {
-    if (eq.registrySource !== 'bundled' && referencedUserEquipment.has(eq.slug)) {
+    if (
+      eq.registrySource !== 'bundled' &&
+      referencedUserEquipment.has(eq.slug) &&
+      isOwnerScopedToPublished(eq.ownerNoteId)
+    ) {
       const owner = eq.ownerNoteId ? state.notesById.get(eq.ownerNoteId) : undefined;
       userEquipMap.set(eq.slug, { eq, md: owner?.rawContent ?? equipmentToMarkdown(eq) });
     }
   }
-  for (const slug of referencedUserEquipment) {
-    const ov = overrideEquipBySlug.get(slug);
-    if (ov) userEquipMap.set(slug, ov);
+  for (const [slug, ov] of publishedOverrideEquipBySlug.entries()) {
+    userEquipMap.set(slug, ov);
   }
 
   if (userEquipMap.size > 0) {

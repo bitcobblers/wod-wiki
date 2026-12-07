@@ -154,24 +154,18 @@ describe('SyncSection notebook subscriptions, filtering, probing, and confirmati
     });
   });
 
-  it('dismisses more actions menu on Escape and backdrop click', async () => {
+  it('opens and dismisses more actions menu via Escape and exposes menu actions', async () => {
     await renderSync();
+    const trigger = await screen.findByTestId('feed-more-seed-crossfit');
+    fireEvent.click(trigger);
+
+    const deleteItem = await screen.findByTestId('feed-delete-seed-crossfit');
+    expect(deleteItem).toBeTruthy();
+
+    fireEvent.keyDown(deleteItem, { key: 'Escape' });
     await waitFor(() => {
-      expect(screen.getByTestId('feed-more-seed-crossfit')).toBeTruthy();
+      expect(screen.queryByTestId('feed-delete-seed-crossfit')).toBeNull();
     });
-
-    const details = screen.getByTestId('feed-more-seed-crossfit') as HTMLDetailsElement;
-    details.open = true;
-    expect(details.open).toBe(true);
-
-    fireEvent.keyDown(details, { key: 'Escape' });
-    expect(details.open).toBe(false);
-
-    details.open = true;
-    const backdrop = details.querySelector('[data-testid="feed-more-backdrop"]');
-    expect(backdrop).toBeTruthy();
-    fireEvent.click(backdrop!);
-    expect(details.open).toBe(false);
   });
 
   it('shows Subscribing… pending state and aria-busy while subscribe sync is in flight (WW-086)', async () => {
@@ -279,6 +273,7 @@ describe('SyncSection notebook subscriptions, filtering, probing, and confirmati
       unsubscribeFeedSource: unsubSpy,
     });
 
+    fireEvent.click(await screen.findByTestId('feed-more-seed-crossfit'));
     const unsubBtn = await screen.findByTestId('feed-unsubscribe-seed-crossfit');
     fireEvent.click(unsubBtn);
 
@@ -290,6 +285,35 @@ describe('SyncSection notebook subscriptions, filtering, probing, and confirmati
     await waitFor(() => {
       expect(unsubSpy).toHaveBeenCalledWith('seed-crossfit');
     });
+  });
+
+  it('announces updates for subscribed index-only feeds on Check updates', async () => {
+    const indexUpdateStatus: FeedStatus = {
+      sources: [
+        mockStatus.sources[0]!,
+        {
+          ...mockStatus.sources[1]!,
+          subscribed: true,
+          offlinePolicy: 'index-only',
+          stored: { version: 1, schema: 10, builtAt: '2026-10-20', importedAt: 1000 },
+          remote: { version: 2, schema: 10, builtAt: '2026-10-21' },
+          upToDate: false,
+        },
+      ],
+    };
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(mockStatus)
+      .mockResolvedValueOnce(indexUpdateStatus);
+
+    await renderSync({ readFeedStatus: readStatusSpy });
+    const checkBtn = await screen.findByTestId(TEST_IDS.SYNC_CHECK_UPDATES_BUTTON);
+    await act(async () => {
+      fireEvent.click(checkBtn);
+    });
+
+    const notice = await screen.findByTestId(TEST_IDS.SYNC_UPDATE_CHECK_STATUS);
+    expect(notice.textContent).toContain('Update available for CrossFit');
   });
 });
 

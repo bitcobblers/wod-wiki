@@ -18,7 +18,12 @@ import type {
 import { orderPlacements, resolvePlacements, type NotePlacement } from '@bitcobblers/wod-wiki-core';
 import { parseScript, extractStatementRefs, createReferenceIndex, type ReferenceResolutionDefaults } from '@bitcobblers/wod-wiki-lang';
 import type { IEffort, IEquipment } from '@bitcobblers/wod-wiki-lang';
-import { readFrontmatterMeta, snapshotNoteRevisionIfHasSessionsInTx } from '@bitcobblers/wod-wiki-engine';
+import {
+  getNotebookRulePrecedence,
+  readFrontmatterMeta,
+  resolveScopedPropertyCatalog,
+  snapshotNoteRevisionIfHasSessionsInTx,
+} from '@bitcobblers/wod-wiki-engine';
 import { parseDocumentSections, validateNoteBlocks, reconcileNoteBlocks, KNOWN_SECTION_WIDGETS, MetricType } from '@bitcobblers/wod-wiki-core';
 import { rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
 import type { DomainDetail, DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-storage';
@@ -1202,7 +1207,15 @@ export class StorageService implements NotePersistenceStorage {
     // One shared resolver pass per rebuild: the hydrated catalog + this
     // note's metrics.* defaults feed the parse, so derived links carry the
     // exact canonical refs the runtime and editor produce.
-    const referenceIndex = createReferenceIndex({ efforts: await this.getAllEfforts(), equipment: await this.getAllEquipment() });
+    let referenceIndex;
+    if (!this.scopedTx) {
+      const mode = await getNotebookRulePrecedence(this.storage, note.notebookId).catch(() => 'global-first' as const);
+      const scopedCat = await resolveScopedPropertyCatalog(this.storage, { note, mode }).catch(() => undefined);
+      referenceIndex = scopedCat?.referenceIndex;
+    }
+    if (!referenceIndex) {
+      referenceIndex = createReferenceIndex({ efforts: await this.getAllEfforts(), equipment: await this.getAllEquipment() });
+    }
     const defaults = noteReferenceDefaults(note.rawContent);
     await this.storage.transaction(['block_index', 'block_efforts', 'block_equipment', 'block_revisions'], 'readwrite', async tx => {
       const blockStore = tx.readwrite('block_index');

@@ -1,5 +1,48 @@
-import { blockContentId, parseDocumentSections, validateNoteBlocks } from '@bitcobblers/wod-wiki-core';
-import { SEED_REGISTERED_WIDGETS, SEED_SCHEMA, type NotebookIndex, type NotebookIndexSummary, type SeedManifest, type SeedRecordRef, type SeedRow } from './contract';
+import { blockContentId, parseDocumentSections, validateNoteBlocks, type OverridePropertyKind } from '@bitcobblers/wod-wiki-core';
+import { SEED_REGISTERED_WIDGETS, SEED_SCHEMA, type NotebookIndex, type NotebookIndexSummary, type NotebookOverrideEntry, type SeedManifest, type SeedRecordRef, type SeedRow } from './contract';
+
+const OVERRIDE_PROPERTY_KINDS: ReadonlySet<string> = new Set(['effort', 'equipment', 'tag', 'tag-type']);
+
+function validateOverrideCounts(raw: unknown): Partial<Record<OverridePropertyKind, number>> | undefined {
+  if (raw === undefined) return undefined;
+  if (!object(raw)) throw new Error('seed manifest failed shape validation: invalid overrideCounts');
+  const out: Partial<Record<OverridePropertyKind, number>> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!OVERRIDE_PROPERTY_KINDS.has(k) || !nonnegative(v)) {
+      throw new Error('seed manifest failed shape validation: invalid overrideCounts');
+    }
+    out[k as OverridePropertyKind] = v;
+  }
+  return out;
+}
+
+function validateNotebookOverrides(raw: unknown): NotebookOverrideEntry[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw new Error('notebook index failed shape validation: invalid overrides');
+  const out: NotebookOverrideEntry[] = [];
+  for (const item of raw) {
+    if (
+      !object(item) ||
+      typeof item.kind !== 'string' ||
+      !OVERRIDE_PROPERTY_KINDS.has(item.kind) ||
+      typeof item.slug !== 'string' ||
+      !item.slug.trim() ||
+      typeof item.label !== 'string' ||
+      typeof item.rawContent !== 'string' ||
+      (item.sha256 !== undefined && typeof item.sha256 !== 'string')
+    ) {
+      throw new Error('notebook index failed shape validation: invalid override entry');
+    }
+    out.push({
+      kind: item.kind as OverridePropertyKind,
+      slug: item.slug.trim().toLowerCase(),
+      label: item.label,
+      rawContent: item.rawContent,
+      ...(typeof item.sha256 === 'string' ? { sha256: item.sha256 } : {}),
+    });
+  }
+  return out;
+}
 
 function object(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function positive(value: unknown): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value > 0; }
@@ -99,6 +142,8 @@ export function assertSeedManifest(value: unknown): SeedManifest {
       if (nb.bytes !== undefined && !nonnegative(nb.bytes)) throw new Error('seed manifest failed shape validation');
       if (nb.indexBytes !== undefined && !nonnegative(nb.indexBytes)) throw new Error('seed manifest failed shape validation');
       if (nb.chunkBytes !== undefined && !nonnegative(nb.chunkBytes)) throw new Error('seed manifest failed shape validation');
+      if (nb.overrideCount !== undefined && !nonnegative(nb.overrideCount)) throw new Error('seed manifest failed shape validation');
+      const overrideCounts = validateOverrideCounts(nb.overrideCounts);
 
       normalizedNotebooks.push({
         ...(nb as unknown as NotebookIndexSummary),
@@ -107,6 +152,7 @@ export function assertSeedManifest(value: unknown): SeedManifest {
         builtAt: (nb.builtAt as string | undefined) ?? normalizedBuiltAt,
         sha256: (nb.sha256 as string | undefined) ?? '',
         bytes: (nb.bytes as number | undefined) ?? (nb.indexBytes as number | undefined) ?? 0,
+        ...(overrideCounts !== undefined ? { overrideCounts } : {}),
       });
     }
   }
@@ -139,6 +185,9 @@ export function assertNotebookIndex(value: unknown): NotebookIndex {
   if (value.builtAt !== undefined && typeof value.builtAt !== 'string') throw new Error('notebook index failed shape validation: missing required index summary or records');
   if (value.sha256 !== undefined && typeof value.sha256 !== 'string') throw new Error('notebook index failed shape validation: missing required index summary or records');
   if (value.bytes !== undefined && !nonnegative(value.bytes)) throw new Error('notebook index failed shape validation: missing required index summary or records');
+  if (value.overrideCount !== undefined && !nonnegative(value.overrideCount)) throw new Error('notebook index failed shape validation: invalid overrideCount');
+  const overrideCounts = validateOverrideCounts(value.overrideCounts);
+  const overrides = validateNotebookOverrides(value.overrides);
 
   const normalizedRecords: SeedRecordRef[] = [];
   for (const r of value.records) {
@@ -194,6 +243,8 @@ export function assertNotebookIndex(value: unknown): NotebookIndex {
     sha256: (value.sha256 as string | undefined) ?? '',
     bytes: (value.bytes as number | undefined) ?? 0,
     records: normalizedRecords,
+    ...(overrideCounts !== undefined ? { overrideCounts } : {}),
+    ...(overrides !== undefined ? { overrides } : {}),
   };
 }
 

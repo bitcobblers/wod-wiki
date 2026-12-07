@@ -965,7 +965,7 @@ describe('QueriableStreamView component', () => {
     )
 
     const notice = await waitFor(() => screen.getByTestId('feed-library-notice'))
-    expect(notice.textContent).toContain('Only the core seed is imported')
+    expect(notice.textContent).toContain('No community feeds subscribed yet')
     expect(screen.getByTestId('feed-library-notice-sync')).toBeDefined()
     expect(screen.getByTestId('feed-library-notice-settings')).toBeDefined()
   })
@@ -1023,7 +1023,7 @@ describe('QueriableStreamView component', () => {
     )
 
     const notice = await waitFor(() => screen.getByTestId('feed-library-notice'))
-    expect(notice.textContent).toContain('beyond the core seed')
+    expect(notice.textContent).toContain('community feeds')
     expect(notice.textContent).not.toContain('and none are subscribed yet.')
     unmount()
 
@@ -1935,7 +1935,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       blocks: {},
       createdAt: Date.now(),
     } as Note)
-    const subSpy = spyOn(feedSyncModule, 'toggleNotebookSubscription').mockResolvedValue(undefined)
+    const subSpy = spyOn(feedSyncModule, 'downloadNotebookOffline').mockResolvedValue('imported')
     try {
       const remoteEntries: Entry[] = [
         {
@@ -1961,10 +1961,10 @@ describe('QueriableStreamView — query truth and retained state', () => {
       const banner = await waitFor(() => screen.getByTestId('remote-notebook-preview-banner'))
       expect(banner.textContent).toContain('Index Preview · 1 workout — loaded on demand')
 
-      // Subscribe CTA passes entries[0].seedChunkId instead of hardcoded slug
+      // Subscribe CTA passes entries[0].seedChunkId to downloadNotebookOffline
       fireEvent.click(screen.getByTestId('remote-preview-subscribe-btn'))
       await waitFor(() => {
-        expect(subSpy).toHaveBeenCalledWith('peer-kb', 'notebook.kettlebell-custom', true)
+        expect(subSpy).toHaveBeenCalledWith('peer-kb', 'notebook.kettlebell-custom')
       })
 
       // Clone button opens destination notebook picker dialog instead of silent dump

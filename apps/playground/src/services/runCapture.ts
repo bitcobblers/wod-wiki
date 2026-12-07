@@ -2,6 +2,7 @@ import {
   createParser,
   ensurePinnedExternalWorkout,
   getNoteNotebooks,
+  getNotebookRulePrecedence,
   parseRemoteNoteId,
   resolveScopedPropertyCatalog,
   type RemoteWorkoutResolution,
@@ -130,8 +131,16 @@ export async function captureRun(
     linkedNotebooks.length > 0
       ? { ...captured.note, notebookIds: linkedNotebooks }
       : captured.note;
+  const primaryScopeNb =
+    noteForScope.provenance?.sourceNotebookId ??
+    linkedNotebooks.find((id) => id !== 'notebook/journal' && id !== 'notebook/playground') ??
+    noteForScope.notebookId;
+  const precedenceMode = await getNotebookRulePrecedence(backingStorage, primaryScopeNb).catch(
+    () => 'global-first' as const,
+  );
   const scopedCatalog = await resolveScopedPropertyCatalog(backingStorage, {
     note: noteForScope,
+    mode: precedenceMode,
   }).catch(() => undefined);
   const hasScopedEntities = Boolean(
     scopedCatalog &&
