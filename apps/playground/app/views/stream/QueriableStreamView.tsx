@@ -773,7 +773,7 @@ export function QueriableStreamView({
     const created = await notebookService.create(name, description, icon)
     setSavedTick(t => t + 1)
     if (created?.slug) {
-      navigate(notebookPath(created.slug))
+      void navigate(notebookPath(created.slug))
     }
     return created
   }, [navigate])
@@ -827,7 +827,7 @@ export function QueriableStreamView({
         (canonicalNotebookSlug(notebookSlugParam) === slug || notebookSlugParam === slug)
       ) {
         registerNotebookTitle(notebookSlugParam, null)
-        navigate(ROUTE_PATTERNS.notebooks, { replace: true })
+        void navigate(ROUTE_PATTERNS.notebooks, { replace: true })
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))

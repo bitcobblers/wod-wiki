@@ -39,7 +39,7 @@ import { journalSchedule } from '../../services/journalSchedule'
 import { markFeedSyncSettled, markFeedSyncStarted, resetFeedReadinessForTest } from '@/services/feed/feedReadiness'
 import { reportSyncResult, resetSyncActivityForTest } from '@/services/syncActivity'
 import { resetFeedSubscriptionsForTest, setFeedSubscribed } from '@/services/feed/feedSubscriptions'
-import { NavContext, initialNavState, type StreamNavControls } from '../../nav/NavContext'
+import { NavContext, initialNavState } from '../../nav/NavContext'
 import { NavbarActions, ResponsiveActionsProvider } from '../../nav/ResponsiveActions'
 import type { NavItemL3 } from '../../nav/navTypes'
 import { getActiveStreamBridge, getSurfaceBusy } from '@/agent/surfaceBridges'
@@ -611,7 +611,7 @@ describe('QueriableStreamView component', () => {
     const setL3Items = mock((items: NavItemL3[]) => {
       capturedLinks = items
     })
-    const setStreamControls = mock((_c: StreamNavControls | null) => {})
+    const setStreamControls = mock(() => {})
 
     const engine = createMockEngine(datedEntries)
 
@@ -826,7 +826,7 @@ describe('QueriableStreamView component', () => {
 
   it('WQL grouping writes through to the WQL line without publishing L3 streamControls', async () => {
     const engine = createMockEngine(sampleEffortEntries)
-    const setStreamControls = mock((_c: StreamNavControls | null) => {})
+    const setStreamControls = mock(() => {})
     render(
       <MemoryRouter initialEntries={['/efforts']}>
         <NavContext.Provider
