@@ -17,10 +17,11 @@ import {
   type SeedMetaRecord,
   type SeedPrecedenceTier,
 } from '@/types/seed';
-import type { FeedId } from '@bitcobblers/wod-wiki-core';
+import type { FeedId, OverridePropertyKind } from '@bitcobblers/wod-wiki-core';
 import {
   feedIndexMetaKey,
   type FeedOfflinePolicy,
+  type NotebookIndex,
 } from '@bitcobblers/wod-wiki-engine';
 import type { FeedImportProgress } from './FeedImporter';
 import { HttpFeedSource } from './HttpFeedSource';
@@ -33,14 +34,17 @@ import {
   flushFeedStatePersistence,
   getFeedOfflinePolicy,
   getFeedSubscriptionMode,
+  getOfflineNotebooks,
   getSubscribedNotebooks,
   hydrateFeedStateFromStorage,
   isFeedAutoSync,
   isFeedSubscribed,
+  isNotebookOffline,
   isNotebookSubscribed,
   setFeedAutoSync,
   setFeedOfflinePolicy,
   setFeedSubscribed,
+  setNotebookOffline,
   setNotebookSubscribed,
 } from './feedSubscriptions';
 import {
@@ -229,6 +233,8 @@ export interface FeedSyncDeps {
   manifest?: SeedManifest;
   /** Override per-source offline caching policy for this run. */
   offlinePolicy?: FeedOfflinePolicy;
+  /** Override per-notebook offline chunk list for this run. */
+  offlineNotebookIds?: string[] | null;
   /** When true on readFeedStatus(), actively probe remote manifests over HTTP. */
   probe?: boolean;
 }
@@ -430,6 +436,7 @@ async function runFeedSyncViaWorker(
         notebookIds: deps.notebookIds !== undefined ? (deps.notebookIds ?? undefined) : (getFeedSubscriptionMode(s.id) === 'partial' ? (getSubscribedNotebooks(s.id) ?? undefined) : (deps.mode === 'background' && getFeedSubscriptionMode(s.id) === 'unsubscribed' ? [] : undefined)),
         granularRecords: true,
         offlinePolicy: deps.offlinePolicy ?? getFeedOfflinePolicy(s.id),
+        offlineNotebookIds: deps.offlineNotebookIds !== undefined ? deps.offlineNotebookIds : getOfflineNotebooks(s.id),
       })),
     });
   });
@@ -602,6 +609,7 @@ async function runSourceSync(
         notebookIds: deps.notebookIds !== undefined ? (deps.notebookIds ?? undefined) : (getFeedSubscriptionMode(spec.id) === 'partial' ? (getSubscribedNotebooks(spec.id) ?? undefined) : (deps.mode === 'background' && getFeedSubscriptionMode(spec.id) === 'unsubscribed' ? [] : undefined)),
         granularRecords: true,
         offlinePolicy: deps.offlinePolicy ?? getFeedOfflinePolicy(spec.id),
+        offlineNotebookIds: deps.offlineNotebookIds !== undefined ? deps.offlineNotebookIds : getOfflineNotebooks(spec.id),
       },
       { storage, owner, now, force: deps.force, probeManifests: deps.probeManifests, background: deps.mode === 'background' },
       {
@@ -665,7 +673,14 @@ export interface FeedNotebookStatus {
   chunkBytes?: number;
   /** The stored checkpoint covers this chunk. */
   imported: boolean;
+  /** Full workout chunks are stored locally for offline execution. */
+  offlineReady?: boolean;
+  /** User explicitly marked this notebook for offline caching. */
+  offlineSelected?: boolean;
   subscribed?: boolean;
+  /** Scoped Property Note overrides delivered by this notebook. */
+  overrideCount?: number;
+  overrideCounts?: Partial<Record<OverridePropertyKind, number>>;
 }
 
 export interface FeedSourceStatus {
@@ -687,8 +702,10 @@ export interface FeedSourceStatus {
   /** The published manifest — null when unreachable (offline). */
   remote: FeedVersionInfo | null;
   remoteError: string | null;
-  /** Stored checkpoint matches the published manifest. */
+  /** Stored checkpoint (or cached notebook indexes when index-only) matches the published manifest. */
   upToDate: boolean;
+  /** True when at least one index or checkpoint is synced locally. */
+  indexed?: boolean;
   /** Total rows across the published manifest's chunks (0 when unreachable). */
   count: number;
   /** Total published chunk bytes (0 when unreachable). */
@@ -697,6 +714,7 @@ export interface FeedSourceStatus {
   chunkBytes?: number;
   hasOfflineChunks?: boolean;
   offlinePolicy?: FeedOfflinePolicy;
+  offlineNotebookIds?: string[] | null;
   /** Epoch ms of the last successful manifest check — null before one. */
   checkedAt: number | null;
   subscribed: boolean;
@@ -761,6 +779,9 @@ export async function subscribeFeed(
   if (storage.storageInstance && !isFeedStateHydrated()) {
     await hydrateFeedStateFromStorage(storage.storageInstance).catch(() => undefined);
   }
+  const wasSubscribed = isFeedSubscribed(feedId);
+  const prevPolicy = getFeedOfflinePolicy(feedId);
+  const prevAuto = isFeedAutoSync(feedId);
   const policy: FeedOfflinePolicy =
     options.offlinePolicy ?? (feedId === 'core' ? 'offline-full' : 'index-only');
   setFeedSubscribed(feedId, true);
@@ -769,12 +790,19 @@ export async function subscribeFeed(
     setFeedAutoSync(feedId, options.autoSync);
   }
   await flushFeedStatePersistence();
-  return syncFeedSource(feedId, {
+  const outcome = await syncFeedSource(feedId, {
     ...options,
     offlinePolicy: policy,
     subscribe: true,
     ...(options.notebookIds ? { preserveSubscriptionState: true } : {}),
   });
+  if (outcome === 'error' && !wasSubscribed) {
+    setFeedSubscribed(feedId, false);
+    setFeedOfflinePolicy(feedId, prevPolicy);
+    if (options.autoSync !== undefined) setFeedAutoSync(feedId, prevAuto);
+    await flushFeedStatePersistence();
+  }
+  return outcome;
 }
 
 /**
@@ -801,6 +829,83 @@ export async function downloadFeedOffline(
     notebookIds,
     preserveSubscriptionState: Boolean(notebookIds?.length),
   });
+}
+
+/**
+ * Download a single Notebook (`notebook.<slug>`) for full offline use while
+ * keeping sibling notebooks in `Online index` mode.
+ */
+export async function downloadNotebookOffline(
+  feedId: string,
+  chunkId: string,
+  deps: FeedSyncDeps & { knownChunkIds?: readonly string[] } = {},
+): Promise<FeedSyncOutcome> {
+  const storage = deps.storage ?? mainThreadFeedImportStorage();
+  if (storage.storageInstance && !isFeedStateHydrated()) {
+    await hydrateFeedStateFromStorage(storage.storageInstance).catch(() => undefined);
+  }
+  const wasNotebookSubscribed = isNotebookSubscribed(feedId, chunkId);
+  if (!wasNotebookSubscribed) {
+    setNotebookSubscribed(feedId, chunkId, true, deps.knownChunkIds);
+  }
+  setNotebookOffline(feedId, chunkId, true, deps.knownChunkIds);
+  await flushFeedStatePersistence();
+  const outcome = await syncFeedSource(feedId, {
+    ...deps,
+    offlinePolicy: 'offline-full',
+    notebookIds: [chunkId],
+    preserveSubscriptionState: true,
+    force: true,
+  });
+  if (outcome === 'error') {
+    setNotebookOffline(feedId, chunkId, false, deps.knownChunkIds);
+    if (!wasNotebookSubscribed) {
+      setNotebookSubscribed(feedId, chunkId, false, deps.knownChunkIds);
+    }
+    await flushFeedStatePersistence();
+  }
+  return outcome;
+}
+
+/**
+ * Remove offline chunk cache for a single Notebook while keeping its
+ * subscription, lightweight `NotebookIndex`, and `property_overrides` intact.
+ */
+export async function removeNotebookOffline(
+  feedId: string,
+  chunkId: string,
+  deps: FeedSyncDeps & { knownChunkIds?: readonly string[] } = {},
+): Promise<{ deleted: number; preservedPinned: number }> {
+  const storage = deps.storage ?? mainThreadFeedImportStorage();
+  if (storage.storageInstance && !isFeedStateHydrated()) {
+    await hydrateFeedStateFromStorage(storage.storageInstance).catch(() => undefined);
+  }
+  setNotebookOffline(feedId, chunkId, false, deps.knownChunkIds);
+  await flushFeedStatePersistence();
+
+  const meta = await storage.getSeedMeta(seedMetaKey(feedId));
+  if (!meta || !meta.chunks[chunkId]) {
+    return { deleted: 0, preservedPinned: 0 };
+  }
+  const nextChunks = { ...meta.chunks };
+  delete nextChunks[chunkId];
+  const nextMeta: SeedMetaRecord = { ...meta, chunks: nextChunks, importedAt: Date.now() };
+  const manifest: SeedManifest = {
+    schema: SEED_SCHEMA,
+    version: meta.seedVersion || 1,
+    builtAt: meta.builtAt || new Date(0).toISOString(),
+    chunks: [],
+  };
+  const res = await storage.applyChunk({
+    chunkId,
+    rows: [],
+    manifest,
+    expectedMeta: meta,
+    meta: nextMeta,
+  });
+  invalidateSeedContent();
+  defaultBroadcast({ kind: 'seed-removed', source: feedId });
+  return { deleted: res.deleted, preservedPinned: res.preservedPinned ?? 0 };
 }
 
 /**
@@ -1113,6 +1218,47 @@ export async function readFeedStatus(deps: FeedSyncDeps = {}): Promise<FeedStatu
         (manifestChunks?.length
           ? manifestChunks.reduce((n, c) => n + (c.bytes ?? 0), 0)
           : notebooks.reduce((n, nb) => n + (nb.chunkBytes ?? 0), 0));
+      const policy = getFeedOfflinePolicy(spec.id);
+      const subscribed = isFeedSubscribed(spec.id);
+
+      let indexCachedCount = 0;
+      let indexUpToDate = false;
+      if (subscribed && policy === 'index-only') {
+        const subNbs = getSubscribedNotebooks(spec.id);
+        const targetNbs =
+          manifest?.notebooks?.filter((nb) => !subNbs || subNbs.includes(nb.notebookId)) ?? [];
+        const cachedIndexes = await Promise.all(
+          targetNbs.map((nb) =>
+            storage.getMeta?.<{ index?: NotebookIndex }>(feedIndexMetaKey(spec.id, nb.notebookId))
+              .catch(() => undefined),
+          ),
+        );
+        indexCachedCount = cachedIndexes.filter((c) => Boolean(c?.index)).length;
+        if (remote && targetNbs.length > 0) {
+          indexUpToDate = targetNbs.every((nb, i) => {
+            const cached = cachedIndexes[i]?.index;
+            if (!cached) return false;
+            if (nb.version > (cached.version ?? 0)) return false;
+            if (nb.sha256 && cached.sha256 !== nb.sha256) return false;
+            return true;
+          });
+        } else if (cachedCatalog && indexCachedCount > 0 && !remoteError) {
+          indexUpToDate = true;
+        }
+      }
+
+      const offlineUpToDate =
+        stored != null && remote != null && stored.schema === SEED_SCHEMA && stored.seedVersion === remote.version;
+      const hasNotebookIndexes = Array.isArray(manifest?.notebooks) && manifest.notebooks.length > 0;
+      const upToDate =
+        policy === 'index-only' && subscribed && hasNotebookIndexes
+          ? indexUpToDate
+          : offlineUpToDate;
+      const indexed =
+        (stored?.seedVersion ?? 0) > 0 ||
+        indexCachedCount > 0 ||
+        Boolean(subscribed && cachedCatalog && (cachedCatalog.version ?? 0) > 0);
+
       return {
         id: spec.id,
         label: spec.label,
@@ -1126,16 +1272,17 @@ export async function readFeedStatus(deps: FeedSyncDeps = {}): Promise<FeedStatu
           : null,
         remote,
         remoteError,
-        upToDate:
-          stored != null && remote != null && stored.schema === SEED_SCHEMA && stored.seedVersion === remote.version,
+        upToDate,
+        indexed,
         count: notebooks.reduce((n, notebook) => n + notebook.count, 0),
         bytes: notebooks.reduce((n, notebook) => n + notebook.bytes, 0),
         indexBytes,
         chunkBytes,
         hasOfflineChunks: (manifest?.chunks?.length ?? 0) > 0 || chunkBytes > 0,
-        offlinePolicy: getFeedOfflinePolicy(spec.id),
+        offlinePolicy: policy,
+        offlineNotebookIds: getOfflineNotebooks(spec.id),
         checkedAt: feedCheckedAt(spec.id),
-        subscribed: isFeedSubscribed(spec.id),
+        subscribed,
         autoSync: isFeedAutoSync(spec.id),
       };
     }),
@@ -1157,6 +1304,7 @@ function feedNotebookStatuses(
     return manifest.notebooks.map((nb): FeedNotebookStatus => {
       const matchingChunk = manifest.chunks.find((c) => c.id === nb.notebookId);
       const chunkBytes = nb.chunkBytes ?? matchingChunk?.bytes;
+      const offlineReady = Boolean(stored?.chunks[nb.notebookId]);
       return {
         id: byChunkId[nb.notebookId]?.id ?? nb.notebookId,
         label: nb.label || byChunkId[nb.notebookId]?.label || nb.notebookId,
@@ -1165,31 +1313,45 @@ function feedNotebookStatuses(
         bytes: nb.bytes,
         ...(nb.indexBytes !== undefined ? { indexBytes: nb.indexBytes } : {}),
         ...(chunkBytes !== undefined ? { chunkBytes } : {}),
-        imported: Boolean(stored?.chunks[nb.notebookId]),
+        ...(nb.overrideCount !== undefined ? { overrideCount: nb.overrideCount } : {}),
+        ...(nb.overrideCounts !== undefined ? { overrideCounts: nb.overrideCounts } : {}),
+        imported: offlineReady,
+        offlineReady,
+        offlineSelected: isNotebookOffline(feedId, nb.notebookId),
         subscribed: isNotebookSubscribed(feedId, nb.notebookId),
       };
     });
   }
-  const published = (manifest?.chunks ?? []).map((chunk): FeedNotebookStatus => ({
-    id: byChunkId[chunk.id]?.id ?? chunk.id,
-    label: byChunkId[chunk.id]?.label ?? chunk.id,
-    chunkId: chunk.id,
-    count: chunk.count,
-    bytes: chunk.bytes,
-    chunkBytes: chunk.bytes,
-    imported: Boolean(stored?.chunks[chunk.id]),
-    subscribed: isNotebookSubscribed(feedId, chunk.id),
-  }));
+  const published = (manifest?.chunks ?? []).map((chunk): FeedNotebookStatus => {
+    const offlineReady = Boolean(stored?.chunks[chunk.id]);
+    return {
+      id: byChunkId[chunk.id]?.id ?? chunk.id,
+      label: byChunkId[chunk.id]?.label ?? chunk.id,
+      chunkId: chunk.id,
+      count: chunk.count,
+      bytes: chunk.bytes,
+      chunkBytes: chunk.bytes,
+      imported: offlineReady,
+      offlineReady,
+      offlineSelected: isNotebookOffline(feedId, chunk.id),
+      subscribed: isNotebookSubscribed(feedId, chunk.id),
+    };
+  });
   if (published.length > 0) return published;
-  return notebooksOfFeed(feedId).map((notebook): FeedNotebookStatus => ({
-    id: notebook.id,
-    label: notebook.label,
-    chunkId: notebook.chunkId,
-    count: 0,
-    bytes: 0,
-    imported: Boolean(stored?.chunks[notebook.chunkId]),
-    subscribed: isNotebookSubscribed(feedId, notebook.chunkId),
-  }));
+  return notebooksOfFeed(feedId).map((notebook): FeedNotebookStatus => {
+    const offlineReady = Boolean(stored?.chunks[notebook.chunkId]);
+    return {
+      id: notebook.id,
+      label: notebook.label,
+      chunkId: notebook.chunkId,
+      count: 0,
+      bytes: 0,
+      imported: offlineReady,
+      offlineReady,
+      offlineSelected: isNotebookOffline(feedId, notebook.chunkId),
+      subscribed: isNotebookSubscribed(feedId, notebook.chunkId),
+    };
+  });
 }
 
 /**

@@ -11,7 +11,17 @@
  * of the same slug, which is how the catalogue has always resolved them.
  */
 
-import { createTagIndex, listScopedPropertyOverrides, type TagDefinition, type TagIndex } from '@bitcobblers/wod-wiki-engine'
+import {
+  buildTagDefinitions as buildEngineTagDefinitions,
+  categoryDefinitionsFrom,
+  createTagIndex,
+  getNotebookRulePrecedence,
+  listScopedPropertyOverrides,
+  resolveScopedPropertyCatalog,
+  type PropertyInheritanceMode,
+  type TagDefinition,
+  type TagIndex,
+} from '@bitcobblers/wod-wiki-engine'
 import type { ITagSource, Tag, TagContribution, TagTypeRecord } from '@bitcobblers/wod-wiki-core'
 import { storageService } from '@/services/storage'
 import { soundProfileIdFromTag } from '@/services/sound/soundTagNaming'
@@ -38,43 +48,15 @@ function inferredContributions(slug: string): TagContribution[] {
  * `category` is a Tag Category definition: its contributions are the
  * category-wide defaults that stack under every more specific layer.
  */
+export { categoryDefinitionsFrom };
+
 export function buildTagDefinitions(tags: readonly Tag[], categories: readonly TagTypeRecord[] = []): TagDefinition[] {
-    const definitions: TagDefinition[] = [];
-    const slugs = new Set<string>([
-        ...builtinExampleDefinitions().map((d) => d.slug),
-        ...categories.map((category) => category.name.trim()),
-    ]);
-    for (const tag of tags) {
-        const slug = tag.label.trim();
-        if (slug.length > 0) slugs.add(slug);
-    }
-
-    for (const tag of tags) {
-        const slug = tag.label.trim();
-        if (slug.length === 0) continue
-
-        const contributions = tag.contributions?.length
-            ? [...tag.contributions]
-            : [...inferredContributions(slug)];
-
-        const category = tag.type?.trim();
-        if (
-            category
-            && category !== slug
-            && category !== 'category'
-            && slugs.has(category)
-            && !contributions.some((c) => c.kind === 'tag' && c.slug === category)
-        ) {
-            contributions.push({ kind: 'tag', slug: category });
-        }
-
-        definitions.push({
-            slug,
-            ...(category === 'category' ? { isCategory: true } : {}),
-            contributions,
-        });
-    }
-    return definitions;
+    return buildEngineTagDefinitions(
+        tags,
+        categories,
+        inferredContributions,
+        builtinExampleDefinitions().map((d) => d.slug),
+    );
 }
 
 /**
@@ -97,21 +79,7 @@ function indexFrom(definitions: readonly TagDefinition[]): TagIndex {
 
 /**
  * The tag definitions a set of Tag Category records makes.
- *
- * Category records live in the tag_types store (written by Property Note
- * category commits); `name` is the canonical slug, `contributions` the
- * category-wide defaults the note declares. A record without contributions
- * declares a category that carries nothing.
  */
-export function categoryDefinitionsFrom(records: readonly TagTypeRecord[]): TagDefinition[] {
-    return records
-        .filter((record) => record.name.trim().length > 0)
-        .map((record) => ({
-            slug: record.name.trim(),
-            isCategory: true,
-            contributions: record.contributions ?? [],
-        }));
-}
 
 /** Categories plus tags in one read — the layering order indexFrom expects. */
 async function loadIndexDefinitions(): Promise<readonly TagDefinition[]> {
@@ -147,6 +115,28 @@ class StorageTagSource implements ITagSource {
 const tagSource: ITagSource = new StorageTagSource();
 
 // ── Cached index ───────────────────────────────────────────────────────────
+
+/**
+ * Load a Notebook-scoped TagIndex via 4-layer inheritance (`notebook/defaults`
+ * -> Feed/Notebook -> User Notebook -> Global Overrides), respecting per-notebook
+ * `notebook-first` opt-in when set.
+ */
+export async function loadScopedTagIndex(
+    notebookId?: string,
+    mode?: PropertyInheritanceMode,
+): Promise<TagIndex> {
+    if (!notebookId) return loadTagIndex();
+    try {
+        const resolvedMode = mode ?? await getNotebookRulePrecedence(storageService.storage, notebookId);
+        const scoped = await resolveScopedPropertyCatalog(storageService.storage, {
+            notebookId,
+            mode: resolvedMode,
+        });
+        return scoped.tagIndex;
+    } catch {
+        return loadTagIndex();
+    }
+}
 
 /**
  * The tag index the parser resolves `#tag-slug` references against.

@@ -54,6 +54,7 @@ import type { ScriptBlock, Sessions } from '@/components/Editor/types';
 import { formatDurationMMSS } from '@bitcobblers/wod-wiki-core';
 import { MetricType, seedRuntimeElapsed, type IOutputStatement } from '@bitcobblers/wod-wiki-engine';
 import { dispatchGutterHighlights } from '@bitcobblers/wod-wiki-ui/extensions';
+import { getScopedTagIndex, getSharedReferenceIndex } from '@/app/editor/noteEditorServices';
 import { buildCompletedRuntimeProjection } from "@/app/cast/workbenchProjection";
 import { useUserOverrides } from '@/components/organisms/review/useUserOverrides';
 import {
@@ -236,7 +237,10 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({
       : null;
 
   const handleResumeCheckpoint = useCallback((cp: LiveRunCheckpoint) => {
-    launchResumedCheckpointRun(cp, goTo);
+    launchResumedCheckpointRun(cp, goTo, {
+      tags: getScopedTagIndex(),
+      references: getSharedReferenceIndex(),
+    });
   }, [goTo]);
 
   const handleSaveCheckpointPartial = useCallback(async (cp: LiveRunCheckpoint) => {

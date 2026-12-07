@@ -182,11 +182,11 @@ export function SubscribePage() {
               placeholder="https://example.com/seed/"
               aria-label="Feed directory URL"
               disabled={isPageBusy}
-              className="w-full sm:w-auto sm:flex-1 min-w-0 h-10 text-sm"
+              className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-11 lg:min-h-10 h-11 lg:h-10 text-base lg:text-sm"
             />
             <Button
               type="submit"
-              className="h-10 shrink-0 gap-2"
+              className="min-h-11 lg:min-h-10 h-11 lg:h-10 shrink-0 gap-2"
               disabled={!urlInput.trim() || isPageBusy}
               aria-busy={probing}
               data-testid={TEST_IDS.SUBSCRIBE_INSPECT_BUTTON}
@@ -222,7 +222,7 @@ export function SubscribePage() {
           <FeedIntakeBanner
             feedParam={probingParam}
             showUrlInputWhenInvalid={false}
-            onDismiss={() => navigate(ROUTE_PATTERNS.notebooks)}
+            onDismiss={() => navigate(ROUTE_PATTERNS.feeds)}
             onSubscribed={(feedId) =>
               navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
             }
@@ -256,13 +256,14 @@ export function SubscribePage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center justify-end gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
                       disabled={isPageBusy}
                       aria-busy={probing && probingFeedId === feed.id}
+                      className="min-h-11 lg:min-h-9 text-xs"
                       onClick={() => {
                         if (probingRef.current || isPageBusy) return;
                         probingRef.current = true;
@@ -279,7 +280,7 @@ export function SubscribePage() {
                           <span>Inspecting…</span>
                         </>
                       ) : (
-                        <span>Inspect</span>
+                        <span>Inspect &amp; Save offline</span>
                       )}
                     </Button>
                     <Button
@@ -289,6 +290,7 @@ export function SubscribePage() {
                       data-testid={`subscribe-catalog-${feed.id}`}
                       disabled={isPageBusy}
                       aria-busy={busyId === feed.id}
+                      className="min-h-11 lg:min-h-9 text-xs"
                       onClick={() => void handleQuickSubscribe(feed)}
                     >
                       {busyId === feed.id ? (
@@ -299,7 +301,7 @@ export function SubscribePage() {
                       ) : (
                         <>
                           <CloudDownload className="size-3.5" aria-hidden="true" />
-                          <span>Subscribe</span>
+                          <span>Subscribe (Online index)</span>
                         </>
                       )}
                     </Button>

@@ -20,6 +20,7 @@ import {
   flushFeedStatePersistence,
   getAutoSyncCache,
   getLegacySubMapCache,
+  getOfflineNotebookIdsCache,
   getOfflinePolicyCache,
   getSubsEntriesCache,
   hydrateFeedStateFromStorage,
@@ -32,6 +33,7 @@ import {
   schedulePersistSubscriptionsToStorage,
   setAutoSyncCache,
   setLegacySubMapCache,
+  setOfflineNotebookIdsCache,
   setOfflinePolicyCache,
   subscribeFeedRegistryListeners,
   writeLocalStorageJson,
@@ -250,9 +252,91 @@ export function setFeedOfflinePolicy(id: string, policy: FeedOfflinePolicy): boo
   const effective: FeedOfflinePolicy = canonicalId === 'core' ? 'offline-full' : policy;
   const prev = getOfflinePolicyCache() ?? {};
   setOfflinePolicyCache({ ...prev, [id]: effective });
+  if (effective === 'offline-full' || effective === 'index-only') {
+    const prevNbs = getOfflineNotebookIdsCache() ?? {};
+    if (canonicalId in prevNbs || id in prevNbs) {
+      const nextNbs = { ...prevNbs };
+      nextNbs[canonicalId] = [];
+      if (id !== canonicalId) nextNbs[id] = [];
+      setOfflineNotebookIdsCache(nextNbs);
+    }
+  }
   if (isFeedStateHydrated()) {
     schedulePersistSubscriptionsToStorage();
   }
+  return true;
+}
+
+/**
+ * Per-notebook offline ids for a feed:
+ * - `null` when the entire feed is `'offline-full'`
+ * - string[] of chunk ids (`notebook.<slug>`) explicitly saved offline when feed policy is `'index-only'`
+ */
+export function getOfflineNotebooks(id: string): string[] | null {
+  const canonicalId = feedIdForLegacyId(id);
+  if (getFeedOfflinePolicy(canonicalId) === 'offline-full') return null;
+  const cache = getOfflineNotebookIdsCache();
+  if (cache) {
+    const list = cache[canonicalId] ?? cache[id];
+    if (Array.isArray(list)) return list;
+  }
+  const entries = getSubsEntriesCache();
+  const entry = entries?.[canonicalId] ?? entries?.[id];
+  return Array.isArray(entry?.offlineNotebookIds) ? entry.offlineNotebookIds : [];
+}
+
+/** Whether a specific notebook (`notebook.<slug>`) is marked for offline availability. */
+export function isNotebookOffline(feedId: string, notebookId: string): boolean {
+  const canonicalId = feedIdForLegacyId(feedId);
+  if (canonicalId === 'core') return true;
+  if (getFeedOfflinePolicy(canonicalId) === 'offline-full') return true;
+  const list = getOfflineNotebooks(canonicalId);
+  return Array.isArray(list) && list.includes(notebookId);
+}
+
+/** Toggle offline caching for a single notebook (`notebook.<slug>`) inside a feed. */
+export function setNotebookOffline(
+  feedId: string,
+  notebookId: string,
+  offline: boolean,
+  knownChunkIds?: readonly string[],
+): boolean {
+  const canonicalId = feedIdForLegacyId(feedId);
+  if (canonicalId === 'core') return true;
+  const siblings = knownChunkIds ?? NOTEBOOKS.filter((n) => n.feedId === canonicalId).map((n) => n.chunkId);
+  const currentPolicy = getFeedOfflinePolicy(canonicalId);
+
+  if (currentPolicy === 'offline-full') {
+    if (offline) return true;
+    const subscribedOnly = getSubscribedNotebooks(canonicalId);
+    const pool = subscribedOnly ?? siblings;
+    const remaining = pool.filter((s) => s !== notebookId);
+    const prevPolicies = getOfflinePolicyCache() ?? {};
+    setOfflinePolicyCache({ ...prevPolicies, [canonicalId]: 'index-only' });
+    const prevNbs = getOfflineNotebookIdsCache() ?? {};
+    setOfflineNotebookIdsCache({ ...prevNbs, [canonicalId]: remaining });
+    if (isFeedStateHydrated()) schedulePersistSubscriptionsToStorage();
+    return true;
+  }
+
+  const currentList = getOfflineNotebooks(canonicalId) ?? [];
+  const nextSet = new Set(currentList);
+  if (offline) {
+    nextSet.add(notebookId);
+  } else {
+    nextSet.delete(notebookId);
+  }
+  const nextList = [...nextSet];
+  if (offline && siblings.length > 0 && siblings.every((s) => nextSet.has(s))) {
+    const prevPolicies = getOfflinePolicyCache() ?? {};
+    setOfflinePolicyCache({ ...prevPolicies, [canonicalId]: 'offline-full' });
+    const prevNbs = getOfflineNotebookIdsCache() ?? {};
+    setOfflineNotebookIdsCache({ ...prevNbs, [canonicalId]: [] });
+  } else {
+    const prevNbs = getOfflineNotebookIdsCache() ?? {};
+    setOfflineNotebookIdsCache({ ...prevNbs, [canonicalId]: nextList });
+  }
+  if (isFeedStateHydrated()) schedulePersistSubscriptionsToStorage();
   return true;
 }
 

@@ -114,7 +114,7 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
       expect(screen.getByTestId(TEST_IDS.L3_FEED_UNSUBSCRIBE)).toBeTruthy();
     });
     expect(screen.getByTestId('feed-detail-subscription-status').textContent).toContain('Subscribed');
-    expect(screen.getByText('Index-only')).toBeTruthy();
+    expect(screen.getAllByText('Online index').length).toBeGreaterThan(0);
     expect(screen.getByTestId(TEST_IDS.L3_FEED_DOWNLOAD_OFFLINE)).toBeTruthy();
     expect(latestL3.some((a) => a.label === 'Unsubscribe')).toBe(true);
     expect(latestL3.some((a) => a.label === 'Subscribe')).toBe(false);
@@ -202,6 +202,61 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
       fireEvent.click(dlBtn);
     });
     expect(downloadCalls).toBe(1);
+  });
+
+  it('supports per-notebook Save offline / Remove offline copy controls and surfaces custom rule counts', async () => {
+    const added = addCustomFeedSource('Strength Gym 2', 'https://gym2.example.org/feed/');
+    const manifest: SeedManifest = {
+      name: 'Strength Gym 2',
+      schema: 10,
+      version: 1,
+      builtAt: '2026-11-20T00:00:00.000Z',
+      chunkBytes: 4096,
+      chunks: [
+        { id: 'notebook.power', path: 'chunks/notebook.power.json', sha256: 'a'.repeat(64), bytes: 4096, count: 4 },
+      ],
+      notebooks: [
+        {
+          notebookId: 'notebook.power',
+          label: 'Power Cycle',
+          indexPath: 'indexes/notebooks/notebook.power.json',
+          version: 1,
+          commit: 'c1',
+          builtAt: '2026-11-20T00:00:00.000Z',
+          sha256: 'a'.repeat(64),
+          bytes: 512,
+          chunkBytes: 4096,
+          count: 4,
+          overrideCount: 2,
+        },
+      ],
+    };
+    await saveFeedCatalogManifest(added.id, manifest, host!.storage);
+    setFeedSubscribed(added.id, true);
+    setFeedOfflinePolicy(added.id, 'index-only');
+
+    const dlNbSpy = vi.fn().mockResolvedValue('imported');
+    await act(async () => {
+      render(
+        <PlaygroundProviderTree route={`/feed/${added.id}`}>
+          <FeedDetailPage
+            feedSlug={added.id}
+            deps={{ downloadNotebookOffline: dlNbSpy }}
+          />
+        </PlaygroundProviderTree>,
+      );
+    });
+
+    const notebooksSection = document.getElementById('feed-notebooks')!;
+    await waitFor(() => {
+      expect(within(notebooksSection).getByText('2 custom rules')).toBeTruthy();
+    });
+    const nbToggle = within(notebooksSection).getByTestId(`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}notebook.power`);
+    expect(nbToggle.textContent).toContain('Save offline');
+    await act(async () => {
+      fireEvent.click(nbToggle);
+    });
+    expect(dlNbSpy).toHaveBeenCalledWith(added.id, 'notebook.power');
   });
 
   it('guards Unsubscribe with accessible EditorDialog reassuring about pinned sessions and restores Subscribe state', async () => {

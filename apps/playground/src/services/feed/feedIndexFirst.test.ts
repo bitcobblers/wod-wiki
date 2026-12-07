@@ -3,6 +3,7 @@ import {
   FEED_REGISTRY_META_KEY,
   FEED_SUBSCRIPTIONS_META_KEY,
   feedIndexMetaKey,
+  seedNoteId,
   type NotebookIndex,
   type SeedManifest,
   type SeedRow,
@@ -32,8 +33,10 @@ import {
 import { resetFeedRegistryStoreForTest } from './feedRegistryStore';
 import {
   downloadFeedOffline,
+  downloadNotebookOffline,
   probeFeedManifest,
   readFeedStatus,
+  removeNotebookOffline,
   subscribeFeed,
   toggleNotebookSubscription,
   unsubscribeFeedSource,
@@ -418,5 +421,104 @@ describe('index-first distributed feeds, lazy workout resolution, unified IStora
     const unsubFeedRes = await unsubscribeFeedSource('girls-feed', { storage });
     expect(unsubFeedRes.preservedPinned).toBe(1);
     expect(await storage.storageInstance.readonly('notes').get(uuidPinned)).toBeTruthy();
+  });
+
+  it('ingests NotebookIndex.overrides during index-only sync and supports per-notebook offline download/removal', async () => {
+    const storage = new InMemoryFeedStorage();
+    const nbIndex: NotebookIndex = {
+      notebookId: 'notebook.kettlebell',
+      label: 'Kettlebell Club',
+      indexPath: 'indexes/notebooks/notebook.kettlebell.json',
+      version: 1,
+      commit: 'c1',
+      builtAt: '2026-11-21T00:00:00.000Z',
+      sha256: '8'.repeat(64),
+      bytes: 400,
+      count: 1,
+      records: [
+        {
+          uuid: '01950000-0000-7000-8000-000000000801',
+          path: 'markdown/notebooks/kettlebell/kb-1.md',
+          rawUrl: 'raw/kb-1.md',
+          commit: 'c1',
+          version: 1,
+          sha256: '9'.repeat(64),
+          title: 'KB Day 1',
+        },
+      ],
+      overrides: [
+        {
+          kind: 'effort',
+          slug: 'burpee',
+          label: 'KB Club Burpee',
+          rawContent: '---\nslug: burpee\nlabel: KB Club Burpee\nbaseAttributes:\n  met: 9.8\n---\n',
+        },
+      ],
+    };
+
+    const noteRow = compileSeedRow(
+      'markdown/notebooks/kettlebell/kb-1.md',
+      '# KB Day 1\n\n```time\n10 burpees\n```\n',
+    );
+    const noteId = await seedNoteId(noteRow.path);
+    const source: IFeedSource = {
+      fetchManifest: async () => ({
+        name: 'KB Feed',
+        schema: 10,
+        version: 1,
+        builtAt: '2026-11-21T00:00:00.000Z',
+        chunks: [
+          {
+            id: 'notebook.kettlebell',
+            path: 'chunks/notebook.kettlebell.json',
+            sha256: 'a'.repeat(64),
+            bytes: 400,
+            count: 1,
+          },
+        ],
+        notebooks: [
+          {
+            notebookId: 'notebook.kettlebell',
+            label: 'Kettlebell Club',
+            indexPath: 'indexes/notebooks/notebook.kettlebell.json',
+            version: 1,
+            commit: 'c1',
+            builtAt: '2026-11-21T00:00:00.000Z',
+            sha256: '8'.repeat(64),
+            bytes: 400,
+            count: 1,
+            overrideCount: 1,
+          },
+        ],
+      }),
+      fetchChunk: async (pathOrId) =>
+        pathOrId === 'chunks/notebook.kettlebell.json' ? [noteRow] : nbIndex,
+    };
+    const sources = [makeSpec(source, 'kb-feed')];
+
+    // 1. Index-only subscribe ingests NotebookIndex.overrides immediately
+    await subscribeFeed('kb-feed', { sources, storage, isEnabled: () => true });
+    const overridesAfterIndex = await storage.storageInstance
+      .readonly('property_overrides')
+      .getAllFromIndex('by-notebook', 'notebook/kettlebell');
+    expect(overridesAfterIndex.map((o) => `${o.kind}:${o.slug}`)).toContain('effort:burpee');
+
+    // 2. Per-notebook offline download fetches chunk without removing overrides
+    const dlOutcome = await downloadNotebookOffline('kb-feed', 'notebook.kettlebell', {
+      sources,
+      storage,
+      isEnabled: () => true,
+    });
+    expect(dlOutcome).toBe('imported');
+    const cachedNote = await storage.storageInstance.readonly('notes').get(noteId);
+    expect(cachedNote).toBeTruthy();
+
+    // 3. Removing offline copy cleans cached note while preserving NotebookIndex.overrides
+    await removeNotebookOffline('kb-feed', 'notebook.kettlebell', { storage });
+    expect(await storage.storageInstance.readonly('notes').get(noteId)).toBeUndefined();
+    const overridesAfterOfflineRemoval = await storage.storageInstance
+      .readonly('property_overrides')
+      .getAllFromIndex('by-notebook', 'notebook/kettlebell');
+    expect(overridesAfterOfflineRemoval.map((o) => `${o.kind}:${o.slug}`)).toContain('effort:burpee');
   });
 });

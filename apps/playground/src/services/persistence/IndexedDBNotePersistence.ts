@@ -14,9 +14,11 @@ import {
 } from '@bitcobblers/wod-wiki-core';
 import {
   createParser,
+  getNotebookRulePrecedence,
   makeNotebookLinkId,
   parseRemoteNoteId,
   prepareJournalSessionRun,
+  resolveScopedPropertyCatalog,
 } from '@bitcobblers/wod-wiki-engine';
 import { notebookOfItem, notebookOriginOfItem, toEventRows, toSummaryEventRows } from '@bitcobblers/wod-wiki-wql';
 import { rowsEqual, type DomainDetail, type DomainPredicate, type DomainQuery } from '@bitcobblers/wod-wiki-storage';
@@ -713,6 +715,13 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
     if (!scriptBlock || revision?.kind !== 'wod') {
       throw new NotePersistenceError('BLOCK_REVISION_NOT_FOUND', `Cannot re-derive result ${resultId}: pinned workout revision is missing`);
     }
+    const savedNote = await this.storage.getNote(result.noteId).catch(() => undefined);
+    const scopedCat = savedNote
+      ? await resolveScopedPropertyCatalog(this.storage.storage, {
+          note: savedNote,
+          mode: await getNotebookRulePrecedence(this.storage.storage, savedNote.notebookId),
+        }).catch(() => undefined)
+      : undefined;
     const block: ScriptBlock = {
       ...scriptBlock,
       results: undefined,
@@ -721,7 +730,10 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       dialect: revision.dialect,
       sport: revision.sport,
       widgetIds: {},
-      statements: createParser().read(scriptBlock.content, revision.sport).statements,
+      statements: createParser({
+        ...(scopedCat?.referenceIndex ? { references: scopedCat.referenceIndex } : {}),
+        ...(scopedCat?.tagIndex ? { tags: scopedCat.tagIndex } : {}),
+      }).read(scriptBlock.content, revision.sport).statements,
     };
     const events = this.storage.getEventsByResult ? await this.storage.getEventsByResult(resultId) : [];
     const derivedLogs = replayResultAnalytics(block, events);

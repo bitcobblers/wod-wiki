@@ -1,4 +1,5 @@
 import type { FeedId } from './feed';
+import type { OverridePropertyKind } from './storage';
 
 export type FeedCatalogTier = 'core' | 'community' | 'imported' | 'user' | 'local';
 
@@ -11,6 +12,8 @@ export interface FeedSourceCatalogRow {
   tier: FeedCatalogTier;
   subscribed: boolean;
   installed: boolean;
+  indexed?: boolean;
+  offlineReady?: boolean;
   notebookCount: number;
   itemCount: number;
   localVersion?: number;
@@ -40,6 +43,10 @@ export interface FeedNotebookCatalogRow {
   indexPath?: string;
   subscribed: boolean;
   installed: boolean;
+  indexed?: boolean;
+  offlineReady?: boolean;
+  overrideCount?: number;
+  overrideCounts?: Partial<Record<OverridePropertyKind, number>>;
   origin: 'user' | 'default' | 'feed';
   public?: boolean;
   icon?: string;

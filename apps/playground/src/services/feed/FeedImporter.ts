@@ -155,9 +155,18 @@ export class FeedImporter {
       fetchedRemaining.push(...batchResults);
     }
     const writes: SeedChunkWrite[] = [];
+    const targetNbIds =
+      opts.notebookIds !== undefined && opts.notebookIds !== null ? opts.notebookIds : undefined;
     for (const item of fetchedRemaining) {
       const next = buildChunkMeta(item.chunk, item.notebook, item.noteIds);
-      writes.push({ chunkId: item.chunk.id, rows: item.rows, manifest, expectedMeta: expected, meta: next });
+      writes.push({
+        chunkId: item.chunk.id,
+        rows: item.rows,
+        manifest,
+        expectedMeta: expected,
+        meta: next,
+        ...(targetNbIds ? { targetNotebookIds: targetNbIds } : {}),
+      });
       meta = next;
       expected = next;
     }
@@ -234,6 +243,14 @@ export class FeedImporter {
       if (notebook?.indexPath) {
         const fetchedIndex = assertNotebookIndex(await this.source.fetchChunk(notebook.indexPath));
         records = fetchedIndex.records;
+        if (this.storage.applyNotebookIndexOverrides) {
+          await this.storage.applyNotebookIndexOverrides(
+            this.sourceId,
+            notebook.notebookId,
+            fetchedIndex.overrides,
+            this.now(),
+          );
+        }
       }
       if (records && records.length > 0) {
         const commits = (!opts.forceAll && this.storage.getNoteCommits)

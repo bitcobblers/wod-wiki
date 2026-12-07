@@ -55,12 +55,13 @@ export const PersonalRuntimeScope: Story = {
     const body = within(canvasElement.ownerDocument.body);
     const sheet = await body.findByTestId('property-override-sheet');
     await expect(within(sheet).getByText('Override Snatch')).toBeVisible();
-    // Seeded `notebook/custom` override marks the personal runtime row Active
+    // Seeded `notebook/custom` override marks the global personal row as Update override + offers explicit Remove
     await waitFor(async () => {
-      await expect(body.getByTestId('override-target-notebook/custom')).toHaveTextContent('Active');
+      await expect(body.getByTestId('override-target-notebook/custom')).toHaveTextContent('Update override');
+      await expect(body.getByTestId('override-remove-notebook/custom')).toBeVisible();
     });
     // Writable user notebook `Barbell Club` is offered; read-only subscribed feed notebook `olympic-lifting` is excluded
-    await expect(body.findByTestId('override-target-notebook/barbell-club')).resolves.not.toHaveTextContent('Overridden');
+    await expect(body.findByTestId('override-target-notebook/barbell-club')).resolves.toHaveTextContent('Save override');
     await expect(body.queryByTestId('override-target-notebook/olympic-lifting')).toBeNull();
   },
 };

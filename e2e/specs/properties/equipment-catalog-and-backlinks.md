@@ -9,7 +9,7 @@ priority: P1-core
 
 # PRP-02 — Equipment Catalog & Backlinks
 
-Equipment definitions live as first-class Property Notes at `/equipment` and `/equipment/:slug`, rendering authored Markdown in the Note editor, cloning or auto-cloning cleanly to user-editable copies without mutating bundled definitions, supporting mobile creation and editing, and surfacing canonical cross-index backlinks to related Efforts and workout Notes.
+Equipment definitions live as first-class Property Notes at `/equipment` and `/equipment/:slug`, rendering authored Markdown in the Note editor, duplicating or overriding globally/per-notebook without mutating bundled definitions, supporting mobile creation and editing, and surfacing canonical cross-index backlinks to related Efforts and workout Notes.
 
 ### Scenario 1: Athlete browses the Equipment L1 list on desktop and a 375×812 phone and inspects canonical Note access
 
@@ -48,8 +48,8 @@ Given bundled Equipment fixtures and a hydrated workspace:
 
 1. Athlete opens '/equipment/new?mode=create' on a 375×812 phone, switches to 'Edit YAML', pastes a Custom Equipment Note, clicks 'Create Equipment', appends an edit in the Note editor, and reloads.
 - expect: creation commits and navigates to '/equipment/:slug' ('Custom') with no detached textarea, and the subsequent mobile body edit persists across reload.
-2. Athlete opens bundled '/equipment/kettlebell' on desktop, expands property details, updates 'label' to 'Kettlebell Heavy', and reloads '/equipment/kettlebell-custom'.
-- expect: inline editing auto-clones to '/equipment/kettlebell-custom' ('Custom'), persists 'Kettlebell Heavy (Custom)' across reload, and leaves '/equipment/kettlebell' untouched.
+2. Athlete opens bundled '/equipment/kettlebell' on desktop, clicks 'Override globally', expands property details, updates 'label' to 'Kettlebell Heavy', and reloads '/equipment/kettlebell'.
+- expect: 'Override globally' persists 'Kettlebell Heavy' under `override/custom/equipment/kettlebell` while keeping URL at '/equipment/kettlebell' across reload, and leaves bundled '/equipment/kettlebell' untouched.
 3. Athlete opens '/equipment/nonexistent-apparatus-12345'.
 - expect: an explicit 'equipment-not-found' recovery view renders with a create button and 'Back to Equipment' action, and the browser console stays clean.
 

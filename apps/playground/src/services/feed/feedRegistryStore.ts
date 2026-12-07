@@ -27,6 +27,7 @@ interface PendingSubscriptionJournal {
   subRemovals?: string[];
   autoSyncOverrides?: Record<string, boolean>;
   policyOverrides?: Record<string, FeedOfflinePolicy>;
+  offlineNotebookOverrides?: Record<string, string[]>;
 }
 
 export const LEGACY_FEED_ID_MAP_FOR_MIGRATION: Record<string, string> = {
@@ -59,6 +60,7 @@ let subsEntriesCache: Record<string, FeedSubscriptionEntry> | null = null;
 let legacySubMapCache: Record<string, boolean> | null = null;
 let autoSyncCache: Record<string, boolean> | null = null;
 let offlinePolicyCache: Record<string, FeedOfflinePolicy> | null = null;
+let offlineNotebookIdsCache: Record<string, string[]> | null = null;
 let checksCache: Record<string, number> | null = null;
 
 // Track mutations written before hydrateFeedStateFromStorage completes so early
@@ -68,6 +70,7 @@ let pendingSubOverrides = new Map<string, boolean>();
 let pendingSubRemovals = new Set<string>();
 let pendingAutoSyncOverrides = new Map<string, boolean>();
 let pendingPolicyOverrides = new Map<string, FeedOfflinePolicy>();
+let pendingOfflineNotebookOverrides = new Map<string, string[]>();
 let pendingCustomAdds = new Map<string, RegisteredCustomFeedEntry>();
 let pendingCustomRemovals = new Set<string>();
 let pendingHiddenAdds = new Set<string>();
@@ -152,6 +155,13 @@ function readPendingSubJournal(): PendingSubscriptionJournal | null {
     }
     if (Object.keys(out).length > 0) journal.policyOverrides = out;
   }
+  if (raw.offlineNotebookOverrides && typeof raw.offlineNotebookOverrides === 'object' && !Array.isArray(raw.offlineNotebookOverrides)) {
+    const out: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(raw.offlineNotebookOverrides as Record<string, unknown>)) {
+      if (Array.isArray(v)) out[k] = v.filter((item): item is string => typeof item === 'string');
+    }
+    if (Object.keys(out).length > 0) journal.offlineNotebookOverrides = out;
+  }
   return Object.keys(journal).length > 0 ? journal : null;
 }
 
@@ -186,6 +196,13 @@ function absorbPersistedPendingSubJournal(): void {
       }
     }
   }
+  if (persisted.offlineNotebookOverrides) {
+    for (const [k, v] of Object.entries(persisted.offlineNotebookOverrides)) {
+      if (!pendingOfflineNotebookOverrides.has(k)) {
+        pendingOfflineNotebookOverrides.set(k, v);
+      }
+    }
+  }
 }
 
 function persistPendingSubJournal(): void {
@@ -203,6 +220,9 @@ function persistPendingSubJournal(): void {
   if (pendingPolicyOverrides.size > 0) {
     journal.policyOverrides = Object.fromEntries(pendingPolicyOverrides);
   }
+  if (pendingOfflineNotebookOverrides.size > 0) {
+    journal.offlineNotebookOverrides = Object.fromEntries(pendingOfflineNotebookOverrides);
+  }
   if (Object.keys(journal).length > 0) {
     writeLocalStorageJson(PENDING_SUBSCRIPTIONS_KEY, journal);
   }
@@ -213,6 +233,7 @@ function clearPendingSubMutations(): void {
   pendingSubRemovals.clear();
   pendingAutoSyncOverrides.clear();
   pendingPolicyOverrides.clear();
+  pendingOfflineNotebookOverrides.clear();
   removeLocalStorageItem(PENDING_SUBSCRIPTIONS_KEY);
 }
 
@@ -391,6 +412,7 @@ function buildEntriesFromSnapshots(
   subMap: Record<string, boolean>,
   autoMap: Record<string, boolean>,
   policyMap: Record<string, FeedOfflinePolicy>,
+  offlineNotebooksMap: Record<string, string[]>,
   checksMap: Record<string, number>,
   now = Date.now(),
 ): Record<string, FeedSubscriptionEntry> {
@@ -399,6 +421,7 @@ function buildEntriesFromSnapshots(
     ...Object.keys(prevEntries),
     ...Object.keys(autoMap),
     ...Object.keys(policyMap),
+    ...Object.keys(offlineNotebooksMap),
   ]);
   for (const key of Object.keys(subMap)) {
     const hashIdx = key.indexOf('#');
@@ -424,6 +447,12 @@ function buildEntriesFromSnapshots(
       full === true ? null : hasPartial ? trueChunks : full === false ? [] : prev?.notebookIds;
     const offlinePolicy =
       policyMap[feedId] ?? prev?.offlinePolicy ?? (feedId === 'core' ? 'offline-full' : undefined);
+    const offlineNotebookIds =
+      offlinePolicy === 'offline-full'
+        ? undefined
+        : feedId in offlineNotebooksMap
+          ? offlineNotebooksMap[feedId]
+          : prev?.offlineNotebookIds;
     const autoSync = feedId in autoMap ? autoMap[feedId] : prev?.autoSync;
     const checkedAt = feedId in checksMap ? checksMap[feedId] : prev?.checkedAt;
 
@@ -432,10 +461,14 @@ function buildEntriesFromSnapshots(
       subscribed,
       ...(notebookIds !== undefined ? { notebookIds } : {}),
       ...(offlinePolicy !== undefined ? { offlinePolicy } : {}),
+      ...(offlineNotebookIds !== undefined ? { offlineNotebookIds } : {}),
       ...(autoSync !== undefined ? { autoSync } : {}),
       ...(checkedAt !== undefined ? { checkedAt } : {}),
       updatedAt: prev?.updatedAt ?? now,
     };
+    if (offlinePolicy === 'offline-full' || !offlineNotebookIds?.length) {
+      delete entry.offlineNotebookIds;
+    }
     if (Object.keys(overrides).length > 0) {
       entry.notebookOverrides = overrides;
     } else {
@@ -452,8 +485,9 @@ export function buildEntriesFromCaches(now = Date.now()): Record<string, FeedSub
   const subMap = legacySubMapCache ?? readLegacyBooleanMap(LEGACY_SUBSCRIPTIONS_KEY);
   const autoMap = autoSyncCache ?? readLegacyBooleanMap(LEGACY_AUTO_SYNC_KEY);
   const policyMap = offlinePolicyCache ?? {};
+  const offlineNotebooksMap = offlineNotebookIdsCache ?? {};
   const checksMap = checksCache ?? readLegacyNumberMap(LEGACY_CHECKS_KEY);
-  return buildEntriesFromSnapshots(prevEntries, subMap, autoMap, policyMap, checksMap, now);
+  return buildEntriesFromSnapshots(prevEntries, subMap, autoMap, policyMap, offlineNotebooksMap, checksMap, now);
 }
 
 function enqueuePersist(fn: () => Promise<void>): void {
@@ -626,21 +660,25 @@ export async function hydrateFeedStateFromStorage(storage: IStorage): Promise<vo
         pendingSubOverrides.size > 0 ||
         pendingSubRemovals.size > 0 ||
         pendingAutoSyncOverrides.size > 0 ||
-        pendingPolicyOverrides.size > 0;
+        pendingPolicyOverrides.size > 0 ||
+        pendingOfflineNotebookOverrides.size > 0;
       if (hadPendingSubChanges) {
         const mergedLegacy = entriesToLegacyBooleanMap(entries);
         for (const removed of pendingSubRemovals) delete mergedLegacy[removed];
         for (const [k, v] of pendingSubOverrides) mergedLegacy[k] = v;
         const mergedAuto: Record<string, boolean> = {};
         const mergedPolicies: Record<string, FeedOfflinePolicy> = {};
+        const mergedOfflineNbs: Record<string, string[]> = {};
         for (const [feedId, entry] of Object.entries(entries)) {
           if (typeof entry.autoSync === 'boolean') mergedAuto[feedId] = entry.autoSync;
           if (entry.offlinePolicy) mergedPolicies[feedId] = entry.offlinePolicy;
+          if (Array.isArray(entry.offlineNotebookIds)) mergedOfflineNbs[feedId] = entry.offlineNotebookIds;
         }
         for (const [k, v] of pendingAutoSyncOverrides) mergedAuto[k] = v;
         for (const [k, v] of pendingPolicyOverrides) mergedPolicies[k] = v;
+        for (const [k, v] of pendingOfflineNotebookOverrides) mergedOfflineNbs[k] = v;
 
-        entries = buildEntriesFromSnapshots(entries, mergedLegacy, mergedAuto, mergedPolicies, checks, now);
+        entries = buildEntriesFromSnapshots(entries, mergedLegacy, mergedAuto, mergedPolicies, mergedOfflineNbs, checks, now);
         needsWriteSubs = true;
       }
 
@@ -695,10 +733,12 @@ export async function hydrateFeedStateFromStorage(storage: IStorage): Promise<vo
 
       const nextAuto: Record<string, boolean> = {};
       const nextPolicies: Record<string, FeedOfflinePolicy> = {};
+      const nextOfflineNbs: Record<string, string[]> = {};
       const nextChecks: Record<string, number> = { ...checks };
       for (const [feedId, entry] of Object.entries(entries)) {
         if (typeof entry.autoSync === 'boolean') nextAuto[feedId] = entry.autoSync;
         if (entry.offlinePolicy) nextPolicies[feedId] = entry.offlinePolicy;
+        if (Array.isArray(entry.offlineNotebookIds)) nextOfflineNbs[feedId] = entry.offlineNotebookIds;
         if (typeof entry.checkedAt === 'number') nextChecks[feedId] = entry.checkedAt;
         if (entry.hidden && !hiddenFeedIds.includes(feedId) && !customFeeds.some((c) => c.id === feedId)) {
           // Respect headless delete hidden marker
@@ -707,6 +747,7 @@ export async function hydrateFeedStateFromStorage(storage: IStorage): Promise<vo
       }
       autoSyncCache = nextAuto;
       offlinePolicyCache = nextPolicies;
+      offlineNotebookIdsCache = nextOfflineNbs;
       checksCache = nextChecks;
 
       // Mirror canonical IndexedDB state back to localStorage so legacy sync
@@ -889,6 +930,29 @@ export function setOfflinePolicyCache(next: Record<string, FeedOfflinePolicy> | 
   notify();
 }
 
+export function getOfflineNotebookIdsCache(): Record<string, string[]> | null {
+  return offlineNotebookIdsCache;
+}
+
+export function setOfflineNotebookIdsCache(next: Record<string, string[]> | null): void {
+  if (next) {
+    const prev = offlineNotebookIdsCache ?? {};
+    let changed = false;
+    for (const [k, v] of Object.entries(next)) {
+      if (JSON.stringify(prev[k] ?? []) !== JSON.stringify(v)) {
+        pendingOfflineNotebookOverrides.set(k, v);
+        changed = true;
+      }
+    }
+    if (changed) {
+      subMutationVersion++;
+      persistPendingSubJournal();
+    }
+  }
+  offlineNotebookIdsCache = next;
+  notify();
+}
+
 export function getChecksCache(): Record<string, number> | null {
   return checksCache;
 }
@@ -944,11 +1008,13 @@ export function resetFeedRegistryStoreForTest(): void {
   legacySubMapCache = null;
   autoSyncCache = null;
   offlinePolicyCache = null;
+  offlineNotebookIdsCache = null;
   checksCache = null;
   pendingSubOverrides = new Map();
   pendingSubRemovals = new Set();
   pendingAutoSyncOverrides = new Map();
   pendingPolicyOverrides = new Map();
+  pendingOfflineNotebookOverrides = new Map();
   pendingCustomAdds = new Map();
   pendingCustomRemovals = new Set();
   pendingHiddenAdds = new Set();

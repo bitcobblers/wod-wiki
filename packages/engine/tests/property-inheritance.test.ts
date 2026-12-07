@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   MemoryFeedTree,
+  applyNotebookIndexOverrides,
   applySeedChunk,
+  checkUnpublishedFeedChanges,
   createParser,
   deleteScopedPropertyOverride,
   emptySeedMeta,
+  getNotebookRulePrecedence,
   listScopedPropertyOverrides,
+  materializeCachedRemoteRecord,
   prepareJournalSessionRun,
   promoteNoteToNotebooks,
   publishFeedFromStorage,
   reconcileNoteBlocks,
+  removeFeedNotebookContent,
   resolveScopedPropertyCatalog,
   saveScopedPropertyOverride,
   setNotebookPublic,
+  setNotebookRulePrecedence,
   type Note,
 } from '../src/index';
 import { compileSeedRow } from '../../tools/src/seedbuild/compiler';
@@ -268,6 +274,7 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
     const published = await publishFeedFromStorage(storage, tree, {
       layout: 'feed',
       name: 'Competition Prep Feed',
+      promoteGlobalOverrides: true,
     });
 
     // 1. The referenced `thruster` override from `notebook/custom` was promoted to `notebook/competition-prep`
@@ -351,6 +358,158 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
       slug: 'kettlebell-swing',
     });
     expect(byNotebook).toHaveLength(1);
+
+    await storage.close();
+  });
+
+  it('enforces 4-layer global-first default precedence, supports notebook-first opt-in, exposes layersByKey/shadowedByKey, and resolves all 4 property kinds', async () => {
+    const storage = createRealSqlStorage();
+
+    // Seed a Layer 0 `notebook/defaults` effort so all 3 defined tiers appear in layersByKey
+    await storage.readwrite('efforts').put({
+      id: 'effort-default-burpee',
+      slug: 'burpee',
+      label: 'Burpee (Default)',
+      aliases: ['burpees'],
+      baseAttributes: { met: 8.0 },
+      registrySource: 'bundled',
+      ownerNoteId: 'effort/burpee',
+      sourceId: 'efforts',
+    });
+
+    // Global overrides via `'global'` alias across effort, equipment, tag, tag-type
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'global',
+      kind: 'effort',
+      slug: 'burpee',
+      rawContent: '---\nslug: burpee\nlabel: Global Burpee\nbaseAttributes:\n  met: 10.5\n---\n',
+    });
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'global',
+      kind: 'equipment',
+      slug: 'kettlebell',
+      rawContent: '---\ntype: equipment\nslug: kettlebell\nlabel: Competition Kettlebell\n---\n',
+    });
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'global',
+      kind: 'tag',
+      slug: 'heavy',
+      category: 'intensity',
+      rawContent: '---\ntype: tag\nslug: heavy\nlabel: heavy\ncategory: intensity\nmetrics.rpe: 9\n---\n',
+    });
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'global',
+      kind: 'tag-type',
+      slug: 'intensity',
+      rawContent: '---\ntype: tag-type\nslug: intensity\nlabel: Intensity Global\ncolor: "#ef4444"\n---\n',
+    });
+
+    // Subscribed feed notebook override on `burpee`
+    await applyNotebookIndexOverrides(storage, {
+      feedId: 'sport-hyrox',
+      notebookId: 'notebook/hyrox',
+      importedAt: Date.now(),
+      overrides: [
+        {
+          kind: 'effort',
+          slug: 'burpee',
+          label: 'HYROX Burpee Broad Jump',
+          rawContent: '---\nslug: burpee\nlabel: HYROX Burpee Broad Jump\nbaseAttributes:\n  met: 9.2\n---\n',
+        },
+      ],
+    });
+
+    // 1. Default mode is `'global-first'`: Global wins & shadows notebook/hyrox
+    expect(await getNotebookRulePrecedence(storage, 'notebook/hyrox')).toBe('global-first');
+    const globalWins = await resolveScopedPropertyCatalog(storage, { notebookId: 'notebook/hyrox' });
+    expect(globalWins.originByKey.get('effort:burpee')).toBe('notebook/custom');
+    expect(globalWins.shadowedByKey.get('effort:burpee')).toEqual(['notebook/hyrox']);
+    expect(globalWins.layersByKey.get('effort:burpee')?.map((l) => l.tier)).toEqual([
+      'default',
+      'feed-notebook',
+      'global',
+    ]);
+    expect(globalWins.originByKey.get('equipment:kettlebell')).toBe('notebook/custom');
+    expect(globalWins.originByKey.get('tag:heavy')).toBe('notebook/custom');
+    expect(globalWins.originByKey.get('tag-type:intensity')).toBe('notebook/custom');
+
+    // 2. Opting into `'notebook-first'` makes notebook/hyrox win over Global
+    await setNotebookRulePrecedence(storage, 'notebook/hyrox', 'notebook-first');
+    expect(await getNotebookRulePrecedence(storage, 'notebook/hyrox')).toBe('notebook-first');
+    const notebookWins = await resolveScopedPropertyCatalog(storage, {
+      notebookId: 'notebook/hyrox',
+      mode: 'notebook-first',
+    });
+    expect(notebookWins.originByKey.get('effort:burpee')).toBe('notebook/hyrox');
+    expect(notebookWins.shadowedByKey.get('effort:burpee')).toEqual(['notebook/custom']);
+
+    // 3. Removing feed notebook content cleans up its `property_overrides`
+    await removeFeedNotebookContent(storage, 'sport-hyrox', 'notebook/hyrox');
+    expect(
+      await listScopedPropertyOverrides(storage, { notebookId: 'notebook/hyrox', kind: 'effort', slug: 'burpee' }),
+    ).toHaveLength(0);
+
+    await storage.close();
+  });
+
+  it('does not leak global or private-notebook overrides on default publish, keeps checkUnpublishedFeedChanges read-only, and persists tags on cached materialization', async () => {
+    const storage = createRealSqlStorage();
+
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'global',
+      kind: 'effort',
+      slug: 'thruster',
+      rawContent: '---\nslug: thruster\nlabel: Secret Global Thruster\nbaseAttributes:\n  met: 11.1\n---\n',
+    });
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/private-lab',
+      kind: 'equipment',
+      slug: 'sandbag',
+      rawContent: '---\ntype: equipment\nslug: sandbag\nlabel: Private Lab Sandbag\n---\n',
+    });
+
+    const wodRaw = '# Public Day\n\n```time\n10 Thrusters\n```\n';
+    const blocks = reconcileNoteBlocks(wodRaw, { sourceRevision: 1 });
+    await storage.readwrite('notes').put({
+      id: '01950000-0000-7000-8000-000000000401',
+      title: 'Public Day',
+      rawContent: wodRaw,
+      sourceRevision: 1,
+      blocks,
+      createdAt: 1000,
+      type: 'journal',
+      seedOrigin: 'user',
+    } satisfies Note);
+    await promoteNoteToNotebooks(storage, {
+      noteId: '01950000-0000-7000-8000-000000000401',
+      notebookIds: ['notebook/public-demo'],
+    });
+    await setNotebookPublic(storage, 'notebook/public-demo', true);
+
+    // checkUnpublishedFeedChanges must NOT mutate `property_overrides`
+    await checkUnpublishedFeedChanges(storage, new MemoryFeedTree());
+    expect(
+      await listScopedPropertyOverrides(storage, { notebookId: 'notebook/public-demo' }),
+    ).toHaveLength(0);
+
+    // Default publish (promoteGlobalOverrides omitted) must NOT leak global or private overrides
+    const tree = new MemoryFeedTree();
+    const published = await publishFeedFromStorage(storage, tree, { layout: 'feed', name: 'Safe Feed' });
+    expect(published.manifest.chunks.some((c) => c.id === 'efforts')).toBe(false);
+    expect(published.manifest.chunks.some((c) => c.id === 'equipment')).toBe(false);
+
+    // materializeCachedRemoteRecord persists typed tags & note_tags links
+    const seedRow = await compileSeedRow(
+      'markdown/notebooks/remote/remote-1.md',
+      '---\ntitle: Remote Heavy Day\nequipment: [kettlebell]\n---\n\n```time\n5 swings #heavy\n```\n',
+    );
+    const mat = await materializeCachedRemoteRecord(storage, {
+      feedId: 'peer-feed',
+      notebookId: 'notebook/remote',
+      seedRow,
+    });
+    const noteTags = await storage.readonly('note_tags').getAllFromIndex('by-note', mat.id);
+    expect(noteTags.length).toBeGreaterThan(0);
 
     await storage.close();
   });

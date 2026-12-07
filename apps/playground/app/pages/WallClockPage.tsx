@@ -40,6 +40,7 @@ import { sessionDetailPath } from '../lib/routes'
 import { resolveRunReturnTo } from '../lib/launchWorkoutRun'
 import { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
 import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
+import { getScopedTagIndex, getSharedReferenceIndex } from '@/app/editor/noteEditorServices'
 import { playgroundRecorder } from '@/services/resultRecorder'
 import {
   clearHaltedRun,
@@ -190,7 +191,12 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         const slice = note.rawContent.slice(target.from, target.to)
         const sec = parseDocumentSections(slice, { registeredWidgets: KNOWN_SECTION_WIDGETS })[0]
         const body = sec?.scriptBlock?.content ?? slice
-        const statements = createParser().read(body, target.sport).statements ?? []
+        const references = getSharedReferenceIndex();
+        const tags = getScopedTagIndex(note.notebookId);
+        const statements = createParser({
+          tags,
+          ...(references ? { references } : {}),
+        }).read(body, target.sport).statements ?? []
         const scriptBlock: ScriptBlock = {
           id: target.id,
           contentId: sec?.scriptBlock?.contentId,

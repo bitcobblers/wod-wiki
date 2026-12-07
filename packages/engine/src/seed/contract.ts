@@ -1,4 +1,12 @@
-import type { BlockEffort, BlockEquipment, BlockIndexRow, EventRecord, NoteBlock, Session } from '@bitcobblers/wod-wiki-core';
+import type {
+  BlockEffort,
+  BlockEquipment,
+  BlockIndexRow,
+  EventRecord,
+  NoteBlock,
+  OverridePropertyKind,
+  Session,
+} from '@bitcobblers/wod-wiki-core';
 import { KNOWN_SECTION_WIDGETS } from '@bitcobblers/wod-wiki-core';
 
 export const SEED_SCHEMA = 9;
@@ -34,6 +42,14 @@ export interface SeedRecordRef {
   date?: number;
 }
 
+export interface NotebookOverrideEntry {
+  kind: OverridePropertyKind;
+  slug: string;
+  label: string;
+  rawContent: string;
+  sha256?: string;
+}
+
 export interface NotebookIndexSummary {
   notebookId: string;
   label: string;
@@ -51,10 +67,16 @@ export interface NotebookIndexSummary {
   /** Optional offline chunk bundle size in bytes. */
   chunkBytes?: number;
   count: number;
+  /** Total Property Note overrides scoped to this Notebook (`effort`, `equipment`, `tag`, `tag-type`). */
+  overrideCount?: number;
+  /** Breakdown of Property Note overrides by kind. */
+  overrideCounts?: Partial<Record<OverridePropertyKind, number>>;
 }
 
 export interface NotebookIndex extends NotebookIndexSummary {
   records: SeedRecordRef[];
+  /** Scoped Property Note overrides delivered by this Notebook. */
+  overrides?: NotebookOverrideEntry[];
 }
 
 export type ChunkKind = 'notes';

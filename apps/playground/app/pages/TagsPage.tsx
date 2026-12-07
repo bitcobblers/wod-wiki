@@ -16,11 +16,32 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { BUILTIN_CALCS, findTagContributionCycles, parseQuery, type ParsedFindQuery } from '@bitcobblers/wod-wiki-engine';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  BUILTIN_CALCS,
+  GLOBAL_OVERRIDE_SCOPE,
+  contributionsFromParsedTag,
+  findTagContributionCycles,
+  notebookSlugFromId,
+  parseQuery,
+  toNotebookId,
+  type ParsedFindQuery,
+} from '@bitcobblers/wod-wiki-engine';
+import { documentToTag } from '@bitcobblers/wod-wiki-lang';
 import type { Note, Tag, TagContribution, TagTypeRecord } from '@bitcobblers/wod-wiki-core';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  DialogFooter,
+  DialogHeader,
+  Input,
+} from '@bitcobblers/wod-wiki-ui/primitives';
 import { storageService } from '@/services/storage';
 import { queryService } from '@/services/queryService';
 import { loadTagIndex, refreshTagIndex } from '@/services/tags/tagCatalogue';
@@ -29,10 +50,18 @@ import { hydrateUserCalcs } from '@/stores/userCalcStore';
 import { resolveEntityScope } from '@bitcobblers/wod-wiki-wql';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { NoteEditor } from '@/components/organisms/editor/NoteEditor';
+import { PropertyLayerStrip } from '@/components/organisms/notebook/PropertyLayerStrip';
+import { PropertyOverrideSheet } from '@/components/organisms/notebook/PropertyOverrideSheet';
 import { CastButtonRpc } from '@/components/organisms/cast/CastButtonRpc';
 import { L3DrawerTrigger } from '@/panels/page-shells';
+import { toast } from '@/hooks/use-toast';
 import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
-import { buildTagNoteDocument, usePropertyNote } from '../hooks/usePropertyNote';
+import {
+  buildTagNoteDocument,
+  ensureEditableBodyLine,
+  usePropertyNote,
+  useScopedPropertyLayers,
+} from '../hooks/usePropertyNote';
 import { tagPath, tagCategoryPath, effortPath, equipmentPath, ROUTE_PATTERNS } from '../lib/routes';
 import { toEntry } from '../lib/entryMapper';
 import { entryOpenHref } from '../lib/entryActions';
@@ -68,8 +97,15 @@ export interface TagsPageProps {
 export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
   const params = useParams<{ type?: string; tag?: string }>();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const activeCategory = (initialType ?? params.type ?? '').trim();
   const requestedTag = searchParams.get('tag') ?? initialTag ?? params.tag;
+  const rawNotebookParam = searchParams.get('notebook')?.trim() ?? '';
+  const scopedNotebookId = useMemo(() => {
+    if (!rawNotebookParam) return null;
+    const normalized = toNotebookId(rawNotebookParam);
+    return normalized === GLOBAL_OVERRIDE_SCOPE ? null : normalized;
+  }, [rawNotebookParam]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [tagTypes, setTagTypes] = useState<TagTypeRecord[]>([]);
   const [effortSlugs, setEffortSlugs] = useState<Array<{ id: string; label: string; type: string }>>([]);
@@ -87,6 +123,9 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [taggedNotes, setTaggedNotes] = useState<Note[]>([]);
   const [loadingTaggedNotes, setLoadingTaggedNotes] = useState(false);
+  const [overrideSheetOpen, setOverrideSheetOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingTag, setDeletingTag] = useState(false);
   const newLabelInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
@@ -243,11 +282,20 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     void load();
   }, [settlementTick, requestedTag, selected, load]);
 
+  const prevSelectedIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      prevSelectedIdRef.current = null;
+      return;
+    }
+    const idChanged = prevSelectedIdRef.current !== selected.id;
+    prevSelectedIdRef.current = selected.id;
     setLabel(selected.label);
     setKind(selected.type ?? '');
     setContributions(selected.contributions ?? []);
+    if (idChanged) {
+      setSaved(false);
+    }
   }, [selected]);
 
   const tagIndex = useTagIndex();
@@ -279,8 +327,101 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     activeTagType,
   );
 
+  const layerKind = selected ? ('tag' as const) : ('tag-type' as const);
+  const layerSlug = selected ? selected.label : (!requestedTag && activeCategory ? activeCategory : undefined);
+  const refreshTagSurface = useCallback(async () => {
+    await refreshTagIndex();
+    await load();
+  }, [load]);
+
+  const scopedLayers = useScopedPropertyLayers({
+    kind: layerKind,
+    slug: layerSlug,
+    scopedNotebookId,
+    fallbackRawContent: propertyNote.document,
+    onMutated: refreshTagSurface,
+  });
+
+  // Sync Tag editor form state only when switching into/out of a scoped override or feed layer.
+  const lastSyncedLayerKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selected) {
+      lastSyncedLayerKeyRef.current = null;
+      return;
+    }
+    const layer = scopedLayers.activeLayer;
+    if (!layer) return;
+    const isScopedOrFeed =
+      Boolean(scopedNotebookId) ||
+      layer.scope === GLOBAL_OVERRIDE_SCOPE ||
+      layer.scope.startsWith('feed:');
+    const layerKey = `${selected.id}:${layer.scope}:${isScopedOrFeed ? 'scoped' : 'base'}`;
+    if (lastSyncedLayerKeyRef.current === null && !isScopedOrFeed) {
+      // Initial mount on the user/default base tag: avoid clobbering in-progress edits.
+      lastSyncedLayerKeyRef.current = layerKey;
+      return;
+    }
+    if (lastSyncedLayerKeyRef.current === layerKey) return;
+    lastSyncedLayerKeyRef.current = layerKey;
+    if (!isScopedOrFeed) {
+      setLabel(selected.label);
+      setKind(selected.type ?? '');
+      setContributions(selected.contributions ?? []);
+      return;
+    }
+    const parsed = documentToTag(layer.rawContent, selected.type || activeCategory || 'tag');
+    if (parsed.tag) {
+      setLabel(parsed.tag.label || selected.label);
+      setKind(parsed.tag.category ?? selected.type ?? '');
+      setContributions(contributionsFromParsedTag(parsed.tag));
+    }
+  }, [selected, scopedLayers.activeLayer, scopedNotebookId, activeCategory]);
+
+  const isBuiltinSelected = Boolean(selected?.id.startsWith('builtin-'));
+  const inspectingFeedLayer = Boolean(scopedLayers.inspectedScope?.startsWith('feed:'));
+  const inspectingScopedLayer = Boolean(scopedNotebookId && scopedLayers.inspectedScope === scopedNotebookId);
+  const inspectingGlobalLayer = scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE;
+  const inspectingLayerOverride = inspectingScopedLayer || inspectingGlobalLayer || inspectingFeedLayer;
+
+  const activeIsEditable = useMemo(() => {
+    if (inspectingFeedLayer) return false;
+    if (scopedNotebookId) return !(scopedLayers.activeLayer?.readOnly);
+    if (selected) {
+      if (isBuiltinSelected) return inspectingGlobalLayer;
+      return true;
+    }
+    if (activeCategory) {
+      if (scopedLayers.layers.some((l) => l.scope.startsWith('feed:')) && scopedLayers.isReadOnly) {
+        return false;
+      }
+      return !inspectingFeedLayer;
+    }
+    return false;
+  }, [inspectingFeedLayer, scopedNotebookId, scopedLayers.activeLayer?.readOnly, scopedLayers.layers, scopedLayers.isReadOnly, selected, isBuiltinSelected, inspectingGlobalLayer, activeCategory]);
+
+  const activePropertyDoc = useMemo(() => {
+    if (inspectingLayerOverride) {
+      return ensureEditableBodyLine(scopedLayers.rawContent || propertyNote.document);
+    }
+    return ensureEditableBodyLine(propertyNote.document);
+  }, [inspectingLayerOverride, scopedLayers.rawContent, propertyNote.document]);
+
+  const handlePropertyDocChange = useCallback((next: string) => {
+    setSaved(false);
+    if (inspectingLayerOverride) {
+      scopedLayers.setRawContent(next);
+    } else {
+      propertyNote.setDocument(next);
+    }
+  }, [inspectingLayerOverride, scopedLayers, propertyNote]);
+
+  const isRevertingTagOverride = Boolean(
+    selected &&
+      (Boolean(scopedNotebookId) || (isBuiltinSelected && inspectingGlobalLayer)),
+  );
+
   const save = async (): Promise<boolean> => {
-    if (!selected) return false;
+    if (!selected || !activeIsEditable) return false;
     const trimmed = label.trim();
     if (trimmed.length === 0) {
       setError('A tag needs a name — that name is what `#slug` refers to.');
@@ -299,11 +440,20 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     };
     const noteCat = kind || activeCategory || 'tag';
     const noteId = `t/${noteCat}/${trimmed}`;
-    const bodyPart = propertyNote.document.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
+    const bodyPart = activePropertyDoc.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
     const baseDoc = buildTagNoteDocument(updatedTag, noteCat);
     const syncedDoc = bodyPart
       ? `${baseDoc.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0] ?? ''}\n\n${bodyPart}`
       : baseDoc;
+
+    if (scopedNotebookId || inspectingGlobalLayer || isBuiltinSelected) {
+      const targetScope = scopedNotebookId ?? GLOBAL_OVERRIDE_SCOPE;
+      await scopedLayers.saveOverride(targetScope, syncedDoc, trimmed);
+      setError(null);
+      setSaved(true);
+      return true;
+    }
+
     await commitReferenceNote({
       kind: 'tag',
       slug: trimmed,
@@ -354,10 +504,40 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
 
   const remove = async (): Promise<void> => {
     if (!selected) return;
+    if (scopedNotebookId) {
+      await scopedLayers.removeOverride(scopedNotebookId);
+      toast({
+        title: 'Override removed',
+        description: `Removed the ${notebookSlugFromId(scopedNotebookId)} override for "#${selected.label}".`,
+      });
+      void navigate(tagPath(kind || activeCategory || 'tag', selected.label), { replace: true });
+      return;
+    }
+    if (isBuiltinSelected && inspectingGlobalLayer) {
+      await scopedLayers.removeOverride(GLOBAL_OVERRIDE_SCOPE);
+      toast({
+        title: 'Global Override removed',
+        description: `Reverted "#${selected.label}" back to its inherited definition.`,
+      });
+      return;
+    }
     await storageService.deleteTag(selected.id);
     await refreshTagIndex();
     await load();
     setSelectedId(null);
+  };
+
+  const handleConfirmDelete = async (): Promise<void> => {
+    if (!selected || deletingTag) return;
+    setDeletingTag(true);
+    try {
+      await remove();
+      setConfirmDeleteOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete tag.');
+    } finally {
+      setDeletingTag(false);
+    }
   };
 
   const updateContribution = (index: number, contribution: TagContribution): void => {
@@ -366,6 +546,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
   };
 
   const removeContribution = (index: number): void => {
+    setSaved(false);
     setContributions(current => current.filter((_, i) => i !== index));
   };
 
@@ -385,14 +566,63 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
   // refs so a click always runs the current draft, never a stale publish.
   const saveRef = useRef(save);
   saveRef.current = save;
-  const removeRef = useRef(remove);
-  removeRef.current = remove;
   const handleCopyLink = useCallback(() => {
     void navigator.clipboard?.writeText(window.location.href);
   }, []);
 
-  const savePropertyNote = propertyNote.save;
   const { setL3Items, setL3Actions } = useNav();
+
+  const saveCategory = useCallback(async () => {
+    if (!activeCategory) return;
+    if (scopedNotebookId || inspectingGlobalLayer) {
+      await scopedLayers.saveOverride(
+        scopedNotebookId ?? GLOBAL_OVERRIDE_SCOPE,
+        activePropertyDoc,
+        activeTagType?.label ?? activeCategory,
+      );
+      toast({
+        title: 'Category Override saved',
+        description: `Saved #${activeCategory} category rule.`,
+      });
+      return;
+    }
+    await propertyNote.save();
+  }, [activeCategory, scopedNotebookId, inspectingGlobalLayer, scopedLayers, activePropertyDoc, activeTagType?.label, propertyNote]);
+
+  const saveCategoryRef = useRef(saveCategory);
+  saveCategoryRef.current = saveCategory;
+  const hasCategoryDoc = Boolean(activePropertyDoc);
+
+  useEffect(() => {
+    const actions = [
+      ...(selected
+        ? [
+            { id: 'helpful-override', label: !activeIsEditable ? 'Override Tag' : 'Override Scope', onRun: () => setOverrideSheetOpen(true) },
+            ...(activeIsEditable
+              ? [
+                  { id: 'helpful-save', label: 'Save', onRun: () => void saveRef.current() },
+                  {
+                    id: 'helpful-delete',
+                    label: isRevertingTagOverride ? 'Revert Global Override' : 'Delete',
+                    onRun: () => setConfirmDeleteOpen(true),
+                  },
+                ]
+              : []),
+          ]
+        : hasCategoryDoc
+          ? [
+              { id: 'helpful-override-category', label: 'Override Scope', onRun: () => setOverrideSheetOpen(true) },
+              ...(activeIsEditable
+                ? [{ id: 'helpful-save-category', label: 'Save Category Note', onRun: () => void saveCategoryRef.current() }]
+                : []),
+            ]
+          : []),
+      { id: 'helpful-copy-link', label: 'Copy link', onRun: handleCopyLink },
+    ];
+    setL3Actions?.(actions);
+    return () => setL3Actions?.([]);
+  }, [selected, activeIsEditable, isRevertingTagOverride, hasCategoryDoc, handleCopyLink, setL3Actions]);
+
   useEffect(() => {
     const outline: NavItemL3[] = [
       { id: 'tags-new', label: 'New tag', level: 3, action: { type: 'scroll', sectionId: 'tags-new' } },
@@ -405,22 +635,6 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     setL3Items(outline);
     return () => setL3Items([]);
   }, [selected, activeCategory, setL3Items]);
-
-  useEffect(() => {
-    const actions = [
-      ...(selected
-        ? [
-            { id: 'helpful-save', label: 'Save', onRun: () => void saveRef.current() },
-            { id: 'helpful-delete', label: 'Delete', onRun: () => void removeRef.current() },
-          ]
-        : propertyNote.document
-          ? [{ id: 'helpful-save-category', label: 'Save Category Note', onRun: () => void savePropertyNote() }]
-          : []),
-      { id: 'helpful-copy-link', label: 'Copy link', onRun: handleCopyLink },
-    ];
-    setL3Actions?.(actions);
-    return () => setL3Actions?.([]);
-  }, [selected, propertyNote.document, savePropertyNote, handleCopyLink, setL3Actions]);
 
   const up = useMemo(
     () => (activeCategory && selected
@@ -511,7 +725,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
   const newTagFormSection = (
     <section id="tags-new" className="space-y-3">
       <h2 className="text-base font-semibold text-foreground">New tag</h2>
-      <div className="p-4 sm:p-5 rounded-xl border border-border bg-card shadow-xs space-y-3">
+      <div className="p-4 sm:p-5 rounded-xl border border-border bg-card space-y-3">
         <form
           onSubmit={event => {
             event.preventDefault();
@@ -520,19 +734,21 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
           className="flex flex-wrap items-end gap-3"
         >
           <div className="w-full sm:flex-1 min-w-0">
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Name</label>
-            <input
+            <label htmlFor="tag-new-name" className="block text-xs font-medium text-muted-foreground mb-1">Name</label>
+            <Input
+              id="tag-new-name"
               ref={newLabelInputRef}
-              className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs outline-none focus:border-primary"
+              className="w-full min-h-11 lg:min-h-9 h-11 lg:h-9 rounded-md border border-input bg-background px-3 text-base lg:text-xs"
               placeholder="heavy"
               value={newLabel}
-              onChange={event => setNewLabel(event.target.value)}
+              onValueChange={next => setNewLabel(next)}
             />
           </div>
-          <div className="w-full sm:w-40 min-w-0">
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Kind</label>
+          <div className="w-full sm:w-44 min-w-0">
+            <label htmlFor="tag-new-kind" className="block text-xs font-medium text-muted-foreground mb-1">Tag Category</label>
             <select
-              className="w-full h-9 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary"
+              id="tag-new-kind"
+              className="w-full min-h-11 lg:min-h-9 h-11 lg:h-9 rounded-md border border-input bg-background px-2 text-base lg:text-xs outline-none focus:border-primary"
               value={newKind}
               onChange={event => setNewKind(event.target.value)}
             >
@@ -544,11 +760,11 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
               ))}
             </select>
           </div>
-          <Button type="submit" size="sm" className="h-9">
+          <Button type="submit" size="sm" className="min-h-11 lg:min-h-9 h-11 lg:h-9 px-3.5 text-xs">
             <Plus className="size-3.5 mr-1" /> Add Tag
           </Button>
         </form>
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       </div>
     </section>
   );
@@ -577,7 +793,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-lg font-semibold text-foreground">#{detailTagLabel}</h1>
                   {detailCategory && (
-                    <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs uppercase tracking-wider text-muted-foreground">
                       {detailCategory}
                     </span>
                   )}
@@ -607,7 +823,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
           </div>
         </div>
         {cycles.length > 0 && (
-          <p className="text-xs text-destructive">
+          <p role="alert" className="text-xs text-destructive">
             These tags apply each other in a loop: {cycles.map(cycle => cycle.join(' → ')).join('; ')}.
             A loop contributes nothing.
           </p>
@@ -630,7 +846,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
             )}
           </div>
           {taggedNotes.length > 0 ? (
-            <ul className="divide-y divide-border rounded-xl border border-border bg-card shadow-xs">
+            <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {taggedNotes.map((note) => {
                 const entry = toEntry(note);
                 const href = entryOpenHref(entry) || noteLinkPath(note.id);
@@ -651,7 +867,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                       className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40 transition-colors"
                     >
                       <span className="font-medium text-foreground truncate">{note.title || note.id}</span>
-                      <span className="shrink-0 rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <span className="shrink-0 rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs uppercase tracking-wider text-muted-foreground">
                         {badge}
                       </span>
                     </Link>
@@ -712,20 +928,70 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
       )}
       {!selected && !requestedTag && activeCategory && (
         <section id="tags-category" className="space-y-4" data-testid="tag-category-property-note">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-foreground">
               Category: {activeTagType?.label ?? activeCategory}
             </h2>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 text-xs"
-              onClick={() => void propertyNote.save()}
-            >
-              Save Category Note
-            </Button>
+            {activeIsEditable && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11 lg:min-h-8 h-11 lg:h-8 text-xs"
+                onClick={() => void saveCategory()}
+              >
+                Save Category Note
+              </Button>
+            )}
           </div>
+          {scopedLayers.layers.length > 0 && (
+            <PropertyLayerStrip
+              kind="tag-type"
+              slug={activeCategory}
+              layers={scopedLayers.layers}
+              winningScope={scopedLayers.winningScope}
+              shadowedScopes={scopedLayers.shadowedScopes}
+              inspectedScope={scopedLayers.inspectedScope}
+              scopedNotebookId={scopedNotebookId}
+              rulePrecedence={scopedLayers.rulePrecedence}
+              busy={scopedLayers.saving}
+              onSelectScope={(scope) => {
+                if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
+                  void navigate(`${tagCategoryPath(activeCategory)}?notebook=${encodeURIComponent(scope)}`);
+                } else if (scopedNotebookId) {
+                  scopedLayers.selectScope(scope);
+                  void navigate(tagCategoryPath(activeCategory));
+                } else {
+                  scopedLayers.selectScope(scope);
+                }
+              }}
+              onOverrideGlobally={() => {
+                void scopedLayers.saveOverride(
+                  GLOBAL_OVERRIDE_SCOPE,
+                  activePropertyDoc,
+                  activeTagType?.label ?? activeCategory,
+                ).then(() => {
+                  toast({
+                    title: 'Global Override created',
+                    description: `Category "${activeCategory}" now uses your personal rules across all notebooks.`,
+                  });
+                  if (scopedNotebookId) {
+                    void navigate(tagCategoryPath(activeCategory));
+                  }
+                });
+              }}
+              onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
+              onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
+              onRevertOverride={(scope) => {
+                void scopedLayers.removeOverride(scope).then(() => {
+                  toast({ title: 'Override removed', description: `Reverted category "${activeCategory}".` });
+                  if (scopedNotebookId === scope) {
+                    void navigate(tagCategoryPath(activeCategory), { replace: true });
+                  }
+                });
+              }}
+            />
+          )}
           {categoryChildren.length > 0 && (
             <div className="p-4 rounded-xl border border-border bg-card space-y-2" data-testid="tag-category-children">
               <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -736,7 +1002,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                   <Link
                     key={child.id}
                     to={tagPath(child.type || activeCategory, child.label)}
-                    className="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs font-mono text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex min-h-11 lg:min-h-8 items-center rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs font-mono text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     #{child.label}
                   </Link>
@@ -744,12 +1010,14 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
               </div>
             </div>
           )}
-          {propertyNote.document && (
+          {activePropertyDoc && (
             <div className="rounded-xl border border-border bg-card p-4">
               <NoteEditor
                 noteId={`t/${activeCategory}`}
-                value={propertyNote.document}
-                onChange={propertyNote.setDocument}
+                value={activePropertyDoc}
+                onChange={handlePropertyDocChange}
+                readonly={!activeIsEditable}
+                mode={activeIsEditable ? 'edit' : 'data'}
               />
             </div>
           )}
@@ -758,26 +1026,106 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
 
       {selected && (
         <section id="tags-editor" className="space-y-3">
-          <h2 className="text-base font-semibold text-foreground">Edit {selected.label}</h2>
-          <div className="p-4 sm:p-5 rounded-xl border border-border bg-card shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-foreground">Edit {selected.label}</h2>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setOverrideSheetOpen(true)}
+              className="min-h-11 lg:min-h-8 h-11 lg:h-8 text-xs"
+            >
+              Override Scope…
+            </Button>
+          </div>
+          {scopedLayers.layers.length > 0 && (
+            <PropertyLayerStrip
+              kind="tag"
+              slug={selected.label}
+              layers={scopedLayers.layers}
+              winningScope={scopedLayers.winningScope}
+              shadowedScopes={scopedLayers.shadowedScopes}
+              inspectedScope={scopedLayers.inspectedScope}
+              scopedNotebookId={scopedNotebookId}
+              rulePrecedence={scopedLayers.rulePrecedence}
+              busy={scopedLayers.saving}
+              onSelectScope={(scope) => {
+                const cat = kind || activeCategory || selected.type || 'tag';
+                if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
+                  void navigate(`${tagPath(cat, selected.label)}?notebook=${encodeURIComponent(scope)}`);
+                } else if (scopedNotebookId) {
+                  scopedLayers.selectScope(scope);
+                  void navigate(tagPath(cat, selected.label));
+                } else {
+                  scopedLayers.selectScope(scope);
+                }
+              }}
+              onOverrideGlobally={() => {
+                void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activePropertyDoc, selected.label).then(() => {
+                  toast({
+                    title: 'Global Override created',
+                    description: `#${selected.label} now uses your personal rules across all notebooks.`,
+                  });
+                  if (scopedNotebookId) {
+                    const cat = kind || activeCategory || selected.type || 'tag';
+                    void navigate(tagPath(cat, selected.label));
+                  }
+                });
+              }}
+              onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
+              onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
+              onRevertOverride={(scope) => {
+                if (scope === GLOBAL_OVERRIDE_SCOPE && isBuiltinSelected) {
+                  setConfirmDeleteOpen(true);
+                } else {
+                  void scopedLayers.removeOverride(scope).then(() => {
+                    toast({ title: 'Override removed', description: `Reverted "#${selected.label}".` });
+                    if (scopedNotebookId === scope) {
+                      const cat = kind || activeCategory || selected.type || 'tag';
+                      void navigate(tagPath(cat, selected.label), { replace: true });
+                    }
+                  });
+                }
+              }}
+            />
+          )}
+          <div className="p-4 sm:p-5 rounded-xl border border-border bg-card space-y-4">
             <p className="text-xs text-muted-foreground">
-              {selected.createdAt > 0 ? `Created ${new Date(selected.createdAt).toLocaleDateString()}` : 'Built-in'}
+              {scopedNotebookId
+                ? `Notebook override (${notebookSlugFromId(scopedNotebookId)})`
+                : inspectingGlobalLayer && isBuiltinSelected
+                  ? 'Global Override (personal rules across all notebooks)'
+                  : inspectingFeedLayer
+                    ? 'Subscribed Feed rule (read-only)'
+                    : selected.createdAt > 0
+                      ? `Created ${new Date(selected.createdAt).toLocaleDateString()}`
+                      : 'Built-in'}
             </p>
             <div className="flex flex-wrap items-end gap-3">
               <div className="w-full sm:flex-1 min-w-0">
-                <label className="block text-xs font-medium text-muted-foreground mb-1">Name</label>
-                <input
-                  className="w-full h-9 rounded-md border border-input bg-background px-3 font-mono text-xs outline-none focus:border-primary"
+                <label htmlFor="tag-edit-name" className="block text-xs font-medium text-muted-foreground mb-1">Name</label>
+                <Input
+                  id="tag-edit-name"
+                  disabled={!activeIsEditable}
+                  className="w-full min-h-11 lg:min-h-9 h-11 lg:h-9 rounded-md border border-input bg-background px-3 font-mono text-base lg:text-xs"
                   value={label}
-                  onChange={event => setLabel(event.target.value)}
+                  onValueChange={(next) => {
+                    setSaved(false);
+                    setLabel(next);
+                  }}
                 />
               </div>
-              <div className="w-full sm:w-40 min-w-0">
-                <label className="block text-xs font-medium text-muted-foreground mb-1">Kind</label>
+              <div className="w-full sm:w-44 min-w-0">
+                <label htmlFor="tag-edit-kind" className="block text-xs font-medium text-muted-foreground mb-1">Tag Category</label>
                 <select
-                  className="w-full h-9 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary"
+                  id="tag-edit-kind"
+                  disabled={!activeIsEditable}
+                  className="w-full min-h-11 lg:min-h-9 h-11 lg:h-9 rounded-md border border-input bg-background px-2 text-base lg:text-xs outline-none focus:border-primary disabled:opacity-60"
                   value={kind}
-                  onChange={event => setKind(event.target.value)}
+                  onChange={(event) => {
+                    setSaved(false);
+                    setKind(event.target.value);
+                  }}
                 >
                   <option value="">—</option>
                   {kindOptions.map(name => (
@@ -790,46 +1138,51 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-medium text-muted-foreground">Contributions</h3>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() =>
-                      setContributions(current => [
-                        ...current,
-                        { kind: 'metric', type: '', value: '' },
-                      ])
-                    }
-                  >
-                    <Plus className="size-3 mr-1" /> Metric
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() =>
-                      setContributions(current => [...current, { kind: 'tag', slug: '' }])
-                    }
-                  >
-                    <Plus className="size-3 mr-1" /> Tag
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() =>
-                      setContributions(current => [...current, { kind: 'function', name: '' }])
-                    }
-                  >
-                    <Plus className="size-3 mr-1" /> Function
-                  </Button>
-                </div>
+                {activeIsEditable && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 lg:min-h-8 h-11 lg:h-8 text-xs"
+                      onClick={() => {
+                        setSaved(false);
+                        setContributions(current => [
+                          ...current,
+                          { kind: 'metric', type: '', value: '' },
+                        ]);
+                      }}
+                    >
+                      <Plus className="size-3.5 mr-1" /> Metric
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 lg:min-h-8 h-11 lg:h-8 text-xs"
+                      onClick={() => {
+                        setSaved(false);
+                        setContributions(current => [...current, { kind: 'tag', slug: '' }]);
+                      }}
+                    >
+                      <Plus className="size-3.5 mr-1" /> Tag
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 lg:min-h-8 h-11 lg:h-8 text-xs"
+                      onClick={() => {
+                        setSaved(false);
+                        setContributions(current => [...current, { kind: 'function', name: '' }]);
+                      }}
+                    >
+                      <Plus className="size-3.5 mr-1" /> Function
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {contributions.length === 0 ? (
@@ -842,6 +1195,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                     <ContributionRow
                       key={index}
                       contribution={contribution}
+                      disabled={!activeIsEditable}
                       tagOptions={tags
                         .filter(tag => tag.id !== selected.id)
                         .map(tag => tag.label.trim())}
@@ -854,33 +1208,70 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
               )}
             </div>
 
-            <div className="flex gap-2">
-              <Button type="button" size="sm" className="h-9" onClick={() => void save()}>
-                Save
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-9"
-                onClick={() => void remove()}
-              >
-                <Trash2 className="size-3.5 mr-1" /> Delete
-              </Button>
-              {saved && (
-                <span className="text-xs text-muted-foreground self-center">Saved</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeIsEditable ? (
+                <>
+                  <Button type="button" size="sm" className="min-h-11 lg:min-h-9 h-11 lg:h-9 px-3.5 text-xs" onClick={() => void save()}>
+                    Save
+                  </Button>
+                  {(!isBuiltinSelected || isRevertingTagOverride) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      data-testid={TEST_IDS.TAG_DELETE_BTN}
+                      className="min-h-11 lg:min-h-9 h-11 lg:h-9 px-3.5 text-xs text-destructive hover:text-destructive"
+                      onClick={() => setConfirmDeleteOpen(true)}
+                    >
+                      <Trash2 className="size-3.5 mr-1" /> {isRevertingTagOverride ? 'Revert Global Override' : 'Delete'}
+                    </Button>
+                  )}
+                  {saved && (
+                    <span className="text-xs text-muted-foreground self-center">Saved</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="min-h-11 lg:min-h-9 h-11 lg:h-9 px-3.5 text-xs"
+                    disabled={scopedLayers.saving}
+                    onClick={() => {
+                      void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activePropertyDoc, selected.label).then(() => {
+                        toast({
+                          title: 'Global Override created',
+                          description: `#${selected.label} is now editable as a Global Override.`,
+                        });
+                      });
+                    }}
+                  >
+                    Override globally
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11 lg:min-h-9 h-11 lg:h-9 px-3.5 text-xs"
+                    onClick={() => setOverrideSheetOpen(true)}
+                  >
+                    Override in notebook…
+                  </Button>
+                </>
               )}
             </div>
           </div>
-          {propertyNote.document && (
+          {activePropertyDoc && (
             <div className="rounded-xl border border-border bg-card p-4 space-y-2" data-testid="tag-property-note">
               <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 Property Note &amp; Dashboard Widgets
               </h3>
               <NoteEditor
                 noteId={`t/${kind || activeCategory || 'tag'}/${selected.label}`}
-                value={propertyNote.document}
-                onChange={propertyNote.setDocument}
+                value={activePropertyDoc}
+                onChange={handlePropertyDocChange}
+                readonly={!activeIsEditable}
+                mode={activeIsEditable ? 'edit' : 'data'}
                 showFrontmatter={false}
               />
             </div>
@@ -888,6 +1279,88 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
         </section>
       )}
       {isTagDetailRoute && newTagFormSection}
+
+      {layerSlug && (
+        <PropertyOverrideSheet
+          open={overrideSheetOpen}
+          onOpenChange={setOverrideSheetOpen}
+          kind={layerKind}
+          slug={layerSlug}
+          label={selected ? `#${selected.label}` : activeCategory}
+          rawContent={activePropertyDoc}
+          storageOverride={storageService.storage}
+          onInspectScope={(scope) => scopedLayers.selectScope(scope)}
+          onSaved={(targetNotebookId) => {
+            void refreshTagSurface();
+            void scopedLayers.reload();
+            const targetPath = selected
+              ? tagPath(kind || activeCategory || selected.type || 'tag', selected.label)
+              : tagCategoryPath(activeCategory);
+            if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
+              if (scopedNotebookId) void navigate(targetPath);
+            } else {
+              void navigate(`${targetPath}?notebook=${encodeURIComponent(targetNotebookId)}`);
+            }
+          }}
+          onRemoved={(targetNotebookId) => {
+            void refreshTagSurface();
+            void scopedLayers.reload();
+            if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
+              const targetPath = selected
+                ? tagPath(kind || activeCategory || selected.type || 'tag', selected.label)
+                : tagCategoryPath(activeCategory);
+              void navigate(targetPath, { replace: true });
+            }
+          }}
+        />
+      )}
+
+      {selected && (
+        <AlertDialog
+          open={confirmDeleteOpen}
+          onOpenChange={(open) => {
+            if (!deletingTag) setConfirmDeleteOpen(open);
+          }}
+        >
+          <AlertDialogBackdrop />
+          <AlertDialogContent data-testid={TEST_IDS.TAG_DELETE_DIALOG}>
+            <DialogHeader>
+              <AlertDialogTitle>
+                {scopedNotebookId
+                  ? 'Delete scoped tag override?'
+                  : isRevertingTagOverride
+                    ? 'Revert Global Override?'
+                    : `Delete #${selected.label}?`}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {scopedNotebookId
+                  ? `Remove the ${notebookSlugFromId(scopedNotebookId)} override for "#${selected.label}"?`
+                  : isRevertingTagOverride
+                    ? `Remove your Global Override for "#${selected.label}" and revert to its inherited definition?`
+                    : `Permanently delete tag "#${selected.label}"? Existing workout notes remain untouched.`}
+              </AlertDialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <AlertDialogClose disabled={deletingTag} data-testid={TEST_IDS.TAG_DELETE_CANCEL}>
+                Cancel
+              </AlertDialogClose>
+              <AlertDialogClose
+                value="confirm"
+                data-variant="destructive"
+                disabled={deletingTag}
+                action={() => handleConfirmDelete()}
+                data-testid={TEST_IDS.TAG_DELETE_CONFIRM}
+              >
+                {deletingTag
+                  ? 'Deleting…'
+                  : isRevertingTagOverride
+                    ? 'Revert override'
+                    : 'Delete tag'}
+              </AlertDialogClose>
+            </DialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   );
 }
@@ -896,6 +1369,8 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
 interface ContributionRowProps {
   /** The contribution being edited. */
   contribution: TagContribution;
+  /** Whether fields are read-only on an un-overridden built-in or feed layer. */
+  disabled?: boolean;
   /** The tags this one may apply. */
   tagOptions: string[];
   /** The functions that may be carried. */
@@ -909,41 +1384,45 @@ interface ContributionRowProps {
 /** One contribution, edited in place. */
 function ContributionRow({
   contribution,
+  disabled = false,
   tagOptions,
   functionOptions,
   onChange,
   onRemove,
 }: ContributionRowProps) {
   const inputClass =
-    'h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary';
+    'min-h-11 lg:min-h-8 h-11 lg:h-8 max-w-full rounded-md border border-input bg-background px-2 text-base lg:text-xs outline-none focus:border-primary disabled:opacity-60';
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {contribution.kind === 'metric' && (
         <>
-          <input
+          <Input
             aria-label="Metric type"
-            className={`${inputClass} w-24 sm:w-32 font-mono`}
+            disabled={disabled}
+            className={`${inputClass} w-28 sm:w-36 font-mono`}
             placeholder="type"
             value={contribution.type}
-            onChange={event => onChange({ ...contribution, type: event.target.value })}
+            onValueChange={next => onChange({ ...contribution, type: next })}
           />
-          <input
+          <Input
             aria-label="Metric value"
-            className={`${inputClass} w-20 sm:w-32`}
+            disabled={disabled}
+            className={`${inputClass} w-24 sm:w-36`}
             placeholder="value"
             value={String(contribution.value)}
-            onChange={event => onChange({ ...contribution, value: event.target.value })}
+            onValueChange={next => onChange({ ...contribution, value: next })}
           />
-          <input
+          <Input
             aria-label="Metric unit"
-            className={`${inputClass} w-16 sm:w-24`}
+            disabled={disabled}
+            className={`${inputClass} w-20 sm:w-24`}
             placeholder="unit"
             value={contribution.unit ?? ''}
-            onChange={event =>
+            onValueChange={next =>
               onChange({
                 ...contribution,
-                ...(event.target.value ? { unit: event.target.value } : { unit: undefined }),
+                ...(next ? { unit: next } : { unit: undefined }),
               })
             }
           />
@@ -954,6 +1433,7 @@ function ContributionRow({
         <>
           <select
             aria-label="Applied tag"
+            disabled={disabled}
             className={`${inputClass} w-full sm:w-48 font-mono`}
             value={contribution.slug}
             onChange={event => onChange({ ...contribution, slug: event.target.value })}
@@ -972,6 +1452,7 @@ function ContributionRow({
         <>
           <select
             aria-label="Function"
+            disabled={disabled}
             className={`${inputClass} w-full sm:w-56 font-mono`}
             value={contribution.name}
             onChange={event => onChange({ ...contribution, name: event.target.value })}
@@ -986,14 +1467,18 @@ function ContributionRow({
         </>
       )}
 
-      <button
-        type="button"
-        aria-label="Remove contribution"
-        className="text-muted-foreground hover:text-destructive"
-        onClick={onRemove}
-      >
-        <Trash2 className="size-3.5" />
-      </button>
+      {!disabled && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Remove contribution"
+          className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 p-0 text-muted-foreground hover:text-destructive"
+          onClick={onRemove}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      )}
     </div>
   );
 }

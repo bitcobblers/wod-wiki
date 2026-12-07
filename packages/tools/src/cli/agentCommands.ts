@@ -104,6 +104,12 @@ function toNotebookId(slugOrId?: string): string | undefined {
   return slugOrId.startsWith('notebook/') ? slugOrId : `notebook/${slugOrId}`;
 }
 
+function toCatalogScopeId(slugOrId?: string): string | undefined {
+  if (!slugOrId) return undefined;
+  if (slugOrId === 'global') return 'notebook/custom';
+  return toNotebookId(slugOrId);
+}
+
 function slugifyName(input: string): string {
   return input
     .trim()
@@ -756,7 +762,7 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
               kind,
               search: parsed.search ?? (noun === 'tag' ? arg1 : arg2),
               slug: parsed.slug,
-              notebookId: toNotebookId(parsed.notebook),
+              notebookId: toCatalogScopeId(parsed.notebook),
               limit: parsed.limit,
             },
             ctx,
@@ -771,7 +777,10 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
         if (verb === 'get') {
           const kind = noun === 'tag' ? 'tag' : ((arg1 as 'effort' | 'equipment' | 'tag') ?? 'effort');
           const slug = noun === 'tag' ? arg1 : arg2;
-          const out = await wodCatalogLookupTool.execute({ kind, slug }, ctx);
+          const out = await wodCatalogLookupTool.execute(
+            { kind, slug, notebookId: toCatalogScopeId(parsed.notebook) },
+            ctx,
+          );
           return emitSuccess(
             env,
             wodCatalogLookupTool.name,
@@ -797,7 +806,7 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
               kind,
               slug,
               label: explicitLabel,
-              targetNotebookId: toNotebookId(parsed.notebook),
+              targetNotebookId: toCatalogScopeId(parsed.notebook),
               markdown: parsed.markdown,
               met: parsed.met,
               discipline: parsed.discipline,

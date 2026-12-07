@@ -84,6 +84,10 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
 
     const efforts = await app.properties.openEffort('thruster');
     await efforts.waitForDetailLoaded();
+    await page.getByTestId(TEST_IDS.PROPERTY_LAYER_OVERRIDE_GLOBAL).click();
+    await expect(
+      page.getByTestId(`${TEST_IDS.PROPERTY_LAYER_PILL_PREFIX}notebook/custom`),
+    ).toBeVisible({ timeout: 15_000 });
 
     const properties = efforts.frontmatterProperties();
     const metInput = properties.getByLabel('Value for metrics.met');

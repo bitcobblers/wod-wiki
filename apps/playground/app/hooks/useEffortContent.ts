@@ -21,6 +21,7 @@ export interface UseEffortContentResult {
   save: (value?: string) => Promise<IEffort | null>;
   remove: () => Promise<void>;
   cloneForEdit: () => Promise<IEffort | null>;
+  duplicateAsNew: (newSlug: string, newLabel?: string) => Promise<IEffort | null>;
   overrideInNotebook: (targetNotebookId: string, rawOverride?: string) => Promise<void>;
   error: string | null;
 }

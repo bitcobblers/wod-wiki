@@ -12,8 +12,8 @@ import { getReferenceMetadata, getTagReference, type TagReferenceMetadata } from
 import { applyTemplateDefaults, whiteboardScriptSnippets, type IEffort, type IEquipment } from '@bitcobblers/wod-wiki-lang';
 import { activeCursorSection, sectionField, type EditorSection } from '@bitcobblers/wod-wiki-ui/extensions';
 import { getCursorFocusState, type CursorFocusState } from '@/app/editor/cursorFocusExtension';
-import { getSharedReferenceIndex, readNoteReferenceDefaults } from '@/app/editor/noteEditorServices';
-import { getAppEffortRegistry, getAppEquipmentRegistry, getTagIndex, storageService } from '@/hooks/useBrowserServices';
+import { getScopedTagIndex, getSharedReferenceIndex, readNoteReferenceDefaults } from '@/app/editor/noteEditorServices';
+import { getAppEffortRegistry, getAppEquipmentRegistry, storageService } from '@/hooks/useBrowserServices';
 import type { NotebookScopeSnapshot } from '@/components/organisms/editor/wheelSources';
 
 export type InspectorTokenKind =
@@ -520,7 +520,7 @@ export function extractLineTokens(
     const to = from + raw.length;
     if (tokens.some((t) => from < t.to && to > t.from)) continue;
     const slug = raw.slice(1);
-    const resolved = getTagIndex().resolve(slug);
+    const resolved = getScopedTagIndex().resolve(slug);
     tokens.push({
       id: `tok-${line.number}-${from}-tag`,
       kind: resolved ? 'tag' : 'unresolved',
@@ -813,7 +813,7 @@ export function searchEquipmentFromCatalog(query: string): Array<{ slug: string;
 }
 
 export function searchTagsFromCatalog(query: string): Array<{ slug: string; category: string }> {
-  const defs = getTagIndex().list().filter((d) => !d.isCategory);
+  const defs = getScopedTagIndex().list().filter((d) => !d.isCategory);
   const q = query.trim().replace(/^#/, '').toLowerCase();
   const summarize = (first: (typeof defs)[number]['contributions'][number] | undefined): string => {
     if (!first) return 'Tag';
@@ -867,7 +867,7 @@ export function parseSectionPreview(state: EditorState, section: EditorSection):
   if (!raw.trim()) return [];
   try {
     const references = getSharedReferenceIndex();
-    const tags = getTagIndex();
+    const tags = getScopedTagIndex();
     const parser = references
       ? createParser({ references, defaults: readNoteReferenceDefaults(state.doc.toString()), tags })
       : createParser({ tags });

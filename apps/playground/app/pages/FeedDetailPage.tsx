@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CloudDownload, ExternalLink, HardDriveDownload, Layers, Loader2 } from 'lucide-react';
+import { Cloud, CheckCircle2, CloudDownload, ExternalLink, HardDriveDownload, Layers, Loader2 } from 'lucide-react';
 import { resolveEntityScope } from '@bitcobblers/wod-wiki-wql';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
 import { EditorDialog } from '@bitcobblers/wod-wiki-ui';
@@ -33,6 +33,8 @@ import {
 } from '@/services/feed/feedCatalog';
 import {
   downloadFeedOffline,
+  downloadNotebookOffline,
+  removeNotebookOffline,
   subscribeFeed,
   syncFeedSource,
   unsubscribeFeedSource,
@@ -52,6 +54,8 @@ export interface FeedDetailPageDeps {
   subscribeFeed?: typeof subscribeFeed;
   syncFeedSource?: typeof syncFeedSource;
   downloadFeedOffline?: typeof downloadFeedOffline;
+  downloadNotebookOffline?: typeof downloadNotebookOffline;
+  removeNotebookOffline?: typeof removeNotebookOffline;
   unsubscribeFeedSource?: typeof unsubscribeFeedSource;
   probeFeedManifest?: typeof probeFeedManifest;
 }
@@ -68,6 +72,7 @@ interface FeedNotebookEntry {
   label: string;
   description?: string;
   count: number;
+  overrideCount: number;
   installed: boolean;
   subscribed: boolean;
   downloadedOffline: boolean;
@@ -130,6 +135,8 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
   const [catalogRows, setCatalogRows] = useState<FeedNotebookCatalogRow[] | null>(null);
   const [checkpointChunks, setCheckpointChunks] = useState<Set<string>>(() => new Set());
   const [probingNotebooks, setProbingNotebooks] = useState(false);
+  const [probeWarning, setProbeWarning] = useState<string | null>(null);
+  const [notebookBusyChunkId, setNotebookBusyChunkId] = useState<string | null>(null);
 
   const [copied, setCopied] = useState(false);
   const [pendingAction, setPendingAction] = useState<null | 'subscribing' | 'downloading' | 'unsubscribing'>(null);
@@ -149,6 +156,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
     setCatalogRows(feedRows);
     setManifest(cachedManifest ?? null);
     setCheckpointChunks(new Set(Object.keys(seedMeta?.chunks ?? {})));
+    setProbeWarning(null);
 
     if (probeIfMissing && !cachedManifest && !isCoreFeed) {
       setProbingNotebooks(true);
@@ -158,8 +166,9 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         setManifest(probed.manifest);
         const refreshed = await playgroundFeedCatalogStore.getAllNotebooks().catch(() => [] as FeedNotebookCatalogRow[]);
         setCatalogRows(refreshed.filter((nb) => nb.feedId === feed.id));
-      } catch {
-        // Offline or unreachable feed: fall back cleanly to registry/cached rows.
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Feed directory could not be reached';
+        setProbeWarning(`Live catalog unavailable (${msg}). Showing cached registry details.`);
       } finally {
         setProbingNotebooks(false);
       }
@@ -187,6 +196,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
           label: nb.label || row?.label || slug,
           description: nb.description ?? row?.description,
           count: nb.count,
+          overrideCount: row?.overrideCount ?? nb.overrideCount ?? 0,
           installed: Boolean(row?.installed || hasChunk),
           subscribed: row?.subscribed ?? subscribed,
           downloadedOffline: hasChunk,
@@ -207,9 +217,10 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
           label: nb.label,
           description: nb.description,
           count: nb.count,
+          overrideCount: nb.overrideCount ?? 0,
           installed: nb.installed,
           subscribed: nb.subscribed,
-          downloadedOffline: checkpointChunks.has(nb.chunkId),
+          downloadedOffline: Boolean(nb.offlineReady || checkpointChunks.has(nb.chunkId)),
         }));
       }
     }
@@ -223,6 +234,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         label: nb.label,
         description: nb.description,
         count: 0,
+        overrideCount: 0,
         installed: checkpointChunks.has(nb.chunkId),
         subscribed,
         downloadedOffline: checkpointChunks.has(nb.chunkId),
@@ -248,7 +260,12 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
   }, [manifest]);
 
   const hasOfflineChunks = (manifest?.chunks?.length ?? 0) > 0 || chunkBytes > 0;
-  const isOfflineDownloaded = isCoreFeed || (offlinePolicy === 'offline-full' && checkpointChunks.size > 0);
+  const subscribedNotebooks = notebooks.filter((nb) => nb.subscribed);
+  const isOfflineDownloaded =
+    isCoreFeed ||
+    (subscribedNotebooks.length > 0
+      ? subscribedNotebooks.every((nb) => nb.downloadedOffline)
+      : offlinePolicy === 'offline-full' && checkpointChunks.size > 0);
 
   const handleCopyLink = useCallback(() => {
     void navigator.clipboard?.writeText(window.location.href).then(() => {
@@ -292,6 +309,34 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
       setPendingAction(null);
     }
   }, [feed, isCoreFeed, loadFeedDetails, pendingAction]);
+
+  const handleToggleNotebookOffline = useCallback(async (nb: FeedNotebookEntry) => {
+    if (!feed || isCoreFeed || notebookBusyChunkId !== null || pendingAction !== null) return;
+    setNotebookBusyChunkId(nb.chunkId);
+    try {
+      if (nb.downloadedOffline) {
+        const rmFn = depsRef.current?.removeNotebookOffline ?? removeNotebookOffline;
+        await rmFn(feed.id, nb.chunkId);
+        toast({
+          title: 'Removed offline copy',
+          description: `"${nb.label}" switched back to Online index mode.`,
+        });
+      } else {
+        const dlNbFn = depsRef.current?.downloadNotebookOffline ?? downloadNotebookOffline;
+        const outcome = await dlNbFn(feed.id, nb.chunkId);
+        announceFeedSyncOutcome(outcome, nb.label);
+      }
+      await loadFeedDetails(false);
+    } catch (err) {
+      toast({
+        title: nb.downloadedOffline ? 'Could not remove offline copy' : 'Offline download failed',
+        description: err instanceof Error ? err.message : String(err),
+        variant: 'destructive',
+      });
+    } finally {
+      setNotebookBusyChunkId(null);
+    }
+  }, [feed, isCoreFeed, notebookBusyChunkId, pendingAction, loadFeedDetails]);
 
   const requestUnsubscribe = useCallback(() => {
     if (!feed || isCoreFeed || pendingAction !== null) return;
@@ -358,7 +403,6 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
           label: pendingAction === 'subscribing' ? 'Subscribing…' : 'Subscribe',
           icon: CloudDownload,
           disabled: pendingAction !== null,
-          testId: TEST_IDS.FEED_DETAIL_SUBSCRIBE_BUTTON,
           group: 'primary',
           onRun: runSubscribeAction,
         });
@@ -369,7 +413,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
             label:
               pendingAction === 'downloading'
                 ? 'Downloading…'
-                : `Download offline${chunkBytes > 0 ? ` (${formatFeedBytes(chunkBytes)})` : ''}`,
+                : `Save all offline${chunkBytes > 0 ? ` (${formatFeedBytes(chunkBytes)})` : ''}`,
             icon: HardDriveDownload,
             disabled: pendingAction !== null,
             testId: TEST_IDS.L3_FEED_DOWNLOAD_OFFLINE,
@@ -388,7 +432,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
       }
     }
     actions.push(
-      { id: 'helpful-settings-sync', label: 'Settings to Sync', group: 'organize', onRun: handleSettingsSync },
+      { id: 'helpful-settings-sync', label: 'Sync Settings', group: 'organize', onRun: handleSettingsSync },
       { id: 'helpful-copy-link', label: copied ? 'Copied' : 'Copy link', group: 'share', onRun: handleCopyLink },
     );
     setL3Actions?.(actions as L3ActionItem[]);
@@ -442,7 +486,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
       kind: 'section',
       id: 'feed-settings',
       label: 'Settings',
-      entries: [{ kind: 'link' as const, id: 'feed-sync-settings', label: 'Settings to Sync', to: ROUTE_PATTERNS.settingsSync }],
+      entries: [{ kind: 'link' as const, id: 'feed-sync-settings', label: 'Sync Settings', to: ROUTE_PATTERNS.settingsSync }],
     },
   ], [notebooks, feedScope, isCoreFeed, feed?.id]);
 
@@ -471,31 +515,83 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         actions={<PageActions mode="notebook-readonly" index={[]} />}
       />
       <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 flex flex-col gap-6">
-        <header className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              data-testid="feed-detail-subscription-status"
-              className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded shrink-0 ${
-                subscribed
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
-                  : 'bg-muted text-muted-foreground'
-              }`}
-            >
-              {subscribed ? 'Subscribed' : 'Not subscribed'}
-            </span>
-            {subscribed && !isCoreFeed && (
+        <header className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                className="text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-foreground shrink-0"
+                data-testid="feed-detail-subscription-status"
+                className={`text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded shrink-0 ${
+                  subscribed
+                    ? 'bg-success/15 text-success'
+                    : 'bg-muted text-muted-foreground'
+                }`}
               >
-                {isOfflineDownloaded ? 'Downloaded offline' : 'Index-only'}
+                {subscribed ? 'Subscribed' : 'Not subscribed'}
               </span>
+              {subscribed && !isCoreFeed && (
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded shrink-0 ${
+                    isOfflineDownloaded ? 'bg-success/15 text-success' : 'bg-muted text-foreground'
+                  }`}
+                >
+                  {isOfflineDownloaded ? (
+                    <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  )}
+                  {isOfflineDownloaded ? 'Offline ready' : 'Online index'}
+                </span>
+              )}
+              {isCoreFeed ? (
+                <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                  Core
+                </span>
+              ) : null}
+            </div>
+
+            {!isCoreFeed && (
+              <div className="flex flex-wrap items-center gap-2">
+                {!subscribed ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={pendingAction !== null}
+                    aria-busy={pendingAction === 'subscribing'}
+                    data-testid={TEST_IDS.FEED_DETAIL_SUBSCRIBE_BUTTON}
+                    onClick={runSubscribeAction}
+                    className="min-h-11 lg:min-h-9 gap-1.5 text-xs"
+                  >
+                    <CloudDownload className="size-3.5" aria-hidden="true" />
+                    <span>{pendingAction === 'subscribing' ? 'Subscribing…' : 'Subscribe'}</span>
+                  </Button>
+                ) : (
+                  !isOfflineDownloaded && (hasOfflineChunks || !manifest) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pendingAction !== null}
+                      aria-busy={pendingAction === 'downloading'}
+                      onClick={runDownloadOfflineAction}
+                      className="min-h-11 lg:min-h-9 gap-1.5 text-xs"
+                    >
+                      <HardDriveDownload className="size-3.5" aria-hidden="true" />
+                      <span className="tabular-nums">
+                        {pendingAction === 'downloading'
+                          ? 'Saving offline…'
+                          : `Save all offline${chunkBytes > 0 ? ` (${formatFeedBytes(chunkBytes)})` : ''}`}
+                      </span>
+                    </Button>
+                  )
+                )}
+              </div>
             )}
-            {isCoreFeed ? (
-              <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
-                Core
-              </span>
-            ) : null}
           </div>
+          {probeWarning && (
+            <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
+              {probeWarning}
+            </p>
+          )}
           {description ? (
             <p className="text-sm text-muted-foreground text-pretty max-w-prose">{description}</p>
           ) : null}
@@ -545,46 +641,72 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                 const href = isCoreFeed
                   ? notebookPath(notebook.slug || notebook.id)
                   : `${notebookPath(notebook.slug || notebook.id)}?feed=${encodeURIComponent(feed.id)}`;
+                const isNbBusy = notebookBusyChunkId === notebook.chunkId;
                 return (
-                  <li key={notebook.id}>
+                  <li
+                    key={notebook.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-foreground"
+                  >
                     <Link
                       to={href}
-                      className="no-underline flex items-center justify-between gap-3 px-4 py-3 text-foreground hover:bg-accent/40 transition-colors"
+                      className="no-underline flex min-w-0 flex-1 items-center gap-3 hover:opacity-80 transition-opacity"
                     >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-sm font-semibold text-foreground">{notebook.label}</span>
-                          {notebook.description ? (
-                            <span className="line-clamp-2 text-xs text-muted-foreground text-pretty">
-                              {notebook.description}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        {notebook.count > 0 && (
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {notebook.count.toLocaleString()} {notebook.count === 1 ? 'item' : 'items'}
+                      <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm font-semibold text-foreground">{notebook.label}</span>
+                        {notebook.description ? (
+                          <span className="line-clamp-2 text-xs text-muted-foreground text-pretty">
+                            {notebook.description}
                           </span>
-                        )}
-                        <span
-                          className={`text-[11px] font-medium px-2 py-0.5 rounded ${
-                            notebook.downloadedOffline
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
-                              : notebook.subscribed
-                                ? 'bg-muted text-foreground'
-                                : 'bg-muted text-muted-foreground'
-                          }`}
-                        >
-                          {notebook.downloadedOffline
-                            ? 'Offline'
-                            : notebook.subscribed
-                              ? 'Indexed'
-                              : 'Preview'}
-                        </span>
+                        ) : null}
                       </span>
                     </Link>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {notebook.count > 0 && (
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {notebook.count.toLocaleString()} {notebook.count === 1 ? 'item' : 'items'}
+                        </span>
+                      )}
+                      {notebook.overrideCount > 0 && (
+                        <span className="text-xs font-medium tabular-nums px-2 py-0.5 rounded bg-muted text-foreground">
+                          {notebook.overrideCount} custom {notebook.overrideCount === 1 ? 'rule' : 'rules'}
+                        </span>
+                      )}
+                      {notebook.downloadedOffline || isCoreFeed ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-success/15 text-success">
+                          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                          Offline ready
+                        </span>
+                      ) : notebook.subscribed ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-muted text-foreground">
+                          <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          Online index
+                        </span>
+                      ) : (
+                        <span className="text-xs font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                          Preview
+                        </span>
+                      )}
+                      {!isCoreFeed && subscribed && notebook.subscribed && (hasOfflineChunks || !manifest) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isNbBusy || pendingAction !== null}
+                          onClick={() => void handleToggleNotebookOffline(notebook)}
+                          data-testid={`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}${notebook.chunkId}`}
+                          className="min-h-11 lg:min-h-8 h-11 lg:h-8 px-2.5 text-xs"
+                        >
+                          {isNbBusy ? (
+                            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                          ) : notebook.downloadedOffline ? (
+                            'Remove offline copy'
+                          ) : (
+                            'Save offline'
+                          )}
+                        </Button>
+                      )}
+                    </div>
                   </li>
                 );
               })}

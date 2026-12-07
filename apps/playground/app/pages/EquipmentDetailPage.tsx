@@ -15,7 +15,14 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
-import { deleteScopedPropertyOverride, notebookSlugFromId, toNotebookId } from '@bitcobblers/wod-wiki-engine';
+import {
+  GLOBAL_OVERRIDE_SCOPE,
+  deleteScopedPropertyOverride,
+  listScopedPropertyOverrides,
+  notebookSlugFromId,
+  saveScopedPropertyOverride,
+  toNotebookId,
+} from '@bitcobblers/wod-wiki-engine';
 import { DocumentDuplicateIcon } from '@heroicons/react/20/solid';
 import {
   AlertDialog,
@@ -35,7 +42,14 @@ import { JournalPageShell } from '@/panels/page-shells';
 import type { ScriptBlock } from '@/components/Editor/types';
 import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
 import { useEquipmentContent, useEquipmentLinks, blankEquipmentDocument } from '../hooks/useEquipmentContent';
-import { readCreateDraft, writeCreateDraft, clearCreateDraft } from '../hooks/usePropertyNote';
+import {
+  ensureEditableBodyLine,
+  readCreateDraft,
+  writeCreateDraft,
+  clearCreateDraft,
+  useScopedPropertyLayers,
+} from '../hooks/usePropertyNote';
+import { useEditorSave } from '../hooks/useEditorSave';
 import { useNotePageNav } from './shared/useNotePageNav';
 import {
   NoteContextNav,
@@ -60,6 +74,7 @@ import { queryService } from '@/services/queryService';
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog';
 import { storageService } from '@/services/storage';
 import { PropertyOverrideSheet } from '@/components/organisms/notebook/PropertyOverrideSheet';
+import { PropertyLayerStrip } from '@/components/organisms/notebook/PropertyLayerStrip';
 export function EquipmentDetailPage() {
   const { slug: slugParam, tag: tagParam } = useParams<{ slug?: string; tag?: string }>();
   const slug = slugParam ?? tagParam;
@@ -95,6 +110,95 @@ export function EquipmentDetailPage() {
     missing: !isCreateMode && !equipment && !error && notFound,
   });
 
+  const [scopedDocument, setScopedDocumentState] = useState<string>('');
+  const [scopedLoadedKey, setScopedLoadedKey] = useState<string | null>(null);
+  const [scopedOwnerNoteId, setScopedOwnerNoteId] = useState<string | null>(null);
+  const expectedScopedKey = scopedNotebookId && slug ? `${scopedNotebookId}::${slug}` : null;
+  const isScopedPending = Boolean(expectedScopedKey && scopedLoadedKey !== expectedScopedKey);
+
+  useEffect(() => {
+    if (!scopedNotebookId || !slug || !expectedScopedKey) {
+      setScopedLoadedKey(null);
+      setScopedOwnerNoteId(null);
+      return;
+    }
+    let cancelled = false;
+    listScopedPropertyOverrides(storageService.storage, {
+      notebookId: scopedNotebookId,
+      kind: 'equipment',
+      slug,
+    })
+      .then((rows) => {
+        if (cancelled) return;
+        const row = rows[0];
+        if (row) {
+          setScopedDocumentState(ensureEditableBodyLine(row.rawContent));
+          setScopedOwnerNoteId(row.ownerNoteId);
+          setScopedLoadedKey(expectedScopedKey);
+        } else if (document) {
+          setScopedDocumentState(ensureEditableBodyLine(document));
+          setScopedOwnerNoteId(`override/${notebookSlugFromId(scopedNotebookId)}/equipment/${slug}`);
+          setScopedLoadedKey(expectedScopedKey);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setScopedLoadedKey(expectedScopedKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [scopedNotebookId, slug, expectedScopedKey, document]);
+
+  const handleSaveScopedOverride = useCallback(
+    async (value: string) => {
+      if (!scopedNotebookId || !equipment || !value.trim()) return;
+      const { equipment: parsed, errors } = documentToEquipment(value, equipment);
+      if (errors.length > 0) {
+        toast({
+          title: 'Invalid YAML',
+          description: errors.join('\n'),
+          variant: 'destructive',
+        });
+        return;
+      }
+      const saved = await saveScopedPropertyOverride(storageService.storage, {
+        targetNotebookId: scopedNotebookId,
+        kind: 'equipment',
+        slug: equipment.slug,
+        rawContent: value,
+        title: parsed.label.trim() || equipment.label,
+      });
+      setScopedOwnerNoteId(saved.ownerNoteId);
+    },
+    [scopedNotebookId, equipment],
+  );
+
+  const {
+    onChange: onScopedChange,
+    onLineChange: onScopedLineChange,
+    onBlur: onScopedBlur,
+    flush: flushScoped,
+    cancel: cancelScoped,
+  } = useEditorSave({
+    onSave: handleSaveScopedOverride,
+  });
+
+  const setScopedDocument = useCallback(
+    (value: string) => {
+      setScopedDocumentState(value);
+      onScopedChange(value);
+    },
+    [onScopedChange],
+  );
+
+  const scopedLayers = useScopedPropertyLayers({
+    kind: 'equipment',
+    slug: equipment?.slug ?? slug,
+    scopedNotebookId,
+    fallbackRawContent: document,
+    onMutated: refresh,
+  });
+
   const previousSlugRef = useRef(equipment?.slug);
   useEffect(() => {
     const previous = previousSlugRef.current;
@@ -115,19 +219,60 @@ export function EquipmentDetailPage() {
     () => (slug ? resolveEntityScope({ kind: 'equipment', slug, label: equipment?.label ?? slug }) : null),
     [slug, equipment?.label],
   );
+
+  const inspectedCustomOverride = Boolean(
+    !scopedNotebookId && scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE && scopedLayers.activeLayer,
+  );
+  const inspectedReadOnlyLayer = Boolean(
+    !scopedNotebookId && scopedLayers.layers.length > 0 && scopedLayers.isReadOnly,
+  );
+
+  const activeDocument = scopedNotebookId
+    ? scopedDocument
+    : inspectedCustomOverride || inspectedReadOnlyLayer
+      ? ensureEditableBodyLine(scopedLayers.rawContent || document)
+      : document;
+
   // Prevent unmount autosave flush from racing with deletion (WW-183).
   const activeSetDocument = useCallback((next: string) => {
     if (isDeletingRef.current) return;
-    setDocument(next);
-  }, [setDocument]);
+    if (scopedNotebookId) {
+      setScopedDocument(next);
+    } else if (inspectedCustomOverride) {
+      scopedLayers.setRawContent(next);
+      setDocument(next);
+    } else if (!inspectedReadOnlyLayer) {
+      setDocument(next);
+    }
+  }, [scopedNotebookId, setScopedDocument, inspectedCustomOverride, inspectedReadOnlyLayer, scopedLayers, setDocument]);
+  const activeOnLineChange = scopedNotebookId ? onScopedLineChange : onLineChange;
   const activeOnBlur = useCallback(() => {
     if (isDeletingRef.current) return;
-    onBlur();
-  }, [onBlur]);
+    if (scopedNotebookId) {
+      onScopedBlur();
+    } else if (!inspectedReadOnlyLayer) {
+      onBlur();
+    }
+  }, [scopedNotebookId, onScopedBlur, inspectedReadOnlyLayer, onBlur]);
   const activeFlush = useCallback(() => {
     if (isDeletingRef.current) return Promise.resolve();
+    if (scopedNotebookId) return flushScoped();
+    if (inspectedReadOnlyLayer) return Promise.resolve();
     return flush();
-  }, [flush]);
+  }, [scopedNotebookId, flushScoped, inspectedReadOnlyLayer, flush]);
+
+  const activeIsEditable = scopedNotebookId
+    ? !(scopedLayers.activeLayer?.readOnly)
+    : scopedLayers.layers.length > 0
+      ? !scopedLayers.isReadOnly
+      : isEditable;
+
+  const hasDefaultLayer = scopedLayers.layers.some((l) => l.scope === 'notebook/defaults');
+  const isRevertingGlobalOverride = Boolean(
+    !scopedNotebookId &&
+      hasDefaultLayer &&
+      (scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE || equipment?.sourceId === GLOBAL_OVERRIDE_SCOPE),
+  );
 
   const handleConfirmDelete = useCallback(async () => {
     if (!equipment || deletingEquipment) return;
@@ -136,18 +281,31 @@ export function EquipmentDetailPage() {
     isDeletingRef.current = true;
     try {
       if (scopedNotebookId) {
+        cancelScoped();
         await deleteScopedPropertyOverride(storageService.storage, {
           targetNotebookId: scopedNotebookId,
           kind: 'equipment',
           slug: equipment.slug,
         });
         await refresh();
+        await scopedLayers.reload();
         setConfirmDeleteOpen(false);
         toast({
-          title: 'Override deleted',
+          title: 'Override removed',
           description: `Removed the ${notebookSlugFromId(scopedNotebookId)} override for "${equipment.label}".`,
         });
         void navigate(equipmentPath(equipment.slug), { replace: true });
+        return;
+      }
+
+      if (isRevertingGlobalOverride) {
+        await scopedLayers.removeOverride(GLOBAL_OVERRIDE_SCOPE);
+        setConfirmDeleteOpen(false);
+        isDeletingRef.current = false;
+        toast({
+          title: 'Global Override removed',
+          description: `Reverted "${equipment.label}" back to its inherited definition.`,
+        });
         return;
       }
 
@@ -164,7 +322,7 @@ export function EquipmentDetailPage() {
     } finally {
       setDeletingEquipment(false);
     }
-  }, [equipment, deletingEquipment, scopedNotebookId, refresh, remove, navigate]);
+  }, [equipment, deletingEquipment, scopedNotebookId, cancelScoped, refresh, scopedLayers, isRevertingGlobalOverride, remove, navigate]);
 
   // ── Create mode ("/equipment/new?mode=create" or "?mode=create" on any slug) ──
   const buildBlankCreateDoc = useCallback((targetSlug: string | undefined): string => {
@@ -260,7 +418,7 @@ export function EquipmentDetailPage() {
     void navigator.clipboard?.writeText(window.location.href)
   }, [])
   useNotePageNav({
-    content: isCreateMode ? createDocument : document,
+    content: isCreateMode ? createDocument : activeDocument,
     scriptBlocks,
     enableUnrecognizedActions: false,
     helpfulActions: [
@@ -268,7 +426,7 @@ export function EquipmentDetailPage() {
         ? [
             {
               id: 'override',
-              label: !isEditable ? 'Override Equipment' : 'Override Scope',
+              label: !activeIsEditable ? 'Override Equipment' : 'Override Scope',
               testId: TEST_IDS.L3_EQUIPMENT_OVERRIDE,
               group: 'primary' as const,
               onRun: () => setOverrideSheetOpen(true),
@@ -286,11 +444,11 @@ export function EquipmentDetailPage() {
             },
           ]
         : []),
-      ...(equipment && !isEditable
+      ...(equipment && !activeIsEditable
         ? [
             {
               id: 'clone',
-              label: 'Clone to my catalog',
+              label: 'Duplicate as new…',
               icon: DocumentDuplicateIcon,
               testId: TEST_IDS.EQUIPMENT_DETAIL_CLONE_BTN,
               group: 'organize' as const,
@@ -299,12 +457,22 @@ export function EquipmentDetailPage() {
             },
           ]
         : []),
+      ...(equipment && scopedNotebookId
+        ? [
+            {
+              id: 'global-definition',
+              label: 'Global Definition',
+              group: 'organize' as const,
+              onRun: () => void navigate(equipmentPath(equipment.slug)),
+            },
+          ]
+        : []),
       { id: 'copy-link', label: 'Copy link', group: 'share' as const, onRun: handleCopyLink },
-      ...(equipment && (Boolean(scopedNotebookId) || isEditable)
+      ...(equipment && activeIsEditable
         ? [
             {
               id: 'delete',
-              label: 'Delete equipment',
+              label: isRevertingGlobalOverride ? 'Revert Global Override' : 'Delete equipment',
               icon: Trash2,
               testId: TEST_IDS.EQUIPMENT_DETAIL_DELETE_BTN,
               group: 'danger' as const,
@@ -321,7 +489,9 @@ export function EquipmentDetailPage() {
 
   // ── Contextual links + guaranteed `< Equipment` parent fallback even for
   // UUID-backed seed records.
-  const ownerNoteId = equipment?.ownerNoteId ?? (slug ? `equipment/${slug}` : '');
+  const ownerNoteId = scopedNotebookId
+    ? (scopedOwnerNoteId ?? `override/${notebookSlugFromId(scopedNotebookId)}/equipment/${slug}`)
+    : (equipment?.ownerNoteId ?? (slug ? `equipment/${slug}` : ''));
   const ownership = useMemo(
     () => (ownerNoteId ? noteOwnership({ id: ownerNoteId, type: 'collection' }) : null),
     [ownerNoteId],
@@ -363,7 +533,7 @@ export function EquipmentDetailPage() {
   // ── Page title ───────────────────────────────────────────────────────────
   useEffect(() => {
     if (equipment) {
-      window.document.title = `Wod.Wiki - ${equipment.label}`;
+      window.document.title = `WOD Wiki - ${equipment.label}`;
     }
   }, [equipment]);
 
@@ -390,7 +560,7 @@ export function EquipmentDetailPage() {
   }, [cloneForEdit, equipment, navigate]);
 
   // ── Loading / error states ───────────────────────────────────────────────
-  if (!isReady || isLoading || (!isCreateMode && (notFound || !equipment) && isSettling && !error)) {
+  if (!isReady || isLoading || isScopedPending || (!isCreateMode && (notFound || !equipment) && isSettling && !error)) {
     return (
       <div role="status" className="flex items-center justify-center py-20">
         <div className="animate-pulse h-4 w-32 bg-muted rounded" />
@@ -520,30 +690,79 @@ export function EquipmentDetailPage() {
         actions={pageActions}
         editor={
           <div className="relative" data-testid={TEST_IDS.EQUIPMENT_DETAIL_NOTEBOOK_EDITOR}>
-            <div className="flex flex-wrap items-center gap-2 px-6 lg:px-10 pt-4">
-              <Badge
-                data-testid={TEST_IDS.EQUIPMENT_DETAIL_SOURCE}
-                variant={equipment.registrySource === 'bundled' && !scopedNotebookId ? 'secondary' : 'default'}
-              >
-                {sourceLabel}
-              </Badge>
+            <div className="px-6 lg:px-10 pt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  data-testid={TEST_IDS.EQUIPMENT_DETAIL_SOURCE}
+                  variant={!activeIsEditable ? 'secondary' : 'default'}
+                >
+                  {sourceLabel}
+                </Badge>
+              </div>
+              <PropertyLayerStrip
+                kind="equipment"
+                slug={equipment.slug}
+                layers={scopedLayers.layers}
+                winningScope={scopedLayers.winningScope}
+                shadowedScopes={scopedLayers.shadowedScopes}
+                inspectedScope={scopedLayers.inspectedScope}
+                scopedNotebookId={scopedNotebookId}
+                rulePrecedence={scopedLayers.rulePrecedence}
+                busy={scopedLayers.saving}
+                onSelectScope={(scope) => {
+                  if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
+                    void navigate(`${equipmentPath(equipment.slug)}?notebook=${encodeURIComponent(scope)}`);
+                  } else if (scopedNotebookId) {
+                    scopedLayers.selectScope(scope);
+                    void navigate(equipmentPath(equipment.slug));
+                  } else {
+                    scopedLayers.selectScope(scope);
+                  }
+                }}
+                onOverrideGlobally={() => {
+                  void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activeDocument, equipment.label).then(() => {
+                    toast({
+                      title: 'Global Override created',
+                      description: `"${equipment.label}" now uses your personal rules across all notebooks.`,
+                    });
+                    if (scopedNotebookId) {
+                      void navigate(equipmentPath(equipment.slug));
+                    }
+                  });
+                }}
+                onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
+                onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
+                onRevertOverride={(scope) => {
+                  if (scope === GLOBAL_OVERRIDE_SCOPE && hasDefaultLayer) {
+                    setDeleteError(null);
+                    setConfirmDeleteOpen(true);
+                  } else {
+                    void scopedLayers.removeOverride(scope).then(() => {
+                      toast({ title: 'Override removed', description: `Reverted "${equipment.label}".` });
+                      if (scopedNotebookId === scope) {
+                        void navigate(equipmentPath(equipment.slug), { replace: true });
+                      }
+                    });
+                  }
+                }}
+              />
             </div>
             <NoteEditor
-              key={`equipment-detail-${ownerNoteId}`}
+              key={`equipment-detail-${ownerNoteId}-${scopedLayers.inspectedScope ?? 'default'}`}
               noteId={ownerNoteId}
-              value={document}
+              value={activeDocument}
               onChange={activeSetDocument}
-              onCursorPositionChange={onLineChange}
+              onCursorPositionChange={activeOnLineChange}
               onBlur={activeOnBlur}
               onSaveRequest={activeFlush}
               onCommitChange={activeFlush}
               theme={actualTheme}
-              readonly={false}
+              readonly={!activeIsEditable}
               showLineNumbers={true}
               enablePreview={true}
               enableLinting={true}
               enableOverlay={true}
-              mode="edit"
+              mode={activeIsEditable ? 'edit' : 'data'}
               onBlocksChange={setScriptBlocks}
             />
             {(contextData.efforts.length > 0 || contextData.related.length > 0 || contextData.backlinks.length > 0) && (
@@ -628,7 +847,7 @@ export function EquipmentDetailPage() {
         executor={queryService}
         tokenValues={equipmentScope?.tokens}
         onApply={(spec) => {
-          setDocument(appendWidget(document, spec));
+          activeSetDocument(appendWidget(activeDocument, spec));
         }}
       />
       <PropertyOverrideSheet
@@ -637,21 +856,23 @@ export function EquipmentDetailPage() {
         kind="equipment"
         slug={equipment.slug}
         label={equipment.label}
-        rawContent={document}
+        rawContent={activeDocument}
         storageOverride={storageService.storage}
+        onInspectScope={(scope) => scopedLayers.selectScope(scope)}
         onSaved={(targetNotebookId) => {
-          if (targetNotebookId === 'notebook/custom') {
-            void refresh();
+          void refresh();
+          void scopedLayers.reload();
+          if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
             if (scopedNotebookId) {
               void navigate(equipmentPath(equipment.slug));
             }
           } else {
-            void refresh();
             void navigate(`${equipmentPath(equipment.slug)}?notebook=${encodeURIComponent(targetNotebookId)}`);
           }
         }}
         onRemoved={(targetNotebookId) => {
           void refresh();
+          void scopedLayers.reload();
           if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
             void navigate(equipmentPath(equipment.slug), { replace: true });
           }
@@ -669,11 +890,19 @@ export function EquipmentDetailPage() {
         <AlertDialogBackdrop />
         <AlertDialogContent data-testid={TEST_IDS.EQUIPMENT_DELETE_DIALOG}>
           <DialogHeader>
-            <AlertDialogTitle>{scopedNotebookId ? 'Delete scoped override?' : 'Delete custom equipment?'}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {scopedNotebookId
+                ? 'Delete scoped override?'
+                : isRevertingGlobalOverride
+                  ? 'Revert Global Override?'
+                  : 'Delete custom equipment?'}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {scopedNotebookId
-                ? `Remove the ${notebookSlugFromId(scopedNotebookId)} override for "${equipment.label}"? The bundled catalog definition remains untouched.`
-                : `Permanently delete custom equipment "${equipment.label}"? Bundled equipment and your workout sessions remain untouched.`}
+                ? `Remove the ${notebookSlugFromId(scopedNotebookId)} override for "${equipment.label}"? The inherited definition remains untouched.`
+                : isRevertingGlobalOverride
+                  ? `Remove your Global Override for "${equipment.label}" and revert to the inherited definition? Your workout sessions remain untouched.`
+                  : `Permanently delete custom equipment "${equipment.label}"? Bundled equipment and your workout sessions remain untouched.`}
             </AlertDialogDescription>
           </DialogHeader>
           {deleteError && (
@@ -697,7 +926,13 @@ export function EquipmentDetailPage() {
               action={() => handleConfirmDelete()}
               data-testid={TEST_IDS.EQUIPMENT_DELETE_CONFIRM}
             >
-              {deletingEquipment ? 'Deleting…' : scopedNotebookId ? 'Delete override' : 'Delete equipment'}
+              {deletingEquipment
+                ? 'Deleting…'
+                : scopedNotebookId
+                  ? 'Delete override'
+                  : isRevertingGlobalOverride
+                    ? 'Revert override'
+                    : 'Delete equipment'}
             </AlertDialogClose>
           </DialogFooter>
         </AlertDialogContent>

@@ -9,6 +9,7 @@
 | [0006](0006-content-lifecycle-notebook-membership-and-scoped-overrides.md) | Content lifecycle, many-to-many notebook membership, and scoped property overrides | Accepted |
 | [0007](0007-python-uv-ontology-validation.md) | Python/uv (`rdflib` + `pyshacl`) stack exception for ontology validation | Accepted |
 | [0010](0010-unified-notebook-workspace-and-three-plane-publishing.md) | Unified notebook workspace, note-type visibility consolidation, and three-plane feed publishing | Accepted |
+| [0011](0011-layered-global-overrides-and-per-notebook-offline-feeds.md) | 4-layer global overrides and per-notebook offline feeds | Accepted |
 
 Each ADR details its domain models as YAML blocks with explicit
 `depends_on` and `lifecycle` sections, followed by Markdown rationale.

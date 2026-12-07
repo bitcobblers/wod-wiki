@@ -65,7 +65,10 @@ describe('Domain — Notebook membership, Publication Visibility & Feed → Seed
 
     // 5. Before the first publish the vault is dirty; the Feed publish emits exactly the opted-in data.
     expect((await publisher.unpublishedChanges()).dirty).toBe(true);
-    const { tree, report } = await publisher.publishFeed({ name: 'Peer Benchmark Feed' });
+    const { tree, report } = await publisher.publishFeed({
+      name: 'Peer Benchmark Feed',
+      promoteGlobalOverrides: true,
+    });
     expect(report.totalNotes).toBe(1);
     expect(report.totalPublicSessions).toBe(1);
     expect((await publisher.unpublishedChanges(tree)).dirty).toBe(false);

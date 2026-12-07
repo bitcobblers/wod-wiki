@@ -71,34 +71,38 @@ function EffortProbe(props: { slug: string | undefined; expose: (result: UseEffo
   return null;
 }
 
-describe('useEffortContent — editing a bundled effort clones it', () => {
-  it('creates a user-owned clone with its own note and leaves the bundled source untouched', async () => {
+describe('useEffortContent — read-only bundled efforts require explicit duplicate instead of silent clone', () => {
+  it('does not silently clone on save(), and creates a user-owned clone via duplicateAsNew() while leaving bundled untouched', async () => {
     await seedBundledThruster();
 
     let latest: UseEffortContentResult | undefined;
-    render(
+    const probe = (slug: string) =>
       createElement(
         EffortRegistryProvider,
         null,
-        createElement(EffortProbe, { slug: 'thruster', expose: (result: UseEffortContentResult) => { latest = result; } }),
-      ),
-    );
+        createElement(EffortProbe, { slug, expose: (result: UseEffortContentResult) => { latest = result; } }),
+      );
+    const view = render(probe('thruster'));
     await waitFor(() => expect(latest!.effort?.slug).toBe('thruster'), { timeout: 5000 });
     await waitFor(() => expect(latest!.document).toContain('met: 8'), { timeout: 5000 });
     expect(latest!.isEditable).toBe(false);
 
-    // The user's edit: MET 8 → 9 in the loaded document.
+    // Direct save on a read-only bundled definition never silently clones to `thruster-custom`.
     const edited = latest!.document.replace('met: 8', 'met: 9');
     await act(async () => { await latest!.save(edited); });
+    expect(await storageService.getNote('effort/thruster-custom')).toBeUndefined();
+    const untouchedBundled = await storageService.getNote('effort/thruster');
+    expect(untouchedBundled!.rawContent).toContain('met: 8');
 
-    // The clone gets its own note at a fresh revision, carrying the edit
-    // and the patched user identity.
+    // Explicit duplication creates a user-owned clone at a fresh revision.
+    await act(async () => {
+      await latest!.duplicateAsNew('thruster-custom', 'Thruster (Custom)');
+    });
     const cloneNote = await storageService.getNote('effort/thruster-custom');
     expect(cloneNote).toBeDefined();
     expect(cloneNote!.sourceRevision).toBe(1);
     expect(cloneNote!.rawContent).toContain('slug: thruster-custom');
     expect(cloneNote!.rawContent).toContain('registrySource: user');
-    expect(cloneNote!.rawContent).toContain('met: 9');
     expect(cloneNote!.rawContent).not.toContain('effort-bundled-thruster');
 
     // The clone projection is user-owned, derived from Thruster, and owns
@@ -119,9 +123,13 @@ describe('useEffortContent — editing a bundled effort clones it', () => {
     expect(bundled!.registrySource).toBe('bundled');
     expect(bundled!.baseAttributes.met).toBe(8);
 
-    // A follow-up edit updates the clone in place at its own revision —
+    // A follow-up edit on the clone route updates it in place at its own revision —
     // it must not clone again.
-    await act(async () => { await latest!.save(cloneNote!.rawContent.replace('met: 9', 'met: 10')); });
+    await act(async () => {
+      view.rerender(probe('thruster-custom'));
+    });
+    await waitFor(() => expect(latest!.effort?.slug).toBe('thruster-custom'), { timeout: 5000 });
+    await act(async () => { await latest!.save(cloneNote!.rawContent.replace('met: 8', 'met: 10')); });
     const updated = await storageService.getNote('effort/thruster-custom');
     expect(updated!.sourceRevision).toBe(2);
     expect(updated!.rawContent).toContain('met: 10');

@@ -24,6 +24,7 @@ import {
   getBlockScopedCatalog,
   setBlockScopedCatalog,
 } from '@/services/runCapture';
+import { getScopedTagIndex } from '@/app/editor/noteEditorServices';
 import { getTagIndex } from '@/services/tags/tagCatalogue';
 import type { IScriptRuntime } from '@/hooks/useRuntimeTimer';
 import { extractTypedFrontmatterTags } from '@/lib/frontmatter';
@@ -111,7 +112,7 @@ export function resolveNotePropertyStack(
   noteContent?: string,
   options: { noteId?: string; scopeFilter?: string; tags?: TagIndex } = {},
 ): ResolvedNotePropertyStack {
-  const tags = options.tags ?? getTagIndex();
+  const tags = options.tags ?? getScopedTagIndex();
   const propertySources: PropertyRuleInput[] = [];
   const activeTags: string[] = [];
   if (noteContent && noteContent.trimStart().startsWith('---')) {

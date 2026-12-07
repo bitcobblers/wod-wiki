@@ -144,7 +144,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
       const row = page.getByTestId('feed-source-training-catalog');
       await expect(row).toBeVisible();
       await expect(row.getByTestId('feed-autosync-training-catalog')).toBeChecked();
-      await expect(row.getByTestId('feed-sync-status')).toContainText('Index active');
+      await expect(row.getByTestId('feed-sync-status')).toContainText('Online index');
       app.assertCleanConsole();
     });
   }
@@ -176,7 +176,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(banner.getByRole('checkbox', { name: /Download for offline/i })).not.toBeChecked();
     await expect(banner.getByTestId(TEST_IDS.FEED_INTAKE_SUBSCRIBE)).toHaveText('Subscribe');
     await banner.getByRole('button', { name: 'Decline' }).click();
-    await expect(page).toHaveURL(/\/notebooks$/);
+    await expect(page).toHaveURL(/\/feeds$/);
 
     expect(await page.evaluate(() => localStorage.getItem('wodwiki.seedSources'))).toBeNull();
     const declinedRegistry = await page.evaluate(() => new Promise<{ customFeeds?: Array<{ id: string }> } | null>((resolve, reject) => {
@@ -206,13 +206,13 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     const row = page.getByTestId('feed-source-training-catalog');
     await expect(row).toBeVisible();
     await expect(row.getByTestId('feed-autosync-training-catalog')).toBeChecked();
-    await expect(row.getByTestId('feed-sync-status')).toContainText('Index active');
+    await expect(row.getByTestId('feed-sync-status')).toContainText('Online index');
 
     // 3. Download for offline upgrades index-only subscription to full chunk import
     const downloadBtn = row.getByTestId('feed-download-offline-training-catalog');
     await expect(downloadBtn).toBeVisible();
     await downloadBtn.click();
-    await expect(row.getByTestId('feed-sync-status')).toContainText('Up to date', { timeout: 30_000 });
+    await expect(row.getByTestId('feed-sync-status')).toContainText('Offline ready', { timeout: 30_000 });
     expect(chunkFetches.length).toBe(1);
     await expect.poll(() => getNoteContentByRouteId(page, intakeRowUuid), { timeout: 10_000 }).toBe(intakeRowMd);
 
@@ -334,25 +334,26 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(row.getByTestId('feed-origin-manage-library')).toHaveText(MANAGE_URL);
     await expect(row.getByTestId('feed-autosync-manage-library')).toBeDisabled();
 
-    // Overflow details: Published HTML + Git links, plus Escape and backdrop dismissal
+    // Overflow menu: Published directory + Git source directory, plus Escape and outside-click dismissal
     const more = row.getByTestId('feed-more-manage-library');
-    await more.locator('summary').click();
-    await expect(more).toHaveAttribute('open', '');
-    await expect(row.getByRole('link', { name: `Published HTML: ${MANAGE_URL}` })).toHaveAttribute('href', MANAGE_URL);
-    await expect(row.getByRole('link', { name: 'Git source directory' })).toHaveAttribute('href', MANAGE_REPO);
+    await more.click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Published directory' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Git source directory' })).toBeVisible();
 
     await page.keyboard.press('Escape');
-    await expect(more).not.toHaveAttribute('open', '');
+    await expect(menu).toHaveCount(0);
 
-    await more.locator('summary').click();
-    await expect(more).toHaveAttribute('open', '');
-    await more.locator('[data-testid="feed-more-backdrop"]').click({ position: { x: 5, y: 5 } });
-    await expect(more).not.toHaveAttribute('open', '');
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(menu).toHaveCount(0);
 
     // Subscribe defaults to index-only (zero chunk downloads until Download offline)
     await expect(row.getByTestId('feed-subscribe-manage-library')).toBeEnabled({ timeout: 15_000 });
     await row.getByTestId('feed-subscribe-manage-library').click();
-    await expect(row.getByTestId('feed-sync-status')).toContainText('Index active', { timeout: 30_000 });
+    await expect(row.getByTestId('feed-sync-status')).toContainText('Online index', { timeout: 30_000 });
     expect(chunkFetches, 'initial Subscribe uses index-only without downloading chunks').toEqual([]);
     for (const chunk of chunks) {
       expect(await getNoteContentByRouteId(page, chunk.noteUuid)).toBeNull();
@@ -362,7 +363,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     const downloadOfflineBtn = row.getByTestId('feed-download-offline-manage-library');
     await expect(downloadOfflineBtn).toBeVisible();
     await downloadOfflineBtn.click();
-    await expect(row.getByTestId('feed-sync-status')).toContainText('Up to date', { timeout: 30_000 });
+    await expect(row.getByTestId('feed-sync-status')).toContainText('Offline ready', { timeout: 30_000 });
     expect(chunkFetches).toHaveLength(chunks.length);
     for (const chunk of chunks) {
       expect(await getNoteContentByRouteId(page, chunk.noteUuid)).toBe(chunk.noteBody);
@@ -394,7 +395,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     version.current = 43;
     await page.reload();
     await expect(row.getByTestId('feed-autosync-manage-library')).toBeChecked();
-    await expect(row.getByTestId('feed-sync-status')).toContainText('Up to date', { timeout: 30_000 });
+    await expect(row.getByTestId('feed-sync-status')).toContainText('Offline ready', { timeout: 30_000 });
     await expect(row.getByTestId('feed-local-version')).toContainText('v43');
 
     // Auto-sync OFF -> v44 waits for manual Sync
@@ -405,12 +406,12 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(row.getByTestId('feed-autosync-manage-library')).not.toBeChecked();
     await expect(row.getByTestId('feed-sync-status')).toContainText('Update available', { timeout: 30_000 });
     await row.getByTestId('feed-sync-manage-library').click();
-    await expect(row.getByTestId('feed-sync-status')).toContainText('Up to date', { timeout: 30_000 });
+    await expect(row.getByTestId('feed-sync-status')).toContainText('Offline ready', { timeout: 30_000 });
     await expect(row.getByTestId('feed-local-version')).toContainText('v44');
 
     // Unsubscribe via accessible EditorDialog removes imported Seed rows while retaining source entry & user Note
-    await more.locator('summary').click();
-    await row.getByTestId('feed-unsubscribe-manage-library').click();
+    await more.click();
+    await page.getByTestId('feed-unsubscribe-manage-library').click();
     const unsubDialog = page.getByRole('dialog');
     await expect(unsubDialog.getByRole('heading', { name: /Unsubscribe from "Manage Library"\?/i })).toBeVisible();
     await expect(unsubDialog).toContainText(/remain safely pinned locally/i);
@@ -429,8 +430,8 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     expect(await getNoteContentByRouteId(page, USER_NOTE_ID)).not.toBeNull();
 
     // Delete via accessible EditorDialog removes source entry completely while preserving user Note
-    await more.locator('summary').click();
-    await row.getByTestId('feed-delete-manage-library').click();
+    await more.click();
+    await page.getByTestId('feed-delete-manage-library').click();
     const deleteDialog = page.getByRole('dialog');
     await expect(deleteDialog.getByRole('heading', { name: /Delete "Manage Library"\?/i })).toBeVisible();
     await deleteDialog.getByRole('button', { name: 'Delete source', exact: true }).click();
@@ -523,8 +524,8 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     // Cleanup subscription from authoritative IStorage meta and mirror
     await app.goto('/settings/sync');
     const hyroxRow = page.getByTestId('feed-source-sport-hyrox');
-    await hyroxRow.getByTestId('feed-more-sport-hyrox').locator('summary').click();
-    await hyroxRow.getByTestId('feed-unsubscribe-sport-hyrox').click();
+    await hyroxRow.getByTestId('feed-more-sport-hyrox').click();
+    await page.getByTestId('feed-unsubscribe-sport-hyrox').click();
     const hyroxConfirm = page.getByRole('dialog');
     await hyroxConfirm.getByRole('button', { name: 'Unsubscribe', exact: true }).click();
     await expect(hyroxConfirm).toBeHidden();

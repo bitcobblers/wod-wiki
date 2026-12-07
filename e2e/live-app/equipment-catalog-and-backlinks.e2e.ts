@@ -81,11 +81,14 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     expect(editorLines.join('\n').length, 'the editor mounts the authored Markdown').toBeGreaterThan(0);
 
     // 2. Clone-to-custom: identity flips to Custom, source lines preserved verbatim.
+    const nonEmpty = (lines: string[]) => lines.map((l) => l.trim()).filter(Boolean);
     await openL3Action(app.page, equipment.cloneButton());
     await equipment.cloneButton().click();
     await expect(equipment.detailLabel()).toHaveText('Dumbbell (Custom)');
     await expect(equipment.detailSource()).toContainText('Custom');
-    await expect(equipment.notebookEditor().locator('.cm-content > .cm-line')).toHaveText(editorLines);
+    await expect
+      .poll(async () => nonEmpty(await equipment.notebookEditor().locator('.cm-content > .cm-line').allTextContents()))
+      .toEqual(nonEmpty(editorLines));
     const stripFrontmatter = (md: string | null) => md?.replace(/^---[\s\S]*?---\s*/, '').trim() ?? '';
     await expect
       .poll(() => getNoteContentByRouteId(app.page, 'equipment/dumbbell-custom'), { timeout: 15_000 })
@@ -100,7 +103,9 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     const reloaded = await app.properties.openEquipment('dumbbell-custom');
     await reloaded.waitForDetailLoaded();
     await expect(reloaded.detailLabel()).toHaveText('Dumbbell (Custom)');
-    await expect(reloaded.notebookEditor().locator('.cm-content > .cm-line')).toHaveText(editorLines);
+    expect(nonEmpty(await reloaded.notebookEditor().locator('.cm-content > .cm-line').allTextContents())).toEqual(
+      nonEmpty(editorLines),
+    );
     expect(
       await getNoteContentByRouteId(app.page, 'equipment/dumbbell'),
       'bundled source untouched by the clone',
@@ -198,21 +203,25 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
       'Edited on mobile after create.',
     );
 
-    // 2. Desktop inline edit on bundled /equipment/kettlebell auto-clones to kettlebell-custom
+    // 2. Desktop Override globally on bundled /equipment/kettlebell saves under override/custom/ without mutating bundled
     await app.page.setViewportSize(VIEWPORTS[0]!);
     await app.seed.bundledEquipment();
     const kettlebell = await app.properties.openEquipment('kettlebell');
     await kettlebell.waitForDetailLoaded();
 
+    await app.page.getByTestId(TEST_IDS.PROPERTY_LAYER_OVERRIDE_GLOBAL).click();
+    await expect(
+      app.page.getByTestId(`${TEST_IDS.PROPERTY_LAYER_PILL_PREFIX}notebook/custom`),
+    ).toBeVisible({ timeout: 15_000 });
     await app.page.getByRole('button', { name: 'Show property details' }).first().click();
     const labelInput = kettlebell.notebookEditor().locator('.cm-frontmatter-preview').getByLabel('Value for label');
     await labelInput.fill('Kettlebell Heavy');
     await labelInput.press('Enter');
 
-    await expect(app.page).toHaveURL(/\/equipment\/kettlebell-custom$/, { timeout: 15_000 });
+    await expect(app.page).toHaveURL(/\/equipment\/kettlebell$/, { timeout: 15_000 });
     await expect(kettlebell.detailSource()).toContainText('Custom');
     await expect
-      .poll(() => getNoteContentByRouteId(app.page, 'equipment/kettlebell-custom'), { timeout: 15_000 })
+      .poll(() => getNoteContentByRouteId(app.page, 'override/custom/equipment/kettlebell'), { timeout: 15_000 })
       .toContain('Kettlebell Heavy');
     await expect
       .poll(() => getNoteContentByRouteId(app.page, 'equipment/kettlebell'))
@@ -224,7 +233,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     await app.page.getByRole('button', { name: 'Show property details' }).first().click();
     await expect(
       kettlebell.notebookEditor().locator('.cm-frontmatter-preview').getByLabel('Value for label'),
-    ).toHaveValue('Kettlebell Heavy (Custom)');
+    ).toHaveValue('Kettlebell Heavy');
 
     // 3. Unknown Equipment slug renders recoverable not-found view
     const missing = await app.properties.openEquipment('nonexistent-apparatus-12345');

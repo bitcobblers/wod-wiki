@@ -33,6 +33,7 @@ import { captureStoredRun } from '@/services/runCapture'
 import { toast } from '@/hooks/use-toast'
 import { BookOpen, Eye, GitFork, Pencil, Play, RefreshCw } from 'lucide-react'
 import { resolveNotePropertyStack } from '@/app/editor/runtimeTimerModel'
+import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices'
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog'
 import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
 import { slugifyRoute } from '../components/organisms/journal/CreateJournalNoteDialog'
@@ -132,6 +133,17 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       entry.seedOrigin === 'seed'
       || !isNoteEditable(rawNote ?? entry, notebookOriginOfItem(rawNote ?? entry))
     ))
+  const scopedNbForEditor =
+    rawNote?.provenance?.sourceNotebookId ??
+    rawNote?.notebookIds?.find((id) => id !== 'notebook/journal' && id !== 'notebook/playground') ??
+    rawNote?.notebookId ??
+    entry?.notebookId;
+  useEffect(() => {
+    void preloadScopedEditorCatalog(scopedNbForEditor);
+    return () => {
+      void preloadScopedEditorCatalog(undefined);
+    };
+  }, [scopedNbForEditor]);
   // saveError is managed by useNoteDraft
   const [editingPageSlug, setEditingPageSlug] = useState(false)
   const [pageSlugInput, setPageSlugInput] = useState('')

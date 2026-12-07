@@ -9,7 +9,7 @@ priority: P1
 
 # PRP-01 — Efforts Catalog & Alias Lifecycle
 
-`Effort` definitions on `/efforts` and `/effort/:slug` filter deterministically across text, discipline, and origin WQL predicates, surface frontmatter `Metric`s, alias chips, and authored Markdown prose inside the aligned `Note` editor shell, clone or auto-clone on inline edit without mutating bundled definitions, and link unknown movement slugs as durable aliases that subsequently resolve to the target `Effort`.
+`Effort` definitions on `/efforts` and `/effort/:slug` filter deterministically across text, discipline, and origin WQL predicates, surface frontmatter `Metric`s, alias chips, and authored Markdown prose inside the aligned `Note` editor shell, duplicate or create explicit global/notebook overrides without silently mutating bundled definitions, and link unknown movement slugs as durable aliases that subsequently resolve to the target `Effort`.
 
 ### Scenario 1: Athlete filters the Efforts stream across text, discipline, and origin predicates and opens an Effort detail
 
@@ -28,18 +28,18 @@ Given bundled Effort fixtures with frontmatter Metrics, aliases, and Markdown pr
 
 1. Athlete opens '/effort/rowing' and expands frontmatter property details.
 2. Athlete opens '/effort/burpee' and inspects the Note editor body.
-- expect: Step 1 displays 'Rowing' with source badge 'Bundled', 'Clone' visible and legacy 'Edit' absent, frontmatter 'slug' = 'rowing', 'metrics.met' = 7, 'intensityTier' = 'high', and resolved alias chips ('row', 'rower', 'concept2 row') rendered as non-self-linking pills.
+- expect: Step 1 displays 'Rowing' with source badge 'Bundled', 'Duplicate as new…' visible and legacy 'Edit' absent, frontmatter 'slug' = 'rowing', 'metrics.met' = 7, 'intensityTier' = 'high', and resolved alias chips ('row', 'rower', 'concept2 row') rendered as non-self-linking pills.
 - expect: Step 2 renders the seeded Markdown prose ('Burpees are a full-body conditioning effort that combine a squat, plank, and jump.') inside the Note editor with a clean browser console.
 
-### Scenario 3: Explicit Clone and inline edit on bundled Efforts persist isolated Custom copies across reload without mutating bundled definitions
+### Scenario 3: Explicit Duplicate and Global Override on bundled Efforts persist without mutating bundled definitions
 
 Given bundled 'burpee' and 'thruster' Effort definitions are seeded:
 
-1. Athlete opens '/effort/burpee', clicks 'Clone', updates frontmatter 'label' to 'Burpee training notes', reloads, and re-checks '/effort/burpee'.
-2. Athlete opens '/effort/thruster', expands property details, updates 'metrics.met' from '8' to '9', reloads '/effort/thruster-custom', and re-checks '/effort/thruster'.
+1. Athlete opens '/effort/burpee', clicks 'Duplicate as new…', updates frontmatter 'label' to 'Burpee training notes', reloads, and re-checks '/effort/burpee'.
+2. Athlete opens '/effort/thruster', clicks 'Override globally', expands property details, updates 'metrics.met' from '8' to '9', reloads '/effort/thruster', and inspects the Default layer pill.
 3. Athlete queries '/efforts' with ':effort{origin:user}'.
 - expect: Step 1 navigates to '/effort/burpee-custom' ('Custom'), autosaves 'Burpee training notes' across reload with Markdown prose preserved, and leaves '/effort/burpee' untouched ('Bundled').
-- expect: Step 2 auto-clones without save-conflict errors to '/effort/thruster-custom' ('Custom') with 'metrics.met' = '9' persisted across reload while '/effort/thruster' stays 'Bundled' at '8'.
+- expect: Step 2 persists 'metrics.met' = '9' in `override/custom/effort/thruster` while staying on '/effort/thruster' across reload, and leaves bundled 'thruster' ('Default' layer) untouched at '8'.
 - expect: Step 3 lists the Custom Efforts under ':effort{origin:user}' while excluding purely bundled rows like 'Rowing', and the browser console stays clean.
 
 ### Scenario 4: Athlete creates a Custom Effort from not-found create mode and links an unknown Effort slug as a resolving alias

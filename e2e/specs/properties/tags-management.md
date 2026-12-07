@@ -25,7 +25,7 @@ Given a clean workspace without `e2e-heavy`:
 Given a clean workspace without `e2e-heavy`:
 
 1. Athlete opens `/t/general/e2e-heavy`, creates the Tag, adds a `resistance: 24 kg` metric contribution, saves, and reloads the browser.
-2. Athlete verifies the saved contribution inputs (`resistance`, `24`, `kg`) and deletes the Tag.
+2. Athlete verifies the saved contribution inputs (`resistance`, `24`, `kg`) and deletes the Tag through the confirmation dialog.
 - expect: Step 1 persists the Tag and its metric fields in storage across a full browser reload.
 - expect: Step 2 removes the Tag cleanly (`Edit e2e-heavy` heading disappears) and keeps the browser console clean.
 

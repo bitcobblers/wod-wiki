@@ -49,31 +49,31 @@ test.describe('WW-073 — Feed overflow menu Escape dismissal', () => {
     const row = page.getByTestId('feed-source-manage-library');
     const more = row.getByTestId('feed-more-manage-library');
 
-    await more.locator('summary').click();
-    await expect(more).toHaveAttribute('open', '');
+    await more.click();
+    const panel = page.getByRole('menu');
+    await expect(panel).toBeVisible();
 
     // Click the menu panel's own padding (not a button/link): the panel stays
-    // open, but focus leaves the <details> element — the state a real user is
-    // in after poking at the menu. Escape must still dismiss it.
-    const panel = more.locator('> div').nth(1);
+    // open, but focus leaves the menu trigger — Escape must still dismiss it.
     await panel.click({ position: { x: 4, y: 4 } });
-    await expect(more).toHaveAttribute('open', '');
+    await expect(panel).toBeVisible();
 
     await page.keyboard.press('Escape');
-    await expect(more).not.toHaveAttribute('open', '');
+    await expect(panel).toHaveCount(0);
   });
 
-  test('WW-073 (path 2): Escape closes the overflow menu while the summary is focused (FED-01 Scenario 3)', async ({
+  test('WW-073 (path 2): Escape closes the overflow menu while the trigger is focused (FED-01 Scenario 3)', async ({
     app,
   }) => {
     const { page } = app;
     const row = page.getByTestId('feed-source-manage-library');
     const more = row.getByTestId('feed-more-manage-library');
 
-    await more.locator('summary').click();
-    await expect(more).toHaveAttribute('open', '');
+    await more.click();
+    const panel = page.getByRole('menu');
+    await expect(panel).toBeVisible();
 
     await page.keyboard.press('Escape');
-    await expect(more).not.toHaveAttribute('open', '');
+    await expect(panel).toHaveCount(0);
   });
 });

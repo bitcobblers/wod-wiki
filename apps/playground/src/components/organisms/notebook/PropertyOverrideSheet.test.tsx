@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Note } from '@bitcobblers/wod-wiki-core';
 import { listScopedPropertyOverrides } from '@bitcobblers/wod-wiki-engine';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
@@ -160,12 +160,30 @@ describe('PropertyOverrideSheet', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Active');
+      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Update override');
       expect(screen.getByTestId('override-remove-notebook/custom')).toBeDefined();
     });
 
-    // Clicking the active custom row toggles it OFF
-    fireEvent.click(screen.getByTestId('override-target-notebook/custom'));
+    // Clicking an already-active override updates it rather than deleting it!
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('override-target-notebook/custom'));
+    });
+    await waitFor(() => {
+      expect((screen.getByTestId('override-remove-notebook/custom') as HTMLButtonElement).disabled).toBe(false);
+    });
+    expect(removedTargets).toEqual([]);
+    expect(
+      await listScopedPropertyOverrides(storage, {
+        notebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: 'rowing',
+      }),
+    ).toHaveLength(1);
+
+    // Clicking the explicit Remove button removes it cleanly
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('override-remove-notebook/custom'));
+    });
 
     await waitFor(() => {
       expect(removedTargets).toEqual(['notebook/custom']);

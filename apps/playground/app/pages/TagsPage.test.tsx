@@ -292,4 +292,27 @@ describe('TagsPage — the tag editor at /t/:type/:tag', () => {
             { timeout: 5000 },
         );
     });
+
+    it('hides Delete on built-in tags, confirms deletion of user tags with AlertDialog, and supports Global Override', async () => {
+        // 1. Built-in tag shows Override globally instead of Delete
+        const builtinView = renderTags('tonnage', '/t/tag/tonnage');
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit tonnage' })).toBeTruthy(), { timeout: 5000 });
+        await waitFor(() => expect(screen.getByTestId('property-layer-strip')).toBeTruthy(), { timeout: 5000 });
+        expect(screen.queryByTestId('tag-delete-btn')).toBeNull();
+        expect(screen.getAllByRole('button', { name: /Override globally/i }).length).toBeGreaterThan(0);
+        builtinView.unmount();
+
+        // 2. User tag requires AlertDialog confirmation before deleting
+        await storageService.putTag({ id: 'tag-custom-1', label: 'temp-tag', createdAt: 1000 });
+        renderTags('temp-tag', '/t/general/temp-tag');
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit temp-tag' })).toBeTruthy(), { timeout: 5000 });
+        fireEvent.click(screen.getByTestId('tag-delete-btn'));
+        const dialog = await screen.findByTestId('tag-delete-dialog');
+        expect(dialog).toBeTruthy();
+        fireEvent.click(screen.getByTestId('tag-delete-confirm'));
+        await waitFor(async () => {
+            const tags = await storageService.getAllTags();
+            expect(tags.some(t => t.label === 'temp-tag')).toBe(false);
+        }, { timeout: 5000 });
+    });
 });

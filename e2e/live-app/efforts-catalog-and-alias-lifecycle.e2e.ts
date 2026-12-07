@@ -80,20 +80,17 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     const rowingProps = rowing.frontmatterProperties();
     await expect(rowingProps).toBeVisible();
     await rowingProps.getByRole('button', { name: 'Show property details' }).click();
-    await expect(rowingProps.getByLabel('Value for slug')).toHaveValue('rowing');
+    await expect(rowingProps.locator('[data-frontmatter-property="slug"]')).toHaveText('rowing');
     await expect
-      .poll(async () => Number(await rowingProps.getByLabel('Value for metrics.met').inputValue()))
+      .poll(async () => Number(await rowingProps.locator('[data-frontmatter-property="metrics.met"]').textContent()))
       .toBe(7);
-    await expect(rowingProps.getByLabel('Value for intensityTier')).toHaveValue('high');
+    await expect(rowingProps.locator('[data-frontmatter-property="intensityTier"]')).toHaveText('high');
 
-    const aliases = rowingProps.getByLabel('Value for aliases').locator('..');
-    await expect(aliases.getByLabel('Value for aliases')).toBeVisible();
-    await expect(aliases.getByRole('button', { name: 'Remove row', exact: true })).toBeVisible();
-    await expect(aliases.getByRole('button', { name: 'Remove rower', exact: true })).toBeVisible();
-    await expect(aliases.getByRole('button', { name: 'Remove concept2 row', exact: true })).toBeVisible();
     // WW-071: self-referencing aliases render as visible non-link pills, not self-linking anchors.
-    await expect(aliases.getByText('row', { exact: true })).toBeVisible();
-    await expect(aliases.getByRole('link', { name: 'Open Rowing page' })).toHaveCount(0);
+    await expect(rowingProps.getByText('row', { exact: true })).toBeVisible();
+    await expect(rowingProps.getByText('rower', { exact: true })).toBeVisible();
+    await expect(rowingProps.getByText('concept2 row', { exact: true })).toBeVisible();
+    await expect(rowingProps.getByRole('link', { name: 'Open Rowing page' })).toHaveCount(0);
 
     // Bundled Markdown prose renders in the Note editor on /effort/burpee
     const burpee = await app.properties.openEffort('burpee');
@@ -108,7 +105,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: explicit Clone and inline edit on bundled Efforts persist Custom copies without mutating bundled sources', async ({
+  test('Scenario 3: explicit Duplicate and Global Override on bundled Efforts persist without mutating bundled sources', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -140,18 +137,22 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     await expect(burpee.detailLabel()).toHaveText('Burpee');
     await expect(burpee.detailSource()).toContainText('Bundled');
 
-    // 2. Direct inline edit on bundled /effort/thruster auto-clones without conflict
+    // 2. Explicit Override globally on bundled /effort/thruster persists under override/custom/ without mutating bundled
     const thruster = await app.properties.openEffort('thruster');
     await expect(thruster.detailRoot()).toBeVisible();
+    await thruster.detailRoot().getByTestId(TEST_IDS.PROPERTY_LAYER_OVERRIDE_GLOBAL).click();
+    await expect(
+      thruster.detailRoot().getByTestId(`${TEST_IDS.PROPERTY_LAYER_PILL_PREFIX}notebook/custom`),
+    ).toBeVisible({ timeout: 15_000 });
     await thruster.frontmatterProperties().getByRole('button', { name: 'Show property details' }).click();
     const metInput = thruster.frontmatterProperties().getByLabel('Value for metrics.met');
     await metInput.fill('9');
     await metInput.press('Enter');
 
-    await expect(app.page).toHaveURL(/\/effort\/thruster-custom$/, { timeout: 15_000 });
+    await expect(app.page).toHaveURL(/\/effort\/thruster$/, { timeout: 15_000 });
     await expect(app.page.getByText(/Save failed|changed since it was loaded/i)).toHaveCount(0);
     await expect
-      .poll(() => app.editor.readStoredContent('effort/thruster-custom'), { timeout: 15_000 })
+      .poll(() => app.editor.readStoredContent('override/custom/effort/thruster'), { timeout: 15_000 })
       .toContain('met: 9');
 
     await app.page.reload({ waitUntil: 'domcontentloaded' });
@@ -160,10 +161,12 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     await thruster.frontmatterProperties().getByRole('button', { name: 'Show property details' }).click();
     await expect(thruster.frontmatterProperties().getByLabel('Value for metrics.met')).toHaveValue('9');
 
-    await app.properties.openEffort('thruster');
-    await expect(thruster.detailSource()).toContainText('Bundled');
+    await thruster.detailRoot().getByTestId(`${TEST_IDS.PROPERTY_LAYER_PILL_PREFIX}notebook/defaults`).click();
     await thruster.frontmatterProperties().getByRole('button', { name: 'Show property details' }).click();
-    await expect(thruster.frontmatterProperties().getByLabel('Value for metrics.met')).toHaveValue('8');
+    await expect(thruster.frontmatterProperties().locator('[data-frontmatter-property="metrics.met"]')).toHaveText('8');
+    await expect
+      .poll(async () => (await app.editor.readStoredContent('effort/thruster')) ?? '', { timeout: 5_000 })
+      .not.toContain('met: 9');
 
     // 3. :effort{origin:user} lists the user-defined Custom Efforts and excludes bundled rows
     await app.wql.queryStream('/efforts', ':effort{origin:user}');

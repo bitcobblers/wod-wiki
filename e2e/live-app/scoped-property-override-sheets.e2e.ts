@@ -104,8 +104,7 @@ test.describe('PRP-04 — Scoped Property Override Sheets & Runtime Precedence',
     await kbDetail.waitForDetailLoaded();
     await expect(kbDetail.detailSource()).toHaveText('Bundled');
 
-    const metInput = kbDetail.frontmatterProperties().getByLabel('Value for metrics.met');
-    await expect(metInput).toHaveValue('9.8');
+    await expect(kbDetail.frontmatterProperties().locator('[data-frontmatter-property="metrics.met"]')).toHaveText('9.8');
 
     // Scroll clear of the frontmatter preview table so the mobile thumb dock does not auto-yield.
     await app.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -154,7 +153,7 @@ test.describe('PRP-04 — Scoped Property Override Sheets & Runtime Precedence',
     await expect(app.page).toHaveURL(/\/effort\/kettlebell-swing$/);
     await kbDetail.waitForDetailLoaded();
     await expect(kbDetail.detailSource()).toHaveText('Bundled');
-    await expect(kbDetail.frontmatterProperties().getByLabel('Value for metrics.met')).toHaveValue('9.8');
+    await expect(kbDetail.frontmatterProperties().locator('[data-frontmatter-property="metrics.met"]')).toHaveText('9.8');
 
     app.assertCleanConsole();
   });

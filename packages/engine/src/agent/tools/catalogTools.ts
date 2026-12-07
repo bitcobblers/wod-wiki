@@ -3,8 +3,10 @@ import { patchFrontmatterProperty } from '@bitcobblers/wod-wiki-core';
 import { bundledEfforts, type IEffort } from '@bitcobblers/wod-wiki-lang';
 import { effortToMarkdown, equipmentToMarkdown, readFrontmatterMeta } from '../../exchange';
 import {
+  getNotebookRulePrecedence,
   resolveScopedPropertyCatalog,
   saveScopedPropertyOverride,
+  type CanonicalPropertyInheritanceMode,
 } from '../../notebook/propertyInheritance';
 import { defineAgentTool } from '../types';
 
@@ -17,7 +19,11 @@ const catalogLookupInputSchema = z.strictObject({
   notebookId: z
     .string()
     .optional()
-    .describe('Optional Notebook scope for property inheritance resolution.'),
+    .describe('Optional Notebook scope for 4-layer property inheritance resolution.'),
+  mode: z
+    .enum(['global-first', 'notebook-first'])
+    .optional()
+    .describe('Precedence rule: "global-first" (default, My Global Overrides win) or "notebook-first" (author notebook rules win over global overrides).'),
   limit: z.number().int().min(1).max(250).optional().describe('Max entries to return (default 50).'),
 });
 
@@ -25,7 +31,7 @@ export const wodCatalogLookupTool = defineAgentTool({
   name: 'wod_catalog_lookup',
   title: 'Lookup Efforts, Equipment & Tags',
   description:
-    'Search or inspect the Effort movement registry, Equipment catalog, Tags, and Tag Categories with Notebook-scoped override precedence (`notebook/defaults` -> Feed/Notebook -> `notebook/custom`).',
+    'Search or inspect the Effort movement registry, Equipment catalog, Tags, and Tag Categories with 4-layer override precedence (`notebook/defaults` -> Subscribed Feed -> User Notebook -> `notebook/custom` Global Personal Override).',
   tier: 0,
   domain: 'catalog',
   annotations: {
@@ -38,9 +44,11 @@ export const wodCatalogLookupTool = defineAgentTool({
   inputSchema: catalogLookupInputSchema,
   cliEquivalent: 'wod catalog <efforts|equipment|tags> --json',
   async execute(args, ctx) {
+    const effectiveMode: CanonicalPropertyInheritanceMode =
+      args.mode ?? (args.notebookId ? await getNotebookRulePrecedence(ctx.storage, args.notebookId) : 'global-first');
     const resolved = await resolveScopedPropertyCatalog(ctx.storage, {
       ...(args.notebookId ? { notebookId: args.notebookId } : {}),
-      mode: 'custom-runtime',
+      mode: effectiveMode,
     });
     const limit = args.limit ?? 50;
     const q = args.search?.trim().toLowerCase();
@@ -63,15 +71,21 @@ export const wodCatalogLookupTool = defineAgentTool({
 
       return {
         kind: 'effort' as const,
+        rulePrecedence: effectiveMode,
         totalCount: items.length,
-        items: items.slice(0, limit).map((e) => ({
-          slug: e.slug,
-          label: e.label,
-          aliases: e.aliases ?? [],
-          met: e.baseAttributes?.met,
-          scope: resolved.originByKey.get(`effort:${e.slug}`) ?? 'notebook/defaults',
-          ...(exactSlug ? { markdown: effortToMarkdown(e) } : {}),
-        })),
+        items: items.slice(0, limit).map((e) => {
+          const key = `effort:${e.slug}`;
+          return {
+            slug: e.slug,
+            label: e.label,
+            aliases: e.aliases ?? [],
+            met: e.baseAttributes?.met,
+            scope: resolved.originByKey.get(key) ?? 'notebook/defaults',
+            layers: resolved.layersByKey.get(key) ?? [],
+            shadowedScopes: resolved.shadowedByKey.get(key) ?? [],
+            ...(exactSlug ? { markdown: effortToMarkdown(e) } : {}),
+          };
+        }),
       };
     }
 
@@ -88,14 +102,20 @@ export const wodCatalogLookupTool = defineAgentTool({
 
       return {
         kind: 'equipment' as const,
+        rulePrecedence: effectiveMode,
         totalCount: items.length,
-        items: items.slice(0, limit).map((eq) => ({
-          slug: eq.slug,
-          label: eq.label,
-          aliases: eq.aliases ?? [],
-          scope: resolved.originByKey.get(`equipment:${eq.slug}`) ?? 'notebook/defaults',
-          ...(exactSlug ? { markdown: equipmentToMarkdown(eq) } : {}),
-        })),
+        items: items.slice(0, limit).map((eq) => {
+          const key = `equipment:${eq.slug}`;
+          return {
+            slug: eq.slug,
+            label: eq.label,
+            aliases: eq.aliases ?? [],
+            scope: resolved.originByKey.get(key) ?? 'notebook/defaults',
+            layers: resolved.layersByKey.get(key) ?? [],
+            shadowedScopes: resolved.shadowedByKey.get(key) ?? [],
+            ...(exactSlug ? { markdown: equipmentToMarkdown(eq) } : {}),
+          };
+        }),
       };
     }
 
@@ -111,14 +131,20 @@ export const wodCatalogLookupTool = defineAgentTool({
 
       return {
         kind: 'tag' as const,
+        rulePrecedence: effectiveMode,
         totalCount: items.length,
-        items: items.slice(0, limit).map((t) => ({
-          id: t.id,
-          label: t.label,
-          type: t.type ?? 'general',
-          contributions: t.contributions ?? [],
-          scope: resolved.originByKey.get(`tag:${t.label}`) ?? 'notebook/defaults',
-        })),
+        items: items.slice(0, limit).map((t) => {
+          const key = `tag:${t.label}`;
+          return {
+            id: t.id,
+            label: t.label,
+            type: t.type ?? 'general',
+            contributions: t.contributions ?? [],
+            scope: resolved.originByKey.get(key) ?? 'notebook/defaults',
+            layers: resolved.layersByKey.get(key) ?? [],
+            shadowedScopes: resolved.shadowedByKey.get(key) ?? [],
+          };
+        }),
       };
     }
 
@@ -130,8 +156,17 @@ export const wodCatalogLookupTool = defineAgentTool({
 
     return {
       kind: 'tag-type' as const,
+      rulePrecedence: effectiveMode,
       totalCount: items.length,
-      items: items.slice(0, limit),
+      items: items.slice(0, limit).map((tt) => {
+        const key = `tag-type:${tt.name}`;
+        return {
+          ...tt,
+          scope: resolved.originByKey.get(key) ?? 'notebook/defaults',
+          layers: resolved.layersByKey.get(key) ?? [],
+          shadowedScopes: resolved.shadowedByKey.get(key) ?? [],
+        };
+      }),
     };
   },
 });
@@ -145,7 +180,7 @@ const catalogUpsertInputSchema = z.strictObject({
   targetNotebookId: z
     .string()
     .optional()
-    .describe('Target Notebook scope: defaults to "notebook/custom" (personal runtime) or a writable user Notebook.'),
+    .describe('Target Notebook scope: defaults to "global" ("notebook/custom", Global Personal Override across all notebooks) or a writable user Notebook.'),
   markdown: z
     .string()
     .optional()
@@ -292,7 +327,7 @@ export const wodCatalogUpsertTool = defineAgentTool({
   name: 'wod_catalog_upsert',
   title: 'Save Effort, Equipment, or Tag Property Note',
   description:
-    'Create or update a Scoped Property Override (`effort`, `equipment`, `tag`, or `tag-type`) in `notebook/custom` or a shared user Notebook.',
+    'Create or update a Scoped Property Override (`effort`, `equipment`, `tag`, or `tag-type`) in `"global"` (`notebook/custom`, Global Personal Override) or a writable user Notebook.',
   tier: 1,
   domain: 'catalog',
   annotations: {
