@@ -182,17 +182,63 @@ describe('LandingPrototypePage (/proto/landing)', () => {
     expect(screen.getByTestId('landing-auto-demo-toggle').textContent).toContain('Auto-Demo');
   });
 
-  it('renders mobile stacked 3-phase stage and mobile thumb dock below lg', () => {
+  it('renders mobile swipe carousel with persistent runtime bar and 3 synced dock pills below lg', async () => {
     renderLanding(false);
 
     expect(screen.getByTestId('landing-mobile-stage')).toBeTruthy();
-    expect(screen.getByTestId('landing-mobile-pill-markdown')).toBeTruthy();
-    expect(screen.getByTestId('landing-mobile-pill-timer')).toBeTruthy();
-    expect(screen.getByTestId('landing-mobile-pill-data')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-runtime-bar')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-carousel')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-slide-markdown')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-slide-timer')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-slide-data')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('landing-mobile-pill-data'));
-    expect(screen.getByTestId('landing-phase-data-expanded')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('landing-collapse-stage-mobile'));
-    expect(screen.getByTestId('landing-phase-data')).toBeTruthy();
+    const planPill = screen.getByTestId('landing-mobile-pill-markdown');
+    const timePill = screen.getByTestId('landing-mobile-pill-timer');
+    const dataPill = screen.getByTestId('landing-mobile-pill-data');
+
+    expect(planPill.getAttribute('aria-pressed')).toBe('true');
+    expect(timePill.getAttribute('aria-pressed')).toBe('false');
+    expect(dataPill.getAttribute('aria-pressed')).toBe('false');
+
+    // Persistent runtime bar Start + Next drives shared state across Markdown and Data slides
+    fireEvent.click(screen.getByTestId('landing-mobile-runtime-primary'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('landing-mobile-slide-markdown').getAttribute('data-active-lines'),
+      ).toBeTruthy();
+    });
+
+    const countAfterStart = parseRecordCount(
+      screen.getByTestId('landing-data-record-count').textContent,
+    );
+    expect(countAfterStart).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByTestId('landing-mobile-runtime-primary'));
+    await waitFor(() => {
+      expect(
+        parseRecordCount(screen.getByTestId('landing-data-record-count').textContent),
+      ).toBeGreaterThan(countAfterStart);
+    });
+    expect(screen.getAllByTestId('landing-data-record-row').length).toBeGreaterThanOrEqual(1);
+
+    // Dock pill clicks switch active slide cleanly
+    fireEvent.click(timePill);
+    expect(timePill.getAttribute('aria-pressed')).toBe('true');
+    expect(planPill.getAttribute('aria-pressed')).toBe('false');
+
+    // Toggle Timer Stack view and back to Clock, and toggle Markdown Edit mode
+    fireEvent.click(screen.getByTestId('landing-mobile-timer-stack-toggle'));
+    expect(screen.getByTestId('landing-mobile-timer-stack-toggle').textContent).toContain('Clock');
+    fireEvent.click(screen.getByTestId('landing-mobile-timer-stack-toggle'));
+    expect(screen.getByTestId('landing-timer-play-pause')).toBeTruthy();
+
+    fireEvent.click(dataPill);
+    expect(dataPill.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByTestId('landing-mobile-edit-toggle'));
+    expect(screen.getByTestId('landing-mobile-edit-toggle').textContent).toContain('Done');
+
+    // Pause timer cleanly
+    fireEvent.click(screen.getByTestId('landing-timer-play-pause'));
   });
 });

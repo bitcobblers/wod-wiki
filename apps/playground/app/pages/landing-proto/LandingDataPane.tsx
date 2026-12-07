@@ -68,13 +68,13 @@ const METRIC_BADGE_CLASSES: Partial<Record<string, string>> = {
   [MetricType.CurrentRound]: 'border-metric-rounds/40 bg-metric-rounds/15 text-metric-rounds',
 };
 
-function formatDurationCompact(ms: number | undefined): string {
+export function formatDurationCompact(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return '0.0s';
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
   return formatTimeMMSS(ms);
 }
 
-function summarizeOutput(output: IOutputStatement): {
+export function summarizeOutput(output: IOutputStatement): {
   title: string;
   chips: Array<{ key: string; label: string; className: string }>;
   durationMs: number;

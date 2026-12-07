@@ -40,7 +40,7 @@ export interface LandingTimerPaneProps {
   readonly onReset: () => void;
 }
 
-function resolvePolarityBadge(
+export function resolvePolarityBadge(
   polarity: SessionVisualPolarity | undefined,
   status: LandingExecutionStatus,
 ): { label: string; className: string } {

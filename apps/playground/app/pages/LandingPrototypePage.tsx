@@ -31,6 +31,7 @@ import { useLandingRuntime } from './landing-proto/useLandingRuntime';
 import { LandingMarkdownPane } from './landing-proto/LandingMarkdownPane';
 import { LandingTimerPane } from './landing-proto/LandingTimerPane';
 import { LandingDataPane } from './landing-proto/LandingDataPane';
+import { LandingMobileDeck } from './landing-proto/LandingMobileDeck';
 import { LandingWalkthroughBar } from './landing-proto/LandingWalkthroughBar';
 
 export interface LandingPrototypePageProps {
@@ -85,6 +86,7 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
   const [activeExampleId, setActiveExampleId] = useState(LANDING_EXAMPLES[0]!.id);
   const [doc, setDoc] = useState(LANDING_EXAMPLES[0]!.doc);
   const [expandedPhase, setExpandedPhase] = useState<LandingPhase | null>(null);
+  const [mobileActivePhase, setMobileActivePhase] = useState<LandingPhase>('markdown');
   const [editorView, setEditorView] = useState<EditorView | null>(null);
 
   // Walkthrough & Auto-Demo progress state
@@ -179,6 +181,20 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
         if (phase === 'data') {
           setHasExpandedData(true);
         }
+      }
+    },
+    [cancelAutoDemo],
+  );
+
+  const selectMobilePhase = useCallback(
+    (phase: LandingPhase, fromUser = true) => {
+      if (fromUser) cancelAutoDemo();
+      setMobileActivePhase(phase);
+      if (fromUser || phase !== 'markdown') {
+        setHasExpandedAny(true);
+      }
+      if (phase === 'data') {
+        setHasExpandedData(true);
       }
     },
     [cancelAutoDemo],
@@ -290,11 +306,18 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
     (stepId: string) => {
       cancelAutoDemo();
       setManualStepIndex(null);
+      const navigateMobile = !isDesktop;
       if (stepId === 'plan') {
+        if (navigateMobile) {
+          setMobileActivePhase('markdown');
+        }
         handleQuickTweak();
         return;
       }
       if (stepId === 'start') {
+        if (navigateMobile) {
+          selectMobilePhase('timer', true);
+        }
         handleUserStart();
         return;
       }
@@ -307,7 +330,11 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
         return;
       }
       if (stepId === 'expand') {
-        expandPhase('markdown', true);
+        if (navigateMobile) {
+          selectMobilePhase('timer', true);
+        } else {
+          expandPhase('markdown', true);
+        }
         return;
       }
       if (stepId === 'drilldown') {
@@ -317,12 +344,18 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
           }
           window.setTimeout(() => next(), 60);
         }
-        expandPhase('data', true);
+        if (navigateMobile) {
+          selectMobilePhase('data', true);
+        } else {
+          expandPhase('data', true);
+        }
       }
     },
     [
       cancelAutoDemo,
+      isDesktop,
       handleQuickTweak,
+      selectMobilePhase,
       handleUserStart,
       handleUserNext,
       status,
@@ -334,8 +367,22 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
   );
 
   // Refs keep Auto-Demo closures fresh across delayed steps.
-  const runtimeControlsRef = useRef({ start, next, reset, expandPhase });
-  runtimeControlsRef.current = { start, next, reset, expandPhase };
+  const runtimeControlsRef = useRef({
+    start,
+    next,
+    reset,
+    expandPhase,
+    selectMobilePhase,
+    isDesktop,
+  });
+  runtimeControlsRef.current = {
+    start,
+    next,
+    reset,
+    expandPhase,
+    selectMobilePhase,
+    isDesktop,
+  };
 
   const startAutoDemo = useCallback(() => {
     if (isAutoDemoPlaying) {
@@ -346,13 +393,39 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
     cancelAutoDemo();
     setIsAutoDemoPlaying(true);
     setManualStepIndex(null);
-    runtimeControlsRef.current.expandPhase(null, false);
     runtimeControlsRef.current.reset();
 
     const queue = (delayMs: number, fn: () => void) => {
       const id = window.setTimeout(fn, delayMs);
       autoDemoTimersRef.current.push(id);
     };
+
+    if (!runtimeControlsRef.current.isDesktop) {
+      setMobileActivePhase('markdown');
+
+      queue(220, () => {
+        setHasStartedOrStepped(true);
+        runtimeControlsRef.current.start();
+      });
+      queue(1500, () => {
+        runtimeControlsRef.current.selectMobilePhase('timer', false);
+        runtimeControlsRef.current.next();
+      });
+      queue(2800, () => {
+        runtimeControlsRef.current.next();
+      });
+      queue(4200, () => {
+        runtimeControlsRef.current.selectMobilePhase('data', false);
+        runtimeControlsRef.current.next();
+      });
+      queue(6800, () => {
+        setIsAutoDemoPlaying(false);
+        autoDemoTimersRef.current = [];
+      });
+      return;
+    }
+
+    runtimeControlsRef.current.expandPhase(null, false);
 
     queue(220, () => {
       setHasStartedOrStepped(true);
@@ -386,6 +459,7 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
     setHasExpandedData(false);
     setManualStepIndex(null);
     setExpandedPhase(null);
+    setMobileActivePhase('markdown');
     reset();
   }, [cancelAutoDemo, activeExample.doc, reset]);
 
@@ -458,7 +532,7 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
   );
 
   return (
-    <div className="min-h-dvh bg-background text-foreground pb-24 lg:pb-8">
+    <div className="min-h-dvh overflow-x-clip bg-background text-foreground pb-24 lg:pb-8">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 sm:px-6 lg:px-8 lg:pt-5">
         {/* Compact Header */}
         <header className="flex items-center justify-between gap-2">
@@ -659,93 +733,39 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
               </div>
             </div>
           ) : (
-            /* Mobile Stacked Unified 3-Phase Stage */
-            <div
-              data-testid={TEST_IDS.LANDING_MOBILE_STAGE}
-              className="overflow-hidden rounded-2xl border border-border bg-card"
-            >
-              {expandedPhase !== null ? (
-                <div className="flex min-h-[460px] flex-col">
-                  <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => expandPhase(null, true)}
-                      data-testid={TEST_IDS.LANDING_COLLAPSE_STAGE_MOBILE}
-                      className="min-h-10 gap-1.5 rounded-full px-3"
-                    >
-                      <ArrowLeft className="size-3.5" aria-hidden="true" />
-                      <span>All 3</span>
-                    </Button>
-                    <span className="truncate text-xs font-semibold text-foreground">
-                      {expandedTitle}
-                    </span>
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                      {liveEvents.length} rec
-                    </span>
-                  </div>
-                  <div className="min-h-[410px] flex-1">
-                    {expandedPhase === 'markdown' && renderMarkdownPane(true, true)}
-                    {expandedPhase === 'timer' && renderTimerPane(true, true)}
-                    {expandedPhase === 'data' && renderDataPane(true, true)}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col">
-                  <div className="min-h-[155px] bg-card">
-                    {renderMarkdownPane(false, true)}
-                  </div>
-
-                  {/* Subtle diagonal seam divider matching the slanted triptych grammar */}
-                  <div className="relative h-2.5 w-full bg-muted/35" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 100 10"
-                      preserveAspectRatio="none"
-                      className="block h-full w-full"
-                    >
-                      <polygon points="0,0 100,0 100,2 0,10" fill="hsl(var(--card))" />
-                      <line
-                        x1="0"
-                        y1="10"
-                        x2="100"
-                        y2="2"
-                        vectorEffect="non-scaling-stroke"
-                        strokeWidth={1.25}
-                        stroke={seamSignalActive ? 'hsl(var(--primary))' : 'hsl(var(--border))'}
-                      />
-                    </svg>
-                  </div>
-
-                  <div className="min-h-[168px] bg-muted/35">
-                    {renderTimerPane(false, true)}
-                  </div>
-
-                  <div className="relative h-2.5 w-full bg-muted/35" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 100 10"
-                      preserveAspectRatio="none"
-                      className="block h-full w-full"
-                    >
-                      <polygon points="0,8 100,0 100,10 0,10" fill="hsl(var(--card))" />
-                      <line
-                        x1="0"
-                        y1="8"
-                        x2="100"
-                        y2="0"
-                        vectorEffect="non-scaling-stroke"
-                        strokeWidth={1.25}
-                        stroke={seamSignalActive ? 'hsl(var(--primary))' : 'hsl(var(--border))'}
-                      />
-                    </svg>
-                  </div>
-
-                  <div className="min-h-[175px] bg-card">
-                    {renderDataPane(false, true)}
-                  </div>
-                </div>
-              )}
-            </div>
+            <LandingMobileDeck
+              activePhase={mobileActivePhase}
+              onSelectPhase={selectMobilePhase}
+              onUserInteract={cancelAutoDemo}
+              activeExampleLabel={activeExample.label}
+              doc={doc}
+              onDocChange={handleDocChange}
+              activeDocLines={activeDocLines}
+              statementCount={statementCount}
+              parseError={parseError}
+              onViewCreated={setEditorView}
+              theme={isDarkMode ? 'dark' : 'vs'}
+              tweakLabel={activeTweakLabel}
+              canTweak={canTweak}
+              onQuickTweak={handleQuickTweak}
+              editorSlot={editorSlot}
+              runtime={runtime}
+              executionStatus={status}
+              elapsedTime={elapsedTime}
+              canStart={canStart}
+              canNext={canNext}
+              isCompleted={isCompleted}
+              onStart={handleUserStart}
+              onPause={handleUserPause}
+              onNext={handleUserNext}
+              onReset={handleUserReset}
+              liveOutputs={liveOutputs}
+              liveEvents={liveEvents}
+              rowsRun={rowsRun}
+              rowsQueryResult={rowsQueryResult}
+              advancePulseCount={advancePulseCount}
+              seamSignalActive={seamSignalActive}
+            />
           )}
         </ScriptRuntimeProvider>
 
@@ -808,18 +828,19 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
 
       {/* Mobile sticky thumb-zone 3-pill dock */}
       <nav
-        aria-label="Phase expansion controls"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-2.5 py-2 backdrop-blur-sm lg:hidden"
+        aria-label="Phase swipe navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-3 gap-1.5">
           {PHASE_META.map((item) => {
-            const isSelected = expandedPhase === item.phase;
+            const isSelected = mobileActivePhase === item.phase;
             return (
               <button
                 key={item.phase}
                 type="button"
-                onClick={() => togglePhase(item.phase)}
+                onClick={() => selectMobilePhase(item.phase, true)}
                 aria-pressed={isSelected}
+                aria-current={isSelected ? 'step' : undefined}
                 data-testid={`landing-mobile-pill-${item.phase}`}
                 className={cn(
                   'inline-flex min-h-11 items-center justify-center gap-1 rounded-full border px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -833,10 +854,11 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
                 {item.phase === 'data' && liveEvents.length > 0 && (
                   <span
                     className={cn(
-                      'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
+                      'rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums transition-transform duration-300 motion-reduce:transition-none',
                       isSelected
                         ? 'bg-primary-foreground/20 text-primary-foreground'
                         : 'bg-primary/12 text-primary',
+                      seamSignalActive && 'scale-110',
                     )}
                   >
                     {liveEvents.length}

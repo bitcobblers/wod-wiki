@@ -33,7 +33,7 @@ const runtimeLineDeco = Decoration.line({
   },
 });
 
-const landingActiveLineExtension: Extension = [
+export const landingActiveLineExtension: Extension = [
   EditorView.decorations.compute([gutterHighlightsField], (state): DecorationSet => {
     const highlights = state.field(gutterHighlightsField, false);
     if (!highlights || highlights.size === 0) return Decoration.none;

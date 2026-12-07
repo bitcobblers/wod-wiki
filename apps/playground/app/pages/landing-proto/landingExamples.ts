@@ -115,7 +115,7 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
   {
     id: 'expand',
     title: 'Expand phase',
-    body: 'Click any slanted slice or pill below (Plan It, Time It, Drill Down) without losing your live clock or records.',
+    body: 'Click any slanted slice or pill below (or swipe between phases on mobile) without losing your live clock or records.',
     targetPhase: 'markdown',
     actionLabel: 'Open Plan It',
     isComplete: (state) => state.hasExpandedAny,

@@ -41,7 +41,7 @@ export function LandingWalkthroughBar({
     <section
       aria-label="Guided walkthrough and starter examples"
       data-testid={TEST_IDS.LANDING_WALKTHROUGH_BAR}
-      className="rounded-2xl border border-border bg-card p-4 sm:p-5"
+      className="rounded-2xl border border-border bg-card p-3.5 sm:p-5"
     >
       <div className="flex flex-col gap-3 border-b border-border pb-3.5 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Starter workouts">
