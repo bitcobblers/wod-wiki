@@ -496,19 +496,14 @@ export async function saveScopedPropertyOverride(
       if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
         if (input.kind === 'effort') {
           const existingEffort = await tx.readonly('efforts').get(cleanSlug);
-          const isBundledSlug = bundledEfforts.some((e) => e.slug === cleanSlug);
-          if (existingEffort?.registrySource !== 'bundled' && !isBundledSlug) {
+          if (existingEffort?.registrySource !== 'bundled' && !bundledEfforts.some((e) => e.slug === cleanSlug)) {
             const effortPayload = payload as unknown as IEffort;
             await tx.readwrite('efforts').put({
               ...effortPayload,
-              ...(existingEffort?.ownerNoteId && existingEffort.ownerNoteId !== ownerNoteId
-                ? {
-                    id: existingEffort.id,
-                    ownerNoteId: existingEffort.ownerNoteId,
-                    ...(existingEffort.sourceId ? { sourceId: existingEffort.sourceId } : {}),
-                    ...(existingEffort.sourcePath ? { sourcePath: existingEffort.sourcePath } : {}),
-                  }
-                : {}),
+              ...(existingEffort?.id ? { id: existingEffort.id } : {}),
+              ownerNoteId: existingEffort?.ownerNoteId ?? ownerNoteId,
+              sourceId: existingEffort?.sourceId ?? 'efforts',
+              sourcePath: existingEffort?.sourcePath ?? ownerNoteId,
               ...(existingEffort?.createdAt ? { createdAt: existingEffort.createdAt } : {}),
             });
           }
@@ -518,14 +513,10 @@ export async function saveScopedPropertyOverride(
             const equipmentPayload = payload as unknown as IEquipment;
             await tx.readwrite('equipment').put({
               ...equipmentPayload,
-              ...(existingEquipment?.ownerNoteId && existingEquipment.ownerNoteId !== ownerNoteId
-                ? {
-                    id: existingEquipment.id,
-                    ownerNoteId: existingEquipment.ownerNoteId,
-                    ...(existingEquipment.sourceId ? { sourceId: existingEquipment.sourceId } : {}),
-                    ...(existingEquipment.sourcePath ? { sourcePath: existingEquipment.sourcePath } : {}),
-                  }
-                : {}),
+              ...(existingEquipment?.id ? { id: existingEquipment.id } : {}),
+              ownerNoteId: existingEquipment?.ownerNoteId ?? ownerNoteId,
+              sourceId: existingEquipment?.sourceId ?? 'equipment',
+              sourcePath: existingEquipment?.sourcePath ?? ownerNoteId,
               ...(existingEquipment?.createdAt ? { createdAt: existingEquipment.createdAt } : {}),
             });
           }
@@ -539,6 +530,16 @@ export async function saveScopedPropertyOverride(
   );
 
   return overrideRecord;
+}
+
+function toNumericCreatedAt(primary?: number, fallback?: string | number): number {
+  if (typeof primary === 'number') return primary;
+  if (typeof fallback === 'number') return fallback;
+  if (typeof fallback === 'string') {
+    const parsed = Date.parse(fallback);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return Date.now();
 }
 
 export interface DeleteScopedPropertyOverrideInput {
@@ -600,7 +601,8 @@ export async function deleteScopedPropertyOverride(
         if (input.kind === 'effort') {
           const existingEffort = await tx.readonly('efforts').get(cleanSlug);
           if (existingEffort && existingEffort.registrySource === 'user') {
-            const baseNote = await tx.readonly('notes').get(`effort/${cleanSlug}`);
+            const baseNoteId = `effort/${cleanSlug}`;
+            const baseNote = await tx.readonly('notes').get(baseNoteId);
             if (baseNote && baseNote.seedOrigin === 'user') {
               const parsedBase = documentToEffort(baseNote.rawContent);
               if (parsedBase.errors.length === 0) {
@@ -616,13 +618,38 @@ export async function deleteScopedPropertyOverride(
                 });
               }
             } else if (existingEffort.ownerNoteId === ownerNoteId || !baseNote) {
-              await tx.readwrite('efforts').delete(cleanSlug);
+              // WW-235: Removing a personal override must never silently delete a user-created
+              // custom effort definition. Promote legacy override-only records into `effort/<slug>`.
+              const fallbackRaw = existingNote?.rawContent ?? existing?.rawContent ?? effortToMarkdown(existingEffort);
+              const blocks = reconcileNoteBlocks(fallbackRaw, {
+                sourceRevision: 1,
+                registeredWidgets: KNOWN_SECTION_WIDGETS,
+              });
+              await tx.readwrite('notes').put({
+                id: baseNoteId,
+                title: existingEffort.label || cleanSlug,
+                rawContent: fallbackRaw,
+                type: 'effort',
+                sourceRevision: 1,
+                blocks,
+                createdAt: toNumericCreatedAt(existingNote?.createdAt, existingEffort.createdAt),
+                notebookId: GLOBAL_OVERRIDE_SCOPE,
+                notebookIds: [GLOBAL_OVERRIDE_SCOPE],
+                seedOrigin: 'user',
+              });
+              await tx.readwrite('efforts').put({
+                ...existingEffort,
+                ownerNoteId: baseNoteId,
+                sourceId: 'efforts',
+                sourcePath: baseNoteId,
+              });
             }
           }
         } else if (input.kind === 'equipment') {
           const existingEquipment = await tx.readonly('equipment').get(cleanSlug);
           if (existingEquipment && existingEquipment.registrySource === 'user') {
-            const baseNote = await tx.readonly('notes').get(`equipment/${cleanSlug}`);
+            const baseNoteId = `equipment/${cleanSlug}`;
+            const baseNote = await tx.readonly('notes').get(baseNoteId);
             if (baseNote && baseNote.seedOrigin === 'user') {
               const parsedBase = documentToEquipment(baseNote.rawContent);
               if (parsedBase.errors.length === 0) {
@@ -638,7 +665,30 @@ export async function deleteScopedPropertyOverride(
                 });
               }
             } else if (existingEquipment.ownerNoteId === ownerNoteId || !baseNote) {
-              await tx.readwrite('equipment').delete(cleanSlug);
+              // WW-235: Preserve user-created custom equipment definition on override removal.
+              const fallbackRaw = existingNote?.rawContent ?? existing?.rawContent ?? equipmentToMarkdown(existingEquipment);
+              const blocks = reconcileNoteBlocks(fallbackRaw, {
+                sourceRevision: 1,
+                registeredWidgets: KNOWN_SECTION_WIDGETS,
+              });
+              await tx.readwrite('notes').put({
+                id: baseNoteId,
+                title: existingEquipment.label || cleanSlug,
+                rawContent: fallbackRaw,
+                type: 'equipment',
+                sourceRevision: 1,
+                blocks,
+                createdAt: toNumericCreatedAt(existingNote?.createdAt, existingEquipment.createdAt),
+                notebookId: GLOBAL_OVERRIDE_SCOPE,
+                notebookIds: [GLOBAL_OVERRIDE_SCOPE],
+                seedOrigin: 'user',
+              });
+              await tx.readwrite('equipment').put({
+                ...existingEquipment,
+                ownerNoteId: baseNoteId,
+                sourceId: 'equipment',
+                sourcePath: baseNoteId,
+              });
             }
           }
         }

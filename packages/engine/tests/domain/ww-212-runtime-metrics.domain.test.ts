@@ -123,4 +123,76 @@ describe('WW-212 — 21-15-9 movement/rep/load attribution across splits, summar
     const wqlVol = await harness.queryAggregate('sum:totalVolume{} in kg', { anchorNow: HARNESS_EPOCH + 120_000 });
     expect(wqlVol.scalar).toBeCloseTo(1912.5, 1);
   });
+
+  it('WW-212 / WW-200: attributes compound single-line "Rounds of 21-15-9\\n  Thrusters (42.5kg) and Pull-ups"', async () => {
+    harness = await DomainScenarioHarness.create();
+    await harness.definePropertyNote({
+      kind: 'effort',
+      slug: 'thruster',
+      label: 'Thruster',
+      aliases: ['Thrusters'],
+      baseAttributes: { discipline: 'strength', met: 8.0 },
+    });
+    await harness.definePropertyNote({
+      kind: 'effort',
+      slug: 'pull-up',
+      label: 'Pull-up',
+      aliases: ['Pull-ups'],
+      baseAttributes: { discipline: 'gymnastics', met: 8.0 },
+    });
+
+    const { note } = await harness.authorNote({
+      id: 'ww212-fran-compound',
+      title: 'Fran Compound',
+      rawContent: '# Fran Compound\n\n```time\nRounds of 21-15-9\n  Thrusters (42.5kg) and Pull-ups\n```\n',
+    });
+
+    const run = await harness.prepareAndRunSession({
+      noteId: note.id,
+      sessionId: 'sess-ww212-compound',
+      startedAt: HARNESS_EPOCH,
+      advances: [10_000],
+      maxNexts: 30,
+    });
+
+    const splits = selectSplitSegmentEvents(run.events);
+    expect(splits).toHaveLength(6);
+    expect(splits.map((s) => s.effortSlug)).toEqual([
+      'thruster',
+      'pull-up',
+      'thruster',
+      'pull-up',
+      'thruster',
+      'pull-up',
+    ]);
+    expect(
+      splits.some(
+        (s) =>
+          s.effortSlug === 'and-pull-ups'
+          || s.metrics.some((m) => m.type === 'effort' && typeof m.value === 'string' && /^and\b/i.test(m.value)),
+      ),
+    ).toBe(false);
+
+    const summary = computeRowsRunSummary({
+      resultId: run.sessionId,
+      noteId: note.id,
+      timestamp: HARNESS_EPOCH,
+      events: run.events,
+    });
+    expect(summary.totalReps).toBe(90);
+    expect(summary.totalVolume).toBeCloseTo(1912.5, 1);
+    expect(summary.movementRollup.map((m) => m.effortSlug).sort()).toEqual(['pull-up', 'thruster']);
+
+    const wqlReps = await harness.queryAggregate('sum:reps{}', { anchorNow: HARNESS_EPOCH + 120_000 });
+    expect(wqlReps.scalar).toBe(90);
+
+    const wqlRepsByEffort = await harness.queryAggregate('sum:reps{} by {effort}', { anchorNow: HARNESS_EPOCH + 120_000 });
+    expect(wqlRepsByEffort.series.map((s) => [s.label, s.points[0]?.value]).sort()).toEqual([
+      ['pull-up', 45],
+      ['thruster', 45],
+    ]);
+
+    const wqlVol = await harness.queryAggregate('sum:totalVolume{} in kg', { anchorNow: HARNESS_EPOCH + 120_000 });
+    expect(wqlVol.scalar).toBeCloseTo(1912.5, 1);
+  });
 });

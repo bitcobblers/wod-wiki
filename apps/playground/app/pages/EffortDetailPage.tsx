@@ -1019,7 +1019,7 @@ export function EffortDetailPage() {
                 onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
                 onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
                 onRevertOverride={(scope) => {
-                  if (scope === GLOBAL_OVERRIDE_SCOPE && hasDefaultLayer) {
+                  if (scope === GLOBAL_OVERRIDE_SCOPE && (hasDefaultLayer || scopedLayers.layers.length <= 1)) {
                     setDeleteError(null);
                     setConfirmDeleteOpen(true);
                   } else {

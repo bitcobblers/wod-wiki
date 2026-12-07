@@ -162,4 +162,32 @@ describe('inline rounds normalization (parser output)', () => {
         expect(rounds!.children).toEqual([[thrusters!.id], [pullups!.id]]);
         expect(cooldown!.parent).toBeUndefined();
     });
+
+    it('WW-212 / WW-200: splits compound "and" / "&" / "+" movements under Rounds parents', () => {
+        for (const source of [
+            'Rounds of 21-15-9\n  Thrusters (42.5kg) and Pull-ups',
+            '21-15-9\nThrusters (42.5kg) and Pull-ups',
+            '21-15-9 Thrusters (42.5kg) & Pull-ups',
+        ]) {
+            const script = parseScript(source);
+            expect(script.statements).toHaveLength(3);
+            const [rounds, thrusters, pullups] = script.statements;
+            expect(rounds!.children).toEqual([[thrusters!.id], [pullups!.id]]);
+            expect(thrusters!.parent).toBe(rounds!.id);
+            expect(pullups!.parent).toBe(rounds!.id);
+            expect(metricOf(thrusters!, MetricType.Effort)?.value).toBe('Thrusters');
+            expect(metricOf(thrusters!, MetricType.Resistance)?.value).toEqual({ amount: 42.5, unit: 'kg' });
+            expect(metricOf(pullups!, MetricType.Effort)?.value).toBe('Pull-ups');
+        }
+    });
+
+    it('WW-212: preserves standalone compound phrases without a Rounds parent', () => {
+        const script = parseScript('Thrusters (42.5kg) and Pull-ups');
+        expect(script.statements).toHaveLength(1);
+        const [stmt] = script.statements;
+        expect(stmt!.metrics.rawMetrics.filter(m => m.type === MetricType.Effort).map(m => m.value)).toEqual([
+            'Thrusters',
+            'and Pull-ups',
+        ]);
+    });
 });

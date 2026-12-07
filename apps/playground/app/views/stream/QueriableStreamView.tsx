@@ -1284,7 +1284,6 @@ export function QueriableStreamView({
       setSavedTick(t => t + 1)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      setActionError(msg)
       toast({
         title: 'Publish / Export failed',
         description: msg,

@@ -199,6 +199,7 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
           variant: 'destructive',
         }),
       );
+      expect(screen.queryByText('Action failed')).toBeNull();
 
       // Ref guard must be cleared after error so retry works, still blocking double clicks
       toastSpy.mockClear();

@@ -144,7 +144,7 @@ export function PropertyLayerStrip({
         </div>
       )}
 
-      {(isInspectingReadOnly || isShadowingNotebook || (activeLayer && !activeLayer.readOnly && onRevertOverride)) && (
+      {(isInspectingReadOnly || isShadowingNotebook || (activeLayer && !activeLayer.readOnly && layers.length > 1 && onRevertOverride)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
             {isInspectingReadOnly && (
@@ -181,7 +181,7 @@ export function PropertyLayerStrip({
                   : 'Use Notebook Rule'}
               </Button>
             )}
-            {activeLayer && !activeLayer.readOnly && onRevertOverride && (
+            {activeLayer && !activeLayer.readOnly && layers.length > 1 && onRevertOverride && (
               <Button
                 type="button"
                 size="sm"
