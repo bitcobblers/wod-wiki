@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
     isRpcLibraryState,
+    parseLibraryBrowsePayload,
     parseOpenNotebookPayload,
     type RpcLibraryState,
 } from '../RpcMessages';
@@ -17,6 +18,29 @@ import {
 const validLibrary: RpcLibraryState = {
     type: 'rpc-library-state',
     entries: [{ notebookId: 'crossfit-programming', title: 'CrossFit Programming', href: '/collections/crossfit-programming', itemCount: 12 }],
+    view: 'notebook',
+    activeNotebook: {
+        notebookId: 'crossfit-programming',
+        title: 'CrossFit Programming',
+        href: '/notebook/crossfit-programming',
+        sort: 'newest',
+        filter: { runnableOnly: true, tag: 'metcon' },
+        availableTags: [{ tag: 'metcon', count: 8 }],
+        jumpBuckets: [{ key: '2026', label: '2026', count: 8, firstIndex: 0 }],
+        totalCount: 12,
+        filteredCount: 8,
+        offset: 0,
+        limit: 24,
+        items: [
+            {
+                noteId: 'n-1',
+                title: 'Fran',
+                href: '/notebook/crossfit-programming/fran',
+                blockCount: 1,
+                runnableCount: 1,
+            },
+        ],
+    },
 };
 
 describe('parseOpenNotebookPayload', () => {
@@ -48,8 +72,55 @@ describe('isRpcLibraryState', () => {
         expect(wire({ type: 'rpc-library-state' })).toBe(false);
         expect(wire({ type: 'rpc-library-state', entries: 'all' })).toBe(false);
         expect(wire({ type: 'rpc-library-state', entries: [{ notebookId: 'x', title: 7, href: '/c', itemCount: 0 }] })).toBe(false);
+        expect(wire({ type: 'rpc-library-state', entries: [], view: 'unknown' })).toBe(false);
+        expect(wire({
+            type: 'rpc-library-state',
+            entries: [],
+            view: 'notebook',
+            activeNotebook: { ...validLibrary.activeNotebook, href: 'https://evil.example' },
+        })).toBe(false);
         expect(wire({ type: 'rpc-library-state', entries: [null] })).toBe(false);
         expect(wire(null)).toBe(false);
         expect(wire('rpc-library-state')).toBe(false);
+    });
+});
+
+describe('parseLibraryBrowsePayload', () => {
+    it('accepts valid browse actions, sort keys, filters, and sender-relative hrefs', () => {
+        expect(parseLibraryBrowsePayload({ action: 'list-notebooks' })).toEqual({ action: 'list-notebooks' });
+        expect(parseLibraryBrowsePayload({ action: 'open-notebook', notebookId: 'girls', href: '/notebook/girls' })).toEqual({
+            action: 'open-notebook',
+            notebookId: 'girls',
+            href: '/notebook/girls',
+        });
+        expect(parseLibraryBrowsePayload({
+            action: 'set-query',
+            notebookId: 'girls',
+            sort: 'title-asc',
+            filter: { runnableOnly: true, tag: 'metcon', jump: 'F' },
+            offset: 24,
+        })).toEqual({
+            action: 'set-query',
+            notebookId: 'girls',
+            sort: 'title-asc',
+            filter: { runnableOnly: true, tag: 'metcon', jump: 'F' },
+            offset: 24,
+        });
+        expect(parseLibraryBrowsePayload({ action: 'open-note', href: '/notebook/girls/fran' })).toEqual({
+            action: 'open-note',
+            href: '/notebook/girls/fran',
+        });
+        expect(parseLibraryBrowsePayload({ action: 'back' })).toEqual({ action: 'back' });
+    });
+
+    it('drops unknown actions, off-origin hrefs, bad sorts, and negative offsets', () => {
+        expect(parseLibraryBrowsePayload({ action: 'drop-table' })).toBeNull();
+        expect(parseLibraryBrowsePayload({ action: 'open-note', href: 'https://evil.example' })).toBeNull();
+        expect(parseLibraryBrowsePayload({ action: 'open-note' })).toBeNull();
+        expect(parseLibraryBrowsePayload({ action: 'open-notebook' })).toBeNull();
+        expect(parseLibraryBrowsePayload({ action: 'set-query', sort: 'random' })).toBeNull();
+        expect(parseLibraryBrowsePayload({ action: 'set-query', offset: -1 })).toBeNull();
+        expect(parseLibraryBrowsePayload({ action: 'set-query', offset: 1.5 })).toBeNull();
+        expect(parseLibraryBrowsePayload(null)).toBeNull();
     });
 });

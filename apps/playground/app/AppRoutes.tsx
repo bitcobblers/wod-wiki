@@ -5,6 +5,7 @@ import { AppContent } from './AppContent';
 import CalcAuthoringPrototypePage from './pages/CalcAuthoringPrototypePage';
 import QueryBlockComposerPrototypePage from './pages/QueryBlockComposerPrototypePage';
 import LandingPrototypePage from './pages/LandingPrototypePage';
+import CastLibraryPrototypePage from './pages/CastLibraryPrototypePage';
 import { PlaygroundLandingPage } from './pages/PlaygroundLandingPage';
 import { SyntaxView } from './views/SyntaxView';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -46,6 +47,7 @@ export function AppRoutes({ searchHandlerRef, canvasRouteList = [], rootUnavaila
       <Route path="/proto/calc-authoring" element={<CalcAuthoringPrototypePage />} />
       <Route path="/proto/query-block-composer" element={<QueryBlockComposerPrototypePage />} />
       <Route path="/proto/landing" element={<LandingPrototypePage />} />
+      <Route path="/proto/cast-library" element={<CastLibraryPrototypePage />} />
 
       <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
       <Route path="/settings/appearance" element={<AppContent searchHandlerRef={searchHandlerRef} />} />

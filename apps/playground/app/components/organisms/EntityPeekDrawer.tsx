@@ -74,6 +74,7 @@ import {
 } from '@bitcobblers/wod-wiki-lang';
 import { selectSplitSegmentEvents, WQL_TYPED_TAG_KEYS } from '@bitcobblers/wod-wiki-wql';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
+import { WodBlockCard } from '@/components/molecules/WodBlockCard';
 import { registerRenderedPeekState } from '@/agent/surfaceBridges';
 import { useStickyBoundaryOffset } from '@/panels/page-shells';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
@@ -636,7 +637,7 @@ const UnrecognizedQuickCreateForm: React.FC<{
     }
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.SyntheticEvent) => {
     event.preventDefault();
     const cleanSlug = slug.trim().toLowerCase();
     const cleanLabel = label.trim() || cleanSlug;
@@ -2554,9 +2555,12 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Workout Preview
                   </h3>
-                  <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs leading-relaxed text-foreground">
-                    {data.wodBlock}
-                  </pre>
+                  <WodBlockCard
+                    dialect="time"
+                    content={data.wodBlock}
+                    size="compact"
+                    maxLines={8}
+                  />
                 </div>
               )}
 

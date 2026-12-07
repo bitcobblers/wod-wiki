@@ -78,18 +78,27 @@ export const ReceiverApp: React.FC = () => {
   clockSnapshotRef.current = clockSnapshot;
   const workbenchStateRef = useRef(workbenchState);
   workbenchStateRef.current = workbenchState;
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
 
   const lastModeRef = useRef<string | null>(null);
   const lastTitleRef = useRef<string | undefined>(undefined);
   const modeStartRef = useRef<number>(Date.now());
 
+  useEffect(() => {
+    document.documentElement.classList.add('dark');
+  }, []);
+
   const libraryVisible =
     library !== null &&
-    library.entries.length > 0 &&
+    (library.entries.length > 0 || (library.view === 'notebook' && library.activeNotebook != null)) &&
     (!sessionConnected ||
       workbenchState.mode === 'idle' ||
       (workbenchState.mode === 'preview' &&
         (!workbenchState.previewData || workbenchState.previewData.blocks.length === 0)));
+
+  const libraryVisibleRef = useRef(libraryVisible);
+  libraryVisibleRef.current = libraryVisible;
 
   const wakeRemoteControls = useCallback(() => {
     setControlsIdleHidden(false);
@@ -176,7 +185,7 @@ export const ReceiverApp: React.FC = () => {
     [sendCommand],
   );
 
-  const { getFocusProps, setFocusedId } = useSpatialNavigation({
+  const { focusedId, getFocusProps, setFocusedId, reset } = useSpatialNavigation({
     enabled: sessionConnected,
     initialFocusId:
       workbenchState.mode === 'preview'
@@ -207,6 +216,10 @@ export const ReceiverApp: React.FC = () => {
               sendCommand({ kind: 'stop-request' });
             } else if (workbenchStateRef.current.mode === 'active') {
               sendEvent('stop');
+            } else if (workbenchStateRef.current.mode === 'preview' && libraryRef.current !== null) {
+              sendEvent('library-browse', { action: 'back' });
+            } else if (libraryVisibleRef.current && libraryRef.current?.view === 'notebook') {
+              sendEvent('library-browse', { action: 'list-notebooks' });
             }
             return;
           case 'values':
@@ -321,11 +334,38 @@ export const ReceiverApp: React.FC = () => {
       </div>
     ) : null;
 
+  const librarySurfaceKey = libraryVisible
+    ? library?.view === 'notebook' && library.activeNotebook
+      ? `notebook:${library.activeNotebook.notebookId}`
+      : 'notebooks'
+    : null;
+  const prevLibrarySurfaceKeyRef = useRef<string | null>(null);
+  const focusedIdRef = useRef<string | null>(focusedId);
+  focusedIdRef.current = focusedId;
+
   useEffect(() => {
     if (libraryVisible) {
-      setFocusedId('library-0');
+      if (prevLibrarySurfaceKeyRef.current !== librarySurfaceKey) {
+        prevLibrarySurfaceKeyRef.current = librarySurfaceKey;
+        if (library?.view === 'notebook' && library.activeNotebook) {
+          reset(library.activeNotebook.items.length > 0 ? 'lib-note-0' : 'lib-empty-clear');
+        } else {
+          reset('library-0');
+        }
+      } else if (library?.view === 'notebook' && library.activeNotebook) {
+        const nb = library.activeNotebook;
+        const cur = focusedIdRef.current;
+        if (nb.items.length === 0 && (cur?.startsWith('lib-note-') || cur?.startsWith('lib-page-'))) {
+          setFocusedId('lib-empty-clear');
+        } else if (cur === 'lib-page-prev' && nb.offset === 0) {
+          setFocusedId(nb.items.length > 0 ? 'lib-note-0' : 'lib-back');
+        } else if (cur === 'lib-page-next' && nb.offset + nb.items.length >= nb.filteredCount) {
+          setFocusedId(nb.items.length > 0 ? 'lib-note-0' : 'lib-back');
+        }
+      }
       return;
     }
+    prevLibrarySurfaceKeyRef.current = null;
     if (clockSnapshot?.entry) {
       setFocusedId('entry-digit-1');
       return;
@@ -345,10 +385,13 @@ export const ReceiverApp: React.FC = () => {
     }
   }, [
     libraryVisible,
+    librarySurfaceKey,
+    library,
     workbenchState.mode,
     workbenchState.previewData,
     clockSnapshot?.entry,
     clockSnapshot?.phase,
+    reset,
     setFocusedId,
   ]);
 
@@ -632,13 +675,15 @@ export const ReceiverApp: React.FC = () => {
 
   if (libraryVisible && library) {
     return (
-      <div className="h-screen w-screen overflow-hidden bg-black text-white">
+      <div className="h-screen w-screen overflow-hidden bg-background text-foreground">
         {dpadFlash && (
           <div className="pointer-events-none fixed inset-0 z-50 bg-primary/10 animate-in fade-in duration-150" />
         )}
         <ReceiverLibraryPanel
           library={library}
+          focusedId={focusedId}
           onOpenNotebook={(href) => sendEvent('open-notebook', { href })}
+          onLibraryBrowse={(payload) => sendEvent('library-browse', payload)}
           getFocusProps={getFocusProps}
         />
         {renderSenderStaleBadge()}
@@ -651,14 +696,14 @@ export const ReceiverApp: React.FC = () => {
 
   if (!sessionConnected || workbenchState.mode === 'idle') {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-black font-mono uppercase tracking-[0.5em] text-white/60">
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-background font-mono uppercase tracking-[0.5em] text-muted-foreground">
         <div className="animate-pulse">Wod.Wiki // {connectionStatus}</div>
         <div className="mt-8 flex items-center gap-4 font-mono tracking-normal normal-case">
-          <ClockControlModeToggle className="font-mono text-xs text-white/50" />
+          <ClockControlModeToggle className="font-mono text-xs text-muted-foreground" />
           <button
             type="button"
             onClick={() => setKeyCheckOpen(true)}
-            className="font-mono text-xs text-white/50 underline underline-offset-4 hover:text-white/80"
+            className="font-mono text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >
             Key check
           </button>
@@ -678,6 +723,8 @@ export const ReceiverApp: React.FC = () => {
           previewData={workbenchState.previewData}
           getFocusProps={getFocusProps}
           onBlockSelect={(blockId, index) => sendSelectBlock(blockId, index)}
+          onBack={library ? () => sendEvent('library-browse', { action: 'back' }) : undefined}
+          backLabel={library?.activeNotebook?.title ?? 'Library'}
         />
         {renderSenderStaleBadge()}
         {renderClockBoard()}

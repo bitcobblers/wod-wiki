@@ -109,7 +109,7 @@ describe('ReceiverPreviewPanel', () => {
   });
 
   it('renders content preview when provided', () => {
-    render(
+    const { container } = render(
       <ReceiverPreviewPanel
         previewData={makePreviewData([
           { id: 'block-1', title: 'Fran', contentPreview: '21-15-9\nThrusters 95/65' },
@@ -118,6 +118,6 @@ describe('ReceiverPreviewPanel', () => {
     );
 
     expect(screen.getByText(/21-15-9/)).toBeDefined();
-    expect(screen.getByText(/Thrusters 95\/65/)).toBeDefined();
+    expect(container.textContent).toContain('Thrusters 95/65');
   });
 });

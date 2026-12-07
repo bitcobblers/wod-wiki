@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useCastTransport } from '@/contexts/CastTransportContext';
-import { sharedCastSessionManager } from '@/hooks/useCastSignaling';
+import { formatCastPreviewLines, sharedCastSessionManager } from '@/hooks/useCastSignaling';
 import type { EditorSection } from '@bitcobblers/wod-wiki-ui/extensions';
 import type { RpcWorkbenchUpdate, RpcMessage } from '@/services/cast/rpc/RpcMessages';
 import type { EditorState } from '@codemirror/state';
@@ -55,7 +55,7 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
           : '';
 
       const lines = content.split('\n').filter(l => l.trim().length > 0);
-      const contentPreview = lines.slice(0, 3).join('\n');
+      const contentPreview = formatCastPreviewLines(content, 6, 80);
 
       // Extract a timer hint from the first line that looks like a duration (e.g. "10:00")
       const timerMatch = content.match(/^(\d{1,2}:\d{2}(?::\d{2})?)/m);

@@ -49,6 +49,7 @@ import { resolveStreamProfile } from './views/stream/streamProfile'
 import { applyRouteWqlConfig, useAppliedRouteWqlConfig } from './lib/routeWqlConfig'
 import { PaletteQuerySettings } from './components/organisms/wql/PaletteQuerySettings'
 import { CastButtonRpc } from '@/components/organisms/cast/CastButtonRpc'
+import { LibraryCastBridge } from '@/components/organisms/cast/LibraryCastBridge'
 import { GlobalHaltedRunBar } from './components/organisms/GlobalHaltedRunBar'
 import { CanvasPage } from '@/panels/page-shells'
 import { ChallengeHeaderBadge } from './components/molecules/ChallengeHeaderBadge'
@@ -535,6 +536,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       <PaletteShell />
       <CreateReferenceFromLabelHost />
       <SyncActivityNotifier />
+      <LibraryCastBridge />
     </SidebarLayout>
   )
 }
