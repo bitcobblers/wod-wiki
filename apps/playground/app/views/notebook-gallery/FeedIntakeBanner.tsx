@@ -163,6 +163,9 @@ export function FeedInspectCard({
     }
 
     let active = true;
+    if (!registeredFeed) {
+      setProbed(null);
+    }
     setProbing(true);
     setProbeError(null);
     setOfflineFallbackNote(false);
@@ -358,6 +361,7 @@ export function FeedInspectCard({
         className="rounded-xl border border-border bg-card p-4 sm:p-5 flex items-center gap-3 text-sm text-muted-foreground"
         data-testid={testId}
         aria-live="polite"
+        aria-busy="true"
       >
         <Loader2 className="size-4 animate-spin text-primary shrink-0" aria-hidden="true" />
         <span className="min-w-0 break-all">

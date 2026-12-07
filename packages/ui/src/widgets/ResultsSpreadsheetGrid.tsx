@@ -671,7 +671,7 @@ function formatCellDisplay(row: SpreadsheetSplitRow, colId: string): string {
     case 'offset':
       return `+${formatSummaryDurationMMSS(row.offsetSec * 1000)}`;
     case 'volume':
-      return row.volume !== null ? `${formatNum(row.volume, 0)} ${row.volumeUnit}` : '—';
+      return row.volume !== null ? `${formatNum(row.volume, 1)} ${row.volumeUnit}` : '—';
     case 'e1rm':
       return row.e1rm !== null ? `${formatNum(row.e1rm, 1)} ${row.e1rmUnit}` : '—';
     case 'power':
@@ -1556,7 +1556,7 @@ export function ResultsSpreadsheetGrid({
                         } else if (col.id === 'load' && footerTotals.maxLoad !== null) {
                           summaryCell = `max ${formatNum(footerTotals.maxLoad, 1)} ${footerTotals.loadUnit}`;
                         } else if (col.id === 'volume' && footerTotals.totalVolume > 0) {
-                          summaryCell = `${formatNum(footerTotals.totalVolume, 0)} ${footerTotals.volumeUnit}`;
+                          summaryCell = `${formatNum(footerTotals.totalVolume, 1)} ${footerTotals.volumeUnit}`;
                         } else if (col.id === 'distance' && footerTotals.totalDist > 0) {
                           summaryCell = `${formatNum(footerTotals.totalDist, 1)} ${footerTotals.distUnit}`;
                         } else if (col.id === 'split' && footerTotals.totalSplitSec > 0) {

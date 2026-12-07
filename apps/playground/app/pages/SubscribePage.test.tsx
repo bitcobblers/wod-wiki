@@ -247,8 +247,10 @@ describe('SubscribePage (WW-013)', () => {
       fireEvent.change(input, { target: { value: customUrl } });
       await act(async () => {
         fireEvent.click(inspectBtn);
+        // Same-tick synchronous rapid double-click before React re-render
+        fireEvent.click(inspectBtn);
       });
-      // Rapid second click while probing must not re-fire probeFeedManifest
+      // Post-render click while disabled/probing must also not re-fire
       fireEvent.click(inspectBtn);
 
       expect(probeSpy).toHaveBeenCalledTimes(1);
@@ -307,6 +309,53 @@ describe('SubscribePage (WW-013)', () => {
       });
       expect(subBtn.disabled).toBe(false);
       expect(subBtn.getAttribute('aria-busy')).toBe('false');
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it('WW-207: resets Inspect Feed on probe error and clears stale manifest when probing a second URL', async () => {
+    const firstUrl = 'https://first.example.org/workouts/';
+    const secondUrl = 'https://second.example.org/workouts/';
+    const probeSpy = vi
+      .spyOn(feedCatalogModule, 'probeFeedManifest')
+      .mockResolvedValueOnce(
+        makeProbedManifest({
+          url: firstUrl,
+          name: 'First Feed',
+        }),
+      )
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const host = await renderWithPlaygroundHost(<SubscribePage />, { route: '/subscribe' });
+    try {
+      const main = document.querySelector('main') as HTMLElement;
+      const input = screen.getByLabelText('Feed directory URL') as HTMLInputElement;
+      const inspectBtn = screen.getByTestId(TEST_IDS.SUBSCRIBE_INSPECT_BUTTON) as HTMLButtonElement;
+
+      fireEvent.change(input, { target: { value: firstUrl } });
+      await act(async () => {
+        fireEvent.click(inspectBtn);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER).textContent).toContain('First Feed');
+      });
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
+
+      fireEvent.change(input, { target: { value: secondUrl } });
+      await act(async () => {
+        fireEvent.click(inspectBtn);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER).textContent).toContain('Feed Probe Failed');
+      });
+      expect(probeSpy).toHaveBeenCalledTimes(2);
+      expect(inspectBtn.disabled).toBe(false);
+      expect(inspectBtn.getAttribute('aria-busy')).toBe('false');
+      expect(inspectBtn.textContent).toContain('Inspect Feed');
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
     } finally {
       await host.cleanup();
     }

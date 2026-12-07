@@ -12,11 +12,13 @@ import type { BlockIndexRow, Note } from '@/types/storage'
 import type { IEffort, RowsRun, RowsQueryResult } from '@bitcobblers/wod-wiki-wql'
 import { isNoteEditable, notebookOfItem, notebookOriginOfItem, notebooksOfItem, selectSplitSegmentEvents } from '@bitcobblers/wod-wiki-wql'
 import {
+  createMetricOwnershipLedger,
   formatDurationMMSS,
   getNotebookCapabilities,
   isStructuralContainerEffort,
   resolveNoteOwnership,
   type EventRecord,
+  type IMetric,
   type NotePlacement,
   type ResolvedNoteOwnership,
   type StoredOutputStatement,
@@ -836,7 +838,13 @@ function extractRunMetrics(run: RowsRun) {
       let eventExplicitVolume: { val: number; unit: string } | undefined
       let eventLoad: { val: number; unit: string } | undefined
       let eventReps = 0
-      for (const m of event.metrics as MetricLike[]) {
+      let visibleMetrics: readonly MetricLike[]
+      try {
+        visibleMetrics = createMetricOwnershipLedger(event.metrics as unknown as readonly IMetric[]).visible() as readonly MetricLike[]
+      } catch {
+        visibleMetrics = event.metrics as MetricLike[]
+      }
+      for (const m of visibleMetrics) {
         const classified = classifyMetric(m)
         if (!classified) continue
         if (classified.kind === 'sessionLoad') {
@@ -864,8 +872,8 @@ function extractRunMetrics(run: RowsRun) {
         if (eventExplicitVolume) {
           segmentLoadTotal += eventExplicitVolume.val
           segmentLoadUnit ??= eventExplicitVolume.unit
-        } else if (eventLoad) {
-          segmentLoadTotal += eventReps > 0 ? eventReps * eventLoad.val : eventLoad.val
+        } else if (eventLoad && eventReps > 0) {
+          segmentLoadTotal += eventReps * eventLoad.val
           segmentLoadUnit ??= eventLoad.unit
         }
       }

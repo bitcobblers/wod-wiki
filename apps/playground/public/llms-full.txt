@@ -165,6 +165,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "block",
       "note",
       "plane",
+      "text",
       "domain",
       "format",
       "equipment",

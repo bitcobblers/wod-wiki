@@ -1,6 +1,6 @@
 import type { Tree } from '@lezer/common';
 import type { ICodeStatement, IMetric } from '@bitcobblers/wod-wiki-core';
-import { MetricContainer, MetricType } from '@bitcobblers/wod-wiki-core';
+import { MetricContainer, MetricType, isStructuralContainerEffort } from '@bitcobblers/wod-wiki-core';
 import { classifyStatements, resolveFusedEffortReferences } from './semantic-classifier';
 import type { ParseReferences } from './semantic-classifier';
 import { extractSyntaxFacts } from './syntax-parser';
@@ -38,7 +38,7 @@ export function extractStatementsRaw(
 ): ICodeStatement[] {
   const { source, tree } = resolveSourceInput(sourceOrTree, treeArg);
   const facts = extractSyntaxFacts(source, tree);
-  return normalizeInlineRounds(classifyStatements(facts, references));
+  return normalizeInlineRounds(adoptUnindentedChildren(classifyStatements(facts, references)));
 }
 
 /**
@@ -75,14 +75,130 @@ export function extractStatements(
   const statements = classifyStatements(facts, references);
   dialectStack.processAll(statements, sport);
   resolveFusedEffortReferences(statements, references);
-  return normalizeInlineRounds(statements);
+  return normalizeInlineRounds(adoptUnindentedChildren(statements));
+}
+
+function hasNonStructuralPayload(stmt: ICodeStatement): boolean {
+  return stmt.metrics.rawMetrics.some(m => {
+    if (
+      m.type === MetricType.Rounds ||
+      m.type === MetricType.Rep ||
+      m.type === MetricType.Hint ||
+      m.type === MetricType.Text ||
+      m.type === MetricType.Group
+    ) {
+      return false;
+    }
+    if (m.type === MetricType.Effort) {
+      return typeof m.value === 'string' && !isStructuralContainerEffort(m.value);
+    }
+    return true;
+  });
+}
+
+function isBareRoundsHeader(stmt: ICodeStatement): boolean {
+  if (stmt.children.length > 0) return false;
+  if (stmt.metrics.some(m => m.type === MetricType.Duration)) return false;
+  if (hasNonStructuralPayload(stmt)) return false;
+  if (stmt.metrics.some(m => m.type === MetricType.Rounds)) return true;
+  // Handle "Rounds of N" where semantic-classifier stripped "Rounds of" leaving only RepMetric
+  const hasRep = stmt.metrics.some(m => m.type === MetricType.Rep);
+  return hasRep && typeof stmt.text === 'string' && /^\s*rounds?\s+of\b/i.test(stmt.text);
+}
+
+function isAdoptableMovementLine(stmt: ICodeStatement): boolean {
+  if (stmt.children.length > 0) return false;
+  if (stmt.metrics.some(m => m.type === MetricType.Rounds || m.type === MetricType.Duration)) return false;
+  if (isBareRoundsHeader(stmt)) return false;
+  return stmt.metrics.rawMetrics.some(m => {
+    if (m.type === MetricType.Action || m.type === MetricType.Resistance || m.type === MetricType.Distance) {
+      return true;
+    }
+    if (m.type === MetricType.Effort) {
+      return typeof m.value === 'string' && !isStructuralContainerEffort(m.value);
+    }
+    return false;
+  });
+}
+
+/**
+ * When a bare rounds/rep-scheme header (`21-15-9`, `(21-15-9)`, `FOR TIME (21-15-9)`,
+ * `3 rounds`, `Rounds of 21`) has no indented children and is immediately followed
+ * by contiguous unindented movement lines, attach those movement lines as its children
+ * so reps, movements, and loads remain properly attributed across rounds.
+ */
+function adoptUnindentedChildren(statements: ICodeStatement[]): ICodeStatement[] {
+  if (statements.length < 2) return statements;
+  const byId = new Map(statements.map(s => [s.id, s]));
+
+  for (let i = 0; i < statements.length; i++) {
+    const header = statements[i]!;
+    if (!isBareRoundsHeader(header)) continue;
+    if (header.line === undefined) continue;
+
+    const adoptedIds: number[] = [];
+    let prevLine: number = header.line;
+    for (let j = i + 1; j < statements.length; j++) {
+      const candidate = statements[j]!;
+      if (candidate.parent !== header.parent) break;
+      if (candidate.line === undefined || candidate.line !== prevLine + 1) break;
+      if (!isAdoptableMovementLine(candidate)) break;
+      adoptedIds.push(candidate.id);
+      prevLine = candidate.line;
+    }
+
+    if (adoptedIds.length === 0) continue;
+    const adoptedSet = new Set(adoptedIds);
+
+    if (header.parent !== undefined) {
+      const enclosing = byId.get(header.parent);
+      if (enclosing) {
+        enclosing.children = enclosing.children
+          .map(group => group.filter(id => !adoptedSet.has(id)))
+          .filter(group => group.length > 0);
+      }
+    }
+
+    const groups: number[][] = [];
+    for (const childId of adoptedIds) {
+      const child = byId.get(childId)!;
+      child.parent = header.id;
+      const isCompose = child.metrics.rawMetrics.some(
+        m => m.type === MetricType.Group && m.value === 'compose',
+      );
+      if (isCompose && groups.length > 0) {
+        groups[groups.length - 1]!.push(childId);
+      } else {
+        groups.push([childId]);
+      }
+    }
+    header.children = groups;
+    header.isLeaf = false;
+  }
+
+  return statements;
 }
 
 function isInlineRoundsPrescription(stmt: ICodeStatement): boolean {
   if (stmt.children.length > 0) return false;
-  return stmt.metrics.some(m => m.type === MetricType.Rounds)
-    && stmt.metrics.some(m => m.type === MetricType.Rep)
-    && !stmt.metrics.some(m => m.type === MetricType.Duration);
+  if (!stmt.metrics.some(m => m.type === MetricType.Rounds)) return false;
+  if (!stmt.metrics.some(m => m.type === MetricType.Rep)) return false;
+  if (stmt.metrics.some(m => m.type === MetricType.Duration)) return false;
+  if (hasNonStructuralPayload(stmt)) return true;
+
+  // Preserve asymmetrical "(5) 3" where a distinct scalar Rep token follows a Rounds token,
+  // but never split a bare rep-scheme header ("21-15-9", "(21-15-9)", "Rounds of 21-15-9")
+  // into a phantom empty child.
+  const repMetrics = stmt.metrics.rawMetrics.filter(m => m.type === MetricType.Rep);
+  if (repMetrics.length === 1) {
+    const roundsMetric = stmt.metrics.rawMetrics.find(m => m.type === MetricType.Rounds);
+    const roundsRaw = roundsMetric ? stmt.metricMeta.get(roundsMetric)?.raw : undefined;
+    const repRaw = stmt.metricMeta.get(repMetrics[0]!)?.raw;
+    if (repRaw !== undefined && roundsRaw !== undefined && repRaw !== roundsRaw && !roundsRaw.includes('-')) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function cloneStatement(stmt: ICodeStatement): ICodeStatement {

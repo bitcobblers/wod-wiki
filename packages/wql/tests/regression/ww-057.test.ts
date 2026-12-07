@@ -21,8 +21,8 @@ function makeSessionRows(resultId: string, noteId: string, effortSlug: string, t
   return toEventRows(logs, { noteId, resultId, blockContentId: `bc-${resultId}`, workoutTimestamp: ts });
 }
 
-describe('WW-057 — :session{text:...} ignored filter must not narrow results', () => {
-  it('keeps all sessions when text: is reported as ignored on :session', async () => {
+describe('WW-057 — :session ignored filter must not narrow results (and WW-220 :session{text:...} filters cleanly)', () => {
+  it('keeps all sessions when an unsupported key like type: is reported as ignored on :session', async () => {
     const rows = [
       ...makeSessionRows('sess-ww057-a', 'note-1', 'kettlebell-swing', BASE_TS),
       ...makeSessionRows('sess-ww057-b', 'note-1', 'burpee', BASE_TS + 60_000),
@@ -44,8 +44,13 @@ describe('WW-057 — :session{text:...} ignored filter must not narrow results',
       { getAllEfforts: async () => [] },
     );
 
-    const result = await service.runQuery(':session{text:fran}');
-    expect(result.advisories?.some((a) => /text/i.test(a.message))).toBe(true);
-    expect(result.find?.runs).toHaveLength(2);
+    const ignoredResult = await service.runQuery(':session{type:fran}');
+    expect(ignoredResult.advisories?.some((a) => /type/i.test(a.message))).toBe(true);
+    expect(ignoredResult.find?.runs).toHaveLength(2);
+
+    // WW-220: text: is now supported on :session and filters without ignored-filter advisories
+    const textResult = await service.runQuery(':session{text:kettlebell}');
+    expect(textResult.advisories).toBeUndefined();
+    expect(textResult.find?.runs?.map((r) => r.resultId)).toEqual(['sess-ww057-a']);
   });
 });

@@ -471,7 +471,6 @@ export class DomainScenarioHarness {
     );
     runtime.analyticsContext = analyticsContext;
     runtime.setAnalyticsEngine(engine);
-
     runtime.subscribeToOutput(() => {});
     runtime.do(new StartSessionAction());
     if (

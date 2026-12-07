@@ -1315,3 +1315,119 @@ describe('toEntry — WW-181 custom override effort & equipment slugs', () => {
     expect(entry.effort).toEqual({ slug: 'snatch', label: 'Snatch' })
   })
 })
+
+describe('rowsRunToEntry — WW-212 volume, reps, and ownership ledger', () => {
+  const t0 = new Date('2026-12-01T10:00:00Z').getTime()
+
+  it('renders Volume: 1,912.5 kg, 90 reps, and 6 splits for 21-15-9 Thrusters 42.5 kg + Pull-ups', () => {
+    const events: EventRecord[] = []
+    let cursor = t0
+    for (const reps of [21, 15, 9]) {
+      events.push({
+        id: `ww212:t:${reps}`,
+        resultId: 'res-ww212-1',
+        noteId: 'note-fran',
+        timestamp: cursor,
+        grain: 'event',
+        outputType: 'segment',
+        effortSlug: 'thruster',
+        timeSpan: { started: cursor, ended: cursor + 20_000 },
+        metrics: [
+          { type: 'effort', value: 'Thrusters', origin: 'parser' },
+          { type: 'rep', value: reps, origin: 'compiler' },
+          { type: 'resistance', value: { amount: 42.5, unit: 'kg' }, unit: 'kg', origin: 'parser' },
+        ],
+      } as unknown as EventRecord)
+      cursor += 20_000
+      events.push({
+        id: `ww212:p:${reps}`,
+        resultId: 'res-ww212-1',
+        noteId: 'note-fran',
+        timestamp: cursor,
+        grain: 'event',
+        outputType: 'segment',
+        effortSlug: 'pull-up',
+        timeSpan: { started: cursor, ended: cursor + 15_000 },
+        metrics: [
+          { type: 'effort', value: 'Pull-ups', origin: 'parser' },
+          { type: 'rep', value: reps, origin: 'compiler' },
+        ],
+      } as unknown as EventRecord)
+      cursor += 15_000
+    }
+
+    const entry = rowsRunToEntry({
+      resultId: 'res-ww212-1',
+      noteId: 'note-fran',
+      timestamp: t0,
+      durationMs: cursor - t0,
+      events,
+    })
+
+    expect(entry.subtitle).toContain('Volume: 1,912.5 kg')
+    expect(entry.subtitle).toContain('90 reps')
+    expect(entry.subtitle).toContain('6 splits')
+    expect(entry.execution?.loadLbs).toBeCloseTo(1912.5, 1)
+    expect(entry.execution?.volumeUnit).toBe('kg')
+    expect(entry.execution?.reps).toBe(90)
+  })
+
+  it('never renders raw per-rep load (42.5 kg) as Volume when a segment has 0 reps', () => {
+    const entry = rowsRunToEntry({
+      resultId: 'res-ww212-zero-reps',
+      noteId: 'note-fran',
+      timestamp: t0,
+      events: [
+        {
+          id: 'ww212-zr:0',
+          resultId: 'res-ww212-zero-reps',
+          noteId: 'note-fran',
+          timestamp: t0,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'thruster',
+          timeSpan: { started: t0, ended: t0 + 10_000 },
+          metrics: [
+            { type: 'effort', value: 'Thrusters', origin: 'parser' },
+            { type: 'resistance', value: { amount: 42.5, unit: 'kg' }, unit: 'kg', origin: 'parser' },
+          ],
+        } as unknown as EventRecord,
+      ],
+    })
+
+    expect(entry.subtitle).not.toContain('Volume:')
+    expect(entry.subtitle).not.toContain('42.5 kg')
+    expect(entry.execution?.loadLbs).toBeUndefined()
+  })
+
+  it('uses ownership-visible metrics so user rep overrides are not double-counted with planned reps', () => {
+    const entry = rowsRunToEntry({
+      resultId: 'res-ww212-override',
+      noteId: 'note-fran',
+      timestamp: t0,
+      events: [
+        {
+          id: 'ww212-ov:0',
+          resultId: 'res-ww212-override',
+          noteId: 'note-fran',
+          timestamp: t0,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'thruster',
+          timeSpan: { started: t0, ended: t0 + 20_000 },
+          metrics: [
+            { type: 'effort', value: 'Thrusters', origin: 'parser' },
+            { type: 'rep', value: 21, origin: 'compiler' },
+            { type: 'rep', value: 18, origin: 'user' },
+            { type: 'resistance', value: { amount: 42.5, unit: 'kg' }, unit: 'kg', origin: 'parser' },
+          ],
+        } as unknown as EventRecord,
+      ],
+    })
+
+    expect(entry.execution?.reps).toBe(18)
+    expect(entry.execution?.loadLbs).toBeCloseTo(18 * 42.5, 1)
+    expect(entry.subtitle).toContain('18 reps')
+    expect(entry.subtitle).toContain('Volume: 765 kg')
+  })
+})

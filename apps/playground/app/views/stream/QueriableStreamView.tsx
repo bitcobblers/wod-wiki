@@ -265,6 +265,7 @@ function StreamQueryStatus({
   matched,
   total,
   excludedCatalog,
+  excludedPlayground,
   countsPending,
   applied,
   ignored,
@@ -282,6 +283,7 @@ function StreamQueryStatus({
   matched: number
   total: number
   excludedCatalog: number
+  excludedPlayground: number
   countsPending: boolean
   applied: number
   ignored: number
@@ -312,6 +314,19 @@ function StreamQueryStatus({
     </>
   ) : null
 
+  const playgroundNote = !countsPending && excludedPlayground > 0 ? (
+    <>
+      <span aria-hidden="true">·</span>
+      <span
+        data-testid={TEST_IDS.STREAM_EXCLUDED_PLAYGROUND}
+        title="Playground and sample notes are excluded from :note{} by default. Use :playground{} or source:playground to view them."
+        className="text-muted-foreground tabular-nums"
+      >
+        {excludedPlayground.toLocaleString()} playground/sample {excludedPlayground === 1 ? 'note' : 'notes'} excluded
+      </span>
+    </>
+  ) : null
+
   if (!showDiagnostics) {
     return (
       <div
@@ -333,6 +348,7 @@ function StreamQueryStatus({
           </>
         )}
         {catalogNote}
+        {playgroundNote}
       </div>
     )
   }
@@ -375,6 +391,7 @@ function StreamQueryStatus({
         </>
       )}
       {catalogNote}
+      {playgroundNote}
       {advisories.map(advisory => (
         <p key={advisory} className="w-full break-words text-warning">
           {advisory}
@@ -632,7 +649,7 @@ export function QueriableStreamView({
   )
   // The run's own stage counts (scope population vs matches) — captured from
   // the engine's stage callback, never a second scan.
-  const [stages, setStages] = useState<{ selected: number; matched: number; excludedCatalog?: number } | undefined>(undefined)
+  const [stages, setStages] = useState<{ selected: number; matched: number; excludedCatalog?: number; excludedPlayground?: number } | undefined>(undefined)
   // The committed run's query-leg `by {}` dims — stored together with the
   // results they grouped; null when that run carried no query grouping.
   const [queryRunDims, setQueryRunDims] = useState<string[] | null>(null)
@@ -756,7 +773,7 @@ export function QueriableStreamView({
     const created = await notebookService.create(name, description, icon)
     setSavedTick(t => t + 1)
     if (created?.slug) {
-      navigate(notebookPath(created.slug))
+      void navigate(notebookPath(created.slug))
     }
     return created
   }, [navigate])
@@ -810,7 +827,7 @@ export function QueriableStreamView({
         (canonicalNotebookSlug(notebookSlugParam) === slug || notebookSlugParam === slug)
       ) {
         registerNotebookTitle(notebookSlugParam, null)
-        navigate(ROUTE_PATTERNS.notebooks, { replace: true })
+        void navigate(ROUTE_PATTERNS.notebooks, { replace: true })
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
@@ -1425,12 +1442,14 @@ export function QueriableStreamView({
       setStages(undefined)
       setRuntimeQueryError(null)
       let runExcludedCatalog = 0
+      let runExcludedPlayground = 0
       activeEngine
         .query(
           effectiveQuery,
           next => {
             if (!cancelled) {
               runExcludedCatalog = next.excludedCatalog ?? 0
+              runExcludedPlayground = next.excludedPlayground ?? 0
               setStages(next)
             }
           },
@@ -1456,6 +1475,7 @@ export function QueriableStreamView({
               query: effectiveQuery,
               entries: results,
               ...(runExcludedCatalog > 0 ? { excludedCatalogCount: runExcludedCatalog } : {}),
+              ...(runExcludedPlayground > 0 ? { excludedPlaygroundCount: runExcludedPlayground } : {}),
             })
             setSavedTick((prev) => prev) // keep reference clean
           }
@@ -2361,6 +2381,7 @@ export function QueriableStreamView({
           matched={entries.length}
           total={Math.max(stages?.selected ?? 0, entries.length)}
           excludedCatalog={stages?.excludedCatalog ?? 0}
+          excludedPlayground={stages?.excludedPlayground ?? 0}
           countsPending={!parsed.error && (!hasSettledRun || (loading && !stages) || awaitingFeedEntries)}
           applied={appliedFilters}
           ignored={ignoredFilters}
@@ -2694,7 +2715,7 @@ export function QueriableStreamView({
                               onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
                               subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
                               onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
-                              onPublishFeed={() => void handlePublishOutboundFeed()}
+                              onPublishFeed={() => handlePublishOutboundFeed()}
                               publishing={publishingFeed}
                               onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
                               onEditNotebook={(e) => void handleOpenEditNotebook(e)}
@@ -2749,7 +2770,7 @@ export function QueriableStreamView({
                           onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
                           subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
                           onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
-                          onPublishFeed={() => void handlePublishOutboundFeed()}
+                          onPublishFeed={() => handlePublishOutboundFeed()}
                           publishing={publishingFeed}
                           onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
                           onEditNotebook={(e) => void handleOpenEditNotebook(e)}

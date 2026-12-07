@@ -566,6 +566,9 @@ export const PlaygroundAgentProvider: React.FC = () => {
               ...(matchedStream?.excludedCatalogCount
                 ? { excludedCatalogCount: matchedStream.excludedCatalogCount }
                 : {}),
+              ...(matchedStream?.excludedPlaygroundCount
+                ? { excludedPlaygroundCount: matchedStream.excludedPlaygroundCount }
+                : {}),
               ...(includeSamples && matchedStream
                 ? {
                     entries: matchedStream.entries.slice(0, 50).map((e) => ({

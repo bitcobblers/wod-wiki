@@ -328,4 +328,30 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
 
     await storage.close();
   });
+
+  it('listScopedPropertyOverrides normalizes slug casing and notebookId (WW-175)', async () => {
+    const storage = createRealSqlStorage();
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'Kettlebell-Swing',
+      rawContent: '---\nslug: kettlebell-swing\nlabel: KB Swing\nbaseAttributes:\n  met: 10\n---\n',
+    });
+
+    const found = await listScopedPropertyOverrides(storage, {
+      kind: 'effort',
+      slug: '  Kettlebell-Swing ',
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0]?.notebookId).toBe('notebook/custom');
+
+    const byNotebook = await listScopedPropertyOverrides(storage, {
+      notebookId: 'custom',
+      kind: 'effort',
+      slug: 'kettlebell-swing',
+    });
+    expect(byNotebook).toHaveLength(1);
+
+    await storage.close();
+  });
 });

@@ -177,6 +177,8 @@ export class AnalyticsTransformer {
           sourceStatementId: output.sourceStatementId,
           sourceBlockKey: output.sourceBlockKey,
           completionReason: output.completionReason,
+          ...(output.blockType !== undefined ? { blockType: output.blockType } : {}),
+          ...(output.isContainer !== undefined ? { isContainer: output.isContainer } : {}),
         },
         spanType: output.outputType ?? 'segment'
       };

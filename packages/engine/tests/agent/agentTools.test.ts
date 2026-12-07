@@ -563,6 +563,45 @@ describe('@bitcobblers/wod-wiki-engine/agent — 28 portable domain tools', () =
       expect(lookup.totalCount).toBe(baseCount + 1);
       expect(storeEfforts).toHaveLength(baseCount + 1);
       expect(new Set(storeEfforts.map((e) => e.slug)).size).toBe(baseCount + 1);
+
+      // WW-214: net-new notebook/custom effort is mirrored to the efforts store while
+      // same-slug bundled overrides never overwrite bundled entries in efforts store.
+      const persistedEfforts = await ctx.storage.readonly('efforts').getAll();
+      expect(persistedEfforts.map((e) => e.slug)).toEqual([`${target.slug}-custom`]);
+      expect(persistedEfforts[0]?.registrySource).toBe('user');
+    } finally {
+      await close();
+    }
+  });
+
+  it('WW-214: wod_catalog_upsert into notebook/custom writes to efforts store and matches lookup/query counts', async () => {
+    const { ctx, close } = await createTestAgentContext();
+    try {
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'effort',
+          slug: 'landmine-press',
+          label: 'Landmine Press',
+          met: 6.5,
+          discipline: 'strength',
+          targetNotebookId: 'notebook/custom',
+        },
+        ctx,
+      );
+
+      const stored = await ctx.storage.readonly('efforts').get('landmine-press');
+      expect(stored).toBeDefined();
+      expect(stored?.registrySource).toBe('user');
+      expect(stored?.baseAttributes.met).toBe(6.5);
+
+      const lookup = await wodCatalogLookupTool.execute({ kind: 'effort', slug: 'landmine-press' }, ctx);
+      expect(lookup.totalCount).toBe(1);
+      expect(lookup.items[0]?.scope).toBe('notebook/custom');
+
+      const stores = buildQueryServiceStoresFromStorage(ctx.storage, { coalesce: false });
+      const queryEfforts = await stores.effortStore!.getAllEfforts();
+      expect(queryEfforts.filter((e) => e.slug === 'landmine-press')).toHaveLength(1);
+      expect(queryEfforts).toHaveLength(bundledEfforts.length + 1);
     } finally {
       await close();
     }

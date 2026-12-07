@@ -265,4 +265,45 @@ describe('WW-094: count:note{} and by {month} bucketing', () => {
     const byWeek = await qs.runQuery('count:note{} by {week}', opts);
     expect(byWeek.stages.excludedCatalog).toBe(1);
   });
+
+  it('WW-229: discloses excluded playground/sample notes honestly alongside excludedCatalogCount on unscoped :note{}', async () => {
+    const samplePlaygroundNote: Note = {
+      id: 'sample-note-1',
+      title: 'Sample Fran',
+      rawContent: '# Sample Fran\n',
+      blocks: {},
+      createdAt: Date.UTC(2026, 0, 15, 12, 0, 0),
+      sourceRevision: 1,
+      type: 'playground',
+      tags: ['sample'],
+    };
+    const effortRow: Note = {
+      id: 'effort-burpee',
+      title: 'Burpee',
+      rawContent: '# Burpee\n',
+      blocks: {},
+      createdAt: 3100,
+      sourceRevision: 1,
+      type: 'note',
+      sourceId: 'efforts',
+      sourcePath: 'markdown/efforts/burpee.md',
+      seedOrigin: 'seed',
+    };
+    const qs = makeNoteQueryService([janNote, samplePlaygroundNote, effortRow]);
+    const opts = { context: { instant: Date.UTC(2026, 3, 1, 12, 0, 0), timeZone: 'UTC' } };
+
+    const findRes = await qs.runFind(parseQuery(':note{}') as Parameters<QueryService['runFind']>[0]);
+    expect(findRes.notes.map((n) => n.id)).toEqual(['note-jan-1']);
+    expect(findRes.excludedCatalogCount).toBe(1);
+    expect(findRes.excludedPlaygroundCount).toBe(1);
+
+    const byWeek = await qs.runQuery('count:note{} by {week}', opts);
+    expect(byWeek.stages.excludedCatalog).toBe(1);
+    expect(byWeek.stages.excludedPlayground).toBe(1);
+
+    // Explicit :playground{} opt-in returns playground/sample notes with zero excludedPlaygroundCount
+    const pgRes = await qs.runFind(parseQuery(':playground{}') as Parameters<QueryService['runFind']>[0]);
+    expect(pgRes.notes.map((n) => n.id)).toEqual(['sample-note-1']);
+    expect(pgRes.excludedPlaygroundCount).toBeUndefined();
+  });
 });

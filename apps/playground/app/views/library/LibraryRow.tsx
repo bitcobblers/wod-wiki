@@ -6,6 +6,7 @@
  * The Add-to-today action is a creation flow (not navigation); it is wired
  * in the Library page, not the row.
  */
+import { useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowUpRight, FileTextIcon, PlayIcon, BarChart3Icon, PlusIcon, Activity, Trophy, Layers, Dumbbell, Rss, LayoutDashboard, Flame, FlaskConical, BookOpen, FolderInput, Tag as TagIcon, Globe, Lock, CloudDownload, Loader2, Copy, Share2, Pencil, Trash2, MoreHorizontal, ShieldCheck } from 'lucide-react'
 import { getNotebookCapabilities, isSystemReadOnlyNotebook } from '@bitcobblers/wod-wiki-core'
@@ -62,7 +63,7 @@ export interface LibraryRowProps {
   /** True while this row's feed/notebook subscription sync is in flight. */
   subscribing?: boolean
   onCloneRemote?: (entry: Entry) => void
-  onPublishFeed?: (entry: Entry) => void
+  onPublishFeed?: (entry: Entry) => void | Promise<unknown>
   /** True while outbound feed publish / export is in flight (WW-132). */
   publishing?: boolean
   onTogglePublicNotebook?: (entry: Entry) => void
@@ -458,7 +459,7 @@ interface RowActionsProps {
   /** True while this row's feed/notebook subscription sync is in flight. */
   subscribing?: boolean
   onCloneRemote?: (entry: Entry) => void
-  onPublishFeed?: (entry: Entry) => void
+  onPublishFeed?: (entry: Entry) => void | Promise<unknown>
   /** True while outbound feed publish / export is in flight (WW-132). */
   publishing?: boolean
   onTogglePublicNotebook?: (entry: Entry) => void
@@ -479,6 +480,9 @@ interface RowActionsProps {
 
 function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession }: RowActionsProps) {
   const navigate = useNavigate()
+  const publishInFlightRef = useRef(false)
+  const [localPublishing, setLocalPublishing] = useState(false)
+  const isPublishing = Boolean(publishing || localPublishing)
   const compareHref = entryCompareHref(entry)
   const notebookHref = entryNotebookHref(entry)
   const canAdd = entryCanAddToToday(entry) && !!onAddToToday
@@ -547,14 +551,25 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
       {hasPublish && (
         <button
           type="button"
-          disabled={Boolean(publishing)}
-          aria-busy={Boolean(publishing)}
-          onClick={() => onPublishFeed!(entry)}
+          disabled={isPublishing}
+          aria-busy={isPublishing}
+          onClick={() => {
+            if (isPublishing || publishInFlightRef.current || !onPublishFeed) return
+            const result = onPublishFeed(entry)
+            if (result && typeof (result as Promise<unknown>).then === 'function') {
+              publishInFlightRef.current = true
+              setLocalPublishing(true)
+              void Promise.resolve(result).finally(() => {
+                publishInFlightRef.current = false
+                setLocalPublishing(false)
+              })
+            }
+          }}
           data-testid={TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED}
           className="h-8 max-lg:min-h-11 px-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait"
         >
-          {publishing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Share2 className="size-3.5" aria-hidden="true" />}
-          <span>{publishing ? 'Exporting…' : 'Publish / Export'}</span>
+          {isPublishing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Share2 className="size-3.5" aria-hidden="true" />}
+          <span>{isPublishing ? 'Exporting…' : 'Publish / Export'}</span>
         </button>
       )}
       {hasCloneRemote && (

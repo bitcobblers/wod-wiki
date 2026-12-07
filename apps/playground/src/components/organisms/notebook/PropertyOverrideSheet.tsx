@@ -66,48 +66,55 @@ export function PropertyOverrideSheet({
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadTargets = useCallback(async () => {
-    try {
-      const [allNotes, overrides] = await Promise.all([
-        activeStorage.readonly('notes').getAll(),
-        listScopedPropertyOverrides(activeStorage, { kind, slug }),
-      ]);
-      const overriddenNotebooks = new Set(overrides.map((o) => o.notebookId));
-      setCustomHasOverride(overriddenNotebooks.has('notebook/custom'));
+  const loadTargets = useCallback(
+    async (isCancelled?: () => boolean) => {
+      try {
+        const [allNotes, overrides] = await Promise.all([
+          activeStorage.readonly('notes').getAll(),
+          listScopedPropertyOverrides(activeStorage, { kind, slug }),
+        ]);
+        if (isCancelled?.()) return;
+        const overriddenNotebooks = new Set(overrides.map((o) => o.notebookId));
+        setCustomHasOverride(overriddenNotebooks.has('notebook/custom'));
 
-      const rows: TargetNotebookItem[] = [];
-      const seen = new Set<string>(['notebook/custom']);
-      for (const n of allNotes) {
-        const isTargetNotebook =
-          isPublishableNotebookLanding(n) ||
-          (n.id.startsWith('notebook/') &&
-            n.type === 'notebook' &&
-            !isNonPublishableNotebook(n.id) &&
-            n.feedOrigin !== 'feed' &&
-            n.seedOrigin !== 'seed');
-        if (isTargetNotebook) {
-          const nbId = toNotebookId(n.id);
-          if (seen.has(nbId)) continue;
-          seen.add(nbId);
-          rows.push({
-            id: nbId,
-            slug: notebookSlugFromId(nbId),
-            title: n.title || notebookSlugFromId(nbId),
-            hasExistingOverride: overriddenNotebooks.has(nbId),
-          });
+        const rows: TargetNotebookItem[] = [];
+        const seen = new Set<string>(['notebook/custom']);
+        for (const n of allNotes) {
+          const isTargetNotebook =
+            isPublishableNotebookLanding(n) ||
+            (n.id.startsWith('notebook/') &&
+              n.type === 'notebook' &&
+              !isNonPublishableNotebook(n.id) &&
+              n.feedOrigin !== 'feed' &&
+              n.seedOrigin !== 'seed');
+          if (isTargetNotebook) {
+            const nbId = toNotebookId(n.id);
+            if (seen.has(nbId)) continue;
+            seen.add(nbId);
+            rows.push({
+              id: nbId,
+              slug: notebookSlugFromId(nbId),
+              title: n.title || notebookSlugFromId(nbId),
+              hasExistingOverride: overriddenNotebooks.has(nbId),
+            });
+          }
         }
+        setTargets(rows);
+      } catch {
+        // Ignore transient errors
       }
-      setTargets(rows);
-    } catch {
-      // Ignore transient errors
-    }
-  }, [activeStorage, kind, slug]);
+    },
+    [activeStorage, kind, slug],
+  );
 
   useEffect(() => {
-    if (open) {
-      setFormError(null);
-      void loadTargets();
-    }
+    if (!open) return;
+    let cancelled = false;
+    setFormError(null);
+    void loadTargets(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [open, loadTargets]);
 
   const handleSelectTarget = async (targetNotebookId: string) => {
@@ -121,6 +128,13 @@ export function PropertyOverrideSheet({
         rawContent,
         title: label,
       });
+      if (targetNotebookId === 'notebook/custom') {
+        setCustomHasOverride(true);
+      } else {
+        setTargets((prev) =>
+          prev.map((nb) => (nb.id === targetNotebookId ? { ...nb, hasExistingOverride: true } : nb)),
+        );
+      }
       toast({
         title: 'Override saved',
         description:

@@ -21,6 +21,8 @@ export interface StreamResultSnapshot {
   entries: Entry[]
   /** Entity-catalog records excluded by default from unscoped `:note{}` (WW-094 / WW-162). */
   excludedCatalogCount?: number
+  /** Playground/sample notes excluded by default from unscoped `:note{}` (WW-229). */
+  excludedPlaygroundCount?: number
 }
 
 let snapshot: StreamResultSnapshot | null = null

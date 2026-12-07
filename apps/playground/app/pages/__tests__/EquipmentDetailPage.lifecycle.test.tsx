@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { listScopedPropertyOverrides, saveScopedPropertyOverride } from '@bitcobblers/wod-wiki-engine';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { TEST_IDS } from '@/lib/testIds';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
@@ -121,5 +122,110 @@ describe('EquipmentDetailPage — custom deletion & create-mode draft lifecycle 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     });
     expect(readCreateDraft('equipment', 'qa-draft-eq')).toBeNull();
+  });
+
+  it('WW-175 & WW-226: EquipmentDetailPage Personal Runtime override shows Active + Remove on reopen and custom delete cleans up overrides', async () => {
+    host = await renderWithPlaygroundHost(
+      <>
+        <EquipmentDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        route: '/equipment/kettlebell',
+        routePath: '/equipment/:slug',
+        world: {
+          propertyNotes: [
+            {
+              kind: 'equipment',
+              slug: 'kettlebell',
+              label: 'Kettlebell',
+              seedOrigin: 'seed',
+            },
+          ],
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EQUIPMENT_DETAIL_SOURCE).textContent).toBe('Bundled');
+    });
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.L3_EQUIPMENT_OVERRIDE));
+    fireEvent.click(await screen.findByTestId('override-target-notebook/custom'));
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EQUIPMENT_DETAIL_SOURCE).textContent).toBe('Custom');
+    });
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.L3_EQUIPMENT_OVERRIDE));
+    await waitFor(() => {
+      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Active');
+      expect(screen.getByTestId('override-remove-notebook/custom')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId('override-remove-notebook/custom'));
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EQUIPMENT_DETAIL_SOURCE).textContent).toBe('Bundled');
+    });
+
+    await commitReferenceNote({
+      kind: 'equipment',
+      slug: 'heavy-sled',
+      title: 'Heavy Sled',
+      expectedSourceRevision: 0,
+      rawContent: [
+        '---',
+        'type: equipment',
+        'id: equipment-user-heavy-sled',
+        'slug: heavy-sled',
+        'label: Heavy Sled',
+        'registrySource: user',
+        '---',
+        '# Heavy Sled',
+      ].join('\n'),
+    });
+    await saveScopedPropertyOverride(host.storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'equipment',
+      slug: 'heavy-sled',
+      title: 'Heavy Sled',
+      rawContent: [
+        '---',
+        'type: equipment',
+        'id: equipment-user-heavy-sled',
+        'slug: heavy-sled',
+        'label: Heavy Sled',
+        '---',
+        '# Heavy Sled Override',
+      ].join('\n'),
+    });
+
+    const sharedStorage = host.storage;
+    await host.cleanup();
+    cleanup();
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <EquipmentDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        storage: sharedStorage,
+        route: '/equipment/heavy-sled',
+        routePath: '/equipment/:slug',
+      },
+    );
+
+    fireEvent.click(await screen.findByTestId(TEST_IDS.EQUIPMENT_DETAIL_DELETE_BTN));
+    await screen.findByTestId('equipment-delete-dialog');
+    fireEvent.click(screen.getByTestId('equipment-delete-confirm'));
+
+    await waitFor(() => {
+      expect(host!.getLocation().pathname).toBe('/equipment');
+    });
+    expect(await host.storageService.getEquipment('heavy-sled')).toBeUndefined();
+    expect(await host.storageService.getNote('equipment/heavy-sled')).toBeUndefined();
+    expect(await host.storageService.getNote('override/custom/equipment/heavy-sled')).toBeUndefined();
+    expect(
+      await listScopedPropertyOverrides(host.storage, { kind: 'equipment', slug: 'heavy-sled' }),
+    ).toHaveLength(0);
   });
 });

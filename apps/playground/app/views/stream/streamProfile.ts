@@ -256,6 +256,14 @@ export const SESSIONS_STREAM_PROFILE: StreamProfile = {
   emptyMessage: 'No completed session results recorded in this period.',
   // Session results are stamped with the day they were recorded.
   calendarCapable: true,
+  legacy: {
+    keys: ['text'],
+    toQuery: (search: URLSearchParams) => {
+      const text = search.get('text')?.trim()
+      return text ? salvagePlainTextQuery(text, 'session') : null
+    },
+    salvageQ: (q: string) => salvagePlainTextQuery(q, 'session'),
+  },
 }
 
 export const PLAYGROUNDS_STREAM_PROFILE: StreamProfile = {

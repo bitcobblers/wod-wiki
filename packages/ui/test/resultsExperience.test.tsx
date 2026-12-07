@@ -895,4 +895,103 @@ describe('Results Experience Phase 2 UI components', () => {
     );
     expect(rawCompoundContainer.textContent ?? '').toContain('Thrusters and Pull-ups');
   });
+
+  it('WW-212: Workout Complete SessionSummaryCard and ResultsSpreadsheetGrid render 90 reps, 1,912.5 kg volume, and 6 attributed splits', () => {
+    const t0 = 1_735_689_600_000;
+    const rounds = [21, 15, 9];
+    const events: EventRecord[] = [];
+    let cursor = t0;
+    rounds.forEach((repCount, rIdx) => {
+      const roundNum = rIdx + 1;
+      events.push({
+        id: `ww212:t:${roundNum}`,
+        resultId: 'res-ww212-ui',
+        noteId: 'note-fran',
+        grain: 'event',
+        outputType: 'segment',
+        blockType: 'effort',
+        isContainer: false,
+        sourceBlockKey: `thr-${roundNum}`,
+        effortSlug: 'thruster',
+        stackLevel: 2,
+        timestamp: cursor,
+        timeSpan: { started: cursor, ended: cursor + 20_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'Thrusters', image: 'Thrusters', origin: 'parser', metadata: { effortSlug: 'thruster' } },
+          { type: 'rep' as never, value: repCount, origin: 'compiler' },
+          { type: 'resistance' as never, value: { amount: 42.5, unit: 'kg' }, unit: 'kg', image: '42.5 kg', origin: 'parser' },
+          { type: 'current-round' as never, value: roundNum, origin: 'tracked' },
+        ],
+      } as unknown as EventRecord);
+      cursor += 20_000;
+      events.push({
+        id: `ww212:p:${roundNum}`,
+        resultId: 'res-ww212-ui',
+        noteId: 'note-fran',
+        grain: 'event',
+        outputType: 'segment',
+        blockType: 'effort',
+        isContainer: false,
+        sourceBlockKey: `pu-${roundNum}`,
+        effortSlug: 'pull-up',
+        stackLevel: 2,
+        timestamp: cursor,
+        timeSpan: { started: cursor, ended: cursor + 15_000 },
+        metrics: [
+          { type: 'effort' as never, value: 'Pull-ups', image: 'Pull-ups', origin: 'parser', metadata: { effortSlug: 'pull-up' } },
+          { type: 'rep' as never, value: repCount, origin: 'compiler' },
+          { type: 'current-round' as never, value: roundNum, origin: 'tracked' },
+        ],
+      } as unknown as EventRecord);
+      cursor += 15_000;
+    });
+    events.push({
+      id: 'res-ww212-ui:summary:totalVolume',
+      resultId: 'res-ww212-ui',
+      noteId: 'note-fran',
+      grain: 'summary',
+      outputType: 'analytics',
+      timestamp: cursor,
+      metrics: [{ type: 'totalVolume' as never, value: 1912.5, unit: 'kg', metadata: { canonicalKey: 'totalVolume' } }],
+    } as unknown as EventRecord);
+
+    const run: RowsRun = {
+      resultId: 'res-ww212-ui',
+      noteId: 'note-fran',
+      timestamp: t0,
+      durationMs: cursor - t0,
+      events,
+    };
+
+    const { container: cardContainer } = render(
+      <SessionSummaryCard run={run} noteTitle="Fran 42.5kg" readOnly />,
+    );
+    const kpisText = cardContainer.querySelector('[data-testid="session-summary-kpis"]')?.textContent ?? '';
+    expect(kpisText).toContain('1,912.5 kg');
+    expect(kpisText).toContain('90');
+    expect(kpisText).toContain('across 6 segments');
+
+    const movementsText = cardContainer.querySelector('[data-testid="session-summary-movements"]')?.textContent ?? '';
+    expect(movementsText).toContain('Thruster');
+    expect(movementsText).toContain('45 reps');
+    expect(movementsText).toContain('1,912.5 kg');
+    expect(movementsText).toContain('Pull Up');
+
+    const { container: gridContainer } = render(
+      <ResultsSpreadsheetGrid run={run} activeTab="splits" readOnly />,
+    );
+    fireEvent.click(screen.getByTestId('spreadsheet-preset-strength'));
+    const bodyText = gridContainer.querySelector('tbody')?.textContent ?? '';
+    expect(bodyText).not.toContain('Split 1');
+    expect(bodyText).toContain('Thrusters');
+    expect(bodyText).toContain('Pull-ups');
+    expect(bodyText).toContain('892.5 kg');
+    expect(bodyText).toContain('637.5 kg');
+    expect(bodyText).toContain('382.5 kg');
+
+    const footerText = gridContainer.querySelector('tfoot')?.textContent ?? '';
+    expect(footerText).toContain('Totals (6)');
+    expect(footerText).toContain('90');
+    expect(footerText).toContain('1,912.5 kg');
+  });
 });

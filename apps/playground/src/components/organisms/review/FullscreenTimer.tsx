@@ -500,6 +500,8 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
                 : {}),
               stackLevel: seg.depth,
               completionReason: typeof ctx?.completionReason === 'string' ? ctx.completionReason : undefined,
+              ...(typeof ctx?.blockType === 'string' ? { blockType: ctx.blockType } : {}),
+              ...(typeof ctx?.isContainer === 'boolean' ? { isContainer: ctx.isContainer } : {}),
               timestamp: started,
               timeSpan: { started, ended },
               metrics: seg.metrics ? Array.from(seg.metrics) : [],
