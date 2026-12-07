@@ -18,7 +18,7 @@
 import type { IEffort, IEquipment } from '@bitcobblers/wod-wiki-lang';
 import type { Tag, TagContribution } from '@bitcobblers/wod-wiki-core';
 import { documentToEffort, documentToEquipment, documentToTag } from '@bitcobblers/wod-wiki-lang';
-import { readFrontmatterMeta } from '@bitcobblers/wod-wiki-engine';
+import { makeScopedOverrideId, readFrontmatterMeta } from '@bitcobblers/wod-wiki-engine';
 import { storageService } from '@/services/storage';
 
 export type ReferenceKind = 'effort' | 'equipment' | 'tag' | 'tag-type';
@@ -66,6 +66,7 @@ const REFERENCE_TX_STORES = [
   'block_equipment',
   'efforts',
   'equipment',
+  'property_overrides',
   'page',
   'page_notes',
   'note_tags',
@@ -272,14 +273,22 @@ export async function commitReferenceNote(input: CommitReferenceNoteInput): Prom
   });
 }
 
-/** Remove a user-owned definition: projection + owning note + derived links in one transaction. */
+/** Remove a user-owned definition: projection + owning note + personal runtime override + derived links in one transaction. */
 export async function deleteReferenceNote(kind: ReferenceKind, slug: string): Promise<void> {
   await storageService.withTransaction([...REFERENCE_TX_STORES], async (scoped) => {
+    const cleanSlug = slug.trim().toLowerCase();
+    const customOverrideId = makeScopedOverrideId('notebook/custom', kind, cleanSlug);
+    const customOverride = await scoped.storage.readonly('property_overrides').get(customOverrideId);
+
     if (kind === 'tag-type') {
       const existing = await scoped.getTagType(slug);
       if (existing) await scoped.deleteTagType(existing.id);
       const noteId = `t/${slug}`;
       if (await scoped.getNote(noteId)) await scoped.deleteNote(noteId);
+      if (customOverride) {
+        await scoped.storage.readwrite('property_overrides').delete(customOverrideId);
+        if (await scoped.getNote(customOverride.ownerNoteId)) await scoped.deleteNote(customOverride.ownerNoteId);
+      }
       return;
     }
     if (kind === 'tag') {
@@ -288,17 +297,43 @@ export async function deleteReferenceNote(kind: ReferenceKind, slug: string): Pr
       if (match) await scoped.deleteTag(match.id);
       const noteId = `t/${match?.type ?? 'tag'}/${slug}`;
       if (await scoped.getNote(noteId)) await scoped.deleteNote(noteId);
+      if (customOverride) {
+        await scoped.storage.readwrite('property_overrides').delete(customOverrideId);
+        if (await scoped.getNote(customOverride.ownerNoteId)) await scoped.deleteNote(customOverride.ownerNoteId);
+      }
       return;
     }
+
     const prior: IEffort | IEquipment | undefined = kind === 'effort'
-      ? await scoped.getEffort(slug)
-      : await scoped.getEquipment(slug);
+      ? await scoped.getEffort(cleanSlug)
+      : await scoped.getEquipment(cleanSlug);
     // Only user rows are removable here; bundled projections belong to
     // their feed and are managed by feed import/removal.
-    if (prior?.registrySource !== 'user') throw new Error(`"${slug}" is not user-owned ${kind}`);
-    if (kind === 'effort') await scoped.deleteEffort(slug);
-    else await scoped.deleteEquipment(slug);
-    const noteId = prior.ownerNoteId ?? `${kind}/${slug}`;
-    if (await scoped.getNote(noteId)) await scoped.deleteNote(noteId);
+    if (prior?.registrySource === 'bundled') {
+      throw new Error(`"${slug}" is not user-owned ${kind}`);
+    }
+    if (!prior && !customOverride) {
+      throw new Error(`"${slug}" is not user-owned ${kind}`);
+    }
+
+    if (prior) {
+      if (kind === 'effort') await scoped.deleteEffort(cleanSlug);
+      else await scoped.deleteEquipment(cleanSlug);
+    }
+
+    const candidateNoteIds = new Set<string>([
+      ...(prior?.ownerNoteId ? [prior.ownerNoteId] : []),
+      `${kind}/${cleanSlug}`,
+      ...(customOverride?.ownerNoteId ? [customOverride.ownerNoteId] : []),
+      `override/custom/${kind}/${cleanSlug}`,
+    ]);
+    if (customOverride) {
+      await scoped.storage.readwrite('property_overrides').delete(customOverrideId);
+    }
+    for (const noteId of candidateNoteIds) {
+      if (await scoped.getNote(noteId)) {
+        await scoped.deleteNote(noteId);
+      }
+    }
   });
 }

@@ -233,7 +233,7 @@ export async function saveScopedPropertyOverride(
   };
 
   await storage.transaction(
-    ['notes', 'block_revisions', 'property_overrides', 'tags', 'tag_types'],
+    ['notes', 'block_revisions', 'property_overrides', 'tags', 'tag_types', 'efforts', 'equipment'],
     'readwrite',
     async (tx) => {
       const landing = await tx.readonly('notes').get(targetNotebookId);
@@ -282,7 +282,42 @@ export async function saveScopedPropertyOverride(
       await tx.readwrite('property_overrides').put(overrideRecord);
 
       if (targetNotebookId === 'notebook/custom') {
-        if (input.kind === 'tag') {
+        if (input.kind === 'effort') {
+          const existingEffort = await tx.readonly('efforts').get(cleanSlug);
+          const isBundledSlug = bundledEfforts.some((e) => e.slug === cleanSlug);
+          if (existingEffort?.registrySource !== 'bundled' && !isBundledSlug) {
+            const effortPayload = payload as unknown as IEffort;
+            await tx.readwrite('efforts').put({
+              ...effortPayload,
+              ...(existingEffort?.ownerNoteId && existingEffort.ownerNoteId !== ownerNoteId
+                ? {
+                    id: existingEffort.id,
+                    ownerNoteId: existingEffort.ownerNoteId,
+                    ...(existingEffort.sourceId ? { sourceId: existingEffort.sourceId } : {}),
+                    ...(existingEffort.sourcePath ? { sourcePath: existingEffort.sourcePath } : {}),
+                  }
+                : {}),
+              ...(existingEffort?.createdAt ? { createdAt: existingEffort.createdAt } : {}),
+            });
+          }
+        } else if (input.kind === 'equipment') {
+          const existingEquipment = await tx.readonly('equipment').get(cleanSlug);
+          if (existingEquipment?.registrySource !== 'bundled') {
+            const equipmentPayload = payload as unknown as IEquipment;
+            await tx.readwrite('equipment').put({
+              ...equipmentPayload,
+              ...(existingEquipment?.ownerNoteId && existingEquipment.ownerNoteId !== ownerNoteId
+                ? {
+                    id: existingEquipment.id,
+                    ownerNoteId: existingEquipment.ownerNoteId,
+                    ...(existingEquipment.sourceId ? { sourceId: existingEquipment.sourceId } : {}),
+                    ...(existingEquipment.sourcePath ? { sourcePath: existingEquipment.sourcePath } : {}),
+                  }
+                : {}),
+              ...(existingEquipment?.createdAt ? { createdAt: existingEquipment.createdAt } : {}),
+            });
+          }
+        } else if (input.kind === 'tag') {
           await tx.readwrite('tags').put(payload as unknown as Tag);
         } else if (input.kind === 'tag-type') {
           await tx.readwrite('tag_types').put(payload as unknown as TagTypeRecord);
@@ -325,7 +360,7 @@ export async function deleteScopedPropertyOverride(
   const defaultOwnerNoteId = `override/${nbSlug}/${input.kind}/${cleanSlug}`;
 
   return storage.transaction(
-    ['notes', 'block_revisions', 'property_overrides', 'tags', 'tag_types'],
+    ['notes', 'block_revisions', 'property_overrides', 'tags', 'tag_types', 'efforts', 'equipment'],
     'readwrite',
     async (tx) => {
       const existing = await tx.readonly('property_overrides').get(overrideId);
@@ -347,6 +382,54 @@ export async function deleteScopedPropertyOverride(
         }
       } catch {
         // Optional index on lightweight test doubles
+      }
+
+      if (targetNotebookId === 'notebook/custom') {
+        if (input.kind === 'effort') {
+          const existingEffort = await tx.readonly('efforts').get(cleanSlug);
+          if (existingEffort && existingEffort.registrySource === 'user') {
+            const baseNote = await tx.readonly('notes').get(`effort/${cleanSlug}`);
+            if (baseNote && baseNote.seedOrigin === 'user') {
+              const parsedBase = documentToEffort(baseNote.rawContent);
+              if (parsedBase.errors.length === 0) {
+                await tx.readwrite('efforts').put({
+                  ...parsedBase.effort,
+                  id: existingEffort.id,
+                  slug: cleanSlug,
+                  registrySource: 'user',
+                  ownerNoteId: baseNote.id,
+                  sourceId: 'efforts',
+                  sourcePath: baseNote.id,
+                  ...(existingEffort.createdAt ? { createdAt: existingEffort.createdAt } : {}),
+                });
+              }
+            } else if (existingEffort.ownerNoteId === ownerNoteId || !baseNote) {
+              await tx.readwrite('efforts').delete(cleanSlug);
+            }
+          }
+        } else if (input.kind === 'equipment') {
+          const existingEquipment = await tx.readonly('equipment').get(cleanSlug);
+          if (existingEquipment && existingEquipment.registrySource === 'user') {
+            const baseNote = await tx.readonly('notes').get(`equipment/${cleanSlug}`);
+            if (baseNote && baseNote.seedOrigin === 'user') {
+              const parsedBase = documentToEquipment(baseNote.rawContent);
+              if (parsedBase.errors.length === 0) {
+                await tx.readwrite('equipment').put({
+                  ...parsedBase.equipment,
+                  id: existingEquipment.id,
+                  slug: cleanSlug,
+                  registrySource: 'user',
+                  ownerNoteId: baseNote.id,
+                  sourceId: 'equipment',
+                  sourcePath: baseNote.id,
+                  ...(existingEquipment.createdAt ? { createdAt: existingEquipment.createdAt } : {}),
+                });
+              }
+            } else if (existingEquipment.ownerNoteId === ownerNoteId || !baseNote) {
+              await tx.readwrite('equipment').delete(cleanSlug);
+            }
+          }
+        }
       }
 
       if (existing && targetNotebookId === 'notebook/custom') {
@@ -376,24 +459,30 @@ export async function listScopedPropertyOverrides(
   storage: IStorage,
   filter?: { notebookId?: string; kind?: OverridePropertyKind; slug?: string },
 ): Promise<ScopedPropertyOverride[]> {
+  const normalizedNotebookId = filter?.notebookId ? toNotebookId(filter.notebookId) : undefined;
+  const normalizedSlug = filter?.slug?.trim().toLowerCase();
   let rows: ScopedPropertyOverride[];
   try {
-    if (filter?.notebookId) {
-      rows = await storage.readonly('property_overrides').getAllFromIndex('by-notebook', filter.notebookId);
-    } else if (filter?.kind && filter?.slug) {
+    if (normalizedNotebookId) {
+      rows = await storage.readonly('property_overrides').getAllFromIndex('by-notebook', normalizedNotebookId);
+    } else if (filter?.kind && normalizedSlug) {
       rows = await storage
         .readonly('property_overrides')
-        .getAllFromIndex('by-kind-slug', [filter.kind, filter.slug]);
+        .getAllFromIndex('by-kind-slug', [filter.kind, normalizedSlug]);
     } else {
       rows = await storage.readonly('property_overrides').getAll();
     }
   } catch {
-    return [];
+    try {
+      rows = await storage.readonly('property_overrides').getAll();
+    } catch {
+      return [];
+    }
   }
   return rows.filter((r) => {
-    if (filter?.notebookId && r.notebookId !== filter.notebookId) return false;
+    if (normalizedNotebookId && r.notebookId !== normalizedNotebookId) return false;
     if (filter?.kind && r.kind !== filter.kind) return false;
-    if (filter?.slug && r.slug !== filter.slug) return false;
+    if (normalizedSlug && r.slug.trim().toLowerCase() !== normalizedSlug) return false;
     return true;
   });
 }

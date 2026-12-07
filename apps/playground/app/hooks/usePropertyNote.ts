@@ -228,7 +228,10 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
             if (isSettlingRef.current) {
               setNotFound(false);
               setIsLoading(true);
-            } else if (slugChanged || settlementTick > 0) {
+            } else if (slugChanged || settlementTick > 0 || committedNote.current !== null) {
+              committedNote.current = null;
+              setItem(null);
+              setDocumentState('');
               setNotFound(true);
               setIsLoading(false);
             }
@@ -387,7 +390,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     [kind, slug, item, resolveDirect, fromDocument, applyCloneFields, refresh],
   );
 
-  const { onChange, onLineChange, onBlur, flush } = useEditorSave({
+  const { onChange, onLineChange, onBlur, flush, cancel } = useEditorSave({
     onSave: async (value) => {
       await handleSave(value);
     },
@@ -405,14 +408,15 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
   const remove = useCallback(async () => {
     const target = kind === 'effort' ? (item?.slug ?? slug) : item?.slug;
     if (!target) return;
+    cancel();
     try {
-      const isOverrideOwned =
-        item?.sourceId === 'notebook/custom' || Boolean(item?.ownerNoteId?.startsWith('override/'));
-      if (isOverrideOwned) {
-        const targetNotebookId =
-          item?.sourceId && item.sourceId.startsWith('notebook/') ? item.sourceId : 'notebook/custom';
+      const stored =
+        kind === 'effort'
+          ? await storageService.getEffort(target)
+          : await storageService.getEquipment(target);
+      if (stored?.registrySource === 'bundled') {
         await deleteScopedPropertyOverride(storageService.storage, {
-          targetNotebookId,
+          targetNotebookId: 'notebook/custom',
           kind,
           slug: target,
         });
@@ -430,7 +434,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       });
       throw err;
     }
-  }, [kind, item, slug, refresh]);
+  }, [kind, item, slug, cancel, refresh]);
 
   const cloneForEdit = useCallback(async (): Promise<T | null> => {
     if (!item || item.registrySource !== 'bundled') return null;

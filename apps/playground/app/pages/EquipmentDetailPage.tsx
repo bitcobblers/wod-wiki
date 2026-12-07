@@ -15,7 +15,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
-import { makeScopedOverrideId, notebookSlugFromId, toNotebookId } from '@bitcobblers/wod-wiki-engine';
+import { deleteScopedPropertyOverride, notebookSlugFromId, toNotebookId } from '@bitcobblers/wod-wiki-engine';
 import { DocumentDuplicateIcon } from '@heroicons/react/20/solid';
 import {
   AlertDialog,
@@ -136,16 +136,11 @@ export function EquipmentDetailPage() {
     isDeletingRef.current = true;
     try {
       if (scopedNotebookId) {
-        const overrideId = makeScopedOverrideId(scopedNotebookId, 'equipment', equipment.slug);
-        const targetOwnerNoteId = `override/${notebookSlugFromId(scopedNotebookId)}/equipment/${equipment.slug}`;
-        await storageService.storage.transaction(
-          ['notes', 'property_overrides'],
-          'readwrite',
-          async (tx) => {
-            await tx.readwrite('property_overrides').delete(overrideId);
-            await tx.readwrite('notes').delete(targetOwnerNoteId);
-          },
-        );
+        await deleteScopedPropertyOverride(storageService.storage, {
+          targetNotebookId: scopedNotebookId,
+          kind: 'equipment',
+          slug: equipment.slug,
+        });
         await refresh();
         setConfirmDeleteOpen(false);
         toast({
@@ -156,21 +151,7 @@ export function EquipmentDetailPage() {
         return;
       }
 
-      if (equipment.sourceId === 'notebook/custom' || equipment.ownerNoteId?.startsWith('override/')) {
-        const overrideId = makeScopedOverrideId('notebook/custom', 'equipment', equipment.slug);
-        const targetOwnerNoteId = equipment.ownerNoteId ?? `override/custom/equipment/${equipment.slug}`;
-        await storageService.storage.transaction(
-          ['notes', 'property_overrides'],
-          'readwrite',
-          async (tx) => {
-            await tx.readwrite('property_overrides').delete(overrideId);
-            await tx.readwrite('notes').delete(targetOwnerNoteId);
-          },
-        );
-        await refresh();
-      } else {
-        await remove();
-      }
+      await remove();
       setConfirmDeleteOpen(false);
       toast({
         title: 'Equipment deleted',

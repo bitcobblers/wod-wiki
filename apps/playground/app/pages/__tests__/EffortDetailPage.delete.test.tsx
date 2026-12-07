@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  listScopedPropertyOverrides,
+  saveScopedPropertyOverride,
+} from '@bitcobblers/wod-wiki-engine';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { TEST_IDS } from '@/lib/testIds';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
@@ -124,5 +128,211 @@ describe('EffortDetailPage — header cleanup, parent breadcrumb & L3 deletion (
     });
     expect(await host.storageService.getEffort('atlas-carry')).toBeUndefined();
     expect(await host.storageService.getNote('effort/atlas-carry')).toBeUndefined();
+  });
+
+  it('WW-226: deleting a custom effort with an active Personal Runtime override removes both effort and override across reload', async () => {
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        route: '/effort/burpee',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    await commitReferenceNote({
+      kind: 'effort',
+      slug: 'zercher-carry',
+      title: 'Zercher Carry',
+      expectedSourceRevision: 0,
+      rawContent: [
+        '---',
+        'id: effort-user-zercher-carry',
+        'slug: zercher-carry',
+        'label: Zercher Carry',
+        'baseAttributes:',
+        '  met: 8.5',
+        'registrySource: user',
+        '---',
+        '# Zercher Carry',
+      ].join('\n'),
+    });
+
+    await saveScopedPropertyOverride(host.storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'zercher-carry',
+      title: 'Zercher Carry',
+      rawContent: [
+        '---',
+        'id: effort-user-zercher-carry',
+        'slug: zercher-carry',
+        'label: Zercher Carry',
+        'baseAttributes:',
+        '  met: 10.5',
+        '---',
+        '# Zercher Carry Override',
+      ].join('\n'),
+    });
+
+    const sharedStorage = host.storage;
+    await host.cleanup();
+    cleanup();
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        storage: sharedStorage,
+        route: '/effort/zercher-carry',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    const deleteBtn = await screen.findByTestId(TEST_IDS.EFFORT_DETAIL_DELETE_BTN);
+    fireEvent.click(deleteBtn);
+    await screen.findByTestId('effort-delete-dialog');
+    fireEvent.click(screen.getByTestId('effort-delete-confirm'));
+
+    await waitFor(() => {
+      expect(host!.getLocation().pathname).toBe('/efforts');
+    });
+
+    expect(await host.storageService.getEffort('zercher-carry')).toBeUndefined();
+    expect(await host.storageService.getNote('effort/zercher-carry')).toBeUndefined();
+    expect(await host.storageService.getNote('override/custom/effort/zercher-carry')).toBeUndefined();
+    expect(
+      await listScopedPropertyOverrides(host.storage, { kind: 'effort', slug: 'zercher-carry' }),
+    ).toHaveLength(0);
+
+    // Simulate reload on /effort/zercher-carry -> must render not-found, not resurrect
+    await host.cleanup();
+    cleanup();
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        storage: sharedStorage,
+        route: '/effort/zercher-carry',
+        routePath: '/effort/:slug',
+      },
+    );
+    expect(await screen.findByTestId(TEST_IDS.EFFORT_NOT_FOUND)).toBeTruthy();
+  });
+
+  it('WW-175: EffortDetailPage PropertyOverrideSheet activates Personal Runtime override, shows Active + Remove on reopen, and reverts to Bundled on remove', async () => {
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        route: '/effort/burpee',
+        routePath: '/effort/:slug',
+        world: {
+          propertyNotes: [
+            {
+              kind: 'effort',
+              slug: 'burpee',
+              label: 'Burpee',
+              baseAttributes: { met: 8 },
+              seedOrigin: 'seed',
+            },
+          ],
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE).textContent).toBe('Bundled');
+    });
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.L3_EFFORT_OVERRIDE));
+    const customRow = await screen.findByTestId('override-target-notebook/custom');
+    fireEvent.click(customRow);
+
+    await waitFor(async () => {
+      expect(
+        await listScopedPropertyOverrides(host!.storage, {
+          notebookId: 'notebook/custom',
+          kind: 'effort',
+          slug: 'burpee',
+        }),
+      ).toHaveLength(1);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE).textContent).toBe('Custom');
+    });
+
+    // Reopen sheet -> Active badge and Remove button must be visible for Personal Runtime
+    fireEvent.click(screen.getByTestId(TEST_IDS.L3_EFFORT_OVERRIDE));
+    await waitFor(() => {
+      expect(screen.getByTestId('override-target-notebook/custom').textContent).toContain('Active');
+      expect(screen.getByTestId('override-remove-notebook/custom')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId('override-remove-notebook/custom'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE).textContent).toBe('Bundled');
+    });
+    expect(
+      await listScopedPropertyOverrides(host.storage, { kind: 'effort', slug: 'burpee' }),
+    ).toHaveLength(0);
+    expect((await host.storageService.getEffort('burpee'))?.registrySource).toBe('bundled');
+  });
+
+  it('WW-226: deleting a bundled effort with an active Personal Runtime override only removes the override and keeps the bundled effort', async () => {
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        route: '/effort/burpee',
+        routePath: '/effort/:slug',
+        world: {
+          propertyNotes: [
+            {
+              kind: 'effort',
+              slug: 'burpee',
+              label: 'Burpee',
+              baseAttributes: { met: 8 },
+              seedOrigin: 'seed',
+            },
+          ],
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE).textContent).toBe('Bundled');
+    });
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.L3_EFFORT_OVERRIDE));
+    fireEvent.click(await screen.findByTestId('override-target-notebook/custom'));
+
+    const deleteBtn = await screen.findByTestId(TEST_IDS.EFFORT_DETAIL_DELETE_BTN);
+    fireEvent.click(deleteBtn);
+    await screen.findByTestId('effort-delete-dialog');
+    fireEvent.click(screen.getByTestId('effort-delete-confirm'));
+
+    await waitFor(() => {
+      expect(host!.getLocation().pathname).toBe('/efforts');
+    });
+
+    expect((await host.storageService.getEffort('burpee'))?.registrySource).toBe('bundled');
+    expect(await host.storageService.getNote(host.world.notes[0]!.id)).toBeDefined();
+    expect(await host.storageService.getNote('override/custom/effort/burpee')).toBeUndefined();
+    expect(
+      await listScopedPropertyOverrides(host.storage, { kind: 'effort', slug: 'burpee' }),
+    ).toHaveLength(0);
   });
 });

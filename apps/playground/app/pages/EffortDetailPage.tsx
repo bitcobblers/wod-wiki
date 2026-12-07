@@ -17,8 +17,8 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { v7 as uuidv7 } from 'uuid';
 import { Copy, Eye, Trash2 } from 'lucide-react';
 import {
+  deleteScopedPropertyOverride,
   listScopedPropertyOverrides,
-  makeScopedOverrideId,
   notebookSlugFromId,
   saveScopedPropertyOverride,
   toNotebookId,
@@ -237,6 +237,7 @@ export function EffortDetailPage() {
     onLineChange: onScopedLineChange,
     onBlur: onScopedBlur,
     flush: flushScoped,
+    cancel: cancelScoped,
   } = useEditorSave({
     onSave: handleSaveScopedOverride,
   });
@@ -255,7 +256,17 @@ export function EffortDetailPage() {
   const isDeletingRef = useRef(false);
 
   const activeDocument = scopedNotebookId ? scopedDocument : document;
-  const activeSetDocument = scopedNotebookId ? setScopedDocument : setDocument;
+  const activeSetDocument = useCallback(
+    (value: string) => {
+      if (isDeletingRef.current) return;
+      if (scopedNotebookId) {
+        setScopedDocument(value);
+      } else {
+        setDocument(value);
+      }
+    },
+    [scopedNotebookId, setScopedDocument, setDocument],
+  );
   const activeOnLineChange = scopedNotebookId ? onScopedLineChange : onLineChange;
   const activeOnBlur = useCallback(() => {
     if (isDeletingRef.current) return;
@@ -278,17 +289,12 @@ export function EffortDetailPage() {
     isDeletingRef.current = true;
     try {
       if (scopedNotebookId) {
-        const overrideId = makeScopedOverrideId(scopedNotebookId, 'effort', effort.slug);
-        const targetOwnerNoteId =
-          scopedOwnerNoteId ?? `override/${notebookSlugFromId(scopedNotebookId)}/effort/${effort.slug}`;
-        await storageService.storage.transaction(
-          ['notes', 'property_overrides'],
-          'readwrite',
-          async (tx) => {
-            await tx.readwrite('property_overrides').delete(overrideId);
-            await tx.readwrite('notes').delete(targetOwnerNoteId);
-          },
-        );
+        cancelScoped();
+        await deleteScopedPropertyOverride(storageService.storage, {
+          targetNotebookId: scopedNotebookId,
+          kind: 'effort',
+          slug: effort.slug,
+        });
         await refresh();
         setConfirmDeleteOpen(false);
         toast({
@@ -299,21 +305,7 @@ export function EffortDetailPage() {
         return;
       }
 
-      if (effort.sourceId === 'notebook/custom' || effort.ownerNoteId?.startsWith('override/')) {
-        const overrideId = makeScopedOverrideId('notebook/custom', 'effort', effort.slug);
-        const targetOwnerNoteId = effort.ownerNoteId ?? `override/custom/effort/${effort.slug}`;
-        await storageService.storage.transaction(
-          ['notes', 'property_overrides'],
-          'readwrite',
-          async (tx) => {
-            await tx.readwrite('property_overrides').delete(overrideId);
-            await tx.readwrite('notes').delete(targetOwnerNoteId);
-          },
-        );
-        await refresh();
-      } else {
-        await remove();
-      }
+      await remove();
       setConfirmDeleteOpen(false);
       toast({
         title: 'Effort deleted',
@@ -326,7 +318,7 @@ export function EffortDetailPage() {
     } finally {
       setDeletingEffort(false);
     }
-  }, [effort, deletingEffort, scopedNotebookId, scopedOwnerNoteId, refresh, remove, navigate]);
+  }, [effort, deletingEffort, scopedNotebookId, cancelScoped, refresh, remove, navigate]);
 
   const previousSlugRef = useRef(effort?.slug);
   useEffect(() => {
@@ -578,6 +570,7 @@ export function EffortDetailPage() {
               testId: TEST_IDS.L3_EFFORT_OVERRIDE,
               group: 'primary' as const,
               onRun: () => setOverrideSheetOpen(true),
+              key: `ov-${effort.slug}`,
             },
           ]
         : []),
@@ -1030,6 +1023,7 @@ export function EffortDetailPage() {
         slug={effort.slug}
         label={effort.label}
         rawContent={activeDocument}
+        storageOverride={storageService.storage}
         onSaved={(targetNotebookId) => {
           if (targetNotebookId === 'notebook/custom') {
             void refresh();
