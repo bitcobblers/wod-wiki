@@ -23,6 +23,8 @@ import {
   isRpcHeartbeat,
   isRpcLibraryState,
   isRpcSessionFrame,
+  normalizeClockSnapshot,
+  normalizeSessionFrame,
   type RpcLibraryState,
   type RpcMessage,
   type RpcSessionFrame,
@@ -235,14 +237,15 @@ export function createReceiverSession(
     }
 
     if (isRpcSessionFrame(msg)) {
-      latestSessionFrame = msg;
+      latestSessionFrame = normalizeSessionFrame(msg);
       notifySessionFrame();
       return;
     }
 
     if (isRpcClockSnapshot(msg)) {
-      latestClockSnapshot = msg.snapshot;
-      for (const listener of clockSnapshotListeners) listener(msg.snapshot);
+      const normalized = normalizeClockSnapshot(msg.snapshot);
+      latestClockSnapshot = normalized;
+      for (const listener of clockSnapshotListeners) listener(normalized);
       return;
     }
 

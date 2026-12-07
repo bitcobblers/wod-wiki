@@ -211,6 +211,47 @@ export function isRpcSessionFrame(message: RpcMessage): message is RpcSessionFra
         candidate.telemetry !== null
     );
 }
+
+/**
+ * Normalize an incoming `RpcSessionFrame` after Cast wire deserialization.
+ * Android Chrome's Cast bridge can omit `null`-valued keys (e.g. `upNext: null`),
+ * turning them into `undefined` on the receiver.
+ */
+export function normalizeSessionFrame(message: RpcSessionFrame): RpcSessionFrame {
+    const f = message.frame;
+    const secondaryTimers = Array.isArray(f.secondaryTimers)
+        ? f.secondaryTimers
+            .filter((st): st is NonNullable<typeof st> => Boolean(st))
+            .map((st) => ({
+                ...st,
+                label: st.label ?? 'Timer',
+                spans: Array.isArray(st.spans) ? st.spans : [],
+            }))
+        : [];
+    const telemetry = message.telemetry;
+    return {
+        ...message,
+        frame: {
+            ...f,
+            mainLabel: f.mainLabel ?? 'Timer',
+            activeSpans: Array.isArray(f.activeSpans) ? f.activeSpans : [],
+            sessionSpans: Array.isArray(f.sessionSpans) ? f.sessionSpans : [],
+            secondaryTimers,
+            upNext: f.upNext ?? null,
+            repTargets: Array.isArray(f.repTargets)
+                ? f.repTargets.filter((r): r is NonNullable<typeof r> => Boolean(r))
+                : [],
+        },
+        telemetry: {
+            summaries: Array.isArray(telemetry?.summaries)
+                ? telemetry.summaries.filter((s): s is NonNullable<typeof s> => Boolean(s))
+                : [],
+            splits: Array.isArray(telemetry?.splits)
+                ? telemetry.splits.filter((s): s is NonNullable<typeof s> => Boolean(s))
+                : [],
+        },
+    };
+}
 /**
  * Clock synchronization request sent by browser on connection.
  * Used to calculate clock offset between sender and receiver.
@@ -332,8 +373,9 @@ export function isRpcClockSnapshot(message: RpcMessage): message is RpcClockSnap
     if (typeof message !== 'object' || message === null) return false;
     const msg = message as RpcMessage & Record<string, unknown>;
     if (msg.type !== 'rpc-clock-snapshot') return false;
-    // null (no active run) or a well-formed snapshot shell.
-    if (msg.snapshot === null) return true;
+    // null (or omitted `undefined` when Android Chrome's Cast bridge strips null keys)
+    // means "no active run".
+    if (msg.snapshot === null || msg.snapshot === undefined) return true;
     const s = msg.snapshot;
     return typeof s === 'object' && s !== null
         && isNonEmptyString(s.runId)
@@ -342,6 +384,51 @@ export function isRpcClockSnapshot(message: RpcMessage): message is RpcClockSnap
         && typeof s.canNext === 'boolean'
         && typeof s.canStop === 'boolean'
         && Array.isArray(s.reps);
+}
+
+/**
+ * Normalize an incoming `ClockSnapshot` after Cast wire deserialization.
+ * Restores nullable fields (`entry`, `error`, `selectedOccurrenceId`) that
+ * Android Chrome's Cast sender bridge can strip when their value is `null`.
+ */
+export function normalizeClockSnapshot(
+    snapshot: ClockSnapshot | null | undefined,
+): ClockSnapshot | null {
+    if (snapshot == null) return null;
+    const rawEntry = snapshot.entry ?? null;
+    const entry = rawEntry
+        ? {
+            ...rawEntry,
+            label: rawEntry.label ?? '',
+            value: rawEntry.value ?? null,
+            unit: rawEntry.unit ?? '',
+            ...(Array.isArray(rawEntry.alternatives)
+                ? {
+                    alternatives: rawEntry.alternatives.filter(
+                        (alt): alt is NonNullable<typeof alt> => Boolean(alt),
+                    ),
+                }
+                : {}),
+        }
+        : null;
+    return {
+        ...snapshot,
+        stopRequested: Boolean(snapshot.stopRequested),
+        saving: Boolean(snapshot.saving),
+        reps: Array.isArray(snapshot.reps)
+            ? snapshot.reps
+                .filter((r): r is NonNullable<typeof r> => Boolean(r))
+                .map((r) => ({
+                    ...r,
+                    label: r.label ?? '',
+                    actual: r.actual ?? null,
+                    target: r.target ?? null,
+                }))
+            : [],
+        selectedOccurrenceId: snapshot.selectedOccurrenceId ?? null,
+        entry,
+        error: snapshot.error ?? null,
+    };
 }
 
 /**

@@ -59,12 +59,14 @@ function frameToSurfaceModel(
     roundCurrent: frame.roundCurrent,
     roundTotal: frame.roundTotal,
     roundLabel: frame.roundLabel,
-    secondaryTimers: frame.secondaryTimers.map((st) => ({
-      id: st.id,
-      label: st.label,
-      displayMs: st.displayMs,
-    })),
-    upNext: frame.upNext,
+    secondaryTimers: (frame.secondaryTimers ?? [])
+      .filter((st): st is NonNullable<typeof st> => Boolean(st))
+      .map((st) => ({
+        id: st.id,
+        label: st.label ?? 'Timer',
+        displayMs: st.displayMs,
+      })),
+    upNext: frame.upNext ?? null,
     isRunning: frame.isRunning,
     isPaused,
     isNextDisabled: isPaused || !canNext,
@@ -146,7 +148,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
 
   const effectiveTitle = sessionFrame?.workoutTitle ?? workoutTitle;
   const effectiveFormat = sessionFrame?.workoutFormat;
-  const summaries = sessionFrame?.telemetry.summaries;
+  const summaries = sessionFrame?.telemetry?.summaries;
 
   const promptRow =
     summaries && summaries.length > 0 ? (
@@ -157,8 +159,8 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
 
   const fadeBoard =
     controlsIdleHidden &&
-    snapshot !== null &&
-    snapshot.entry === null &&
+    snapshot != null &&
+    snapshot.entry == null &&
     !snapshot.stopRequested;
 
   return (

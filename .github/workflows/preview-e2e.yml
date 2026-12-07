@@ -139,6 +139,28 @@ jobs:
           PLAYWRIGHT_BLOB_REPORT: '1'
           E2E_APP_URL: ${{ env.TARGET_URL }}
 
+      - name: Wait for Chrome 92 receiver on S3/CloudFront
+        if: matrix.shard == 4
+        run: |
+          set -euo pipefail
+          RECEIVER_URL="${TARGET_URL%/}/receiver-rpc.html"
+          for i in $(seq 1 48); do
+            html=$(curl -fsSL "${RECEIVER_URL}?_wait=${i}" 2>/dev/null || true)
+            if grep -q 'id="root"' <<<"$html" && grep -q 'receiver-receiver-rpc-' <<<"$html"; then
+              clean_html=$(curl -fsSL "$RECEIVER_URL" 2>/dev/null || true)
+              if grep -q 'id="root"' <<<"$clean_html" && grep -q 'receiver-receiver-rpc-' <<<"$clean_html"; then
+                echo "Receiver live: $RECEIVER_URL"
+                exit 0
+              fi
+              echo "Receiver uploaded on origin, waiting for CloudFront clean URL to refresh ($i/48)"
+            else
+              echo "Waiting for $RECEIVER_URL ($i/48)"
+            fi
+            sleep 5
+          done
+          echo "::error::Receiver at $RECEIVER_URL did not become live within 240s"
+          exit 1
+
       - name: Run Playground smoke suite
         if: matrix.shard == 4
         run: bun run test:e2e:smoke

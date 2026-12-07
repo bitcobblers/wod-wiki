@@ -399,4 +399,47 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
 
         env.cleanup();
     });
+
+    it('survives Android Chrome Cast null-stripped rpc-clock-snapshot (entry/error/selectedOccurrenceId omitted) without throwing on entry.label and clears snapshot when snapshot: null is stripped', () => {
+        const env = createFakeReceiverCastEnv();
+        const { getByTestId, queryByTestId } = render(<ReceiverApp />);
+
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'active',
+                previewData: { title: 'Welcome', blocks: [] },
+            }, 'sender-1');
+            // Simulate Android Chrome CastSession.sendMessage stripping null keys
+            // (entry: null, error: null, selectedOccurrenceId: null omitted on the wire)
+            env.deliverMessage({
+                type: 'rpc-clock-snapshot',
+                snapshot: {
+                    runId: 'run-home-sample',
+                    phase: 'live',
+                    status: 'running',
+                    canNext: true,
+                    canStop: true,
+                    stopRequested: false,
+                    reps: [],
+                    saving: false,
+                },
+            }, 'sender-1');
+        });
+
+        // ClockCommandBoard must mount cleanly without opening an entry overlay or crashing on entry.label
+        expect(getByTestId('clock-command-board')).toBeTruthy();
+        expect(queryByTestId('clock-entry-overlay')).toBeNull();
+        expect(queryByTestId('receiver-controls-disabled')).toBeNull();
+
+        // Simulate Android Chrome stripping `snapshot: null` -> `{ type: 'rpc-clock-snapshot' }`
+        act(() => {
+            env.deliverMessage({ type: 'rpc-clock-snapshot' }, 'sender-1');
+        });
+        expect(getByTestId('receiver-controls-disabled')).toBeTruthy();
+
+        env.cleanup();
+    });
 });
