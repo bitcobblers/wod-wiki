@@ -1,0 +1,198 @@
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { ThemeProvider } from '@/contexts/ThemeProvider';
+import type { NoteEditorProps } from '@/components/organisms/editor/NoteEditor';
+import { LandingPrototypePage } from './LandingPrototypePage';
+
+function MockNoteEditor(props: NoteEditorProps): ReactElement {
+  return (
+    <textarea
+      data-testid="mock-landing-editor"
+      aria-label={props.ariaLabel ?? 'Markdown editor'}
+      value={props.value}
+      onChange={(e) => props.onChange(e.target.value)}
+    />
+  );
+}
+
+function installMatchMedia(desktop: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width: 1024px') ? desktop : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
+function renderLanding(desktop = true) {
+  installMatchMedia(desktop);
+  return render(
+    <MemoryRouter initialEntries={['/proto/landing']}>
+      <ThemeProvider defaultTheme="light" storageKey="test-landing-theme">
+        <LandingPrototypePage editorSlot={MockNoteEditor} />
+      </ThemeProvider>
+    </MemoryRouter>,
+  );
+}
+
+function parseRecordCount(text: string | null | undefined): number {
+  const match = /(\d+)\s+records?/.exec(text ?? '');
+  return match ? Number(match[1]) : 0;
+}
+
+describe('LandingPrototypePage (/proto/landing)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('renders all 3 live phases and 3 aligned pills on desktop and streams records on Start + Next', async () => {
+    renderLanding(true);
+
+    expect(screen.getByTestId('landing-desktop-stage')).toBeTruthy();
+    expect(screen.getByTestId('landing-phase-markdown')).toBeTruthy();
+    expect(screen.getByTestId('landing-phase-timer')).toBeTruthy();
+    expect(screen.getByTestId('landing-phase-data')).toBeTruthy();
+
+    expect(screen.getByTestId('landing-pill-markdown').textContent).toContain('Plan It');
+    expect(screen.getByTestId('landing-pill-timer').textContent).toContain('Time It');
+    expect(screen.getByTestId('landing-pill-data').textContent).toContain('Drill Down');
+    expect(screen.getByTestId('landing-data-record-count').textContent).toContain('0 records');
+
+    // Start the shared runtime and verify Markdown tracks the active execution line
+    fireEvent.click(screen.getByTestId('landing-timer-play-pause'));
+
+    await waitFor(() => {
+      const overlay = screen.getByTestId('landing-phase-markdown');
+      expect(overlay.getAttribute('data-active-lines')).toBeTruthy();
+    });
+
+    const afterStartCount = parseRecordCount(
+      screen.getByTestId('landing-data-record-count').textContent,
+    );
+    expect(afterStartCount).toBeGreaterThanOrEqual(1);
+
+    // Click Next twice -> record count grows monotonically in Data
+    fireEvent.click(screen.getByTestId('landing-timer-next'));
+    await waitFor(() => {
+      expect(
+        parseRecordCount(screen.getByTestId('landing-data-record-count').textContent),
+      ).toBeGreaterThan(afterStartCount);
+    });
+    const afterFirstNext = parseRecordCount(
+      screen.getByTestId('landing-data-record-count').textContent,
+    );
+
+    fireEvent.click(screen.getByTestId('landing-timer-next'));
+    await waitFor(() => {
+      expect(
+        parseRecordCount(screen.getByTestId('landing-data-record-count').textContent),
+      ).toBeGreaterThan(afterFirstNext);
+    });
+    expect(screen.getAllByTestId('landing-data-record-row').length).toBeGreaterThanOrEqual(2);
+
+    // Pause so interval cleans up cleanly
+    fireEvent.click(screen.getByTestId('landing-timer-play-pause'));
+  });
+
+  it('expands each phase to full view and preserves shared runtime state across collapse', async () => {
+    renderLanding(true);
+
+    fireEvent.click(screen.getByTestId('landing-timer-play-pause'));
+    fireEvent.click(screen.getByTestId('landing-timer-next'));
+
+    let countBeforeExpand = 0;
+    await waitFor(() => {
+      countBeforeExpand = parseRecordCount(
+        screen.getByTestId('landing-data-record-count').textContent,
+      );
+      expect(countBeforeExpand).toBeGreaterThanOrEqual(2);
+    });
+
+    // Expand Data via Drill Down pill
+    fireEvent.click(screen.getByTestId('landing-pill-data'));
+    expect(screen.getByTestId('landing-phase-data-expanded')).toBeTruthy();
+    expect(screen.getByText(`Event Stream (${countBeforeExpand})`)).toBeTruthy();
+
+    // Step Next directly from expanded Data view -> record count increases strictly
+    fireEvent.click(screen.getByTestId('landing-data-step-next'));
+    let countAfterStep = countBeforeExpand;
+    await waitFor(() => {
+      const tabText = screen.getByRole('tab', { name: /Event Stream \(/i }).textContent ?? '';
+      const match = /Event Stream \((\d+)\)/.exec(tabText);
+      countAfterStep = match ? Number(match[1]) : 0;
+      expect(countAfterStep).toBeGreaterThan(countBeforeExpand);
+    });
+
+    // Expand Plan It via pill -> CodeMirror editor slot mounts with live doc
+    fireEvent.click(screen.getByTestId('landing-pill-markdown'));
+    expect(screen.getByTestId('landing-phase-markdown-expanded')).toBeTruthy();
+    expect(screen.getByTestId('mock-landing-editor')).toBeTruthy();
+
+    // Expand Time It via pill -> Live RuntimeStack view mounts
+    fireEvent.click(screen.getByTestId('landing-pill-timer'));
+    expect(screen.getByTestId('landing-phase-timer-expanded')).toBeTruthy();
+    expect(screen.getByText('Live RuntimeStack')).toBeTruthy();
+
+    // Escape collapses back to overview with the exact emitted record count intact
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.getByTestId('landing-data-record-count').textContent).toContain(
+        `${countAfterStep} records`,
+      );
+    });
+
+    fireEvent.click(screen.getByTestId('landing-timer-play-pause'));
+  });
+
+  it('switches starter examples and supports interruptible Auto-Demo', async () => {
+    renderLanding(true);
+
+    fireEvent.click(screen.getByTestId('landing-example-emom-conditioning'));
+    await waitFor(() => {
+      const editor = screen.getByTestId('mock-landing-editor') as HTMLTextAreaElement;
+      expect(editor.value).toContain('EMOM Conditioning');
+    });
+
+    // Start Auto-Demo and confirm it can be interrupted by user interaction
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByTestId('landing-auto-demo-toggle'));
+    expect(screen.getByTestId('landing-auto-demo-toggle').textContent).toContain('Stop Demo');
+
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+
+    // Clicking Plan It cancels Auto-Demo immediately
+    fireEvent.click(screen.getByTestId('landing-pill-markdown'));
+    expect(screen.getByTestId('landing-auto-demo-toggle').textContent).toContain('Auto-Demo');
+  });
+
+  it('renders mobile stacked 3-phase stage and mobile thumb dock below lg', () => {
+    renderLanding(false);
+
+    expect(screen.getByTestId('landing-mobile-stage')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-pill-markdown')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-pill-timer')).toBeTruthy();
+    expect(screen.getByTestId('landing-mobile-pill-data')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('landing-mobile-pill-data'));
+    expect(screen.getByTestId('landing-phase-data-expanded')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('landing-collapse-stage-mobile'));
+    expect(screen.getByTestId('landing-phase-data')).toBeTruthy();
+  });
+});

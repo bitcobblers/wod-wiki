@@ -1,0 +1,550 @@
+import type React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Database,
+  Maximize2,
+  SkipForward,
+  Sparkles,
+  Table2,
+  Terminal,
+} from 'lucide-react';
+import type { EventRecord, IMetric, IOutputStatement } from '@bitcobblers/wod-wiki-core';
+import {
+  formatTimeMMSS,
+  MetricType,
+  metricPresentation,
+  type LiveSessionTelemetryFrame,
+} from '@bitcobblers/wod-wiki-engine';
+import {
+  parseQuery,
+  type RowsQueryResult,
+  type RowsRun,
+} from '@bitcobblers/wod-wiki-wql';
+import {
+  ResultsSpreadsheetGrid,
+  RowsTable,
+  SessionSummaryCard,
+} from '@bitcobblers/wod-wiki-ui';
+import {
+  Badge,
+  Button,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+} from '@bitcobblers/wod-wiki-ui/primitives';
+import { ParsedQueryChips } from '@/components/organisms/analytics';
+import type { LandingExecutionStatus } from './useLandingRuntime';
+import { TEST_IDS } from '@/lib/testIds';
+import { cn } from '@/lib/utils';
+
+export interface LandingDataPaneProps {
+  readonly liveOutputs: readonly IOutputStatement[];
+  readonly liveEvents: readonly EventRecord[];
+  readonly rowsRun: RowsRun | null;
+  readonly rowsQueryResult: RowsQueryResult | null;
+  readonly telemetry: LiveSessionTelemetryFrame;
+  readonly elapsedTime: number;
+  readonly executionStatus: LandingExecutionStatus;
+  readonly canStart: boolean;
+  readonly canNext: boolean;
+  readonly advancePulseCount: number;
+  readonly isExpanded: boolean;
+  readonly isMobile: boolean;
+  readonly onExpand: () => void;
+  readonly onStart: () => void;
+  readonly onNext: () => void;
+}
+
+type DrillDownTab = 'review' | 'events' | 'wql';
+
+const METRIC_BADGE_CLASSES: Partial<Record<string, string>> = {
+  [MetricType.Rep]: 'border-metric-rep/40 bg-metric-rep/15 text-metric-rep',
+  [MetricType.Resistance]: 'border-metric-resistance/40 bg-metric-resistance/15 text-metric-resistance',
+  [MetricType.Duration]: 'border-metric-time/40 bg-metric-time/15 text-metric-time',
+  [MetricType.Distance]: 'border-metric-distance/40 bg-metric-distance/15 text-metric-distance',
+  [MetricType.Rounds]: 'border-metric-rounds/40 bg-metric-rounds/15 text-metric-rounds',
+  [MetricType.CurrentRound]: 'border-metric-rounds/40 bg-metric-rounds/15 text-metric-rounds',
+};
+
+function formatDurationCompact(ms: number | undefined): string {
+  if (ms === undefined || !Number.isFinite(ms) || ms < 0) return '0.0s';
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  return formatTimeMMSS(ms);
+}
+
+function summarizeOutput(output: IOutputStatement): {
+  title: string;
+  chips: Array<{ key: string; label: string; className: string }>;
+  durationMs: number;
+} {
+  const metrics: readonly IMetric[] = output.metrics.toArray();
+  const presented = metricPresentation
+    .presentGroup(metrics, 'history-label')
+    .filter((token) => token.visible);
+
+  const effortLabel = presented
+    .filter((token) => token.metric.type === MetricType.Effort || token.metric.type === MetricType.Action)
+    .map((token) => token.label)
+    .join(' ')
+    .trim();
+
+  const fallbackTitle = presented.map((token) => token.label).join(' ').trim();
+  const title = effortLabel || fallbackTitle || output.sourceBlockKey;
+
+  const chips = metrics
+    .filter((m) =>
+      m.type === MetricType.Rep ||
+      m.type === MetricType.Resistance ||
+      m.type === MetricType.Distance ||
+      m.type === MetricType.CurrentRound,
+    )
+    .slice(0, 3)
+    .map((m, idx) => {
+      const valueText =
+        m.type === MetricType.CurrentRound
+          ? `Rd ${String(m.value)}`
+          : m.image
+            ? m.image
+            : `${String(m.value ?? '')}${m.unit ? ` ${m.unit}` : ''}`.trim();
+      return {
+        key: `${m.type}-${idx}`,
+        label: valueText,
+        className:
+          METRIC_BADGE_CLASSES[m.type] ??
+          'border-border bg-muted text-foreground',
+      };
+    })
+    .filter((chip) => chip.label.length > 0);
+
+  const elapsedMetric = output.getMetric?.(MetricType.Elapsed);
+  const rawElapsed = typeof elapsedMetric?.value === 'number' ? elapsedMetric.value : undefined;
+  const spanDuration =
+    output.timeSpan.ended !== undefined
+      ? Math.max(0, output.timeSpan.ended - output.timeSpan.started)
+      : 0;
+
+  return {
+    title,
+    chips,
+    durationMs: rawElapsed ?? spanDuration,
+  };
+}
+
+export function LandingDataPane({
+  liveOutputs,
+  liveEvents,
+  rowsRun,
+  rowsQueryResult,
+  telemetry,
+  elapsedTime,
+  executionStatus,
+  canStart,
+  canNext,
+  advancePulseCount,
+  isExpanded,
+  isMobile,
+  onExpand,
+  onStart,
+  onNext,
+}: LandingDataPaneProps) {
+  const [activeTab, setActiveTab] = useState<DrillDownTab>('review');
+  const [pulseActive, setPulseActive] = useState(false);
+
+  useEffect(() => {
+    if (advancePulseCount === 0) return;
+    setPulseActive(true);
+    const timer = window.setTimeout(() => setPulseActive(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [advancePulseCount]);
+
+  const parsedWqlQuery = useMemo(
+    () => parseQuery(':session{result:"live:proto-landing"}'),
+    [],
+  );
+
+  const newestFirstOutputs = useMemo(
+    () => [...liveOutputs].reverse(),
+    [liveOutputs],
+  );
+
+  const recordCount = liveEvents.length;
+  const primarySummary = telemetry.summaries[0];
+  const summaryStats = rowsRun?.summary;
+
+  if (!isExpanded) {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onExpand}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onExpand();
+          }
+        }}
+        aria-label="Expand Data drill-down view"
+        data-testid={TEST_IDS.LANDING_PHASE_DATA}
+        className="group relative flex h-full w-full flex-col justify-between text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      >
+        {/* Flush header aligned horizontally across all 3 slices */}
+        <div className="shrink-0 border-b border-border/60 bg-muted/25">
+          <div
+            className={cn(
+              'flex h-10 items-center justify-between gap-2 px-4',
+              !isMobile && 'ml-[70%] w-[30%] pl-4 pr-4',
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <BarChart3 className="size-4 shrink-0 text-metric-effort" aria-hidden="true" />
+              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+                Data
+              </span>
+            </div>
+            <Badge
+              variant={recordCount > 0 ? 'default' : 'outline'}
+              data-testid={TEST_IDS.LANDING_DATA_RECORD_COUNT}
+              className={cn(
+                'shrink-0 font-mono text-[11px] tabular-nums transition-transform duration-300 motion-reduce:transition-none',
+                pulseActive && 'scale-105',
+              )}
+            >
+              {recordCount} {recordCount === 1 ? 'record' : 'records'}
+            </Badge>
+          </div>
+        </div>
+
+        {/* Flush edge-to-edge KPI + record ledger (zero inner square boxes) */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card">
+          {newestFirstOutputs.length === 0 ? (
+            <div
+              className={cn(
+                'flex flex-1 flex-col items-center justify-center gap-1.5 px-4 py-4 text-center',
+                !isMobile && 'ml-[68.5%] w-[31.5%]',
+              )}
+            >
+              <Database className="size-4 text-muted-foreground" aria-hidden="true" />
+              <p className="text-xs font-medium text-foreground">Waiting for execution</p>
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Click Start or Next in Timer to emit live EventRecords here.
+              </p>
+            </div>
+          ) : (
+            <>
+              {summaryStats && (
+                <div className="shrink-0 border-b border-border/60 bg-muted/20">
+                  <div
+                    className={cn(
+                      'grid grid-cols-3 gap-2 px-4 py-1.5 text-[11px]',
+                      !isMobile && 'ml-[70%] w-[30%] pl-3.5 pr-4',
+                    )}
+                  >
+                    <div>
+                      <span className="block text-[10px] text-muted-foreground">Reps</span>
+                      <span className="font-mono font-semibold text-foreground tabular-nums">
+                        {summaryStats.totalReps}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-muted-foreground">Volume</span>
+                      <span className="font-mono font-semibold text-foreground tabular-nums">
+                        {summaryStats.totalVolume > 0
+                          ? `${Math.round(summaryStats.totalVolume)} ${summaryStats.volumeUnit ?? ''}`.trim()
+                          : '—'}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] text-muted-foreground">Splits</span>
+                      <span className="font-mono font-semibold text-foreground tabular-nums">
+                        {summaryStats.splitCount}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <ul
+                className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto"
+                aria-label="Live emitted workout records"
+              >
+                {newestFirstOutputs.slice(0, 6).map((output, idx) => {
+                  const row = summarizeOutput(output);
+                  const isNewest = idx === 0 && pulseActive;
+                  return (
+                    <li
+                      key={output.id}
+                      data-testid={TEST_IDS.LANDING_DATA_RECORD_ROW}
+                      className={cn(
+                        'transition-colors duration-300 motion-reduce:transition-none',
+                        isNewest && 'bg-primary/10',
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          'flex items-center justify-between gap-2 px-4 py-2 text-xs',
+                          !isMobile && 'ml-[70%] w-[30%] pl-3.5 pr-4',
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium text-foreground">{row.title}</span>
+                            {output.outputType === 'milestone' && (
+                              <span className="rounded-full border border-metric-rounds/40 bg-metric-rounds/12 px-1.5 py-0.5 text-[10px] font-medium leading-none text-metric-rounds">
+                                milestone
+                              </span>
+                            )}
+                            {isNewest && (
+                              <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground">
+                                NEW
+                              </span>
+                            )}
+                          </div>
+                          {row.chips.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {row.chips.map((chip) => (
+                                <span
+                                  key={chip.key}
+                                  className={cn(
+                                    'rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
+                                    chip.className,
+                                  )}
+                                >
+                                  {chip.label}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+                          {formatDurationCompact(row.durationMs)}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </div>
+
+        {/* Flush footer aligned horizontally across all 3 slices */}
+        <div className="shrink-0 border-t border-border/50 bg-card/80">
+          <div
+            className={cn(
+              'flex h-9 items-center justify-between gap-2 px-4 text-xs text-muted-foreground',
+              !isMobile && 'ml-[64.5%] w-[35.5%] pl-4 pr-4',
+            )}
+          >
+            <span className="truncate font-mono text-[11px] tabular-nums">
+              {primarySummary
+                ? `${primarySummary.label}: ${primarySummary.value}${primarySummary.unit ? ` ${primarySummary.unit}` : ''}`
+                : `${telemetry.splits.length} splits tracked`}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary">
+              <Maximize2 className="size-3" aria-hidden="true" />
+              <span>Drill down</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid={TEST_IDS.LANDING_PHASE_DATA_EXPANDED}
+      className="flex h-full min-h-0 w-full flex-col bg-background"
+    >
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as DrillDownTab)}
+        className="flex h-full min-h-0 flex-col"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
+          <TabsList
+            aria-label="Data inspection views"
+            className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1"
+          >
+            <TabsTab
+              value="review"
+              className="min-h-9 rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground data-selected:bg-primary data-selected:text-primary-foreground"
+            >
+              Session Review
+            </TabsTab>
+            <TabsTab
+              value="events"
+              className="min-h-9 rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground data-selected:bg-primary data-selected:text-primary-foreground"
+            >
+              Event Stream ({recordCount})
+            </TabsTab>
+            <TabsTab
+              value="wql"
+              className="min-h-9 rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground data-selected:bg-primary data-selected:text-primary-foreground"
+            >
+              Live WQL
+            </TabsTab>
+          </TabsList>
+
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              {formatTimeMMSS(executionStatus === 'idle' ? 0 : elapsedTime)}
+            </span>
+            {executionStatus === 'idle' && canStart ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onStart}
+                className="min-h-9 gap-1.5 rounded-full"
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                <span>Start Runtime</span>
+              </Button>
+            ) : canNext ? (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={onNext}
+                data-testid={TEST_IDS.LANDING_DATA_STEP_NEXT}
+                className="min-h-9 gap-1.5 rounded-full"
+              >
+                <span>Step Next</span>
+                <SkipForward className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {!rowsRun || !rowsQueryResult ? (
+            <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-6 text-center">
+              <Database className="size-6 text-primary" aria-hidden="true" />
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-foreground">No records emitted yet</h3>
+                <p className="max-w-md text-xs text-muted-foreground">
+                  The Data surface reads directly from the shared live runtime. Start the clock and click Step Next to populate splits, summary metrics, and WQL results in real time.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {canStart && executionStatus === 'idle' && (
+                  <Button type="button" variant="default" size="sm" onClick={onStart} className="min-h-11 rounded-full px-5">
+                    Start Workout
+                  </Button>
+                )}
+                {canNext && executionStatus !== 'idle' && (
+                  <Button type="button" variant="default" size="sm" onClick={onNext} className="min-h-11 rounded-full px-5">
+                    Step Next to Emit Record
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              <TabsPanel value="review" className="space-y-4">
+                <SessionSummaryCard
+                  run={rowsRun}
+                  bare
+                  hideDrillActions
+                  readOnly
+                />
+                <ResultsSpreadsheetGrid
+                  run={rowsRun}
+                  readOnly
+                  showCustomSummariesStrip
+                />
+              </TabsPanel>
+
+              <TabsPanel value="events" className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Table2 className="size-4 text-primary" aria-hidden="true" />
+                    <span>Immutable EventRecords emitted by the shared runtime</span>
+                  </div>
+                  <Badge variant="outline" className="font-mono tabular-nums">
+                    {liveEvents.length} rows
+                  </Badge>
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-border bg-card">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/40 text-muted-foreground">
+                        <th className="px-3 py-2 font-medium">#</th>
+                        <th className="px-3 py-2 font-medium">Type</th>
+                        <th className="px-3 py-2 font-medium">Source Block</th>
+                        <th className="px-3 py-2 font-medium">Metrics</th>
+                        <th className="px-3 py-2 font-medium text-right">Duration</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {liveEvents.map((ev, index) => {
+                        const durationMs =
+                          ev.timeSpan?.ended !== undefined && ev.timeSpan?.started !== undefined
+                            ? Math.max(0, ev.timeSpan.ended - ev.timeSpan.started)
+                            : 0;
+                        const summary = liveOutputs[index]
+                          ? summarizeOutput(liveOutputs[index]!)
+                          : null;
+                        return (
+                          <tr key={ev.id} className="border-b border-border/50 last:border-0">
+                            <td className="px-3 py-2 font-mono text-muted-foreground tabular-nums">
+                              {index + 1}
+                            </td>
+                            <td className="px-3 py-2">
+                              <Badge variant="secondary" className="font-mono text-[10px]">
+                                {ev.outputType}
+                              </Badge>
+                            </td>
+                            <td className="px-3 py-2 font-medium text-foreground">
+                              {summary?.title ?? ev.sourceBlockKey}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex flex-wrap gap-1">
+                                {summary?.chips.map((chip) => (
+                                  <span
+                                    key={chip.key}
+                                    className={cn(
+                                      'rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums',
+                                      chip.className,
+                                    )}
+                                  >
+                                    {chip.label}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">
+                              {formatDurationCompact(durationMs)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </TabsPanel>
+
+              <TabsPanel value="wql" className="space-y-4">
+                <div className="rounded-lg border border-border bg-card p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <Terminal className="size-3.5 text-primary" aria-hidden="true" />
+                      <span>WQL Session Query</span>
+                    </div>
+                    <code className="rounded bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+                      :session{'{'}result:&quot;live:proto-landing&quot;{'}'}
+                    </code>
+                  </div>
+                  <ParsedQueryChips parsed={parsedWqlQuery} />
+                </div>
+                <RowsTable result={rowsQueryResult} />
+              </TabsPanel>
+            </>
+          )}
+        </div>
+      </Tabs>
+    </div>
+  );
+}
