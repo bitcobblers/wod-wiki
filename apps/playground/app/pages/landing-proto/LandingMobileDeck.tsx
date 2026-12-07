@@ -84,6 +84,7 @@ export interface LandingMobileDeckProps {
   readonly rowsQueryResult: RowsQueryResult | null;
   readonly advancePulseCount: number;
   readonly seamSignalActive: boolean;
+  readonly bleedClassName?: string;
 }
 
 type MobileDataTab = 'stream' | 'summary' | 'wql';
@@ -123,6 +124,7 @@ export function LandingMobileDeck({
   rowsQueryResult,
   advancePulseCount,
   seamSignalActive,
+  bleedClassName = '-mx-4 px-4 sm:-mx-6 sm:px-6',
 }: LandingMobileDeckProps) {
   const Editor = editorSlot ?? NoteEditor;
   const extensions = useMemo(() => [landingActiveLineExtension], []);
@@ -395,7 +397,10 @@ export function LandingMobileDeck({
         data-testid={TEST_IDS.LANDING_MOBILE_CAROUSEL}
         role="region"
         aria-label="Workout phases carousel: swipe left or right between Plan It, Time It, and Drill Down"
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 pb-1 sm:-mx-6 sm:px-6 motion-reduce:scroll-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={cn(
+          'flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 motion-reduce:scroll-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          bleedClassName,
+        )}
       >
         {/* Slide 1: Plan It · Markdown */}
         <section
@@ -406,7 +411,7 @@ export function LandingMobileDeck({
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_MARKDOWN}
           data-active-lines={activeDocLines.join(',')}
           className={cn(
-            'flex h-[min(56dvh,470px)] min-h-[400px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(50dvh,410px)] min-h-[360px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'markdown' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -491,7 +496,10 @@ export function LandingMobileDeck({
               commands={EMPTY_COMMANDS}
               extensions={extensions}
               autoFocus={isEditingMarkdown}
-              className="h-full [&_.cm-content]:text-base"
+              className={cn(
+                'h-full [&_.cm-content]:text-base',
+                !isEditingMarkdown && '[&_.cm-scroller]:!overflow-hidden',
+              )}
             />
           </div>
 
@@ -518,7 +526,7 @@ export function LandingMobileDeck({
           aria-label="Slide 2 of 3: Time It Live Timer"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_TIMER}
           className={cn(
-            'flex h-[min(56dvh,470px)] min-h-[400px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(50dvh,410px)] min-h-[360px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'timer' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -718,7 +726,7 @@ export function LandingMobileDeck({
           aria-label="Slide 3 of 3: Drill Down Session Data"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_DATA}
           className={cn(
-            'flex h-[min(56dvh,470px)] min-h-[400px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(50dvh,410px)] min-h-[360px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'data' ? 'border-primary/45' : 'border-border',
           )}
         >

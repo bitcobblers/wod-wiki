@@ -21,7 +21,7 @@
 
 import { useEffect, type ReactElement } from 'react'
 import { beforeEach, afterEach, describe, expect, it } from 'bun:test'
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v7'
 import type { Quest } from '../canvas/parseCanvasMarkdown'
@@ -83,7 +83,7 @@ const wodFiles: Record<string, string> = {
 const homeQuests: Quest[] = []
 
 function editorInput(): HTMLTextAreaElement {
-  return screen.getAllByTestId('mock-note-editor')[0] as HTMLTextAreaElement
+  return within(screen.getByTestId('tour-section-editor')).getByTestId('mock-note-editor') as HTMLTextAreaElement
 }
 
 function seedShared(script: { content: string; by?: string }) {

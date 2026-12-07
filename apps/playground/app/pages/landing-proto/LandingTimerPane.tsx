@@ -38,6 +38,7 @@ export interface LandingTimerPaneProps {
   readonly onPause: () => void;
   readonly onNext: () => void;
   readonly onReset: () => void;
+  readonly suppressExpandedTestId?: boolean;
 }
 
 export function resolvePolarityBadge(
@@ -96,6 +97,7 @@ export function LandingTimerPane({
   onPause,
   onNext,
   onReset,
+  suppressExpandedTestId = false,
 }: LandingTimerPaneProps) {
   const projectionStatus =
     executionStatus === 'error' ? 'idle' : executionStatus;
@@ -121,18 +123,9 @@ export function LandingTimerPane({
   if (!isExpanded) {
     return (
       <div
-        role="button"
-        tabIndex={0}
         onClick={onExpand}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onExpand();
-          }
-        }}
-        aria-label="Expand live Timer view"
         data-testid={TEST_IDS.LANDING_PHASE_TIMER}
-        className="group relative flex h-full w-full flex-col justify-between text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+        className="group relative flex h-full w-full flex-col justify-between text-left cursor-pointer"
       >
         {/* Flush header aligned horizontally across all 3 slices */}
         <div className="shrink-0 border-b border-border/60 bg-muted/25">
@@ -302,10 +295,14 @@ export function LandingTimerPane({
             <span className="truncate font-mono text-[11px] tabular-nums">
               Session {formatTimeMMSS(isIdle ? 0 : frame.sessionElapsedMs || elapsedTime)}
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary">
+            <button
+              type="button"
+              onClick={stopBubble(onExpand)}
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary cursor-pointer hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               <Maximize2 className="size-3" aria-hidden="true" />
               <span>Stack view</span>
-            </span>
+            </button>
           </div>
         </div>
       </div>
@@ -314,7 +311,7 @@ export function LandingTimerPane({
 
   return (
     <div
-      data-testid={TEST_IDS.LANDING_PHASE_TIMER_EXPANDED}
+      data-testid={suppressExpandedTestId ? undefined : TEST_IDS.LANDING_PHASE_TIMER_EXPANDED}
       className="grid h-full min-h-0 w-full grid-cols-1 divide-y divide-border lg:grid-cols-12 lg:divide-x lg:divide-y-0"
     >
       <div className="flex min-h-0 flex-col justify-between bg-card p-5 lg:col-span-7 lg:p-6">
@@ -361,7 +358,7 @@ export function LandingTimerPane({
           )}
 
           <div
-            data-testid={TEST_IDS.LANDING_TIMER_CLOCK_EXPANDED}
+            data-testid={suppressExpandedTestId ? undefined : TEST_IDS.LANDING_TIMER_CLOCK_EXPANDED}
             className={cn(
               'mt-3 font-mono text-6xl font-bold tracking-tight tabular-nums sm:text-7xl',
               frame.polarity === 'rest'

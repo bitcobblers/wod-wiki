@@ -138,19 +138,35 @@ describe('LandingPrototypePage (/proto/landing)', () => {
       expect(countAfterStep).toBeGreaterThan(countBeforeExpand);
     });
 
-    // Expand Plan It via pill -> CodeMirror editor slot mounts with live doc
+    // Expand Plan It via pill -> mounts desktop horizontal carousel & CodeMirror editor slot
     fireEvent.click(screen.getByTestId('landing-pill-markdown'));
+    expect(screen.getByTestId('landing-desktop-carousel')).toBeTruthy();
     expect(screen.getByTestId('landing-phase-markdown-expanded')).toBeTruthy();
     expect(screen.getByTestId('mock-landing-editor')).toBeTruthy();
+    expect(screen.queryByTestId('landing-desktop-carousel-prev')).toBeNull();
+    expect(screen.getByTestId('landing-desktop-carousel-next')).toBeTruthy();
 
-    // Expand Time It via pill -> Live RuntimeStack view mounts
-    fireEvent.click(screen.getByTestId('landing-pill-timer'));
+    // Click peeking next slide -> glides to Time It with both prev & next peeking edges
+    fireEvent.click(screen.getByTestId('landing-desktop-carousel-next'));
     expect(screen.getByTestId('landing-phase-timer-expanded')).toBeTruthy();
     expect(screen.getByText('Live RuntimeStack')).toBeTruthy();
+    expect(screen.getByTestId('landing-desktop-carousel-prev')).toBeTruthy();
+    expect(screen.getByTestId('landing-desktop-carousel-next')).toBeTruthy();
 
-    // Escape collapses back to overview with the exact emitted record count intact
+    // Click peeking next slide -> glides to Drill Down with only prev peeking edge
+    fireEvent.click(screen.getByTestId('landing-desktop-carousel-next'));
+    expect(screen.getByTestId('landing-phase-data-expanded')).toBeTruthy();
+    expect(screen.getByTestId('landing-desktop-carousel-prev')).toBeTruthy();
+    expect(screen.queryByTestId('landing-desktop-carousel-next')).toBeNull();
+
+    // Click peeking prev slide -> glides back to Time It
+    fireEvent.click(screen.getByTestId('landing-desktop-carousel-prev'));
+    expect(screen.getByTestId('landing-phase-timer-expanded')).toBeTruthy();
+
+    // Escape collapses back to 3-slice overview with the exact emitted record count intact
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
+      expect(screen.queryByTestId('landing-desktop-carousel')).toBeNull();
       expect(screen.getByTestId('landing-data-record-count').textContent).toContain(
         `${countAfterStep} records`,
       );
@@ -182,7 +198,7 @@ describe('LandingPrototypePage (/proto/landing)', () => {
     expect(screen.getByTestId('landing-auto-demo-toggle').textContent).toContain('Auto-Demo');
   });
 
-  it('renders mobile swipe carousel with persistent runtime bar and 3 synced dock pills below lg', async () => {
+  it('renders mobile swipe carousel with persistent runtime bar and no bottom dock buttons below lg', async () => {
     renderLanding(false);
 
     expect(screen.getByTestId('landing-mobile-stage')).toBeTruthy();
@@ -192,13 +208,10 @@ describe('LandingPrototypePage (/proto/landing)', () => {
     expect(screen.getByTestId('landing-mobile-slide-timer')).toBeTruthy();
     expect(screen.getByTestId('landing-mobile-slide-data')).toBeTruthy();
 
-    const planPill = screen.getByTestId('landing-mobile-pill-markdown');
-    const timePill = screen.getByTestId('landing-mobile-pill-timer');
-    const dataPill = screen.getByTestId('landing-mobile-pill-data');
-
-    expect(planPill.getAttribute('aria-pressed')).toBe('true');
-    expect(timePill.getAttribute('aria-pressed')).toBe('false');
-    expect(dataPill.getAttribute('aria-pressed')).toBe('false');
+    // Bottom fixed 3-pill dock is removed on mobile — swipe is the primary navigation
+    expect(screen.queryByTestId('landing-mobile-pill-markdown')).toBeNull();
+    expect(screen.queryByTestId('landing-mobile-pill-timer')).toBeNull();
+    expect(screen.queryByTestId('landing-mobile-pill-data')).toBeNull();
 
     // Persistent runtime bar Start + Next drives shared state across Markdown and Data slides
     fireEvent.click(screen.getByTestId('landing-mobile-runtime-primary'));
@@ -221,19 +234,11 @@ describe('LandingPrototypePage (/proto/landing)', () => {
     });
     expect(screen.getAllByTestId('landing-data-record-row').length).toBeGreaterThanOrEqual(1);
 
-    // Dock pill clicks switch active slide cleanly
-    fireEvent.click(timePill);
-    expect(timePill.getAttribute('aria-pressed')).toBe('true');
-    expect(planPill.getAttribute('aria-pressed')).toBe('false');
-
     // Toggle Timer Stack view and back to Clock, and toggle Markdown Edit mode
     fireEvent.click(screen.getByTestId('landing-mobile-timer-stack-toggle'));
     expect(screen.getByTestId('landing-mobile-timer-stack-toggle').textContent).toContain('Clock');
     fireEvent.click(screen.getByTestId('landing-mobile-timer-stack-toggle'));
     expect(screen.getByTestId('landing-timer-play-pause')).toBeTruthy();
-
-    fireEvent.click(dataPill);
-    expect(dataPill.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByTestId('landing-mobile-edit-toggle'));
     expect(screen.getByTestId('landing-mobile-edit-toggle').textContent).toContain('Done');

@@ -327,7 +327,7 @@ describe('HomeTour', () => {
     expect(screen.queryByText(/Home canvas content not found/)).toBeNull()
     // The real CodeMirror editor carries the baked welcome document.
     await waitFor(
-      () => expect(document.querySelector('.cm-editor')?.textContent).toContain('0:03 Count Down'),
+      () => expect(screen.getByTestId('tour-section-editor').querySelector('.cm-editor')?.textContent).toContain('0:03 Count Down'),
       { timeout: 8000 },
     )
   })
@@ -499,15 +499,11 @@ describe('HomeTour', () => {
         timerPanelControl().fireTimerComplete?.(completedResults())
         await Promise.resolve()
       })
-      // The recorded review panel stays open; closing it is what hands the
-      // hero back — the pitch collapses with the close (before the glide
-      // starts, so the target never shifts), then the glide parks the dashboards.
+      // Closing the recorded review panel glides to the dashboards section.
       await act(async () => {
         timerPanelControl().fireTimerClose?.()
         await Promise.resolve()
       })
-      expect(screen.getByTestId('tour-why-video').closest('#tour-why-video-wrap')?.className).toContain('invisible')
-      expect(screen.getByTestId('tour-why-watch-again')).toBeTruthy()
       await act(async () => {
         const settled = Promise.withResolvers<void>()
         setTimeout(settled.resolve, 400)
@@ -519,48 +515,15 @@ describe('HomeTour', () => {
     }
   })
 
-  it('collapses the pitch video after watching and hands the hero to the editor', async () => {
+  it('replaces the legacy landing video with the 3-phase showcase without walkthrough automation', async () => {
     await renderHomeTour()
-    // Video open, no tab yet.
-    expect(screen.getByTestId('tour-why-video')).toBeTruthy()
+    expect(screen.queryByTestId('tour-why-video')).toBeNull()
     expect(screen.queryByTestId('tour-why-watch-again')).toBeNull()
+    expect(screen.queryByTestId('landing-walkthrough-bar')).toBeNull()
 
-    // Watch: open the lightbox, close it — watched.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('tour-why-video'))
-      await Promise.resolve()
-    })
-    fireEvent.click(screen.getByTestId('youtube-lightbox-close'))
-
-    // The pitch collapses (visibility-hidden wrapper) and the Watch again
-    // tab takes its place above the editor viewport.
-    expect(screen.getByTestId('tour-why-video').closest('#tour-why-video-wrap')?.className).toContain('invisible')
-    expect(screen.getByTestId('tour-why-watch-again')).toBeTruthy()
-    expect(within(screen.getByTestId('tour-section-editor')).getByTestId('mock-note-editor')).toBeTruthy()
-
-    // Watch again re-expands the pitch over the editor.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('tour-why-watch-again'))
-      await Promise.resolve()
-    })
-    expect(screen.getByTestId('tour-why-video').closest('#tour-why-video-wrap')?.className).not.toContain('invisible')
-    expect(screen.queryByTestId('tour-why-watch-again')).toBeNull()
-  })
-
-  it('the skip button dismisses the pitch the same way watching it does', async () => {
-    await renderHomeTour()
-    // The pitch is up, no tab yet.
-    expect(screen.getByTestId('tour-why-video')).toBeTruthy()
-    expect(screen.queryByTestId('tour-why-watch-again')).toBeNull()
-
-    // Skip: no lightbox, but the same collapse watching produces.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('tour-why-video-skip'))
-      await Promise.resolve()
-    })
-    expect(screen.queryByTestId('youtube-lightbox')).toBeNull()
-    expect(screen.getByTestId('tour-why-video').closest('#tour-why-video-wrap')?.className).toContain('invisible')
-    expect(screen.getByTestId('tour-why-watch-again')).toBeTruthy()
+    const showcase = screen.getByTestId('tour-landing-showcase')
+    expect(showcase).toBeTruthy()
+    expect(within(showcase).getByTestId('landing-mobile-stage')).toBeTruthy()
     expect(within(screen.getByTestId('tour-section-editor')).getByTestId('mock-note-editor')).toBeTruthy()
   })
 

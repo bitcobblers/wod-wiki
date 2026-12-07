@@ -55,6 +55,7 @@ export interface LandingDataPaneProps {
   readonly onExpand: () => void;
   readonly onStart: () => void;
   readonly onNext: () => void;
+  readonly suppressExpandedTestId?: boolean;
 }
 
 type DrillDownTab = 'review' | 'events' | 'wql';
@@ -148,6 +149,7 @@ export function LandingDataPane({
   onExpand,
   onStart,
   onNext,
+  suppressExpandedTestId = false,
 }: LandingDataPaneProps) {
   const [activeTab, setActiveTab] = useState<DrillDownTab>('review');
   const [pulseActive, setPulseActive] = useState(false);
@@ -176,18 +178,9 @@ export function LandingDataPane({
   if (!isExpanded) {
     return (
       <div
-        role="button"
-        tabIndex={0}
         onClick={onExpand}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onExpand();
-          }
-        }}
-        aria-label="Expand Data drill-down view"
         data-testid={TEST_IDS.LANDING_PHASE_DATA}
-        className="group relative flex h-full w-full flex-col justify-between text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+        className="group relative flex h-full w-full flex-col justify-between text-left cursor-pointer"
       >
         {/* Flush header aligned horizontally across all 3 slices */}
         <div className="shrink-0 border-b border-border/60 bg-muted/25">
@@ -342,10 +335,17 @@ export function LandingDataPane({
                 ? `${primarySummary.label}: ${primarySummary.value}${primarySummary.unit ? ` ${primarySummary.unit}` : ''}`
                 : `${telemetry.splits.length} splits tracked`}
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onExpand();
+              }}
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary cursor-pointer hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               <Maximize2 className="size-3" aria-hidden="true" />
               <span>Drill down</span>
-            </span>
+            </button>
           </div>
         </div>
       </div>
@@ -354,7 +354,7 @@ export function LandingDataPane({
 
   return (
     <div
-      data-testid={TEST_IDS.LANDING_PHASE_DATA_EXPANDED}
+      data-testid={suppressExpandedTestId ? undefined : TEST_IDS.LANDING_PHASE_DATA_EXPANDED}
       className="flex h-full min-h-0 w-full flex-col bg-background"
     >
       <Tabs
@@ -408,7 +408,7 @@ export function LandingDataPane({
                 variant="default"
                 size="sm"
                 onClick={onNext}
-                data-testid={TEST_IDS.LANDING_DATA_STEP_NEXT}
+                data-testid={suppressExpandedTestId ? undefined : TEST_IDS.LANDING_DATA_STEP_NEXT}
                 className="min-h-9 gap-1.5 rounded-full"
               >
                 <span>Step Next</span>

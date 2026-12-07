@@ -24,6 +24,7 @@ export interface LandingMarkdownPaneProps {
   readonly canTweak: boolean;
   readonly onQuickTweak: () => void;
   readonly editorSlot?: React.ComponentType<NoteEditorProps>;
+  readonly suppressExpandedTestId?: boolean;
 }
 
 const runtimeLineDeco = Decoration.line({
@@ -78,13 +79,14 @@ export function LandingMarkdownPane({
   canTweak,
   onQuickTweak,
   editorSlot,
+  suppressExpandedTestId = false,
 }: LandingMarkdownPaneProps) {
   const Editor = editorSlot ?? NoteEditor;
   const extensions = useMemo(() => [landingActiveLineExtension], []);
 
   return (
     <div
-      data-testid={isExpanded ? TEST_IDS.LANDING_PHASE_MARKDOWN_EXPANDED : undefined}
+      data-testid={isExpanded && !suppressExpandedTestId ? TEST_IDS.LANDING_PHASE_MARKDOWN_EXPANDED : undefined}
       className="relative flex h-full min-h-0 w-full flex-col bg-background"
     >
       {/* Top header strip */}
@@ -180,7 +182,7 @@ export function LandingMarkdownPane({
           commands={EMPTY_COMMANDS}
           extensions={extensions}
           autoFocus={false}
-          className="h-full"
+          className={cn('h-full', !isExpanded && '[&_.cm-scroller]:!overflow-hidden')}
         />
 
         {!isExpanded && (

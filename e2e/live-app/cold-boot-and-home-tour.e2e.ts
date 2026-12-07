@@ -46,7 +46,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour renders hero, scroll-stable video lightbox, fullscreen timer stop/review loop, and Session Insights glide at ${viewport.width}x${viewport.height}`, async ({
+    test(`Home Tour renders hero, 3-phase showcase, fullscreen timer stop/review loop, and Session Insights glide at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -64,33 +64,26 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       const priorSessionIds = new Set((await getSessions(page)).map((s) => s.id));
 
       await expect(page.getByTestId('tour-hero')).toBeVisible();
-      await expect(page.getByTestId('tour-why-video')).toBeVisible();
-      await expect(page.getByTestId('tour-why-video').locator('img')).toHaveAttribute(
-        'src',
-        'https://i.ytimg.com/vi/SE1nlszA9Vw/hqdefault.jpg',
-      );
+      await expect(page.getByTestId('tour-landing-showcase')).toBeVisible();
+      await expect(page.getByTestId('tour-why-video')).toHaveCount(0);
+      if (viewport.width >= 1024) {
+        await expect(page.getByTestId('landing-desktop-stage')).toBeVisible();
+        await page.getByTestId('landing-pill-markdown').click();
+        await expect(page.getByTestId('landing-desktop-carousel')).toBeVisible();
+        await page.getByTestId('landing-desktop-carousel-next').click();
+        await expect(page.getByTestId('landing-phase-timer-expanded')).toBeVisible();
+        await page.getByTestId('landing-collapse-stage').click();
+        await expect(page.getByTestId('landing-desktop-carousel')).toHaveCount(0);
+      } else {
+        await expect(page.getByTestId('landing-mobile-stage')).toBeVisible();
+        await expect(page.getByTestId('landing-mobile-carousel')).toBeVisible();
+        await expect(page.getByTestId('landing-mobile-pill-markdown')).toHaveCount(0);
+      }
       await expect(page.locator('[data-gate-id="editor-pane"] .cm-content').first()).toContainText('0:03 Count Down');
 
-      // Open pitch video lightbox -> collapses to Watch again -> re-expands
-      await page.getByTestId('tour-why-video').click();
-      await expect(page.getByTestId('youtube-lightbox')).toBeVisible();
-      await expect(page.getByTestId('youtube-lightbox').locator('iframe')).toHaveAttribute(
-        'src',
-        /SE1nlszA9Vw/,
-      );
-      await page.getByTestId('youtube-lightbox-close').click();
-      await expect(page.getByTestId('tour-why-watch-again')).toBeVisible();
-      await expect(page.getByTestId('tour-why-video')).toBeHidden();
-      await page.getByTestId('tour-why-watch-again').click();
-      await expect(page.getByTestId('tour-why-video')).toBeVisible();
-      await expect(page.getByTestId('tour-why-watch-again')).toBeHidden();
-
-      // Scrolling past the pitch without watching must NOT collapse it (no layout jump under scroll)
       await page
         .getByTestId('tour-section-editor')
         .evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-      await expect(page.getByTestId('tour-why-watch-again')).toBeHidden();
-      await expect(page.getByTestId('tour-why-video')).toBeAttached();
 
       // Scroll to Session Insights and trigger 44x44px touch-safe Run to view CTA
       const analyticsStep = page.locator('[data-scope="analytics"]').filter({ visible: true }).first();
@@ -136,17 +129,6 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
           timeout: 10_000,
         })
         .toBe(1);
-
-      await expect(page.getByTestId('tour-why-watch-again')).toBeVisible({ timeout: 15_000 });
-      await expect
-        .poll(
-          async () => {
-            const box = await page.locator('#tour-why-video-wrap').boundingBox();
-            return !!box && box.height <= 1;
-          },
-          { timeout: 15_000, message: 'why-video wrapper finishes collapsing before clicking back to editor' },
-        )
-        .toBe(true);
 
       const insights = page.getByTestId('tour-section-insights');
       await expect

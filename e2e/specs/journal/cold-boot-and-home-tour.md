@@ -9,16 +9,16 @@ priority: P0-gate
 
 # JRN-01 — Cold Boot & Home Tour
 
-The Playground landing surface (`/`) must render its hero, pitch video, and live Whiteboard Script editor before background Seed sync completes, keep the pitch stable across passive scroll until explicitly watched, allow a Visitor to launch and stop the interactive Home Tour workout with accessible 44×44px controls across desktop and 375×812 mobile viewports, reveal post-run Session Insights with a glide back to the editor, navigate into Wod Wiki University guides and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
+The Playground landing surface (`/`) must render its hero, the 3-phase interactive showcase, and live Whiteboard Script editor before background Seed sync completes, allow a Visitor to launch and stop the interactive Home Tour workout with accessible 44×44px controls across desktop and 375×812 mobile viewports, reveal post-run Session Insights with a glide back to the editor, navigate into Wod Wiki University guides and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
 
-### Scenario 1: Home Tour renders hero, scroll-stable video lightbox, touch-safe fullscreen timer stop/review loop, and Session Insights glide across desktop and 375×812 mobile
+### Scenario 1: Home Tour renders hero, 3-phase showcase, touch-safe fullscreen timer stop/review loop, and Session Insights glide across desktop and 375×812 mobile
 
 Given a Visitor arriving at '/' on both 1280×900 desktop and 375×812 mobile:
 
-1. Visitor opens '/', waits for core Seed readiness, opens the pitch video lightbox, closes it into 'Watch again', re-expands it, and scrolls to `tour-section-editor` without watching.
+1. Visitor opens '/', waits for core Seed readiness, inspects the 3-phase showcase above `tour-section-editor` (clicking a phase pill on desktop to open the peeking horizontal carousel and clicking Next/Previous peeking edges, or confirming the swipe carousel renders without bottom dock pills on mobile), and scrolls to `tour-section-editor`.
 2. Visitor scrolls to the Session Insights scope and activates the touch-safe 'Run to view' (`tour-insights-run`) call-to-action.
 3. Visitor starts (if at Ready-to-Start gate), pauses, resumes, and stops the fullscreen timer, confirms Stop Session, closes the 'Workout Complete' review dialog, inspects the revealed Session Insights metrics, and clicks `tour-pane-back-to-editor`.
-- expect: Step 1 renders `tour-hero`, `tour-why-video`, and the inline editor (`0:03 Count Down`), toggles cleanly between lightbox and 'Watch again', and keeps `tour-why-video` expanded when scrolling past without watching (`tour-why-watch-again` stays hidden).
+- expect: Step 1 renders `tour-hero`, `tour-landing-showcase` (desktop 3-slice triptych with peeking carousel when focused; mobile swipe deck with persistent runtime bar and zero bottom dock pills), and the inline editor (`0:03 Count Down`), leaving `tour-why-video` absent.
 - expect: Step 2 opens the fullscreen timer overlay with 44×44px hit-tested `timer-next-block`, `timer-play-pause`, and `timer-stop-session` controls visible and reachable.
 - expect: Step 3 persists the partial Session, glides `tour-section-insights` under the sticky header to illuminate `tour-insights-timeline`, `tour-insights-impatience`, and `tour-insights-reaction`, keeps all mounted `.recharts-responsive-container` charts at non-zero dimensions with zero size warnings, and glides back to `tour-section-editor` via `tour-pane-back-to-editor` with a clean browser console.
 

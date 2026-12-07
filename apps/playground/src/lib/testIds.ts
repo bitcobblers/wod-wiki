@@ -354,6 +354,7 @@ export const TEST_IDS = {
     HERO_RESET_SHARED: 'tour-hero-reset-shared',
     SECTION_EDITOR: 'tour-section-editor',
     EDITOR_RESET_EDITED: 'tour-editor-reset-edited',
+    LANDING_SHOWCASE: 'tour-landing-showcase',
     WHY_WATCH_AGAIN: 'tour-why-watch-again',
     WHY_VIDEO: 'tour-why-video',
     WHY_VIDEO_SKIP: 'tour-why-video-skip',
@@ -580,8 +581,11 @@ export const TEST_IDS = {
   // Chromecast receiver liveness
   RECEIVER_SENDER_STALE_BADGE: 'receiver-sender-stale-badge',
 
-  // Landing prototype (/proto/landing)
+  // Landing prototype (/proto/landing) & Home showcase
   LANDING_DESKTOP_STAGE: 'landing-desktop-stage',
+  LANDING_DESKTOP_CAROUSEL: 'landing-desktop-carousel',
+  LANDING_DESKTOP_CAROUSEL_PREV: 'landing-desktop-carousel-prev',
+  LANDING_DESKTOP_CAROUSEL_NEXT: 'landing-desktop-carousel-next',
   LANDING_MOBILE_STAGE: 'landing-mobile-stage',
   LANDING_MOBILE_CAROUSEL: 'landing-mobile-carousel',
   LANDING_MOBILE_SLIDE_MARKDOWN: 'landing-mobile-slide-markdown',

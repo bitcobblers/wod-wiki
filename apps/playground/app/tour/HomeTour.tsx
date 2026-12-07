@@ -24,8 +24,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ComponentProps } from 'react'
 import { Link } from 'react-router-dom'
-import { Play, RotateCcw } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { RotateCcw } from 'lucide-react'
 import { clearHomeShared, loadHomeShared, type HomeSharedScript } from '../services/homeSharedScript'
 import { resolveSource } from '../canvas/canvasUtils'
 import { GuideIndexFooter } from '../canvas/GuideIndexFooter'
@@ -43,7 +42,7 @@ import type { NavItemL3 } from '../nav/navTypes'
 import { useSectionScrollSpy } from '../hooks/useSectionScrollSpy'
 import { RingTargetsProvider } from './TourRing'
 import { TourHeroHeading } from './TourHero'
-import { TourWhyVideo } from './TourWhyVideo'
+import { LandingShowcase } from '../pages/landing-proto/LandingShowcase'
 import { TourFooter } from './TourFooter'
 import { OfferingTiers } from '../components/molecules/OfferingTiers'
 import { MacOSChrome } from '../components/atoms/MacOSChrome'
@@ -265,104 +264,8 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
   const heroSectionRef = useRef<HTMLElement | null>(null)
   useTrackAnchor('hero', heroSectionRef)
 
-  // ── Hero stage: the pitch video owns the hero until it is watched (the
-  // lightbox closes); then it collapses into the Watch again tab above the
-  // editor. Scrolling past without watching never collapses it. ──
-  const [whyShrunk, setWhyShrunk] = useState(false)
-  const whyShrunkRef = useRef(whyShrunk)
-  whyShrunkRef.current = whyShrunk
-  const whyWrapRef = useRef<HTMLDivElement | null>(null)
-  const pendingCollapseCleanupRef = useRef<(() => void) | null>(null)
-
-  useEffect(() => {
-    return () => {
-      pendingCollapseCleanupRef.current?.()
-      pendingCollapseCleanupRef.current = null
-    }
-  }, [])
-
-  const runAfterWhyCollapse = useCallback((cb: () => void) => {
-    pendingCollapseCleanupRef.current?.()
-    pendingCollapseCleanupRef.current = null
-
-    let done = false
-    let rafId = 0
-    let timerId = 0
-    const wrap = whyWrapRef.current
-
-    const onTransitionEnd = (event: TransitionEvent) => {
-      if (event.target !== wrap) return
-      if (!wrap || wrap.getBoundingClientRect().height <= 1) {
-        finish()
-      }
-    }
-
-    const cleanup = () => {
-      done = true
-      if (rafId) cancelAnimationFrame(rafId)
-      if (timerId) window.clearTimeout(timerId)
-      wrap?.removeEventListener('transitionend', onTransitionEnd)
-      if (pendingCollapseCleanupRef.current === cleanup) {
-        pendingCollapseCleanupRef.current = null
-      }
-    }
-
-    const finish = () => {
-      if (done) return
-      done = true
-      cleanup()
-      cb()
-    }
-
-    pendingCollapseCleanupRef.current = cleanup
-
-    const waitForCollapse = () => {
-      if (done) return
-      if (prefersReducedMotion || !wrap || wrap.getBoundingClientRect().height <= 1) {
-        finish()
-        return
-      }
-      wrap.addEventListener('transitionend', onTransitionEnd)
-      timerId = window.setTimeout(finish, 350)
-    }
-
-    if (typeof requestAnimationFrame === 'function') {
-      rafId = requestAnimationFrame(() => {
-        rafId = 0
-        waitForCollapse()
-      })
-    } else {
-      waitForCollapse()
-    }
-  }, [prefersReducedMotion])
-
   // Park the editor section right under the sticky header (same math as
   // scrollInsightsIntoView).
-  const scrollEditorIntoView = useCallback(() => {
-    const el = document.getElementById('tour-section-editor')
-    const sentinel = heroRef.current
-    if (!el || !sentinel || typeof window.scrollTo !== 'function') return
-    const headerBottom = sentinel.getBoundingClientRect().top + window.scrollY
-    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerBottom), behavior: prefersReducedMotion ? 'auto' : 'smooth' })
-  }, [prefersReducedMotion])
-
-  // Watched: collapse, then hand the hero viewport to the editor once the
-  // collapse transition (~300ms) has settled the layout beneath it.
-  const handleWhyWatched = useCallback(() => {
-    setWhyShrunk(true)
-    runAfterWhyCollapse(scrollEditorIntoView)
-  }, [runAfterWhyCollapse, scrollEditorIntoView])
-
-  // Watch again: re-expand the pitch and return to the top of the page.
-  const handleWatchAgain = useCallback(() => {
-    if (pendingCollapseCleanupRef.current) {
-      pendingCollapseCleanupRef.current()
-      pendingCollapseCleanupRef.current = null
-    }
-    setWhyShrunk(false)
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
-  }, [prefersReducedMotion])
-
   const editorLeftRef = useRef(false)
   // The visitor's own edits survive leaving and re-entering the editor: a
   // silent wipe of their work is the one thing the landing page must not do.
@@ -404,10 +307,6 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
   // the runtime (the same stop path as the re-entry contract), ready for
   // another run.
   const handleBackToEditor = useCallback(() => {
-    if (pendingCollapseCleanupRef.current) {
-      pendingCollapseCleanupRef.current()
-      pendingCollapseCleanupRef.current = null
-    }
     // Back to the editor keeps the visitor's document: the runtime is reset
     // for another run, but an edited workout is theirs to run again.
     requestStop({ kind: 'apply-doc', doc: docRef.current })
@@ -510,22 +409,14 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
   // sticky header so the run's Session Insights are what the visitor sees
   // after closing the fullscreen review panel. The sentinel's document top
   // IS the header's bottom edge (it is the first element in flow under it).
-  // The glide leaves the hero, so an unwatched pitch collapses first —
-  // gliding before the collapse settled would shift the target under us.
   const scrollInsightsIntoView = useCallback(() => {
-    const glide = () => {
-      const el = document.getElementById('tour-section-insights')
-      const sentinel = heroRef.current
-      if (!el || !sentinel || typeof window.scrollTo !== 'function') return
-      const headerBottom = sentinel.getBoundingClientRect().top + window.scrollY
-      const target = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerBottom)
-      window.scrollTo({ top: target, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
-    }
-    if (!whyShrunkRef.current) {
-      setWhyShrunk(true)
-    }
-    runAfterWhyCollapse(glide)
-  }, [prefersReducedMotion, runAfterWhyCollapse])
+    const el = document.getElementById('tour-section-insights')
+    const sentinel = heroRef.current
+    if (!el || !sentinel || typeof window.scrollTo !== 'function') return
+    const headerBottom = sentinel.getBoundingClientRect().top + window.scrollY
+    const target = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerBottom)
+    window.scrollTo({ top: target, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
+  }, [prefersReducedMotion])
 
   // Stop click / natural completion: the fullscreen panel reports partial or
   // completed results; finalize records them against the run's note exactly
@@ -691,21 +582,19 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
     </ScrollGate>
   )
 
-  // The pitch video hands the hero to the editor once watched —
-  // the same stage contract in both form factors.
-  const whyVideoBlock = (
+  // Interactive 3-phase showcase replacing the legacy hero pitch video
+  const showcaseBlock = (
     <div
-      ref={whyWrapRef}
-      id="tour-why-video-wrap"
-      aria-hidden={whyShrunk}
-      className={cn(
-        'grid w-full transition-all duration-300 motion-reduce:transition-none',
-        whyShrunk ? 'grid-rows-[0fr] opacity-0 invisible' : 'grid-rows-[1fr] opacity-100',
-      )}
+      id="tour-landing-showcase"
+      data-testid={TEST_IDS.tour.LANDING_SHOWCASE}
+      className="w-full max-w-7xl text-left"
     >
-      <div className="min-h-0 overflow-hidden">
-        <TourWhyVideo onWatched={handleWhyWatched} />
-      </div>
+      <LandingShowcase
+        showWalkthrough={false}
+        theme={theme === 'dark' ? 'dark' : 'vs'}
+        editorSlot={editorSlot}
+        mobileBleedClassName="-mx-5 px-5 lg:mx-0 lg:px-0"
+      />
     </div>
   )
 
@@ -716,30 +605,17 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
       data-testid={TEST_IDS.tour.SECTION_EDITOR}
       className="flex w-full scroll-mt-[72px] flex-col items-center px-4 py-6 text-center sm:px-5 sm:py-8 lg:scroll-mt-[104px] lg:px-10 xl:py-10 2xl:px-16"
     >
-      {(whyShrunk || docEdited) && (
+      {docEdited && (
         <div className="flex flex-wrap items-end justify-center gap-2">
-          {whyShrunk && (
-            <button
-              type="button"
-              onClick={handleWatchAgain}
-              data-testid={TEST_IDS.tour.WHY_WATCH_AGAIN}
-              className="relative inline-flex min-h-9 items-center gap-1.5 rounded-t-lg border border-b-0 border-border bg-muted/40 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']"
-            >
-              <Play className="size-3" aria-hidden />
-              Watch again
-            </button>
-          )}
-          {docEdited && (
-            <button
-              type="button"
-              onClick={resetEditorToArrival}
-              data-testid={TEST_IDS.tour.EDITOR_RESET_EDITED}
-              className="relative inline-flex min-h-9 items-center gap-1.5 rounded-t-lg border border-b-0 border-border bg-muted/40 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']"
-            >
-              <RotateCcw className="size-3" aria-hidden />
-              Edited — reset to the welcome doc
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={resetEditorToArrival}
+            data-testid={TEST_IDS.tour.EDITOR_RESET_EDITED}
+            className="relative inline-flex min-h-9 items-center gap-1.5 rounded-t-lg border border-b-0 border-border bg-muted/40 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-['']"
+          >
+            <RotateCcw className="size-3" aria-hidden />
+            Edited — reset to the welcome doc
+          </button>
         </div>
       )}
       {editorPane}
@@ -749,10 +625,10 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
   // Reduced-motion: the same sections, flat hero — no sticky choreography.
   if (prefersReducedMotion) {
     return (
-      <div data-testid={TEST_IDS.tour.HOME_TOUR}>
-        <section id="tour-hero" data-testid={TEST_IDS.tour.HERO} className="flex flex-col items-center gap-5 px-6 py-6 text-center">
+      <div data-testid={TEST_IDS.tour.HOME_TOUR} className="overflow-x-clip">
+        <section id="tour-hero" data-testid={TEST_IDS.tour.HERO} className="flex flex-col items-center gap-5 px-5 py-6 text-center lg:px-10">
           <TourHeroHeading />
-          {whyVideoBlock}
+          {showcaseBlock}
           {editorBlock}
         </section>
         <InsightsDashboardsSection session={recordedSession} onRun={handleRun} onBackToEditor={handleBackToEditor} />
@@ -765,10 +641,10 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
     )
   }
 
-  // ── Normal flow: heading hero (pitch video, then the live editor
+  // ── Normal flow: heading hero (3-phase showcase + live editor
   // preview) → the two data sections → feeds → offerings → footer. ──
   return (
-    <div data-testid={TEST_IDS.tour.HOME_TOUR}>
+    <div data-testid={TEST_IDS.tour.HOME_TOUR} className="overflow-x-clip">
       {/* Arrival sentinel (#882): a 1px mark at the very top of the page —
           its document top IS the sticky header's bottom edge (parking math). */}
       <div ref={heroRef} aria-hidden className="h-px" />
@@ -780,13 +656,11 @@ function HomeTourInner({ wodFiles, theme, quests, editorSlot, timerSlot, deps, j
         className="relative flex min-h-[calc(100svh-65px)] flex-col items-center justify-center gap-5 px-5 py-6 text-center lg:min-h-[calc(100svh-104px)] lg:px-10 xl:gap-7 xl:py-8 2xl:px-16"
       >
         <TourHeroHeading />
-        {whyVideoBlock}
-        {/* The live preview: welcome-1.md loaded in the editor. Watching the
-            pitch collapses it into the Watch again tab and the
-            editor becomes the hero viewport. Run opens the fullscreen timer;
-            closing its review panel glides to the dashboards section below.
-            The editor chrome is a scroll gate: while traveling, gestures
-            scroll the track; editing inside captures the gate. */}
+        {showcaseBlock}
+        {/* The live preview: welcome-1.md loaded in the editor. Run opens the
+            fullscreen timer; closing its review panel glides to the dashboards
+            section below. The editor chrome is a scroll gate: while traveling,
+            gestures scroll the track; editing inside captures the gate. */}
         {editorBlock}
       </section>
 
