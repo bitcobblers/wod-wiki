@@ -109,6 +109,8 @@ jobs:
           retention-days: 7
 
       - name: Sync playground to S3
+        env:
+          INCLUDE_RECEIVER: ${{ inputs.include-receiver }}
         run: |
           set -euo pipefail
           PREFIX="${{ env.BRANCH_SLUG }}/dist/"
@@ -116,11 +118,18 @@ jobs:
           aws s3 sync ./apps/playground/dist/ "s3://$S3_BUCKET/$PREFIX" \
             --cache-control "public, max-age=31536000, immutable" \
             --exclude "*" --include "assets/*"
+          # When include-receiver is false (PRs), _deploy-receiver.yml owns receiver-rpc.html
+          # in parallel — exclude it so --delete never removes it on re-pushes.
+          # When include-receiver is true (main), upload receiver-rpc.html with the playground.
+          RECEIVER_EXCLUDE=()
+          if [ "$INCLUDE_RECEIVER" != "true" ]; then
+            RECEIVER_EXCLUDE=(--exclude "receiver-rpc.html")
+          fi
           aws s3 sync ./apps/playground/dist/ "s3://$S3_BUCKET/$PREFIX" \
             --delete \
             --cache-control "max-age=30, must-revalidate" \
             --exclude "*.map" \
-            --exclude "receiver-rpc.html" \
+            ${RECEIVER_EXCLUDE[@]+"${RECEIVER_EXCLUDE[@]}"} \
             --exclude "assets" --exclude "assets/*"
 
       - name: Invalidate CloudFront (best-effort)
