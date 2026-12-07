@@ -51,19 +51,23 @@ export function SubscribePage() {
   const [cardBusy, setCardBusy] = useState(false);
   const [probeNonce, setProbeNonce] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const probingRef = useRef(isProbableTarget(initialTarget));
   const quickSubscribeRef = useRef(false);
   const isPageBusy = busyId !== null || probing || cardBusy;
 
   useEffect(() => {
     setUrlInput(initialTarget ?? '');
     setProbingParam(initialTarget);
-    setProbing(isProbableTarget(initialTarget));
+    const nextProbing = isProbableTarget(initialTarget);
+    probingRef.current = nextProbing;
+    setProbing(nextProbing);
     setProbingFeedId(null);
   }, [initialTarget]);
 
   useEffect(() => setSurfaceBusy(isPageBusy), [isPageBusy]);
 
   const handleProbingChange = useCallback((next: boolean) => {
+    probingRef.current = next;
     setProbing(next);
     if (!next) setProbingFeedId(null);
   }, []);
@@ -112,11 +116,13 @@ export function SubscribePage() {
 
   const handleUrlSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isPageBusy) return;
+    if (probingRef.current || isPageBusy) return;
     const next = urlInput.trim();
     if (!next) return;
+    const willProbe = isProbableTarget(next);
+    probingRef.current = willProbe;
     setProbingFeedId(null);
-    setProbing(isProbableTarget(next));
+    setProbing(willProbe);
     setProbingParam(next);
     setProbeNonce((n) => n + 1);
   };
@@ -258,7 +264,8 @@ export function SubscribePage() {
                       disabled={isPageBusy}
                       aria-busy={probing && probingFeedId === feed.id}
                       onClick={() => {
-                        if (isPageBusy) return;
+                        if (probingRef.current || isPageBusy) return;
+                        probingRef.current = true;
                         setUrlInput(feed.url);
                         setProbingFeedId(feed.id);
                         setProbing(true);

@@ -2715,7 +2715,7 @@ export function QueriableStreamView({
                               onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
                               subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
                               onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
-                              onPublishFeed={() => void handlePublishOutboundFeed()}
+                              onPublishFeed={() => handlePublishOutboundFeed()}
                               publishing={publishingFeed}
                               onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
                               onEditNotebook={(e) => void handleOpenEditNotebook(e)}
@@ -2770,7 +2770,7 @@ export function QueriableStreamView({
                           onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
                           subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
                           onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
-                          onPublishFeed={() => void handlePublishOutboundFeed()}
+                          onPublishFeed={() => handlePublishOutboundFeed()}
                           publishing={publishingFeed}
                           onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
                           onEditNotebook={(e) => void handleOpenEditNotebook(e)}

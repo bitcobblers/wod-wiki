@@ -6,6 +6,8 @@ import { TEST_IDS } from '@/lib/testIds';
 import { renderWithPlaygroundHost } from '@/testing/host';
 import * as feedReadinessModule from '@/services/feed/feedReadiness';
 import * as feedSyncModule from '@/services/feed/feedSync';
+import * as exportImportModule from '@/services/ExportImportService';
+import * as toastModule from '@/hooks/use-toast';
 import { resetFeedSubscriptionsForTest, setFeedSubscribed } from '@/services/feed/feedSubscriptions';
 import type { Entry } from '../../lib/entryMapper';
 import type { ViewSettings } from '../../lib/viewSettingsStorage';
@@ -98,6 +100,142 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
     expect(busyBtn.disabled).toBe(true);
     expect(busyBtn.getAttribute('aria-busy')).toBe('true');
     expect(busyBtn.textContent).toContain('Exporting…');
+  });
+
+  it('guards rapid same-tick double clicks directly in LibraryRow when onPublishFeed returns a promise', async () => {
+    const localFeed: Entry = {
+      id: 'feed-local',
+      kind: 'feed',
+      sourceNotebook: 'feeds',
+      sourceNote: 'local',
+      feedId: 'local',
+      title: 'My Published Feed',
+      date: '',
+    };
+    const deferred = Promise.withResolvers<void>();
+    const onPublish = vi.fn(() => deferred.promise);
+    render(
+      <MemoryRouter>
+        <LibraryRow entry={localFeed} onPublishFeed={onPublish} />
+      </MemoryRouter>,
+    );
+
+    const btn = screen.getByTestId(TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED) as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+    });
+
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute('aria-busy')).toBe('true');
+    expect(btn.textContent).toContain('Exporting…');
+
+    await act(async () => {
+      deferred.resolve();
+      await Promise.resolve();
+    });
+
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute('aria-busy')).toBe('false');
+    expect(btn.textContent).toContain('Publish / Export');
+  });
+
+  it('prevents double downloads and stacked toasts on /feeds rapid double-click and recovers on failure', async () => {
+    vi.spyOn(feedReadinessModule, 'useFeedLibraryMissing').mockReturnValue(false);
+    const localFeed: Entry = {
+      id: 'feed-local',
+      kind: 'feed',
+      sourceNotebook: 'feeds',
+      sourceNote: 'local',
+      feedId: 'local',
+      title: 'My Published Feed',
+      date: '2026-12-01',
+    };
+    const mockEngine = new StreamQueryEngine({} as never);
+    mockEngine.query = vi.fn(async () => [localFeed]);
+
+    const firstExport = Promise.withResolvers<Awaited<ReturnType<typeof exportImportModule.exportFeedRepositoryZip>>>();
+    const secondExport = Promise.withResolvers<Awaited<ReturnType<typeof exportImportModule.exportFeedRepositoryZip>>>();
+    const exportSpy = vi
+      .spyOn(exportImportModule, 'exportFeedRepositoryZip')
+      .mockReturnValueOnce(firstExport.promise)
+      .mockReturnValueOnce(secondExport.promise);
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+
+    const host = await renderWithPlaygroundHost(
+      <QueriableStreamView profile={FEEDS_STREAM_PROFILE} queryEngine={mockEngine} />,
+      { route: '/feeds' },
+    );
+    try {
+      const btn = await waitFor(() => screen.getByTestId(TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED) as HTMLButtonElement);
+      expect(btn.disabled).toBe(false);
+      expect(btn.getAttribute('aria-busy')).toBe('false');
+
+      await act(async () => {
+        fireEvent.click(btn);
+        fireEvent.click(btn);
+      });
+
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      expect(btn.disabled).toBe(true);
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+      expect(btn.textContent).toContain('Exporting…');
+
+      await act(async () => {
+        firstExport.reject(new Error('Zip stream interrupted'));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(btn.disabled).toBe(false);
+      });
+      expect(btn.getAttribute('aria-busy')).toBe('false');
+      expect(btn.textContent).toContain('Publish / Export');
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Publish / Export failed',
+          variant: 'destructive',
+        }),
+      );
+
+      // Ref guard must be cleared after error so retry works, still blocking double clicks
+      toastSpy.mockClear();
+      await act(async () => {
+        fireEvent.click(btn);
+        fireEvent.click(btn);
+      });
+
+      expect(exportSpy).toHaveBeenCalledTimes(2);
+      expect(btn.disabled).toBe(true);
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+
+      await act(async () => {
+        secondExport.resolve({
+          manifest: { schema: 10, version: 1, builtAt: '2026-12-01T00:00:00Z', chunks: [], notebooks: [] },
+          totalNotes: 3,
+          totalPublicSessions: 1,
+          notebooks: [],
+          zipBytes: 1024,
+        } as unknown as Awaited<ReturnType<typeof exportImportModule.exportFeedRepositoryZip>>);
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(btn.disabled).toBe(false);
+      });
+      expect(btn.getAttribute('aria-busy')).toBe('false');
+      expect(btn.textContent).toContain('Publish / Export');
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Exported wod-wiki-feed-repository.zip',
+        }),
+      );
+    } finally {
+      await host.cleanup();
+    }
   });
 });
 

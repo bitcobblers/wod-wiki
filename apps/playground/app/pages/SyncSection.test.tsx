@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Location } from 'react-router-dom';
 import { SyncSection, type SyncSectionDeps } from './SyncSection';
+import { TEST_IDS } from '@/lib/testIds';
+import * as toastModule from '@/hooks/use-toast';
 import {
   PlaygroundProviderTree,
   setupPlaygroundTestHost,
@@ -288,5 +290,143 @@ describe('SyncSection notebook subscriptions, filtering, probing, and confirmati
     await waitFor(() => {
       expect(unsubSpy).toHaveBeenCalledWith('seed-crossfit');
     });
+  });
+});
+
+describe('WW-231: SyncSection Check updates pending guard and completion feedback', () => {
+  it('shows Checking…, disables button with aria-busy, blocks double-click, and shows up-to-date inline status and toast', async () => {
+    const probeDeferred = Promise.withResolvers<FeedStatus>();
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(mockStatus)
+      .mockImplementationOnce(() => probeDeferred.promise);
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+
+    await renderSync({ readFeedStatus: readStatusSpy });
+
+    const checkBtn = await screen.findByTestId(TEST_IDS.SYNC_CHECK_UPDATES_BUTTON) as HTMLButtonElement;
+    expect(checkBtn.disabled).toBe(false);
+    expect(checkBtn.getAttribute('aria-busy')).toBe('false');
+    expect(checkBtn.textContent).toContain('Check updates');
+    expect(screen.queryByTestId(TEST_IDS.SYNC_UPDATE_CHECK_STATUS)).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(checkBtn);
+      fireEvent.click(checkBtn);
+    });
+
+    expect(readStatusSpy).toHaveBeenCalledTimes(2);
+    expect(readStatusSpy).toHaveBeenLastCalledWith({ probe: true });
+    expect(checkBtn.disabled).toBe(true);
+    expect(checkBtn.getAttribute('aria-busy')).toBe('true');
+    expect(checkBtn.textContent).toContain('Checking…');
+
+    await act(async () => {
+      probeDeferred.resolve(mockStatus);
+      await Promise.resolve();
+    });
+
+    const notice = await screen.findByTestId(TEST_IDS.SYNC_UPDATE_CHECK_STATUS);
+    expect(notice.textContent).toContain('All feeds are up to date');
+    expect(notice.textContent).toContain('Checked 2 sources.');
+    expect(checkBtn.disabled).toBe(false);
+    expect(checkBtn.getAttribute('aria-busy')).toBe('false');
+    expect(checkBtn.textContent).toContain('Check updates');
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'All feeds are up to date',
+        description: 'Checked 2 sources.',
+      }),
+    );
+  });
+
+  it('announces updates found via inline status and toast when a subscribed offline-full source is behind remote', async () => {
+    const statusWithUpdate: FeedStatus = {
+      sources: [
+        mockStatus.sources[0]!,
+        {
+          ...mockStatus.sources[1]!,
+          subscribed: true,
+          offlinePolicy: 'offline-full',
+          stored: { version: 1, schema: 10, builtAt: '2026-10-20', importedAt: 1000 },
+          remote: { version: 2, schema: 10, builtAt: '2026-10-21' },
+          upToDate: false,
+        },
+      ],
+    };
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(mockStatus)
+      .mockResolvedValueOnce(statusWithUpdate);
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+
+    await renderSync({ readFeedStatus: readStatusSpy });
+    const checkBtn = await screen.findByTestId(TEST_IDS.SYNC_CHECK_UPDATES_BUTTON);
+
+    await act(async () => {
+      fireEvent.click(checkBtn);
+    });
+
+    const notice = await screen.findByTestId(TEST_IDS.SYNC_UPDATE_CHECK_STATUS);
+    expect(notice.textContent).toContain('Update available for CrossFit');
+    expect(notice.textContent).toContain('click Sync to apply');
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Update available for CrossFit',
+      }),
+    );
+  });
+
+  it('announces error via destructive toast and alert inline status when remote probe fails or throws', async () => {
+    const statusWithRemoteError: FeedStatus = {
+      sources: [
+        {
+          ...mockStatus.sources[0]!,
+          remote: null,
+          remoteError: 'Failed to fetch',
+        },
+        mockStatus.sources[1]!,
+      ],
+    };
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(mockStatus)
+      .mockResolvedValueOnce(statusWithRemoteError)
+      .mockRejectedValueOnce(new Error('Storage unavailable'));
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+
+    await renderSync({ readFeedStatus: readStatusSpy });
+    const checkBtn = await screen.findByTestId(TEST_IDS.SYNC_CHECK_UPDATES_BUTTON);
+
+    await act(async () => {
+      fireEvent.click(checkBtn);
+    });
+
+    const notice = await screen.findByTestId(TEST_IDS.SYNC_UPDATE_CHECK_STATUS);
+    expect(notice.getAttribute('role')).toBe('alert');
+    expect(notice.textContent).toContain('Update check failed');
+    expect(notice.textContent).toContain('Core Guides');
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Update check failed',
+        variant: 'destructive',
+      }),
+    );
+
+    toastSpy.mockClear();
+    await act(async () => {
+      fireEvent.click(checkBtn);
+    });
+
+    const rejectNotice = await screen.findByTestId(TEST_IDS.SYNC_UPDATE_CHECK_STATUS);
+    expect(rejectNotice.getAttribute('role')).toBe('alert');
+    expect(rejectNotice.textContent).toContain('Storage unavailable');
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Update check failed',
+        description: 'Storage unavailable',
+        variant: 'destructive',
+      }),
+    );
   });
 });

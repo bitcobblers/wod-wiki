@@ -38,6 +38,7 @@ import {
 import type { ProbedFeedManifest } from '@/services/feed/feedCatalog'
 import { ProgressBar } from '../components/atoms/ProgressBar'
 import { toast } from '@/hooks/use-toast'
+import { TEST_IDS } from '@/lib/testIds'
 import { formatDateTimeMediumShort } from '@/lib/dateFormat'
 import { feedPath } from '../lib/routes'
 import { FeedInspectCard, formatFeedBytes, formatFeedProbeError } from '../views/notebook-gallery/FeedIntakeBanner'
@@ -69,6 +70,57 @@ type SourceProgress = {
   event: FeedSyncProgress
   imported: FeedImportProgress | null
   chunks: string[]
+}
+
+type UpdateCheckNotice = {
+  kind: 'current' | 'updates' | 'error'
+  message: string
+  detail: string
+}
+
+function summarizeUpdateCheck(status: FeedStatus): UpdateCheckNotice & { destructive?: boolean } {
+  const updatesAvailable = status.sources.filter(
+    (s) => s.subscribed && (s.autoImport || s.offlinePolicy === 'offline-full') && !s.upToDate && s.remote !== null,
+  )
+  const erroredSources = status.sources.filter((s) => s.remoteError !== null)
+
+  if (updatesAvailable.length > 0) {
+    const names = updatesAvailable.map((s) => s.label).join(', ')
+    const message =
+      updatesAvailable.length === 1
+        ? `Update available for ${updatesAvailable[0]!.label}`
+        : `${updatesAvailable.length} updates available`
+    const unreachableSuffix =
+      erroredSources.length > 0
+        ? ` (${erroredSources.length} ${erroredSources.length === 1 ? 'source' : 'sources'} unreachable.)`
+        : ''
+    return {
+      kind: 'updates',
+      message,
+      detail: `${names} — click Sync to apply.${unreachableSuffix}`,
+    }
+  }
+
+  if (erroredSources.length > 0) {
+    const names = erroredSources.map((s) => s.label).join(', ')
+    const allOrSubscribedFailed =
+      erroredSources.length === status.sources.length || erroredSources.some((s) => s.subscribed)
+    return {
+      kind: 'error',
+      message: allOrSubscribedFailed ? 'Update check failed' : 'Update check completed with errors',
+      detail: allOrSubscribedFailed
+        ? `Could not reach ${names}. Check your connection and try again.`
+        : `Could not reach ${names}. Subscribed sources are up to date.`,
+      destructive: true,
+    }
+  }
+
+  const count = status.sources.length
+  return {
+    kind: 'current',
+    message: 'All feeds are up to date',
+    detail: count > 0 ? `Checked ${count} ${count === 1 ? 'source' : 'sources'}.` : 'No feed sources configured.',
+  }
 }
 
 /** Exported for the stream surfaces' inline sync notice. */
@@ -530,6 +582,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   const [isLoading, setIsLoading] = useState(true)
   const [probingUpdates, setProbingUpdates] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [updateCheckNotice, setUpdateCheckNotice] = useState<UpdateCheckNotice | null>(null)
   const [busyId, setBusyId] = useState<null | 'all' | string>(null)
   const [subscribingId, setSubscribingId] = useState<string | null>(null)
   const [progress, setProgress] = useState<SourceProgress[]>([])
@@ -551,16 +604,44 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   const confirmBusyRef = useRef(false)
 
   const refresh = useCallback(async (probe = false) => {
-    if (probe && probingUpdatesRef.current) return
+    if (probe && (probingUpdatesRef.current || busyRef.current)) return
     setLoadError(null)
     if (probe) {
       probingUpdatesRef.current = true
       setProbingUpdates(true)
+      setUpdateCheckNotice(null)
     }
     try {
-      setStatus(await readStatus(probe ? { probe: true } : undefined))
+      const nextStatus = await readStatus(probe ? { probe: true } : undefined)
+      setStatus(nextStatus)
+      if (probe) {
+        const summary = summarizeUpdateCheck(nextStatus)
+        setUpdateCheckNotice({
+          kind: summary.kind,
+          message: summary.message,
+          detail: summary.detail,
+        })
+        toast({
+          title: summary.message,
+          description: summary.detail,
+          ...(summary.destructive ? { variant: 'destructive' as const } : {}),
+        })
+      }
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : String(err))
+      const msg = err instanceof Error ? err.message : String(err)
+      setLoadError(msg)
+      if (probe) {
+        setUpdateCheckNotice({
+          kind: 'error',
+          message: 'Update check failed',
+          detail: msg,
+        })
+        toast({
+          title: 'Update check failed',
+          description: msg,
+          variant: 'destructive',
+        })
+      }
     } finally {
       setIsLoading(false)
       if (probe) {
@@ -598,6 +679,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     if (busyRef.current) return
     busyRef.current = true
     setBusyId(id ?? 'all')
+    setUpdateCheckNotice(null)
     setProgress([])
     const onProgress = makeProgressHandler()
     try {
@@ -788,12 +870,50 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             onClick={() => void refresh(true)}
             disabled={probingUpdates || busyId !== null}
             aria-busy={probingUpdates}
+            data-testid={TEST_IDS.SYNC_CHECK_UPDATES_BUTTON}
             className="gap-2 shrink-0"
           >
             <RefreshCw className={`size-3.5 ${probingUpdates ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>{probingUpdates ? 'Checking…' : 'Check updates'}</span>
           </Button>
         </div>
+
+        {updateCheckNotice && (
+          <div
+            role={updateCheckNotice.kind === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            data-testid={TEST_IDS.SYNC_UPDATE_CHECK_STATUS}
+            className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
+              updateCheckNotice.kind === 'error'
+                ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                : updateCheckNotice.kind === 'updates'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-foreground'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-foreground'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              {updateCheckNotice.kind === 'error' ? (
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              ) : updateCheckNotice.kind === 'updates' ? (
+                <RefreshCw className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
+              )}
+              <span className="font-medium">{updateCheckNotice.message}</span>
+              <span className={updateCheckNotice.kind === 'error' ? 'text-destructive/90' : 'text-muted-foreground'}>
+                {updateCheckNotice.detail}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUpdateCheckNotice(null)}
+              className="text-[11px] font-medium text-muted-foreground hover:text-foreground shrink-0"
+              aria-label="Dismiss update check status"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {loadError && (
           <div className="flex items-center gap-1.5 text-xs text-destructive" data-testid="feed-status-error">
