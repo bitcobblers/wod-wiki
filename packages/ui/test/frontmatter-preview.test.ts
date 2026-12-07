@@ -703,6 +703,58 @@ title: My Workout
     container.remove();
   });
 
+  it('WW-236: raw YAML mode exposes Done button plus Escape and Mod-Enter exit shortcuts even with no body lines', () => {
+    const YAML_ONLY_DOC = [
+      '---',
+      'slug: qa-ww214-parity',
+      'label: QA WW214 Parity',
+      'baseAttributes:',
+      '  met: 8.5',
+      '---',
+    ].join('\n');
+
+    const state = EditorState.create({
+      doc: YAML_ONLY_DOC,
+      extensions: [sectionField, frontmatterPreview],
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({ state, parent: container });
+
+    // 1. Open Edit YAML -> Done button appears and structured preview hides
+    const editBtn = container.querySelector('button[aria-label="Edit YAML"]') as HTMLButtonElement;
+    expect(editBtn).not.toBeNull();
+    editBtn.click();
+
+    expect(container.querySelector('.cm-frontmatter-preview')).toBeNull();
+    const doneBtn = container.querySelector('button[data-testid="editor-property-close-yaml"]') as HTMLButtonElement;
+    expect(doneBtn).not.toBeNull();
+    expect(doneBtn.textContent).toBe('Done');
+
+    // 2. Click Done -> returns cleanly to structured Properties UI without moving cursor into a non-existent body
+    doneBtn.click();
+    expect(container.querySelector('.cm-frontmatter-preview')).not.toBeNull();
+    expect(container.querySelector('button[data-testid="editor-property-close-yaml"]')).toBeNull();
+
+    // 3. Re-enter Edit YAML and press Escape -> returns to structured Properties UI
+    (container.querySelector('button[aria-label="Edit YAML"]') as HTMLButtonElement).click();
+    expect(container.querySelector('button[data-testid="editor-property-close-yaml"]')).not.toBeNull();
+    view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(container.querySelector('.cm-frontmatter-preview')).not.toBeNull();
+
+    // 4. Re-enter Edit YAML and press Ctrl+Enter -> returns to structured Properties UI
+    (container.querySelector('button[aria-label="Edit YAML"]') as HTMLButtonElement).click();
+    expect(container.querySelector('button[data-testid="editor-property-close-yaml"]')).not.toBeNull();
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    expect(container.querySelector('.cm-frontmatter-preview')).not.toBeNull();
+
+    view.destroy();
+    container.remove();
+  });
+
   it('renders +tag along with +properties at the top when editing a note with no frontmatter', () => {
     const NOTE_WITHOUT_FM = `# Just A Heading
 No frontmatter here.

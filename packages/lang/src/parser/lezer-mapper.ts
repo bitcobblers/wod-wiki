@@ -1,9 +1,10 @@
 import type { Tree } from '@lezer/common';
 import type { ICodeStatement, IMetric } from '@bitcobblers/wod-wiki-core';
-import { MetricContainer, MetricType, isStructuralContainerEffort } from '@bitcobblers/wod-wiki-core';
+import { CodeMetadata, MetricContainer, MetricType, isStructuralContainerEffort } from '@bitcobblers/wod-wiki-core';
 import { classifyStatements, resolveFusedEffortReferences } from './semantic-classifier';
 import type { ParseReferences } from './semantic-classifier';
 import { extractSyntaxFacts } from './syntax-parser';
+import { EffortMetric } from '../runtime/compiler/metrics/EffortMetric';
 import { dialectStack } from '../dialects/DialectStack';
 
 export type SourceInput = string | { tree?: Tree; source: string; doc?: { toString(): string } } | { doc: { toString(): string } };
@@ -31,6 +32,164 @@ function resolveSourceInput(sourceOrTree: SourceInput, treeArg?: Tree): { source
  * Inline rounds normalization still runs here so every parser entrypoint —
  * with or without dialects — produces the same deterministic Statement tree.
  */
+const CONJUNCTION_EFFORT_RE = /^\s*(?:and|[&+])\s+(.+)$/i;
+
+function isRoundsHeaderParent(stmt: ICodeStatement | undefined): boolean {
+  if (!stmt) return false;
+  if (stmt.metrics.some(m => m.type === MetricType.Rounds)) return true;
+  return stmt.metrics.rawMetrics.filter(m => m.type === MetricType.Rep).length >= 2;
+}
+
+function splitStatementCompoundEfforts(
+  stmt: ICodeStatement,
+): { metrics: IMetric[]; meta: Map<IMetric, CodeMetadata> }[] | null {
+  const segments: { metrics: IMetric[]; meta: Map<IMetric, CodeMetadata> }[] = [];
+  let current: { metrics: IMetric[]; meta: Map<IMetric, CodeMetadata> } = {
+    metrics: [],
+    meta: new Map(),
+  };
+  let seenEffort = false;
+
+  for (const m of stmt.metrics.rawMetrics) {
+    const isMovementEffort =
+      m.type === MetricType.Effort &&
+      typeof m.value === 'string' &&
+      !isStructuralContainerEffort(m.value);
+
+    if (isMovementEffort) {
+      const sourceText =
+        typeof m.image === 'string' && m.image.length > 0 ? m.image : String(m.value);
+      const match = seenEffort ? CONJUNCTION_EFFORT_RE.exec(sourceText) : null;
+      if (match) {
+        const strippedLabel = match[1]!.trim();
+        if (strippedLabel.length > 0) {
+          if (current.metrics.length > 0) {
+            segments.push(current);
+            current = { metrics: [], meta: new Map() };
+          }
+          const nextEffort = new EffortMetric(strippedLabel);
+          current.metrics.push(nextEffort);
+          const origMeta = stmt.metricMeta.get(m);
+          if (origMeta) {
+            const prefixLen = sourceText.length - match[1]!.length;
+            current.meta.set(
+              nextEffort,
+              new CodeMetadata(
+                origMeta.line,
+                origMeta.startOffset + prefixLen,
+                origMeta.endOffset,
+                Math.max(strippedLabel.length, origMeta.length - prefixLen),
+                origMeta.columnStart + prefixLen,
+                origMeta.columnEnd,
+                strippedLabel,
+              ),
+            );
+          }
+          continue;
+        }
+      }
+      seenEffort = true;
+    }
+
+    current.metrics.push(m);
+    const origMeta = stmt.metricMeta.get(m);
+    if (origMeta) {
+      current.meta.set(m, origMeta);
+    }
+  }
+
+  if (current.metrics.length > 0) {
+    segments.push(current);
+  }
+  return segments.length >= 2 ? segments : null;
+}
+
+/**
+ * WW-212 / WW-200: Under a Rounds / multi-rep parent (`Rounds of 21-15-9`),
+ * a single-line compound child such as `Thrusters (42.5kg) and Pull-ups` parses
+ * as `[Effort("Thrusters"), Resistance(42.5, "kg"), Effort("and Pull-ups")]`.
+ * Split each conjunction-joined Effort into sequential sibling child statements
+ * so every movement receives its own split row, rep attribution, and volume.
+ */
+function splitCompoundEfforts<T extends ICodeStatement>(statements: T[]): T[] {
+  const byId = new Map(statements.map(s => [s.id, s]));
+  const splitPartsByOldId = new Map<number, { metrics: IMetric[]; meta: Map<IMetric, CodeMetadata> }[]>();
+
+  for (const stmt of statements) {
+    if (stmt.children.length > 0 || stmt.parent === undefined) continue;
+    if (!isRoundsHeaderParent(byId.get(stmt.parent))) continue;
+    const parts = splitStatementCompoundEfforts(stmt);
+    if (parts) {
+      splitPartsByOldId.set(stmt.id, parts);
+    }
+  }
+
+  if (splitPartsByOldId.size === 0) return statements;
+
+  const out: T[] = [];
+  const oldToNew = new Map<number, number>();
+  const splitNewIdsByOldId = new Map<number, number[]>();
+
+  for (const stmt of statements) {
+    const parts = splitPartsByOldId.get(stmt.id);
+    if (!parts) {
+      oldToNew.set(stmt.id, out.length);
+      out.push(stmt);
+      continue;
+    }
+
+    const firstNewId = out.length;
+    oldToNew.set(stmt.id, firstNewId);
+    const newIds: number[] = [];
+    parts.forEach((part, idx) => {
+      const seg = cloneStatement(stmt);
+      const nextId = out.length;
+      seg.id = nextId;
+      seg.metrics = MetricContainer.from(part.metrics, nextId);
+      seg.metricMeta = part.meta;
+      seg.children = [];
+      seg.isLeaf = true;
+      if (idx > 0) {
+        seg.exerciseId = undefined;
+      }
+      newIds.push(nextId);
+      out.push(seg);
+    });
+    splitNewIdsByOldId.set(stmt.id, newIds);
+  }
+
+  return out.map((stmt, id) => {
+    stmt.id = id;
+    stmt.metrics = MetricContainer.from(stmt.metrics, id);
+    stmt.parent = stmt.parent === undefined ? undefined : oldToNew.get(stmt.parent);
+    if (stmt.children.length > 0) {
+      const nextGroups: number[][] = [];
+      for (const group of stmt.children) {
+        let currentGroup: number[] = [];
+        for (const childId of group) {
+          const splitIds = splitNewIdsByOldId.get(childId);
+          if (splitIds) {
+            if (currentGroup.length > 0) {
+              nextGroups.push(currentGroup);
+              currentGroup = [];
+            }
+            for (const sid of splitIds) {
+              nextGroups.push([sid]);
+            }
+          } else {
+            currentGroup.push(oldToNew.get(childId) ?? childId);
+          }
+        }
+        if (currentGroup.length > 0) {
+          nextGroups.push(currentGroup);
+        }
+      }
+      stmt.children = nextGroups;
+    }
+    return stmt;
+  });
+}
+
 export function extractStatementsRaw(
   sourceOrTree: SourceInput,
   treeArg?: Tree,
@@ -38,7 +197,7 @@ export function extractStatementsRaw(
 ): ICodeStatement[] {
   const { source, tree } = resolveSourceInput(sourceOrTree, treeArg);
   const facts = extractSyntaxFacts(source, tree);
-  return normalizeInlineRounds(adoptUnindentedChildren(classifyStatements(facts, references)));
+  return splitCompoundEfforts(normalizeInlineRounds(adoptUnindentedChildren(classifyStatements(facts, references))));
 }
 
 /**
@@ -75,7 +234,12 @@ export function extractStatements(
   const statements = classifyStatements(facts, references);
   dialectStack.processAll(statements, sport);
   resolveFusedEffortReferences(statements, references);
-  return normalizeInlineRounds(adoptUnindentedChildren(statements));
+  const normalized = normalizeInlineRounds(adoptUnindentedChildren(statements));
+  const result = splitCompoundEfforts(normalized);
+  if (result !== normalized) {
+    resolveFusedEffortReferences(result, references);
+  }
+  return result;
 }
 
 function hasNonStructuralPayload(stmt: ICodeStatement): boolean {
@@ -127,7 +291,7 @@ function isAdoptableMovementLine(stmt: ICodeStatement): boolean {
  * by contiguous unindented movement lines, attach those movement lines as its children
  * so reps, movements, and loads remain properly attributed across rounds.
  */
-function adoptUnindentedChildren(statements: ICodeStatement[]): ICodeStatement[] {
+function adoptUnindentedChildren<T extends ICodeStatement>(statements: T[]): T[] {
   if (statements.length < 2) return statements;
   const byId = new Map(statements.map(s => [s.id, s]));
 
@@ -201,7 +365,7 @@ function isInlineRoundsPrescription(stmt: ICodeStatement): boolean {
   return false;
 }
 
-function cloneStatement(stmt: ICodeStatement): ICodeStatement {
+function cloneStatement<T extends ICodeStatement>(stmt: T): T {
   const clone = Object.create(Object.getPrototypeOf(stmt));
   Object.assign(clone, stmt);
   return clone;
@@ -215,14 +379,14 @@ function cloneStatement(stmt: ICodeStatement): ICodeStatement {
  * independent of the physical line. Split descendants are owned exactly once —
  * by their direct parent; higher ancestors drop the stale reference.
  */
-function normalizeInlineRounds(statements: ICodeStatement[]): ICodeStatement[] {
+function normalizeInlineRounds<T extends ICodeStatement>(statements: T[]): T[] {
   if (!statements.some(isInlineRoundsPrescription)) return statements;
 
-  const out: ICodeStatement[] = [];
+  const out: T[] = [];
   const oldToNew = new Map<number, number>();
   const directParentOf = new Map<number, number>();
-  const childCloneOf = new Map<ICodeStatement, ICodeStatement>();
-  const splitOriginOf = new Map<ICodeStatement, number>();
+  const childCloneOf = new Map<T, T>();
+  const splitOriginOf = new Map<T, number>();
 
   for (const stmt of statements) {
     if (!isInlineRoundsPrescription(stmt)) {

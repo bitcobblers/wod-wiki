@@ -336,4 +336,90 @@ describe('EffortDetailPage — header cleanup, parent breadcrumb & L3 deletion (
       await listScopedPropertyOverrides(host.storage, { kind: 'effort', slug: 'burpee' }),
     ).toHaveLength(0);
   });
+
+  it('WW-235: removing personal override on a WebMCP-upserted custom effort preserves the effort definition and hides Revert on single-layer custom effort', async () => {
+    const customDoc = [
+      '---',
+      'slug: qa-probe-ww175b',
+      'label: QA Probe WW175b',
+      'baseAttributes:',
+      '  met: 9.0',
+      '---',
+      '# QA Probe WW175b',
+    ].join('\n');
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        route: '/effort/qa-probe-ww175b',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    const { saveScopedPropertyOverride } = await import('@bitcobblers/wod-wiki-engine');
+    await saveScopedPropertyOverride(host.storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'qa-probe-ww175b',
+      rawContent: customDoc,
+    });
+
+    const sharedStorage = host.storage;
+    await host.cleanup();
+    cleanup();
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        storage: sharedStorage,
+        route: '/effort/qa-probe-ww175b',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL).textContent).toBe('QA Probe WW175b');
+    });
+    // Single-layer custom effort must NOT show "Revert this layer"
+    expect(screen.queryByRole('button', { name: 'Revert this layer' })).toBeNull();
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.L3_EFFORT_OVERRIDE));
+    const removeBtn = await screen.findByTestId('override-remove-notebook/custom');
+    fireEvent.click(removeBtn);
+
+    await waitFor(async () => {
+      expect(
+        await listScopedPropertyOverrides(sharedStorage, { kind: 'effort', slug: 'qa-probe-ww175b' }),
+      ).toHaveLength(0);
+    });
+
+    // Reload /effort/qa-probe-ww175b -> effort definition must still exist and render!
+    await host.cleanup();
+    cleanup();
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <EffortDetailPage />
+        <SecondaryNav />
+      </>,
+      {
+        storage: sharedStorage,
+        route: '/effort/qa-probe-ww175b',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL).textContent).toBe('QA Probe WW175b');
+    });
+    expect(screen.queryByTestId(TEST_IDS.EFFORT_NOT_FOUND)).toBeNull();
+    expect(await host.storageService.getEffort('qa-probe-ww175b')).toBeDefined();
+    expect(await host.storageService.getNote('effort/qa-probe-ww175b')).toBeDefined();
+  });
 });

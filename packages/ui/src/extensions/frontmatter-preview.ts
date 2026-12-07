@@ -2556,6 +2556,63 @@ const referenceReloadVersion = StateField.define<number>({
   },
 });
 
+class RawYamlHeaderWidget extends WidgetType {
+  constructor(readonly sectionId: string) {
+    super();
+  }
+
+  eq(other: RawYamlHeaderWidget): boolean {
+    return other.sectionId === this.sectionId;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const bar = document.createElement("div");
+    bar.className =
+      "cm-frontmatter-yaml-header flex items-center justify-between gap-2 px-3 py-1.5 mb-1 rounded-t-md border border-border bg-muted/40 text-xs";
+    bar.setAttribute("data-testid", "editor-property-yaml-header");
+
+    const label = document.createElement("span");
+    label.className = "font-mono text-xs text-muted-foreground select-none";
+    label.textContent = "YAML Source";
+    bar.appendChild(label);
+
+    const actions = document.createElement("div");
+    actions.className = "flex items-center gap-2";
+
+    const hint = document.createElement("span");
+    hint.className = "hidden sm:inline text-xs text-muted-foreground select-none";
+    hint.textContent = "Esc or Ctrl+Enter to apply";
+    actions.appendChild(hint);
+
+    const doneBtn = document.createElement("button");
+    doneBtn.type = "button";
+    doneBtn.setAttribute("aria-label", "Done editing YAML");
+    doneBtn.setAttribute("data-testid", "editor-property-close-yaml");
+    doneBtn.className =
+      "inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 max-lg:min-h-11 text-xs font-medium text-foreground hover:bg-accent cursor-pointer transition-colors select-none";
+    doneBtn.textContent = "Done";
+    doneBtn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    doneBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      view.dispatch({
+        effects: setFrontmatterSource.of(false),
+      });
+      view.focus();
+    });
+    actions.appendChild(doneBtn);
+
+    bar.appendChild(actions);
+    return bar;
+  }
+
+  ignoreEvent(event: Event): boolean {
+    return event.type === "mousedown" || event.type === "click";
+  }
+}
+
 function buildFrontmatterDecos(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { sections } = state.field(sectionField);
@@ -2575,7 +2632,18 @@ function buildFrontmatterDecos(state: EditorState): DecorationSet {
 
     const detailed = state.field(frontmatterDetailed);
     const selected = !state.readOnly && state.field(frontmatterSource);
-    if (selected) continue;
+    if (selected) {
+      builder.add(
+        section.from,
+        section.from,
+        Decoration.widget({
+          widget: new RawYamlHeaderWidget(section.id),
+          side: -1,
+          block: true,
+        }),
+      );
+      continue;
+    }
 
     const rawContent = state.doc.sliceString(section.from, section.to);
     const debugMode = state.facet(frontmatterDebugMode);
@@ -2673,6 +2741,24 @@ const frontmatterDetailSync = EditorView.updateListener.of((update) => {
 // ponytail: Mod-; shortcut and ArrowUp bridge between body and frontmatter; add multi-selection or vim-mode commands when requested.
 export const frontmatterKeymap = Prec.highest(
   keymap.of([
+    {
+      key: "Escape",
+      run(view) {
+        if (view.state.readOnly) return false;
+        if (!view.state.field(frontmatterSource, false)) return false;
+        view.dispatch({ effects: setFrontmatterSource.of(false) });
+        return true;
+      },
+    },
+    {
+      key: "Mod-Enter",
+      run(view) {
+        if (view.state.readOnly) return false;
+        if (!view.state.field(frontmatterSource, false)) return false;
+        view.dispatch({ effects: setFrontmatterSource.of(false) });
+        return true;
+      },
+    },
     {
       key: "Mod-;",
       run(view) {

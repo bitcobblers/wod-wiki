@@ -6,6 +6,7 @@ import { bundledEfforts } from '@bitcobblers/wod-wiki-lang';
 import {
   MemoryFeedTree,
   buildQueryServiceStoresFromStorage,
+  deleteScopedPropertyOverride,
   saveScopedPropertyOverride,
 } from '../../src';
 import {
@@ -602,6 +603,19 @@ describe('@bitcobblers/wod-wiki-engine/agent — 28 portable domain tools', () =
       const queryEfforts = await stores.effortStore!.getAllEfforts();
       expect(queryEfforts.filter((e) => e.slug === 'landmine-press')).toHaveLength(1);
       expect(queryEfforts).toHaveLength(bundledEfforts.length + 1);
+
+      // WW-235: wod_catalog_upsert stores ownerNoteId on override/custom until the personal override
+      // is removed, at which point deleteScopedPropertyOverride promotes canonical effort/<slug>.
+      expect(stored?.ownerNoteId).toBe('override/custom/effort/landmine-press');
+      await deleteScopedPropertyOverride(ctx.storage, {
+        targetNotebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: 'landmine-press',
+      });
+      const preservedEffort = await ctx.storage.readonly('efforts').get('landmine-press');
+      expect(preservedEffort?.ownerNoteId).toBe('effort/landmine-press');
+      const baseNote = await ctx.storage.readonly('notes').get('effort/landmine-press');
+      expect(baseNote).toBeDefined();
     } finally {
       await close();
     }

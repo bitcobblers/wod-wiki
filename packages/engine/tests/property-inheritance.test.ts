@@ -499,7 +499,7 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
     expect(published.manifest.chunks.some((c) => c.id === 'equipment')).toBe(false);
 
     // materializeCachedRemoteRecord persists typed tags & note_tags links
-    const seedRow = await compileSeedRow(
+    const seedRow = compileSeedRow(
       'markdown/notebooks/remote/remote-1.md',
       '---\ntitle: Remote Heavy Day\nequipment: [kettlebell]\n---\n\n```time\n5 swings #heavy\n```\n',
     );
@@ -510,6 +510,90 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
     });
     const noteTags = await storage.readonly('note_tags').getAllFromIndex('by-note', mat.id);
     expect(noteTags.length).toBeGreaterThan(0);
+
+    await storage.close();
+  });
+
+  it('WW-235: removing personal override on a user custom effort/equipment preserves the canonical definition note and store row', async () => {
+    const storage = createRealSqlStorage();
+    const effortMd = [
+      '---',
+      'slug: qa-probe-ww235',
+      'label: QA Probe WW235',
+      'baseAttributes:',
+      '  met: 9.1',
+      '---',
+      '# QA Probe WW235',
+      '',
+    ].join('\n');
+
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'qa-probe-ww235',
+      rawContent: effortMd,
+    });
+
+    // Both override note and efforts store row exist
+    expect(await storage.readonly('notes').get('override/custom/effort/qa-probe-ww235')).toBeDefined();
+    expect(await storage.readonly('efforts').get('qa-probe-ww235')).toBeDefined();
+
+    // Removing the personal override must NOT delete the custom effort definition:
+    // it promotes the definition into canonical `effort/<slug>`.
+    const removed = await deleteScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'qa-probe-ww235',
+    });
+    expect(removed.deleted).toBe(true);
+    expect(await listScopedPropertyOverrides(storage, { kind: 'effort', slug: 'qa-probe-ww235' })).toHaveLength(0);
+    expect(await storage.readonly('notes').get('effort/qa-probe-ww235')).toBeDefined();
+    const preserved = await storage.readonly('efforts').get('qa-probe-ww235');
+    expect(preserved?.registrySource).toBe('user');
+    expect(preserved?.ownerNoteId).toBe('effort/qa-probe-ww235');
+
+    // Legacy override-only custom equipment row without a base note is also promoted instead of deleted
+    await storage.readwrite('notes').put({
+      id: 'override/custom/equipment/legacy-club',
+      title: 'Legacy Club',
+      rawContent: '---\ntype: equipment\nslug: legacy-club\nlabel: Legacy Club\n---\n# Legacy Club\n',
+      type: 'equipment',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1000,
+      notebookId: 'notebook/custom',
+      notebookIds: ['notebook/custom'],
+      seedOrigin: 'user',
+    } satisfies Note);
+    await storage.readwrite('equipment').put({
+      id: 'eq-legacy-club',
+      slug: 'legacy-club',
+      label: 'Legacy Club',
+      aliases: [],
+      registrySource: 'user',
+      ownerNoteId: 'override/custom/equipment/legacy-club',
+      sourceId: 'notebook/custom',
+    });
+    await storage.readwrite('property_overrides').put({
+      id: 'notebook/custom:equipment:legacy-club',
+      notebookId: 'notebook/custom',
+      kind: 'equipment',
+      slug: 'legacy-club',
+      label: 'Legacy Club',
+      ownerNoteId: 'override/custom/equipment/legacy-club',
+      rawContent: '---\ntype: equipment\nslug: legacy-club\nlabel: Legacy Club\n---\n# Legacy Club\n',
+      updatedAt: 1000,
+    });
+
+    await deleteScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'equipment',
+      slug: 'legacy-club',
+    });
+    expect(await storage.readonly('notes').get('equipment/legacy-club')).toBeDefined();
+    const preservedEq = await storage.readonly('equipment').get('legacy-club');
+    expect(preservedEq?.registrySource).toBe('user');
+    expect(preservedEq?.ownerNoteId).toBe('equipment/legacy-club');
 
     await storage.close();
   });

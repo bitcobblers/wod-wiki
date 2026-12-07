@@ -289,4 +289,61 @@ describe('PropertyOverrideSheet', () => {
 
     await storage.close();
   });
+
+  it('WW-235: removing personal override on a WebMCP-style custom effort removes the override without deleting the effort definition', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const { saveScopedPropertyOverride } = await import('@bitcobblers/wod-wiki-engine');
+    const customDoc = [
+      '---',
+      'slug: qa-probe-ww175b',
+      'label: QA Probe WW175b',
+      'baseAttributes:',
+      '  met: 8.5',
+      '---',
+      '# QA Probe WW175b',
+      '',
+    ].join('\n');
+
+    await saveScopedPropertyOverride(storage, {
+      targetNotebookId: 'notebook/custom',
+      kind: 'effort',
+      slug: 'qa-probe-ww175b',
+      rawContent: customDoc,
+    });
+
+    const removedTargets: string[] = [];
+    render(
+      <PropertyOverrideSheet
+        open={true}
+        onOpenChange={() => {}}
+        kind="effort"
+        slug="qa-probe-ww175b"
+        label="QA Probe WW175b"
+        rawContent={customDoc}
+        storageOverride={storage}
+        onRemoved={(target) => {
+          removedTargets.push(target);
+        }}
+      />,
+    );
+
+    const removeBtn = await screen.findByTestId('override-remove-notebook/custom');
+    fireEvent.click(removeBtn);
+
+    await waitFor(() => {
+      expect(removedTargets).toEqual(['notebook/custom']);
+    });
+
+    expect(
+      await listScopedPropertyOverrides(storage, {
+        notebookId: 'notebook/custom',
+        kind: 'effort',
+        slug: 'qa-probe-ww175b',
+      }),
+    ).toHaveLength(0);
+    expect(await storage.readonly('efforts').get('qa-probe-ww175b')).toBeDefined();
+    expect(await storage.readonly('notes').get('effort/qa-probe-ww175b')).toBeDefined();
+
+    await storage.close();
+  });
 });
