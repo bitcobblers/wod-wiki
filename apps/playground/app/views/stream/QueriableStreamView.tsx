@@ -318,7 +318,7 @@ function StreamQueryStatus({
     <>
       <span aria-hidden="true">·</span>
       <span
-        data-testid="stream-excluded-playground"
+        data-testid={TEST_IDS.STREAM_EXCLUDED_PLAYGROUND}
         title="Playground and sample notes are excluded from :note{} by default. Use :playground{} or source:playground to view them."
         className="text-muted-foreground tabular-nums"
       >

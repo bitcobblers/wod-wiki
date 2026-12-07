@@ -500,6 +500,7 @@ export const TEST_IDS = {
   EXPLORER_EXCLUDED_UNDATED: 'explorer-excluded-undated',
   EXPLORER_EXCLUDED_CATALOG: 'explorer-excluded-catalog',
   STREAM_EXCLUDED_CATALOG: 'stream-excluded-catalog',
+  STREAM_EXCLUDED_PLAYGROUND: 'stream-excluded-playground',
   SESSION_DELETE_CONFIRM: 'session-delete-confirm',
   PIPELINE_EXCLUDED_UNDATED: 'pipeline-excluded-undated',
   PIPELINE_EXCLUDED_CATALOG: 'pipeline-excluded-catalog',

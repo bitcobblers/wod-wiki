@@ -3008,7 +3008,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
     )
     const catalog = await waitFor(() => screen.getByTestId('stream-excluded-catalog'))
     expect(catalog.textContent).toContain('279 catalog items excluded')
-    const playground = await waitFor(() => screen.getByTestId('stream-excluded-playground'))
+    const playground = await waitFor(() => screen.getByTestId(TEST_IDS.STREAM_EXCLUDED_PLAYGROUND))
     expect(playground.textContent).toContain('56 playground/sample notes excluded')
   })
 })
