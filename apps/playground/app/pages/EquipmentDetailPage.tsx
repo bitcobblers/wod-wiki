@@ -762,7 +762,7 @@ export function EquipmentDetailPage() {
               enablePreview={true}
               enableLinting={true}
               enableOverlay={true}
-              mode={activeIsEditable ? 'edit' : 'view'}
+              mode={activeIsEditable ? 'edit' : 'data'}
               onBlocksChange={setScriptBlocks}
             />
             {(contextData.efforts.length > 0 || contextData.related.length > 0 || contextData.backlinks.length > 0) && (

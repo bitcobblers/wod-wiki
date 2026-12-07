@@ -19,45 +19,49 @@ type Story = StoryObj<typeof PropertyLayerStrip>;
 const DEFAULT_LAYER: PropertyLayerEntry = {
   tier: 'default',
   scope: 'notebook/defaults',
+  kind: 'effort',
+  slug: 'burpee',
   label: 'Burpee (Default)',
   ownerNoteId: 'effort/burpee',
   rawContent: '---\nslug: burpee\nlabel: Burpee\nbaseAttributes:\n  met: 8\n---\n',
   readOnly: true,
   active: true,
-  shadowed: false,
 };
 
 const FEED_LAYER: PropertyLayerEntry = {
   tier: 'feed-notebook',
   scope: 'feed:sport-hyrox',
+  kind: 'effort',
+  slug: 'burpee',
   label: 'HYROX Burpee Broad Jump',
   ownerNoteId: 'override/hyrox/effort/burpee',
   rawContent: '---\nslug: burpee\nlabel: HYROX Burpee\nbaseAttributes:\n  met: 9.5\n---\n',
   readOnly: true,
   active: true,
-  shadowed: false,
 };
 
 const GLOBAL_LAYER: PropertyLayerEntry = {
   tier: 'global',
   scope: GLOBAL_OVERRIDE_SCOPE,
+  kind: 'effort',
+  slug: 'burpee',
   label: 'My Burpee Override',
   ownerNoteId: 'override/custom/effort/burpee',
   rawContent: '---\nslug: burpee\nlabel: My Burpee\nbaseAttributes:\n  met: 10.2\n---\n',
   readOnly: false,
   active: true,
-  shadowed: false,
 };
 
 const USER_NB_LAYER: PropertyLayerEntry = {
   tier: 'user-notebook',
   scope: 'notebook/barbell-club',
+  kind: 'effort',
+  slug: 'burpee',
   label: 'Barbell Club Burpee',
   ownerNoteId: 'override/barbell-club/effort/burpee',
   rawContent: '---\nslug: burpee\nlabel: Barbell Club Burpee\nbaseAttributes:\n  met: 8.5\n---\n',
   readOnly: false,
   active: false,
-  shadowed: true,
 };
 
 export const DefaultOnly: Story = {
@@ -85,7 +89,7 @@ export const FeedInherited: Story = {
     <PropertyLayerStrip
       kind="effort"
       slug="burpee"
-      layers={[{ ...DEFAULT_LAYER, active: false, shadowed: true }, FEED_LAYER]}
+      layers={[{ ...DEFAULT_LAYER, active: false }, FEED_LAYER]}
       winningScope="feed:sport-hyrox"
       inspectedScope="feed:sport-hyrox"
       onSelectScope={() => {}}
@@ -108,21 +112,21 @@ export const GlobalShadowingFeedWithToggle: Story = {
       const winning = mode === 'notebook-first' ? 'notebook/hyrox' : GLOBAL_OVERRIDE_SCOPE;
       const shadowed = mode === 'notebook-first' ? [GLOBAL_OVERRIDE_SCOPE] : ['notebook/hyrox'];
       const layers: PropertyLayerEntry[] = [
-        { ...DEFAULT_LAYER, active: false, shadowed: true },
+        { ...DEFAULT_LAYER, active: false },
         {
           tier: 'feed-notebook',
           scope: 'notebook/hyrox',
+          kind: 'effort',
+          slug: 'burpee',
           label: 'HYROX Rule',
           ownerNoteId: 'override/hyrox/effort/burpee',
           rawContent: '',
           readOnly: true,
           active: winning === 'notebook/hyrox',
-          shadowed: shadowed.includes('notebook/hyrox'),
         },
         {
           ...GLOBAL_LAYER,
           active: winning === GLOBAL_OVERRIDE_SCOPE,
-          shadowed: shadowed.includes(GLOBAL_OVERRIDE_SCOPE),
         },
       ];
       return (
@@ -161,8 +165,8 @@ export const NotebookOverride: Story = {
       kind="effort"
       slug="burpee"
       layers={[
-        { ...DEFAULT_LAYER, active: false, shadowed: true },
-        { ...USER_NB_LAYER, active: true, shadowed: false },
+        { ...DEFAULT_LAYER, active: false },
+        { ...USER_NB_LAYER, active: true },
       ]}
       winningScope="notebook/barbell-club"
       inspectedScope="notebook/barbell-club"

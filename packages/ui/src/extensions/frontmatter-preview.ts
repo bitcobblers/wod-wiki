@@ -1880,6 +1880,8 @@ export class DefaultFrontmatterWidget extends WidgetType {
           const valSpan = document.createElement("span");
           valSpan.className = "text-xs text-foreground py-0.5 truncate";
           valSpan.textContent = strVal;
+          valSpan.dataset.frontmatterField = "value";
+          valSpan.dataset.frontmatterProperty = key;
           valCol.appendChild(valSpan);
         } else {
           const valInput = document.createElement("input");

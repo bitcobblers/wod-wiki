@@ -297,7 +297,7 @@ export function tagTypeToMarkdown(record: TagTypeRecord): string {
   return lines.join('\n');
 }
 
-function contributionsFromParsedTag(parsed: {
+export function contributionsFromParsedTag(parsed: {
   metrics: Record<string, string | number | readonly string[]>;
   summaries: Record<string, string>;
   widgets?: Record<string, string>;

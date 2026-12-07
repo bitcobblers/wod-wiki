@@ -128,6 +128,11 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
     })
   }, [rawNote, entry, noteId])
   const isReadOnly = isPageView
+    || ownershipMeta.isNonOwned
+    || (entry !== null && (
+      entry.seedOrigin === 'seed'
+      || !isNoteEditable(rawNote ?? entry, notebookOriginOfItem(rawNote ?? entry))
+    ))
   const scopedNbForEditor =
     rawNote?.provenance?.sourceNotebookId ??
     rawNote?.notebookIds?.find((id) => id !== 'notebook/journal' && id !== 'notebook/playground') ??
@@ -139,11 +144,6 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       void preloadScopedEditorCatalog(undefined);
     };
   }, [scopedNbForEditor]);
-    || ownershipMeta.isNonOwned
-    || (entry !== null && (
-      entry.seedOrigin === 'seed'
-      || !isNoteEditable(rawNote ?? entry, notebookOriginOfItem(rawNote ?? entry))
-    ))
   // saveError is managed by useNoteDraft
   const [editingPageSlug, setEditingPageSlug] = useState(false)
   const [pageSlugInput, setPageSlugInput] = useState('')

@@ -1086,7 +1086,7 @@ export function EffortDetailPage() {
               enablePreview={true}
               enableLinting={true}
               enableOverlay={true}
-              mode={activeIsEditable ? 'edit' : 'view'}
+              mode={activeIsEditable ? 'edit' : 'data'}
               commands={commands}
               onBlocksChange={setScriptBlocks}
             />

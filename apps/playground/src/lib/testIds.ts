@@ -260,6 +260,7 @@ export const TEST_IDS = {
   PROPERTY_LAYER_PRECEDENCE_TOGGLE: 'property-layer-precedence-toggle',
   PROPERTY_LAYER_DUPLICATE: 'property-layer-duplicate',
   NOTEBOOK_RULES_BADGE: 'notebook-rules-badge',
+  NOTEBOOK_RULES_DRAWER: 'notebook-rules-drawer',
   NOTEBOOK_OFFLINE_BADGE: 'notebook-offline-badge',
   FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX: 'feed-notebook-offline-toggle-',
 
@@ -310,6 +311,10 @@ export const TEST_IDS = {
   TAG_LOADING_SETTLING: 'tag-loading-settling',
   TAG_NOT_FOUND: 'tag-not-found',
   TAG_NOT_FOUND_CREATE_BTN: 'tag-not-found-create-btn',
+  TAG_DELETE_BTN: 'tag-delete-btn',
+  TAG_DELETE_DIALOG: 'tag-delete-dialog',
+  TAG_DELETE_CANCEL: 'tag-delete-cancel',
+  TAG_DELETE_CONFIRM: 'tag-delete-confirm',
   EXPLORER_INVALID_URL_ALERT: 'explorer-invalid-url-alert',
   EXPLORER_FIND_ADVISORIES: 'explorer-find-advisories',
   RUNTIME_ERROR_BANNER: 'runtime-error-banner',

@@ -1249,7 +1249,11 @@ export async function readFeedStatus(deps: FeedSyncDeps = {}): Promise<FeedStatu
 
       const offlineUpToDate =
         stored != null && remote != null && stored.schema === SEED_SCHEMA && stored.seedVersion === remote.version;
-      const upToDate = policy === 'index-only' && subscribed ? indexUpToDate : offlineUpToDate;
+      const hasNotebookIndexes = Array.isArray(manifest?.notebooks) && manifest.notebooks.length > 0;
+      const upToDate =
+        policy === 'index-only' && subscribed && hasNotebookIndexes
+          ? indexUpToDate
+          : offlineUpToDate;
       const indexed =
         (stored?.seedVersion ?? 0) > 0 ||
         indexCachedCount > 0 ||

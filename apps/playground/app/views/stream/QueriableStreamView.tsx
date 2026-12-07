@@ -3192,7 +3192,7 @@ export function QueriableStreamView({
           <DrawerBackdrop className="bg-background/80 backdrop-blur-[1px]" />
           <DrawerContent
             aria-label="Notebook rules"
-            data-testid="notebook-rules-drawer"
+            data-testid={TEST_IDS.NOTEBOOK_RULES_DRAWER}
             className="w-full lg:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-xl border border-border bg-card text-foreground p-5 sm:p-6 space-y-5"
           >
             <div className="flex items-start justify-between gap-3 border-b border-border pb-3.5">

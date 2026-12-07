@@ -20,10 +20,10 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BUILTIN_CALCS,
   GLOBAL_OVERRIDE_SCOPE,
+  contributionsFromParsedTag,
   findTagContributionCycles,
   notebookSlugFromId,
   parseQuery,
-  saveScopedPropertyOverride,
   toNotebookId,
   type ParsedFindQuery,
 } from '@bitcobblers/wod-wiki-engine';
@@ -282,12 +282,20 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     void load();
   }, [settlementTick, requestedTag, selected, load]);
 
+  const prevSelectedIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      prevSelectedIdRef.current = null;
+      return;
+    }
+    const idChanged = prevSelectedIdRef.current !== selected.id;
+    prevSelectedIdRef.current = selected.id;
     setLabel(selected.label);
     setKind(selected.type ?? '');
     setContributions(selected.contributions ?? []);
-    setSaved(false);
+    if (idChanged) {
+      setSaved(false);
+    }
   }, [selected]);
 
   const tagIndex = useTagIndex();
@@ -364,8 +372,8 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     const parsed = documentToTag(layer.rawContent, selected.type || activeCategory || 'tag');
     if (parsed.tag) {
       setLabel(parsed.tag.label || selected.label);
-      setKind(parsed.tag.type ?? selected.type ?? '');
-      setContributions(parsed.tag.contributions ?? []);
+      setKind(parsed.tag.category ?? selected.type ?? '');
+      setContributions(contributionsFromParsedTag(parsed.tag));
     }
   }, [selected, scopedLayers.activeLayer, scopedNotebookId, activeCategory]);
 
@@ -581,6 +589,10 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     await propertyNote.save();
   }, [activeCategory, scopedNotebookId, inspectingGlobalLayer, scopedLayers, activePropertyDoc, activeTagType?.label, propertyNote]);
 
+  const saveCategoryRef = useRef(saveCategory);
+  saveCategoryRef.current = saveCategory;
+  const hasCategoryDoc = Boolean(activePropertyDoc);
+
   useEffect(() => {
     const actions = [
       ...(selected
@@ -597,11 +609,11 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 ]
               : []),
           ]
-        : activePropertyDoc
+        : hasCategoryDoc
           ? [
               { id: 'helpful-override-category', label: 'Override Scope', onRun: () => setOverrideSheetOpen(true) },
               ...(activeIsEditable
-                ? [{ id: 'helpful-save-category', label: 'Save Category Note', onRun: () => void saveCategory() }]
+                ? [{ id: 'helpful-save-category', label: 'Save Category Note', onRun: () => void saveCategoryRef.current() }]
                 : []),
             ]
           : []),
@@ -609,7 +621,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     ];
     setL3Actions?.(actions);
     return () => setL3Actions?.([]);
-  }, [selected, activeIsEditable, isRevertingTagOverride, activePropertyDoc, saveCategory, handleCopyLink, setL3Actions]);
+  }, [selected, activeIsEditable, isRevertingTagOverride, hasCategoryDoc, handleCopyLink, setL3Actions]);
 
   useEffect(() => {
     const outline: NavItemL3[] = [
@@ -1005,7 +1017,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 value={activePropertyDoc}
                 onChange={handlePropertyDocChange}
                 readonly={!activeIsEditable}
-                mode={activeIsEditable ? 'edit' : 'view'}
+                mode={activeIsEditable ? 'edit' : 'data'}
               />
             </div>
           )}
@@ -1207,7 +1219,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                       type="button"
                       size="sm"
                       variant="outline"
-                      data-testid="tag-delete-btn"
+                      data-testid={TEST_IDS.TAG_DELETE_BTN}
                       className="min-h-11 lg:min-h-9 h-11 lg:h-9 px-3.5 text-xs text-destructive hover:text-destructive"
                       onClick={() => setConfirmDeleteOpen(true)}
                     >
@@ -1259,7 +1271,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 value={activePropertyDoc}
                 onChange={handlePropertyDocChange}
                 readonly={!activeIsEditable}
-                mode={activeIsEditable ? 'edit' : 'view'}
+                mode={activeIsEditable ? 'edit' : 'data'}
                 showFrontmatter={false}
               />
             </div>
@@ -1311,7 +1323,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
           }}
         >
           <AlertDialogBackdrop />
-          <AlertDialogContent data-testid="tag-delete-dialog">
+          <AlertDialogContent data-testid={TEST_IDS.TAG_DELETE_DIALOG}>
             <DialogHeader>
               <AlertDialogTitle>
                 {scopedNotebookId
@@ -1329,7 +1341,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
               </AlertDialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <AlertDialogClose disabled={deletingTag} data-testid="tag-delete-cancel">
+              <AlertDialogClose disabled={deletingTag} data-testid={TEST_IDS.TAG_DELETE_CANCEL}>
                 Cancel
               </AlertDialogClose>
               <AlertDialogClose
@@ -1337,7 +1349,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 data-variant="destructive"
                 disabled={deletingTag}
                 action={() => handleConfirmDelete()}
-                data-testid="tag-delete-confirm"
+                data-testid={TEST_IDS.TAG_DELETE_CONFIRM}
               >
                 {deletingTag
                   ? 'Deleting…'

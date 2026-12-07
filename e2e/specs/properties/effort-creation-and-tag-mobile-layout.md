@@ -35,6 +35,6 @@ Given a `375×812` mobile viewport:
 
 Given a `375×812` mobile viewport with bundled Effort definitions seeded:
 
-1. Athlete opens `/effort/thruster`, ensures property details are expanded, focuses `Value for metrics.met`, and sweeps scroll offsets across the document.
+1. Athlete opens `/effort/thruster`, clicks `Override globally` to activate editable inputs, ensures property details are expanded, focuses `Value for metrics.met`, and sweeps scroll offsets across the document.
 - expect: `actions-dock` controls never cover or hit-test-intercept `metrics.met` or `discipline` property inputs at any revealed scroll position.
 - expect: the browser console stays clean.

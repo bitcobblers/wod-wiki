@@ -7,7 +7,7 @@
  * bundled records, atomic `commitReferenceNote` writes, and registry refresh.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   patchFrontmatterProperty,
   toNotebookId,
@@ -629,12 +629,13 @@ export function useScopedPropertyLayers({
           {
             tier: 'default',
             scope: 'notebook/defaults',
+            kind,
+            slug: cleanSlug,
             label: cleanSlug,
             ownerNoteId: '',
             rawContent: fallbackRawContent,
             readOnly: true,
             active: true,
-            shadowed: false,
           },
         ];
         win = 'notebook/defaults';
@@ -758,25 +759,45 @@ export function useScopedPropertyLayers({
   const activeLayer = layers.find((l) => l.scope === inspectedScope);
   const isReadOnly = activeLayer ? activeLayer.readOnly : inspectedScope === 'notebook/defaults';
 
-  return {
-    layers,
-    winningScope,
-    shadowedScopes,
-    inspectedScope,
-    activeLayer,
-    rawContent,
-    setRawContent,
-    isReadOnly,
-    rulePrecedence,
-    isLoading,
-    saving,
-    error,
-    selectScope,
-    saveOverride,
-    removeOverride,
-    toggleRulePrecedence,
-    reload: load,
-  };
+  return useMemo(
+    () => ({
+      layers,
+      winningScope,
+      shadowedScopes,
+      inspectedScope,
+      activeLayer,
+      rawContent,
+      setRawContent,
+      isReadOnly,
+      rulePrecedence,
+      isLoading,
+      saving,
+      error,
+      selectScope,
+      saveOverride,
+      removeOverride,
+      toggleRulePrecedence,
+      reload: load,
+    }),
+    [
+      layers,
+      winningScope,
+      shadowedScopes,
+      inspectedScope,
+      activeLayer,
+      rawContent,
+      isReadOnly,
+      rulePrecedence,
+      isLoading,
+      saving,
+      error,
+      selectScope,
+      saveOverride,
+      removeOverride,
+      toggleRulePrecedence,
+      load,
+    ],
+  );
 }
 
 export interface UsePropertyNoteResult {

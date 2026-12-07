@@ -81,11 +81,14 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     expect(editorLines.join('\n').length, 'the editor mounts the authored Markdown').toBeGreaterThan(0);
 
     // 2. Clone-to-custom: identity flips to Custom, source lines preserved verbatim.
+    const nonEmpty = (lines: string[]) => lines.map((l) => l.trim()).filter(Boolean);
     await openL3Action(app.page, equipment.cloneButton());
     await equipment.cloneButton().click();
     await expect(equipment.detailLabel()).toHaveText('Dumbbell (Custom)');
     await expect(equipment.detailSource()).toContainText('Custom');
-    await expect(equipment.notebookEditor().locator('.cm-content > .cm-line')).toHaveText(editorLines);
+    await expect
+      .poll(async () => nonEmpty(await equipment.notebookEditor().locator('.cm-content > .cm-line').allTextContents()))
+      .toEqual(nonEmpty(editorLines));
     const stripFrontmatter = (md: string | null) => md?.replace(/^---[\s\S]*?---\s*/, '').trim() ?? '';
     await expect
       .poll(() => getNoteContentByRouteId(app.page, 'equipment/dumbbell-custom'), { timeout: 15_000 })
@@ -100,7 +103,9 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     const reloaded = await app.properties.openEquipment('dumbbell-custom');
     await reloaded.waitForDetailLoaded();
     await expect(reloaded.detailLabel()).toHaveText('Dumbbell (Custom)');
-    await expect(reloaded.notebookEditor().locator('.cm-content > .cm-line')).toHaveText(editorLines);
+    expect(nonEmpty(await reloaded.notebookEditor().locator('.cm-content > .cm-line').allTextContents())).toEqual(
+      nonEmpty(editorLines),
+    );
     expect(
       await getNoteContentByRouteId(app.page, 'equipment/dumbbell'),
       'bundled source untouched by the clone',

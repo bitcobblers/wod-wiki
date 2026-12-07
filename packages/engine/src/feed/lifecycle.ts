@@ -476,7 +476,7 @@ export async function applyNotebookIndexOverrides(
 
   return storage.transaction(['property_overrides'], 'readwrite', async (tx) => {
     const store = tx.readwrite('property_overrides');
-    let existing: ScopedPropertyOverride[] = [];
+    let existing: ScopedPropertyOverride[];
     try {
       existing = await store.getAllFromIndex('by-notebook', scope);
     } catch {

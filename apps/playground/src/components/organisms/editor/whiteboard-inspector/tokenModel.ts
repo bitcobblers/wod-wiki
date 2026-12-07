@@ -13,7 +13,7 @@ import { applyTemplateDefaults, whiteboardScriptSnippets, type IEffort, type IEq
 import { activeCursorSection, sectionField, type EditorSection } from '@bitcobblers/wod-wiki-ui/extensions';
 import { getCursorFocusState, type CursorFocusState } from '@/app/editor/cursorFocusExtension';
 import { getScopedTagIndex, getSharedReferenceIndex, readNoteReferenceDefaults } from '@/app/editor/noteEditorServices';
-import { getAppEffortRegistry, getAppEquipmentRegistry, getTagIndex, storageService } from '@/hooks/useBrowserServices';
+import { getAppEffortRegistry, getAppEquipmentRegistry, storageService } from '@/hooks/useBrowserServices';
 import type { NotebookScopeSnapshot } from '@/components/organisms/editor/wheelSources';
 
 export type InspectorTokenKind =

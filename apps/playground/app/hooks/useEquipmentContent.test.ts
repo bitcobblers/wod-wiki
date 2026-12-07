@@ -62,34 +62,38 @@ function EquipmentProbe(props: { slug: string; expose: (result: UseEquipmentCont
   return null;
 }
 
-describe('useEquipmentContent — editing a bundled definition clones it', () => {
-  it('persists the clone under its own note and leaves the bundled note untouched', async () => {
+describe('useEquipmentContent — read-only bundled definitions require explicit duplicate instead of silent clone', () => {
+  it('does not silently clone on save(), and persists an explicit clone via duplicateAsNew() while leaving bundled untouched', async () => {
     await seedBundledSled();
 
     let latest: UseEquipmentContentResult | undefined;
-    render(
+    const probe = (slug: string) =>
       createElement(
         EquipmentRegistryProvider,
         null,
-        createElement(EquipmentProbe, { slug: 'sled', expose: (result: UseEquipmentContentResult) => { latest = result; } }),
-      ),
-    );
+        createElement(EquipmentProbe, { slug, expose: (result: UseEquipmentContentResult) => { latest = result; } }),
+      );
+    const view = render(probe('sled'));
     await waitFor(() => expect(latest!.equipment?.slug).toBe('sled'), { timeout: 5000 });
     await waitFor(() => expect(latest!.document).toContain('label: Sled'), { timeout: 5000 });
     expect(latest!.isEditable).toBe(false);
 
-    // The user's edit: relabel the loaded bundled document.
+    // Direct save on a read-only bundled definition never silently clones to `sled-custom`.
     const edited = latest!.document.replace('label: Sled', 'label: Heavy Sled');
     await act(async () => { await latest!.save(edited); });
+    expect(await storageService.getNote('equipment/sled-custom')).toBeUndefined();
+    expect((await storageService.getNote('equipment/sled'))!.rawContent).toContain('label: Sled');
 
-    // The clone owns its note — the deployed code wrote the clone content
-    // over `equipment/sled` instead, leaving no custom copy.
+    // Explicit duplication creates a user-owned clone on its own note.
+    await act(async () => {
+      await latest!.duplicateAsNew('sled-custom', 'Sled (Custom)');
+    });
     const cloneNote = await storageService.getNote('equipment/sled-custom');
     expect(cloneNote).toBeDefined();
     expect(cloneNote!.sourceRevision).toBe(1);
     expect(cloneNote!.rawContent).toContain('slug: sled-custom');
     expect(cloneNote!.rawContent).toContain('registrySource: user');
-    expect(cloneNote!.rawContent).toContain('Heavy Sled');
+    expect(cloneNote!.rawContent).toContain('Sled (Custom)');
 
     const clone = await storageService.getEquipment('sled-custom');
     expect(clone).toBeDefined();
@@ -105,7 +109,11 @@ describe('useEquipmentContent — editing a bundled definition clones it', () =>
     expect(bundledNote!.sourceRevision).toBe(1);
     expect((await storageService.getEquipment('sled'))!.registrySource).toBe('bundled');
 
-    // A follow-up edit updates the clone in place at its own revision.
+    // A follow-up edit on the clone route updates the clone in place at its own revision.
+    await act(async () => {
+      view.rerender(probe('sled-custom'));
+    });
+    await waitFor(() => expect(latest!.equipment?.slug).toBe('sled-custom'), { timeout: 5000 });
     await act(async () => { await latest!.save(cloneNote!.rawContent.replace('# Sled', '# Heavy Sled')); });
     const updated = await storageService.getNote('equipment/sled-custom');
     expect(updated!.sourceRevision).toBe(2);
