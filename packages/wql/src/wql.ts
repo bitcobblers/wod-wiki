@@ -993,11 +993,16 @@ export function suggestWqlSyntaxHint(rawInput: string, defaultTarget?: string): 
     if (!probe.error && isFindQuery(probe)) target = probe.target;
   }
   const keys = wqlFilterKeys(target, 'find').slice(0, 6).join(', ');
+  const supportsText = supportsWqlFilterKey(target, 'find', 'text');
   if (text.length > 0 && !/[:{]/.test(text)) {
     const token = text.split(/\s+/)[0]!;
-    return `Try :${target}{text:${token}} to search text, or :${target}{${keys}}.`;
+    return supportsText
+      ? `Try :${target}{text:${token}} to search text, or :${target}{${keys}}.`
+      : `Try :${target}{${keys}} (for example :${target}{effort:${token}}).`;
   }
-  return `Syntax: :${target}{key:value} — supported keys: ${keys}. Example: :${target}{text:kettlebell}`;
+  return supportsText
+    ? `Syntax: :${target}{key:value} — supported keys: ${keys}. Example: :${target}{text:kettlebell}`
+    : `Syntax: :${target}{key:value} — supported keys: ${keys}.`;
 }
 
 function parseFindQuery(raw: string, opts?: { colon?: boolean }): ParsedFindQuery {
@@ -1316,7 +1321,7 @@ export function findTargetAdvisories(query: ParsedFindQuery): string[] {
   const ignored = [...new Set(query.filters.filter(f => f.kind !== 'spreadParam' && !f.key.startsWith('$') && !supportsWqlFilterKey(target, 'find', f.key)).map(f => f.key))];
   if (ignored.length) {
     const custom = target === 'segment' || target === 'event' ? ', custom fact dimensions' : '';
-    const effortKey = ignored.find(key => (WQL_EFFORT_FILTER_KEYS as readonly string[]).includes(key));
+    const effortKey = ignored.find(key => key !== 'text' && (WQL_EFFORT_FILTER_KEYS as readonly string[]).includes(key));
     const recovery = effortKey && target !== 'effort' ? ` To filter by ${effortKey}, use :effort{${effortKey}:…}.` : '';
     advisories.push(`:${target} ignores ${ignored.map(key => `'${key}:'`).join(', ')} — the filter is not applied.${recovery} Supported keys: ${wqlFilterKeys(target, 'find').join(', ')}${custom}.`);
   }

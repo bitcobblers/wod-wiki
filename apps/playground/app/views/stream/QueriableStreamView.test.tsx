@@ -2938,4 +2938,77 @@ describe('QueriableStreamView — query truth and retained state', () => {
       expect(sp.get('layout')).toBe('rows')
     })
   })
+
+  it('WW-220: /sessions plain-text search executes :session{text:...} with 1 applied, 0 ignored and filtered session count', async () => {
+    const observedQueries: string[] = []
+    const engine = new StreamQueryEngine()
+    engine.query = async (input, onStages) => {
+      const q = typeof input === 'string' ? input : input.raw
+      observedQueries.push(q)
+      onStages?.({ selected: 161, matched: 1 })
+      return [
+        {
+          id: 'sess-kb-1',
+          kind: 'result',
+          sourceNotebook: 'results',
+          sourceNote: 'sess-kb-1',
+          title: 'Kettlebell Conditioning',
+          date: '2026-12-01',
+          execution: {
+            resultId: 'sess-kb-1',
+            noteId: 'note-kb-1',
+            timestamp: Date.parse('2026-12-01T12:00:00Z'),
+            outputType: 'all',
+          },
+        },
+      ]
+    }
+    render(
+      <MemoryRouter initialEntries={['/sessions?q=kettlebell']}>
+        <QueriableStreamView profile={SESSIONS_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(observedQueries).toContain(':session{text:kettlebell}')
+    })
+    const filtersStrip = await waitFor(() => screen.getByTestId('stream-query-filters'))
+    expect(filtersStrip.textContent).toBe('1 applied')
+    expect(screen.getByTestId('stream-query-counts').textContent).toBe('1 of 161')
+    expect(screen.getByTestId('stream-query-status').textContent).not.toContain('ignores')
+
+    act(() => {
+      getActiveStreamBridge()?.setQuery('fran')
+    })
+    await waitFor(() => {
+      expect(observedQueries).toContain(':session{text:fran}')
+    })
+    expect(screen.queryByTestId('stream-query-error')).toBeNull()
+  })
+
+  it('WW-229: discloses excluded playground/sample notes alongside catalog items in StreamQueryStatus', async () => {
+    const engine = new StreamQueryEngine()
+    engine.query = async (_input, onStages) => {
+      onStages?.({ selected: 1, matched: 1, excludedCatalog: 279, excludedPlayground: 56 })
+      return [
+        {
+          id: 'note-ww229-1',
+          kind: 'note',
+          sourceNotebook: 'journal',
+          sourceNote: 'note-ww229-1',
+          title: 'My Workout',
+          date: '2026-12-01',
+        },
+      ]
+    }
+    render(
+      <MemoryRouter initialEntries={['/notes']}>
+        <QueriableStreamView profile={NOTES_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+    const catalog = await waitFor(() => screen.getByTestId('stream-excluded-catalog'))
+    expect(catalog.textContent).toContain('279 catalog items excluded')
+    const playground = await waitFor(() => screen.getByTestId('stream-excluded-playground'))
+    expect(playground.textContent).toContain('56 playground/sample notes excluded')
+  })
 })

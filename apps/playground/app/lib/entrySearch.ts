@@ -229,11 +229,12 @@ export interface StreamQueryStages {
   selected: number;
   matched: number;
   excludedCatalog?: number;
+  excludedPlayground?: number;
 }
 
 function emitStages(
   onStages: ((stages: StreamQueryStages) => void) | undefined,
-  stages: { selected: number; matched: number; excludedCatalog?: number } | undefined,
+  stages: { selected: number; matched: number; excludedCatalog?: number; excludedPlayground?: number } | undefined,
   entries: Entry[],
 ): void {
   if (!onStages) return;
@@ -241,6 +242,7 @@ function emitStages(
     selected: Math.max(stages?.selected ?? 0, entries.length),
     matched: entries.length,
     ...(stages?.excludedCatalog ? { excludedCatalog: stages.excludedCatalog } : {}),
+    ...(stages?.excludedPlayground ? { excludedPlayground: stages.excludedPlayground } : {}),
   });
 }
 
@@ -496,8 +498,12 @@ export class StreamQueryEngine {
       }
       emitStages(
         onStages,
-        primaryResult.excludedCatalogCount
-          ? { ...primaryResult.stages, excludedCatalog: primaryResult.excludedCatalogCount }
+        primaryResult.excludedCatalogCount || primaryResult.excludedPlaygroundCount
+          ? {
+              ...primaryResult.stages,
+              ...(primaryResult.excludedCatalogCount ? { excludedCatalog: primaryResult.excludedCatalogCount } : {}),
+              ...(primaryResult.excludedPlaygroundCount ? { excludedPlayground: primaryResult.excludedPlaygroundCount } : {}),
+            }
           : primaryResult.stages,
         entries,
       );

@@ -99,14 +99,26 @@ describe('nestedCompletion & wodCompletionKeymap', () => {
     expect(enabled!.options.map((o) => o.label)).toContain('reps');
   });
 
-  it('leaves selectOnOpen=false, accepts top item on Tab, and preserves Enter newline unless explicitly selected', async () => {
+  it('leaves selectOnOpen=false for non-slash completions, accepts top item on Tab, and preserves Enter newline unless explicitly selected', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const view = new EditorView({
       state: EditorState.create({
-        doc: '/ti',
-        selection: { anchor: 3 },
-        extensions: [sectionField, wodCompletionKeymap, wodAutocompletion],
+        doc: '```time\n10 R\n```',
+        selection: { anchor: '```time\n10 R'.length },
+        extensions: [
+          sectionField,
+          wodCompletionKeymap,
+          wodAutocompletion,
+          nestedCompletionOptions.of({
+            whiteboardScript: {
+              efforts: () => [
+                { value: 'run', label: 'Run' },
+                { value: 'row', label: 'Row' },
+              ],
+            },
+          }),
+        ],
       }),
       parent: host,
     });
@@ -124,12 +136,13 @@ describe('nestedCompletion & wodCompletionKeymap', () => {
       );
       expect(enterHandled).toBe(false);
       expect(completionStatus(view.state)).toBeNull();
-      expect(view.state.doc.toString()).toBe('/ti');
+      expect(view.state.doc.toString()).toBe('```time\n10 R\n```');
 
       // Re-open: Tab commits top candidate even with no highlighted row.
       startCompletion(view);
       await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
       expect(currentCompletions(view.state).length).toBeGreaterThan(0);
+      const topLabel = currentCompletions(view.state)[0]!.label;
       expect(selectedCompletionIndex(view.state)).toBeNull();
       const tabHandled = runScopeHandlers(
         view,
@@ -137,22 +150,81 @@ describe('nestedCompletion & wodCompletionKeymap', () => {
         'editor',
       );
       expect(tabHandled).toBe(true);
-      expect(view.state.doc.toString()).toContain('```time');
+      expect(view.state.doc.toString()).toContain(`10 ${topLabel}`);
 
       // Re-open, arrow-select explicit row, and confirm Enter accepts it.
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '/lo' }, selection: { anchor: 3 } });
+      view.dispatch({
+        changes: { from: '```time\n'.length, to: view.state.doc.length - '\n```'.length, insert: '10 R' },
+        selection: { anchor: '```time\n10 R'.length },
+      });
       startCompletion(view);
       await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
-      const logIdx = currentCompletions(view.state).findIndex((c) => c.label === '/log');
-      expect(logIdx).toBeGreaterThanOrEqual(0);
-      view.dispatch({ effects: setSelectedCompletion(logIdx) });
+      const rowIdx = currentCompletions(view.state).findIndex((c) => c.label === 'Row');
+      expect(rowIdx).toBeGreaterThanOrEqual(0);
+      view.dispatch({ effects: setSelectedCompletion(rowIdx) });
       const enterSelectedHandled = runScopeHandlers(
         view,
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
         'editor',
       );
       expect(enterSelectedHandled).toBe(true);
-      expect(view.state.doc.toString()).toContain('```log');
+      expect(view.state.doc.toString()).toContain('10 Row');
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it('WW-206: accepts slash commands (/time + Enter) directly without requiring ArrowDown', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: '/time',
+        selection: { anchor: 5 },
+        extensions: [sectionField, wodCompletionKeymap, wodAutocompletion],
+      }),
+      parent: host,
+    });
+
+    try {
+      startCompletion(view);
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
+      await vi.waitFor(() => expect(selectedCompletionIndex(view.state)).toBe(0));
+
+      const enterHandled = runScopeHandlers(
+        view,
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        'editor',
+      );
+      expect(enterHandled).toBe(true);
+      expect(view.state.doc.toString()).toMatch(/^```time\n[\s\S]*\n```$/);
+      expect(view.state.doc.toString()).not.toContain('/time');
+
+      // Also verify direct Enter when multiple slash options match (/ti) without waiting for arrow selection
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '/ti' }, selection: { anchor: 3 } });
+      startCompletion(view);
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
+      const prefixEnterHandled = runScopeHandlers(
+        view,
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        'editor',
+      );
+      expect(prefixEnterHandled).toBe(true);
+      expect(view.state.doc.toString()).toMatch(/^```time\n[\s\S]*\n```$/);
+      expect(view.state.doc.toString()).not.toContain('/ti');
+
+      // Unknown slash command (/unknown) with zero completions lets Enter insert a newline
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '/unknown' }, selection: { anchor: 8 } });
+      startCompletion(view);
+      await new Promise((r) => setTimeout(r, 20));
+      const unknownEnterHandled = runScopeHandlers(
+        view,
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        'editor',
+      );
+      expect(unknownEnterHandled).toBe(false);
+      expect(view.state.doc.toString()).toBe('/unknown');
     } finally {
       view.destroy();
       host.remove();

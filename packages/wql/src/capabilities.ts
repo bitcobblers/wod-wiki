@@ -37,7 +37,7 @@ const TARGET_TYPES: Readonly<Record<string, ReadonlySet<string>>> = {
   note: new Set(['text', 'notebook', 'tag', 'effort', ...WQL_TYPED_TAG_KEYS, 'type', 'page', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed', 'owner', 'has']),
   block: new Set(['text', 'notebook', 'tag', 'effort', 'type', 'source', 'note', 'time', 'groupby', 'where', 'feed', 'subscribed']),
   effort: new Set([...WQL_EFFORT_FILTER_KEYS, 'groupby']),
-  session: new Set(['result', 'block', 'note', 'plane', ...FACT_KEYS.map(key => key === 'tags' ? 'tag' : key), 'time', 'groupby']),
+  session: new Set(['result', 'block', 'note', 'plane', 'text', ...FACT_KEYS.map(key => key === 'tags' ? 'tag' : key), 'time', 'groupby']),
   segment: new Set([...TABLE_KEYS, 'tag', 'time', 'groupby', 'unit']),
   event: new Set([...TABLE_KEYS, 'tag', 'time', 'groupby', 'unit']),
   // Container planes (ticket 08). `:page{}` lists slugged pages (excluding

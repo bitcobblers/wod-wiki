@@ -591,10 +591,31 @@ export function acceptCompletionOrFirst(view: EditorView): boolean {
   return true;
 }
 
+const SLASH_COMMAND_LABELS = new Set(SLASH_COMMANDS.map((c) => c.label));
+
+/**
+ * True when the active completion list belongs to line-start Markdown slash
+ * commands (`/time`, `/log`, `/query`, ...), where direct `Enter` should
+ * accept the top/highlighted command instead of inserting a literal newline.
+ */
+function isSlashCommandCompletionActive(view: EditorView): boolean {
+  if (completionStatus(view.state) !== "active") return false;
+  const completions = currentCompletions(view.state);
+  if (completions.length === 0) return false;
+  const head = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(head);
+  const textBefore = line.text.slice(0, head - line.from);
+  if (!/^\/[a-zA-Z0-9-]*$/.test(textBefore)) return false;
+  const section = activeCursorSection(view.state);
+  if (section && section.type !== "markdown") return false;
+  return completions.every((c) => SLASH_COMMAND_LABELS.has(c.label));
+}
+
 /**
  * Shared completion keyboard contract across Markdown NoteEditor and standalone
- * dialects: Tab commits (top option if none highlighted), Enter preserves
- * newlines unless an option was explicitly selected with ArrowDown/ArrowUp.
+ * dialects: Tab commits (top option if none highlighted), slash commands commit
+ * on Enter, and other completions preserve Enter newlines unless an option was
+ * explicitly selected with ArrowDown/ArrowUp.
  */
 export const wodCompletionKeymap: Extension = Prec.highest(
   keymap.of([
@@ -608,6 +629,9 @@ export const wodCompletionKeymap: Extension = Prec.highest(
         if (completionStatus(view.state) === null) return false;
         if (selectedCompletionIndex(view.state) !== null) {
           return acceptCompletion(view);
+        }
+        if (isSlashCommandCompletionActive(view)) {
+          return acceptCompletionOrFirst(view);
         }
         closeCompletion(view);
         return false;
@@ -674,6 +698,25 @@ export const wodBackspaceCompletion: Extension = EditorView.updateListener.of((u
   }
 });
 
+export const wodSlashSelectOnOpen: Extension = EditorView.updateListener.of((update) => {
+  if (
+    completionStatus(update.startState) !== "active" &&
+    completionStatus(update.state) === "active" &&
+    selectedCompletionIndex(update.state) === null &&
+    isSlashCommandCompletionActive(update.view)
+  ) {
+    queueMicrotask(() => {
+      if (
+        update.view.state === update.state &&
+        selectedCompletionIndex(update.view.state) === null &&
+        isSlashCommandCompletionActive(update.view)
+      ) {
+        update.view.dispatch({ effects: setSelectedCompletion(0) });
+      }
+    });
+  }
+});
+
 export const wodAutocompletion: Extension = [
   autocompletion({
     selectOnOpen: false,
@@ -693,5 +736,6 @@ export const wodAutocompletion: Extension = [
       wodCompletionSource,
     ],
   }),
+  wodSlashSelectOnOpen,
   wodBackspaceCompletion,
 ];

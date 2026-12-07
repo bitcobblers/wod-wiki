@@ -781,7 +781,7 @@ function compileContentRead(
 function applyNoteSelectionStagesWithStats(
   notes: Note[],
   parsed: ParsedFindQuery,
-): { rows: Note[]; excludedCatalog: number } {
+): { rows: Note[]; excludedCatalog: number; excludedPlayground: number } {
   let rows = applySourceFilter(notes, parsed.filters);
   if (parsed.sourceScope?.length) {
     const scope = parsed.sourceScope;
@@ -795,8 +795,17 @@ function applyNoteSelectionStagesWithStats(
   if (parsed.target === 'note' && !isNotebookHead && !hasExplicitNoteId && !wantsNotebookLanding) {
     rows = rows.filter((n) => !isNotebookLanding(n));
   }
+  let excludedPlayground = 0;
   if (shouldExcludePlayground(parsed)) {
-    rows = rows.filter((n) => !isPlaygroundNote(n));
+    const kept: Note[] = [];
+    for (const n of rows) {
+      if (isPlaygroundNote(n)) {
+        excludedPlayground += 1;
+      } else {
+        kept.push(n);
+      }
+    }
+    rows = kept;
   }
   let excludedCatalog = 0;
   if (shouldExcludeEntityCatalog(parsed)) {
@@ -810,7 +819,7 @@ function applyNoteSelectionStagesWithStats(
     }
     rows = kept;
   }
-  return { rows, excludedCatalog };
+  return { rows, excludedCatalog, excludedPlayground };
 }
 
 /** Server order/page clauses for a candidate read. Natural id order rides
@@ -988,6 +997,8 @@ export interface FindQueryResult {
   stages: { selected: number; matched: number };
   /** Entity-catalog records (efforts, equipment, guides, dashboards) excluded by default on unscoped `:note{}` (WW-094 / WW-162). */
   excludedCatalogCount?: number;
+  /** Playground/sample notes excluded by default on unscoped `:note{}` (WW-229). */
+  excludedPlaygroundCount?: number;
 }
 
 /** Highest-container link for a matched note (parent Page wins). `slug` and
@@ -1064,6 +1075,7 @@ export interface QueryResult {
     aggregated: number;
     groups: number;
     excludedCatalog?: number;
+    excludedPlayground?: number;
     excludedUndated?: number;
   };
   matched: AnalyticsDataPoint[];
@@ -2279,8 +2291,9 @@ export class QueryService {
     groups.sort((a, b) => sessionCompletedAt(b[1]) - sessionCompletedAt(a[1]));
 
     const planeFilters = parsed.filters.filter((f) => f.key === 'plane');
+    const textFilters = parsed.filters.filter((f) => f.key === 'text');
     const factFilters = parsed.filters.filter(
-      (f) => !['result', 'block', 'note', 'plane'].includes(f.key) && supportsWqlFilterKey('session', 'find', f.key),
+      (f) => !['result', 'block', 'note', 'plane', 'text'].includes(f.key) && supportsWqlFilterKey('session', 'find', f.key),
     );
     const normalizedFactFilters = factFilters.map((f) => (f.key === 'tag' ? { ...f, key: 'tags' } : f));
     const dimSeedRows: AnalyticsDataPoint[] = groups.length > 0
@@ -2294,7 +2307,7 @@ export class QueryService {
       ? await this.loadFactDimensions(
           dimSeedRows,
           normalizedFactFilters,
-          ['notebook', 'noteTitle'],
+          textFilters.length > 0 ? ['notebook', 'noteTitle', 'tags'] : ['notebook', 'noteTitle'],
         )
       : EMPTY_FACT_DIMS;
 
@@ -2399,6 +2412,54 @@ export class QueryService {
       runs.sort((a, b) => b.timestamp - a.timestamp);
     }
     const selectedSessionCount = Math.max(groups.length, runs.length);
+    if (textFilters.length > 0 && runs.length > 0) {
+      const noteIdsForText = [...new Set(runs.map((r) => r.noteId).filter(Boolean))];
+      const notesById = new Map<string, Note>();
+      if (noteIdsForText.length > 0 && this.noteStore) {
+        if (typeof this.noteStore.getNotesByIds === 'function') {
+          const loaded = await this.noteStore.getNotesByIds(noteIdsForText);
+          for (const n of loaded) notesById.set(n.id, n);
+        } else if (typeof this.noteStore.getAllNotes === 'function') {
+          const wanted = new Set(noteIdsForText);
+          const loaded = await this.noteStore.getAllNotes();
+          for (const n of loaded) {
+            if (wanted.has(n.id)) notesById.set(n.id, n);
+          }
+        }
+      }
+      runs = runs.filter((run) => {
+        const note = notesById.get(run.noteId);
+        const parts: string[] = [run.resultId, run.noteId];
+        if (run.summary?.noteTitle) parts.push(run.summary.noteTitle);
+        if (note?.title) parts.push(note.title);
+        if (note?.rawContent) parts.push(note.rawContent);
+        if (note?.tags?.length) parts.push(...note.tags);
+        const dimTags = sessionDims.noteTags?.get(run.noteId);
+        if (dimTags?.length) parts.push(...dimTags);
+        if (run.summary?.notebooks?.length) {
+          for (const nb of run.summary.notebooks) {
+            parts.push(nb, notebookSlugFromId(nb));
+          }
+        }
+        if (run.summary?.efforts?.length) {
+          for (const slug of run.summary.efforts) {
+            parts.push(slug, humanizeEffortLabel(slug));
+          }
+        }
+        for (const ev of run.events) {
+          if (ev.effortSlug) parts.push(ev.effortSlug, humanizeEffortLabel(ev.effortSlug));
+          for (const m of ev.metrics ?? []) {
+            if (typeof m.value === 'string') parts.push(m.value, humanizeEffortLabel(m.value));
+            if ('image' in m && typeof m.image === 'string') parts.push(m.image);
+          }
+        }
+        const haystack = parts.join('\n').toLowerCase();
+        return textFilters.every((filter) => {
+          const hit = filter.values.some((v) => haystack.includes(v.value.toLowerCase()));
+          return filter.negate ? !hit : hit;
+        });
+      });
+    }
     // Pagination is presentation: the pipeline's event set stays the FULL
     // plane-narrowed selection, only the run cards are clipped.
     const runsFull = runs;
@@ -2853,6 +2914,7 @@ export class QueryService {
     const selectionStage = applyNoteSelectionStagesWithStats(notes, parsed);
     notes = selectionStage.rows;
     const excludedCatalog = selectionStage.excludedCatalog;
+    const excludedPlayground = selectionStage.excludedPlayground;
     // When the source scope stayed residual (journal/all), the wire's
     // selectedCount baselines the pre-scope population — the JS selection
     // stages over the complete, unpaged candidates are the truthful count.
@@ -3109,6 +3171,7 @@ export class QueryService {
         matched: notes.length,
       },
       ...(excludedCatalog > 0 ? { excludedCatalogCount: excludedCatalog } : {}),
+      ...(excludedPlayground > 0 ? { excludedPlaygroundCount: excludedPlayground } : {}),
     };
   }
 
@@ -3612,10 +3675,12 @@ export class QueryService {
     const factDims = await this.loadFactDimensions(points, [], parsed.groupBy);
     const result = this.buildResult(points, parsed, options, factDims, range);
     const excludedCatalog = findRes.excludedCatalogCount ?? 0;
-    if (excludedCatalog > 0 || excludedUndated > 0) {
+    const excludedPlayground = findRes.excludedPlaygroundCount ?? 0;
+    if (excludedCatalog > 0 || excludedPlayground > 0 || excludedUndated > 0) {
       result.stages = {
         ...result.stages,
         ...(excludedCatalog > 0 ? { excludedCatalog } : {}),
+        ...(excludedPlayground > 0 ? { excludedPlayground } : {}),
         ...(excludedUndated > 0 ? { excludedUndated } : {}),
       };
     }

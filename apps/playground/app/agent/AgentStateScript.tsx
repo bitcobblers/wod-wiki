@@ -130,6 +130,9 @@ export const AgentStateScript: React.FC = () => {
             ...(matchedStream?.excludedCatalogCount
               ? { excludedCatalogCount: matchedStream.excludedCatalogCount }
               : {}),
+            ...(matchedStream?.excludedPlaygroundCount
+              ? { excludedPlaygroundCount: matchedStream.excludedPlaygroundCount }
+              : {}),
             sampleEntries: matchedStream
               ? matchedStream.entries.slice(0, 25).map((e) => ({
                   id: e.id,
