@@ -178,6 +178,7 @@ export function LandingMarkdownPane({
           showFrontmatter={false}
           enableOverlay={false}
           enableInlineRuntime={false}
+          enableCastPreview={false}
           hideDefaultCommands={true}
           commands={EMPTY_COMMANDS}
           extensions={extensions}
