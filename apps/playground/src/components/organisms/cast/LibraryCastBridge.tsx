@@ -44,14 +44,17 @@ export const LibraryCastBridge: React.FC = () => {
 
     const activeSlug = resolveRouteNotebookSlug(location.pathname);
     const parentSlug = resolveRouteParentNotebookSlug(location.pathname);
+    const isNoteRoute = isNoteLikePathname(location.pathname);
     if (activeSlug) {
         lastNotebookSlugRef.current = activeSlug;
     } else if (parentSlug) {
         lastNotebookSlugRef.current = parentSlug;
     }
+    const contextNotebookSlug =
+        activeSlug ?? (isNoteRoute ? (parentSlug ?? lastNotebookSlugRef.current) : null);
 
     const buildLibraryState = useCallback((): RpcLibraryState => {
-        if (!activeSlug) {
+        if (!contextNotebookSlug) {
             return {
                 type: 'rpc-library-state',
                 entries,
@@ -60,17 +63,20 @@ export const LibraryCastBridge: React.FC = () => {
             };
         }
 
-        const notes = getNotesForNotebook(activeSlug);
-        const entry = entries.find((item) => item.notebookId === activeSlug) ?? {
-            notebookId: activeSlug,
+        const notes = getNotesForNotebook(contextNotebookSlug);
+        const entry = entries.find((item) => item.notebookId === contextNotebookSlug) ?? {
+            notebookId: contextNotebookSlug,
             title:
-                activeSlug === 'journal'
+                contextNotebookSlug === 'journal'
                     ? 'Journal'
-                    : activeSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-            href: activeSlug === 'journal' ? '/journal' : `/notebook/${encodeURIComponent(activeSlug)}`,
+                    : contextNotebookSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+            href:
+                contextNotebookSlug === 'journal'
+                    ? '/journal'
+                    : `/notebook/${encodeURIComponent(contextNotebookSlug)}`,
             itemCount: notes.length,
         };
-        const query = queriesByNotebook[activeSlug] ?? {
+        const query = queriesByNotebook[contextNotebookSlug] ?? {
             sort: defaultLibrarySortForNotes(notes),
             filter: {},
         };
@@ -85,7 +91,7 @@ export const LibraryCastBridge: React.FC = () => {
                 query,
             }),
         };
-    }, [activeSlug, entries, getNotesForNotebook, queriesByNotebook]);
+    }, [contextNotebookSlug, entries, getNotesForNotebook, queriesByNotebook]);
 
     const pushLibrary = useCallback((force = false) => {
         if (!castTransport?.connected) {

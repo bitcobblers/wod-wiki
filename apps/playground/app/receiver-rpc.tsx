@@ -185,8 +185,34 @@ export const ReceiverApp: React.FC = () => {
     [sendCommand],
   );
 
+  const handleSelectElement = useCallback(
+    (elementId: string, element: HTMLElement) => {
+      flash();
+      wakeRemoteControls();
+      void audioService.playSound('select', 0.5);
+
+      if (elementId.startsWith('preview-block-')) {
+        const index = Number(elementId.slice('preview-block-'.length));
+        const block = workbenchStateRef.current.previewData?.blocks[index];
+        if (block) {
+          sendSelectBlock(block.id, index);
+        }
+        return;
+      }
+      switch (elementId) {
+        case 'btn-dismiss':
+          dismissReview();
+          break;
+        default:
+          element.click();
+          break;
+      }
+    },
+    [flash, wakeRemoteControls, dismissReview, sendSelectBlock],
+  );
+
   const { focusedId, getFocusProps, setFocusedId, reset } = useSpatialNavigation({
-    enabled: sessionConnected,
+    enabled: true,
     initialFocusId:
       workbenchState.mode === 'preview'
         ? 'preview-block-0'
@@ -207,21 +233,35 @@ export const ReceiverApp: React.FC = () => {
           case 'playback':
             sendCommand({ kind: 'playback' });
             return;
-          case 'cancel':
-            if (clockSnapshotRef.current?.entry) {
+          case 'cancel': {
+            const snapshot = clockSnapshotRef.current;
+            if (snapshot?.entry) {
               sendCommand({ kind: 'entry-cancel' });
-            } else if (clockSnapshotRef.current?.stopRequested) {
+            } else if (snapshot?.stopRequested) {
               sendCommand({ kind: 'stop-cancel' });
-            } else if (clockSnapshotRef.current) {
-              sendCommand({ kind: 'stop-request' });
+            } else if (libraryVisibleRef.current) {
+              if (libraryRef.current?.view === 'notebook') {
+                sendEvent('library-browse', { action: 'list-notebooks' });
+              }
+            } else if (snapshot) {
+              if (
+                snapshot.phase === 'review' ||
+                snapshot.phase === 'ready' ||
+                !snapshot.canStop
+              ) {
+                sendCommand({ kind: 'dismiss' });
+              } else {
+                sendCommand({ kind: 'stop-request' });
+              }
+            } else if (workbenchStateRef.current.mode === 'review') {
+              dismissReview();
             } else if (workbenchStateRef.current.mode === 'active') {
               sendEvent('stop');
             } else if (workbenchStateRef.current.mode === 'preview' && libraryRef.current !== null) {
               sendEvent('library-browse', { action: 'back' });
-            } else if (libraryVisibleRef.current && libraryRef.current?.view === 'notebook') {
-              sendEvent('library-browse', { action: 'list-notebooks' });
             }
             return;
+          }
           case 'values':
             sendCommand({ kind: 'values-open' });
             return;
@@ -248,8 +288,7 @@ export const ReceiverApp: React.FC = () => {
             return;
           case 'primary': {
             const snapshot = clockSnapshotRef.current;
-            if (!snapshot) return;
-            if (snapshot.entry) {
+            if (snapshot?.entry) {
               const parsed = parseClockDraftValue(getClockDraft(), snapshot.entry.domain);
               if (parsed.ok) {
                 sendCommand({
@@ -260,8 +299,19 @@ export const ReceiverApp: React.FC = () => {
               }
               return;
             }
+            // Treat Enter / NumpadEnter / DPAD_CENTER identically across the TV UI:
+            // activate whichever spatial-nav control currently holds focus (notebooks,
+            // notes, back buttons, preview blocks, Start Workout, Next/Pause/Stop,
+            // Stop-confirm buttons, Dismiss, or idle controls).
+            const focusedEl = document.querySelector<HTMLElement>('[data-nav-focused="true"]');
+            const focusedNavId = focusedEl?.getAttribute('data-nav-id');
+            if (focusedEl && focusedNavId) {
+              handleSelectElement(focusedNavId, focusedEl);
+              return;
+            }
+            if (!snapshot) return;
             if (snapshot.stopRequested) {
-              sendCommand({ kind: 'stop-confirm' });
+              sendCommand({ kind: 'stop-cancel' });
               return;
             }
             if (snapshot.phase === 'ready' || snapshot.phase === 'collection') {
@@ -277,37 +327,13 @@ export const ReceiverApp: React.FC = () => {
           }
         }
       },
-      [flash, wakeRemoteControls, sendCommand, sendEvent],
+      [flash, wakeRemoteControls, sendCommand, sendEvent, dismissReview, handleSelectElement],
     ),
     onFocusChanged: useCallback(() => {
       wakeRemoteControls();
       void audioService.playSound('click', 0.3);
     }, [wakeRemoteControls]),
-    onSelect: useCallback(
-      (elementId: string, element: HTMLElement) => {
-        flash();
-        wakeRemoteControls();
-        void audioService.playSound('select', 0.5);
-
-        if (elementId.startsWith('preview-block-')) {
-          const index = Number(elementId.slice('preview-block-'.length));
-          const block = workbenchStateRef.current.previewData?.blocks[index];
-          if (block) {
-            sendSelectBlock(block.id, index);
-          }
-          return;
-        }
-        switch (elementId) {
-          case 'btn-dismiss':
-            dismissReview();
-            break;
-          default:
-            element.click();
-            break;
-        }
-      },
-      [flash, wakeRemoteControls, dismissReview, sendSelectBlock],
-    ),
+    onSelect: handleSelectElement,
   });
 
   const renderSenderStaleBadge = () =>
@@ -708,16 +734,24 @@ export const ReceiverApp: React.FC = () => {
       <div className="flex h-screen w-screen flex-col items-center justify-center bg-background font-mono uppercase tracking-[0.5em] text-muted-foreground">
         <div className="animate-pulse">Wod.Wiki // {connectionStatus}</div>
         <div className="mt-8 flex items-center gap-4 font-mono tracking-normal normal-case">
-          <ClockControlModeToggle className="font-mono text-xs text-muted-foreground" />
+          <ClockControlModeToggle
+            className="font-mono text-xs text-muted-foreground"
+            getFocusProps={getFocusProps}
+          />
           <button
             type="button"
+            {...getFocusProps('idle-key-check')}
             onClick={() => setKeyCheckOpen(true)}
-            className="font-mono text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            className="tv-focusable rounded-md px-3 py-2 font-mono text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >
             Key check
           </button>
         </div>
-        <ClockKeyCheckDialog open={keyCheckOpen} onClose={() => setKeyCheckOpen(false)} />
+        <ClockKeyCheckDialog
+          open={keyCheckOpen}
+          onClose={() => setKeyCheckOpen(false)}
+          getFocusProps={getFocusProps}
+        />
       </div>
     );
   }

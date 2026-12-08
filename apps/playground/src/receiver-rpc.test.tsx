@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, act } from '@testing-library/react';
 import { useSpatialNavigation } from './hooks/useSpatialNavigation';
 import { ReceiverApp } from '../app/receiver-rpc';
+import { setClockKeyMode } from './clock/clockCommands';
 import { TEST_IDS } from './lib/testIds';
 import { CAST_NAMESPACE } from './types/cast/messages';
 import { DEFAULT_SENDER_STALE_TIMEOUT_MS } from './services/cast/rpc/ReceiverSessionManager';
@@ -252,6 +253,7 @@ function createFakeReceiverCastEnv() {
 
 describe('ReceiverApp over CastNamespaceRpcTransport', () => {
     afterEach(() => {
+        setClockKeyMode('navigation');
         cleanup();
         vi.useRealTimers();
         delete (window as unknown as Record<string, unknown>).cast;
@@ -516,6 +518,249 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
         expect(env.sent.some((s) => {
             const m = s.message as { type?: string; name?: string; data?: { action?: string } };
             return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'back';
+        })).toBe(true);
+
+        env.cleanup();
+    });
+
+    it('activates focused library, back, preview, and stop-confirm controls on Enter and NumpadEnter even in keypad mode', () => {
+        setClockKeyMode('keypad');
+        const env = createFakeReceiverCastEnv();
+        const { getByRole } = render(<ReceiverApp />);
+
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-library-state',
+                view: 'notebooks',
+                entries: [
+                    {
+                        notebookId: 'girls',
+                        title: 'The Girls Benchmarks',
+                        href: '/notebook/girls',
+                        itemCount: 2,
+                    },
+                ],
+                activeNotebook: null,
+            }, 'sender-1');
+        });
+
+        // Level 1 notebook: Enter (Android TV DPAD_CENTER) activates focused notebook
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string; notebookId?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'open-notebook' && m.data?.notebookId === 'girls';
+        })).toBe(true);
+
+        // Level 2 notebook: focus on-screen Back button and press NumpadEnter
+        act(() => {
+            env.deliverMessage({
+                type: 'rpc-library-state',
+                view: 'notebook',
+                entries: [
+                    { notebookId: 'girls', title: 'The Girls Benchmarks', href: '/notebook/girls', itemCount: 1 },
+                ],
+                activeNotebook: {
+                    notebookId: 'girls',
+                    title: 'The Girls Benchmarks',
+                    href: '/notebook/girls',
+                    sort: 'title-asc',
+                    filter: {},
+                    availableTags: [],
+                    jumpBuckets: [],
+                    totalCount: 1,
+                    filteredCount: 1,
+                    offset: 0,
+                    limit: 24,
+                    items: [{ noteId: 'fran', title: 'Fran', href: '/notebook/girls/fran', blockCount: 1, runnableCount: 1 }],
+                },
+            }, 'sender-1');
+        });
+        act(() => {
+            getByRole('button', { name: /Library/i }).focus();
+        });
+        const beforeBackCount = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'NumpadEnter', location: 3, bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.slice(beforeBackCount).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'list-notebooks';
+        })).toBe(true);
+
+        // Level 3 preview: Enter activates focused block, and focusing Back activates library-browse back
+        act(() => {
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Fran',
+                    blocks: [{ id: 'b1', title: '21-15-9', statementCount: 3 }],
+                },
+            }, 'sender-1');
+        });
+        const beforeBlockSelect = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.slice(beforeBlockSelect).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { blockId?: string } };
+            return m.type === 'rpc-event' && m.name === 'select-block' && m.data?.blockId === 'b1';
+        })).toBe(true);
+
+        act(() => {
+            getByRole('button', { name: /The Girls Benchmarks/i }).focus();
+        });
+        const beforePreviewBack = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.slice(beforePreviewBack).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'back';
+        })).toBe(true);
+
+        // Stop confirm dialog: default focus is "Keep going" — Enter must emit stop-cancel, NEVER stop-confirm
+        act(() => {
+            env.deliverMessage({ type: 'rpc-workbench-update', mode: 'active' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-clock-snapshot',
+                snapshot: {
+                    runId: 'run-stop-1',
+                    phase: 'live',
+                    status: 'running',
+                    canNext: true,
+                    canStop: true,
+                    stopRequested: true,
+                    reps: [],
+                    selectedOccurrenceId: null,
+                    entry: null,
+                    error: null,
+                    saving: false,
+                },
+            }, 'sender-1');
+        });
+        const beforeStopEnter = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        const stopCommands = env.sent
+            .slice(beforeStopEnter)
+            .map((s) => s.message as { type?: string; name?: string; data?: { command?: { kind?: string } } })
+            .filter((m) => m.type === 'rpc-event' && m.name === 'clock-command')
+            .map((m) => m.data?.command?.kind);
+        expect(stopCommands).toContain('stop-cancel');
+        expect(stopCommands).not.toContain('stop-confirm');
+
+        env.cleanup();
+    });
+
+    it('routes Back/Escape to dismiss on Ready-to-Start and Review, and list-notebooks on 0-block preview', () => {
+        const env = createFakeReceiverCastEnv();
+        render(<ReceiverApp />);
+
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-library-state',
+                view: 'notebook',
+                entries: [{ notebookId: 'girls', title: 'Girls', href: '/notebook/girls', itemCount: 1 }],
+                activeNotebook: {
+                    notebookId: 'girls',
+                    title: 'Girls',
+                    href: '/notebook/girls',
+                    sort: 'title-asc',
+                    filter: {},
+                    availableTags: [],
+                    jumpBuckets: [],
+                    totalCount: 1,
+                    filteredCount: 1,
+                    offset: 0,
+                    limit: 24,
+                    items: [{ noteId: 'empty', title: 'Empty', href: '/notebook/girls/empty', blockCount: 0, runnableCount: 0 }],
+                },
+            }, 'sender-1');
+            // 0-block preview keeps libraryVisible === true
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: { title: 'Empty', blocks: [] },
+            }, 'sender-1');
+        });
+
+        const beforeZeroBlockBack = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.slice(beforeZeroBlockBack).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'list-notebooks';
+        })).toBe(true);
+
+        // Ready-to-Start phase: Back must send dismiss (not stop-request)
+        act(() => {
+            env.deliverMessage({ type: 'rpc-workbench-update', mode: 'active' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-clock-snapshot',
+                snapshot: {
+                    runId: 'run-ready-back',
+                    phase: 'ready',
+                    status: 'idle',
+                    canNext: true,
+                    canStop: false,
+                    stopRequested: false,
+                    reps: [],
+                    selectedOccurrenceId: null,
+                    entry: null,
+                    error: null,
+                    saving: false,
+                },
+            }, 'sender-1');
+        });
+        const beforeReadyBack = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.slice(beforeReadyBack).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { command?: { kind?: string } } };
+            return m.type === 'rpc-event' && m.name === 'clock-command' && m.data?.command?.kind === 'dismiss';
+        })).toBe(true);
+
+        // Review phase: Back must send dismiss (not stop-request)
+        act(() => {
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'review',
+                reviewData: { totalDurationMs: 60_000, completedSegments: 2, rows: [] },
+            }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-clock-snapshot',
+                snapshot: {
+                    runId: 'run-ready-back',
+                    phase: 'review',
+                    status: 'completed',
+                    canNext: false,
+                    canStop: false,
+                    stopRequested: false,
+                    reps: [],
+                    selectedOccurrenceId: null,
+                    entry: null,
+                    error: null,
+                    saving: false,
+                },
+            }, 'sender-1');
+        });
+        const beforeReviewBack = env.sent.length;
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.slice(beforeReviewBack).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { command?: { kind?: string } } };
+            return m.type === 'rpc-event' && m.name === 'clock-command' && m.data?.command?.kind === 'dismiss';
         })).toBe(true);
 
         env.cleanup();
