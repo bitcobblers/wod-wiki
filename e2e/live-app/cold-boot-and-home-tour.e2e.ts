@@ -1,8 +1,7 @@
 // spec: e2e/specs/journal/cold-boot-and-home-tour.md
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, TEST_IDS } from '../fixtures/playgroundActor';
-import { getSessions } from '../utils/sessionsDb';
+import { test, expect } from '../fixtures/playgroundActor';
 
 async function dismissSettledSyncToasts(page: Page): Promise<void> {
   await expect
@@ -46,7 +45,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour renders hero, scroll-stable video lightbox, fullscreen timer stop/review loop, and Session Insights glide at ${viewport.width}x${viewport.height}`, async ({
+    test(`Home Tour renders hero and interactive 3-phase showcase at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -61,133 +60,49 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       await app.goto('/');
       await dismissSettledSyncToasts(page);
 
-      const priorSessionIds = new Set((await getSessions(page)).map((s) => s.id));
-
       await expect(page.getByTestId('tour-hero')).toBeVisible();
-      await expect(page.getByTestId('tour-why-video')).toBeVisible();
-      await expect(page.getByTestId('tour-why-video').locator('img')).toHaveAttribute(
-        'src',
-        'https://i.ytimg.com/vi/SE1nlszA9Vw/hqdefault.jpg',
-      );
-      await expect(page.locator('[data-gate-id="editor-pane"] .cm-content').first()).toContainText('0:03 Count Down');
+      await expect(page.getByTestId('tour-landing-showcase')).toBeVisible();
+      await expect(page.getByTestId('tour-why-video')).toHaveCount(0);
+      await expect(page.getByTestId('tour-section-editor')).toHaveCount(0);
+      await expect(page.getByTestId('tour-section-insights')).toHaveCount(0);
 
-      // Open pitch video lightbox -> collapses to Watch again -> re-expands
-      await page.getByTestId('tour-why-video').click();
-      await expect(page.getByTestId('youtube-lightbox')).toBeVisible();
-      await expect(page.getByTestId('youtube-lightbox').locator('iframe')).toHaveAttribute(
-        'src',
-        /SE1nlszA9Vw/,
-      );
-      await page.getByTestId('youtube-lightbox-close').click();
-      await expect(page.getByTestId('tour-why-watch-again')).toBeVisible();
-      await expect(page.getByTestId('tour-why-video')).toBeHidden();
-      await page.getByTestId('tour-why-watch-again').click();
-      await expect(page.getByTestId('tour-why-video')).toBeVisible();
-      await expect(page.getByTestId('tour-why-watch-again')).toBeHidden();
+      if (viewport.width >= 1024) {
+        await expect(page.getByTestId('landing-desktop-stage')).toBeVisible();
+        await page.getByTestId('landing-pill-markdown').click();
+        await expect(page.getByTestId('landing-desktop-carousel')).toBeVisible();
+        await page.getByTestId('landing-desktop-carousel-next').click();
+        await expect(page.getByTestId('landing-phase-timer-expanded')).toBeVisible();
+        await page.getByTestId('landing-collapse-stage').click();
+        await expect(page.getByTestId('landing-desktop-carousel')).toHaveCount(0);
 
-      // Scrolling past the pitch without watching must NOT collapse it (no layout jump under scroll)
-      await page
-        .getByTestId('tour-section-editor')
-        .evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-      await expect(page.getByTestId('tour-why-watch-again')).toBeHidden();
-      await expect(page.getByTestId('tour-why-video')).toBeAttached();
+        await page.getByTestId('landing-timer-play-pause').click();
+        await expect(page.getByTestId('landing-data-record-count')).not.toHaveText(/0 records/);
+        await page.getByTestId('landing-timer-next').click();
+        await page.getByTestId('landing-timer-play-pause').click();
+      } else {
+        await expect(page.getByTestId('landing-mobile-stage')).toBeVisible();
+        const carousel = page.getByTestId('landing-mobile-carousel');
+        const runtimeBar = page.getByTestId('landing-mobile-runtime-bar');
+        await expect(carousel).toBeVisible();
+        await expect(runtimeBar).toBeVisible();
+        await expect(page.getByTestId('landing-mobile-pill-markdown')).toHaveCount(0);
 
-      // Scroll to Session Insights and trigger 44x44px touch-safe Run to view CTA
-      const analyticsStep = page.locator('[data-scope="analytics"]').filter({ visible: true }).first();
-      await analyticsStep.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      const cta = page
-        .locator('[data-scope-active="true"]')
-        .getByTestId('tour-insights-run')
-        .or(page.getByTestId('tour-step-mobile-analytics').getByTestId('tour-insights-run'))
-        .filter({ visible: true })
-        .first();
-      await expectTouchable(cta);
-      await cta.click();
+        // Mobile runtime control pill sits below the 3 swipe views in the thumb zone
+        const [carouselBox, runtimeBarBox] = await Promise.all([
+          carousel.boundingBox(),
+          runtimeBar.boundingBox(),
+        ]);
+        expect(carouselBox).not.toBeNull();
+        expect(runtimeBarBox).not.toBeNull();
+        expect(runtimeBarBox!.y).toBeGreaterThanOrEqual(carouselBox!.y + carouselBox!.height - 1);
 
-      const timer = page.locator('.fixed.inset-0').filter({ has: page.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE) });
-      await expect(timer).toBeVisible({ timeout: 15_000 });
-
-      const next = timer.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
-      const stop = timer.getByTestId(TEST_IDS.TIMER_STOP_SESSION);
-      const pause = timer.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE);
-      await expectTouchable(next);
-      await expectTouchable(stop);
-      await expectTouchable(pause);
-
-      if ((await pause.getAttribute('title')) === 'Start') {
-        await pause.click();
-        await expect(pause).toHaveAttribute('title', 'Pause');
+        const primaryBtn = page.getByTestId('landing-mobile-runtime-primary');
+        await expectTouchable(primaryBtn);
+        await primaryBtn.click();
+        await expect(page.getByTestId('landing-data-record-count')).not.toHaveText(/0 records/);
+        await primaryBtn.click();
       }
 
-      await pause.click();
-      await expect(pause).toHaveAttribute('title', 'Continue');
-      await pause.click();
-      await expect(pause).toHaveAttribute('title', 'Pause');
-
-      // Stop -> confirm -> Workout Complete review -> close glides to insights & illuminates metrics
-      await stop.click();
-      await page.getByTestId(TEST_IDS.CLOCK_STOP_CONFIRM_ACCEPT).click();
-      await expect(page.getByRole('dialog', { name: 'Workout Complete' })).toBeVisible();
-      await page.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE).first().click();
-      await expect(timer).toBeHidden({ timeout: 15_000 });
-
-      await expect
-        .poll(async () => (await getSessions(page)).filter((s) => !priorSessionIds.has(s.id)).length, {
-          timeout: 10_000,
-        })
-        .toBe(1);
-
-      await expect(page.getByTestId('tour-why-watch-again')).toBeVisible({ timeout: 15_000 });
-      await expect
-        .poll(
-          async () => {
-            const box = await page.locator('#tour-why-video-wrap').boundingBox();
-            return !!box && box.height <= 1;
-          },
-          { timeout: 15_000, message: 'why-video wrapper finishes collapsing before clicking back to editor' },
-        )
-        .toBe(true);
-
-      const insights = page.getByTestId('tour-section-insights');
-      await expect
-        .poll(
-          async () => {
-            const box = await insights.boundingBox();
-            return !!box && box.y >= -2 && box.y <= 140;
-          },
-          { timeout: 15_000, message: 'closing review parks tour-section-insights under sticky header' },
-        )
-        .toBe(true);
-
-      await analyticsStep.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await expect(page.getByTestId('tour-insights-timeline').filter({ visible: true }).first()).toBeVisible();
-      await expect(page.getByTestId('tour-insights-impatience').filter({ visible: true }).first()).toBeVisible();
-      await expect(page.getByTestId('tour-insights-reaction').filter({ visible: true }).first()).toBeVisible();
-
-      // Pane header button glides back to tour-section-editor with live editor intact
-      const backToEditor = page
-        .locator('[data-scope-active="true"]')
-        .getByTestId('tour-pane-back-to-editor')
-        .or(page.getByTestId('tour-step-mobile-analytics').getByTestId('tour-pane-back-to-editor'))
-        .filter({ visible: true })
-        .first();
-      await backToEditor.scrollIntoViewIfNeeded();
-      await dismissSettledSyncToasts(page);
-      await backToEditor.click();
-
-      const editorSection = page.getByTestId('tour-section-editor');
-      await expect
-        .poll(
-          async () => {
-            const box = await editorSection.boundingBox();
-            return !!box && box.y >= -2 && box.y <= 140;
-          },
-          { timeout: 15_000, message: 'back-to-editor parks tour-section-editor under sticky header' },
-        )
-        .toBe(true);
-      await expect(page.locator('[data-gate-id="editor-pane"] .cm-content').first()).toBeVisible();
-
-      // Folded from property-responsive-defects (#12): all mounted Recharts containers have real dimensions and emit zero size warnings
       const zeroBoxes = await page.evaluate(() =>
         Array.from(document.querySelectorAll<HTMLElement>('.recharts-responsive-container')).filter((el) => {
           const r = el.getBoundingClientRect();
@@ -256,7 +171,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour keeps an edited document across re-entry, offers an explicit reset, and collapses the feed filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
+    test(`Home Tour collapses the feed filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -264,25 +179,6 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       await page.setViewportSize(viewport);
       await app.goto('/');
       await dismissSettledSyncToasts(page);
-
-      const editor = page.locator('[data-gate-id="editor-pane"] .cm-content').first();
-      await editor.click();
-      await page.keyboard.press('End');
-      await page.keyboard.type('5 Air Squats');
-      await expect(editor).toContainText('5 Air Squats');
-
-      // Scrolling away and back must not discard the visitor's document.
-      await page.getByTestId('tour-section-editor').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-      await page.evaluate(() => document.getElementById('tour-section-insights')?.scrollIntoView({ block: 'center' }));
-      await page.getByTestId('tour-section-editor').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await expect(editor).toContainText('5 Air Squats');
-
-      // The explicit reset is the only way back to the arrival document.
-      const reset = page.getByTestId('tour-editor-reset-edited');
-      await expect(reset).toBeVisible();
-      await reset.click();
-      await expect(editor).not.toContainText('5 Air Squats');
-      await expect(editor).toContainText('0:03 Count Down');
 
       // Feed filters live behind one disclosure.
       await page.getByTestId('tour-jump-section').evaluate((el) => el.scrollIntoView({ block: 'start' }));

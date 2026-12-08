@@ -72,13 +72,15 @@ async function expectColdHome(
   expect(homeFirstPaintMs!).toBeLessThan(budgetMs);
   await expect(page.getByText('Loading library…')).toHaveCount(0);
 
-  const editor = page.locator('[data-gate-id="editor-pane"] .cm-content').first();
+  const showcase = page.getByTestId(TEST_IDS.tour.LANDING_SHOWCASE);
+  await expect(showcase).toBeVisible();
+  const editor = showcase.locator('.cm-content').first();
   await expect(editor).toBeVisible();
-  await expect(editor).toContainText('0:03 Count Down');
+  await expect(editor).toContainText('Fran Sprint');
   const arrivalText = await editor.textContent();
   const stableRegions = [
     hero.getByRole('heading', { level: 1 }),
-    page.getByTestId(TEST_IDS.tour.WHY_VIDEO),
+    showcase,
     editor,
   ];
   const contentBoxesBefore = await Promise.all(stableRegions.map((region) => region.boundingBox()));

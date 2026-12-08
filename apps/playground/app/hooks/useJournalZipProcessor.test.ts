@@ -109,10 +109,10 @@ describe('useJournalZipProcessor', () => {
 
     await waitFor(() => {
       expect(result.current.state).toBe('success');
+      expect(landed()).toBe('/note/journal-2026-06-01');
     });
 
     expect(result.current.dateKey).toBe('2026-06-01');
-    expect(landed()).toBe('/note/journal-2026-06-01');
   });
 
   it('sets error state and redirects on invalid date format', async () => {

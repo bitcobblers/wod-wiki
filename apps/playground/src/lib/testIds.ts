@@ -354,6 +354,7 @@ export const TEST_IDS = {
     HERO_RESET_SHARED: 'tour-hero-reset-shared',
     SECTION_EDITOR: 'tour-section-editor',
     EDITOR_RESET_EDITED: 'tour-editor-reset-edited',
+    LANDING_SHOWCASE: 'tour-landing-showcase',
     WHY_WATCH_AGAIN: 'tour-why-watch-again',
     WHY_VIDEO: 'tour-why-video',
     WHY_VIDEO_SKIP: 'tour-why-video-skip',
@@ -579,6 +580,40 @@ export const TEST_IDS = {
 
   // Chromecast receiver liveness
   RECEIVER_SENDER_STALE_BADGE: 'receiver-sender-stale-badge',
+
+  // Landing prototype (/proto/landing) & Home showcase
+  LANDING_DESKTOP_STAGE: 'landing-desktop-stage',
+  LANDING_DESKTOP_CAROUSEL: 'landing-desktop-carousel',
+  LANDING_DESKTOP_CAROUSEL_PREV: 'landing-desktop-carousel-prev',
+  LANDING_DESKTOP_CAROUSEL_NEXT: 'landing-desktop-carousel-next',
+  LANDING_MOBILE_STAGE: 'landing-mobile-stage',
+  LANDING_MOBILE_CAROUSEL: 'landing-mobile-carousel',
+  LANDING_MOBILE_SLIDE_MARKDOWN: 'landing-mobile-slide-markdown',
+  LANDING_MOBILE_SLIDE_TIMER: 'landing-mobile-slide-timer',
+  LANDING_MOBILE_SLIDE_DATA: 'landing-mobile-slide-data',
+  LANDING_MOBILE_RUNTIME_BAR: 'landing-mobile-runtime-bar',
+  LANDING_MOBILE_RUNTIME_PRIMARY: 'landing-mobile-runtime-primary',
+  LANDING_MOBILE_EDIT_TOGGLE: 'landing-mobile-edit-toggle',
+  LANDING_MOBILE_TIMER_STACK_TOGGLE: 'landing-mobile-timer-stack-toggle',
+  LANDING_COLLAPSE_STAGE: 'landing-collapse-stage',
+  LANDING_PHASE_MARKDOWN: 'landing-phase-markdown',
+  LANDING_PHASE_MARKDOWN_EXPANDED: 'landing-phase-markdown-expanded',
+  LANDING_PHASE_TIMER: 'landing-phase-timer',
+  LANDING_PHASE_TIMER_EXPANDED: 'landing-phase-timer-expanded',
+  LANDING_TIMER_CLOCK: 'landing-timer-clock',
+  LANDING_TIMER_CLOCK_EXPANDED: 'landing-timer-clock-expanded',
+  LANDING_TIMER_PLAY_PAUSE: 'landing-timer-play-pause',
+  LANDING_TIMER_NEXT: 'landing-timer-next',
+  LANDING_TIMER_RESET: 'landing-timer-reset',
+  LANDING_TIMER_INSPECT_DATA: 'landing-timer-inspect-data',
+  LANDING_PHASE_DATA: 'landing-phase-data',
+  LANDING_PHASE_DATA_EXPANDED: 'landing-phase-data-expanded',
+  LANDING_DATA_RECORD_COUNT: 'landing-data-record-count',
+  LANDING_DATA_RECORD_ROW: 'landing-data-record-row',
+  LANDING_DATA_STEP_NEXT: 'landing-data-step-next',
+  LANDING_WALKTHROUGH_BAR: 'landing-walkthrough-bar',
+  LANDING_AUTO_DEMO_TOGGLE: 'landing-auto-demo-toggle',
+  LANDING_WALKTHROUGH_ACTION: 'landing-walkthrough-action',
 } as const;
 
 type LeafValues<T> = T extends string ? T : T extends Record<string, unknown> ? LeafValues<T[keyof T]> : never;
