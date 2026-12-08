@@ -217,6 +217,41 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('omits the touch numeric keypad on TV hosts (getFocusProps) and shows Ready copy on browser hosts', () => {
+    setClockKeyMode('keypad');
+
+    // Ready phase on browser host: keeps Numeric keypad group (WW-067) with Ready-specific copy
+    const { rerender } = render(
+      <ClockCommandBoard
+        snapshot={makeSnapshot({ phase: 'ready', status: 'idle', canStop: false, reps: [], selectedOccurrenceId: null })}
+        dispatch={() => true}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Numeric keypad' })).toBeDefined();
+    expect(screen.getByText(/Start the workout to enter reps/i)).toBeDefined();
+    expect(screen.queryByText(/No rep movements active for keypad entry/i)).toBeNull();
+
+    // Ready and Live phases on TV receiver (getFocusProps present): omits touch keypad & hint so 1080p TV viewport never clips
+    rerender(
+      <ClockCommandBoard
+        snapshot={makeSnapshot({ phase: 'ready', status: 'idle', canStop: false, reps: [], selectedOccurrenceId: null })}
+        dispatch={() => true}
+        getFocusProps={() => ({ tabIndex: 0 }) as never}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: 'Numeric keypad' })).toBeNull();
+    expect(screen.queryByText(/No rep movements active for keypad entry/i)).toBeNull();
+
+    rerender(
+      <ClockCommandBoard
+        snapshot={makeSnapshot({ phase: 'live', status: 'running' })}
+        dispatch={() => true}
+        getFocusProps={() => ({ tabIndex: 0 }) as never}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: 'Numeric keypad' })).toBeNull();
+  });
+
   it('auto-advances to the next movement when + reps-adjust reaches the movement target while running', async () => {
     const resultLocs: InstanceType<typeof MemoryLocation>[] = [];
     const block: IRuntimeBlock = {

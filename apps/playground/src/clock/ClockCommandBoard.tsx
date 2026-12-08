@@ -250,7 +250,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
         </div>
       )}
 
-      {mode === 'keypad' && entry == null && snapshot.phase !== 'review' && (
+      {!getFocusProps && mode === 'keypad' && entry == null && snapshot.phase !== 'review' && (
         <div
           role="group"
           aria-label="Numeric keypad"
@@ -308,9 +308,11 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
             </div>
           ) : (
             <p className="text-[11px] text-muted-foreground">
-              {reps.length > 1
-                ? 'Select a movement above to enter reps.'
-                : 'No rep movements active for keypad entry.'}
+              {snapshot.phase === 'ready'
+                ? 'Start the workout to enter reps.'
+                : reps.length > 1
+                  ? 'Select a movement above to enter reps.'
+                  : 'No rep movements active for keypad entry.'}
             </p>
           )}
         </div>

@@ -14,30 +14,14 @@ The P0 branch (`fix/cast-tv-browsing-and-back`) resolves the blocking navigation
 - **Hardware `Back` / `Escape` Routing:** Ready-to-Start (`phase: 'ready'`) and Review (`phase: 'review'`) now dispatch `clock-command: { kind: 'dismiss' }` instead of `stop-request` (which the sender authority rejected). Zero-block previews where `libraryVisible` is active now route `Back` to `list-notebooks`.
 - **Coach Rep Counting (`+`) Auto-Advance:** Incrementing individual reps (`reps-adjust` `+1`) on a running movement in `useLiveClockAuthority` now automatically calls `next()` once every target rep count in the current step is reached.
 - **Preview Back-Button Context:** `LibraryCastBridge` now preserves `activeNotebook` while navigating to a note inside a notebook so Level 3 Preview displays `← <Notebook Title>` instead of reverting to `← Library`.
+- **Chromium 92 `color-mix()` Alpha Lowering:** `apps/playground/src/build/legacyReceiverCss.ts` now lowers Tailwind v4 `color-mix(in oklab, hsl(var(--token)) N%, transparent)` and static palette variable fallbacks into Chromium 92-native slash-alpha HSL (`hsl(var(--primary) / .15)`) and `#rrggbbaa`, guarded by `scripts/check-receiver-css-compat.cjs`.
+- **TV Keypad Viewport Fit, Ready Copy & Diagnostics Stacking:** `ClockCommandBoard` omits the 2-row touch digit keypad on TV receiver hosts (`getFocusProps`) and hides keypad status copy during `phase: 'ready'`; `CastButtonRpc` elevates its diagnostics `DialogBackdrop`/`DialogContent` (`z-[70]`/`z-[71]`) above the toast region (`z-index: 60`); TV library inspector titles now wrap cleanly (`break-words`).
 
 ---
 
 ## 2. Remaining Production-Readiness Workstreams
 
-### P1.1 — Chromium 92 `color-mix()` Opaque Background Regression (Visual Blocker)
-
-**Symptom observed on hardware:**
-On Chromecast with Google TV (Chromium 92 `cast_shell`), every Tailwind v4 semi-transparent utility (`bg-primary/15`, `bg-primary/10`, `bg-metric-time/15`) falls back to its 100%-opaque CSS custom property because Chromium 92 does not support `color-mix()`. When paired with matching foreground text (`text-primary`, `text-metric-time`), interactive controls and badges render as **solid unreadable blue rectangles**:
-
-- Level 1 right-hand preview origin pill (`bg-primary/15 text-primary`)
-- Level 2 active `Runnable only` filter button & active Jump Rail key (`bg-primary/15 text-primary`)
-- Level 2 & Level 3 duration chips (`bg-metric-time/15 text-metric-time`)
-- `WodBlockCard` header strip (`bg-metric-time/15`)
-- Review `Total Time` summary row (`bg-primary/10`)
-
-**Required work:**
-1. Extend `apps/playground/src/build/legacyReceiverCss.ts` (and verify via `bun run check:receiver-css`, referencing [chromecast-receiver-css-legacy.md](cast-research/chromecast-receiver-css-legacy.md)) so `color-mix(in oklab, var(--color-*) <N>%, transparent)` declarations are lowered to Chromium 92-compatible `rgba(...)` fallbacks derived from the dark-theme token palette (or ensure receiver-only surfaces use solid semantic surface tokens + crisp borders instead of `bg-<token>/<alpha> text-<token>` pairs).
-2. Add a build-time assertion in `scripts/check-receiver-css-compat.cjs` that flags any receiver CSS rule whose fallback `background-color` is a raw opaque `var(--color-primary)` / `var(--color-metric-*)` when gated behind `@supports (color: color-mix(...))`.
-3. Re-capture TV screenshots on Chromium 92 hardware for Level 1, Level 2, Level 3, Active, and Review to verify WCAG AA contrast across all chips, headers, and summary rows.
-
----
-
-### P1.2 — Unified USB Keypad & TV Remote Ergonomics
+### P1.1 — Unified USB Keypad & TV Remote Ergonomics (Follow-Up)
 
 **Goal:** A USB numeric keypad plugged into the TV dongle (or laptop) and a standard Google TV remote should feel like one cohesive controller:
 - `8` / `2` / `4` / `6` (and Arrow keys) move spatial focus across any UI surface.
@@ -46,20 +30,16 @@ On Chromecast with Google TV (Chromium 92 `cast_shell`), every Tailwind v4 semi-
 - `+` / `-` counts individual reps and auto-advances when the target rep count is met.
 
 **Remaining gaps to close:**
-1. **Retire or simplify the `Nav` vs `Keypad` toggle on the TV receiver:**
-   - Having a persisted `localStorage['wodwiki.clock.keyMode'] = 'keypad'` on TV caused live `ClockCommandBoard` to mount an on-screen 12-button digit grid at the bottom of the 1080p TV screen, which **clipped row 2 (`7 8 9 ...`) below the viewport** during active workouts.
-   - Replace the always-expanded bottom digit grid on TV with an on-demand numeric entry overlay (triggered via `*` / `Values` or selecting a movement rep pill via D-pad + Enter) so the live timer never overflows 1080p or 720p TV viewports.
-2. **Suppress keypad status noise on Ready-to-Start:**
-   - Hide `"No rep movements active for keypad entry."` when `snapshot.phase === 'ready'` (or when no rep-based movements exist in the current block).
-3. **Audio & visual confirmation for `+` rep counting and auto-advance:**
+1. **Simplify the `Nav` vs `Keypad` toggle on the TV receiver idle screen:** Now that `Enter`/`NumpadEnter` activate focused controls identically and the touch digit grid is browser-only, consider removing the `Nav` / `Keypad` split on the TV idle screen altogether.
+2. **Audio & visual confirmation for `+` rep counting and auto-advance:**
    - Display a clear live counter (`14 / 21 Thrusters`) on the TV timer surface as the coach taps `+`, with a subtle audio tick per rep and transition chime when auto-advance triggers.
    - Support `+` auto-advance cleanly for grouped multi-movement steps (highlight which movement is currently receiving `+`, and allow `4`/`6` or movement selection to switch target movement when multiple rep movements are active simultaneously).
-4. **Input-focus digit routing on non-overlay inputs:**
+3. **Input-focus digit routing on non-overlay inputs:**
    - Audit all focusable numeric inputs across receiver & browser clock surfaces so focusing an input and pressing `Enter` opens/engages numeric digit entry seamlessly with a USB keypad.
 
 ---
 
-### P1.3 — Cast V2 Transport Resilience & Chunk Pacing
+### P1.2 — Cast V2 Transport Resilience & Chunk Pacing
 
 **Observed on hardware:**
 - Individual custom-namespace frames up to `60,075 B` passed cleanly over Cast V2, and a 2-chunk `55,218 B` payload reassembled cleanly when chunks were spaced by `100ms`.
@@ -73,20 +53,18 @@ On Chromecast with Google TV (Chromium 92 `cast_shell`), every Tailwind v4 semi-
 
 ---
 
-### P2.1 — Sender Web App & Diagnostics UX Polish
+### P2.1 — Sender Web App Polish
 
 **Observed during live `https://wod.wiki` dogfooding:**
-1. **Toast overlaps Cast diagnostics dialog:** When `Cast to TV` fails (e.g., `session_error`), `CastButtonRpc` opens both the diagnostics modal and an error toast whose z-index/position occludes the modal's `Close` button and half of `Copy diagnostics`. Suppress the duplicate toast when opening the diagnostics dialog (or lift dialog z-index above the toast viewport).
-2. **Remote feed note Entity Peek error:** Clicking a remote/uninstalled feed note (e.g., `Clubbell Mill` in `Unconventional`) opens `?peek=note:remote:...` showing `"This note was not found in local storage."` even though `"Open full page →"` loads the note cleanly. Resolve remote seed/feed preview content inside the peek drawer before showing the not-found state.
-3. **Full-note breadcrumb parent notebook:** Full note routes (`/notebook/:slug/:item`, `/page/:slug`) currently display `Library > <note>` with `Library` linking to `/notes` rather than preserving the parent notebook segment (`Notebooks > <Notebook> > <note>`).
+1. **Remote feed note Entity Peek error:** Clicking a remote/uninstalled feed note (e.g., `Clubbell Mill` in `Unconventional`) opens `?peek=note:remote:...` showing `"This note was not found in local storage."` even though `"Open full page →"` loads the note cleanly. Resolve remote seed/feed preview content inside the peek drawer before showing the not-found state.
+2. **Full-note breadcrumb parent notebook:** Full note routes (`/notebook/:slug/:item`, `/page/:slug`) currently display `Library > <note>` with `Library` linking to `/notes` rather than preserving the parent notebook segment (`Notebooks > <Notebook> > <note>`).
 
 ---
 
-### P2.2 — TV Layout Edge Cases & `/proto/cast-library` Simulator Parity
+### P2.2 — `/proto/cast-library` Simulator Parity
 
-1. **Long unbroken titles on TV:** Add `break-words` / `min-w-0` on the Level 1 & Level 2 right-hand inspector heading so long unbroken strings cannot overflow the card boundary.
-2. **Narrow-viewport layout on `/proto/cast-library`:** Fix Level 1 `Included Notes` vertical clipping and Level 2 quick-jump alphabet wrapping at ~840px width.
-3. **Simulator timer fidelity on `/proto/cast-library`:**
+1. **Narrow-viewport layout on `/proto/cast-library`:** Fix Level 1 `Included Notes` vertical clipping and Level 2 quick-jump alphabet wrapping at ~840px width.
+2. **Simulator timer fidelity on `/proto/cast-library`:**
    - Replace literal backticks (`` `Active` ``) rendered in the prototype stage copy.
    - Wire `Ready`, `Live`, `Stop Confirm`, `Review`, and `Dismiss` states plus Remote `Play/Pause` into `/proto/cast-library` so browser-only dogfooding catches receiver state-machine regressions before deploying to TV hardware.
    - Eliminate the ~1s click-settle lag when clicking `← <Notebook>` immediately after transitioning to Level 3.

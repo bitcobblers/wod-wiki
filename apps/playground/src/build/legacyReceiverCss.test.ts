@@ -78,4 +78,35 @@ describe('lowerReceiverCss', () => {
         expect(out).toContain('.h-\\[100dvh\\]');
         expect(out).toContain('height:100vh');
     });
+
+    it('lowers Tailwind v4 color-mix() HSL token opacity fallbacks to slash-alpha HSL for Chrome 92', () => {
+        const css = `
+            .dark { --primary: 210 52% 78%; --metric-time: 210 35% 64%; --color-amber-400: oklch(82.8% .189 84.429); --ui-primary: hsl(var(--primary)); }
+            .bg-primary\\/15 { background-color: hsl(var(--primary)); }
+            @supports (color: color-mix(in lab, red, red)) {
+                .bg-primary\\/15 { background-color: color-mix(in oklab, hsl(var(--primary)) 15%, transparent); }
+            }
+            .bg-metric-time\\/15 { background-color: hsl(var(--metric-time)); }
+            @supports (color: color-mix(in lab, red, red)) {
+                .bg-metric-time\\/15 { background-color: color-mix(in oklab, hsl(var(--metric-time)) 15%, transparent); }
+            }
+            .border-amber-400\\/30 { border-color: var(--color-amber-400); }
+            @supports (color: color-mix(in lab, red, red)) {
+                .border-amber-400\\/30 { border-color: color-mix(in oklab, var(--color-amber-400) 30%, transparent); }
+            }
+            .shadow-primary\\/20 { --tw-shadow-color: hsl(var(--primary)); }
+            @supports (color: color-mix(in lab, red, red)) {
+                .shadow-primary\\/20 { --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, hsl(var(--primary)) 20%, transparent) var(--tw-shadow-alpha), transparent); }
+            }
+        `;
+        const out = lower(css);
+
+        // Chrome 92 fallback rules must carry translucent alpha instead of opaque token colors
+        expect(out).toContain('.bg-primary\\/15{background-color:hsl(var(--primary) / .15)}');
+        expect(out).toContain('.bg-metric-time\\/15{background-color:hsl(var(--metric-time) / .15)}');
+        // Static oklch variable lowers to 8-digit hex with alpha for Chrome 92
+        expect(out).toMatch(/\.border-amber-400\\\/30\{border-color:#[0-9a-f]{8}/);
+        // Nested Tailwind v4 shadow color-mix() unwraps cleanly for Chrome 92
+        expect(out).toContain('.shadow-primary\\/20{--tw-shadow-color:hsl(var(--primary) / .2)}');
+    });
 });
