@@ -292,11 +292,34 @@ export function useLiveClockAuthority({
             setError('Movement no longer active');
             return false;
           }
-          const nextValue = (readActualReps(found.block, found.occurrence) ?? 0) + command.delta;
+          const prevValue = readActualReps(found.block, found.occurrence) ?? 0;
+          const nextValue = prevValue + command.delta;
           if (nextValue < 0) return true; // clamped at zero — consumed no-op
           commitActualReps(found.block, nextValue, found.occurrence);
           setRepTick((t) => t + 1);
           setError(null);
+          // When incrementing individual reps (+) on a running movement with a
+          // target rep count, automatically advance to the next movement once
+          // every target in the current step has been reached.
+          if (command.delta > 0 && st === 'running') {
+            const targetRep = reps.find((r) => r.occurrenceId === occurrenceId);
+            if (
+              targetRep &&
+              targetRep.target !== null &&
+              targetRep.target > 0 &&
+              prevValue < targetRep.target &&
+              nextValue >= targetRep.target
+            ) {
+              const allTargetsMet = reps.every((r) => {
+                if (r.target === null || r.target <= 0) return false;
+                const effectiveActual = r.occurrenceId === occurrenceId ? nextValue : (r.actual ?? 0);
+                return effectiveActual >= r.target;
+              });
+              if (allTargetsMet) {
+                act.next();
+              }
+            }
+          }
           return true;
         }
         case 'reps-set': {

@@ -125,6 +125,36 @@ const UNSUPPORTED_FEATURES = [
             return hits;
         },
     },
+    {
+        // color-mix() shipped in Chrome 111. Tailwind v4 emits an opaque
+        // `hsl(var(--token))` fallback before `@supports (color: color-mix(...))`,
+        // which renders translucent badges (`bg-primary/15 text-primary`) as
+        // solid unreadable blocks on Chrome 92 unless lowered to slash-alpha HSL.
+        chromeVersion: 111,
+        label: 'unlowered opaque fallback before @supports (color-mix)',
+        detect(root) {
+            const hits = [];
+            root.walkAtRules('supports', (atRule) => {
+                if (!atRule.params.includes('color-mix')) return;
+                const prev = atRule.prev();
+                if (!prev || prev.type !== 'rule') return;
+                atRule.walkRules((rule) => {
+                    if (rule.selector !== prev.selector) return;
+                    rule.each((decl) => {
+                        if (decl.type !== 'decl') return;
+                        if (!/color-mix\(in\s+(?:oklab|srgb|lab),\s*hsl\(var\(--[A-Za-z0-9_-]+\)\)\s+\d+(?:\.\d+)?%,\s*transparent\)/i.test(decl.value)) {
+                            return;
+                        }
+                        const fallback = prev.nodes?.find((n) => n.type === 'decl' && n.prop === decl.prop);
+                        if (fallback && /^hsl\(var\(--[A-Za-z0-9_-]+\)\)$/.test(fallback.value.trim())) {
+                            hits.push(`${prev.selector} { ${fallback.prop}: ${fallback.value} }`);
+                        }
+                    });
+                });
+            });
+            return hits;
+        },
+    },
 ];
 
 function resolveInput() {

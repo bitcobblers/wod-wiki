@@ -529,8 +529,8 @@ export const CastButtonRpc: React.FC = () => {
 
     const diagnosticsModal = (
         <Dialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen}>
-            <DialogBackdrop />
-            <DialogContent className="max-w-md bg-popover text-popover-foreground border border-border">
+            <DialogBackdrop className="z-[70]" />
+            <DialogContent className="z-[71] max-w-md bg-popover text-popover-foreground border border-border">
                 <DialogHeader>
                     <DialogTitle className="text-foreground">
                         {diagnosis?.title ?? 'Cast diagnostics'}

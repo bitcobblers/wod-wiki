@@ -431,7 +431,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                         )}
                                     </div>
 
-                                    <h2 className="mt-2.5 text-xl font-bold leading-snug text-foreground">
+                                    <h2 className="mt-2.5 break-words text-xl font-bold leading-snug text-foreground">
                                         {focusedNote.title}
                                     </h2>
 
@@ -655,7 +655,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                 )}
                             </div>
 
-                            <h2 className="mt-4 text-2xl font-bold tracking-tight text-foreground">
+                            <h2 className="mt-4 break-words text-2xl font-bold tracking-tight text-foreground">
                                 {focusedNotebook.title}
                             </h2>
 

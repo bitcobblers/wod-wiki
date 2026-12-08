@@ -216,4 +216,111 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
     expect(screen.getByRole('button', { name: 'Start Workout' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('omits the touch numeric keypad on TV hosts (getFocusProps) and shows Ready copy on browser hosts', () => {
+    setClockKeyMode('keypad');
+
+    // Ready phase on browser host: keeps Numeric keypad group (WW-067) with Ready-specific copy
+    const { rerender } = render(
+      <ClockCommandBoard
+        snapshot={makeSnapshot({ phase: 'ready', status: 'idle', canStop: false, reps: [], selectedOccurrenceId: null })}
+        dispatch={() => true}
+      />,
+    );
+    expect(screen.getByRole('group', { name: 'Numeric keypad' })).toBeDefined();
+    expect(screen.getByText(/Start the workout to enter reps/i)).toBeDefined();
+    expect(screen.queryByText(/No rep movements active for keypad entry/i)).toBeNull();
+
+    // Ready and Live phases on TV receiver (getFocusProps present): omits touch keypad & hint so 1080p TV viewport never clips
+    rerender(
+      <ClockCommandBoard
+        snapshot={makeSnapshot({ phase: 'ready', status: 'idle', canStop: false, reps: [], selectedOccurrenceId: null })}
+        dispatch={() => true}
+        getFocusProps={() => ({ tabIndex: 0 }) as never}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: 'Numeric keypad' })).toBeNull();
+    expect(screen.queryByText(/No rep movements active for keypad entry/i)).toBeNull();
+
+    rerender(
+      <ClockCommandBoard
+        snapshot={makeSnapshot({ phase: 'live', status: 'running' })}
+        dispatch={() => true}
+        getFocusProps={() => ({ tabIndex: 0 }) as never}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: 'Numeric keypad' })).toBeNull();
+  });
+
+  it('auto-advances to the next movement when + reps-adjust reaches the movement target while running', async () => {
+    const resultLocs: InstanceType<typeof MemoryLocation>[] = [];
+    const block: IRuntimeBlock = {
+      key: { toString: () => 'rung-3' },
+      sourceIds: [1],
+      label: 'Pullups 3',
+      blockType: 'effort',
+      isComplete: false,
+      getMemoryByTag: (tag: string) =>
+        tag === 'metric:display'
+          ? [new MemoryLocation('metric:display', [{ type: MetricType.Rep, value: 3, origin: 'parser', image: '3' }, { type: MetricType.Effort, value: 'Pullups', origin: 'parser', image: 'Pullups' }])]
+          : tag === 'metric:result'
+            ? resultLocs
+            : [],
+      pushMemory: (loc: InstanceType<typeof MemoryLocation>) => { resultLocs.push(loc); },
+    } as unknown as IRuntimeBlock;
+
+    const runtime = {
+      stack: { blocks: [block] },
+      subscribeToStack: () => () => {},
+    } as unknown as IScriptRuntime;
+
+    let nextCalls = 0;
+    let authorityRef!: ReturnType<typeof useLiveClockAuthority>;
+    function Harness({ status }: { status: 'running' | 'paused' }) {
+      const auth = useLiveClockAuthority({
+        runtime,
+        executionStatus: status,
+        actions: { next: () => { nextCalls += 1; }, start: () => {}, playback: () => {}, stop: () => {} },
+      });
+      authorityRef = auth;
+      return null;
+    }
+
+    const { rerender } = render(<Harness status="running" />);
+    expect(authorityRef.snapshot?.selectedOccurrenceId).toBe('rung-3');
+
+    await act(async () => {
+      authorityRef.dispatch({ kind: 'reps-adjust', occurrenceId: 'rung-3', delta: 1 });
+    });
+    expect(nextCalls).toBe(0);
+    expect(authorityRef.snapshot?.reps[0]?.actual).toBe(1);
+
+    await act(async () => {
+      authorityRef.dispatch({ kind: 'reps-adjust', occurrenceId: 'rung-3', delta: 1 });
+    });
+    expect(nextCalls).toBe(0);
+    expect(authorityRef.snapshot?.reps[0]?.actual).toBe(2);
+
+    // Paused at 2 -> 3 must NOT auto-advance
+    rerender(<Harness status="paused" />);
+    await act(async () => {
+      authorityRef.dispatch({ kind: 'reps-adjust', occurrenceId: 'rung-3', delta: 1 });
+    });
+    expect(nextCalls).toBe(0);
+    expect(authorityRef.snapshot?.reps[0]?.actual).toBe(3);
+
+    // Decrement back to 2, resume running, then increment to 3 -> auto-advances!
+    rerender(<Harness status="running" />);
+    await act(async () => {
+      authorityRef.dispatch({ kind: 'reps-adjust', occurrenceId: 'rung-3', delta: -1 });
+    });
+    expect(nextCalls).toBe(0);
+    expect(authorityRef.snapshot?.reps[0]?.actual).toBe(2);
+
+    await act(async () => {
+      authorityRef.dispatch({ kind: 'reps-adjust', occurrenceId: 'rung-3', delta: 1 });
+    });
+    expect(authorityRef.snapshot?.reps[0]?.actual).toBe(3);
+    expect(nextCalls).toBe(1);
+  });
 });

@@ -124,7 +124,8 @@ describe('LibraryCastBridge', () => {
         });
         expect(screen.getByText('notebook-girls-page')).toBeTruthy();
 
-        // open-note navigates browser to the selected note
+        // open-note navigates browser to the selected note and preserves parent notebook context
+        // so Level 3 Preview's back button displays the notebook title rather than "Library".
         act(() => {
             transport.receive(libraryBrowseEvent({
                 action: 'open-note',
@@ -133,6 +134,7 @@ describe('LibraryCastBridge', () => {
             }));
         });
         await waitFor(() => expect(screen.getByText('note-fran-page')).toBeTruthy());
+        expect(transport.filter('rpc-library-state').at(-1)?.activeNotebook?.notebookId).toBe('crossfit-girls');
 
         // back returns to the parent notebook and clears preview mode back to idle
         act(() => {
@@ -141,11 +143,16 @@ describe('LibraryCastBridge', () => {
         await waitFor(() => expect(screen.getByText('notebook-girls-page')).toBeTruthy());
         expect(transport.filter('rpc-workbench-update').some((m) => m.mode === 'idle')).toBe(true);
 
-        // back again returns to /notebooks
+        // back again returns to /notebooks and clears activeNotebook back to null
         act(() => {
             transport.receive(libraryBrowseEvent({ action: 'back' }));
         });
         await waitFor(() => expect(screen.getByText('notebooks-page')).toBeTruthy());
+        await waitFor(() => {
+            const last = transport.filter('rpc-library-state').at(-1);
+            expect(last?.view).toBe('notebooks');
+            expect(last?.activeNotebook).toBeNull();
+        });
     });
 });
 
