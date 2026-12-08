@@ -250,6 +250,13 @@ export interface NoteEditorProps {
    */
   enableInlineRuntime?: boolean;
   /**
+   * When true (default), mounts EditorCastBridge to mirror runnable workout
+   * blocks to a connected Chromecast receiver and handle TV `select-block`.
+   * Set to false on decorative/showcase editors (such as the Home page tour)
+   * so casting from `/` stays on the TV Library instead of hijacking preview.
+   */
+  enableCastPreview?: boolean;
+  /**
    * Registry of custom widget components rendered inside ```widget:<name> blocks.
    * Keys are widget names (e.g. "hero"), values are React components.
    * Each registered widget replaces the fenced block with a full-width React component.
@@ -343,6 +350,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   commands,
   hideDefaultCommands = false,
   enableInlineRuntime = true,
+  enableCastPreview = true,
   extensions: extraExtensions,
   widgetComponents,
   // `onButtonAction` is part of the public contract (inline `[Label]{.button}`
@@ -887,13 +895,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setAutoStartFullscreen(false);
   }, []);
 
-  // Intercept selection from Chromecast to start the inline runtime with auto-start.
-  const handleCastSelectBlock = useCallback((block: ScriptBlock) => {
-    if (enableInlineRuntime) {
-      void handleRun(block, true);
-    }
-  }, [enableInlineRuntime, handleRun]);
-
   useEffect(() => {
     return registerActiveEditorBridge({
       noteId,
@@ -1120,6 +1121,30 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     return synthesized;
   }, [commands, onStartWorkout, onAddToPlan, enableInlineRuntime, hideDefaultCommands, handleRun]);
+
+  // Intercept selection from Chromecast (`select-block`) to start a workout
+  // regardless of whether the host page runs inline (`enableInlineRuntime=true`)
+  // or routes to the full-page runner (`onStartWorkout` or `commands` play/run).
+  const handleCastSelectBlock = useCallback((block: ScriptBlock) => {
+    if (enableInlineRuntime) {
+      void handleRun(block, true);
+      return;
+    }
+    if (onStartWorkout) {
+      onStartWorkout(block);
+      return;
+    }
+    const playOrRun = effectiveCommands.find(
+      (cmd) => cmd.id === 'play' || cmd.id === 'run',
+    );
+    if (playOrRun) {
+      playOrRun.onClick(block);
+    }
+  }, [enableInlineRuntime, handleRun, onStartWorkout, effectiveCommands]);
+
+  const shouldMountCastPreview =
+    enableCastPreview &&
+    !(hideDefaultCommands && (!commands || commands.length === 0) && !enableInlineRuntime && !onStartWorkout);
 
   // Mixed language: Markdown + embedded dialect fences (time/log with sport,
   // query/wql, wod/whiteboard aliases) via the shared resolver.
@@ -2012,12 +2037,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             />
           )}
 
-          <EditorCastBridge
-            sections={sections}
-            isRuntimeActive={fullscreenTimerBlock !== null}
-            editorState={activeView?.state ?? null}
-            onSelectBlock={handleCastSelectBlock}
-          />
+          {shouldMountCastPreview && (
+            <EditorCastBridge
+              sections={sections}
+              isRuntimeActive={fullscreenTimerBlock !== null}
+              editorState={activeView?.state ?? null}
+              onSelectBlock={handleCastSelectBlock}
+              resolveBlock={sectionToScriptBlock}
+            />
+          )}
         </div>
 
         {showDesktopInspector && drawerOpen && (

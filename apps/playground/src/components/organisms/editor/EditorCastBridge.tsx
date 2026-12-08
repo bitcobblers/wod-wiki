@@ -30,6 +30,8 @@ interface EditorCastBridgeProps {
   editorState: EditorState | null;
   /** Called when the Chromecast receiver selects a block to start */
   onSelectBlock?: (block: ScriptBlock) => void;
+  /** Optional custom resolver to build a full ScriptBlock (with statements/contentId/version) */
+  resolveBlock?: (section: EditorSection, state: EditorState) => ScriptBlock | null;
 }
 
 export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
@@ -37,9 +39,15 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
   isRuntimeActive,
   editorState,
   onSelectBlock,
+  resolveBlock,
 }) => {
   const castTransport = useCastTransport();
   const lastFingerprintRef = useRef('');
+  const pushedPreviewRef = useRef(false);
+  const isRuntimeActiveRef = useRef(isRuntimeActive);
+  isRuntimeActiveRef.current = isRuntimeActive;
+  const transportRef = useRef(castTransport);
+  transportRef.current = castTransport;
 
   const pushPreview = useCallback((force = false) => {
     if (!castTransport?.connected || isRuntimeActive || !editorState) return;
@@ -92,6 +100,7 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
 
     try {
       castTransport.send(message);
+      pushedPreviewRef.current = message.mode === 'preview';
     } catch {
       // Transport may have disconnected between check and send
     }
@@ -113,8 +122,26 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
   useEffect(() => {
     if (!castTransport?.connected) {
       lastFingerprintRef.current = '';
+      pushedPreviewRef.current = false;
     }
   }, [castTransport]);
+
+  // On unmount, if this editor pushed a preview and no inline runtime took over,
+  // clear the receiver back to idle so the TV returns to the Library instead of
+  // staying trapped on a stale preview after routing away.
+  useEffect(() => {
+    return () => {
+      if (!pushedPreviewRef.current || isRuntimeActiveRef.current) return;
+      pushedPreviewRef.current = false;
+      const transport = transportRef.current;
+      if (!transport?.connected) return;
+      try {
+        transport.send({ type: 'rpc-workbench-update', mode: 'idle' });
+      } catch {
+        // Ignore transient disconnect during unmount
+      }
+    };
+  }, []);
 
   // Reset fingerprint when the runtime becomes inactive so the preview
   // is re-sent even if the sections haven't changed. Without this, closing
@@ -143,6 +170,12 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
 
       if (!targetSection || !editorState) return;
 
+      const resolved = resolveBlock?.(targetSection, editorState);
+      if (resolved) {
+        onSelectBlock(resolved);
+        return;
+      }
+
       const content =
         targetSection.contentFrom !== undefined && targetSection.contentTo !== undefined
           ? editorState.doc.sliceString(targetSection.contentFrom, targetSection.contentTo)
@@ -150,6 +183,7 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
 
       const block: ScriptBlock = {
         id: targetSection.id,
+        contentId: targetSection.contentId,
         dialect: targetSection.type === 'time' || targetSection.type === 'log'
           ? targetSection.type
           : 'time',
@@ -167,7 +201,7 @@ export const EditorCastBridge: React.FC<EditorCastBridgeProps> = ({
     });
 
     return unsub;
-  }, [castTransport, sections, editorState, onSelectBlock, isRuntimeActive]);
+  }, [castTransport, sections, editorState, onSelectBlock, resolveBlock, isRuntimeActive]);
 
   return null;
 };

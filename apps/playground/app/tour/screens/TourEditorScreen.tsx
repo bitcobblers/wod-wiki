@@ -221,6 +221,7 @@ export const TourEditorScreen: React.FC<TourEditorScreenProps> = ({
           showFrontmatter={false}
           enableOverlay={false}
           enableInlineRuntime={false}
+          enableCastPreview={false}
           autoFocus={false}
           className="h-full"
         />

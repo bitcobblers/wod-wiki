@@ -19,6 +19,7 @@ import {
     type CastLibraryQuery,
 } from '@/hooks/useCastSignaling';
 import type { RpcLibraryState, RpcMessage } from '@/services/cast/rpc/RpcMessages';
+import { useActiveRunStore } from '@/stores/activeRunStore';
 
 function isNoteLikePathname(pathname: string): boolean {
     if (resolveRouteNotebookSlug(pathname) !== null) return false;
@@ -39,7 +40,7 @@ export const LibraryCastBridge: React.FC = () => {
 
     const [queriesByNotebook, setQueriesByNotebook] = useState<Record<string, CastLibraryQuery>>({});
     const lastNotebookSlugRef = useRef<string | null>(null);
-    const wasNoteRouteRef = useRef(false);
+    const prevPathnameRef = useRef<string | null>(null);
     const lastFingerprintRef = useRef('');
 
     const activeSlug = resolveRouteNotebookSlug(location.pathname);
@@ -111,14 +112,21 @@ export const LibraryCastBridge: React.FC = () => {
 
     useEffect(() => {
         const isNote = isNoteLikePathname(location.pathname);
-        if (wasNoteRouteRef.current && !isNote && castTransport?.connected) {
+        const prevPathname = prevPathnameRef.current;
+        const routeChanged = prevPathname !== null && prevPathname !== location.pathname;
+        if (
+            routeChanged &&
+            !isNote &&
+            castTransport?.connected &&
+            !useActiveRunStore.getState().runtime
+        ) {
             try {
                 castTransport.send({ type: 'rpc-workbench-update', mode: 'idle' });
             } catch {
                 // Ignore transient disconnect
             }
         }
-        wasNoteRouteRef.current = isNote;
+        prevPathnameRef.current = location.pathname;
     }, [location.pathname, castTransport]);
 
     useEffect(() => {
