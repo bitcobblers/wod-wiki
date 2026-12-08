@@ -12,6 +12,7 @@ import type { FocusProps } from '@/hooks/useSpatialNavigation';
 import { ArrowLeft, ChevronRight, Clock, Play } from 'lucide-react';
 import { WodWikiWordmark } from '@/components/atoms/WodWikiBrand';
 import { WodBlockCard } from '@/components/molecules/WodBlockCard';
+import { TvMenuButton } from '@/components/organisms/cast/TvSideMenu';
 
 function parseFocusedBlockIndex(focusedId: string | null | undefined, length: number): number {
     if (length <= 0 || !focusedId || !focusedId.startsWith('preview-block-')) return 0;
@@ -31,7 +32,9 @@ export const ReceiverPreviewPanel: React.FC<{
     onBack?: () => void;
     /** Label for the back button (e.g. notebook title or 'Library'). */
     backLabel?: string;
-}> = ({ previewData, focusedId, getFocusProps, onBlockSelect, onBack, backLabel }) => {
+    /** Opens the TV side menu (settings, Back to Library, Disconnect). */
+    onOpenMenu?: () => void;
+}> = ({ previewData, focusedId, getFocusProps, onBlockSelect, onBack, backLabel, onOpenMenu }) => {
     const blocks = previewData.blocks;
     const focusedIndex = parseFocusedBlockIndex(focusedId, blocks.length);
     const focusedBlock = blocks[focusedIndex] ?? null;
@@ -72,6 +75,9 @@ export const ReceiverPreviewPanel: React.FC<{
                     </span>
                     <span className="h-4 w-px bg-border" aria-hidden="true" />
                     <WodWikiWordmark size="sm" />
+                    {onOpenMenu && (
+                        <TvMenuButton onOpen={onOpenMenu} getFocusProps={getFocusProps} />
+                    )}
                 </div>
             </header>
 

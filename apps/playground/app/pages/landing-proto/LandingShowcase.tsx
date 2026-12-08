@@ -14,6 +14,9 @@ import { formatTimeMMSS, type ScriptRuntime } from '@bitcobblers/wod-wiki-engine
 import { ScriptRuntimeProvider } from '@bitcobblers/wod-wiki-engine/react';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
 import type { NoteEditorProps } from '@/components/organisms/editor/NoteEditor';
+import { useSessionCastBridge } from '@/hooks/useSessionCastBridge';
+import { useLiveClockAuthority } from '@/clock/useLiveClockAuthority';
+import { getActiveCastTransport } from '@/hooks/useCastSignaling';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
@@ -482,6 +485,68 @@ export function LandingShowcase({
 
   const focusedIndex = expandedPhase !== null ? PHASE_ORDER.indexOf(expandedPhase) : -1;
 
+  // Optional live Chromecast mirroring for the Home showcase engine:
+  // when the user is idle on `/`, the TV previews the Home demo block (with
+  // `← Library` to jump straight to notebooks). Starting the demo timer from
+  // either the TV (`select-block`) or the browser mirrors the live clock to TV.
+  const isDemoCastingActive = status === 'running' || status === 'paused' || isCompleted;
+  const demoCastTransport = useSessionCastBridge({
+    runtime: isDemoCastingActive ? runtime : null,
+    identity: { workoutTitle: activeExample.label, workoutFormat: '' },
+    executionStatus: status,
+    canNext,
+  });
+
+  useLiveClockAuthority({
+    runtime,
+    executionStatus: status === 'error' ? 'idle' : status,
+    enabled: isDemoCastingActive && Boolean(demoCastTransport?.connected),
+    actions: {
+      start: handleUserStart,
+      playback: () => {
+        if (status === 'running') handleUserPause();
+        else handleUserStart();
+      },
+      next: handleUserNext,
+      stop: handleUserReset,
+      discard: handleUserReset,
+      dismiss: handleUserReset,
+    },
+  });
+
+  const demoCastModeRef = useRef<'active' | 'idle' | null>(null);
+  useEffect(() => {
+    demoCastModeRef.current = null;
+  }, [demoCastTransport]);
+  useEffect(() => {
+    if (!demoCastTransport?.connected) return;
+    if (isDemoCastingActive) {
+      if (demoCastModeRef.current !== 'active') {
+        demoCastModeRef.current = 'active';
+        try {
+          demoCastTransport.send({ type: 'rpc-workbench-update', mode: 'active' });
+        } catch {
+          // Ignore transient disconnect
+        }
+      }
+    } else if (demoCastModeRef.current === 'active') {
+      demoCastModeRef.current = 'idle';
+      try {
+        demoCastTransport.send({ type: 'rpc-workbench-update', mode: 'idle' });
+      } catch {
+        // Ignore transient disconnect
+      }
+    }
+  }, [isDemoCastingActive, demoCastTransport]);
+  useEffect(() => () => {
+    if (demoCastModeRef.current !== 'active') return;
+    try {
+      getActiveCastTransport()?.send({ type: 'rpc-workbench-update', mode: 'idle' });
+    } catch {
+      // Ignore transient disconnect
+    }
+  }, []);
+
   const renderMarkdownPane = (expanded: boolean, suppressExpandedTestId = false) => (
     <LandingMarkdownPane
       doc={doc}
@@ -499,6 +564,8 @@ export function LandingShowcase({
       onQuickTweak={handleQuickTweak}
       editorSlot={editorSlot}
       suppressExpandedTestId={suppressExpandedTestId}
+      onStartWorkout={handleUserStart}
+      castRuntimeActive={isDemoCastingActive}
     />
   );
 
@@ -776,6 +843,7 @@ export function LandingShowcase({
             advancePulseCount={advancePulseCount}
             seamSignalActive={seamSignalActive}
             bleedClassName={mobileBleedClassName}
+            castRuntimeActive={isDemoCastingActive}
           />
         )}
       </ScriptRuntimeProvider>

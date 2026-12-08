@@ -67,11 +67,17 @@ function makeFakeHandle(connected = true) {
     dispose: vi.fn(),
   };
   const pushInitialWorkbench = vi.fn();
+  const eventListeners = new Set<(event: { name: string; timestamp: Date; data?: unknown }) => void>();
   const handle: CastSessionHandle = {
     transport,
     eventProvider: {
       dispatch: vi.fn(),
-      onEvent: () => () => {},
+      onEvent: (fn: (event: { name: string; timestamp: Date; data?: unknown }) => void) => {
+        eventListeners.add(fn);
+        return () => {
+          eventListeners.delete(fn);
+        };
+      },
       dispose: vi.fn(),
     },
     subscription: {
@@ -86,7 +92,15 @@ function makeFakeHandle(connected = true) {
     onResyncRequested: () => () => {},
     dispose: disposeMock,
   };
-  return { handle, transport, sent, pushInitialWorkbench };
+  return {
+    handle,
+    transport,
+    sent,
+    pushInitialWorkbench,
+    emitEvent: (name: string, data?: unknown) => {
+      for (const fn of eventListeners) fn({ name, timestamp: new Date(), data });
+    },
+  };
 }
 
 function setVisibilityState(value: 'visible' | 'hidden') {
@@ -347,5 +361,37 @@ describe('Phase 1 — Mobile lifecycle hardening & diagnostics', () => {
     await waitFor(() => {
       expect(connectMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('ends the sender Cast session cleanly when the TV sends receiver-disconnect', async () => {
+    const fake = makeFakeHandle(true);
+    mockBackendState = 'ready';
+    startSessionMock.mockResolvedValue(fake.transport);
+    connectMock.mockImplementation(() => {
+      mockIsConnected = true;
+      mockActiveHandle = fake.handle;
+      return fake.handle;
+    });
+
+    render(<CastButtonRpc />);
+    const btn = screen.getByRole('button', { name: 'Cast to TV' });
+    await act(async () => {
+      btn.click();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(connectMock).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      fake.emitEvent('receiver-disconnect', { reason: 'user-exit' });
+    });
+
+    expect(disposeMock).toHaveBeenCalledWith(false);
+    expect(endSessionMock).toHaveBeenCalledTimes(1);
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Cast session ended' }),
+    );
   });
 });

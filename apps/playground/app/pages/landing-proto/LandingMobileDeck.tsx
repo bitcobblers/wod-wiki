@@ -85,6 +85,7 @@ export interface LandingMobileDeckProps {
   readonly advancePulseCount: number;
   readonly seamSignalActive: boolean;
   readonly bleedClassName?: string;
+  readonly castRuntimeActive?: boolean;
 }
 
 type MobileDataTab = 'stream' | 'summary' | 'wql';
@@ -125,6 +126,7 @@ export function LandingMobileDeck({
   advancePulseCount,
   seamSignalActive,
   bleedClassName = '-mx-4 px-4 sm:-mx-6 sm:px-6',
+  castRuntimeActive = false,
 }: LandingMobileDeckProps) {
   const Editor = editorSlot ?? NoteEditor;
   const extensions = useMemo(() => [landingActiveLineExtension], []);
@@ -373,7 +375,9 @@ export function LandingMobileDeck({
               showFrontmatter={false}
               enableOverlay={false}
               enableInlineRuntime={false}
-              enableCastPreview={false}
+              enableCastPreview={true}
+              castRuntimeActive={castRuntimeActive}
+              onStartWorkout={onStart}
               hideDefaultCommands={true}
               commands={EMPTY_COMMANDS}
               extensions={extensions}

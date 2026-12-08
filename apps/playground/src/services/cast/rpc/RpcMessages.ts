@@ -733,6 +733,28 @@ export function isRpcHeartbeat(message: RpcMessage): message is RpcHeartbeat {
     return msg.type === 'rpc-heartbeat' && typeof msg.timestamp === 'number';
 }
 
+export type CastReceiverTheme = 'dark' | 'light';
+
+/**
+ * Receiver display/configuration update pushed from the connected sender
+ * (e.g. phone/desktop theme preference).
+ */
+export interface RpcReceiverSettings {
+    type: 'rpc-receiver-settings';
+    theme?: CastReceiverTheme;
+}
+
+/** Structural guard for `RpcReceiverSettings` messages arriving from the sender. */
+export function isRpcReceiverSettings(message: RpcMessage): message is RpcReceiverSettings {
+    if (typeof message !== 'object' || message === null) return false;
+    const msg = message as RpcMessage & Record<string, unknown>;
+    if (msg.type !== 'rpc-receiver-settings') return false;
+    if (msg.theme !== undefined && msg.theme !== 'dark' && msg.theme !== 'light') {
+        return false;
+    }
+    return true;
+}
+
 /**
  * Union of all RPC message types sent over the Cast transport.
  */
@@ -750,4 +772,5 @@ export type RpcMessage =
     | RpcClockSnapshot
     | RpcLibraryState
     | RpcSessionFrame
-    | RpcHeartbeat;
+    | RpcHeartbeat
+    | RpcReceiverSettings;

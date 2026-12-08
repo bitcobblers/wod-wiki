@@ -42,6 +42,7 @@ import {
   resolveRemoteWorkout,
   type ResolvedRemoteWorkout,
 } from '@/services/feed/feedCatalog';
+import { useCastTransport } from '@/contexts/CastTransportContext';
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent';
 import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices';
 import { createJournalNoteFromWorkout } from '../services/journalWorkout';
@@ -452,6 +453,24 @@ export function NotebookItemPage({
     </div>
   );
 
+  const castTransport = useCastTransport();
+  const isWorkoutUnavailable =
+    !contentLoading &&
+    !resolvingNote &&
+    !remoteLoading &&
+    Boolean(remoteError || (!storedNote && !notebookItem && !resolvedRemote && !effectiveContent.trim()));
+
+  // When a non-local/remote note fails to load, return the Chromecast receiver
+  // to idle so the TV stays cleanly browsable instead of freezing on a stale view.
+  useEffect(() => {
+    if (!isWorkoutUnavailable || !castTransport?.connected) return;
+    try {
+      castTransport.send({ type: 'rpc-workbench-update', mode: 'idle' });
+    } catch {
+      // Ignore transient disconnect
+    }
+  }, [isWorkoutUnavailable, castTransport]);
+
   if (contentLoading || resolvingNote || remoteLoading) {
     return (
       <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground" role="status">
@@ -460,7 +479,7 @@ export function NotebookItemPage({
     );
   }
 
-  if (remoteError || (!storedNote && !notebookItem && !resolvedRemote && !effectiveContent.trim())) {
+  if (isWorkoutUnavailable) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center" role="alert">
         <p className="text-sm font-semibold text-foreground">Workout unavailable</p>

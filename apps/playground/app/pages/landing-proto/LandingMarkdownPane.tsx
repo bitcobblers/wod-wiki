@@ -25,6 +25,8 @@ export interface LandingMarkdownPaneProps {
   readonly onQuickTweak: () => void;
   readonly editorSlot?: React.ComponentType<NoteEditorProps>;
   readonly suppressExpandedTestId?: boolean;
+  readonly onStartWorkout?: () => void;
+  readonly castRuntimeActive?: boolean;
 }
 
 const runtimeLineDeco = Decoration.line({
@@ -80,6 +82,8 @@ export function LandingMarkdownPane({
   onQuickTweak,
   editorSlot,
   suppressExpandedTestId = false,
+  onStartWorkout,
+  castRuntimeActive = false,
 }: LandingMarkdownPaneProps) {
   const Editor = editorSlot ?? NoteEditor;
   const extensions = useMemo(() => [landingActiveLineExtension], []);
@@ -178,7 +182,9 @@ export function LandingMarkdownPane({
           showFrontmatter={false}
           enableOverlay={false}
           enableInlineRuntime={false}
-          enableCastPreview={false}
+          enableCastPreview={true}
+          castRuntimeActive={castRuntimeActive}
+          onStartWorkout={onStartWorkout}
           hideDefaultCommands={true}
           commands={EMPTY_COMMANDS}
           extensions={extensions}

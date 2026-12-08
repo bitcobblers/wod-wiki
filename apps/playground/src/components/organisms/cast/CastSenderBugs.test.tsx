@@ -28,9 +28,10 @@ describe('Cast sender routing & TV timer start regressions', () => {
         cleanup();
     });
 
-    it('Bug A: casting from Home page (/) and routing away does not trap the TV in preview mode', async () => {
+    it('Bug A: casting from Home page (/) lets user optionally preview/run demo and cleanly Back-route to Library', async () => {
         const transport = new FakeRpcTransport();
         await transport.connect();
+        const onStartDemo = vi.fn();
 
         render(
             <MemoryRouter initialEntries={['/']}>
@@ -50,6 +51,8 @@ describe('Cast sender routing & TV timer start regressions', () => {
                                         readonly={true}
                                         enableOverlay={false}
                                         enableInlineRuntime={false}
+                                        enableCastPreview={true}
+                                        onStartWorkout={onStartDemo}
                                         hideDefaultCommands={true}
                                         commands={[]}
                                     />
@@ -63,11 +66,27 @@ describe('Cast sender routing & TV timer start regressions', () => {
         );
 
         await waitFor(() => expect(transport.filter('rpc-library-state').length).toBeGreaterThan(0));
+        // Home demo workout optionally previews on the TV when casting from `/`
+        await waitFor(() =>
+            expect(transport.filter('rpc-workbench-update').some((m) => m.mode === 'preview')).toBe(true),
+        );
 
-        // Casting on `/` must NOT let the decorative landing showcase editor hijack the TV into preview mode
-        expect(transport.filter('rpc-workbench-update').some((m) => m.mode === 'preview')).toBe(false);
+        // Selecting the demo block on TV starts the Home showcase timer
+        const previewBlock = transport
+            .filter('rpc-workbench-update')
+            .find((m) => m.mode === 'preview')!
+            .previewData!.blocks[0];
+        act(() => {
+            transport.receive({
+                type: 'rpc-event',
+                name: 'select-block',
+                timestamp: Date.now(),
+                data: { blockId: previewBlock.id, index: 0 },
+            } as unknown as RpcMessage);
+        });
+        await waitFor(() => expect(onStartDemo).toHaveBeenCalledTimes(1));
 
-        // TV user presses Back / opens a notebook from `/` -> LibraryCastBridge routes to /notebooks
+        // Pressing Back on TV cleanly routes `/` -> `/notebooks` and clears preview back to `idle`!
         act(() => {
             transport.receive({
                 type: 'rpc-event',
@@ -78,11 +97,7 @@ describe('Cast sender routing & TV timer start regressions', () => {
         });
 
         await waitFor(() => expect(screen.getByText('notebooks-page')).toBeTruthy());
-
-        // On `/notebooks`, the TV MUST NOT be stuck in `mode: 'preview'` from the home demo editor!
-        const workbenchUpdates = transport.filter('rpc-workbench-update');
-        const lastWorkbench = workbenchUpdates.at(-1);
-        expect(lastWorkbench?.mode ?? 'idle').toBe('idle');
+        expect(transport.filter('rpc-workbench-update').at(-1)?.mode).toBe('idle');
     });
 
     it('Bug A2: unmounting an active EditorCastBridge on route change clears TV preview back to idle', async () => {

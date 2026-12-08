@@ -188,10 +188,14 @@ function createFakeReceiverCastEnv() {
     const sysListeners = new Map<string, Set<CastReceiverEventListener>>();
     const sent: Array<{ namespace: string; senderId: string | undefined; message: unknown }> = [];
     const startCalls: unknown[] = [];
+    const stopCalls: number[] = [];
 
     const context: CastReceiverContextLike = {
         start: (opts) => {
             startCalls.push(opts);
+        },
+        stop: () => {
+            stopCalls.push(Date.now());
         },
         addEventListener: (type, handler) => {
             const list = Array.isArray(type) ? type : [type];
@@ -235,6 +239,7 @@ function createFakeReceiverCastEnv() {
     return {
         sent,
         startCalls,
+        stopCalls,
         emitSystem: (type: string, senderId?: string) => {
             for (const h of [...(sysListeners.get(type) ?? [])]) {
                 h({ type, senderId });
@@ -762,6 +767,93 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
             const m = s.message as { type?: string; name?: string; data?: { command?: { kind?: string } } };
             return m.type === 'rpc-event' && m.name === 'clock-command' && m.data?.command?.kind === 'dismiss';
         })).toBe(true);
+
+        env.cleanup();
+    });
+
+    it('syncs light/dark theme from sender rpc-receiver-settings and supports TV side menu Back-to-Library, Appearance toggle, and Exit & Disconnect', () => {
+        vi.useFakeTimers();
+        const env = createFakeReceiverCastEnv();
+        const { getByRole, queryByRole } = render(<ReceiverApp />);
+
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-library-state',
+                view: 'notebooks',
+                entries: [
+                    { notebookId: 'girls', title: 'Benchmark Girls', href: '/notebook/girls', itemCount: 10 },
+                ],
+                activeNotebook: null,
+            }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Fran',
+                    blocks: [{ id: 'b1', title: '21-15-9', statementCount: 3 }],
+                },
+            }, 'sender-1');
+        });
+
+        // Default is dark; sender pushing light switches documentElement to light mode
+        expect(document.documentElement.classList.contains('dark')).toBe(true);
+        act(() => {
+            env.deliverMessage({ type: 'rpc-receiver-settings', theme: 'light' }, 'sender-1');
+        });
+        expect(document.documentElement.classList.contains('light')).toBe(true);
+        expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+        // Open TV Side Menu via keyboard `m` shortcut -> focuses Back to Library
+        act(() => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true }));
+        });
+        expect(getByRole('dialog', { name: 'TV settings menu' })).toBeTruthy();
+
+        // Toggle Appearance inside TV Side Menu -> switches back to dark
+        act(() => {
+            getByRole('button', { name: /Appearance/i }).click();
+        });
+        expect(document.documentElement.classList.contains('dark')).toBe(true);
+        expect(document.documentElement.classList.contains('light')).toBe(false);
+
+        // Escape / Back closes the side menu without touching underlying preview
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        expect(queryByRole('dialog', { name: 'TV settings menu' })).toBeNull();
+
+        // Re-open menu via Menu button and activate Back to Library -> sends list-notebooks & exits preview
+        act(() => {
+            getByRole('button', { name: 'TV settings menu' }).click();
+        });
+        const beforeHome = env.sent.length;
+        act(() => {
+            getByRole('button', { name: /Back to Library/i }).click();
+        });
+        expect(queryByRole('dialog', { name: 'TV settings menu' })).toBeNull();
+        expect(env.sent.slice(beforeHome).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'list-notebooks';
+        })).toBe(true);
+
+        // Open menu and activate Exit & Disconnect -> notifies sender and stops receiver context
+        act(() => {
+            getByRole('button', { name: 'TV settings menu' }).click();
+        });
+        const beforeDisconnect = env.sent.length;
+        act(() => {
+            getByRole('button', { name: /Exit & Disconnect/i }).click();
+        });
+        expect(env.sent.slice(beforeDisconnect).some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { reason?: string } };
+            return m.type === 'rpc-event' && m.name === 'receiver-disconnect' && m.data?.reason === 'user-exit';
+        })).toBe(true);
+        act(() => {
+            vi.advanceTimersByTime(200);
+        });
+        expect(env.stopCalls.length).toBeGreaterThanOrEqual(1);
 
         env.cleanup();
     });
