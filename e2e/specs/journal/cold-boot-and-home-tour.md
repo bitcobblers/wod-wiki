@@ -9,18 +9,18 @@ priority: P0-gate
 
 # JRN-01 — Cold Boot & Home Tour
 
-The Playground landing surface (`/`) must render its hero, the 3-phase interactive showcase, and live Whiteboard Script editor before background Seed sync completes, allow a Visitor to launch and stop the interactive Home Tour workout with accessible 44×44px controls across desktop and 375×812 mobile viewports, reveal post-run Session Insights with a glide back to the editor, navigate into Wod Wiki University guides and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
+The Playground landing surface (`/`) must render its hero and the 3-phase interactive showcase before background Seed sync completes, let a Visitor interact with the 3-phase showcase across desktop (triptych + peeking horizontal carousel + live timer/data streaming) and 375×812 mobile (swipe deck with the touch-safe Start/Pause/Next control bar positioned below the 3 views in the thumb zone), keep the Library & Community Feeds filters collapsed behind one disclosure, navigate into Wod Wiki University guides and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
 
-### Scenario 1: Home Tour renders hero, 3-phase showcase, touch-safe fullscreen timer stop/review loop, and Session Insights glide across desktop and 375×812 mobile
+### Scenario 1: Home Tour renders hero and interactive 3-phase showcase across desktop and 375×812 mobile
 
 Given a Visitor arriving at '/' on both 1280×900 desktop and 375×812 mobile:
 
-1. Visitor opens '/', waits for core Seed readiness, inspects the 3-phase showcase above `tour-section-editor` (clicking a phase pill on desktop to open the peeking horizontal carousel and clicking Next/Previous peeking edges, or confirming the swipe carousel renders without bottom dock pills on mobile), and scrolls to `tour-section-editor`.
-2. Visitor scrolls to the Session Insights scope and activates the touch-safe 'Run to view' (`tour-insights-run`) call-to-action.
-3. Visitor starts (if at Ready-to-Start gate), pauses, resumes, and stops the fullscreen timer, confirms Stop Session, closes the 'Workout Complete' review dialog, inspects the revealed Session Insights metrics, and clicks `tour-pane-back-to-editor`.
-- expect: Step 1 renders `tour-hero`, `tour-landing-showcase` (desktop 3-slice triptych with peeking carousel when focused; mobile swipe deck with persistent runtime bar and zero bottom dock pills), and the inline editor (`0:03 Count Down`), leaving `tour-why-video` absent.
-- expect: Step 2 opens the fullscreen timer overlay with 44×44px hit-tested `timer-next-block`, `timer-play-pause`, and `timer-stop-session` controls visible and reachable.
-- expect: Step 3 persists the partial Session, glides `tour-section-insights` under the sticky header to illuminate `tour-insights-timeline`, `tour-insights-impatience`, and `tour-insights-reaction`, keeps all mounted `.recharts-responsive-container` charts at non-zero dimensions with zero size warnings, and glides back to `tour-section-editor` via `tour-pane-back-to-editor` with a clean browser console.
+1. Visitor opens '/', waits for core Seed readiness, and verifies `tour-hero` and `tour-landing-showcase` render without the removed legacy video (`tour-why-video`), legacy editor section (`tour-section-editor`), or legacy insights section (`tour-section-insights`).
+2. On desktop, Visitor clicks `landing-pill-markdown` to open the peeking horizontal carousel (`landing-desktop-carousel`), advances via `landing-desktop-carousel-next` to Time It, collapses back via `landing-collapse-stage`, and starts/steps the shared live runtime (`landing-timer-play-pause`, `landing-timer-next`) to emit records into Data.
+3. On 375×812 mobile, Visitor verifies `landing-mobile-stage` and `landing-mobile-carousel` render without bottom dock pills, verifies `landing-mobile-runtime-bar` sits below `landing-mobile-carousel` in the thumb zone with a 44×44px touch-safe `landing-mobile-runtime-primary` control, and taps Start then Next to stream live records.
+- expect: Step 1 renders `tour-hero` and `tour-landing-showcase` while leaving `tour-why-video`, `tour-section-editor`, and `tour-section-insights` absent.
+- expect: Step 2 opens and navigates the desktop peeking carousel cleanly, collapses back to the 3-slice triptych, and streams emitted records into `landing-data-record-count` with zero console errors.
+- expect: Step 3 places `landing-mobile-runtime-bar` below `landing-mobile-carousel` (thumb-reachable on load), passes 44×44px touch-target verification on `landing-mobile-runtime-primary`, and streams records cleanly on tap.
 
 ### Scenario 2: Wod Wiki University outline scrolls to the 9 alternating guide cards, opens `/page/guide-start`, and preserves `/legacy` ADR-0010 boundary
 
@@ -38,14 +38,12 @@ Given a Visitor on '/' after fonts and core Seed readiness settle at 1280×900 d
 1. Visitor audits '/' with axe-core (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`).
 - expect: Zero WCAG A or AA violations are reported and the browser console stays clean.
 
-### Scenario 4: Home Tour keeps a visitor's edited document, offers an explicit reset, and collapses the feed filters behind one disclosure
+### Scenario 4: Home Tour collapses the Library & Community Feeds filters behind one disclosure
 
 Given a Visitor on '/' at 1280×900 desktop and 375×812 mobile viewports:
 
-1. Visitor types a line into the welcome document, scrolls to Session Insights and back to the editor section, then activates the `Edited — reset` chip.
-2. Visitor scrolls to 'Library & Community Feeds' and activates the `Filters` disclosure.
-- expect: Step 1 keeps the typed line in the editor across the round trip, shows the `Edited — reset` chip while the document is edited, and restores the arrival document (`0:03 Count Down`) when the chip is activated.
-- expect: Step 2 shows the disclosure collapsed with `aria-expanded="false"` and the subscribed-only toggle, feed select and sort chips absent; activating it reveals them and flips `aria-expanded` to `"true"`.
+1. Visitor scrolls to 'Library & Community Feeds' and activates the `Filters` disclosure (`jump-filters-toggle`).
+- expect: The disclosure starts collapsed with `aria-expanded="false"` and `filter-subscribed-only` absent; activating it reveals `filter-subscribed-only` and flips `aria-expanded` to `"true"` with a clean browser console.
 
 ### Scenario 5: The home route spends the full content width at desktop
 

@@ -268,126 +268,7 @@ export function LandingMobileDeck({
     : `Line ${activeDocLines.length > 0 ? activeDocLines.join(', ') : '—'} · ${recordCount} ${recordCount === 1 ? 'record' : 'records'}`;
 
   return (
-    <div data-testid={TEST_IDS.LANDING_MOBILE_STAGE} className="flex flex-col gap-2.5">
-      {/* Persistent Shared Runtime Control Bar — stays visible across all 3 slides */}
-      <div
-        data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_BAR}
-        className={cn(
-          'flex items-center justify-between gap-2.5 rounded-xl border bg-card px-3 py-2 transition-colors duration-300 motion-reduce:transition-none',
-          seamSignalActive ? 'border-primary' : 'border-border',
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                'size-2 shrink-0 rounded-full',
-                isRunning
-                  ? 'bg-primary animate-pulse motion-reduce:animate-none'
-                  : isCompleted
-                    ? 'bg-success'
-                    : isPaused
-                      ? 'bg-warning'
-                      : 'bg-muted-foreground/50',
-              )}
-              aria-hidden="true"
-            />
-            <span className="truncate text-xs font-semibold text-foreground">
-              {activeMovementText}
-            </span>
-            <span className="shrink-0 font-mono text-xs font-bold text-foreground tabular-nums">
-              {formatTimeMMSS(displayMs)}
-            </span>
-          </div>
-          <p className="mt-0.5 truncate pl-4 font-mono text-[11px] text-muted-foreground tabular-nums">
-            {sharedStatusDetail}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {isCompleted ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={onReset}
-                aria-label="Reset workout timer"
-                className="min-h-11 min-w-11 rounded-full"
-              >
-                <RotateCcw className="size-4" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={
-                  activePhase === 'data'
-                    ? onReset
-                    : () => onSelectPhase('data', true)
-                }
-                data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
-                className="min-h-11 gap-1.5 rounded-full px-3.5 text-xs font-semibold"
-              >
-                {activePhase === 'data' ? (
-                  <>
-                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                    <span>Again</span>
-                  </>
-                ) : (
-                  <>
-                    <span>View Data</span>
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </>
-                )}
-              </Button>
-            </>
-          ) : isIdle ? (
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={onStart}
-              disabled={!canStart}
-              data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
-              className="min-h-11 gap-1.5 rounded-full px-4 text-xs font-semibold"
-            >
-              <Play className="size-3.5 fill-current" aria-hidden="true" />
-              <span>Start</span>
-            </Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={isRunning ? onPause : onStart}
-                aria-label={isRunning ? 'Pause workout timer' : 'Resume workout timer'}
-                className="min-h-11 min-w-11 rounded-full"
-              >
-                {isRunning ? (
-                  <Pause className="size-4" aria-hidden="true" />
-                ) : (
-                  <Play className="size-4 fill-current" aria-hidden="true" />
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={onNext}
-                disabled={!canNext}
-                data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
-                className="min-h-11 gap-1 rounded-full px-3.5 text-xs font-semibold"
-              >
-                <span>Next</span>
-                <SkipForward className="size-3.5" aria-hidden="true" />
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
+    <div data-testid={TEST_IDS.LANDING_MOBILE_STAGE} className="flex flex-col gap-2">
       {/* Horizontal Snap-Swipe 3-Slide Carousel */}
       <div
         ref={trackRef}
@@ -411,7 +292,7 @@ export function LandingMobileDeck({
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_MARKDOWN}
           data-active-lines={activeDocLines.join(',')}
           className={cn(
-            'flex h-[min(50dvh,410px)] min-h-[360px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(43dvh,370px)] min-h-[300px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'markdown' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -526,7 +407,7 @@ export function LandingMobileDeck({
           aria-label="Slide 2 of 3: Time It Live Timer"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_TIMER}
           className={cn(
-            'flex h-[min(50dvh,410px)] min-h-[360px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(43dvh,370px)] min-h-[300px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'timer' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -726,7 +607,7 @@ export function LandingMobileDeck({
           aria-label="Slide 3 of 3: Drill Down Session Data"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_DATA}
           className={cn(
-            'flex h-[min(50dvh,410px)] min-h-[360px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(43dvh,370px)] min-h-[300px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'data' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -758,7 +639,7 @@ export function LandingMobileDeck({
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-foreground">Waiting for execution</p>
                 <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-                  Tap Start above or Next on the Timer to emit live EventRecords and WQL rows here in real time.
+                  Tap Start below or Next on the Timer to emit live EventRecords and WQL rows here in real time.
                 </p>
               </div>
               {canStart && (
@@ -966,6 +847,125 @@ export function LandingMobileDeck({
             />
           );
         })}
+      </div>
+
+      {/* Persistent Shared Runtime Control Bar — below the 3 views in the thumb zone */}
+      <div
+        data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_BAR}
+        className={cn(
+          'flex items-center justify-between gap-2.5 rounded-xl border bg-card px-3 py-2 transition-colors duration-300 motion-reduce:transition-none',
+          seamSignalActive ? 'border-primary' : 'border-border',
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                'size-2 shrink-0 rounded-full',
+                isRunning
+                  ? 'bg-primary animate-pulse motion-reduce:animate-none'
+                  : isCompleted
+                    ? 'bg-success'
+                    : isPaused
+                      ? 'bg-warning'
+                      : 'bg-muted-foreground/50',
+              )}
+              aria-hidden="true"
+            />
+            <span className="truncate text-xs font-semibold text-foreground">
+              {activeMovementText}
+            </span>
+            <span className="shrink-0 font-mono text-xs font-bold text-foreground tabular-nums">
+              {formatTimeMMSS(displayMs)}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate pl-4 font-mono text-[11px] text-muted-foreground tabular-nums">
+            {sharedStatusDetail}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isCompleted ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onReset}
+                aria-label="Reset workout timer"
+                className="min-h-11 min-w-11 rounded-full"
+              >
+                <RotateCcw className="size-4" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={
+                  activePhase === 'data'
+                    ? onReset
+                    : () => onSelectPhase('data', true)
+                }
+                data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
+                className="min-h-11 gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+              >
+                {activePhase === 'data' ? (
+                  <>
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                    <span>Again</span>
+                  </>
+                ) : (
+                  <>
+                    <span>View Data</span>
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </>
+                )}
+              </Button>
+            </>
+          ) : isIdle ? (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={onStart}
+              disabled={!canStart}
+              data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
+              className="min-h-11 gap-1.5 rounded-full px-4 text-xs font-semibold"
+            >
+              <Play className="size-3.5 fill-current" aria-hidden="true" />
+              <span>Start</span>
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={isRunning ? onPause : onStart}
+                aria-label={isRunning ? 'Pause workout timer' : 'Resume workout timer'}
+                className="min-h-11 min-w-11 rounded-full"
+              >
+                {isRunning ? (
+                  <Pause className="size-4" aria-hidden="true" />
+                ) : (
+                  <Play className="size-4 fill-current" aria-hidden="true" />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={onNext}
+                disabled={!canNext}
+                data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
+                className="min-h-11 gap-1 rounded-full px-3.5 text-xs font-semibold"
+              >
+                <span>Next</span>
+                <SkipForward className="size-3.5" aria-hidden="true" />
+              </Button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -201,9 +201,16 @@ describe('LandingPrototypePage (/proto/landing)', () => {
   it('renders mobile swipe carousel with persistent runtime bar and no bottom dock buttons below lg', async () => {
     renderLanding(false);
 
-    expect(screen.getByTestId('landing-mobile-stage')).toBeTruthy();
-    expect(screen.getByTestId('landing-mobile-runtime-bar')).toBeTruthy();
-    expect(screen.getByTestId('landing-mobile-carousel')).toBeTruthy();
+    const stage = screen.getByTestId('landing-mobile-stage');
+    const runtimeBar = screen.getByTestId('landing-mobile-runtime-bar');
+    const carousel = screen.getByTestId('landing-mobile-carousel');
+    expect(stage).toBeTruthy();
+    expect(runtimeBar).toBeTruthy();
+    expect(carousel).toBeTruthy();
+    // Runtime control pill sits below the 3-slide carousel in the thumb zone
+    expect(
+      carousel.compareDocumentPosition(runtimeBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByTestId('landing-mobile-slide-markdown')).toBeTruthy();
     expect(screen.getByTestId('landing-mobile-slide-timer')).toBeTruthy();
     expect(screen.getByTestId('landing-mobile-slide-data')).toBeTruthy();
