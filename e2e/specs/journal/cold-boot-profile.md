@@ -17,7 +17,7 @@ Given a fresh browser context with empty IndexedDB at `1440×900`:
 
 1. Visitor navigates to `/` and observes boot timing marks (`data-boot-shell-seen`, `data-boot-home-first-paint`) and hero/editor regions before and after background Seed sync completes.
 2. Visitor navigates to `/page/guide-start` after Seed sync settles.
-- expect: Step 1 renders `[data-testid="boot-shell"]`, `[data-testid="tour-hero"]`, and the live Home editor (`0:03 Count Down`) within budget before Seed sync settles, and keeps content region bounding boxes stable after `data-feed-state="ready"`.
+- expect: Step 1 renders `[data-testid="boot-shell"]`, `[data-testid="tour-hero"]`, and the live 3-phase Home showcase editor (`Fran Sprint`) within budget before Seed sync settles, and keeps content region bounding boxes stable after `data-feed-state="ready"`.
 - expect: Step 2 renders the corpus-backed `First Workout` heading on `/page/guide-start` with zero uncaught page or console errors.
 
 ### Scenario 2: Cold production Home meets throttled 375×812 mobile budget before Seed settles
