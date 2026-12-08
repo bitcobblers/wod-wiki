@@ -575,11 +575,20 @@
   position: relative;
 }
 
-/* Preview list item focus — lighter card lift + highlight */
+/* Preview list & remote control focus — lighter lift + crisp high-contrast border */
 .tv-focusable[data-nav-id^="preview-block-"][data-nav-focused="true"],
 .tv-focusable[data-nav-id^="library-"][data-nav-focused="true"],
 .tv-focusable[data-nav-id^="lib-"][data-nav-focused="true"] {
   background-color: hsl(var(--card));
+  border-color: hsl(var(--primary));
+  box-shadow:
+    0 0 0 2px hsl(var(--background)),
+    0 0 0 5px hsl(var(--primary)),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+  transform: scale(1.02);
+}
+
+.tv-focusable[data-nav-id^="board-"][data-nav-focused="true"] {
   border-color: hsl(var(--primary));
   box-shadow:
     0 0 0 2px hsl(var(--background)),

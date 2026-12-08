@@ -33,6 +33,8 @@ export interface GeneralTimerSurfaceProps extends TimerSurfaceProps {
   showReceiverIndicators?: boolean;
   /** Visual opacity fade for passive TV idle while keeping focusable buttons mounted */
   controlsIdleHidden?: boolean;
+  /** Omit the Stop/Pause/Next control triad (e.g. during Ready-to-Start phase) */
+  hideControls?: boolean;
   /** Optional header action slot (e.g. Coach iPad Stack & Splits drawer toggle) */
   headerActions?: React.ReactNode;
 }
@@ -48,6 +50,7 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
   promptRow,
   showReceiverIndicators = false,
   controlsIdleHidden = false,
+  hideControls = false,
   headerActions,
   enableGestures = false,
   getFocusProps,
@@ -101,21 +104,23 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
         getFocusProps={getFocusProps}
       />
 
-      <div
-        className={`shrink-0 transition-opacity duration-300 ${
-          controlsIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
-        }`}
-      >
-        <TimerControls
-          model={model}
-          onStart={onStart}
-          onPause={onPause}
-          onStop={onStop}
-          onNext={onNext}
-          size="tv"
-          getFocusProps={getFocusProps}
-        />
-      </div>
+      {!hideControls && (
+        <div
+          className={`shrink-0 transition-opacity duration-300 ${
+            controlsIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
+          <TimerControls
+            model={model}
+            onStart={onStart}
+            onPause={onPause}
+            onStop={onStop}
+            onNext={onNext}
+            size="tv"
+            getFocusProps={getFocusProps}
+          />
+        </div>
+      )}
     </div>
   );
 };

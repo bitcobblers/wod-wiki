@@ -163,6 +163,8 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
     snapshot.entry == null &&
     !snapshot.stopRequested;
 
+  const isReady = snapshot?.phase === 'ready';
+
   return (
     <div className="flex flex-1 flex-col justify-center">
       <GeneralTimerSurface
@@ -176,6 +178,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
         promptRow={promptRow}
         showReceiverIndicators={true}
         controlsIdleHidden={fadeBoard}
+        hideControls={isReady}
         getFocusProps={getFocusProps}
       />
       {!snapshot && (
@@ -188,7 +191,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
       )}
       {snapshot && (
         <div
-          className={`shrink-0 px-10 pb-4 transition-opacity duration-300 ${
+          className={`shrink-0 flex flex-col items-center gap-3 px-10 pb-5 transition-opacity duration-300 ${
             fadeBoard ? 'pointer-events-none opacity-0' : 'opacity-100'
           }`}
           data-clock-panel
@@ -201,6 +204,11 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
             }}
             getFocusProps={getFocusProps}
           />
+          <p className="font-mono text-xs tracking-wide text-muted-foreground">
+            {isReady
+              ? 'Select Start Workout · Back Return to blocks'
+              : 'D-Pad Move · Select Activate · Play/Pause Toggle · Back Stop'}
+          </p>
         </div>
       )}
     </div>

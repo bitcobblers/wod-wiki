@@ -12,19 +12,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    ArrowDown,
-    ArrowLeft,
-    ArrowRight,
-    ArrowUp,
     CheckCircle2,
     ChevronLeft,
-    CircleDot,
     Database,
-    Home,
     Monitor,
-    RotateCcw,
     Tv,
 } from 'lucide-react';
+import { ChromecastRemoteControl } from '@/components/organisms/cast/ChromecastRemoteControl';
 import { useTheme } from '@/contexts/ThemeProvider';
 import { useSpatialNavigation } from '@/hooks/useSpatialNavigation';
 import { useSubscribedCastLibrary } from '@/hooks/useLibraryList';
@@ -422,7 +416,6 @@ export default function CastLibraryPrototypePage() {
     const [workbenchState, setWorkbenchState] = useState<WorkbenchDisplayState>({ mode: 'idle' });
     const [library, setLibrary] = useState<RpcLibraryState | null>(null);
     const [wireLog, setWireLog] = useState<WireLogEntry[]>([]);
-    const [activeRemoteKey, setActiveRemoteKey] = useState<string | null>(null);
 
     const queryByNotebookRef = useRef<Map<string, CastLibraryQuery>>(new Map());
     const [queryVersion, setQueryVersion] = useState(0);
@@ -774,20 +767,7 @@ export default function CastLibraryPrototypePage() {
         }
     }, [surfaceKey, activeBlockRun, libraryVisible, library, workbenchState.mode, reset, setFocusedId]);
 
-    // Highlight virtual remote buttons on physical keyboard presses
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            setActiveRemoteKey(e.key);
-            const timer = window.setTimeout(() => setActiveRemoteKey(null), 160);
-            return () => window.clearTimeout(timer);
-        };
-        window.addEventListener('keydown', onKey, true);
-        return () => window.removeEventListener('keydown', onKey, true);
-    }, []);
-
     const pressRemoteKey = (key: string) => {
-        setActiveRemoteKey(key);
-        window.setTimeout(() => setActiveRemoteKey(null), 160);
         document.dispatchEvent(
             new KeyboardEvent('keydown', {
                 key,
@@ -842,6 +822,7 @@ export default function CastLibraryPrototypePage() {
             return (
                 <ReceiverPreviewPanel
                     previewData={workbenchState.previewData}
+                    focusedId={focusedId}
                     getFocusProps={getFocusProps}
                     onBlockSelect={(blockId, index) => sendTvEvent('select-block', { blockId, index })}
                     onBack={() => sendTvEvent('library-browse', { action: 'back' })}
@@ -857,13 +838,6 @@ export default function CastLibraryPrototypePage() {
             </div>
         );
     })();
-
-    const remoteBtnClass = (key: string) =>
-        `inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
-            activeRemoteKey === key
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-card text-foreground hover:border-primary/60'
-        }`;
 
     return (
         <div className="min-h-screen bg-background text-foreground">
@@ -969,80 +943,14 @@ export default function CastLibraryPrototypePage() {
 
                 {/* Right: Remote + Connected Browser Mirror + Wire Telemetry */}
                 <aside className="flex flex-col gap-4">
-                    {/* Interactive Chromecast Remote */}
-                    <section className="rounded-2xl border border-border bg-card p-5">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-sm font-bold text-foreground">Chromecast Remote</h2>
-                            <span className="font-mono text-[11px] text-muted-foreground">D-Pad + Select</span>
-                        </div>
-
-                        <div className="mt-4 flex flex-col items-center gap-2">
-                            <button
-                                type="button"
-                                aria-label="Remote Up"
-                                onClick={() => pressRemoteKey('ArrowUp')}
-                                className={`${remoteBtnClass('ArrowUp')} h-11 w-14`}
-                            >
-                                <ArrowUp className="h-5 w-5" aria-hidden="true" />
-                            </button>
-
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    aria-label="Remote Left"
-                                    onClick={() => pressRemoteKey('ArrowLeft')}
-                                    className={`${remoteBtnClass('ArrowLeft')} h-12 w-12`}
-                                >
-                                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label="Remote Select"
-                                    onClick={() => pressRemoteKey('Enter')}
-                                    className={`${remoteBtnClass('Enter')} h-14 w-16 font-semibold text-xs gap-1`}
-                                >
-                                    <CircleDot className="h-4 w-4 text-primary" aria-hidden="true" />
-                                    <span>OK</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label="Remote Right"
-                                    onClick={() => pressRemoteKey('ArrowRight')}
-                                    className={`${remoteBtnClass('ArrowRight')} h-12 w-12`}
-                                >
-                                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                                </button>
-                            </div>
-
-                            <button
-                                type="button"
-                                aria-label="Remote Down"
-                                onClick={() => pressRemoteKey('ArrowDown')}
-                                className={`${remoteBtnClass('ArrowDown')} h-11 w-14`}
-                            >
-                                <ArrowDown className="h-5 w-5" aria-hidden="true" />
-                            </button>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-2 gap-2.5">
-                            <button
-                                type="button"
-                                onClick={() => pressRemoteKey('Escape')}
-                                className={`${remoteBtnClass('Escape')} h-10 gap-1.5 px-3 text-xs font-semibold`}
-                            >
-                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Back</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => sendTvEvent('library-browse', { action: 'list-notebooks' })}
-                                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground hover:border-primary/60"
-                            >
-                                <Home className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Library</span>
-                            </button>
-                        </div>
-                    </section>
+                    <ChromecastRemoteControl
+                        variant="full"
+                        focusedLabel={focusedId}
+                        onDirection={(dir) => pressRemoteKey(dir)}
+                        onSelect={() => pressRemoteKey('Enter')}
+                        onBack={() => pressRemoteKey('Escape')}
+                        onHome={() => sendTvEvent('library-browse', { action: 'list-notebooks' })}
+                    />
 
                     {/* Connected Browser Mirror */}
                     <section className="rounded-2xl border border-border bg-card p-5">

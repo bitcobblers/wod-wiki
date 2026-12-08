@@ -77,7 +77,7 @@ export const ClockControlModeToggle: React.FC<{
           aria-pressed={active === m}
           onClick={() => select(m)}
           {...getFocusProps?.(`board-keymode-${m}`)}
-          className={`min-h-11 min-w-11 rounded-full px-3 py-2 text-xs font-medium ${active === m ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`}
+          className={`tv-focusable min-h-11 min-w-11 rounded-full px-3 py-2 text-xs font-medium ${active === m ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`}
         >
           {m === 'navigation' ? 'Nav' : 'Keypad'}
         </button>
@@ -189,7 +189,7 @@ export const ClockKeyCheckDialog: React.FC<{
             ref={closeRef}
             onClick={onClose}
             {...getFocusProps?.('board-keycheck-close')}
-            className="min-h-11 min-w-11 rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-accent"
+            className="tv-focusable min-h-11 min-w-11 rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-accent"
           >
             Close
           </button>
@@ -238,14 +238,16 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
         </p>
       )}
       {getFocusProps && snapshot.phase === 'ready' && entry == null && (
-        <button
-          type="button"
-          {...focus('board-ready-start')}
-          onClick={() => dispatch({ kind: 'ready-start' })}
-          className="rounded-xl bg-primary px-6 py-4 text-lg font-bold text-primary-foreground focus-visible:ring-2"
-        >
-          Start Workout
-        </button>
+        <div className="flex justify-center py-2">
+          <button
+            type="button"
+            {...focus('board-ready-start')}
+            onClick={() => dispatch({ kind: 'ready-start' })}
+            className="tv-focusable cursor-pointer rounded-2xl border border-primary bg-primary px-8 py-4 text-lg font-bold text-primary-foreground shadow-lg transition-transform focus-visible:outline-none"
+          >
+            Start Workout
+          </button>
+        </div>
       )}
 
       {mode === 'keypad' && entry == null && snapshot.phase !== 'review' && (
@@ -349,13 +351,13 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
       )}
 
       {snapshot.stopRequested && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-background/80 p-6">
           <div
             data-testid={TEST_IDS.CLOCK_STOP_CONFIRM}
             role="alertdialog"
             aria-label="Stop workout?"
             aria-modal="true"
-            className="w-full max-w-sm rounded-lg border border-border bg-background p-4 text-center shadow-xl"
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center text-card-foreground shadow-2xl"
             onKeyDown={(e) => {
               if (e.key === 'Tab') {
                 e.preventDefault();
@@ -369,16 +371,16 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
               }
             }}
           >
-            <p className="text-sm font-semibold">Stop workout?</p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="text-lg font-bold text-foreground">Stop workout?</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
               Save partial results to history, discard this run, or keep going.
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 autoFocus
                 data-testid={TEST_IDS.CLOCK_STOP_CONFIRM_CANCEL}
-                className="min-h-11 rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-accent"
+                className="tv-focusable min-h-12 cursor-pointer rounded-xl border border-border bg-muted px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/60"
                 {...focus('board-stop-cancel')}
                 onClick={() => dispatch({ kind: 'stop-cancel' })}
               >
@@ -387,7 +389,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
               <button
                 type="button"
                 data-testid={TEST_IDS.CLOCK_STOP_CONFIRM_DISCARD}
-                className="min-h-11 rounded-md border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="tv-focusable min-h-12 cursor-pointer rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
                 {...focus('board-stop-discard')}
                 onClick={() => dispatch({ kind: 'stop-discard' })}
               >
@@ -396,7 +398,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
               <button
                 type="button"
                 data-testid={TEST_IDS.CLOCK_STOP_CONFIRM_ACCEPT}
-                className="min-h-11 rounded-md bg-destructive px-3 py-2 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
+                className="tv-focusable min-h-12 cursor-pointer rounded-xl border border-destructive bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-opacity hover:opacity-90"
                 {...focus('board-stop-confirm')}
                 onClick={() => dispatch({ kind: 'stop-confirm' })}
               >

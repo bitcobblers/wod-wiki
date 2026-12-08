@@ -162,12 +162,12 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
         </FitArea>
       </div>
 
-      {/* Hero clock — tap to pause/resume/start */}
+      {/* Hero clock — tap/click to pause/resume/start (TV excludes clock digit from D-pad ring so arrow keys stay on controls) */}
       <button
         type="button"
         onClick={handleClockClick}
-        {...(getFocusProps ? getFocusProps('timer-main') : {})}
-        className="tv-focusable group relative z-10 flex min-h-[48px] w-full items-center justify-center focus:outline-none"
+        {...(isTv || !getFocusProps ? {} : getFocusProps('timer-main'))}
+        className={`${isTv ? '' : 'tv-focusable '}group relative z-10 flex min-h-[48px] w-full items-center justify-center focus:outline-none`}
         aria-label={primaryControlLabel}
         title={primaryControlLabel}
       >

@@ -578,8 +578,9 @@ export const TEST_IDS = {
   RUN_LEAVE_GUARD_KEEP: 'run-leave-guard-keep',
   RUN_LEAVE_GUARD_PAUSE: 'run-leave-guard-pause',
 
-  // Chromecast receiver liveness
+  // Chromecast receiver liveness & controls
   RECEIVER_SENDER_STALE_BADGE: 'receiver-sender-stale-badge',
+  CHROMECAST_REMOTE_CONTROL: 'chromecast-remote-control',
 
   // Landing prototype (/proto/landing) & Home showcase
   LANDING_DESKTOP_STAGE: 'landing-desktop-stage',

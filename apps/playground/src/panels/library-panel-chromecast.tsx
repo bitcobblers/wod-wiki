@@ -255,8 +255,14 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                     )}
                 </div>
 
-                {/* Main Three-Zone Stage: Note List | Script Preview | Jump Rail */}
-                <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,0.95fr)_auto] gap-5">
+                {/* Main Stage: 50/50 Split — Note List | Live Script Preview (+ Contextual Jump Rail) */}
+                <div
+                    className={`grid min-h-0 flex-1 gap-5 ${
+                        activeNotebook.jumpBuckets.length > 1
+                            ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
+                            : 'grid-cols-2'
+                    }`}
+                >
                     {/* Left: Note List */}
                     <div className="flex min-h-0 flex-col">
                         {activeNotebook.items.length === 0 ? (
@@ -299,44 +305,52 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                                     href: note.href,
                                                 })
                                             }
-                                            className="tv-focusable flex w-full shrink-0 cursor-pointer flex-col rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors"
+                                            className="tv-focusable flex w-full shrink-0 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors"
                                         >
-                                            <div className="flex items-center justify-between gap-3">
-                                                <span className="truncate text-base font-semibold text-foreground">
-                                                    {note.title}
-                                                </span>
-                                                <div className="flex shrink-0 items-center gap-2">
-                                                    {note.timerHint && (
-                                                        <span className="inline-flex items-center gap-1 rounded bg-metric-time/15 px-2 py-0.5 font-mono text-xs tabular-nums text-metric-time">
-                                                            <Clock className="h-3 w-3" aria-hidden="true" />
-                                                            {note.timerHint}
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="truncate text-base font-semibold text-foreground">
+                                                        {note.title}
+                                                    </span>
+                                                    <div className="flex shrink-0 items-center gap-2">
+                                                        {note.timerHint && (
+                                                            <span className="inline-flex items-center gap-1 rounded bg-metric-time/15 px-2 py-0.5 font-mono text-xs tabular-nums text-metric-time">
+                                                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                                                {note.timerHint}
+                                                            </span>
+                                                        )}
+                                                        {note.date && (
+                                                            <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                                                                {note.date}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="mt-1.5 flex items-center gap-2.5 text-xs">
+                                                    {note.runnableCount > 0 ? (
+                                                        <span className="inline-flex items-center gap-1 font-medium tabular-nums text-primary">
+                                                            <Play className="h-3 w-3" aria-hidden="true" />
+                                                            {note.runnableCount} {note.runnableCount === 1 ? 'workout' : 'workouts'}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1 text-muted-foreground">
+                                                            <FileText className="h-3 w-3" aria-hidden="true" />
+                                                            Reference note
                                                         </span>
                                                     )}
-                                                    {note.date && (
-                                                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                                                            {note.date}
+                                                    {(note.tags ?? []).slice(0, 3).map((tag) => (
+                                                        <span key={tag} className="text-muted-foreground">
+                                                            #{tag}
                                                         </span>
-                                                    )}
+                                                    ))}
                                                 </div>
                                             </div>
-                                            <div className="mt-1.5 flex items-center gap-2.5 text-xs">
-                                                {note.runnableCount > 0 ? (
-                                                    <span className="inline-flex items-center gap-1 font-medium tabular-nums text-primary">
-                                                        <Play className="h-3 w-3" aria-hidden="true" />
-                                                        {note.runnableCount} {note.runnableCount === 1 ? 'workout' : 'workouts'}
-                                                    </span>
-                                                ) : (
-                                                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                                                        <FileText className="h-3 w-3" aria-hidden="true" />
-                                                        Reference note
-                                                    </span>
-                                                )}
-                                                {(note.tags ?? []).slice(0, 3).map((tag) => (
-                                                    <span key={tag} className="text-muted-foreground">
-                                                        #{tag}
-                                                    </span>
-                                                ))}
-                                            </div>
+                                            <ChevronRight
+                                                className={`h-4 w-4 shrink-0 transition-colors ${
+                                                    focusedNoteIdx === idx ? 'text-primary' : 'text-muted-foreground/50'
+                                                }`}
+                                                aria-hidden="true"
+                                            />
                                         </button>
                                     ))}
                                 </div>
@@ -439,7 +453,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                         timerHint={focusedNote.timerHint}
                                         content={focusedNote.contentPreview}
                                         size="tv"
-                                        maxLines={6}
+                                        maxLines={8}
                                         emptyMessage="Open note on browser to view full contents."
                                         className="mt-4 min-h-0 flex-1"
                                     />
@@ -450,7 +464,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                         {focusedNote.blockCount} {focusedNote.blockCount === 1 ? 'block' : 'blocks'} · {focusedNote.runnableCount} runnable
                                     </span>
                                     <span className="font-medium text-primary">
-                                        {focusedNote.runnableCount > 0 ? 'Select to choose block' : 'Select to open'}
+                                        {focusedNote.runnableCount > 0 ? 'Press Select to view blocks' : 'Press Select to open'}
                                     </span>
                                 </div>
                             </>
@@ -558,9 +572,9 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                 </div>
             </header>
 
-            <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-6">
-                {/* Left: Subscribed Notebooks Grid */}
-                <div className="hide-scrollbar grid min-h-0 grid-cols-2 content-start gap-4 overflow-y-auto p-2.5">
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-6">
+                {/* Left: 50% Subscribed Notebooks List */}
+                <div className="hide-scrollbar flex min-h-0 flex-col gap-2.5 overflow-y-auto p-2.5">
                     {library.entries.map((entry, index) => {
                         const runnable = entry.runnableCount ?? entry.itemCount;
                         return (
@@ -575,46 +589,51 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                         href: entry.href,
                                     })
                                 }
-                                className="tv-focusable flex min-h-[144px] cursor-pointer flex-col justify-between rounded-2xl border border-border bg-card p-5 text-left transition-colors"
+                                className="tv-focusable flex w-full shrink-0 cursor-pointer items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors"
                             >
-                                <div>
-                                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                                        <span className="inline-flex items-center gap-1.5 font-medium">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="inline-flex min-w-0 items-center gap-2 text-base font-semibold text-foreground">
                                             {notebookOriginIcon(entry)}
-                                            <span>{entry.sourceLabel ?? 'Notebook'}</span>
+                                            <span className="truncate">{entry.title}</span>
                                         </span>
                                         {entry.latestDate && (
-                                            <span className="font-mono tabular-nums">
+                                            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                                                 {entry.latestDate}
                                             </span>
                                         )}
                                     </div>
-                                    <div className="mt-2.5 line-clamp-2 text-xl font-semibold leading-snug text-foreground">
-                                        {entry.title}
-                                    </div>
-                                </div>
 
-                                <div className="mt-4 flex items-center justify-between gap-2 text-xs">
-                                    <div className="whitespace-nowrap tabular-nums">
-                                        <span className="font-medium text-primary">
-                                            {runnable}
-                                        </span>
-                                        {runnable === entry.itemCount ? (
-                                            <span className="text-primary font-medium">
-                                                {' '}{runnable === 1 ? 'workout' : 'workouts'}
+                                    <div className="mt-1.5 flex items-center gap-2.5 text-xs">
+                                        <span className="text-muted-foreground">{entry.sourceLabel ?? 'Notebook'}</span>
+                                        <span className="text-muted-foreground/50">·</span>
+                                        <span className="whitespace-nowrap tabular-nums">
+                                            <span className="font-medium text-primary">
+                                                {runnable}
                                             </span>
-                                        ) : (
-                                            <span className="text-muted-foreground">
-                                                {' '}/ {entry.itemCount} runnable
+                                            {runnable === entry.itemCount ? (
+                                                <span className="font-medium text-primary">
+                                                    {' '}{runnable === 1 ? 'workout' : 'workouts'}
+                                                </span>
+                                            ) : (
+                                                <span className="text-muted-foreground">
+                                                    {' '}/ {entry.itemCount} runnable
+                                                </span>
+                                            )}
+                                        </span>
+                                        {(entry.categories?.length ?? 0) > 0 && (
+                                            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 capitalize text-muted-foreground">
+                                                {entry.categories![0]}
                                             </span>
                                         )}
                                     </div>
-                                    {(entry.categories?.length ?? 0) > 0 && (
-                                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 capitalize text-muted-foreground">
-                                            {entry.categories![0]}
-                                        </span>
-                                    )}
                                 </div>
+                                <ChevronRight
+                                    className={`h-5 w-5 shrink-0 transition-colors ${
+                                        focusedIndex === index ? 'text-primary' : 'text-muted-foreground/50'
+                                    }`}
+                                    aria-hidden="true"
+                                />
                             </button>
                         );
                     })}
@@ -651,7 +670,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                         Included notes
                                     </div>
                                     <div className="divide-y divide-border/70 border-y border-border/70">
-                                        {focusedNotebook.previewTitles!.slice(0, 4).map((title) => (
+                                        {focusedNotebook.previewTitles!.slice(0, 6).map((title) => (
                                             <div
                                                 key={title}
                                                 className="truncate py-2.5 text-sm text-foreground"

@@ -138,7 +138,7 @@ export const ReceiverReviewPanel: React.FC<{
         <div className="h-full w-full flex flex-col items-center justify-center gap-8 p-12 bg-background">
             {/* Header */}
             <div className="flex flex-col items-center gap-3">
-                <CheckCircle2 className="h-12 w-12 text-green-500" />
+                <CheckCircle2 className="h-12 w-12 text-signal-positive" aria-hidden="true" />
                 <h1 className="text-4xl font-bold text-foreground">Workout Complete</h1>
             </div>
 
@@ -148,17 +148,17 @@ export const ReceiverReviewPanel: React.FC<{
                     {/* Total Duration Card */}
                     <div className="bg-card/50 border border-border/60 rounded-xl p-6 flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <Timer className="h-6 w-6 text-primary" />
+                            <Timer className="h-6 w-6 text-primary" aria-hidden="true" />
                             <div className="flex flex-col">
                                 <span className="text-sm text-muted-foreground">Total Duration</span>
-                                <span className="text-3xl font-bold text-foreground font-mono">
+                                <span className="text-3xl font-bold text-foreground font-mono tabular-nums">
                                     {formatDuration(totalDurationMs)}
                                 </span>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2 text-muted-foreground/60">
-                            <CheckCircle2 className="h-4 w-4 text-green-500" />
-                            <span className="text-xs font-mono uppercase tracking-wider">
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                            <CheckCircle2 className="h-4 w-4 text-signal-positive" aria-hidden="true" />
+                            <span className="text-xs font-mono tabular-nums uppercase tracking-wider">
                                 {completedSegments} segments
                             </span>
                         </div>
@@ -177,7 +177,7 @@ export const ReceiverReviewPanel: React.FC<{
                                 >
                                     {/* Metric Value */}
                                     <div className="flex flex-col items-center gap-1">
-                                        <span className="text-2xl font-bold text-foreground font-mono">
+                                        <span className="text-2xl font-bold text-foreground font-mono tabular-nums">
                                             {proj.value.toLocaleString()}
                                             <span className="text-sm font-medium text-muted-foreground ml-1">
                                                 {proj.unit}
@@ -224,10 +224,11 @@ export const ReceiverReviewPanel: React.FC<{
             {/* Dismiss button — D-Pad focusable, returns receiver to waiting state */}
             <div className="flex flex-col items-center gap-2">
                 <button
+                    type="button"
                     {...(getFocusProps ? getFocusProps('btn-dismiss') : {})}
                     onClick={onDismiss}
                     className={cn(
-                        "flex items-center gap-3 px-8 py-4 rounded-xl",
+                        "tv-focusable flex cursor-pointer items-center gap-3 px-8 py-4 rounded-xl",
                         "border border-primary/30 bg-primary/10 text-primary",
                         "text-lg font-semibold tracking-wide",
                         "transition-all duration-150",
@@ -239,7 +240,7 @@ export const ReceiverReviewPanel: React.FC<{
                         "data-[nav-focused=true]:scale-105",
                     )}
                 >
-                    <X className="h-5 w-5" />
+                    <X className="h-5 w-5" aria-hidden="true" />
                     Dismiss
                 </button>
                 {/* D-pad hint — reminds TV viewers how to trigger the button */}

@@ -370,6 +370,10 @@ export const ReceiverApp: React.FC = () => {
       setFocusedId('entry-digit-1');
       return;
     }
+    if (clockSnapshot?.stopRequested) {
+      setFocusedId('board-stop-cancel');
+      return;
+    }
     if (clockSnapshot?.phase === 'ready') {
       setFocusedId('board-ready-start');
       return;
@@ -379,7 +383,9 @@ export const ReceiverApp: React.FC = () => {
         setFocusedId('preview-block-0');
       }
     } else if (workbenchState.mode === 'active') {
-      setFocusedId(clockSnapshot?.entry ? 'entry-digit-1' : 'btn-next');
+      const preferPause =
+        clockSnapshot?.status === 'paused' || clockSnapshot?.canNext === false;
+      setFocusedId(preferPause ? 'btn-pause' : 'btn-next');
     } else if (workbenchState.mode === 'review') {
       setFocusedId('btn-dismiss');
     }
@@ -390,7 +396,10 @@ export const ReceiverApp: React.FC = () => {
     workbenchState.mode,
     workbenchState.previewData,
     clockSnapshot?.entry,
+    clockSnapshot?.stopRequested,
     clockSnapshot?.phase,
+    clockSnapshot?.status,
+    clockSnapshot?.canNext,
     reset,
     setFocusedId,
   ]);
@@ -721,6 +730,7 @@ export const ReceiverApp: React.FC = () => {
         )}
         <ReceiverPreviewPanel
           previewData={workbenchState.previewData}
+          focusedId={focusedId}
           getFocusProps={getFocusProps}
           onBlockSelect={(blockId, index) => sendSelectBlock(blockId, index)}
           onBack={library ? () => sendEvent('library-browse', { action: 'back' }) : undefined}
