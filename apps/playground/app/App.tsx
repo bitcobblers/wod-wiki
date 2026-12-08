@@ -32,6 +32,7 @@ import type { WorkoutItem } from './lib/workoutIndex'
 import { AgentConfirmHost } from './agent/AgentConfirmHost'
 import { AgentStateScript } from './agent/AgentStateScript'
 import { PlaygroundAgentProvider } from './agent/PlaygroundAgentProvider'
+import { LibraryCastBridge } from '@/components/organisms/cast/LibraryCastBridge'
 
 export type { WorkoutItem }
 
@@ -158,6 +159,7 @@ export function App() {
               <NavProvider tree={navTree}>
                 <ScrollToTop />
                 <PlaygroundAgentProvider />
+                <LibraryCastBridge />
                 <AgentConfirmHost />
                 <AgentStateScript />
                 <AppRoutes

@@ -246,15 +246,16 @@ export function useSpatialNavigation(options: SpatialNavigationOptions = {}) {
             const currentId = focusedIdRef.current;
             const elements = elementsRef.current;
 
-            // While the value-entry card is open, D-pad stays inside the card.
-            const entryCard = entryOpen
-                ? document.querySelector<HTMLElement>('[data-clock-entry]')
-                : null;
+            // While a TV modal/drawer (`[data-tv-focus-scope]`) or the value-entry
+            // card (`[data-clock-entry]`) is open, keep D-pad movement strictly inside it.
+            const scopeRoot =
+                document.querySelector<HTMLElement>('[data-tv-focus-scope]') ??
+                (entryOpen ? document.querySelector<HTMLElement>('[data-clock-entry]') : null);
 
             // If nothing is focused yet, focus the first registered element
             if (!currentId || !elements.has(currentId)) {
-                const fallback = entryCard
-                    ? [...elements.entries()].find(([, el]) => entryCard.contains(el))?.[0]
+                const fallback = scopeRoot
+                    ? [...elements.entries()].find(([, el]) => scopeRoot.contains(el))?.[0]
                     : undefined;
                 const firstId = fallback ?? elements.keys().next().value;
                 if (firstId) setFocusedId(firstId as string);
@@ -264,9 +265,9 @@ export function useSpatialNavigation(options: SpatialNavigationOptions = {}) {
             const originEl = elements.get(currentId);
             if (!originEl) return;
 
-            // Origin drifted outside the open card: pull focus back in.
-            if (entryCard && !entryCard.contains(originEl)) {
-                const inside = [...elements.entries()].find(([, el]) => entryCard.contains(el) && el.offsetParent !== null);
+            // Origin drifted outside the open scope: pull focus back in.
+            if (scopeRoot && !scopeRoot.contains(originEl)) {
+                const inside = [...elements.entries()].find(([, el]) => scopeRoot.contains(el) && el.offsetParent !== null);
                 if (inside) setFocusedId(inside[0]);
                 return;
             }
@@ -278,8 +279,8 @@ export function useSpatialNavigation(options: SpatialNavigationOptions = {}) {
                 if (id === currentId) continue;
                 // Only consider visible elements
                 if (el.offsetParent === null) continue;
-                // Entry open: candidates are scoped to the entry card.
-                if (entryCard && !entryCard.contains(el)) continue;
+                // Scoped modal/drawer or entry card: candidates stay inside it.
+                if (scopeRoot && !scopeRoot.contains(el)) continue;
                 candidates.push({ id, rect: getRect(el) });
             }
 

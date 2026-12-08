@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { WodWikiWordmark } from '@/components/atoms/WodWikiBrand';
 import { WodBlockCard } from '@/components/molecules/WodBlockCard';
+import { TvMenuButton } from '@/components/organisms/cast/TvSideMenu';
 import type { FocusProps } from '@/hooks/useSpatialNavigation';
 import { librarySortLabel, nextLibrarySort } from '@/services/cast/rpc/castLibraryModel';
 import type {
@@ -42,6 +43,8 @@ export interface ReceiverLibraryPanelProps {
     onLibraryBrowse?: (payload: LibraryBrowseEventPayload) => void;
     /** Spatial-navigation focus prop factory from `useSpatialNavigation`. */
     getFocusProps?: (id: string) => FocusProps;
+    /** Opens the TV side menu (settings, Back to Library, Disconnect). */
+    onOpenMenu?: () => void;
 }
 
 function notebookOriginIcon(entry: RpcLibraryEntry) {
@@ -73,6 +76,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
     onOpenNotebook,
     onLibraryBrowse,
     getFocusProps,
+    onOpenMenu,
 }) => {
     const emitBrowse = (payload: LibraryBrowseEventPayload) => {
         if (onLibraryBrowse) {
@@ -146,10 +150,15 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                             </span>
                         )}
                     </div>
-                    <div className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                        {activeNotebook.filteredCount === 0
-                            ? `0 of ${activeNotebook.totalCount} notes`
-                            : `Showing ${activeNotebook.offset + 1}–${activeNotebook.offset + activeNotebook.items.length} of ${activeNotebook.filteredCount}`}
+                    <div className="flex shrink-0 items-center gap-4">
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                            {activeNotebook.filteredCount === 0
+                                ? `0 of ${activeNotebook.totalCount} notes`
+                                : `Showing ${activeNotebook.offset + 1}–${activeNotebook.offset + activeNotebook.items.length} of ${activeNotebook.filteredCount}`}
+                        </span>
+                        {onOpenMenu && (
+                            <TvMenuButton onOpen={onOpenMenu} getFocusProps={getFocusProps} />
+                        )}
                     </div>
                 </header>
 
@@ -569,6 +578,9 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                         <kbd className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[11px] text-foreground">Back</kbd>
                         Up
                     </span>
+                    {onOpenMenu && (
+                        <TvMenuButton onOpen={onOpenMenu} getFocusProps={getFocusProps} />
+                    )}
                 </div>
             </header>
 

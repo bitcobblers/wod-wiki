@@ -200,6 +200,15 @@ export const CastButtonRpc: React.FC = () => {
             // stays rejected (the receiver's UI already shows the gated
             // availability from the snapshot).
             handle.eventProvider.onEvent((event) => {
+                if (event.name === 'receiver-disconnect') {
+                    cleanupCast(false);
+                    backend.endSession();
+                    toast({
+                        title: 'Cast session ended',
+                        description: 'Disconnected from the TV.',
+                    });
+                    return;
+                }
                 if (event.name === 'clock-command') {
                     const payload = parseClockCommandPayload(event.data);
                     if (!payload) {
@@ -224,7 +233,7 @@ export const CastButtonRpc: React.FC = () => {
         } finally {
             connectingRef.current = false;
         }
-    }, [sessionManager, pushWorkbenchState]);
+    }, [backend, cleanupCast, sessionManager, pushWorkbenchState]);
 
     // Adopt a platform session that outlived this mount (SPA navigation or
     // page reload): the CAF session is still running, so rebuild the local

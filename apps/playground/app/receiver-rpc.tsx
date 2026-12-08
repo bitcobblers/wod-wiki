@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { CAST_NAMESPACE } from '@/types/cast/messages';
 import { CastNamespaceRpcTransport } from '@/services/cast/rpc/CastNamespaceRpcTransport';
 import type {
+  CastReceiverTheme,
   RpcLibraryState,
   RpcSessionFrame,
   WorkbenchDisplayState,
@@ -30,6 +31,7 @@ import { ReceiverTimerPanel } from '@/panels/wallclock-panel-chromecast';
 import { ReceiverPreviewPanel } from '@/panels/preview-panel-chromecast';
 import { ReceiverLibraryPanel } from '@/panels/library-panel-chromecast';
 import { ReceiverReviewPanel } from '@/panels/review-panel-chromecast';
+import { TvMenuButton, TvSideMenu } from '@/components/organisms/cast/TvSideMenu';
 import { useSpatialNavigation } from '@/hooks/useSpatialNavigation';
 import {
   ClockCommandBoard,
@@ -39,10 +41,12 @@ import {
 import {
   applyEntryKey,
   getClockDraft,
+  getClockKeyMode,
   parseClockDraftValue,
+  setClockKeyMode,
   writeClockDraft,
 } from '@/clock/clockCommands';
-import type { ClockCommand, ClockKeyAction, ClockSnapshot } from '@/clock/clockCommands';
+import type { ClockCommand, ClockKeyAction, ClockKeyMode, ClockSnapshot } from '@/clock/clockCommands';
 import { audioService } from '@/services/AudioService';
 import { telemetry, engagementMs } from '@/services/telemetry';
 import {
@@ -67,12 +71,18 @@ export const ReceiverApp: React.FC = () => {
   const [controlsIdleHidden, setControlsIdleHidden] = useState(false);
   const [dpadFlash, setDpadFlash] = useState(false);
   const [keyCheckOpen, setKeyCheckOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tvTheme, setTvTheme] = useState<CastReceiverTheme>('dark');
+  const [controlMode, setControlMode] = useState<ClockKeyMode>(() => getClockKeyMode());
 
   const transportRef = useRef<IRpcTransport | null>(null);
+  const castContextRef = useRef<CastReceiverContextLike | null>(null);
   const activeSessionHandleRef = useRef<ReceiverSessionHandle | null>(null);
   const bootFadeTimerRef = useRef<Parameters<typeof clearTimeout>[0]>(undefined);
   const bootTimeoutRef = useRef<Parameters<typeof clearTimeout>[0]>(undefined);
   const idleControlsTimerRef = useRef<Parameters<typeof clearTimeout>[0]>(undefined);
+  const disconnectTimerRef = useRef<Parameters<typeof clearTimeout>[0]>(undefined);
+  const menuReturnFocusRef = useRef<string | null>(null);
 
   const clockSnapshotRef = useRef<ClockSnapshot | null>(null);
   clockSnapshotRef.current = clockSnapshot;
@@ -80,14 +90,17 @@ export const ReceiverApp: React.FC = () => {
   workbenchStateRef.current = workbenchState;
   const libraryRef = useRef(library);
   libraryRef.current = library;
+  const menuOpenRef = useRef(menuOpen);
+  menuOpenRef.current = menuOpen;
 
   const lastModeRef = useRef<string | null>(null);
   const lastTitleRef = useRef<string | undefined>(undefined);
   const modeStartRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    document.documentElement.classList.add('dark');
-  }, []);
+    document.documentElement.classList.toggle('dark', tvTheme === 'dark');
+    document.documentElement.classList.toggle('light', tvTheme === 'light');
+  }, [tvTheme]);
 
   const libraryVisible =
     library !== null &&
@@ -234,6 +247,10 @@ export const ReceiverApp: React.FC = () => {
             sendCommand({ kind: 'playback' });
             return;
           case 'cancel': {
+            if (menuOpenRef.current) {
+              setMenuOpen(false);
+              return;
+            }
             const snapshot = clockSnapshotRef.current;
             if (snapshot?.entry) {
               sendCommand({ kind: 'entry-cancel' });
@@ -259,6 +276,8 @@ export const ReceiverApp: React.FC = () => {
               sendEvent('stop');
             } else if (workbenchStateRef.current.mode === 'preview' && libraryRef.current !== null) {
               sendEvent('library-browse', { action: 'back' });
+            } else if (workbenchStateRef.current.mode === 'idle' && sessionConnected) {
+              sendEvent('library-browse', { action: 'list-notebooks' });
             }
             return;
           }
@@ -369,7 +388,89 @@ export const ReceiverApp: React.FC = () => {
   const focusedIdRef = useRef<string | null>(focusedId);
   focusedIdRef.current = focusedId;
 
+  const openMenu = useCallback(() => {
+    menuReturnFocusRef.current = focusedIdRef.current;
+    setControlMode(getClockKeyMode());
+    wakeRemoteControls();
+    setMenuOpen(true);
+  }, [wakeRemoteControls]);
+
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    const restoreId = menuReturnFocusRef.current;
+    menuReturnFocusRef.current = null;
+    if (restoreId) {
+      setFocusedId(restoreId);
+    }
+  }, [setFocusedId]);
+
+  const handleBackToLibrary = useCallback(() => {
+    const snap = clockSnapshotRef.current;
+    if (snap && (snap.phase === 'ready' || snap.phase === 'review' || !snap.canStop)) {
+      sendCommand({ kind: 'dismiss' });
+    }
+    sendEvent('library-browse', { action: 'list-notebooks' });
+    setWorkbenchState({ mode: 'idle' });
+    setMenuOpen(false);
+    menuReturnFocusRef.current = null;
+  }, [sendCommand, sendEvent]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTvTheme((prev) => {
+      const next: CastReceiverTheme = prev === 'dark' ? 'light' : 'dark';
+      sendEvent('receiver-settings', { theme: next });
+      return next;
+    });
+  }, [sendEvent]);
+
+  const handleToggleControlMode = useCallback(() => {
+    const next: ClockKeyMode = getClockKeyMode() === 'keypad' ? 'navigation' : 'keypad';
+    setClockKeyMode(next);
+    setControlMode(next);
+  }, []);
+
+  const handleDisconnect = useCallback(() => {
+    setMenuOpen(false);
+    menuReturnFocusRef.current = null;
+    sendEvent('receiver-disconnect', { reason: 'user-exit' });
+    setConnectionStatus('disconnected');
+    setSessionConnected(false);
+    clearTimeout(disconnectTimerRef.current);
+    disconnectTimerRef.current = setTimeout(() => {
+      disconnectTimerRef.current = undefined;
+      try {
+        castContextRef.current?.stop?.();
+      } catch {
+        // Ignore stop errors outside live Cast hardware
+      }
+      activeSessionHandleRef.current?.dispose();
+    }, 150);
+  }, [sendEvent]);
+
+  // Remote Menu key / keyboard `m` toggles the TV side menu from any screen.
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      if (document.body.dataset.clockModal) return;
+      if (clockSnapshotRef.current?.entry) return;
+      if (e.key === 'ContextMenu' || e.key === 'Menu' || e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        if (menuOpenRef.current) {
+          closeMenu();
+        } else {
+          openMenu();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openMenu, closeMenu]);
+
+  useEffect(() => {
+    if (menuOpen) {
+      setFocusedId('tv-menu-home');
+      return;
+    }
     if (libraryVisible) {
       if (prevLibrarySurfaceKeyRef.current !== librarySurfaceKey) {
         prevLibrarySurfaceKeyRef.current = librarySurfaceKey;
@@ -426,6 +527,7 @@ export const ReceiverApp: React.FC = () => {
     clockSnapshot?.phase,
     clockSnapshot?.status,
     clockSnapshot?.canNext,
+    menuOpen,
     reset,
     setFocusedId,
   ]);
@@ -555,6 +657,11 @@ export const ReceiverApp: React.FC = () => {
       const unsubFrame = handle.onSessionFrame(setSessionFrame);
       const unsubLibrary = handle.onLibraryUpdate(setLibrary);
       const unsubClock = handle.onClockSnapshot(setClockSnapshot);
+      const unsubSettings = handle.onReceiverSettings((settings) => {
+        if (settings?.theme === 'dark' || settings?.theme === 'light') {
+          setTvTheme(settings.theme);
+        }
+      });
       const unsubStale = handle.onSenderStale(setSenderStale);
       let unsubDisconnect: () => void = () => {};
       let cleanedUp = false;
@@ -566,6 +673,7 @@ export const ReceiverApp: React.FC = () => {
         unsubFrame();
         unsubClock();
         unsubLibrary();
+        unsubSettings();
         unsubStale();
         unsubDisconnect();
         if (options.ownsLifetime) {
@@ -616,6 +724,7 @@ export const ReceiverApp: React.FC = () => {
       }
     ).cast;
     const castContext = castGlobal?.framework?.CastReceiverContext?.getInstance();
+    castContextRef.current = castContext ?? null;
     if (!castContext) {
       setConnectionStatus('error: no Cast SDK');
       const bootMsg = document.getElementById('booting-msg');
@@ -696,6 +805,9 @@ export const ReceiverApp: React.FC = () => {
       bootTimeoutRef.current = undefined;
       clearTimeout(bootFadeTimerRef.current);
       bootFadeTimerRef.current = undefined;
+      clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = undefined;
+      castContextRef.current = null;
       castContext.removeEventListener?.(readyEvent, onReady);
       castContext.removeEventListener?.(senderConnectedEvent, onSenderConnected);
       castContext.removeEventListener?.(senderDisconnectedEvent, onSenderDisconnected);
@@ -707,6 +819,32 @@ export const ReceiverApp: React.FC = () => {
       clearSessionRefs();
     };
   }, [wireSession, dismissBootLoader, clearSessionRefs]);
+
+  const renderTvOverlays = () => (
+    <>
+      <TvSideMenu
+        open={menuOpen}
+        theme={tvTheme}
+        controlMode={controlMode}
+        canReturnHome={Boolean(library && library.entries.length > 0)}
+        onClose={closeMenu}
+        onBackToLibrary={handleBackToLibrary}
+        onToggleTheme={handleToggleTheme}
+        onToggleControlMode={handleToggleControlMode}
+        onOpenKeyCheck={() => {
+          setMenuOpen(false);
+          setKeyCheckOpen(true);
+        }}
+        onDisconnect={handleDisconnect}
+        getFocusProps={getFocusProps}
+      />
+      <ClockKeyCheckDialog
+        open={keyCheckOpen}
+        onClose={() => setKeyCheckOpen(false)}
+        getFocusProps={getFocusProps}
+      />
+    </>
+  );
 
   if (libraryVisible && library) {
     return (
@@ -720,8 +858,10 @@ export const ReceiverApp: React.FC = () => {
           onOpenNotebook={(href) => sendEvent('open-notebook', { href })}
           onLibraryBrowse={(payload) => sendEvent('library-browse', payload)}
           getFocusProps={getFocusProps}
+          onOpenMenu={openMenu}
         />
         {renderSenderStaleBadge()}
+        {renderTvOverlays()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
         </div>
@@ -731,10 +871,15 @@ export const ReceiverApp: React.FC = () => {
 
   if (!sessionConnected || workbenchState.mode === 'idle') {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-background font-mono uppercase tracking-[0.5em] text-muted-foreground">
+      <div className="relative flex h-screen w-screen flex-col items-center justify-center bg-background font-mono uppercase tracking-[0.5em] text-muted-foreground">
+        <div className="absolute right-8 top-7 font-sans tracking-normal normal-case">
+          <TvMenuButton onOpen={openMenu} getFocusProps={getFocusProps} />
+        </div>
         <div className="animate-pulse">Wod.Wiki // {connectionStatus}</div>
         <div className="mt-8 flex items-center gap-4 font-mono tracking-normal normal-case">
           <ClockControlModeToggle
+            mode={controlMode}
+            onModeChange={setControlMode}
             className="font-mono text-xs text-muted-foreground"
             getFocusProps={getFocusProps}
           />
@@ -747,11 +892,7 @@ export const ReceiverApp: React.FC = () => {
             Key check
           </button>
         </div>
-        <ClockKeyCheckDialog
-          open={keyCheckOpen}
-          onClose={() => setKeyCheckOpen(false)}
-          getFocusProps={getFocusProps}
-        />
+        {renderTvOverlays()}
       </div>
     );
   }
@@ -769,9 +910,11 @@ export const ReceiverApp: React.FC = () => {
           onBlockSelect={(blockId, index) => sendSelectBlock(blockId, index)}
           onBack={library ? () => sendEvent('library-browse', { action: 'back' }) : undefined}
           backLabel={library?.activeNotebook?.title ?? 'Library'}
+          onOpenMenu={openMenu}
         />
         {renderSenderStaleBadge()}
         {renderClockBoard()}
+        {renderTvOverlays()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
         </div>
@@ -781,10 +924,13 @@ export const ReceiverApp: React.FC = () => {
 
   if (workbenchState.mode === 'review' && workbenchState.reviewData) {
     return (
-      <div className="h-screen w-screen overflow-hidden bg-background text-foreground">
+      <div className="relative h-screen w-screen overflow-hidden bg-background text-foreground">
         {dpadFlash && (
           <div className="pointer-events-none fixed inset-0 z-50 bg-primary/10 animate-in fade-in duration-150" />
         )}
+        <div className="absolute right-8 top-7 z-40">
+          <TvMenuButton onOpen={openMenu} getFocusProps={getFocusProps} />
+        </div>
         <ReceiverReviewPanel
           reviewData={workbenchState.reviewData}
           analyticsSummary={workbenchState.analyticsSummary}
@@ -793,6 +939,7 @@ export const ReceiverApp: React.FC = () => {
         />
         {renderSenderStaleBadge()}
         {renderClockBoard()}
+        {renderTvOverlays()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
         </div>
@@ -802,10 +949,17 @@ export const ReceiverApp: React.FC = () => {
 
   return (
     <PanelSizeProvider>
-      <div className="h-screen w-screen overflow-hidden bg-background text-foreground">
+      <div className="relative h-screen w-screen overflow-hidden bg-background text-foreground">
         {dpadFlash && (
           <div className="pointer-events-none fixed inset-0 z-50 bg-primary/10 animate-in fade-in duration-150" />
         )}
+        <div
+          className={`absolute right-24 top-5 z-40 transition-opacity duration-300 ${
+            controlsIdleHidden && !menuOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
+          <TvMenuButton onOpen={openMenu} getFocusProps={getFocusProps} />
+        </div>
         <ReceiverTimerPanel
           sessionFrame={sessionFrame}
           getSenderNowMs={() => activeSessionHandleRef.current?.getSenderNowMs() ?? Date.now()}
@@ -816,6 +970,7 @@ export const ReceiverApp: React.FC = () => {
           workoutTitle={effectiveTitle}
         />
         {renderSenderStaleBadge()}
+        {renderTvOverlays()}
         <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
           {connectionStatus}
         </div>

@@ -70,6 +70,7 @@ export interface CastReceiverContextLike {
     customNamespaces?: Record<string, string>;
     disableIdleTimeout?: boolean;
   }): void;
+  stop?(): void;
   addEventListener?(
     type: string | string[],
     handler: CastReceiverEventListener,

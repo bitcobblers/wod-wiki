@@ -257,6 +257,12 @@ export interface NoteEditorProps {
    */
   enableCastPreview?: boolean;
   /**
+   * Optional signal that a host-owned runtime (e.g. LandingShowcase live timer)
+   * is currently driving the Chromecast receiver, so EditorCastBridge yields
+   * while active and re-pushes preview once stopped.
+   */
+  castRuntimeActive?: boolean;
+  /**
    * Registry of custom widget components rendered inside ```widget:<name> blocks.
    * Keys are widget names (e.g. "hero"), values are React components.
    * Each registered widget replaces the fenced block with a full-width React component.
@@ -351,6 +357,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   hideDefaultCommands = false,
   enableInlineRuntime = true,
   enableCastPreview = true,
+  castRuntimeActive = false,
   extensions: extraExtensions,
   widgetComponents,
   // `onButtonAction` is part of the public contract (inline `[Label]{.button}`
@@ -2040,7 +2047,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           {shouldMountCastPreview && (
             <EditorCastBridge
               sections={sections}
-              isRuntimeActive={fullscreenTimerBlock !== null}
+              isRuntimeActive={fullscreenTimerBlock !== null || castRuntimeActive}
               editorState={activeView?.state ?? null}
               onSelectBlock={handleCastSelectBlock}
               resolveBlock={sectionToScriptBlock}

@@ -22,12 +22,14 @@ import {
   isRpcClockSnapshot,
   isRpcHeartbeat,
   isRpcLibraryState,
+  isRpcReceiverSettings,
   isRpcSessionFrame,
   normalizeClockSnapshot,
   normalizeLibraryState,
   normalizeSessionFrame,
   type RpcLibraryState,
   type RpcMessage,
+  type RpcReceiverSettings,
   type RpcSessionFrame,
   type WorkbenchDisplayState,
 } from './RpcMessages';
@@ -44,6 +46,9 @@ export interface ReceiverSessionHandle {
   onClockSnapshot(handler: (snapshot: ClockSnapshot | null) => void): () => void;
   getClockSnapshot(): ClockSnapshot | null;
   onLibraryUpdate(handler: (library: RpcLibraryState | null) => void): () => void;
+  /** Subscribe to sender-pushed receiver display settings (theme, etc.). Invoked immediately with current value. */
+  onReceiverSettings(handler: (settings: RpcReceiverSettings | null) => void): () => void;
+  getReceiverSettings(): RpcReceiverSettings | null;
   /** Subscribe to sender liveness stale state (`true` = silent >35s, `false` = fresh). Invoked immediately with current value. */
   onSenderStale(handler: (stale: boolean) => void): () => void;
   /** Whether the sender has exceeded the stale heartbeat threshold. */
@@ -98,6 +103,7 @@ export function createReceiverSession(
   let latestSessionFrame: RpcSessionFrame | null = null;
   let latestClockSnapshot: ClockSnapshot | null = null;
   let latestLibrary: RpcLibraryState | null = null;
+  let latestSettings: RpcReceiverSettings | null = null;
   let lastHeartbeatMs: number | null = null;
   let senderStale = false;
   let staleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -107,6 +113,7 @@ export function createReceiverSession(
   const sessionFrameListeners = new Set<(frame: RpcSessionFrame | null) => void>();
   const clockSnapshotListeners = new Set<(snapshot: ClockSnapshot | null) => void>();
   const libraryListeners = new Set<(library: RpcLibraryState | null) => void>();
+  const settingsListeners = new Set<(settings: RpcReceiverSettings | null) => void>();
   const senderStaleListeners = new Set<(stale: boolean) => void>();
 
   const notifyWorkbench = () => {
@@ -256,6 +263,12 @@ export function createReceiverSession(
       for (const listener of libraryListeners) listener(normalized);
       return;
     }
+
+    if (isRpcReceiverSettings(msg)) {
+      latestSettings = msg;
+      for (const listener of settingsListeners) listener(msg);
+      return;
+    }
   });
 
   const transportDisconnectedUnsub: RpcUnsubscribe = transport.onDisconnected(() => {
@@ -305,6 +318,15 @@ export function createReceiverSession(
       handler(latestLibrary);
       return () => libraryListeners.delete(handler);
     },
+    onReceiverSettings(handler) {
+      if (disposed) return () => {};
+      settingsListeners.add(handler);
+      handler(latestSettings);
+      return () => settingsListeners.delete(handler);
+    },
+    getReceiverSettings() {
+      return latestSettings;
+    },
     onSenderStale(handler) {
       if (disposed) return () => {};
       senderStaleListeners.add(handler);
@@ -340,10 +362,12 @@ export function createReceiverSession(
       sessionFrameListeners.clear();
       clockSnapshotListeners.clear();
       libraryListeners.clear();
+      settingsListeners.clear();
       senderStaleListeners.clear();
       latestSessionFrame = null;
       latestClockSnapshot = null;
       latestLibrary = null;
+      latestSettings = null;
     },
   };
 

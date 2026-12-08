@@ -10,6 +10,7 @@ import { describe, expect, it } from 'bun:test';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { LibraryCastBridge } from './LibraryCastBridge';
+import { ThemeProvider, useTheme } from '@/contexts/ThemeProvider';
 import { toLibraryEntries } from '@/hooks/useLibraryList';
 import { FakeRpcTransport } from '@/testing/transport/FakeRpcTransport';
 import { CastTransportProvider } from '@/contexts/CastTransportContext';
@@ -153,6 +154,57 @@ describe('LibraryCastBridge', () => {
             expect(last?.view).toBe('notebooks');
             expect(last?.activeNotebook).toBeNull();
         });
+    });
+
+    it('recovers from a 404/bad route via list-notebooks when mounted at router root and syncs phone theme to TV', async () => {
+        const transport = new FakeRpcTransport();
+        await transport.connect();
+        let switchTheme!: (next: 'light' | 'dark' | 'system') => void;
+        const ThemeSwitcher = () => {
+            const { setTheme } = useTheme();
+            switchTheme = setTheme;
+            return null;
+        };
+
+        render(
+            <ThemeProvider defaultTheme="light" storageKey="test-cast-theme-sync">
+                <MemoryRouter initialEntries={['/non-existent-remote-route']}>
+                    <CastTransportProvider transport={transport}>
+                        <ThemeSwitcher />
+                        <LibraryCastBridge />
+                        <Routes>
+                            <Route path="/notebooks" element={<div>notebooks-home</div>} />
+                            <Route path="*" element={<div>not-found-404</div>} />
+                        </Routes>
+                    </CastTransportProvider>
+                </MemoryRouter>
+            </ThemeProvider>,
+        );
+
+        expect(screen.getByText('not-found-404')).toBeTruthy();
+
+        // Phone theme is pushed to the TV on connect and when changed
+        await waitFor(() => {
+            const settings = transport.filter('rpc-receiver-settings');
+            expect(settings.some((m) => m.theme === 'light')).toBe(true);
+        });
+        act(() => {
+            switchTheme('dark');
+        });
+        await waitFor(() => {
+            const settings = transport.filter('rpc-receiver-settings');
+            expect(settings.at(-1)?.theme).toBe('dark');
+        });
+
+        // TV "Back to Library" (list-notebooks) escapes the 404 route cleanly
+        act(() => {
+            transport.receive(libraryBrowseEvent({ action: 'list-notebooks' }));
+        });
+        await waitFor(() => expect(screen.getByText('notebooks-home')).toBeTruthy());
+        expect(transport.filter('rpc-workbench-update').some((m) => m.mode === 'idle')).toBe(true);
+        const lastLib = transport.filter('rpc-library-state').at(-1);
+        expect(lastLib?.view).toBe('notebooks');
+        expect(lastLib?.activeNotebook).toBeNull();
     });
 });
 
