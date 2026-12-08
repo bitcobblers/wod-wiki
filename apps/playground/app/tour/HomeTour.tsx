@@ -124,7 +124,7 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
   if (prefersReducedMotion) {
     return (
       <div data-testid={TEST_IDS.tour.HOME_TOUR} className="overflow-x-clip">
-        <section id="tour-hero" data-testid={TEST_IDS.tour.HERO} className="flex flex-col items-center gap-3.5 px-5 pt-3 pb-4 text-center lg:gap-5 lg:px-10 lg:py-6">
+        <section id="tour-hero" data-testid={TEST_IDS.tour.HERO} className="flex flex-col items-center gap-3 px-5 pt-2.5 pb-4 text-center lg:gap-4 lg:px-10 lg:py-5">
           <TourHeroHeading />
           {showcaseBlock}
         </section>
@@ -144,7 +144,7 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
         ref={heroSectionRef}
         id="tour-hero"
         data-testid={TEST_IDS.tour.HERO}
-        className="relative flex min-h-[calc(100svh-129px)] flex-col items-center justify-center gap-3.5 px-5 pt-3 pb-4 text-center lg:min-h-[calc(100svh-104px)] lg:gap-5 lg:px-10 lg:py-6 xl:gap-7 xl:py-8 2xl:px-16"
+        className="relative flex min-h-[calc(100svh-129px)] flex-col items-center justify-center gap-3 px-5 pt-2.5 pb-4 text-center lg:min-h-[calc(100svh-104px)] lg:gap-4 lg:px-10 lg:py-5 xl:gap-5 xl:py-6 2xl:px-16"
       >
         <TourHeroHeading />
         {showcaseBlock}

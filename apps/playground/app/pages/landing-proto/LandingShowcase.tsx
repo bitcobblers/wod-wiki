@@ -560,8 +560,8 @@ export function LandingShowcase({
             className={cn(
               'relative w-full overflow-hidden rounded-2xl border border-border bg-card transition-[height] duration-300 motion-reduce:transition-none',
               expandedPhase !== null
-                ? 'h-[min(60vh,560px)] min-h-[460px]'
-                : 'h-[min(53vh,460px)] min-h-[390px]',
+                ? 'h-[min(64vh,580px)] min-h-[480px]'
+                : 'h-[min(56vh,490px)] min-h-[410px]',
             )}
           >
             {expandedPhase === null ? (

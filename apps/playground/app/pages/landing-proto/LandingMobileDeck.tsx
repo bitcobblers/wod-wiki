@@ -292,7 +292,7 @@ export function LandingMobileDeck({
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_MARKDOWN}
           data-active-lines={activeDocLines.join(',')}
           className={cn(
-            'flex h-[min(43dvh,370px)] min-h-[300px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(49dvh,412px)] min-h-[348px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'markdown' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -407,7 +407,7 @@ export function LandingMobileDeck({
           aria-label="Slide 2 of 3: Time It Live Timer"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_TIMER}
           className={cn(
-            'flex h-[min(43dvh,370px)] min-h-[300px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(49dvh,412px)] min-h-[348px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'timer' ? 'border-primary/45' : 'border-border',
           )}
         >
@@ -607,7 +607,7 @@ export function LandingMobileDeck({
           aria-label="Slide 3 of 3: Drill Down Session Data"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_DATA}
           className={cn(
-            'flex h-[min(43dvh,370px)] min-h-[300px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex h-[min(49dvh,412px)] min-h-[348px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
             activePhase === 'data' ? 'border-primary/45' : 'border-border',
           )}
         >
