@@ -79,12 +79,6 @@ function desktopClipPath(phase: LandingPhase): string {
   return 'polygon(70% 0%, 100% 0%, 100% 100%, 64% 100%)';
 }
 
-function desktopCarouselTransform(phase: LandingPhase): string {
-  if (phase === 'markdown') return 'translateX(16px)';
-  if (phase === 'timer') return 'translateX(calc(-73% - 16px))';
-  return 'translateX(calc(-146% - 48px))';
-}
-
 export function LandingShowcase({
   theme,
   showWalkthrough = false,
@@ -487,7 +481,6 @@ export function LandingShowcase({
   }, [cancelAutoDemo, activeExample.doc, reset]);
 
   const focusedIndex = expandedPhase !== null ? PHASE_ORDER.indexOf(expandedPhase) : -1;
-  const focusedMeta = focusedIndex >= 0 ? PHASE_META[focusedIndex]! : null;
 
   const renderMarkdownPane = (expanded: boolean, suppressExpandedTestId = false) => (
     <LandingMarkdownPane
@@ -552,21 +545,21 @@ export function LandingShowcase({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <ScriptRuntimeProvider runtime={runtime as ScriptRuntime | null}>
         {isDesktop ? (
           <div
             data-testid={TEST_IDS.LANDING_DESKTOP_STAGE}
             className={cn(
-              'relative w-full overflow-hidden rounded-2xl border border-border bg-card transition-[height] duration-300 motion-reduce:transition-none',
+              'relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card transition-[height] duration-300 motion-reduce:transition-none',
               expandedPhase !== null
-                ? 'h-[min(64vh,580px)] min-h-[480px]'
-                : 'h-[min(56vh,490px)] min-h-[410px]',
+                ? 'h-[min(72vh,660px)] min-h-[520px]'
+                : 'h-[min(58vh,510px)] min-h-[420px]',
             )}
           >
+            {/* Content starts at y=0 with zero top bar or side padding */}
             {expandedPhase === null ? (
-              <div className="relative h-full w-full">
-                {/* Slice 1: Markdown */}
+              <div className="relative min-h-0 flex-1 w-full">
                 <section
                   aria-label="Markdown phase"
                   style={{ clipPath: desktopClipPath('markdown') }}
@@ -576,8 +569,6 @@ export function LandingShowcase({
                     {renderMarkdownPane(false)}
                   </div>
                 </section>
-
-                {/* Slice 2: Timer */}
                 <section
                   aria-label="Timer phase"
                   style={{ clipPath: desktopClipPath('timer') }}
@@ -587,8 +578,6 @@ export function LandingShowcase({
                     {renderTimerPane(false)}
                   </div>
                 </section>
-
-                {/* Slice 3: Data */}
                 <section
                   aria-label="Data phase"
                   style={{ clipPath: desktopClipPath('data') }}
@@ -598,8 +587,6 @@ export function LandingShowcase({
                     {renderDataPane(false)}
                   </div>
                 </section>
-
-                {/* Crisp SVG diagonal seam hairlines */}
                 <svg
                   viewBox="0 0 100 100"
                   preserveAspectRatio="none"
@@ -629,130 +616,131 @@ export function LandingShowcase({
                 </svg>
               </div>
             ) : (
-              <>
-                <div className="relative z-30 flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2">
-                  <div className="flex items-center gap-2.5">
+              <div
+                data-testid={TEST_IDS.LANDING_DESKTOP_CAROUSEL}
+                className="relative min-h-0 flex-1 w-full bg-card"
+              >
+                {expandedPhase === 'markdown' && renderMarkdownPane(true)}
+                {expandedPhase === 'timer' && renderTimerPane(true)}
+                {expandedPhase === 'data' && renderDataPane(true)}
+              </div>
+            )}
+
+            {/* Single Integrated Slim Bottom Dock */}
+            <div className="relative z-30 flex min-h-[38px] shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/30 px-2.5 py-1">
+              <div className="flex items-center gap-1.5">
+                {expandedPhase !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => expandPhase(null, true)}
+                    data-testid={TEST_IDS.LANDING_COLLAPSE_STAGE}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                  >
+                    <ArrowLeft className="size-3.5" aria-hidden="true" />
+                    <span>All 3 Phases</span>
+                  </button>
+                ) : (
+                  <span className="px-2 font-mono text-[11px] text-muted-foreground">
+                    Click a phase to expand
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {expandedPhase !== null && (
+                  <button
+                    type="button"
+                    disabled={focusedIndex <= 0}
+                    onClick={() => {
+                      const prev = PHASE_ORDER[focusedIndex - 1];
+                      if (prev) expandPhase(prev, true);
+                    }}
+                    data-testid={
+                      focusedIndex > 0 ? TEST_IDS.LANDING_DESKTOP_CAROUSEL_PREV : undefined
+                    }
+                    aria-label="Previous phase"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                  >
+                    <ChevronLeft className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+
+                <div
+                  role="tablist"
+                  aria-label="Workout phases"
+                  className="inline-flex items-center gap-1"
+                >
+                  {PHASE_META.map((item) => {
+                    const isSelected = expandedPhase === item.phase;
+                    return (
+                      <button
+                        key={item.phase}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => togglePhase(item.phase)}
+                        data-testid={`landing-pill-${item.phase}`}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 border-b-2 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+                          isSelected
+                            ? 'border-primary text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {item.icon}
+                        <span>{item.label}</span>
+                        {item.phase === 'data' && liveEvents.length > 0 && (
+                          <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                            ({liveEvents.length})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {expandedPhase !== null && (
+                  <button
+                    type="button"
+                    disabled={focusedIndex >= PHASE_ORDER.length - 1}
+                    onClick={() => {
+                      const nextP = PHASE_ORDER[focusedIndex + 1];
+                      if (nextP) expandPhase(nextP, true);
+                    }}
+                    data-testid={
+                      focusedIndex < PHASE_ORDER.length - 1
+                        ? TEST_IDS.LANDING_DESKTOP_CAROUSEL_NEXT
+                        : undefined
+                    }
+                    aria-label="Next phase"
+                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                  >
+                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {formatTimeMMSS(status === 'idle' ? 0 : elapsedTime)}
+                </span>
+                {expandedPhase !== null &&
+                  expandedPhase !== 'timer' &&
+                  canNext &&
+                  status !== 'idle' && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
-                      onClick={() => expandPhase(null, true)}
-                      data-testid={TEST_IDS.LANDING_COLLAPSE_STAGE}
-                      className="min-h-9 gap-1.5 rounded-full"
+                      onClick={handleUserNext}
+                      className="h-7 min-h-7 gap-1 rounded-md px-2 text-xs"
                     >
-                      <ArrowLeft className="size-3.5" aria-hidden="true" />
-                      <span>All 3 Phases</span>
+                      <span>Next</span>
+                      <SkipForward className="size-3" aria-hidden="true" />
                     </Button>
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {focusedIndex + 1}/3
-                    </span>
-                    <span className="text-xs font-semibold text-foreground">
-                      {focusedMeta?.expandedTitle}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="font-mono text-muted-foreground tabular-nums">
-                      {formatTimeMMSS(status === 'idle' ? 0 : elapsedTime)}
-                    </span>
-                    {expandedPhase !== 'timer' && canNext && status !== 'idle' && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleUserNext}
-                        className="min-h-8 gap-1 rounded-full px-3 text-xs"
-                      >
-                        <span>Next</span>
-                        <SkipForward className="size-3" aria-hidden="true" />
-                      </Button>
-                    )}
-                    <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
-                      {liveEvents.length} {liveEvents.length === 1 ? 'record' : 'records'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Focused Desktop Peeking Carousel */}
-                <div
-                  data-testid={TEST_IDS.LANDING_DESKTOP_CAROUSEL}
-                  className="relative h-[calc(100%-49px)] w-full overflow-clip bg-muted/20 py-3"
-                >
-                  <div
-                    style={{ transform: desktopCarouselTransform(expandedPhase) }}
-                    className="flex h-full gap-4 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-                  >
-                    {PHASE_META.map((meta, slideIndex) => {
-                      const isActive = slideIndex === focusedIndex;
-                      const isAdjacentPrev = slideIndex === focusedIndex - 1;
-                      const isAdjacentNext = slideIndex === focusedIndex + 1;
-                      const suppress = !isActive;
-
-                      return (
-                        <section
-                          key={meta.phase}
-                          aria-label={meta.expandedTitle}
-                          className={cn(
-                            'relative h-full w-[82%] shrink-0 overflow-hidden rounded-xl border bg-card transition-[opacity,border-color] duration-300 motion-reduce:transition-none',
-                            isActive
-                              ? 'border-primary/45 opacity-100 shadow-sm'
-                              : 'border-border opacity-80 hover:opacity-95',
-                          )}
-                        >
-                          <div
-                            inert={suppress || undefined}
-                            aria-hidden={suppress || undefined}
-                            className="h-full w-full"
-                          >
-                            {meta.phase === 'markdown' && renderMarkdownPane(true, suppress)}
-                            {meta.phase === 'timer' && renderTimerPane(true, suppress)}
-                            {meta.phase === 'data' && renderDataPane(true, suppress)}
-                          </div>
-
-                          {(isAdjacentPrev || isAdjacentNext) && (
-                            <button
-                              type="button"
-                              onClick={() => expandPhase(meta.phase, true)}
-                              data-testid={
-                                isAdjacentPrev
-                                  ? TEST_IDS.LANDING_DESKTOP_CAROUSEL_PREV
-                                  : TEST_IDS.LANDING_DESKTOP_CAROUSEL_NEXT
-                              }
-                              aria-label={
-                                isAdjacentPrev
-                                  ? `Open previous phase: ${meta.label}`
-                                  : `Open next phase: ${meta.label}`
-                              }
-                              className={cn(
-                                'group/peek absolute inset-y-0 z-20 flex w-20 cursor-pointer items-center bg-card/45 backdrop-blur-[1px] transition-colors hover:bg-card/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
-                                isAdjacentPrev ? 'right-0 justify-end pr-2' : 'left-0 justify-start pl-2',
-                              )}
-                            >
-                              <span className="inline-flex flex-col items-center gap-1 rounded-xl border border-border bg-card/95 px-2 py-2.5 text-center shadow-sm transition-colors group-hover/peek:border-primary group-hover/peek:bg-card">
-                                {isAdjacentPrev ? (
-                                  <ChevronLeft
-                                    className="size-4 text-primary"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <ChevronRight
-                                    className="size-4 text-primary"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                <span className="text-[11px] font-semibold leading-tight text-foreground">
-                                  {meta.label}
-                                </span>
-                              </span>
-                            </button>
-                          )}
-                        </section>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
+                  )}
+              </div>
+            </div>
           </div>
         ) : (
           <LandingMobileDeck
@@ -791,46 +779,6 @@ export function LandingShowcase({
           />
         )}
       </ScriptRuntimeProvider>
-
-      {/* Horizontal base line + 3 aligned pill buttons under the stage (desktop only) */}
-      <div className="hidden lg:block border-t border-border pt-3.5">
-        <div className="grid grid-cols-3 gap-4 px-2">
-          {PHASE_META.map((item) => {
-            const isSelected = expandedPhase === item.phase;
-            return (
-              <div key={item.phase} className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => togglePhase(item.phase)}
-                  aria-pressed={isSelected}
-                  data-testid={`landing-pill-${item.phase}`}
-                  className={cn(
-                    'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border px-6 py-2 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                    isSelected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-field-border bg-card text-foreground hover:bg-muted',
-                  )}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                  {item.phase === 'data' && liveEvents.length > 0 && (
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums',
-                        isSelected
-                          ? 'bg-primary-foreground/20 text-primary-foreground'
-                          : 'bg-primary/12 text-primary',
-                      )}
-                    >
-                      {liveEvents.length}
-                    </span>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       {showWalkthrough && (
         <LandingWalkthroughBar

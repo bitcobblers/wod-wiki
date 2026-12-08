@@ -105,50 +105,58 @@ export function AppRail({
       }
     >
       {/* Brand logo — single Home trigger */}
-      <button
-        type="button"
-        onClick={() => {
-          closeDrawer()
-          dispatch({ type: 'SET_ACTIVE_L1', id: 'home' })
-          void navigate('/')
-        }}
-        title="Wod Wiki home"
-        aria-label="Wod Wiki home"
-        aria-current={isHomeActive ? 'page' : undefined}
-        data-testid={TEST_IDS.NAV_L1_HOME}
+      <div
         className={
           isMobileList
-            ? cn(mobileRowClass(isHomeActive), 'shrink-0')
-            : cn(
-                'group relative grid size-10 shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
-                isHomeActive
-                  ? 'bg-primary/12 text-primary ring-1 ring-primary/25'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              )
+            ? 'w-full'
+            : 'flex w-full flex-col items-center -mt-3 pt-3 pb-2.5 bg-muted/35'
         }
       >
-        <WodWikiMark
-          size={isMobileList ? 24 : 32}
-          className={cn(
-            'shrink-0 shadow-xs shadow-black/15',
-            isMobileList ? 'size-6 rounded-[6px]' : 'size-8 rounded-[8px]',
+        <button
+          type="button"
+          onClick={() => {
+            closeDrawer()
+            dispatch({ type: 'SET_ACTIVE_L1', id: 'home' })
+            void navigate('/')
+          }}
+          title="Wod Wiki home"
+          aria-label="Wod Wiki home"
+          aria-current={isHomeActive ? 'page' : undefined}
+          data-testid={TEST_IDS.NAV_L1_HOME}
+          className={
+            isMobileList
+              ? cn(mobileRowClass(isHomeActive), 'shrink-0')
+              : cn(
+                  'group relative grid size-10 shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+                  isHomeActive
+                    ? 'bg-primary/12 text-primary ring-1 ring-primary/25'
+                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                )
+          }
+        >
+          <WodWikiMark
+            size={isMobileList ? 24 : 32}
+            className={cn(
+              'shrink-0 shadow-xs shadow-black/15',
+              isMobileList ? 'size-6 rounded-[6px]' : 'size-8 rounded-[8px]',
+            )}
+          />
+          {isMobileList ? (
+            <span className="min-w-0 flex-1 truncate">Home</span>
+          ) : (
+            <>
+              <span className="sr-only">Wod Wiki home</span>
+              {/* Positioned below the brand icon inside the rail column so it never overlaps L2 headings. */}
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 z-50 mt-1.5 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity motion-reduce:transition-none group-focus-within:opacity-100 group-hover:opacity-100"
+              >
+                Wod Wiki home
+              </span>
+            </>
           )}
-        />
-        {isMobileList ? (
-          <span className="min-w-0 flex-1 truncate">Home</span>
-        ) : (
-          <>
-            <span className="sr-only">Wod Wiki home</span>
-            {/* Positioned below the brand icon inside the rail column so it never overlaps L2 headings. */}
-            <span
-              role="tooltip"
-              className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 z-50 mt-1.5 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity motion-reduce:transition-none group-focus-within:opacity-100 group-hover:opacity-100"
-            >
-              Wod Wiki home
-            </span>
-          </>
-        )}
-      </button>
+        </button>
+      </div>
 
       {items.length > 0 && (
         <hr
@@ -157,7 +165,7 @@ export function AppRail({
           className={
             isMobileList
               ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
-              : 'my-2 h-px w-8 shrink-0 border-0 bg-border/80'
+              : 'm-0 h-px w-full shrink-0 border-0 bg-border/85'
           }
         />
       )}
@@ -167,7 +175,7 @@ export function AppRail({
         className={
           isMobileList
             ? 'flex w-full flex-col gap-0.5'
-            : 'flex w-full flex-col items-center gap-1'
+            : 'flex w-full flex-col items-center gap-1 pt-2'
         }
       >
         {items.map((item, idx) => {
@@ -188,7 +196,7 @@ export function AppRail({
                   className={
                     isMobileList
                       ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
-                      : 'my-1 h-px w-8 shrink-0 border-0 bg-border/80'
+                      : 'my-1.5 h-px w-full shrink-0 border-0 bg-border/75'
                   }
                 />
               )}
@@ -235,7 +243,7 @@ export function AppRail({
         className={
           isMobileList
             ? 'my-1.5 h-px w-full shrink-0 border-0 bg-border/80'
-            : 'my-2 h-px w-8 shrink-0 border-0 bg-border/80'
+            : 'm-0 h-px w-full shrink-0 border-0 bg-border/85'
         }
       />
 
@@ -243,7 +251,7 @@ export function AppRail({
         className={
           isMobileList
             ? 'flex w-full flex-col gap-0.5'
-            : 'flex w-full flex-col items-center gap-1'
+            : 'flex w-full flex-col items-center gap-1 -mb-3 pt-2.5 pb-3 bg-muted/35'
         }
       >
         <button
