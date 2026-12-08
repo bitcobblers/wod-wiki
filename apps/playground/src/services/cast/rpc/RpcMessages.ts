@@ -444,18 +444,121 @@ export interface RpcLibraryEntry {
     href: string;
     /** Rows present locally — shown as a count on the TV listing. */
     itemCount: number;
+    description?: string;
+    sourceLabel?: string;
+    origin?: 'core' | 'feed' | 'user';
+    runnableCount?: number;
+    latestDate?: string;
+    firstDate?: string;
+    categories?: string[];
+    previewTitles?: string[];
+}
+
+export type RpcLibrarySort = 'newest' | 'oldest' | 'title-asc' | 'title-desc';
+
+export interface RpcLibraryFilter {
+    runnableOnly?: boolean;
+    tag?: string | null;
+    jump?: string | null;
+}
+
+export interface RpcLibraryTagFacet {
+    tag: string;
+    count: number;
+}
+
+export interface RpcLibraryJumpBucket {
+    key: string;
+    label: string;
+    count: number;
+    firstIndex: number;
+}
+
+export interface RpcNotebookNoteSummary {
+    noteId: string;
+    title: string;
+    href: string;
+    date?: string;
+    tags?: string[];
+    blockCount: number;
+    runnableCount: number;
+    timerHint?: string;
+    contentPreview?: string;
+}
+
+export interface RpcNotebookBrowseState {
+    notebookId: string;
+    title: string;
+    description?: string;
+    sourceLabel?: string;
+    href: string;
+    sort: RpcLibrarySort;
+    filter: RpcLibraryFilter;
+    availableTags: RpcLibraryTagFacet[];
+    jumpBuckets: RpcLibraryJumpBucket[];
+    totalCount: number;
+    filteredCount: number;
+    offset: number;
+    limit: number;
+    items: RpcNotebookNoteSummary[];
 }
 
 /**
- * Library list (browser → receiver).
+ * Library list & active notebook browse state (browser → receiver).
  *
- * Pushed by the sender on session connect and whenever the local corpus
- * changes. The receiver renders it whenever the workbench has nothing
- * workout-shaped to display (idle, or a preview with no blocks).
+ * Pushed by the sender on session connect and whenever the local corpus or
+ * active notebook query changes. The receiver renders it whenever the
+ * workbench has nothing workout-shaped to display (idle, or a preview with
+ * no blocks).
  */
 export interface RpcLibraryState {
     type: 'rpc-library-state';
     entries: RpcLibraryEntry[];
+    view?: 'notebooks' | 'notebook';
+    activeNotebook?: RpcNotebookBrowseState | null;
+}
+
+const VALID_LIBRARY_SORTS: ReadonlySet<string> = new Set([
+    'newest',
+    'oldest',
+    'title-asc',
+    'title-desc',
+]);
+
+function isSenderRelativeHref(value: unknown): value is string {
+    return isNonEmptyString(value) && value.startsWith('/') && !value.startsWith('//');
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isValidNotebookNoteSummary(item: unknown): item is RpcNotebookNoteSummary {
+    if (typeof item !== 'object' || item === null) return false;
+    const n = item as RpcNotebookNoteSummary;
+    return isNonEmptyString(n.noteId)
+        && isNonEmptyString(n.title)
+        && isSenderRelativeHref(n.href)
+        && isNonNegativeNumber(n.blockCount)
+        && isNonNegativeNumber(n.runnableCount);
+}
+
+function isValidNotebookBrowseState(nb: unknown): nb is RpcNotebookBrowseState {
+    if (typeof nb !== 'object' || nb === null) return false;
+    const b = nb as RpcNotebookBrowseState;
+    if (!isNonEmptyString(b.notebookId)
+        || !isNonEmptyString(b.title)
+        || !isSenderRelativeHref(b.href)
+        || typeof b.sort !== 'string'
+        || !VALID_LIBRARY_SORTS.has(b.sort)
+        || !isNonNegativeNumber(b.totalCount)
+        || !isNonNegativeNumber(b.filteredCount)
+        || !isNonNegativeNumber(b.offset)
+        || !isNonNegativeNumber(b.limit)
+        || !Array.isArray(b.items)) {
+        return false;
+    }
+    return b.items.every(isValidNotebookNoteSummary);
 }
 
 /** Structural guard for `RpcLibraryState` messages arriving from the sender. */
@@ -463,7 +566,7 @@ export function isRpcLibraryState(message: RpcMessage): message is RpcLibrarySta
     if (typeof message !== 'object' || message === null) return false;
     const msg = message as RpcMessage & Record<string, unknown>;
     if (msg.type !== 'rpc-library-state' || !Array.isArray(msg.entries)) return false;
-    return msg.entries.every((entry) => {
+    const entriesValid = msg.entries.every((entry) => {
         if (typeof entry !== 'object' || entry === null) return false;
         const e = entry as RpcLibraryEntry;
         return isNonEmptyString(e.notebookId)
@@ -471,6 +574,39 @@ export function isRpcLibraryState(message: RpcMessage): message is RpcLibrarySta
             && isNonEmptyString(e.href)
             && typeof e.itemCount === 'number';
     });
+    if (!entriesValid) return false;
+    if (msg.view !== undefined && msg.view !== 'notebooks' && msg.view !== 'notebook') {
+        return false;
+    }
+    if (msg.activeNotebook !== undefined && msg.activeNotebook !== null) {
+        if (!isValidNotebookBrowseState(msg.activeNotebook)) return false;
+    }
+    return true;
+}
+
+/**
+ * Normalize an incoming `RpcLibraryState` after Cast wire deserialization.
+ * Restores optional collections stripped or nulled across Android Chrome's
+ * Cast bridge.
+ */
+export function normalizeLibraryState(state: RpcLibraryState): RpcLibraryState {
+    if (!state.activeNotebook) {
+        return {
+            ...state,
+            activeNotebook: state.activeNotebook ?? null,
+        };
+    }
+    const nb = state.activeNotebook;
+    return {
+        ...state,
+        activeNotebook: {
+            ...nb,
+            filter: nb.filter ?? {},
+            availableTags: Array.isArray(nb.availableTags) ? nb.availableTags : [],
+            jumpBuckets: Array.isArray(nb.jumpBuckets) ? nb.jumpBuckets : [],
+            items: Array.isArray(nb.items) ? nb.items : [],
+        },
+    };
 }
 
 /**
@@ -482,9 +618,101 @@ export function isRpcLibraryState(message: RpcMessage): message is RpcLibrarySta
 export function parseOpenNotebookPayload(data: unknown): { href: string } | null {
     if (typeof data !== 'object' || data === null) return null;
     const href = (data as Record<string, unknown>).href;
-    if (!isNonEmptyString(href)) return null;
-    if (!href.startsWith('/') || href.startsWith('//')) return null;
+    if (!isSenderRelativeHref(href)) return null;
     return { href };
+}
+
+export type LibraryBrowseAction =
+    | 'list-notebooks'
+    | 'open-notebook'
+    | 'set-query'
+    | 'open-note'
+    | 'back';
+
+export interface LibraryBrowseEventPayload {
+    action: LibraryBrowseAction;
+    notebookId?: string;
+    href?: string;
+    sort?: RpcLibrarySort;
+    filter?: RpcLibraryFilter;
+    offset?: number;
+}
+
+const VALID_BROWSE_ACTIONS: ReadonlySet<string> = new Set([
+    'list-notebooks',
+    'open-notebook',
+    'set-query',
+    'open-note',
+    'back',
+]);
+
+/**
+ * Validate a `library-browse` rpc-event payload from the receiver at the cast
+ * boundary. Drops malformed actions, off-origin hrefs, invalid sort keys,
+ * negative/non-integer offsets, and oversized strings.
+ */
+export function parseLibraryBrowsePayload(data: unknown): LibraryBrowseEventPayload | null {
+    if (typeof data !== 'object' || data === null) return null;
+    const raw = data as Record<string, unknown>;
+    if (typeof raw.action !== 'string' || !VALID_BROWSE_ACTIONS.has(raw.action)) {
+        return null;
+    }
+    const action = raw.action as LibraryBrowseAction;
+    const out: LibraryBrowseEventPayload = { action };
+
+    if (raw.notebookId !== undefined) {
+        if (!isNonEmptyString(raw.notebookId)) return null;
+        out.notebookId = raw.notebookId;
+    }
+    if (raw.href !== undefined) {
+        if (!isSenderRelativeHref(raw.href)) return null;
+        out.href = raw.href;
+    }
+    if (raw.sort !== undefined) {
+        if (typeof raw.sort !== 'string' || !VALID_LIBRARY_SORTS.has(raw.sort)) return null;
+        out.sort = raw.sort as RpcLibrarySort;
+    }
+    if (raw.offset !== undefined) {
+        if (typeof raw.offset !== 'number' || !Number.isInteger(raw.offset) || raw.offset < 0) {
+            return null;
+        }
+        out.offset = raw.offset;
+    }
+    if (raw.filter !== undefined) {
+        if (typeof raw.filter !== 'object' || raw.filter === null || Array.isArray(raw.filter)) {
+            return null;
+        }
+        const rf = raw.filter as Record<string, unknown>;
+        const filter: RpcLibraryFilter = {};
+        if (rf.runnableOnly !== undefined) {
+            if (typeof rf.runnableOnly !== 'boolean') return null;
+            filter.runnableOnly = rf.runnableOnly;
+        }
+        if (rf.tag !== undefined) {
+            if (rf.tag === null) {
+                filter.tag = null;
+            } else if (isNonEmptyString(rf.tag)) {
+                filter.tag = rf.tag;
+            } else {
+                return null;
+            }
+        }
+        if (rf.jump !== undefined) {
+            if (rf.jump === null) {
+                filter.jump = null;
+            } else if (isNonEmptyString(rf.jump)) {
+                filter.jump = rf.jump;
+            } else {
+                return null;
+            }
+        }
+        out.filter = filter;
+    }
+
+    if (action === 'open-notebook' && !out.notebookId && !out.href) return null;
+    if (action === 'open-note' && !out.href) return null;
+
+    return out;
 }
 
 /**

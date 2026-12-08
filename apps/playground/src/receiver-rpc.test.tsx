@@ -442,4 +442,82 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
 
         env.cleanup();
     });
+
+    it('renders drilled-in notebook library state and dispatches library-browse back events from Preview and Notebook views', () => {
+        const env = createFakeReceiverCastEnv();
+        const { getByRole, getByText } = render(<ReceiverApp />);
+
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-library-state',
+                view: 'notebook',
+                entries: [
+                    {
+                        notebookId: 'girls',
+                        title: 'The Girls Benchmarks',
+                        href: '/notebook/girls',
+                        itemCount: 1,
+                    },
+                ],
+                activeNotebook: {
+                    notebookId: 'girls',
+                    title: 'The Girls Benchmarks',
+                    href: '/notebook/girls',
+                    sort: 'title-asc',
+                    filter: {},
+                    availableTags: [],
+                    jumpBuckets: [],
+                    totalCount: 1,
+                    filteredCount: 1,
+                    offset: 0,
+                    limit: 24,
+                    items: [
+                        {
+                            noteId: 'fran',
+                            title: 'Fran',
+                            href: '/notebook/girls/fran',
+                            blockCount: 1,
+                            runnableCount: 1,
+                        },
+                    ],
+                },
+            }, 'sender-1');
+        });
+
+        expect(getByRole('heading', { name: 'The Girls Benchmarks' })).toBeTruthy();
+
+        // Escape in drilled-in notebook asks browser to return to notebooks list
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'list-notebooks';
+        })).toBe(true);
+
+        // Entering preview mode renders back button and Escape dispatches action: 'back'
+        act(() => {
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Fran',
+                    blocks: [{ id: 'b1', title: '21-15-9', statementCount: 3 }],
+                },
+            }, 'sender-1');
+        });
+        expect(getByText('21-15-9')).toBeTruthy();
+
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        expect(env.sent.some((s) => {
+            const m = s.message as { type?: string; name?: string; data?: { action?: string } };
+            return m.type === 'rpc-event' && m.name === 'library-browse' && m.data?.action === 'back';
+        })).toBe(true);
+
+        env.cleanup();
+    });
 });

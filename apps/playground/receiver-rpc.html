@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -21,7 +21,7 @@
 
     <style>
         body {
-            background-color: #000; /* Match bg-black */
+            background-color: #2e3440; /* Arctic Frost fallback before stylesheet loads */
             margin: 0;
             overflow: hidden;
         }
@@ -32,7 +32,7 @@
             left: 0;
             width: 100vw;
             height: 100vh;
-            background: #000;
+            background: #2e3440;
             z-index: 99999;
             display: flex;
             flex-direction: column;
@@ -76,7 +76,7 @@
         }
     </style>
 </head>
-<body class="bg-black text-white overflow-hidden h-screen w-screen">
+<body class="bg-background text-foreground overflow-hidden h-screen w-screen">
     <div id="initial-loader">
         <svg class="loader-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="56" height="56" aria-hidden="true">
             <rect x="0" y="0" width="32" height="32" rx="8" fill="#49698d" />

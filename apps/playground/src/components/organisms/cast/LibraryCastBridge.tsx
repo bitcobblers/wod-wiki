@@ -1,42 +1,98 @@
 /**
- * LibraryCastBridge — renderless component that pushes the notebook library
- * to the Chromecast receiver and routes the browser when the receiver picks
- * an entry.
- *
- * Placement: inside Workbench, alongside WorkbenchCastBridge. While a cast
- * session is active the receiver shows this listing whenever the workbench
- * has nothing workout-shaped to display (idle, or a preview with no blocks)
- * — the "cast and walk away" entry point: pick a notebook from the couch,
- * the browser routes to it, and the existing block-selection / timer flow
- * takes over.
- *
- * The list mirrors the home gallery exactly: same `buildFeedCatalog`
- * inputs, same default sort. Only installed feeds with local rows are
- * offered — a couch cannot import a package.
+ * LibraryCastBridge — renderless component that pushes the subscribed notebook
+ * library and drilled-in notebook query state to the Chromecast receiver and
+ * keeps the connected browser live-synced with TV remote navigation.
  */
 
-import { useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useCastTransport } from '@/contexts/CastTransportContext';
-import { useLibraryList } from '@/hooks/useLibraryList';
-import { parseOpenNotebookPayload, sharedCastSessionManager } from '@/hooks/useCastSignaling';
+import { useSubscribedCastLibrary } from '@/hooks/useLibraryList';
+import {
+    buildNotebookBrowseState,
+    defaultLibrarySortForNotes,
+    parseLibraryBrowsePayload,
+    parseOpenNotebookPayload,
+    resolveRouteNotebookSlug,
+    resolveRouteParentNotebookSlug,
+    sharedCastSessionManager,
+    type CastLibraryQuery,
+} from '@/hooks/useCastSignaling';
 import type { RpcLibraryState, RpcMessage } from '@/services/cast/rpc/RpcMessages';
+
+function isNoteLikePathname(pathname: string): boolean {
+    if (resolveRouteNotebookSlug(pathname) !== null) return false;
+    if (resolveRouteParentNotebookSlug(pathname) !== null) return true;
+    return (
+        pathname.startsWith('/note/') ||
+        pathname.startsWith('/playground/') ||
+        pathname.startsWith('/page/') ||
+        pathname.startsWith('/day/')
+    );
+}
 
 export const LibraryCastBridge: React.FC = () => {
     const castTransport = useCastTransport();
     const navigate = useNavigate();
-    const entries = useLibraryList();
+    const location = useLocation();
+    const { entries, getNotesForNotebook } = useSubscribedCastLibrary();
 
-    // Fingerprint of the last pushed list — avoids redundant sends, and
-    // resets on disconnect or resync so reconnect/wake re-pushes the list.
+    const [queriesByNotebook, setQueriesByNotebook] = useState<Record<string, CastLibraryQuery>>({});
+    const lastNotebookSlugRef = useRef<string | null>(null);
+    const wasNoteRouteRef = useRef(false);
     const lastFingerprintRef = useRef('');
+
+    const activeSlug = resolveRouteNotebookSlug(location.pathname);
+    const parentSlug = resolveRouteParentNotebookSlug(location.pathname);
+    if (activeSlug) {
+        lastNotebookSlugRef.current = activeSlug;
+    } else if (parentSlug) {
+        lastNotebookSlugRef.current = parentSlug;
+    }
+
+    const buildLibraryState = useCallback((): RpcLibraryState => {
+        if (!activeSlug) {
+            return {
+                type: 'rpc-library-state',
+                entries,
+                view: 'notebooks',
+                activeNotebook: null,
+            };
+        }
+
+        const notes = getNotesForNotebook(activeSlug);
+        const entry = entries.find((item) => item.notebookId === activeSlug) ?? {
+            notebookId: activeSlug,
+            title:
+                activeSlug === 'journal'
+                    ? 'Journal'
+                    : activeSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+            href: activeSlug === 'journal' ? '/journal' : `/notebook/${encodeURIComponent(activeSlug)}`,
+            itemCount: notes.length,
+        };
+        const query = queriesByNotebook[activeSlug] ?? {
+            sort: defaultLibrarySortForNotes(notes),
+            filter: {},
+        };
+
+        return {
+            type: 'rpc-library-state',
+            entries,
+            view: 'notebook',
+            activeNotebook: buildNotebookBrowseState({
+                notebook: entry,
+                notes,
+                query,
+            }),
+        };
+    }, [activeSlug, entries, getNotesForNotebook, queriesByNotebook]);
 
     const pushLibrary = useCallback((force = false) => {
         if (!castTransport?.connected) {
             lastFingerprintRef.current = '';
             return;
         }
-        const message: RpcLibraryState = { type: 'rpc-library-state', entries };
+        const message = buildLibraryState();
         const fingerprint = JSON.stringify(message);
         if (!force && fingerprint === lastFingerprintRef.current) return;
         lastFingerprintRef.current = fingerprint;
@@ -45,7 +101,19 @@ export const LibraryCastBridge: React.FC = () => {
         } catch (err) {
             console.warn('[LibraryCastBridge] Failed to send library state:', err);
         }
-    }, [castTransport, entries]);
+    }, [castTransport, buildLibraryState]);
+
+    useEffect(() => {
+        const isNote = isNoteLikePathname(location.pathname);
+        if (wasNoteRouteRef.current && !isNote && castTransport?.connected) {
+            try {
+                castTransport.send({ type: 'rpc-workbench-update', mode: 'idle' });
+            } catch {
+                // Ignore transient disconnect
+            }
+        }
+        wasNoteRouteRef.current = isNote;
+    }, [location.pathname, castTransport]);
 
     useEffect(() => {
         pushLibrary(false);
@@ -57,22 +125,93 @@ export const LibraryCastBridge: React.FC = () => {
         });
     }, [pushLibrary]);
 
-    // Receiver picked an entry from the couch: route the browser to it.
-    // Payload is validated at the cast boundary — only sender-relative
-    // routes pass, so a hostile payload cannot navigate off-app.
     useEffect(() => {
         if (!castTransport?.connected) return;
         const unsub = castTransport.onMessage((message: RpcMessage) => {
-            if (message.type !== 'rpc-event' || message.name !== 'open-notebook') return;
-            const payload = parseOpenNotebookPayload(message.data);
-            if (!payload) {
-                console.warn('[LibraryCastBridge] Dropped malformed open-notebook payload');
+            if (message.type !== 'rpc-event') return;
+
+            if (message.name === 'open-notebook') {
+                const payload = parseOpenNotebookPayload(message.data);
+                if (!payload) {
+                    console.warn('[LibraryCastBridge] Dropped malformed open-notebook payload');
+                    return;
+                }
+                void navigate(payload.href);
                 return;
             }
-            void navigate(payload.href);
+
+            if (message.name !== 'library-browse') return;
+            const payload = parseLibraryBrowsePayload(message.data);
+            if (!payload) {
+                console.warn('[LibraryCastBridge] Dropped malformed library-browse payload');
+                return;
+            }
+
+            switch (payload.action) {
+                case 'list-notebooks': {
+                    void navigate('/notebooks');
+                    return;
+                }
+                case 'open-notebook': {
+                    const targetHref =
+                        payload.href ??
+                        (payload.notebookId === 'journal'
+                            ? '/journal'
+                            : `/notebook/${encodeURIComponent(payload.notebookId!)}`);
+                    const slug = payload.notebookId ?? resolveRouteNotebookSlug(targetHref);
+                    if (slug) lastNotebookSlugRef.current = slug;
+                    void navigate(targetHref);
+                    return;
+                }
+                case 'set-query': {
+                    const targetSlug = payload.notebookId ?? activeSlug ?? lastNotebookSlugRef.current;
+                    if (!targetSlug) return;
+                    setQueriesByNotebook((current) => {
+                        const prev = current[targetSlug] ?? {
+                            sort: defaultLibrarySortForNotes(getNotesForNotebook(targetSlug)),
+                            filter: {},
+                        };
+                        return {
+                            ...current,
+                            [targetSlug]: {
+                                sort: payload.sort ?? prev.sort,
+                                filter: payload.filter ?? prev.filter,
+                                offset: payload.offset,
+                            },
+                        };
+                    });
+                    return;
+                }
+                case 'open-note': {
+                    if (activeSlug || parentSlug) {
+                        lastNotebookSlugRef.current = activeSlug ?? parentSlug;
+                    }
+                    if (payload.href) {
+                        void navigate(payload.href);
+                    }
+                    return;
+                }
+                case 'back': {
+                    if (activeSlug) {
+                        void navigate('/notebooks');
+                        return;
+                    }
+                    const fallbackSlug = parentSlug ?? lastNotebookSlugRef.current;
+                    if (fallbackSlug) {
+                        void navigate(
+                            fallbackSlug === 'journal'
+                                ? '/journal'
+                                : `/notebook/${encodeURIComponent(fallbackSlug)}`,
+                        );
+                    } else {
+                        void navigate('/notebooks');
+                    }
+                    return;
+                }
+            }
         });
         return unsub;
-    }, [castTransport, navigate]);
+    }, [castTransport, navigate, activeSlug, parentSlug, getNotesForNotebook]);
 
     return null;
 };

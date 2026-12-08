@@ -24,6 +24,7 @@ import {
   isRpcLibraryState,
   isRpcSessionFrame,
   normalizeClockSnapshot,
+  normalizeLibraryState,
   normalizeSessionFrame,
   type RpcLibraryState,
   type RpcMessage,
@@ -250,8 +251,9 @@ export function createReceiverSession(
     }
 
     if (isRpcLibraryState(msg)) {
-      latestLibrary = msg;
-      for (const listener of libraryListeners) listener(msg);
+      const normalized = normalizeLibraryState(msg);
+      latestLibrary = normalized;
+      for (const listener of libraryListeners) listener(normalized);
       return;
     }
   });

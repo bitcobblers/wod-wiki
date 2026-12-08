@@ -22,15 +22,22 @@ function openNotebookEvent(data: unknown): RpcMessage {
     return { type: 'rpc-event', name: 'open-notebook', timestamp: Date.now(), data } as unknown as RpcMessage;
 }
 
-async function connectedBridge(): Promise<FakeRpcTransport> {
+function libraryBrowseEvent(data: unknown): RpcMessage {
+    return { type: 'rpc-event', name: 'library-browse', timestamp: Date.now(), data } as unknown as RpcMessage;
+}
+
+async function connectedBridge(initialPath = '/home'): Promise<FakeRpcTransport> {
     const transport = new FakeRpcTransport();
     // Production mounts the bridge only after CastButtonRpc has a connected
     // session (the transport enters context post-connect) — mirror that.
     await transport.connect();
     render(
-        <MemoryRouter initialEntries={['/home']}>
+        <MemoryRouter initialEntries={[initialPath]}>
             <Routes>
                 <Route path="/collections/girls" element={<div>girls-page</div>} />
+                <Route path="/notebooks" element={<><LibraryCastBridge /><div>notebooks-page</div></>} />
+                <Route path="/notebook/crossfit-girls" element={<><LibraryCastBridge /><div>notebook-girls-page</div></>} />
+                <Route path="/notebook/crossfit-girls/fran" element={<><LibraryCastBridge /><div>note-fran-page</div></>} />
                 <Route path="*" element={
                     <CastTransportProvider transport={transport}>
                         <LibraryCastBridge />
@@ -78,6 +85,67 @@ describe('LibraryCastBridge', () => {
         await waitFor(() =>
             expect(transport.filter('rpc-library-state').length).toBe(before + 1),
         );
+    });
+
+    it('pushes drilled-in notebook state when connected on a notebook route and responds to set-query, open-note, and back', async () => {
+        const transport = new FakeRpcTransport();
+        await transport.connect();
+        render(
+            <MemoryRouter initialEntries={['/notebook/crossfit-girls']}>
+                <CastTransportProvider transport={transport}>
+                    <Routes>
+                        <Route path="/notebooks" element={<><LibraryCastBridge /><div>notebooks-page</div></>} />
+                        <Route path="/notebook/crossfit-girls" element={<><LibraryCastBridge /><div>notebook-girls-page</div></>} />
+                        <Route path="/notebook/crossfit-girls/fran" element={<><LibraryCastBridge /><div>note-fran-page</div></>} />
+                    </Routes>
+                </CastTransportProvider>
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => {
+            const pushes = transport.filter('rpc-library-state');
+            expect(pushes.some((p) => p.view === 'notebook' && p.activeNotebook?.notebookId === 'crossfit-girls')).toBe(true);
+        });
+
+        // set-query stays on the notebook route and updates activeNotebook sort/filter
+        act(() => {
+            transport.receive(libraryBrowseEvent({
+                action: 'set-query',
+                notebookId: 'crossfit-girls',
+                sort: 'title-asc',
+                filter: { runnableOnly: true },
+                offset: 0,
+            }));
+        });
+        await waitFor(() => {
+            const last = transport.filter('rpc-library-state').at(-1);
+            expect(last?.activeNotebook?.sort).toBe('title-asc');
+            expect(last?.activeNotebook?.filter.runnableOnly).toBe(true);
+        });
+        expect(screen.getByText('notebook-girls-page')).toBeTruthy();
+
+        // open-note navigates browser to the selected note
+        act(() => {
+            transport.receive(libraryBrowseEvent({
+                action: 'open-note',
+                notebookId: 'crossfit-girls',
+                href: '/notebook/crossfit-girls/fran',
+            }));
+        });
+        await waitFor(() => expect(screen.getByText('note-fran-page')).toBeTruthy());
+
+        // back returns to the parent notebook and clears preview mode back to idle
+        act(() => {
+            transport.receive(libraryBrowseEvent({ action: 'back' }));
+        });
+        await waitFor(() => expect(screen.getByText('notebook-girls-page')).toBeTruthy());
+        expect(transport.filter('rpc-workbench-update').some((m) => m.mode === 'idle')).toBe(true);
+
+        // back again returns to /notebooks
+        act(() => {
+            transport.receive(libraryBrowseEvent({ action: 'back' }));
+        });
+        await waitFor(() => expect(screen.getByText('notebooks-page')).toBeTruthy());
     });
 });
 

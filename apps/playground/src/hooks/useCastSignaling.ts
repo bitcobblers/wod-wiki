@@ -29,15 +29,33 @@ export {
 export {
   isRpcHeartbeat,
   parseClockCommandPayload,
+  parseLibraryBrowsePayload,
   parseOpenNotebookPayload,
 } from '@/services/cast/rpc/RpcMessages';
 export { clockCommandForLegacyEvent } from '@/services/cast/rpc/eventRouter';
+
+// ── Library browse model (pure sender-side sorting/filtering/jump buckets) ───
+export {
+  buildNotebookBrowseState,
+  defaultLibrarySortForNotes,
+  formatCastPreviewLines,
+  librarySortLabel,
+  nextLibrarySort,
+  resolveRouteNotebookSlug,
+  resolveRouteParentNotebookSlug,
+  type CastLibraryQuery,
+} from '@/services/cast/rpc/castLibraryModel';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export type { CastSessionHandle } from '@/services/cast/rpc/CastSessionManager';
 export type { ICastBackend, ICastBackendState } from '@/services/cast/ICastBackend';
 export type { IRpcTransport } from '@/services/cast/rpc/IRpcTransport';
-export type { RpcHeartbeat } from '@/services/cast/rpc/RpcMessages';
+export type {
+  LibraryBrowseEventPayload,
+  RpcHeartbeat,
+  RpcLibraryFilter,
+  RpcLibrarySort,
+} from '@/services/cast/rpc/RpcMessages';
 
 // ── Editor preview services ────────────────────────────────────────────────
 export { queryService } from '@/services/queryService';

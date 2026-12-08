@@ -42,6 +42,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { getNotebookCapabilities } from '@bitcobblers/wod-wiki-core'
+import { WodBlockCard } from '@/components/molecules/WodBlockCard'
 import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
 import { formatDuration } from '../../lib/entryMapper'
@@ -120,7 +121,15 @@ function FeedPreview({ entry }: { entry: Entry }) {
   if (lines.length === 0 && !entry.detail) return null
   return (
     <div className="mt-1.5" data-testid="stream-feed-preview">
-      {lines.length > 0 && (
+      {script ? (
+        <WodBlockCard
+          dialect="time"
+          content={script}
+          size="compact"
+          maxLines={expanded ? undefined : PREVIEW_COLLAPSED_LINES}
+          showTruncationNotice={false}
+        />
+      ) : lines.length > 0 ? (
         <pre
           className={`whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-muted-foreground ${
             collapsible && !expanded ? 'max-h-40 overflow-hidden' : ''
@@ -128,10 +137,9 @@ function FeedPreview({ entry }: { entry: Entry }) {
         >
           {visible.join('\n')}
         </pre>
-      )}
-      {lines.length === 0 && entry.detail && (
+      ) : entry.detail ? (
         <p className="text-[11px] text-muted-foreground">{entry.detail}</p>
-      )}
+      ) : null}
       {collapsible && (
         <button
           type="button"
