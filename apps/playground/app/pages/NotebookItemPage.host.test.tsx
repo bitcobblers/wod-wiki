@@ -7,6 +7,7 @@ import {
   type PlaygroundRenderResult,
 } from '@/testing/host';
 import * as feedCatalogModule from '@/services/feed/feedCatalog';
+import { listQueuedLazyBodySyncs } from '@/services/feed/lazySyncQueue';
 import { TEST_IDS } from '@/lib/testIds';
 import { pendingRuntimes } from '../runtimeStore';
 import { NotebookItemPage } from './NotebookItemPage';
@@ -256,6 +257,21 @@ describe('NotebookItemPage virtual cloud workout start (P0 regression fix)', () 
       expect(summary.textContent).toContain('#barbell');
       expect(summary.textContent).toContain('Clean & Jerk');
       expect(screen.getByTestId(TEST_IDS.RETRY_LAZY_BODY_BTN)).toBeDefined();
+
+      const queueBtn = screen.getByTestId(TEST_IDS.QUEUE_LAZY_SYNC_BTN);
+      await act(async () => {
+        fireEvent.click(queueBtn);
+      });
+      await waitFor(async () => {
+        const queued = await listQueuedLazyBodySyncs({ storage: mem });
+        expect(queued).toHaveLength(1);
+        expect(queued[0]).toMatchObject({
+          noteId: itemId,
+          feedId: 'sport-crossfit',
+          notebookSlug: 'crossfit-girls',
+          version: 1,
+        });
+      });
     } finally {
       spy.mockRestore();
     }

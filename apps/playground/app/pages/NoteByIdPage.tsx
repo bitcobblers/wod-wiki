@@ -28,6 +28,7 @@ import {
   lookupRemoteRecord,
   resolveRemoteWorkout,
 } from '@/services/feed/feedCatalog'
+import { enqueueLazyBodySync } from '@/services/feed/lazySyncQueue'
 import { feedSourceById } from '@/services/feed/feedSources'
 import { captureStoredRun } from '@/services/runCapture'
 import { toast } from '@/hooks/use-toast'
@@ -808,6 +809,31 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           summary={offlineSummary}
           onRetry={() => setRemoteRetryTick(t => t + 1)}
           onQueueSync={() => {
+            const meta = lookupRemoteRecord(offlineSummary.noteId)
+            const parsedSummaryId = parseRemoteNoteId(offlineSummary.noteId)
+            const canonicalSummaryId =
+              meta?.record.uuid ??
+              (parsedSummaryId.isRemote ? parsedSummaryId.uuid : offlineSummary.noteId)
+            const queueFeedId =
+              feedParam ??
+              rawNote?.feedSourceId ??
+              meta?.feedId ??
+              (parsedSummaryId.isRemote ? parsedSummaryId.feedId : undefined)
+            const rawNb = rawNote?.notebookId ?? rawNote?.notebookIds?.[0]
+            const queueNotebookSlug =
+              meta?.notebookSlug ??
+              (rawNb?.startsWith('notebook/') ? rawNb.slice('notebook/'.length) : undefined)
+            void enqueueLazyBodySync(
+              {
+                noteId: canonicalSummaryId,
+                ...(queueFeedId ? { feedId: queueFeedId } : {}),
+                ...(queueNotebookSlug ? { notebookSlug: queueNotebookSlug } : {}),
+                ...(offlineSummary.sourceRevision !== undefined
+                  ? { version: offlineSummary.sourceRevision }
+                  : {}),
+              },
+              { storage: storageService.storage },
+            ).catch(() => undefined)
             toast({
               title: 'Queued for sync',
               description: 'Full workout body will download automatically when back online.',

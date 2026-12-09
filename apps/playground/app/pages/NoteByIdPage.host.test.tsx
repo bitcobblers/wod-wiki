@@ -10,6 +10,10 @@ import {
 } from '@/testing/host';
 import * as feedCatalogModule from '@/services/feed/feedCatalog';
 import {
+  drainLazyBodySyncQueue,
+  listQueuedLazyBodySyncs,
+} from '@/services/feed/lazySyncQueue';
+import {
   markFeedSyncSettled,
   markFeedSyncStarted,
   resetFeedReadinessForTest,
@@ -1114,7 +1118,22 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
       expect(summary.textContent).toContain('Fran');
       expect(summary.textContent).toContain('#benchmark');
       expect(summary.textContent).toContain('Thruster');
-      expect(screen.getByTestId(TEST_IDS.QUEUE_LAZY_SYNC_BTN)).toBeDefined();
+      const queueBtn = screen.getByTestId(TEST_IDS.QUEUE_LAZY_SYNC_BTN);
+      expect(queueBtn).toBeDefined();
+
+      // Clicking Queue Sync persists the request in meta['feed:lazy-sync-queue'].
+      await act(async () => {
+        fireEvent.click(queueBtn);
+      });
+      await waitFor(async () => {
+        const queued = await listQueuedLazyBodySyncs({ storage: mem });
+        expect(queued).toHaveLength(1);
+        expect(queued[0]).toMatchObject({
+          noteId: 'lazy-offline-note-1',
+          feedId: 'sport-crossfit',
+          version: 2,
+        });
+      });
 
       // Now bring network back and click Retry Download
       spy.mockResolvedValue({
@@ -1139,6 +1158,10 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
         seedRow: { path: 'girls/fran.md', content: franRaw, blocks: franBlocks, blockIndex: [], blockEfforts: [], blockEquipment: [] },
         row: { path: 'girls/fran.md', content: franRaw, blocks: franBlocks, blockIndex: [], blockEfforts: [], blockEquipment: [] },
       });
+
+      const drainResult = await drainLazyBodySyncQueue({ storage: mem, isOnline: () => true });
+      expect(drainResult.fulfilled).toEqual(['lazy-offline-note-1']);
+      expect(await listQueuedLazyBodySyncs({ storage: mem })).toEqual([]);
 
       const retryBtn = screen.getByTestId(TEST_IDS.RETRY_LAZY_BODY_BTN);
       fireEvent.click(retryBtn);

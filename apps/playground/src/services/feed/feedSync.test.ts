@@ -1,11 +1,17 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, vi } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { compileSeedRow } from '../../../../../packages/tools/src/seedbuild/compiler';
 import { SEED_SCHEMA, emptySeedMeta, seedMetaKey, type SeedMetaRecord } from '@/types/seed';
 import { InMemoryFeedStorage, type SeedChunkWrite, type SeedChunkResult } from './FeedImportStorage';
 import { CountingFeedSource, InMemoryFeedSource } from './InMemoryFeedSource';
 import { feedFixture as fixture } from './feedFixture';
-import { adoptLegacyCoreRegistryCheckpoint, adoptLegacyFeedCheckpoints, isFeedSourceSynced, runBootFeedSync, runFeedSync, readFeedCoverage, readFeedStatus, syncFeedSource, FEED_IMPORT_FLAG, isFeedImportEnabled, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
+import { adoptLegacyCoreRegistryCheckpoint, adoptLegacyFeedCheckpoints, isFeedSourceSynced, runBootFeedSync, runFeedSync, readFeedCoverage, readFeedStatus, syncFeedSource, syncNotebook, FEED_IMPORT_FLAG, isFeedImportEnabled, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
+import {
+  PriorityLaneScheduler,
+  createFeedWorkerMessageHandler,
+  type FeedWorkerToMain,
+} from './feedSync.worker';
+import { resetLazySyncQueueForTest } from './lazySyncQueue';
 import { resetFeedSubscriptionsForTest, setFeedOfflinePolicy, setFeedSubscribed } from './feedSubscriptions';
 import type { IFeedSource } from './IFeedSource';
 
@@ -473,5 +479,195 @@ describe('WW-177 / WW-145: index-only coverage & progress emission', () => {
       completedChunks: 1,
       totalChunks: 1,
     });
+  });
+});
+
+describe('4-lane priority scheduler & P0 worker preemption', () => {
+  it('PriorityLaneScheduler executes P0 > P1 > P2 > P3 and keeps FIFO within each lane', async () => {
+    const scheduler = new PriorityLaneScheduler();
+    const order: string[] = [];
+
+    const p = scheduler.enqueueMany([
+      { id: 'p3-a', lane: 'P3', run: async () => { order.push('P3-a'); return 'P3-a'; } },
+      { id: 'p2-a', lane: 'P2', run: async () => { order.push('P2-a'); return 'P2-a'; } },
+      { id: 'p1-a', lane: 'P1', run: async () => { order.push('P1-a'); return 'P1-a'; } },
+      { id: 'p3-b', lane: 'P3', run: async () => { order.push('P3-b'); return 'P3-b'; } },
+      { id: 'p0-a', lane: 'P0', run: async () => { order.push('P0-a'); return 'P0-a'; } },
+      { id: 'p2-b', lane: 'P2', run: async () => { order.push('P2-b'); return 'P2-b'; } },
+      { id: 'p1-b', lane: 'P1', run: async () => { order.push('P1-b'); return 'P1-b'; } },
+    ]);
+
+    await p;
+    expect(order).toEqual(['P0-a', 'P1-a', 'P1-b', 'P2-a', 'P2-b', 'P3-a', 'P3-b']);
+  });
+
+  it('worker message handler runs P0 p0-hydrate ahead of queued P2/P3 background feeds', async () => {
+    const events: FeedWorkerToMain[] = [];
+    const executionOrder: string[] = [];
+    let releaseFirstSource!: () => void;
+    const firstSourceGate = new Promise<void>((resolve) => {
+      releaseFirstSource = resolve;
+    });
+    let firstStarted!: () => void;
+    const firstStartedPromise = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+
+    const storage = new InMemoryFeedStorage();
+    const closeSpy = vi.fn(async () => undefined);
+    const fakeWorkerStorage = Object.assign(storage, {
+      storageInstance: Object.assign(storage.storageInstance, { close: closeSpy }),
+    });
+
+    let resolveDone!: () => void;
+    const donePromise = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    let resolveP0!: () => void;
+    const p0Promise = new Promise<void>((resolve) => {
+      resolveP0 = resolve;
+    });
+
+    const handler = createFeedWorkerMessageHandler(
+      (msg) => {
+        events.push(msg);
+        if (msg.type === 'done' && msg.requestId === 'bg-run') resolveDone();
+        if (msg.type === 'p0-hydrated' && msg.requestId === 'p0-req-1') resolveP0();
+      },
+      {
+        openStorage: () => fakeWorkerStorage as never,
+        runSourceSync: async (input) => {
+          executionOrder.push(`sync:${input.id}`);
+          if (input.id === 'bg-1') {
+            firstStarted();
+            await firstSourceGate;
+          }
+          return {
+            outcome: 'current',
+            error: null,
+            manifestChecked: true,
+            hadCheckpoint: true,
+          };
+        },
+        hydrateRecord: async (_storage, msg) => {
+          executionOrder.push(`p0:${msg.noteId}`);
+        },
+      },
+    );
+
+    handler({
+      data: {
+        type: 'run',
+        requestId: 'bg-run',
+        dbName: 'test-db',
+        userId: null,
+        owner: 'test-owner',
+        background: true,
+        sources: [
+          {
+            id: 'bg-1',
+            label: 'BG 1',
+            url: 'https://feed.test/bg-1/',
+            embeddedVersion: 0,
+            autoSyncOn: true,
+            offlinePolicy: 'offline-full',
+          },
+          {
+            id: 'bg-2',
+            label: 'BG 2',
+            url: 'https://feed.test/bg-2/',
+            embeddedVersion: 0,
+            autoSyncOn: true,
+            offlinePolicy: 'offline-full',
+          },
+        ],
+      },
+    } as MessageEvent<never>);
+
+    await firstStartedPromise;
+
+    // While bg-1 (P3) is running and bg-2 (P3) is queued, dispatch an interactive P0 hydrate.
+    handler({
+      data: {
+        type: 'p0-hydrate',
+        requestId: 'p0-req-1',
+        dbName: 'test-db',
+        userId: null,
+        noteId: 'lazy-uuid-99',
+        feedId: 'sport-crossfit',
+        feedUrl: 'https://feed.test/crossfit/',
+      },
+    } as MessageEvent<never>);
+
+    releaseFirstSource();
+
+    await Promise.all([donePromise, p0Promise]);
+
+    expect(executionOrder).toEqual(['sync:bg-1', 'p0:lazy-uuid-99', 'sync:bg-2']);
+    const p0Event = events.find((e) => e.type === 'p0-hydrated');
+    expect(p0Event).toEqual({
+      type: 'p0-hydrated',
+      requestId: 'p0-req-1',
+      noteId: 'lazy-uuid-99',
+      ok: true,
+    });
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('orders runFeedSync sources by P0..P3 priority and installs online lazy-sync drain', async () => {
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    const target = new EventTarget();
+    const addSpy = vi.spyOn(target, 'addEventListener');
+    Object.defineProperty(globalThis, 'window', {
+      value: target,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const storage = new InMemoryFeedStorage();
+      const order: string[] = [];
+      const makeTrackedSource = (id: string): IFeedSource => ({
+        fetchManifest: async () => {
+          order.push(id);
+          return { schema: SEED_SCHEMA, version: 1, builtAt: new Date(1).toISOString(), chunks: [] };
+        },
+        fetchChunk: async () => [],
+      });
+
+      await runFeedSync({
+        storage,
+        isEnabled: () => true,
+        sources: [
+          { ...spec(makeTrackedSource('idle-p3'), 'idle-p3'), priority: 'P3' },
+          { ...spec(makeTrackedSource('bg-p2'), 'bg-p2'), priority: 'P2' },
+          { ...spec(makeTrackedSource('visible-p1'), 'visible-p1'), priority: 'P1' },
+          { ...spec(makeTrackedSource('interactive-p0'), 'interactive-p0'), priority: 'P0' },
+        ],
+      });
+
+      expect(order).toEqual(['interactive-p0', 'visible-p1', 'bg-p2', 'idle-p3']);
+      expect(addSpy).toHaveBeenCalledWith('online', expect.any(Function));
+
+      // syncNotebook defaults to P1
+      order.length = 0;
+      await syncNotebook('visible-nb', 'notebook.demo', {
+        storage,
+        isEnabled: () => true,
+        sources: [spec(makeTrackedSource('visible-nb'), 'visible-nb')],
+      });
+      expect(order).toEqual(['visible-nb']);
+    } finally {
+      resetLazySyncQueueForTest();
+      if (originalWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, 'window', {
+          value: originalWindow,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
   });
 });

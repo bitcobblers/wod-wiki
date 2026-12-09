@@ -43,6 +43,7 @@ import {
   resolveRemoteWorkout,
   type ResolvedRemoteWorkout,
 } from '@/services/feed/feedCatalog';
+import { enqueueLazyBodySync } from '@/services/feed/lazySyncQueue';
 import { useCastTransport } from '@/contexts/CastTransportContext';
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent';
 import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices';
@@ -617,6 +618,28 @@ export function NotebookItemPage({
           summary={offlineSummary}
           onRetry={() => setRemoteRetryTick(t => t + 1)}
           onQueueSync={() => {
+            const meta = lookupRemoteRecord(offlineSummary.noteId);
+            const parsedSummaryId = parseRemoteNoteId(offlineSummary.noteId);
+            const canonicalSummaryId =
+              meta?.record.uuid ??
+              (parsedSummaryId.isRemote ? parsedSummaryId.uuid : offlineSummary.noteId);
+            const queueFeedId =
+              feedParam ??
+              storedNote?.feedSourceId ??
+              meta?.feedId ??
+              (parsedSummaryId.isRemote ? parsedSummaryId.feedId : undefined);
+            const queueNotebookSlug = meta?.notebookSlug ?? slug;
+            void enqueueLazyBodySync(
+              {
+                noteId: canonicalSummaryId,
+                ...(queueFeedId ? { feedId: queueFeedId } : {}),
+                ...(queueNotebookSlug ? { notebookSlug: queueNotebookSlug } : {}),
+                ...(offlineSummary.sourceRevision !== undefined
+                  ? { version: offlineSummary.sourceRevision }
+                  : {}),
+              },
+              { storage: storageService.storage },
+            ).catch(() => undefined);
             toast({
               title: 'Queued for sync',
               description: 'Full workout body will download automatically when back online.',

@@ -22,6 +22,7 @@ import {
   feedIndexMetaKey,
   type FeedOfflinePolicy,
   type NotebookIndex,
+  type SeedRecordRef,
 } from '@bitcobblers/wod-wiki-engine';
 import type { FeedImportProgress } from './FeedImporter';
 import { HttpFeedSource } from './HttpFeedSource';
@@ -69,14 +70,25 @@ import {
   readFeedCatalogManifest,
   saveFeedCatalogManifest,
 } from './feedCatalog';
-import type { FeedWorkerToMain } from './feedSync.worker';
+import {
+  PRIORITY_RANK,
+  resolveSourcePriority,
+  type FeedWorkerToMain,
+  type SyncPriorityLane,
+} from './feedSync.worker';
+import { installOnlineLazySyncDrain } from './lazySyncQueue';
 
 export { probeFeedManifest };
 
 export { SEED_BROADCAST_CHANNEL } from '@/types/seed';
 export { SEED_CLAIM_TTL_MS } from './feedSyncCore';
 export type { FeedSyncOutcome } from './feedSyncCore';
+export type { SyncPriorityLane } from './feedSync.worker';
 export const FEED_IMPORT_FLAG = 'wodwiki.seedImport.enabled';
+
+if (typeof window !== 'undefined') {
+  installOnlineLazySyncDrain();
+}
 
 /** Default-on; '0' is the explicit opt-out. */
 export function isFeedImportEnabled(): boolean {
@@ -128,6 +140,8 @@ export interface FeedSourceSpec {
   tier?: SeedPrecedenceTier;
   /** One-line feed description (status cards). */
   description?: string;
+  /** Optional priority lane override (`P0` > `P1` > `P2` > `P3`). */
+  priority?: SyncPriorityLane;
 }
 
 /**
@@ -239,6 +253,8 @@ export interface FeedSyncDeps {
   fetchImpl?: typeof fetch;
   /** When true on readFeedStatus(), actively probe remote manifests over HTTP. */
   probe?: boolean;
+  /** Priority lane for worker & main-thread scheduling (`P0`..`P3`). */
+  priority?: SyncPriorityLane;
 }
 
 function defaultBroadcast(message: unknown): void {
@@ -316,6 +332,193 @@ function workerSupported(): boolean {
   return typeof Worker !== 'undefined' && storageBackend !== 'api';
 }
 
+interface ActiveWorkerRunEntry {
+  kind: 'run';
+  sources: FeedSourceSpec[];
+  deps: FeedSyncDeps;
+  updates: Map<string, FeedSourceUpdate> | undefined;
+  outcomes: FeedSyncOutcome[];
+  pendingEffects: Promise<unknown>[];
+  received: boolean;
+  resolve: (value: FeedSyncOutcome | null) => void;
+}
+
+interface ActiveWorkerP0Entry {
+  kind: 'p0-hydrate';
+  resolve: (value: { ok: boolean; error?: string }) => void;
+}
+
+type ActiveWorkerRequest = ActiveWorkerRunEntry | ActiveWorkerP0Entry;
+
+let sharedFeedWorker: Worker | null = null;
+let workerRequestSeq = 0;
+const activeWorkerRequests = new Map<string, ActiveWorkerRequest>();
+
+function releaseFeedWorkerIfIdle(): void {
+  if (activeWorkerRequests.size > 0 || !sharedFeedWorker) return;
+  sharedFeedWorker.terminate();
+  sharedFeedWorker = null;
+}
+
+function getOrCreateFeedWorker(): Worker | null {
+  if (sharedFeedWorker) return sharedFeedWorker;
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL('./feedSync.worker.ts', import.meta.url), { type: 'module' });
+  } catch (err) {
+    console.warn('[feedSync] seed worker unavailable; running on main thread', err);
+    return null;
+  }
+
+  worker.onerror = (event) => {
+    console.warn('[feedSync] feed worker failed', event.message ?? 'unknown error');
+    reportSyncProgress(null);
+    const pending = [...activeWorkerRequests.entries()];
+    activeWorkerRequests.clear();
+    if (sharedFeedWorker === worker) {
+      sharedFeedWorker = null;
+    }
+    worker.terminate();
+    for (const [, req] of pending) {
+      if (req.kind === 'p0-hydrate') {
+        req.resolve({ ok: false, error: event.message ?? 'feed worker failed' });
+      } else {
+        req.resolve(req.received ? aggregateOutcomes(req.outcomes) : null);
+      }
+    }
+  };
+
+  worker.onmessage = (event: MessageEvent<FeedWorkerToMain>) => {
+    const msg = event.data;
+    if (msg.type === 'p0-hydrated') {
+      const entry = activeWorkerRequests.get(msg.requestId);
+      if (entry && entry.kind === 'p0-hydrate') {
+        activeWorkerRequests.delete(msg.requestId);
+        releaseFeedWorkerIfIdle();
+        entry.resolve({ ok: msg.ok, ...(msg.error ? { error: msg.error } : {}) });
+      }
+      return;
+    }
+
+    const reqEntry = msg.requestId
+      ? activeWorkerRequests.get(msg.requestId)
+      : [...activeWorkerRequests.values()].find((r): r is ActiveWorkerRunEntry => r.kind === 'run');
+    if (!reqEntry || reqEntry.kind !== 'run') return;
+
+    reqEntry.received = true;
+    const { sources, deps, updates, outcomes, pendingEffects } = reqEntry;
+    const totalSources = sources.length;
+
+    if (msg.type === 'checking') {
+      const index = sources.findIndex((s) => s.id === msg.sourceId);
+      const spec = sources[index];
+      deps.onProgress?.({
+        phase: 'checking',
+        sourceId: msg.sourceId,
+        sourceLabel: spec?.label ?? msg.sourceId,
+        sourceIndex: index >= 0 ? index + 1 : 1,
+        totalSources,
+      });
+      return;
+    }
+    if (msg.type === 'progress') {
+      const index = sources.findIndex((s) => s.id === msg.sourceId);
+      const spec = sources[index];
+      reportSyncProgress({
+        sourceId: msg.sourceId,
+        sourceLabel: spec?.label ?? msg.sourceId,
+        chunkId: msg.progress.chunkId,
+        recordId: msg.progress.recordId,
+        completedRecords: msg.progress.completedRecords,
+        totalRecords: msg.progress.totalRecords,
+        completedChunks: msg.progress.completedChunks,
+        totalChunks: msg.progress.totalChunks,
+        phase: msg.progress.phase,
+      });
+      if (msg.progress.phase === 'committed' && (msg.progress.chunkId === 'efforts' || msg.progress.chunkId === 'equipment')) {
+        pendingEffects.push(hydrateImportedContent().catch(() => undefined));
+      }
+      deps.onProgress?.({
+        ...msg.progress,
+        sourceId: msg.sourceId,
+        sourceLabel: spec?.label ?? msg.sourceId,
+        sourceIndex: index >= 0 ? index + 1 : 1,
+        totalSources,
+      });
+      return;
+    }
+    if (msg.type === 'first-paint') {
+      pendingEffects.push(hydrateImportedContent().catch(() => undefined));
+      deps.onFirstPaint?.();
+      return;
+    }
+    if (msg.type === 'source-result') {
+      const index = sources.findIndex((s) => s.id === msg.sourceId);
+      const spec = sources[index];
+      if (!spec) return;
+      outcomes.push(msg.result.outcome);
+      pendingEffects.push(applySourceResult(spec, msg.result, deps, updates));
+      deps.onProgress?.({
+        phase: 'finished', outcome: msg.result.outcome, error: msg.result.error,
+        sourceId: spec.id, sourceLabel: spec.label,
+        sourceIndex: index + 1, totalSources,
+      });
+      return;
+    }
+    // 'done'
+    void Promise.allSettled(pendingEffects).then(() => {
+      if (updates) publishFeedUpdates([...updates.values()]);
+      const key = msg.requestId ?? [...activeWorkerRequests.entries()].find(([, v]) => v === reqEntry)?.[0];
+      if (key) activeWorkerRequests.delete(key);
+      reportSyncProgress(null);
+      releaseFeedWorkerIfIdle();
+      reqEntry.resolve(aggregateOutcomes(msg.outcomes.length ? msg.outcomes : outcomes));
+    });
+  };
+
+  sharedFeedWorker = worker;
+  return worker;
+}
+
+/**
+ * Dispatch an interactive `P0` lazy-body hydration into `feedSync.worker`
+ * ahead of any queued `P1`/`P2`/`P3` background feed syncs.
+ */
+export async function hydrateLazyWorkoutViaWorker(input: {
+  noteId: string;
+  feedId: string;
+  feedUrl: string;
+  notebookSlug?: string;
+  record?: SeedRecordRef;
+  recordPath?: string;
+  rawUrl?: string;
+  path?: string;
+  version?: number;
+  title?: string;
+  date?: number;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!workerSupported()) {
+    return { ok: false, error: 'worker-unavailable' };
+  }
+  const worker = getOrCreateFeedWorker();
+  if (!worker) {
+    return { ok: false, error: 'worker-unavailable' };
+  }
+  const requestId = `p0-${++workerRequestSeq}`;
+  return new Promise<{ ok: boolean; error?: string }>((resolve) => {
+    activeWorkerRequests.set(requestId, { kind: 'p0-hydrate', resolve });
+    worker.postMessage({
+      type: 'p0-hydrate',
+      requestId,
+      priority: 'P0',
+      dbName: getActiveLocalDbName(),
+      userId: profileService.currentSync()?.id ?? null,
+      ...input,
+      feedUrl: toAbsoluteFeedUrl(input.feedUrl),
+    });
+  });
+}
+
 /**
  * Run the whole sync inside feedSync.worker: manifest fetches, chunk JSON
  * parsing, row validation, and IndexedDB writes happen off the main thread.
@@ -330,96 +533,26 @@ async function runFeedSyncViaWorker(
   deps: FeedSyncDeps,
   owner: string,
 ): Promise<FeedSyncOutcome | null> {
+  const worker = getOrCreateFeedWorker();
+  if (!worker) return null;
+
+  const requestId = `run-${++workerRequestSeq}`;
   return new Promise<FeedSyncOutcome | null>((resolve) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL('./feedSync.worker.ts', import.meta.url), { type: 'module' });
-    } catch (err) {
-      console.warn('[feedSync] seed worker unavailable; running on main thread', err);
-      resolve(null);
-      return;
-    }
     const updates = deps.mode === 'background' ? new Map<string, FeedSourceUpdate>() : undefined;
-    const outcomes: FeedSyncOutcome[] = [];
-    const pendingEffects: Promise<unknown>[] = [];
-    const totalSources = sources.length;
-    let received = false;
-    const settle = (value: FeedSyncOutcome | null): void => {
-      reportSyncProgress(null);
-      worker.terminate();
-      resolve(value);
-    };
-    worker.onerror = (event) => {
-        console.warn('[feedSync] feed worker failed', event.message ?? 'unknown error');
-        settle(received ? aggregateOutcomes(outcomes) : null);
-    };
-    worker.onmessage = (event: MessageEvent<FeedWorkerToMain>) => {
-      received = true;
-      const msg = event.data;
-      if (msg.type === 'checking') {
-        const index = sources.findIndex((s) => s.id === msg.sourceId);
-        const spec = sources[index];
-        deps.onProgress?.({
-          phase: 'checking',
-          sourceId: msg.sourceId,
-          sourceLabel: spec?.label ?? msg.sourceId,
-          sourceIndex: index >= 0 ? index + 1 : 1,
-          totalSources,
-        });
-        return;
-      }
-      if (msg.type === 'progress') {
-        const index = sources.findIndex((s) => s.id === msg.sourceId);
-        const spec = sources[index];
-        reportSyncProgress({
-          sourceId: msg.sourceId,
-          sourceLabel: spec?.label ?? msg.sourceId,
-          chunkId: msg.progress.chunkId,
-          recordId: msg.progress.recordId,
-          completedRecords: msg.progress.completedRecords,
-          totalRecords: msg.progress.totalRecords,
-          completedChunks: msg.progress.completedChunks,
-          totalChunks: msg.progress.totalChunks,
-          phase: msg.progress.phase,
-        });
-        if (msg.progress.phase === 'committed' && (msg.progress.chunkId === 'efforts' || msg.progress.chunkId === 'equipment')) {
-          pendingEffects.push(hydrateImportedContent().catch(() => undefined));
-        }
-        deps.onProgress?.({
-          ...msg.progress,
-          sourceId: msg.sourceId,
-          sourceLabel: spec?.label ?? msg.sourceId,
-          sourceIndex: index >= 0 ? index + 1 : 1,
-          totalSources,
-        });
-        return;
-      }
-      if (msg.type === 'first-paint') {
-        pendingEffects.push(hydrateImportedContent().catch(() => undefined));
-        deps.onFirstPaint?.();
-        return;
-      }
-      if (msg.type === 'source-result') {
-        const index = sources.findIndex((s) => s.id === msg.sourceId);
-        const spec = sources[index];
-        if (!spec) return;
-        outcomes.push(msg.result.outcome);
-        pendingEffects.push(applySourceResult(spec, msg.result, deps, updates));
-        deps.onProgress?.({
-          phase: 'finished', outcome: msg.result.outcome, error: msg.result.error,
-          sourceId: spec.id, sourceLabel: spec.label,
-          sourceIndex: index + 1, totalSources,
-        });
-        return;
-      }
-      // 'done'
-      void Promise.allSettled(pendingEffects).then(() => {
-        if (updates) publishFeedUpdates([...updates.values()]);
-        settle(aggregateOutcomes(msg.outcomes.length ? msg.outcomes : outcomes));
-      });
-    };
+    activeWorkerRequests.set(requestId, {
+      kind: 'run',
+      sources,
+      deps,
+      updates,
+      outcomes: [],
+      pendingEffects: [],
+      received: false,
+      resolve,
+    });
     worker.postMessage({
       type: 'run',
+      requestId,
+      ...(deps.priority ? { priority: deps.priority } : {}),
       dbName: getActiveLocalDbName(),
       // Identity is a plain value over the wire (functions cannot post);
       // it already resolved once per page load on the main thread.
@@ -439,6 +572,7 @@ async function runFeedSyncViaWorker(
         granularRecords: true,
         offlinePolicy: deps.offlinePolicy ?? getFeedOfflinePolicy(s.id),
         offlineNotebookIds: deps.offlineNotebookIds !== undefined ? deps.offlineNotebookIds : getOfflineNotebooks(s.id),
+        ...(s.priority ? { priority: s.priority } : {}),
       })),
     });
   });
@@ -498,7 +632,32 @@ function feedCheckedAt(id: string): number | null {
   return getFeedCheckedAtFromStore(id);
 }
 
+function orderSourcesByPriority(sources: FeedSourceSpec[], deps: FeedSyncDeps): FeedSourceSpec[] {
+  const hasExplicitPriority = Boolean(deps.priority) || sources.some((s) => s.priority !== undefined);
+  if (!hasExplicitPriority) return sources;
+  const background = deps.mode === 'background';
+  return sources
+    .map((spec, idx) => ({
+      spec,
+      idx,
+      rank:
+        PRIORITY_RANK[
+          resolveSourcePriority(
+            {
+              id: spec.id,
+              priority: spec.priority,
+              offlinePolicy: deps.offlinePolicy ?? getFeedOfflinePolicy(spec.id),
+            },
+            { background, defaultPriority: deps.priority },
+          )
+        ],
+    }))
+    .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+    .map((entry) => entry.spec);
+}
+
 export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutcome> {
+  installOnlineLazySyncDrain();
   const outcomes: FeedSyncOutcome[] = [];
   const storage = deps.storage ?? mainThreadFeedImportStorage();
   if (storage.storageInstance && !isFeedStateHydrated()) {
@@ -512,7 +671,7 @@ export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutc
 
 
   const owner = deps.owner ?? `seed-${(deps.now ?? Date.now)()}-${Math.random().toString(36).slice(2, 8)}`;
-  const sources = deps.sources ?? defaultFeedSources();
+  const sources = orderSourcesByPriority(deps.sources ?? defaultFeedSources(), deps);
 
   // Production runs (boot load check, manual syncs) execute inside the feed
   // worker so manifest fetches, chunk parsing, and imports never block the
@@ -547,6 +706,7 @@ export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutc
  *    surface one grouped update snapshot instead of importing.
  */
 export async function runBootFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutcome> {
+  installOnlineLazySyncDrain();
   const all = deps.sources ?? defaultFeedSources();
   const storage = deps.storage ?? mainThreadFeedImportStorage();
   // Retired remote Core Registry (seed:seed-core) folds into the local core
@@ -920,6 +1080,7 @@ export async function syncNotebook(feedId: string, chunkId: string, deps: FeedSy
   const policy = deps.offlinePolicy ?? getFeedOfflinePolicy(feedId);
   return syncFeedSource(feedId, {
     ...deps,
+    priority: deps.priority ?? 'P1',
     offlinePolicy: policy,
     notebookIds: [chunkId],
     preserveSubscriptionState: true,
