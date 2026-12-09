@@ -229,7 +229,7 @@
     {
       "name": "wod_note_get",
       "title": "Get Note Details",
-      "description": "Read a full Note by ID including authored Markdown, `sourceRevision`, parsed workout blocks, attached Session count, upstream provenance, and publication visibility.",
+      "description": "Read a full Note by ID (`action=\"get\"`, default) including authored Markdown, `sourceRevision`, `retention`, `bodyVersion`, `changedSinceRun`, `revisionCount`, parsed workout blocks, attached Session count, upstream provenance, and publication visibility; or inspect revision history (`action=\"versions\"`).",
       "tier": 0,
       "domain": "note",
       "surfaces": [
@@ -237,7 +237,7 @@
         "mcp",
         "cli"
       ],
-      "cliEquivalent": "wod note get <noteId> --json",
+      "cliEquivalent": "wod note <get|versions> <noteId> --json",
       "annotations": {
         "title": "Get Note Details",
         "readOnlyHint": true,
@@ -253,6 +253,14 @@
             "type": "string",
             "minLength": 1,
             "description": "Unique Note ID (UUID or seed route ID)."
+          },
+          "action": {
+            "description": "Operation mode: \"get\" (default, returns full Note details) or \"versions\" (returns revision history and staleness status).",
+            "type": "string",
+            "enum": [
+              "get",
+              "versions"
+            ]
           }
         },
         "required": [
@@ -776,6 +784,10 @@
               "user",
               "feed"
             ]
+          },
+          "includeHidden": {
+            "description": "Include hidden system notebooks (`defaults`, `custom`, `guides`, `efforts`, `equipment`, `dashboards`). Defaults to false.",
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -1288,7 +1300,7 @@
     {
       "name": "wod_feed_manage",
       "title": "Manage Feeds & Portability",
-      "description": "Inspect installed Seed/Feed sources (`list`), check unpublished public Notebook changes (`status`), compile and publish public Notebooks (`publish`), import portable Markdown + JSONL/CSV files (`import-bundle`), or subscribe/unsubscribe/delete a Feed source.",
+      "description": "Inspect installed Seed/Feed sources (`list`), check unpublished public Notebook changes (`status`), compile and publish public Notebooks (`publish`), run incremental metadata-full sync against a feed URL (`sync`), clear cached lazy feed note bodies (`clear-cache`), import portable Markdown + JSONL/CSV files (`import-bundle`), or subscribe/unsubscribe/delete a Feed source.",
       "tier": 1,
       "domain": "feed",
       "surfaces": [
@@ -1296,7 +1308,7 @@
         "mcp",
         "cli"
       ],
-      "cliEquivalent": "wod feed <list|status|publish|subscribe|unsubscribe|delete> --json",
+      "cliEquivalent": "wod feed <list|status|publish|sync|clear-cache|subscribe|unsubscribe|delete> --json",
       "annotations": {
         "title": "Manage Feeds",
         "readOnlyHint": false,
@@ -1314,6 +1326,8 @@
               "list",
               "status",
               "publish",
+              "sync",
+              "clear-cache",
               "import-bundle",
               "subscribe",
               "unsubscribe",
@@ -1322,12 +1336,12 @@
             "description": "Feed or portability operation to run."
           },
           "sourceId": {
-            "description": "Target Feed source ID when action is \"subscribe\", \"unsubscribe\", or \"delete\".",
+            "description": "Target Feed source ID when action is \"subscribe\", \"unsubscribe\", \"delete\", \"sync\", or \"clear-cache\".",
             "type": "string",
             "minLength": 1
           },
           "notebookIds": {
-            "description": "Optional subset of Notebook IDs when action=\"subscribe\".",
+            "description": "Optional subset of Notebook IDs when action=\"subscribe\" or \"sync\".",
             "type": "array",
             "items": {
               "type": "string",
@@ -1335,7 +1349,7 @@
             }
           },
           "url": {
-            "description": "Optional Feed manifest URL when subscribing to a custom source.",
+            "description": "Feed base/manifest URL when action=\"subscribe\" or \"sync\".",
             "type": "string",
             "minLength": 1
           },

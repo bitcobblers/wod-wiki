@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   BUILTIN_NOTEBOOKS,
   countNotesByNotebook,
+  isHiddenSystemNotebook,
   isNonPublishableNotebook,
   isNotebookLanding,
   isSystemReadOnlyNotebook,
@@ -27,6 +28,12 @@ const notebookListInputSchema = z.strictObject({
     .enum(['all', 'default', 'user', 'feed'])
     .optional()
     .describe('Filter notebooks by origin (default "all").'),
+  includeHidden: z
+    .boolean()
+    .optional()
+    .describe(
+      'Include hidden system notebooks (`defaults`, `custom`, `guides`, `efforts`, `equipment`, `dashboards`). Defaults to false.',
+    ),
 });
 
 export const wodNotebookListTool = defineAgentTool({
@@ -148,9 +155,13 @@ export const wodNotebookListTool = defineAgentTool({
     }
 
     const filterOrigin = args.origin ?? 'all';
+    const includeHidden = args.includeHidden === true;
     const prefix = (ctx.baseUrl ?? '').replace(/\/+$/, '');
     const notebooks = [...byId.values()]
-      .filter((nb) => filterOrigin === 'all' || nb.origin === filterOrigin)
+      .filter((nb) => {
+        if (!includeHidden && isHiddenSystemNotebook(nb.notebookId)) return false;
+        return filterOrigin === 'all' || nb.origin === filterOrigin;
+      })
       .map((nb) => ({
         id: nb.notebookId,
         ...nb,

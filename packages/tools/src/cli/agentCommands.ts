@@ -332,12 +332,31 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
           const noteId = arg1 ?? parsed.noteId;
           if (!noteId) throw new Error('Usage: wod note get <noteId>');
           const out = await wodNoteGetTool.execute({ noteId }, ctx);
+          const rawContent = 'rawContent' in out ? out.rawContent : '';
+          const title = out.title;
+          const id = 'id' in out ? out.id : out.noteId;
           return emitSuccess(
             env,
             wodNoteGetTool.name,
             out,
-            parsed.format === 'table' ? `${out.id}  ${out.title}\n\n${out.rawContent}` : out.rawContent,
+            parsed.format === 'table' ? `${id}  ${title}\n\n${rawContent}` : rawContent,
           );
+        }
+        if (verb === 'versions') {
+          const noteId = arg1 ?? parsed.noteId;
+          if (!noteId) throw new Error('Usage: wod note versions <noteId>');
+          const out = await wodNoteGetTool.execute({ noteId, action: 'versions' }, ctx);
+          const currentRevision = 'currentRevision' in out ? out.currentRevision : 1;
+          const revisions = 'revisions' in out && Array.isArray(out.revisions) ? out.revisions : [];
+          const revLines = revisions
+            .map((r) => `  v${r.version}  ${new Date(r.savedAt).toISOString()}  ${r.title}`)
+            .join('\n');
+          const summary =
+            `[wod note versions] ${noteId} current=v${currentRevision} ` +
+            `body=${out.bodyVersion !== undefined ? `v${out.bodyVersion}` : 'lazy'} ` +
+            `changedSinceRun=${out.changedSinceRun} (${revisions.length} snapshot(s))` +
+            (revLines ? `\n${revLines}` : '');
+          return emitSuccess(env, wodNoteGetTool.name, out, summary);
         }
         if (verb === 'create' || verb === 'update' || verb === 'upsert') {
           const noteId = verb === 'update' ? (arg1 ?? parsed.noteId) : parsed.noteId;
@@ -396,7 +415,7 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
             `[wod note delete] deleted=${out.deleted} note=${out.noteId}`,
           );
         }
-        throw new Error(`Unknown note verb "${verb}" (expected: list | get | create | update | clone | delete)`);
+        throw new Error(`Unknown note verb "${verb}" (expected: list | get | versions | create | update | clone | delete)`);
       }
 
       if (noun === 'journal') {
@@ -827,33 +846,79 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
       }
 
       if (noun === 'feed') {
-        const action =
-          (verb as
-            | 'list'
-            | 'status'
-            | 'publish'
-            | 'import-bundle'
-            | 'subscribe'
-            | 'unsubscribe'
-            | 'delete'
-            | undefined) ?? 'list';
-        const sourceId = arg1;
+        const VALID_FEED_ACTIONS = new Set([
+          'list',
+          'status',
+          'publish',
+          'sync',
+          'clear-cache',
+          'import-bundle',
+          'subscribe',
+          'unsubscribe',
+          'delete',
+        ]);
+        const rawAction = verb ?? 'list';
+        if (!VALID_FEED_ACTIONS.has(rawAction)) {
+          throw new Error(
+            `Unknown feed verb "${rawAction}" (expected: list | status | publish | sync | clear-cache | import-bundle | subscribe | unsubscribe | delete)`,
+          );
+        }
+        const action = rawAction as
+          | 'list'
+          | 'status'
+          | 'publish'
+          | 'sync'
+          | 'clear-cache'
+          | 'import-bundle'
+          | 'subscribe'
+          | 'unsubscribe'
+          | 'delete';
+        const arg1IsUrl = Boolean(arg1 && /^https?:\/\//i.test(arg1));
+        const arg2IsUrl = Boolean(arg2 && /^https?:\/\//i.test(arg2));
+        const url =
+          parsed.url ??
+          (action === 'sync' || action === 'subscribe'
+            ? arg1IsUrl
+              ? arg1
+              : arg2IsUrl
+                ? arg2
+                : undefined
+            : undefined);
+        const sourceId = arg1IsUrl ? parsed.feedId : (arg1 ?? parsed.feedId);
+        const notebookIds =
+          (action === 'sync' || action === 'subscribe') && parsed.notebook
+            ? [toNotebookId(parsed.notebook)!]
+            : undefined;
         const out = await wodFeedManageTool.execute(
           {
             action,
-            sourceId,
-            confirmId: parsed.yes,
-            notebookSlug: parsed.notebook,
-            name: parsed.title,
-            description: parsed.description,
+            ...(sourceId ? { sourceId } : {}),
+            ...(url ? { url } : {}),
+            ...(notebookIds ? { notebookIds } : {}),
+            ...(parsed.yes ? { confirmId: parsed.yes } : {}),
+            ...(action === 'publish' || action === 'import-bundle'
+              ? { notebookSlug: parsed.notebook }
+              : {}),
+            ...(parsed.title ? { name: parsed.title } : {}),
+            ...(parsed.description ? { description: parsed.description } : {}),
           },
           ctx,
         );
+        let summary = `[wod feed ${action}] ok`;
+        if (out.action === 'clear-cache') {
+          summary = `[wod feed clear-cache] cleared ${out.clearedCount} cached note(s) (${out.preservedPinnedCount} pinned preserved)`;
+        } else if (out.action === 'sync') {
+          summary = `[wod feed sync] ${out.syncedNotebooks} notebook(s), ${out.indexedNotes} note(s) indexed (schema v${out.schema})`;
+        } else if (out.action === 'status') {
+          summary = `[wod feed status] schema=v${out.schema} dirty=${out.dirty} head=${out.hasHead} deltas=${out.hasDeltas} shardedIndexes=${out.shardedIndexes}`;
+        } else if (out.action === 'publish') {
+          summary = `[wod feed publish] schema=v${out.schema} v${out.manifestVersion} head=${out.hasHead} deltas=${out.hasDeltas} shardedIndexes=${out.shardedIndexes} (${out.totalNotes} notes)`;
+        }
         return emitSuccess(
           env,
           wodFeedManageTool.name,
           out,
-          `[wod feed ${action}] ok`,
+          summary,
         );
       }
 

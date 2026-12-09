@@ -173,13 +173,19 @@ export const wodNoteListTool = defineAgentTool({
 
 const noteGetInputSchema = z.strictObject({
   noteId: z.string().min(1).describe('Unique Note ID (UUID or seed route ID).'),
+  action: z
+    .enum(['get', 'versions'])
+    .optional()
+    .describe(
+      'Operation mode: "get" (default, returns full Note details) or "versions" (returns revision history and staleness status).',
+    ),
 });
 
 export const wodNoteGetTool = defineAgentTool({
   name: 'wod_note_get',
   title: 'Get Note Details',
   description:
-    'Read a full Note by ID including authored Markdown, `sourceRevision`, parsed workout blocks, attached Session count, upstream provenance, and publication visibility.',
+    'Read a full Note by ID (`action="get"`, default) including authored Markdown, `sourceRevision`, `retention`, `bodyVersion`, `changedSinceRun`, `revisionCount`, parsed workout blocks, attached Session count, upstream provenance, and publication visibility; or inspect revision history (`action="versions"`).',
   tier: 0,
   domain: 'note',
   annotations: {
@@ -190,27 +196,56 @@ export const wodNoteGetTool = defineAgentTool({
     openWorldHint: false,
   },
   inputSchema: noteGetInputSchema,
-  cliEquivalent: 'wod note get <noteId> --json',
+  cliEquivalent: 'wod note <get|versions> <noteId> --json',
   async execute(args, ctx) {
     const note = await ctx.storage.readonly('notes').get(args.noteId);
     if (!note) {
       throw new Error(`Note not found: ${args.noteId}`);
     }
-    const nbOrigin = notebookOriginOfItem(note);
-    const resolvedNb = notebookOfItem(note);
-    const editable = isNoteEditable(note, nbOrigin, resolvedNb);
-    const [notebooks, provenance, visibility, sessions, scheduleItems, revisions] = await Promise.all([
-      getNoteNotebooks(ctx.storage, note.id),
-      resolveUpstreamProvenance(ctx.storage, note),
-      getNotePublicationSummary(ctx.storage, note.id),
+
+    const [sessions, revisions] = await Promise.all([
       ctx.storage
         .readonly('sessions')
         .getAllFromIndex('by-note', note.id)
         .catch(async () =>
           (await ctx.storage.readonly('sessions').getAll()).filter((s) => s.noteId === note.id),
         ),
-      listScheduleItemsForNote(ctx.storage, note.id).catch(() => []),
       listNoteRevisions(ctx.storage, note.id).catch(() => []),
+    ]);
+    const changedSinceRun = sessions.some(
+      (s) =>
+        typeof s.noteSourceRevision === 'number' &&
+        s.noteSourceRevision < note.sourceRevision,
+    );
+
+    if (args.action === 'versions') {
+      return {
+        action: 'versions' as const,
+        noteId: note.id,
+        title: note.title,
+        currentRevision: note.sourceRevision,
+        retention: note.retention,
+        bodyVersion: note.bodyVersion,
+        changedSinceRun,
+        revisionCount: revisions.length,
+        revisions: revisions.map((r) => ({
+          version: r.version,
+          title: r.title,
+          savedAt: r.savedAt,
+          ...(r.tags ? { tags: r.tags } : {}),
+          rawContent: r.rawContent,
+        })),
+      };
+    }
+
+    const nbOrigin = notebookOriginOfItem(note);
+    const resolvedNb = notebookOfItem(note);
+    const editable = isNoteEditable(note, nbOrigin, resolvedNb);
+    const [notebooks, provenance, visibility, scheduleItems] = await Promise.all([
+      getNoteNotebooks(ctx.storage, note.id),
+      resolveUpstreamProvenance(ctx.storage, note),
+      getNotePublicationSummary(ctx.storage, note.id),
+      listScheduleItemsForNote(ctx.storage, note.id).catch(() => []),
     ]);
 
     const sections = parseDocumentSections(note.rawContent, {
@@ -236,6 +271,9 @@ export const wodNoteGetTool = defineAgentTool({
       rawContent: note.rawContent,
       portableMarkdown: composeNoteMarkdown(note),
       sourceRevision: note.sourceRevision,
+      retention: note.retention,
+      bodyVersion: note.bodyVersion,
+      changedSinceRun,
       editable,
       date: note.date,
       createdAt: note.createdAt,
@@ -257,6 +295,9 @@ export const wodNoteGetTool = defineAgentTool({
           duration: s.duration,
           startTime: s.startTime,
           public: s.public === true,
+          ...(s.noteSourceRevision !== undefined
+            ? { noteSourceRevision: s.noteSourceRevision }
+            : {}),
         })),
       ...(provenance ? { provenance } : {}),
       visibility,

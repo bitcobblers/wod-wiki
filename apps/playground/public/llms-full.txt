@@ -454,8 +454,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ### `wod_note_get` (Tier 0 — note)
 - **Title**: Get Note Details
-- **Description**: Read a full Note by ID including authored Markdown, `sourceRevision`, parsed workout blocks, attached Session count, upstream provenance, and publication visibility.
-- **CLI Equivalent**: `wod note get <noteId> --json`
+- **Description**: Read a full Note by ID (`action="get"`, default) including authored Markdown, `sourceRevision`, `retention`, `bodyVersion`, `changedSinceRun`, `revisionCount`, parsed workout blocks, attached Session count, upstream provenance, and publication visibility; or inspect revision history (`action="versions"`).
+- **CLI Equivalent**: `wod note <get|versions> <noteId> --json`
 - **Input Schema**:
 ```json
 {
@@ -466,6 +466,14 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "type": "string",
       "minLength": 1,
       "description": "Unique Note ID (UUID or seed route ID)."
+    },
+    "action": {
+      "description": "Operation mode: \"get\" (default, returns full Note details) or \"versions\" (returns revision history and staleness status).",
+      "type": "string",
+      "enum": [
+        "get",
+        "versions"
+      ]
     }
   },
   "required": [
@@ -857,6 +865,10 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
         "user",
         "feed"
       ]
+    },
+    "includeHidden": {
+      "description": "Include hidden system notebooks (`defaults`, `custom`, `guides`, `efforts`, `equipment`, `dashboards`). Defaults to false.",
+      "type": "boolean"
     }
   },
   "additionalProperties": false
@@ -1261,8 +1273,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ### `wod_feed_manage` (Tier 1 — feed)
 - **Title**: Manage Feeds & Portability
-- **Description**: Inspect installed Seed/Feed sources (`list`), check unpublished public Notebook changes (`status`), compile and publish public Notebooks (`publish`), import portable Markdown + JSONL/CSV files (`import-bundle`), or subscribe/unsubscribe/delete a Feed source.
-- **CLI Equivalent**: `wod feed <list|status|publish|subscribe|unsubscribe|delete> --json`
+- **Description**: Inspect installed Seed/Feed sources (`list`), check unpublished public Notebook changes (`status`), compile and publish public Notebooks (`publish`), run incremental metadata-full sync against a feed URL (`sync`), clear cached lazy feed note bodies (`clear-cache`), import portable Markdown + JSONL/CSV files (`import-bundle`), or subscribe/unsubscribe/delete a Feed source.
+- **CLI Equivalent**: `wod feed <list|status|publish|sync|clear-cache|subscribe|unsubscribe|delete> --json`
 - **Input Schema**:
 ```json
 {
@@ -1275,6 +1287,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
         "list",
         "status",
         "publish",
+        "sync",
+        "clear-cache",
         "import-bundle",
         "subscribe",
         "unsubscribe",
@@ -1283,12 +1297,12 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "description": "Feed or portability operation to run."
     },
     "sourceId": {
-      "description": "Target Feed source ID when action is \"subscribe\", \"unsubscribe\", or \"delete\".",
+      "description": "Target Feed source ID when action is \"subscribe\", \"unsubscribe\", \"delete\", \"sync\", or \"clear-cache\".",
       "type": "string",
       "minLength": 1
     },
     "notebookIds": {
-      "description": "Optional subset of Notebook IDs when action=\"subscribe\".",
+      "description": "Optional subset of Notebook IDs when action=\"subscribe\" or \"sync\".",
       "type": "array",
       "items": {
         "type": "string",
@@ -1296,7 +1310,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       }
     },
     "url": {
-      "description": "Optional Feed manifest URL when subscribing to a custom source.",
+      "description": "Feed base/manifest URL when action=\"subscribe\" or \"sync\".",
       "type": "string",
       "minLength": 1
     },

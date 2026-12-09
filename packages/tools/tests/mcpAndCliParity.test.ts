@@ -1,9 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import {
+  SEED_SCHEMA,
+  advanceFeedNoteRevision,
+  reconcileNoteBlocks,
+  setNotebookPublic,
+} from '@bitcobblers/wod-wiki-engine';
 import { cliMain } from '../src/index';
 import { openCliDb } from '../src/cli/db';
+import { publishNotebookSeed } from '../src/cli/publish';
 import { createHandler } from '../src/server/app';
 
 describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
@@ -17,6 +24,7 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     if (existsSync(tempDir)) {
       rmSync(tempDir, { recursive: true, force: true });
     }
@@ -341,5 +349,229 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       aliases: ['prowler sprint'],
     });
     expect(fetched.items[0]?.markdown).toContain('All-out 20m drives.');
+  });
+
+  it('supports CLI parity for wod feed sync, wod feed clear-cache, wod note versions, wod notebook list, and wod publish artifacts', async () => {
+    const pubDbFile = join(tempDir, 'pub.db');
+    const subDbFile = join(tempDir, 'sub.db');
+    const feedOutDir = join(tempDir, 'published-feed');
+    const feedDir = join(tempDir, 'server-feed');
+    const distDir = join(tempDir, 'dist');
+    mkdirSync(distDir, { recursive: true });
+
+    const runSubCli = async (args: string[]) => {
+      let stdout = '';
+      let stderr = '';
+      const code = await cliMain([...args, '--db', subDbFile], {
+        stdout: (t) => {
+          stdout += `${t}\n`;
+        },
+        stderr: (t) => {
+          stderr += `${t}\n`;
+        },
+      });
+      return { code, stdout: stdout.trim(), stderr: stderr.trim() };
+    };
+
+    // 1. Publish v1 & v2 from pubDb via publishNotebookSeed and verify artifact summary
+    const pubDb = await openCliDb({ kind: 'sqlite', path: pubDbFile });
+    const noteId = '01950000-0000-7000-8000-000000000501';
+    try {
+      await setNotebookPublic(pubDb.storage, 'notebook/benchmarks', true);
+      const v1Raw = '# Annie\n\n```time\n50-40-30-20-10\n  Double-unders\n  Sit-ups\n```\n';
+      await pubDb.storage.readwrite('notes').put({
+        id: noteId,
+        title: 'Annie',
+        rawContent: v1Raw,
+        sourceRevision: 1,
+        blocks: reconcileNoteBlocks(v1Raw, { sourceRevision: 1 }),
+        createdAt: 1000,
+        notebookId: 'notebook/benchmarks',
+        tags: ['benchmark'],
+        seedOrigin: 'user',
+      });
+
+      const pub1 = await publishNotebookSeed(pubDb, {
+        notebook: 'benchmarks',
+        outDir: feedOutDir,
+        name: 'CLI Publish Feed',
+      });
+      expect(pub1.manifest.schema).toBe(SEED_SCHEMA);
+      expect(pub1.hasHead).toBe(true);
+      expect(pub1.hasDeltas).toBe(false);
+      expect(pub1.shardedIndexes).toBe(true);
+      expect(pub1.versionedRecords).toBeGreaterThanOrEqual(1);
+      expect(pub1.artifacts.headJson).toBe('head.json');
+      expect(pub1.artifacts.shardedIndexes).toContain('indexes/benchmarks/meta.json');
+      expect(pub1.artifacts.versionedRecords.some((p) => /@v1\.json$/.test(p))).toBe(true);
+
+      // Publish v2 to produce deltas/benchmarks/v2.json + records/@v2.json
+      const v2Raw = '# Annie\n\n```time\n50-40-30-20-10\n  Double-unders\n  GHD Sit-ups\n```\n';
+      const existing = (await pubDb.storage.readonly('notes').get(noteId))!;
+      await pubDb.storage.readwrite('notes').put({
+        ...existing,
+        rawContent: v2Raw,
+        sourceRevision: 2,
+        blocks: reconcileNoteBlocks(v2Raw, { sourceRevision: 2 }),
+      });
+
+      const pub2 = await publishNotebookSeed(pubDb, {
+        notebook: 'benchmarks',
+        outDir: feedOutDir,
+        name: 'CLI Publish Feed',
+      });
+      expect(pub2.hasHead).toBe(true);
+      expect(pub2.hasDeltas).toBe(true);
+      expect(pub2.shardedIndexes).toBe(true);
+      expect(pub2.artifacts.deltas).toContain('deltas/benchmarks/v2.json');
+      expect(pub2.artifacts.versionedRecords.some((p) => /@v2\.json$/.test(p))).toBe(true);
+
+      // Expose pubDb over createHandler(/feed/*) and stub global fetch for `wod feed sync`
+      const handler = createHandler(pubDb.db, { playgroundDist: distDir, feedDir });
+      const pubRes = await handler(
+        new Request('http://127.0.0.1:3000/api/v1/feed/publish', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'Live Server Feed' }),
+        }),
+      );
+      expect(pubRes.status).toBe(200);
+
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+        handler(new Request(input, init)),
+      );
+
+      // 2. Initialize subscriber DB and verify `wod notebook list --json` hides system notebooks
+      expect((await runSubCli(['init'])).code).toBe(0);
+      const nbListRes = await runSubCli(['notebook', 'list', '--json']);
+      expect(nbListRes.code).toBe(0);
+      const nbSlugs = (JSON.parse(nbListRes.stdout).data as { notebooks: Array<{ slug: string }> }).notebooks.map(
+        (n) => n.slug,
+      );
+      expect(nbSlugs).toContain('journal');
+      expect(nbSlugs).not.toContain('defaults');
+      expect(nbSlugs).not.toContain('custom');
+      expect(nbSlugs).not.toContain('guides');
+
+      // 3. `wod feed sync` against the live feed URL
+      const syncRes = await runSubCli([
+        'feed',
+        'sync',
+        'http://127.0.0.1:3000/feed/',
+        '--feed-id',
+        'live-srv',
+        '--json',
+      ]);
+      expect(syncRes.code).toBe(0);
+      const syncData = JSON.parse(syncRes.stdout).data as {
+        action: string;
+        syncedNotebooks: number;
+        indexedNotes: number;
+        schema: number;
+      };
+      expect(syncData).toMatchObject({
+        action: 'sync',
+        syncedNotebooks: 1,
+        indexedNotes: 1,
+        schema: SEED_SCHEMA,
+      });
+
+      // 4. `wod note get` and `wod note versions` after hydrating + recording a session + advancing revision
+      const subDb = await openCliDb({ kind: 'sqlite', path: subDbFile });
+      let syncedNoteId = '';
+      let hydratedRevision = 0;
+      try {
+        const allSubNotes = await subDb.storage.readonly('notes').getAll();
+        const syncedNote = allSubNotes.find((n) => n.feedSourceId === 'live-srv')!;
+        expect(syncedNote).toBeDefined();
+        syncedNoteId = syncedNote.id;
+        expect(syncedNote.retention).toBe('indexed');
+        const hydratedRaw = '# Annie\n\n```time\n50-40-30-20-10\n  Double-unders\n```\n';
+        hydratedRevision = (syncedNote.sourceRevision ?? 0) + 1;
+        const hydratedBlocks = reconcileNoteBlocks(hydratedRaw, { sourceRevision: hydratedRevision });
+        const blockId = Object.keys(hydratedBlocks)[0]!;
+        const block = hydratedBlocks[blockId]!;
+        await subDb.storage.transaction(['notes', 'block_revisions', 'sessions'], 'readwrite', async (tx) => {
+          await tx.readwrite('notes').put({
+            ...syncedNote,
+            rawContent: hydratedRaw,
+            blocks: hydratedBlocks,
+            sourceRevision: hydratedRevision,
+            bodyVersion: 2,
+            seedVersion: 2,
+            retention: 'cached',
+          });
+          await tx.readwrite('block_revisions').put({
+            noteId: syncedNoteId,
+            blockId,
+            version: 1,
+            kind: block.kind,
+            rawContent: hydratedRaw.slice(block.from, block.to),
+            savedAt: 1000,
+            ...(block.dialect ? { dialect: block.dialect } : {}),
+          });
+          await tx.readwrite('sessions').put({
+            id: 'cli-sess-annie',
+            noteId: syncedNoteId,
+            noteSourceRevision: hydratedRevision,
+            blockId,
+            blockVersion: 1,
+            status: 'completed',
+            startTime: 1000,
+            endTime: 2000,
+            duration: 1000,
+            completed: true,
+            createdAt: 2000,
+          });
+        });
+        await advanceFeedNoteRevision(subDb.storage, syncedNoteId, { version: 3, title: 'Annie v3' });
+      } finally {
+        await subDb.close();
+      }
+
+      const noteGetRes = await runSubCli(['note', 'get', syncedNoteId, '--json']);
+      expect(noteGetRes.code).toBe(0);
+      expect(JSON.parse(noteGetRes.stdout).data).toMatchObject({
+        id: syncedNoteId,
+        retention: 'cached',
+        bodyVersion: 2,
+        changedSinceRun: true,
+        revisionCount: 1,
+      });
+
+      const versionsRes = await runSubCli(['note', 'versions', syncedNoteId, '--json']);
+      expect(versionsRes.code).toBe(0);
+      const versionsData = JSON.parse(versionsRes.stdout).data as {
+        currentRevision: number;
+        bodyVersion?: number;
+        changedSinceRun: boolean;
+        revisions: Array<{ version: number }>;
+      };
+      expect(versionsData.currentRevision).toBe(hydratedRevision + 1);
+      expect(versionsData.bodyVersion).toBe(2);
+      expect(versionsData.changedSinceRun).toBe(true);
+      expect(versionsData.revisions.map((r) => r.version)).toEqual([hydratedRevision]);
+
+      // 5. `wod feed clear-cache --json` resets cached feed note back to indexed
+      const clearRes = await runSubCli(['feed', 'clear-cache', '--json']);
+      expect(clearRes.code).toBe(0);
+      expect(JSON.parse(clearRes.stdout).data).toMatchObject({
+        action: 'clear-cache',
+        clearedCount: 1,
+        preservedPinnedCount: 0,
+      });
+
+      const subDbAfter = await openCliDb({ kind: 'sqlite', path: subDbFile });
+      try {
+        const afterClear = await subDbAfter.storage.readonly('notes').get(syncedNoteId);
+        expect(afterClear?.retention).toBe('indexed');
+        expect(afterClear?.rawContent).toBe('');
+        expect(afterClear?.bodyVersion).toBeUndefined();
+      } finally {
+        await subDbAfter.close();
+      }
+    } finally {
+      await pubDb.close();
+    }
   });
 });
