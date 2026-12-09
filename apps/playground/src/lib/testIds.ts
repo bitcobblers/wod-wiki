@@ -262,7 +262,12 @@ export const TEST_IDS = {
   NOTEBOOK_RULES_BADGE: 'notebook-rules-badge',
   NOTEBOOK_RULES_DRAWER: 'notebook-rules-drawer',
   NOTEBOOK_OFFLINE_BADGE: 'notebook-offline-badge',
+  FEED_NOTEBOOK_AVAILABILITY_BADGE: 'feed-notebook-availability-badge',
   FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX: 'feed-notebook-offline-toggle-',
+  CLEAR_LAZY_CACHE_BTN: 'clear-lazy-cache-btn',
+  CLEAR_LAZY_CACHE_CONFIRM_BTN: 'clear-lazy-cache-confirm-btn',
+  CLEAR_LAZY_CACHE_CANCEL_BTN: 'clear-lazy-cache-cancel-btn',
+  CLEAR_LAZY_CACHE_STATUS: 'clear-lazy-cache-status',
   LAZY_BODY_PILL: 'lazy-body-pill',
   CHANGED_SINCE_RUN_PILL: 'changed-since-run-pill',
   CHANGED_SINCE_RUN_INSPECT_BTN: 'changed-since-run-inspect-btn',
@@ -551,6 +556,7 @@ export const TEST_IDS = {
   PUBLISH_FEED_CLOUD_SUBMIT_BTN: 'publish-feed-cloud-submit-btn',
   PUBLISH_FEED_CHANGES_LIST: 'publish-feed-changes-list',
   PUBLISH_FEED_LAST_EXPORTED: 'publish-feed-last-exported',
+  PUBLISH_FEED_ARTIFACTS_SUMMARY: 'publish-feed-artifacts-summary',
 
   // 5-zone L1/L2 navigation & quick utilities
   NAV_SETTINGS: 'nav-settings',

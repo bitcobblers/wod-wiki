@@ -6,7 +6,9 @@ import {
   setupPlaygroundTestHost,
   type PlaygroundHostHandle,
 } from '@/testing/host'
+import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core'
 import { audioService } from '@/services/AudioService'
+import { TEST_IDS } from '@/lib/testIds'
 
 // Real ThemeProvider / AudioProvider / DebugModeProvider / MemoryRouter /
 // InMemoryStorage come from the test host tree — no module mocks.
@@ -211,6 +213,136 @@ describe('SettingsPage', () => {
       expect(JSON.parse(localStorage.getItem('wodwiki.dataSettings.v1') ?? 'null')).toEqual(saved)
       const kept = await host.storage.readonly('notes').get('restore-keep')
       expect(kept?.id).toBe('restore-keep')
+    })
+
+    it('clears cached lazy feed bodies back to indexed while strictly preserving pinned and user-owned notes (E4)', async () => {
+      const now = Date.now()
+      const cachedRaw1 = '# Cached Feed 1\n\n```wod\n21-15-9\n```\n'
+      await host.storage.readwrite('notes').putMany([
+        {
+          id: 'cached-feed-1',
+          title: 'Cached Feed 1',
+          rawContent: cachedRaw1,
+          sourceRevision: 3,
+          bodyVersion: 3,
+          blocks: reconcileNoteBlocks(cachedRaw1, { sourceRevision: 3 }),
+          createdAt: now,
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-hyrox',
+          retention: 'cached',
+        },
+        {
+          id: 'cached-feed-2',
+          title: 'Cached Feed 2',
+          rawContent: '# Cached Feed 2\n',
+          sourceRevision: 2,
+          bodyVersion: 2,
+          blocks: {},
+          createdAt: now,
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-hyrox',
+          retention: 'cached',
+        },
+        {
+          id: 'indexed-feed-1',
+          title: 'Indexed Feed 1',
+          rawContent: '',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: now,
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-hyrox',
+          retention: 'indexed',
+        },
+        {
+          id: 'sched-pinned-1',
+          title: 'Scheduled Pinned',
+          rawContent: '# Scheduled Pinned\n',
+          sourceRevision: 2,
+          bodyVersion: 2,
+          blocks: {},
+          createdAt: now,
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-hyrox',
+          retention: 'schedule-pinned',
+        },
+        {
+          id: 'sess-pinned-1',
+          title: 'Session Pinned',
+          rawContent: '# Session Pinned\n',
+          sourceRevision: 1,
+          bodyVersion: 1,
+          blocks: {},
+          createdAt: now,
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-hyrox',
+          retention: 'session-pinned',
+        },
+        {
+          id: 'user-note-1',
+          title: 'User Note',
+          rawContent: '# My Personal Workout\n',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: now,
+          seedOrigin: 'user',
+        },
+      ])
+
+      renderSettings('/settings/storage')
+
+      const clearBtn = await waitFor(() => {
+        const btn = screen.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_BTN) as HTMLButtonElement
+        expect(btn.textContent).toContain('(2)')
+        expect(btn.disabled).toBe(false)
+        return btn
+      })
+
+      // Inline confirmation + cancel leaves everything intact
+      fireEvent.click(clearBtn)
+      fireEvent.click(screen.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_CANCEL_BTN))
+      const stillCached = await host.storage.readonly('notes').get('cached-feed-1')
+      expect(stillCached?.retention).toBe('cached')
+      expect(stillCached?.rawContent).toContain('Cached Feed 1')
+
+      // Confirm clear resets only retention === 'cached' feed notes
+      fireEvent.click(screen.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_BTN))
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_CONFIRM_BTN))
+      })
+
+      await waitFor(() => {
+        const status = screen.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_STATUS)
+        expect(status.textContent).toContain('Cleared 2 cached lazy bodies')
+        expect(status.textContent).toContain('Preserved 2 pinned and 1 user-owned note')
+      })
+      const postBtn = screen.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_BTN) as HTMLButtonElement
+      expect(postBtn.textContent).toContain('(0)')
+      expect(postBtn.disabled).toBe(true)
+
+      const reset1 = await host.storage.readonly('notes').get('cached-feed-1')
+      const reset2 = await host.storage.readonly('notes').get('cached-feed-2')
+      expect(reset1?.retention).toBe('indexed')
+      expect(reset1?.rawContent).toBe('')
+      expect(reset1?.bodyVersion).toBeUndefined()
+      expect(reset2?.retention).toBe('indexed')
+      expect(reset2?.rawContent).toBe('')
+      expect(reset2?.bodyVersion).toBeUndefined()
+
+      const keptSched = await host.storage.readonly('notes').get('sched-pinned-1')
+      const keptSess = await host.storage.readonly('notes').get('sess-pinned-1')
+      const keptUser = await host.storage.readonly('notes').get('user-note-1')
+      expect(keptSched?.retention).toBe('schedule-pinned')
+      expect(keptSched?.rawContent).toBe('# Scheduled Pinned\n')
+      expect(keptSess?.retention).toBe('session-pinned')
+      expect(keptSess?.rawContent).toBe('# Session Pinned\n')
+      expect(keptUser?.rawContent).toBe('# My Personal Workout\n')
+      expect(keptUser?.retention).toBeUndefined()
     })
   })
 

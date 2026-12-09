@@ -11,17 +11,20 @@
  * API mode is selected by the deployment build, not this form.
  */
 
-import { useEffect, useState } from 'react'
-import { RefreshCw, CheckCircle2, AlertCircle, CloudOff, Database, Server, Check, Lock, Search, Download, ArchiveRestore, Upload } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { RefreshCw, CheckCircle2, AlertCircle, CloudOff, Database, Server, Check, Lock, Search, Download, ArchiveRestore, Upload, Trash2 } from 'lucide-react'
 import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
 import { TEST_IDS } from '@/lib/testIds'
 import { PublishFeedDialog } from '@/components/organisms/feed/PublishFeedDialog'
+import type { Note } from '@/types/storage'
 import {
   readDataSettings,
   connectTurso,
   testTursoConnection,
   switchToIndexedDb,
+  storage,
   storageBackend,
+  whenStorageReady,
   readUnsentEdits,
   type DataSettingsRead,
 } from '@/services/storage'
@@ -498,6 +501,201 @@ function RestoreSection() {
     </div>
   )
 }
+function isClearableLazyCachedNote(note: Note): boolean {
+  if (note.retention !== 'cached') return false
+  if (note.seedOrigin === 'user' || note.feedOrigin === 'user') return false
+  return true
+}
+
+function LazyBodyCacheSection() {
+  const [cachedCount, setCachedCount] = useState<number | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const refreshCachedCount = useCallback(async () => {
+    try {
+      await whenStorageReady().catch(() => undefined)
+      const allNotes = await storage.readonly('notes').getAll()
+      const count = allNotes.filter(isClearableLazyCachedNote).length
+      setCachedCount(count)
+    } catch {
+      setCachedCount(0)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshCachedCount()
+  }, [refreshCachedCount])
+
+  const handleClearCache = async () => {
+    if (busy) return
+    setBusy(true)
+    setConfirming(false)
+    setError(null)
+    try {
+      await whenStorageReady().catch(() => undefined)
+      const result = await storage.transaction(['notes'], 'readwrite', async (tx) => {
+        const notesStore = tx.readwrite('notes')
+        const allNotes = await notesStore.getAll()
+        const toReset: Note[] = []
+        let preservedPinned = 0
+        let preservedUser = 0
+
+        for (const note of allNotes) {
+          if (isClearableLazyCachedNote(note)) {
+            const { bodyVersion: _drop, ...rest } = note
+            toReset.push({
+              ...rest,
+              sourceRevision: note.sourceRevision + 1,
+              retention: 'indexed',
+              rawContent: '',
+              blocks: {},
+            })
+          } else if (note.retention === 'schedule-pinned' || note.retention === 'session-pinned') {
+            preservedPinned += 1
+          } else if (
+            note.seedOrigin === 'user' ||
+            note.feedOrigin === 'user' ||
+            (note.seedOrigin !== 'seed' && note.feedOrigin !== 'feed' && !note.retention)
+          ) {
+            preservedUser += 1
+          }
+        }
+
+        if (toReset.length > 0) {
+          await notesStore.putMany(toReset)
+        }
+
+        const remainingCached = allNotes.length > 0
+          ? (await notesStore.getAll()).filter(isClearableLazyCachedNote).length
+          : 0
+
+        return {
+          cleared: toReset.length,
+          remainingCached,
+          preservedPinned,
+          preservedUser,
+        }
+      })
+
+      setCachedCount(result.remainingCached)
+      const summary = `Cleared ${result.cleared} cached lazy ${result.cleared === 1 ? 'body' : 'bodies'}. Preserved ${result.preservedPinned} pinned and ${result.preservedUser} user-owned ${result.preservedUser === 1 ? 'note' : 'notes'}.`
+      setStatusMessage(summary)
+      toast({
+        title: 'Lazy body cache cleared',
+        description: summary,
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      setError(message)
+      toast({
+        title: 'Could not clear lazy body cache',
+        description: message,
+        variant: 'destructive',
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div
+      className="rounded-xl border border-border bg-card p-5 space-y-3"
+      data-testid="lazy-body-cache-section"
+      aria-busy={busy}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Feed Lazy Body Cache</h3>
+          <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+            Cached feed workout bodies stay stored locally until you unsubscribe or clear them here.
+            Clearing resets cached feed notes back to indexed metadata while keeping{' '}
+            <code className="font-mono">schedule-pinned</code>, <code className="font-mono">session-pinned</code>,
+            and all user-owned notes intact.
+          </p>
+        </div>
+        <span className="text-xs font-medium tabular-nums px-2 py-0.5 rounded bg-muted text-foreground shrink-0">
+          {cachedCount === null
+            ? 'Checking…'
+            : `${cachedCount} cached ${cachedCount === 1 ? 'body' : 'bodies'}`}
+        </span>
+      </div>
+
+      {error && (
+        <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+          <AlertCircle className="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      )}
+
+      {statusMessage && (
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid={TEST_IDS.CLEAR_LAZY_CACHE_STATUS}
+          className="flex items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-300"
+        >
+          <CheckCircle2 className="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{statusMessage}</span>
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {!confirming ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy || cachedCount === null || cachedCount === 0}
+            data-testid={TEST_IDS.CLEAR_LAZY_CACHE_BTN}
+            onClick={() => {
+              setConfirming(true)
+              setError(null)
+            }}
+            className="gap-1.5"
+          >
+            {busy ? <RefreshCw className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+            <span className="tabular-nums">
+              Clear Lazy Body Cache{cachedCount !== null ? ` (${cachedCount})` : ''}
+            </span>
+          </Button>
+        ) : (
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground max-w-md">
+              Reset {cachedCount ?? 0} cached feed {(cachedCount ?? 0) === 1 ? 'body' : 'bodies'} to indexed metadata? Pinned and user-owned notes will not be touched.
+            </span>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              autoFocus
+              disabled={busy}
+              data-testid={TEST_IDS.CLEAR_LAZY_CACHE_CONFIRM_BTN}
+              onClick={() => void handleClearCache()}
+              className="gap-1.5"
+            >
+              {busy ? <RefreshCw className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+              <span>{busy ? 'Clearing…' : 'Confirm clear'}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              data-testid={TEST_IDS.CLEAR_LAZY_CACHE_CANCEL_BTN}
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </Button>
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const portableContentProvider = new IndexedDBContentProvider()
 
 function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean }) {
@@ -812,6 +1010,7 @@ export function DataSection() {
           </>
         )}
       </section>
+      <LazyBodyCacheSection />
       <PortabilityAndFeedPublishSection isApiBuild={isApiBuild} />
 
     </div>

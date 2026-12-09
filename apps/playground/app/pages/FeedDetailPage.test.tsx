@@ -251,12 +251,98 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
     await waitFor(() => {
       expect(within(notebooksSection).getByText('2 custom rules')).toBeTruthy();
     });
+    const availabilityBadges = within(notebooksSection).getAllByTestId(TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE);
+    expect(availabilityBadges[0]?.textContent).toContain('WQL Ready · Lazy Body');
+    expect(within(notebooksSection).getByText('v1')).toBeTruthy();
+    expect(within(notebooksSection).getByText('4 items')).toBeTruthy();
     const nbToggle = within(notebooksSection).getByTestId(`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}notebook.power`);
     expect(nbToggle.textContent).toContain('Save offline');
     await act(async () => {
       fireEvent.click(nbToggle);
     });
     expect(dlNbSpy).toHaveBeenCalledWith(added.id, 'notebook.power');
+  });
+
+  it('shows Offline Ready vs WQL Ready · Lazy Body pills and incremental sync metadata per notebook', async () => {
+    const added = addCustomFeedSource('Mixed Gym', 'https://mixed.example.org/feed/');
+    const manifest: SeedManifest = {
+      name: 'Mixed Gym',
+      schema: 10,
+      version: 5,
+      builtAt: '2026-12-01T00:00:00.000Z',
+      chunkBytes: 8192,
+      chunks: [
+        { id: 'notebook.strength', path: 'chunks/notebook.strength.json', sha256: 'a'.repeat(64), bytes: 4096, count: 6 },
+        { id: 'notebook.metcon', path: 'chunks/notebook.metcon.json', sha256: 'b'.repeat(64), bytes: 4096, count: 11 },
+      ],
+      notebooks: [
+        {
+          notebookId: 'notebook.strength',
+          label: 'Strength',
+          indexPath: 'indexes/notebooks/notebook.strength.json',
+          version: 5,
+          commit: 'c5',
+          builtAt: '2026-12-01T00:00:00.000Z',
+          sha256: 'a'.repeat(64),
+          bytes: 512,
+          chunkBytes: 4096,
+          count: 6,
+        },
+        {
+          notebookId: 'notebook.metcon',
+          label: 'Metcon',
+          indexPath: 'indexes/notebooks/notebook.metcon.json',
+          version: 4,
+          commit: 'c4',
+          builtAt: '2026-11-30T00:00:00.000Z',
+          sha256: 'b'.repeat(64),
+          bytes: 512,
+          chunkBytes: 4096,
+          count: 11,
+        },
+      ],
+    };
+    await saveFeedCatalogManifest(added.id, manifest, host!.storage);
+    await host!.storage.readwrite('meta').put({
+      key: `seed:${added.id}`,
+      schema: 10,
+      seedVersion: 5,
+      builtAt: '2026-12-01T00:00:00.000Z',
+      importedAt: Date.now(),
+      chunks: {
+        'notebook.strength': { sha256: 'a'.repeat(64), version: 5, noteIds: ['n1'] },
+      },
+      claim: null,
+    });
+    setFeedSubscribed(added.id, true);
+    setFeedOfflinePolicy(added.id, 'index-only');
+
+    await act(async () => {
+      render(
+        <PlaygroundProviderTree route={`/feed/${added.id}`}>
+          <FeedDetailPage feedSlug={added.id} />
+        </PlaygroundProviderTree>,
+      );
+    });
+
+    const notebooksSection = document.getElementById('feed-notebooks')!;
+    await waitFor(() => {
+      expect(within(notebooksSection).getByText('Strength')).toBeTruthy();
+      expect(within(notebooksSection).getByText('Metcon')).toBeTruthy();
+    });
+
+    const strengthRow = within(notebooksSection).getByText('Strength').closest('li')!;
+    const metconRow = within(notebooksSection).getByText('Metcon').closest('li')!;
+
+    expect(within(strengthRow).getByTestId(TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE).textContent).toContain('Offline Ready');
+    expect(within(strengthRow).getByText('v5')).toBeTruthy();
+    expect(within(strengthRow).getByText('6 items')).toBeTruthy();
+    expect(within(strengthRow).getByTestId(`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}notebook.strength`).textContent).toContain('Remove offline copy');
+
+    expect(within(metconRow).getByTestId(TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE).textContent).toContain('WQL Ready · Lazy Body');
+    expect(within(metconRow).getByText('v4')).toBeTruthy();
+    expect(within(metconRow).getByText('11 items')).toBeTruthy();
+    expect(within(metconRow).getByTestId(`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}notebook.metcon`).textContent).toContain('Save offline');
   });
 
   it('guards Unsubscribe with accessible EditorDialog reassuring about pinned sessions and restores Subscribe state', async () => {

@@ -72,6 +72,9 @@ interface FeedNotebookEntry {
   label: string;
   description?: string;
   count: number;
+  version?: number;
+  chunkBytes?: number;
+  updatedAt?: string;
   overrideCount: number;
   installed: boolean;
   subscribed: boolean;
@@ -133,6 +136,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
 
   const [manifest, setManifest] = useState<SeedManifest | null>(null);
   const [catalogRows, setCatalogRows] = useState<FeedNotebookCatalogRow[] | null>(null);
+  const [seedMeta, setSeedMeta] = useState<SeedMetaRecord | null>(null);
   const [checkpointChunks, setCheckpointChunks] = useState<Set<string>>(() => new Set());
   const [probingNotebooks, setProbingNotebooks] = useState(false);
   const [probeWarning, setProbeWarning] = useState<string | null>(null);
@@ -146,7 +150,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
     if (!feed) return;
     await whenStorageReady().catch(() => undefined);
 
-    const [cachedManifest, allCatalogNotebooks, seedMeta] = await Promise.all([
+    const [cachedManifest, allCatalogNotebooks, loadedSeedMeta] = await Promise.all([
       readFeedCatalogManifest(feed.id).catch(() => undefined),
       playgroundFeedCatalogStore.getAllNotebooks().catch(() => [] as FeedNotebookCatalogRow[]),
       storage.readonly('meta').get(seedMetaKey(feed.id)).catch(() => undefined) as Promise<SeedMetaRecord | undefined>,
@@ -155,7 +159,8 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
     const feedRows = allCatalogNotebooks.filter((nb) => nb.feedId === feed.id);
     setCatalogRows(feedRows);
     setManifest(cachedManifest ?? null);
-    setCheckpointChunks(new Set(Object.keys(seedMeta?.chunks ?? {})));
+    setSeedMeta(loadedSeedMeta ?? null);
+    setCheckpointChunks(new Set(Object.keys(loadedSeedMeta?.chunks ?? {})));
     setProbeWarning(null);
 
     if (probeIfMissing && !cachedManifest && !isCoreFeed) {
@@ -189,6 +194,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         const row = rowByChunk.get(nb.notebookId);
         const slug = row?.slug ?? nb.notebookId.replace(/^notebook\./, '');
         const hasChunk = checkpointChunks.has(nb.notebookId);
+        const chunkMeta = seedMeta?.chunks?.[nb.notebookId];
         return {
           id: row?.id ?? `${feed.id}:${nb.notebookId}`,
           slug,
@@ -196,6 +202,9 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
           label: nb.label || row?.label || slug,
           description: nb.description ?? row?.description,
           count: nb.count,
+          version: nb.version ?? row?.version ?? chunkMeta?.version,
+          chunkBytes: nb.chunkBytes,
+          updatedAt: nb.updatedAt ?? row?.updatedAt ?? nb.builtAt,
           overrideCount: row?.overrideCount ?? nb.overrideCount ?? 0,
           installed: Boolean(row?.installed || hasChunk),
           subscribed: row?.subscribed ?? subscribed,
@@ -210,39 +219,48 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         (nb) => !(manifest && feed.tier === 'imported' && nb.id === feed.id && nb.chunkId === feed.id),
       );
       if (filtered.length > 0 || manifest) {
-        return filtered.map((nb) => ({
-          id: nb.id,
-          slug: nb.slug,
-          chunkId: nb.chunkId,
-          label: nb.label,
-          description: nb.description,
-          count: nb.count,
-          overrideCount: nb.overrideCount ?? 0,
-          installed: nb.installed,
-          subscribed: nb.subscribed,
-          downloadedOffline: Boolean(nb.offlineReady || checkpointChunks.has(nb.chunkId)),
-        }));
+        return filtered.map((nb) => {
+          const chunkMeta = seedMeta?.chunks?.[nb.chunkId];
+          return {
+            id: nb.id,
+            slug: nb.slug,
+            chunkId: nb.chunkId,
+            label: nb.label,
+            description: nb.description,
+            count: nb.count,
+            version: nb.version ?? chunkMeta?.version,
+            updatedAt: nb.updatedAt ?? nb.builtAt,
+            overrideCount: nb.overrideCount ?? 0,
+            installed: nb.installed,
+            subscribed: nb.subscribed,
+            downloadedOffline: Boolean(nb.offlineReady || checkpointChunks.has(nb.chunkId)),
+          };
+        });
       }
     }
 
     // 3. Built-in static fallback before async catalog read resolves (never bogus custom placeholder).
     if (feed.tier !== 'imported') {
-      return notebooksOfFeed(feed.id).map((nb) => ({
-        id: nb.id,
-        slug: nb.chunkId.replace(/^notebook\./, ''),
-        chunkId: nb.chunkId,
-        label: nb.label,
-        description: nb.description,
-        count: 0,
-        overrideCount: 0,
-        installed: checkpointChunks.has(nb.chunkId),
-        subscribed,
-        downloadedOffline: checkpointChunks.has(nb.chunkId),
-      }));
+      return notebooksOfFeed(feed.id).map((nb) => {
+        const chunkMeta = seedMeta?.chunks?.[nb.chunkId];
+        return {
+          id: nb.id,
+          slug: nb.chunkId.replace(/^notebook\./, ''),
+          chunkId: nb.chunkId,
+          label: nb.label,
+          description: nb.description,
+          count: chunkMeta?.noteIds?.length ?? 0,
+          version: chunkMeta?.version,
+          overrideCount: 0,
+          installed: checkpointChunks.has(nb.chunkId),
+          subscribed,
+          downloadedOffline: checkpointChunks.has(nb.chunkId),
+        };
+      });
     }
 
     return [];
-  }, [catalogRows, checkpointChunks, feed, manifest, subscribed]);
+  }, [catalogRows, checkpointChunks, feed, manifest, seedMeta, subscribed]);
 
   const description = useMemo(
     () => (feed ? resolveFeedDisplayDescription(feed, manifest ?? undefined) : undefined),
@@ -258,6 +276,9 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         : (manifest.notebooks ?? []).reduce((sum, nb) => sum + (nb.chunkBytes ?? 0), 0))
     );
   }, [manifest]);
+
+  const feedVersion = manifest?.version ?? (seedMeta?.seedVersion && seedMeta.seedVersion > 0 ? seedMeta.seedVersion : undefined);
+  const totalFeedItems = useMemo(() => notebooks.reduce((sum, nb) => sum + nb.count, 0), [notebooks]);
 
   const hasOfflineChunks = (manifest?.chunks?.length ?? 0) > 0 || chunkBytes > 0;
   const subscribedNotebooks = notebooks.filter((nb) => nb.subscribed);
@@ -596,6 +617,26 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
             <p className="text-sm text-muted-foreground text-pretty max-w-prose">{description}</p>
           ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {feedVersion !== undefined && (
+              <span className="font-mono tabular-nums text-foreground font-medium">
+                v{feedVersion}
+              </span>
+            )}
+            {totalFeedItems > 0 && (
+              <span className="tabular-nums">
+                {totalFeedItems.toLocaleString()} {totalFeedItems === 1 ? 'item' : 'items'} across {notebooks.length} {notebooks.length === 1 ? 'notebook' : 'notebooks'}
+              </span>
+            )}
+            {manifest?.schema !== undefined && (
+              <span className="font-mono tabular-nums">
+                Schema v{manifest.schema}
+              </span>
+            )}
+            {seedMeta?.importedAt ? (
+              <span className="tabular-nums">
+                Synced {new Date(seedMeta.importedAt).toLocaleDateString()}
+              </span>
+            ) : null}
             <a
               href={feed.url}
               target="_blank"
@@ -662,7 +703,12 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                       </span>
                     </Link>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {notebook.count > 0 && (
+                      {notebook.version !== undefined && notebook.version > 0 && (
+                        <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                          v{notebook.version}
+                        </span>
+                      )}
+                      {(notebook.count > 0 || manifest) && (
                         <span className="text-xs tabular-nums text-muted-foreground">
                           {notebook.count.toLocaleString()} {notebook.count === 1 ? 'item' : 'items'}
                         </span>
@@ -673,17 +719,26 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                         </span>
                       )}
                       {notebook.downloadedOffline || isCoreFeed ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-success/15 text-success">
+                        <span
+                          data-testid={TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE}
+                          className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-success/15 text-success"
+                        >
                           <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
-                          Offline ready
+                          Offline Ready
                         </span>
                       ) : notebook.subscribed ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-muted text-foreground">
+                        <span
+                          data-testid={TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE}
+                          className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-muted text-foreground"
+                        >
                           <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          Online index
+                          WQL Ready · Lazy Body
                         </span>
                       ) : (
-                        <span className="text-xs font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                        <span
+                          data-testid={TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE}
+                          className="text-xs font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground"
+                        >
                           Preview
                         </span>
                       )}
@@ -701,6 +756,8 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                           ) : notebook.downloadedOffline ? (
                             'Remove offline copy'
+                          ) : notebook.chunkBytes && notebook.chunkBytes > 0 ? (
+                            `Save offline (${formatFeedBytes(notebook.chunkBytes)})`
                           ) : (
                             'Save offline'
                           )}

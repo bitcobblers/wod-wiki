@@ -18,6 +18,23 @@ function sampleReport(version = 1): PublishFeedReport {
       chunks: [],
       notebooks: [],
     },
+    head: {
+      schema: SEED_SCHEMA,
+      feedVersion: version,
+      manifestSha256: 'abcdef1234567890',
+      builtAt: '2026-12-04T15:30:00.000Z',
+      notebooks: {
+        benchmarks: {
+          slug: 'benchmarks',
+          notebookId: 'notebook.benchmarks',
+          version,
+          indexSha256: 'b'.repeat(64),
+          count: 3,
+          pages: 2,
+          latestDelta: `deltas/benchmarks/v${version}.json`,
+        },
+      },
+    },
     notebooks: ['benchmarks'],
     totalNotes: 3,
     totalPublicSessions: 1,
@@ -74,10 +91,17 @@ describe('PublishFeedDialog (Three-Plane Feed Publishing)', () => {
     });
     expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_CHANGES_LIST).textContent).toContain('benchmarks');
 
-    // First tab in DOM is GitHub Pages (.zip)
     const tabs = screen.getAllByRole('tab');
     expect(tabs[0]?.getAttribute('data-testid')).toBe(TEST_IDS.PUBLISH_FEED_TAB_GITHUB_ZIP);
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
+
+    // SEED_SCHEMA = 10 incremental artifacts summary in static .zip/folder panel
+    const zipArtifacts = screen.getByTestId(TEST_IDS.PUBLISH_FEED_ARTIFACTS_SUMMARY);
+    expect(zipArtifacts.textContent).toContain(`SEED_SCHEMA = ${SEED_SCHEMA}`);
+    expect(zipArtifacts.textContent).toContain('head.json');
+    expect(zipArtifacts.textContent).toContain('indexes/');
+    expect(zipArtifacts.textContent).toContain('deltas/');
+    expect(zipArtifacts.textContent).toContain('records/@vN.json');
 
     // Fill repo URL and export .zip
     fireEvent.change(screen.getByTestId(TEST_IDS.PUBLISH_FEED_REPO_INPUT), {
@@ -93,6 +117,8 @@ describe('PublishFeedDialog (Three-Plane Feed Publishing)', () => {
       );
       expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_STATUS_BADGE).textContent).toContain('Up to date (v1)');
       expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_LAST_EXPORTED).textContent).toContain('abcdef12');
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_ARTIFACTS_SUMMARY).textContent).toContain('2 sharded page(s)');
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_ARTIFACTS_SUMMARY).textContent).toContain('1 delta(s)');
     });
     expect(onPublished).toHaveBeenCalledTimes(1);
 
@@ -152,6 +178,14 @@ describe('PublishFeedDialog (Three-Plane Feed Publishing)', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs[0]?.getAttribute('data-testid')).toBe(TEST_IDS.PUBLISH_FEED_TAB_SELF_HOSTED);
 
+    const serverArtifacts = screen.getByTestId(TEST_IDS.PUBLISH_FEED_ARTIFACTS_SUMMARY);
+    expect(serverArtifacts.textContent).toContain(`SEED_SCHEMA = ${SEED_SCHEMA}`);
+    expect(serverArtifacts.textContent).toContain('head.json');
+    expect(serverArtifacts.textContent).toContain('dynamic-delta');
+    expect(serverArtifacts.textContent).toContain('indexes/');
+    expect(serverArtifacts.textContent).toContain('deltas/');
+    expect(serverArtifacts.textContent).toContain('records/@vN.json');
+
     fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_COPY_URL_BTN));
     fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_COPY_SUBSCRIBE_BTN));
     await waitFor(() => {
@@ -164,6 +198,7 @@ describe('PublishFeedDialog (Three-Plane Feed Publishing)', () => {
     fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_SERVER_SUBMIT_BTN));
     await waitFor(() => {
       expect(publishServer).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_ARTIFACTS_SUMMARY).textContent).toContain('Built v3 (Schema v10)');
     });
   });
 

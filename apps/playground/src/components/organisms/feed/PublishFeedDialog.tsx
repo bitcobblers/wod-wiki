@@ -15,6 +15,7 @@ import {
 import { EditorDialog } from '@bitcobblers/wod-wiki-ui';
 import { Badge, Button, Input, Label } from '@bitcobblers/wod-wiki-ui/primitives';
 import {
+  SEED_SCHEMA,
   isValidCloudUsername,
   normalizeCloudUsername,
   resolveCloudFeedUrl,
@@ -82,6 +83,63 @@ function formatTimestamp(iso: string | null | undefined): string | null {
   return new Date(parsed).toLocaleString();
 }
 
+function SchemaV10ArtifactsSummary({
+  mode,
+  report,
+}: {
+  mode: 'self-hosted' | 'github-zip';
+  report: PublishFeedReport | null;
+}) {
+  const schemaVersion = report?.manifest.schema ?? SEED_SCHEMA;
+  const headNotebooks = Object.values(report?.head?.notebooks ?? {});
+  const totalPages = headNotebooks.reduce((sum, nb) => sum + (nb.pages ?? 0), 0);
+  const deltaNotebooks = headNotebooks.filter((nb) => Boolean(nb.latestDelta)).length;
+
+  return (
+    <div
+      data-testid={TEST_IDS.PUBLISH_FEED_ARTIFACTS_SUMMARY}
+      className="rounded-md border border-border/70 bg-muted/20 p-3 space-y-2 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-foreground">
+          {mode === 'self-hosted'
+            ? 'Incremental Feed Artifacts (/feed/)'
+            : 'Static Feed Artifacts (dist/)'}
+        </span>
+        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+          SEED_SCHEMA = {schemaVersion}
+        </span>
+      </div>
+      <ul className="grid gap-1 sm:grid-cols-2 text-muted-foreground">
+        <li>
+          <code className="font-mono text-foreground">head.json</code> — version digest
+          {mode === 'self-hosted' ? ' + dynamic-delta' : ' & ETag'}
+        </li>
+        <li>
+          <code className="font-mono text-foreground">indexes/</code> — sharded{' '}
+          <code className="font-mono">meta.json</code> + <code className="font-mono">p&lt;k&gt;.json</code>
+        </li>
+        <li>
+          <code className="font-mono text-foreground">deltas/</code> — rolling{' '}
+          <code className="font-mono">v&lt;n&gt;.json</code> patches
+        </li>
+        <li>
+          <code className="font-mono text-foreground">records/@vN.json</code> — immutable lazy bodies
+        </li>
+      </ul>
+      {report && (
+        <p className="text-[11px] text-foreground border-t border-border/60 pt-1.5 tabular-nums">
+          Built v{report.manifest.version} (Schema v{schemaVersion}): {report.notebooks.length} notebook(s) ·{' '}
+          {report.totalNotes} note(s) · {report.totalPublicSessions} public session(s)
+          {headNotebooks.length > 0
+            ? ` · ${totalPages} sharded page(s) · ${deltaNotebooks} delta(s)`
+            : ''}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PublishFeedDialog({
   open,
   onOpenChange,
@@ -107,6 +165,7 @@ export function PublishFeedDialog({
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [lastPublishResult, setLastPublishResult] = useState<ServerFeedPublishResult | null>(null);
+  const [lastPublishReport, setLastPublishReport] = useState<PublishFeedReport | null>(null);
 
   const loadStatus = useCallback(async () => {
     setLoadingStatus(true);
@@ -211,6 +270,7 @@ export function PublishFeedDialog({
     try {
       const res = await runServerPublish(publishOpts);
       setLastPublishResult(res);
+      setLastPublishReport(res.report);
       toast({
         title: `Published Feed v${res.report.manifest.version}`,
         description: `${res.report.totalNotes} note(s) live at ${res.feedUrl}`,
@@ -232,6 +292,7 @@ export function PublishFeedDialog({
     setError(null);
     try {
       const report = await runZipExport(publishOpts);
+      setLastPublishReport(report);
       toast({
         title: 'Exported Feed Repository (.zip)',
         description: `${report.notebooks.length} notebook(s), ${report.totalNotes} note(s), ${report.totalPublicSessions} public session(s).`,
@@ -254,6 +315,7 @@ export function PublishFeedDialog({
     try {
       const report = await runFolderExport(publishOpts);
       if (report) {
+        setLastPublishReport(report);
         toast({
           title: 'Wrote Feed Repository to Folder',
           description: `${report.notebooks.length} notebook(s), ${report.totalNotes} note(s) written.`,
@@ -332,7 +394,7 @@ export function PublishFeedDialog({
               </Badge>
               {status && (
                 <span className="text-xs text-muted-foreground">
-                  {status.publicNotebooks} notebook(s) · {status.publicNotes} note(s) · {status.publicSessions} public session(s)
+                  {status.publicNotebooks} notebook(s) · {status.publicNotes} note(s) · {status.publicSessions} public session(s) · Schema v{lastPublishReport?.manifest.schema ?? SEED_SCHEMA}
                 </span>
               )}
             </div>
@@ -456,9 +518,14 @@ export function PublishFeedDialog({
             <div>
               <h4 className="text-sm font-semibold text-foreground">Self-Hosted Server (`/feed/`)</h4>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Compile your public notebooks directly to this server&apos;s `/feed/` endpoint with CORS enabled.
+                Compile your public notebooks directly to this server&apos;s `/feed/` endpoint with CORS enabled
+                and incremental <code className="font-mono">head.json</code>, sharded{' '}
+                <code className="font-mono">indexes/</code>, rolling <code className="font-mono">deltas/</code>, and
+                immutable <code className="font-mono">records/@vN.json</code>.
               </p>
             </div>
+
+            <SchemaV10ArtifactsSummary mode="self-hosted" report={lastPublishReport} />
 
             {activeTargetObj.available ? (
               <>
@@ -536,9 +603,13 @@ export function PublishFeedDialog({
               <p className="text-xs text-muted-foreground mt-0.5">
                 Export a complete repository directory with a step-by-step <code className="font-mono">README.md</code>,{' '}
                 <code className="font-mono">.github/workflows/publish-feed.yml</code>, and pre-compiled{' '}
-                <code className="font-mono">dist/</code> feed artifacts.
+                <code className="font-mono">dist/</code> incremental feed artifacts (<code className="font-mono">head.json</code>,
+                sharded <code className="font-mono">indexes/</code>, rolling <code className="font-mono">deltas/</code>, and
+                immutable <code className="font-mono">records/@vN.json</code>).
               </p>
             </div>
+
+            <SchemaV10ArtifactsSummary mode="github-zip" report={lastPublishReport} />
 
             <div className="space-y-1">
               <Label htmlFor="publish-feed-repo" className="text-xs">

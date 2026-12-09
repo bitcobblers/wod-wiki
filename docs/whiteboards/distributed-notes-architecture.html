@@ -1,0 +1,2287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WOD Wiki — Distributed Notes &amp; Feed Architecture Whiteboard</title>
+  <style>
+    :root {
+      color-scheme: light;
+      /* Mineral Light Palette (DESIGN.md) */
+      --bg: hsl(40 20% 96%);
+      --fg: hsl(30 16% 15%);
+      --card: hsl(40 38% 98%);
+      --popover: hsl(38 32% 95%);
+      --primary: hsl(212 32% 40%);
+      --primary-fg: hsl(40 38% 98%);
+      --secondary: hsl(212 22% 88%);
+      --secondary-fg: hsl(212 32% 28%);
+      --muted: hsl(38 18% 90%);
+      --muted-fg: hsl(30 13% 35%);
+      --accent: hsl(46 42% 85%);
+      --accent-fg: hsl(46 52% 24%);
+      --border: hsl(36 14% 76%);
+      --field-border: hsl(30 12% 46%);
+      --success: hsl(140 34% 29%);
+      --success-soft: hsl(140 32% 91%);
+      --warning: hsl(42 62% 30%);
+      --warning-soft: hsl(46 48% 90%);
+      --destructive: hsl(0 38% 43%);
+      --destructive-soft: hsl(0 40% 93%);
+      --primary-soft: hsl(212 36% 92%);
+
+      /* Whiteboard 9 Semantic Metric Tokens */
+      --metric-time: hsl(212 36% 38%);
+      --metric-rep: hsl(30 48% 36%);
+      --metric-effort: hsl(140 34% 30%);
+      --metric-rounds: hsl(270 28% 42%);
+      --metric-distance: hsl(180 40% 30%);
+      --metric-resistance: hsl(0 36% 42%);
+      --metric-action: hsl(46 54% 30%);
+      --metric-rest: hsl(172 34% 30%);
+      --metric-equipment: hsl(215 20% 36%);
+
+      --sans: "Geist Sans", "SF Pro Display", Switzer, "Helvetica Neue", system-ui, -apple-system, sans-serif;
+      --editorial: Newsreader, "Instrument Serif", Georgia, serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --radius-sm: 6px;
+      --radius-ui: 8px;
+      --radius-lg: 14px;
+      --radius-pill: 9999px;
+      --ring: hsl(212 32% 40%);
+    }
+
+    html.dark {
+      color-scheme: dark;
+      /* Arctic Frost Dark Palette (DESIGN.md, WCAG AA verified) */
+      --bg: hsl(222 16% 18%);
+      --fg: hsl(218 24% 89%);
+      --card: hsl(222 17% 24%);
+      --popover: hsl(222 17% 22%);
+      --primary: hsl(210 58% 72%);
+      --primary-fg: hsl(222 22% 13%);
+      --secondary: hsl(218 18% 31%);
+      --secondary-fg: hsl(214 34% 86%);
+      --muted: hsl(222 18% 15%);
+      --muted-fg: hsl(218 16% 75%);
+      --accent: hsl(44 34% 28%);
+      --accent-fg: hsl(46 65% 84%);
+      --border: hsl(218 17% 35%);
+      --field-border: hsl(218 16% 56%);
+      --success: hsl(152 52% 68%);
+      --success-soft: hsl(152 30% 20%);
+      --warning: hsl(44 74% 68%);
+      --warning-soft: hsl(42 36% 20%);
+      --destructive: hsl(354 72% 76%);
+      --destructive-soft: hsl(354 34% 21%);
+      --primary-soft: hsl(212 34% 24%);
+
+      --metric-time: hsl(210 64% 72%);
+      --metric-rep: hsl(30 68% 72%);
+      --metric-effort: hsl(145 50% 68%);
+      --metric-rounds: hsl(270 54% 76%);
+      --metric-distance: hsl(180 54% 66%);
+      --metric-resistance: hsl(0 64% 74%);
+      --metric-action: hsl(46 70% 68%);
+      --metric-rest: hsl(172 52% 66%);
+      --metric-equipment: hsl(215 34% 74%);
+      --ring: hsl(210 58% 72%);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    ::selection {
+      background: var(--primary-soft);
+      color: var(--fg);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 9999px;
+      border: 2px solid var(--bg);
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--field-border); }
+
+    :focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      z-index: 100;
+      background: var(--primary);
+      color: var(--primary-fg);
+      padding: 0.65rem 1rem;
+      border-radius: var(--radius-ui);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .skip-link:focus { left: 1rem; top: 0.75rem; }
+
+    /* Sticky Operational Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--fg);
+    }
+
+    .brand-sub {
+      margin: 0.12rem 0 0;
+      font-size: 0.8rem;
+      color: var(--muted-fg);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.28rem 0.68rem;
+      border-radius: var(--radius-pill);
+      background: var(--muted);
+      border: 1px solid var(--border);
+      color: var(--muted-fg);
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      min-height: 40px;
+      padding: 0.4rem 0.85rem;
+      border-radius: var(--radius-ui);
+      background: var(--card);
+      border: 1px solid var(--field-border);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .ctrl-btn:hover { background: var(--muted); }
+    .ctrl-btn[aria-pressed="true"] {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Tab Navigation */
+    .tablist {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 0.35rem;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+
+    .tab-btn {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      min-height: 40px;
+      padding: 0.45rem 0.9rem;
+      border-radius: var(--radius-ui);
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted-fg);
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .tab-btn:hover {
+      background: var(--muted);
+      color: var(--fg);
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Main Workspace */
+    main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 4rem;
+    }
+
+    .tabpanel { display: none; }
+    .tabpanel.active,
+    body.expand-all .tabpanel {
+      display: block;
+      animation: panelReveal 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.expand-all .tabpanel + .tabpanel {
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 2px solid var(--border);
+    }
+    @keyframes panelReveal {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Typography & Section Spacing */
+    h2 {
+      margin: 2.2rem 0 0.75rem;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+      color: var(--fg);
+    }
+    h2.first-heading { margin-top: 0; }
+    h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.35;
+      color: var(--fg);
+    }
+    p {
+      margin: 0 0 0.75rem;
+      max-width: 72ch;
+      color: var(--muted-fg);
+    }
+    p:last-child { margin-bottom: 0; }
+    strong { color: var(--fg); }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.84em;
+      font-variant-numeric: tabular-nums;
+      background: var(--muted);
+      border: 1px solid var(--border);
+      padding: 0.08rem 0.34rem;
+      border-radius: 4px;
+      color: var(--fg);
+      overflow-wrap: anywhere;
+    }
+
+    pre.code-block {
+      margin: 0;
+      padding: 0.9rem 1rem;
+      border-radius: var(--radius-ui);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      line-height: 1.5;
+      color: var(--fg);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .editorial-quote {
+      font-family: var(--editorial);
+      font-size: 1.12rem;
+      line-height: 1.55;
+      color: var(--fg);
+      margin: 0;
+      max-width: 68ch;
+    }
+
+    /* Layout Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .split-inspector { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1rem; align-items: start; }
+
+    @media (max-width: 960px) {
+      .grid-2, .grid-3, .split-inspector { grid-template-columns: 1fr; }
+    }
+
+    /* Flat Tonal Surface Containers */
+    .panel-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem;
+    }
+
+    .hero-band {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 1.5rem;
+      align-items: center;
+    }
+    @media (max-width: 960px) { .hero-band { grid-template-columns: 1fr; } }
+
+    .hero-band h2 {
+      margin: 0 0 0.55rem;
+      font-size: 1.45rem;
+      letter-spacing: -0.03em;
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem;
+    }
+
+    .summary-stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ui);
+      padding: 0.75rem 0.9rem;
+    }
+    .summary-stat-val {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--fg);
+      line-height: 1.2;
+    }
+    .summary-stat-label {
+      margin-top: 0.2rem;
+      font-size: 0.78rem;
+      color: var(--muted-fg);
+    }
+
+    /* Badges & Semantic Metric Chips (15% tint + 40% border per DESIGN.md) */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.16rem 0.58rem;
+      border-radius: var(--radius-pill);
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--muted);
+      color: var(--fg);
+      white-space: nowrap;
+    }
+    .pill-primary { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+    .pill-success { background: var(--success-soft); color: var(--success); border-color: var(--success); }
+    .pill-warning { background: var(--warning-soft); color: var(--warning); border-color: var(--warning); }
+    .pill-danger  { background: var(--destructive-soft); color: var(--destructive); border-color: var(--destructive); }
+    .pill-mono { font-family: var(--mono); font-variant-numeric: tabular-nums; border-radius: var(--radius-sm); }
+
+    .metric-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.5rem;
+      border-radius: var(--radius-sm);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: color-mix(in srgb, currentColor 15%, var(--card));
+      border: 1px solid color-mix(in srgb, currentColor 42%, var(--border));
+    }
+    .m-effort    { color: var(--metric-effort); }
+    .m-equipment { color: var(--metric-equipment); }
+    .m-time      { color: var(--metric-time); }
+    .m-rounds    { color: var(--metric-rounds); }
+    .m-rep       { color: var(--metric-rep); }
+    .m-action    { color: var(--metric-action); }
+
+    /* Interactive Filter / Scenario Buttons */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+      align-items: center;
+    }
+
+    .action-btn {
+      min-height: 40px;
+      padding: 0.45rem 0.85rem;
+      border-radius: var(--radius-ui);
+      background: var(--card);
+      border: 1px solid var(--field-border);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .action-btn:hover { background: var(--muted); }
+    .action-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .primary-btn {
+      min-height: 40px;
+      padding: 0.45rem 1rem;
+      border-radius: var(--radius-ui);
+      background: var(--primary);
+      border: 1px solid var(--primary);
+      color: var(--primary-fg);
+      font-family: var(--sans);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .primary-btn:hover { filter: brightness(0.94); }
+
+    .danger-btn {
+      min-height: 40px;
+      padding: 0.45rem 0.9rem;
+      border-radius: var(--radius-ui);
+      background: var(--destructive-soft);
+      border: 1px solid var(--destructive);
+      color: var(--destructive);
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Progressive Disclosure Details */
+    details.seam-details {
+      margin-top: 0.65rem;
+      border-top: 1px solid var(--border);
+      padding-top: 0.55rem;
+    }
+    details.seam-details summary {
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--primary);
+      list-style-position: inside;
+      padding: 0.15rem 0;
+    }
+    details.seam-details[open] summary { margin-bottom: 0.45rem; }
+
+    /* Layer Stack Cards */
+    .layer-stack {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    @media (max-width: 960px) { .layer-stack { grid-template-columns: 1fr; } }
+
+    .layer-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    .layer-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .kv-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+    }
+    .kv-list li {
+      display: flex;
+      flex-direction: column;
+      gap: 0.12rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted-fg);
+    }
+    .kv-list li:first-child { border-top: none; padding-top: 0; }
+    .kv-key {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--fg);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* Responsive Data Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      text-align: left;
+    }
+    thead th {
+      background: var(--muted);
+      color: var(--fg);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 0.7rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--muted-fg);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody td strong { color: var(--fg); }
+
+    /* Wireframe Mockup Containers */
+    .wireframe-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: 0.75rem;
+    }
+    @media (max-width: 900px) { .wireframe-pair { grid-template-columns: 1fr; } }
+
+    .wireframe-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .mock-screen {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ui);
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    .mock-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--fg);
+    }
+    .mock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      padding: 0.5rem 0.65rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ui);
+      font-size: 0.82rem;
+    }
+    .mock-row-lazy {
+      background: var(--popover);
+      border-style: dashed;
+      border-color: var(--field-border);
+    }
+    .mock-note-callout {
+      margin-top: 0.65rem;
+      padding: 0.6rem 0.8rem;
+      border-radius: var(--radius-ui);
+      background: var(--muted);
+      border: 1px solid var(--border);
+      font-size: 0.81rem;
+      color: var(--muted-fg);
+    }
+    .mock-annotation {
+      display: inline-block;
+      padding: 0.14rem 0.5rem;
+      border-radius: var(--radius-sm);
+      background: var(--muted);
+      border: 1px dashed var(--field-border);
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    /* Interactive SVG Graph */
+    .svg-stage {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1rem;
+      overflow-x: auto;
+    }
+    .graph-svg {
+      width: 100%;
+      min-width: 620px;
+      height: auto;
+      display: block;
+    }
+    .graph-node rect {
+      fill: var(--bg);
+      stroke: var(--field-border);
+      stroke-width: 1.5;
+    }
+    .graph-node.system rect {
+      stroke-dasharray: 4 3;
+      fill: var(--muted);
+    }
+    .graph-node text {
+      fill: var(--fg);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .graph-node text.sub {
+      fill: var(--muted-fg);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .edge-group { cursor: pointer; }
+    .edge-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 20;
+    }
+    .edge-path {
+      fill: none;
+      stroke: var(--field-border);
+      stroke-width: 2;
+      transition: stroke 0.15s ease, stroke-width 0.15s ease;
+    }
+    .edge-group:hover .edge-path,
+    .edge-group:focus-visible .edge-path,
+    .edge-group.active .edge-path {
+      stroke: var(--primary);
+      stroke-width: 3;
+    }
+    .edge-group:focus-visible { outline: none; }
+    .edge-label {
+      fill: var(--fg);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      paint-order: stroke;
+      stroke: var(--card);
+      stroke-width: 4px;
+      stroke-linejoin: round;
+    }
+    .edge-group.active .edge-label { fill: var(--primary); }
+
+    /* Decisions & Forms */
+    .decision-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    fieldset.radio-group {
+      border: 0;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .radio-opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: var(--radius-ui);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .radio-opt:hover { border-color: var(--field-border); }
+    .radio-opt input[type="radio"] {
+      margin-top: 0.2rem;
+      accent-color: var(--primary);
+      min-width: 18px;
+      min-height: 18px;
+    }
+    textarea.note-input {
+      width: 100%;
+      min-height: 68px;
+      padding: 0.55rem 0.75rem;
+      border-radius: var(--radius-ui);
+      border: 1px solid var(--field-border);
+      background: var(--card);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 0.88rem;
+      resize: vertical;
+    }
+    textarea.note-input::placeholder { color: var(--muted-fg); }
+
+    .status-msg {
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--success);
+    }
+    .status-msg.warn { color: var(--warning); }
+
+    .checklist {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      font-size: 0.87rem;
+      color: var(--muted-fg);
+    }
+
+    .hidden-row { display: none !important; }
+
+    @media (max-width: 1024px) {
+      .ctrl-btn, .tab-btn, .action-btn, .primary-btn, .danger-btn { min-height: 44px; }
+      textarea.note-input { font-size: 16px; }
+    }
+
+    @media (max-width: 640px) {
+      .header-inner { padding: 0.6rem 0.85rem; }
+      .brand-sub { display: none; }
+      main { padding: 1rem 0.85rem 3rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .tabpanel.active, body.expand-all .tabpanel { animation: none; }
+      .tab-btn, .ctrl-btn, .action-btn, .edge-path { transition: none; }
+    }
+
+    @media print {
+      .site-header { position: static; }
+      .header-controls, .tablist, .btn-row { display: none !important; }
+      .tabpanel { display: block !important; page-break-inside: avoid; margin-bottom: 2rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to whiteboard content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-top">
+        <div class="brand-lockup">
+          <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect width="36" height="36" rx="9" fill="#49698d" />
+            <path d="M12.5 11.5L8.5 18L12.5 24.5" stroke="#fcfbf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M23.5 11.5L27.5 18L23.5 24.5" stroke="#fcfbf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            <polygon points="15.5,12.5 22.5,18 15.5,23.5" fill="#d6e4f0" />
+          </svg>
+          <div>
+            <h1 class="brand-title">Distributed Notes &amp; Feed Architecture</h1>
+            <p class="brand-sub">WOD Wiki working whiteboard — metadata-full / body-lazy feeds, versioned sessions, DB/static parity</p>
+          </div>
+        </div>
+        <div class="header-controls">
+          <span class="meta-chip">All 10 Decisions Locked</span>
+          <button type="button" class="ctrl-btn" id="expand-all-btn" aria-pressed="false">Expand All</button>
+          <button type="button" class="ctrl-btn" id="theme-toggle" aria-pressed="false" aria-label="Switch between Mineral light and Arctic Frost dark themes">
+            <span id="theme-label">Arctic Frost</span>
+          </button>
+        </div>
+      </div>
+
+      <nav aria-label="Whiteboard sections">
+        <div class="tablist" role="tablist" aria-label="Whiteboard views">
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-model" aria-controls="panel-model" aria-selected="true" tabindex="0" data-tab="model">Virtual Layers</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-sync-protocol" aria-controls="panel-sync-protocol" aria-selected="false" tabindex="-1" data-tab="sync-protocol">Sync &amp; Lazy Protocol</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-ui-impact" aria-controls="panel-ui-impact" aria-selected="false" tabindex="-1" data-tab="ui-impact">UI Impact</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-linking" aria-controls="panel-linking" aria-selected="false" tabindex="-1" data-tab="linking">Linking Map</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-updates" aria-controls="panel-updates" aria-selected="false" tabindex="-1" data-tab="updates">App Updates</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-critique" aria-controls="panel-critique" aria-selected="false" tabindex="-1" data-tab="critique">UX Critique</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-btn-decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1" data-tab="decisions">Decisions (10 Locked)</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <!-- =====================================================================
+         TAB 1: VIRTUAL LAYERS & LIFECYCLE
+         ===================================================================== -->
+    <section id="panel-model" class="tabpanel active" role="tabpanel" aria-labelledby="tab-btn-model">
+      <div class="hero-band">
+        <div>
+          <h2>Metadata-Full Subscriptions, Body-Lazy Loading</h2>
+          <p class="editorial-quote">
+            Subscribing to a Feed pulls full note metadata — tags, efforts, equipment, and compiled CodeStatement metrics — straight into your local database so <strong>100% of WQL search works immediately</strong>. Individual Markdown bodies stay lazy in the cloud until opened, scheduled, run, or toggled offline.
+          </p>
+        </div>
+        <div class="summary-strip" aria-label="Architecture summary metrics">
+          <div class="summary-stat">
+            <div class="summary-stat-val">100% WQL</div>
+            <div class="summary-stat-label">On Subscribed Feeds (No Split)</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-stat-val">Lazy Body</div>
+            <div class="summary-stat-label">Markdown Pulled on Open / Run</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-stat-val">2 Hidden</div>
+            <div class="summary-stat-label">notebook/defaults &amp; custom</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-stat-val">DB = Static</div>
+            <div class="summary-stat-label">Identical Feed Protocol</div>
+          </div>
+        </div>
+      </div>
+
+      <h2>The Three Virtual Note States</h2>
+      <p>Eliminating the partial-WQL cognitive split: subscription focuses WQL on the feeds you care about, while offline body caching becomes an orthogonal storage preference.</p>
+
+      <div class="layer-stack">
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>1. Discoverable Feed</h3>
+            <span class="pill">Unsubscribed</span>
+          </div>
+          <p>Probed Feed URL shown inside <code>/feeds</code> only. Keeps zero rows in <code>notes</code>, <code>block_efforts</code>, or WQL indexes until the user subscribes.</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">Stored Locally</span>Manifest summary (<code>catalog:&lt;feedId&gt;</code>) only</li>
+            <li><span class="kv-key">WQL Visibility</span>Excluded from personal &amp; global WQL queries (keeps search focused on your subscribed feeds)</li>
+          </ul>
+        </article>
+
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>2. Subscribed (Metadata-Full / Body-Lazy)</h3>
+            <span class="pill pill-primary">WQL Ready · Lazy Body</span>
+          </div>
+          <p>Subscribing ingests the Notebook's compiled metadata index (including CodeStatement metrics, efforts, equipment, tags, and property overrides) into local <code>IStorage</code> while keeping full Markdown lazy.</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">Ingested on Subscribe</span><code>Note</code> stub (<code>retention: 'indexed'</code>, <code>rawContent: ''</code>), <code>note_tags</code>, <code>block_efforts</code>, <code>block_equipment</code>, compiled statement metrics, <code>property_overrides</code></li>
+            <li><span class="kv-key">WQL Visibility</span><strong>100% searchable</strong> across <code>text:</code>, <code>tags:</code>, <code>effort:</code>, <code>equipment:</code>, and metrics</li>
+            <li><span class="kv-key">Body Hydration</span>Opening, scheduling, or running fetches <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> on demand; optional <strong>Offline Ready</strong> pre-downloads the chunk</li>
+          </ul>
+        </article>
+
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>3. Local (User Authored / Forked)</h3>
+            <span class="pill pill-success">owner:user</span>
+          </div>
+          <p>Created locally in Journal, Playground, or user Notebooks, or explicitly forked with <code>NoteProvenance</code>. Always full Markdown + full metadata + publishable outward.</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">Versioning</span>Auto-snapshots previous version into <code>note_revisions</code> whenever Session-bearing Notes are edited</li>
+            <li><span class="kv-key">Outbound Publish</span>Exposes public Notebooks at current version via identical DB (<code>wod server</code>) or static files (<code>dist/</code>)</li>
+          </ul>
+        </article>
+      </div>
+
+      <h2>Concrete Payload Split: What Ships in the Subscribe Index vs Lazy Record</h2>
+      <p>Subscribing stays tiny (~500 bytes per workout note instead of multi-KB Markdown + prose + <code>.jsonl</code> logs) while giving WQL everything it needs.</p>
+      <div class="grid-2">
+        <div class="panel-box">
+          <h3>Source Markdown (Lazy — stays in <code>records/&lt;uuid&gt;@v2.json</code>)</h3>
+          <pre class="code-block">---
+title: Fran (Benchmark)
+type: note
+tags: [benchmark, girl-wod, sprint]
+---
+Classic 21-15-9 couplet. Scale weight to keep unbroken sets.
+
+```wod
+21-15-9 For Time:
+  95 lb Thruster
+  Pull-up
+```</pre>
+        </div>
+        <div class="panel-box">
+          <h3>Subscribe Index Entry (Pulled into DB on Subscribe)</h3>
+          <pre class="code-block">{
+  "uuid": "7f3a...91c2",
+  "version": 2,
+  "type": "note",
+  "title": "Fran (Benchmark)",
+  "tags": ["benchmark", "girl-wod", "sprint"],
+  "efforts": ["thruster", "pull-up"],
+  "equipment": ["barbell", "pull-up-bar"],
+  "statements": [
+    { "blockId": "b1", "rounds": 3, "timer": "countup" },
+    { "effort": "thruster", "reps": 45, "load": { "v": 95, "u": "lb" } },
+    { "effort": "pull-up", "reps": 45 }
+  ]
+}</pre>
+        </div>
+      </div>
+
+      <h2>Interactive Lifecycle Simulator</h2>
+      <p>Step through how the Metadata-Full / Body-Lazy model behaves across subscribe, search, lazy open, offline download, version advance, and publish.</p>
+
+      <div class="btn-row" role="group" aria-label="Lifecycle scenario simulator">
+        <button type="button" class="action-btn active" aria-pressed="true" data-sim="subscribe">1. Subscribe (Metadata-Full)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sim="wql">2. Deep WQL Search</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sim="lazy-open">3. Open / Schedule (Lazy Body)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sim="offline">4. Offline Gym Mode</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sim="version-drift">5. Sync v1 &rarr; v2 w/ Session</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sim="publish">6. Publish (DB vs Static)</button>
+      </div>
+
+      <div class="panel-box" id="sim-output" aria-live="polite"></div>
+
+      <h2>Database &harr; Static File Parity Contract</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Artifact</th>
+              <th scope="col">Database Storage (<code>IStorage</code>)</th>
+              <th scope="col">Static Feed Files (<code>FeedTree</code>)</th>
+              <th scope="col">When Pulled</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>T0 · Global Feed Heartbeat</strong></td>
+              <td><code>meta['seed:&lt;feedId&gt;']</code> (<code>feedVersion</code>, <code>manifestSha256</code>, per-notebook <code>version</code>, <code>indexSha256</code>, <code>etag</code>)</td>
+              <td><code>head.json</code> (+ HTTP <code>ETag</code> / <code>If-None-Match</code> &rarr; <code>304</code>)</td>
+              <td>On boot / background refresh (~0.5–2 KB, or <code>0 B</code> on <code>304</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>Feed Catalog</strong></td>
+              <td><code>meta['catalog:&lt;feedId&gt;']</code></td>
+              <td><code>manifest.json</code> + <code>index.html</code></td>
+              <td>On Feed probe or when <code>head.json</code> <code>manifestSha256</code> changes</td>
+            </tr>
+            <tr>
+              <td><strong>T1 · Incremental Delta</strong></td>
+              <td>Micro-batched stub upserts/removals + <code>property_overrides</code> (snapshots <code>v1</code> to <code>note_revisions</code> when pinned/cached)</td>
+              <td><code>deltas/&lt;slug&gt;/v&lt;n&gt;.json</code> (static) or <code>GET /feed/deltas/&lt;slug&gt;?since=&lt;v&gt;</code> (<code>wod server</code>)</td>
+              <td>When <code>localVersion &ge; deltaFloor</code> &amp; behind <code>head.json</code> (~1–5 KB)</td>
+            </tr>
+            <tr>
+              <td><strong>T2 · Sharded Metadata Index</strong></td>
+              <td>Stub <code>notes</code> (<code>indexed</code>, <code>rawContent: ''</code>) + <code>block_efforts</code> + <code>block_equipment</code> + CodeStatement metrics + <code>property_overrides</code></td>
+              <td><code>indexes/&lt;slug&gt;/meta.json</code> + content-hashed <code>indexes/&lt;slug&gt;/p&lt;k&gt;.&lt;sha8&gt;.json</code></td>
+              <td>On <strong>Subscribe</strong> (<code>P1</code> <code>p0</code> fast paint, <code>P2</code> worker pages) or below <code>deltaFloor</code></td>
+            </tr>
+            <tr>
+              <td><strong>T3 · Lazy Note Version</strong></td>
+              <td>Hydrated <code>Note.rawContent</code> (<code>bodyVersion = sourceRevision</code>) + <code>note_revisions[noteId, version]</code> + <code>block_revisions</code></td>
+              <td><code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> (<code>immutable</code>) + <code>records/&lt;uuid&gt;.json</code></td>
+              <td>On <strong>Open</strong>, <strong>Schedule</strong>, <strong>Run</strong>, or hover prefetch (<code>P0</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>Full Offline Bundle</strong></td>
+              <td>All Notebook <code>Note</code> bodies + <code>retention: 'cached'</code> (<code>bodyVersion = sourceRevision</code>)</td>
+              <td><code>chunks/notebook.&lt;slug&gt;.&lt;sha8&gt;.json</code></td>
+              <td>Optional <strong>Offline Ready</strong> toggle (idle <code>P3</code> queue)</td>
+            </tr>
+            <tr>
+              <td><strong>Portable Source &amp; Logs</strong></td>
+              <td><code>Note.rawContent</code> + public <code>sessions</code> / <code>events</code></td>
+              <td><code>markdown/notebooks/&lt;slug&gt;/&lt;stem&gt;.md</code> + <code>.jsonl</code></td>
+              <td>On export / GitHub repo publish</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Locked Taxonomy: Plain <code>Note.type</code> &amp; Hidden System Containers</h2>
+      <div class="grid-2">
+        <div class="panel-box">
+          <h3>Locked Decision 1: Plain <code>Note.type</code> Values</h3>
+          <p>No <code>note-</code> prefixes. Every Note carries its direct semantic kind on <code>Note.type</code>:</p>
+          <p>
+            <span class="pill pill-mono">note</span>
+            <span class="pill pill-mono">journal</span>
+            <span class="pill pill-mono">playground</span>
+            <span class="pill pill-mono">page</span>
+          </p>
+          <p style="margin-top: 0.5rem;">
+            <span class="metric-chip m-effort">effort</span>
+            <span class="metric-chip m-equipment">equipment</span>
+            <span class="metric-chip m-rounds">tag</span>
+            <span class="metric-chip m-rounds">tag-type</span>
+            <span class="metric-chip m-time">guide</span>
+            <span class="metric-chip m-action">dashboard</span>
+          </p>
+        </div>
+        <div class="panel-box">
+          <h3>Locked Decision 4: Hidden <code>notebook/defaults</code> &amp; <code>notebook/custom</code></h3>
+          <p>All system primitives (<code>effort</code>, <code>equipment</code>, <code>tag</code>, <code>guide</code>, <code>dashboard</code>) consolidate under one always-present, non-visible <code>notebook/defaults</code>. Personal overrides in <code>notebook/custom</code> also stay hidden from the main <code>/notebooks</code> gallery and remain editable via the Catalog 4-Layer <code>PropertyLayerStrip</code> and Settings.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 2: SYNC & LAZY PROTOCOL
+         ===================================================================== -->
+    <section id="panel-sync-protocol" class="tabpanel" role="tabpanel" aria-labelledby="tab-btn-sync-protocol">
+      <div class="hero-band">
+        <div>
+          <h2>4-Tier Incremental Validation &amp; Non-Blocking Lazy Sync</h2>
+          <p class="editorial-quote">
+            Boot paints in <strong>0ms</strong> straight from IndexedDB (Stale-While-Revalidate). One conditional <code>ETag</code> check against <code>head.json</code> validates every subscribed Notebook at once — fetching only <code>1–5 KB</code> deltas or newest-first sharded index pages in micro-batched Worker transactions while Markdown bodies load lazily on demand.
+          </p>
+        </div>
+        <div class="summary-strip" aria-label="Incremental sync protocol summary metrics">
+          <div class="summary-stat">
+            <div class="summary-stat-val">304 = 0 B</div>
+            <div class="summary-stat-label">ETag Idle Check on <code>head.json</code></div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-stat-val">~1–5 KB</div>
+            <div class="summary-stat-label">Per-Version <code>deltas/</code> Patch</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-stat-val">50–100</div>
+            <div class="summary-stat-label">Notes / Sharded <code>p&lt;k&gt;</code> Page</div>
+          </div>
+          <div class="summary-stat">
+            <div class="summary-stat-val">0 ms UI</div>
+            <div class="summary-stat-label">Worker IDB Batches · 0 Lezer Parse</div>
+          </div>
+        </div>
+      </div>
+
+      <h2>The 4-Tier Validation Tree (<code>T0</code> &rarr; <code>T3</code>)</h2>
+      <p>Every sync decision walks top-down from the cheapest shared heartbeat to immutable per-record bodies, stopping as soon as hashes match.</p>
+
+      <div class="grid-2">
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>T0 · Global Feed Heartbeat (<code>head.json</code>)</h3>
+            <span class="pill pill-primary">~0.5–2 KB · ETag / 304</span>
+          </div>
+          <p>Single root validator checked on boot and refresh via HTTP <code>ETag</code> / <code>If-None-Match</code>. Unchanged feeds short-circuit to <code>304 Not Modified</code> (<code>0 B</code> body transfer).</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">Per-Notebook Digest</span><code>{ version, indexSha256, overridesSha256, count, pages, latestDelta, deltaFloor }</code></li>
+            <li><span class="kv-key">Feed Envelope</span><code>{ schema, feedVersion, manifestSha256, builtAt, capabilities?, notebooks }</code></li>
+          </ul>
+          <details class="seam-details">
+            <summary>Example <code>head.json</code> payload</summary>
+            <pre class="code-block">{
+  "schema": 10,
+  "feedVersion": 42,
+  "manifestSha256": "8a91f0c3...",
+  "builtAt": "2026-12-09T12:00:00Z",
+  "capabilities": ["dynamic-delta"],
+  "notebooks": {
+    "garage-strength": {
+      "notebookId": "nb-garage",
+      "version": 14,
+      "indexSha256": "3b7c12d9...",
+      "overridesSha256": "91e0ab44...",
+      "count": 420,
+      "pages": 5,
+      "latestDelta": "deltas/garage-strength/v14.json",
+      "deltaFloor": 10
+    }
+  }
+}</pre>
+          </details>
+        </article>
+
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>T1 · Incremental Deltas (<code>deltas/&lt;slug&gt;/v&lt;n&gt;.json</code>)</h3>
+            <span class="pill pill-success">~1–5 KB · Differential</span>
+          </div>
+          <p>When a subscribed Notebook advances within <code>[deltaFloor .. head.version]</code>, the client applies compact version diffs instead of re-fetching full multi-page indexes.</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">Static Patch Shape</span><code>{ notebookId, from, to, upsert, remove, overrides? }</code> (<code>fromVersion</code> / <code>toVersion</code> in <code>NotebookIndexDelta</code>)</li>
+            <li><span class="kv-key">Floor Fallback</span>If <code>localVersion &lt; deltaFloor</code> (too far behind), falls back automatically to T2 sharded pages</li>
+          </ul>
+          <details class="seam-details">
+            <summary>Example <code>deltas/garage-strength/v14.json</code></summary>
+            <pre class="code-block">{
+  "notebookId": "nb-garage",
+  "fromVersion": 13,
+  "toVersion": 14,
+  "builtAt": "2026-12-09T12:00:00Z",
+  "upsert": [
+    {
+      "uuid": "7f3a...91c2",
+      "version": 2,
+      "type": "note",
+      "title": "Fran (Benchmark)",
+      "tags": ["benchmark", "sprint"],
+      "efforts": ["thruster", "pull-up"],
+      "equipment": ["barbell", "pull-up-bar"],
+      "statements": [{ "blockId": "b1", "rounds": 3, "timer": "countup" }]
+    }
+  ],
+  "remove": ["4c11...08e9"]
+}</pre>
+          </details>
+        </article>
+
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>T2 · Sharded Index Pages (<code>indexes/&lt;slug&gt;/meta.json</code> + <code>p&lt;k&gt;.&lt;sha8&gt;.json</code>)</h3>
+            <span class="pill pill-primary">50–100 Notes / Page · Newest-First</span>
+          </div>
+          <p>Initial subscriptions and cold catches fetch lightweight <code>meta.json</code> (page directory + scoped <code>overrides[]</code>) and stream content-hashed <code>p&lt;k&gt;.&lt;sha8&gt;.json</code> pages starting with <code>p0</code> (newest workouts first).</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">Fast First Paint</span><code>p0.&lt;sha8&gt;.json</code> lands in <code>P1</code> so <code>/notebook/:slug</code> renders immediately without waiting for page <code>p1..pN</code></li>
+            <li><span class="kv-key">Cache Policy</span>Content-hashed <code>p&lt;k&gt;.&lt;sha8&gt;.json</code> files are immutable CDN/browser hits (<code>max-age=31536000, immutable</code>)</li>
+          </ul>
+          <details class="seam-details">
+            <summary>Example <code>indexes/&lt;slug&gt;/meta.json</code></summary>
+            <pre class="code-block">{
+  "notebookId": "nb-garage",
+  "slug": "garage-strength",
+  "version": 14,
+  "indexSha256": "3b7c12d9...",
+  "overridesSha256": "91e0ab44...",
+  "count": 420,
+  "pages": [
+    { "page": 0, "path": "indexes/garage-strength/p0.a4c91e02.json", "sha256": "a4c91e02...", "count": 100, "bytes": 48200 },
+    { "page": 1, "path": "indexes/garage-strength/p1.7f10bc88.json", "sha256": "7f10bc88...", "count": 100, "bytes": 46910 }
+  ],
+  "overrides": []
+}</pre>
+          </details>
+        </article>
+
+        <article class="layer-card">
+          <div class="layer-card-head">
+            <h3>T3 · Immutable Lazy Bodies (<code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code>)</h3>
+            <span class="pill pill-success">Cache-Control: immutable</span>
+          </div>
+          <p>Full Markdown source and compiled <code>BlockRevision</code> snapshots live at version-addressed URLs and are fetched only when a Note is opened, scheduled, run, or hover-prefetched.</p>
+          <ul class="kv-list">
+            <li><span class="kv-key">HTTP Cache Header</span><code>Cache-Control: public, max-age=31536000, immutable</code> — zero revalidation once fetched</li>
+            <li><span class="kv-key">Retention Upgrade</span>Hydrates <code>Note.rawContent</code>, stamps <code>bodyVersion = sourceRevision</code>, and transitions <code>indexed</code> &rarr; <code>cached</code> / <code>pinned</code></li>
+          </ul>
+        </article>
+      </div>
+
+      <h2>Published Directory Layout &amp; <code>wod server</code> HTTP API Parity</h2>
+      <p>Static exports (GitHub Pages / S3 / <code>dist/</code>) and self-hosted <code>wod server</code> expose the exact same file paths; <code>wod server</code> adds one optional dynamic shortcut advertised via <code>capabilities</code>.</p>
+
+      <div class="grid-2">
+        <div class="panel-box">
+          <h3>Exact Static Published Tree (<code>FeedTree</code>)</h3>
+          <pre class="code-block">feed/
+├── head.json                         # T0 heartbeat (ETag / 304, ~0.5–2 KB)
+├── manifest.json                     # Feed catalog (probed on manifestSha256 change)
+├── index.html                        # Human-readable feed landing page
+├── indexes/
+│   └── &lt;slug&gt;/
+│       ├── meta.json                 # T2 NotebookIndexMeta + overrides[] + page table
+│       ├── p0.&lt;sha8&gt;.json            # T2 newest 50–100 notes (immutable)
+│       └── p1.&lt;sha8&gt;.json            # T2 older pages (immutable)
+├── deltas/
+│   └── &lt;slug&gt;/
+│       ├── v13.json                  # T1 { from: 12, to: 13, upsert, remove }
+│       └── v14.json                  # T1 { from: 13, to: 14, upsert, remove }
+├── records/
+│   ├── &lt;uuid&gt;@v1.json                # T3 immutable version body (max-age=31536000)
+│   ├── &lt;uuid&gt;@v2.json                # T3 immutable version body (max-age=31536000)
+│   └── &lt;uuid&gt;.json                   # Current version alias
+├── chunks/
+│   └── notebook.&lt;slug&gt;.&lt;sha8&gt;.json   # P3 offline-ready full bundle (immutable)
+└── markdown/
+    └── notebooks/&lt;slug&gt;/&lt;stem&gt;.md    # Portable Markdown + public .jsonl</pre>
+        </div>
+
+        <div class="panel-box">
+          <h3><code>wod server</code> Dynamic Delta Shortcut &amp; Parity Rules</h3>
+          <ul class="kv-list">
+            <li>
+              <span class="kv-key">Capability Advertisement</span>
+              <code>head.json</code> includes <code>"capabilities": ["dynamic-delta"]</code> only when served by <code>wod server</code> (<code>packages/tools/src/server/app.ts</code>). Static hosts omit it.
+            </li>
+            <li>
+              <span class="kv-key">Single-Hop Server Shortcut</span>
+              When <code>"dynamic-delta"</code> is present and a client is multiple versions behind (e.g. <code>v10 &rarr; v14</code>), <code>feedSyncCore.ts</code> issues one request: <code>GET /feed/deltas/&lt;slug&gt;?since=10</code>, receiving a squashed <code>NotebookIndexDelta</code> computed from SQLite.
+            </li>
+            <li>
+              <span class="kv-key">Static Fallback Path</span>
+              Against static CDNs/GitHub Pages, <code>feedSyncCore.ts</code> walks <code>deltas/&lt;slug&gt;/v11.json .. v14.json</code> (if <code>since &ge; deltaFloor</code>) or downloads only changed <code>indexes/&lt;slug&gt;/p&lt;k&gt;.&lt;sha8&gt;.json</code> pages whose <code>sha256</code> differs.
+            </li>
+            <li>
+              <span class="kv-key">Identical Domain Outcome</span>
+              Both transport paths produce identical <code>IStorage</code> rows, identical WQL search results, and identical <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> lazy fetches.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <h2>Non-Blocking UI Pipeline (<code>60fps</code> / <code>0ms</code> Boot)</h2>
+      <p>Large subscribed libraries (500–5,000+ Notes) stay completely jank-free by moving parsing out of subscribe time and scheduling work across four strict priority lanes.</p>
+
+      <div class="grid-3">
+        <article class="panel-box">
+          <h3>1. Stale-While-Revalidate Boot</h3>
+          <p><span class="pill pill-success">0ms Cold Paint</span></p>
+          <p>UI mounts immediately from local IndexedDB (<code>0ms</code> blocking network gate). <code>feedSync.worker.ts</code> checks <code>head.json</code> asynchronously in the background and streams only verified diffs.</p>
+        </article>
+
+        <article class="panel-box">
+          <h3>2. 4-Lane Priority Queue</h3>
+          <ul class="kv-list">
+            <li><span class="kv-key">P0 · Interactive Lazy Open</span>User taps Open / Schedule / Run &rarr; <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> preempts all sync</li>
+            <li><span class="kv-key">P1 · Visible Notebook p0</span><code>indexes/&lt;slug&gt;/meta.json</code> + <code>p0.&lt;sha8&gt;.json</code> + <code>overrides[]</code></li>
+            <li><span class="kv-key">P2 · Background WQL Pages</span>Worker drains <code>p1..pN</code> or <code>deltas/</code> for full WQL</li>
+            <li><span class="kv-key">P3 · Idle Offline Chunk</span><code>chunks/notebook.&lt;slug&gt;.&lt;sha8&gt;.json</code> when Offline Ready is on</li>
+          </ul>
+        </article>
+
+        <article class="panel-box">
+          <h3>3. Micro-Batched Worker IDB</h3>
+          <p><span class="pill pill-primary">25–50 Notes / Tx · 0 Lezer</span></p>
+          <p><code>feedSync.worker.ts</code> writes pre-compiled <code>SeedRecordRef</code> stubs (<code>statements</code>, <code>efforts</code>, <code>equipment</code>, <code>tags</code>) in <strong>25–50 note</strong> IndexedDB transactions off the main thread — performing <strong>zero Lezer parsing</strong> during subscribe.</p>
+        </article>
+      </div>
+
+      <div class="grid-2" style="margin-top: 1rem;">
+        <article class="panel-box">
+          <h3>4. Speculative Hover &amp; Viewport Prefetch</h3>
+          <p>Hovering, focusing, or dwelling in the viewport on a lazy Note card speculatively warms <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> in the HTTP cache / IDB (throttled below <code>P0</code>/<code>P1</code> and aborted on route navigation) so tapping opens instantaneously.</p>
+        </article>
+
+        <article class="panel-box">
+          <h3>5. Out-of-Phase Delta Version Handling (<code>v1 &rarr; v2</code>)</h3>
+          <ul class="kv-list">
+            <li><span class="kv-key"><code>retention: 'indexed'</code> (Stub Only)</span>Overwrites stub in place: updates metadata/metrics, advances <code>sourceRevision: 2</code>, keeps <code>rawContent: ''</code>.</li>
+            <li><span class="kv-key"><code>cached</code> / <code>schedule-pinned</code> / <code>session-pinned</code></span>Snapshots <code>v1</code> into <code>note_revisions</code>, advances WQL metadata to <code>v2</code>, and keeps <code>bodyVersion: 1 &lt; sourceRevision: 2</code> so <code>v2</code> Markdown hydrates lazily on next open while historical Sessions show <code>Changed since run</code>.</li>
+          </ul>
+        </article>
+      </div>
+
+      <h2>Interactive Network Cost &amp; Sync Path Simulator</h2>
+      <p>Compare exact HTTP requests, byte budgets, worker queue lanes, and version continuity across common daily workflows.</p>
+
+      <div class="btn-row" role="group" aria-label="Network cost and sync path simulator">
+        <button type="button" class="action-btn active" aria-pressed="true" data-sync-sim="idle-304">1. Idle Check (304)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sync-sim="delta-1wod">2. 1-WOD Delta Update (~2 KB)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sync-sim="large-subscribe">3. Large-Notebook Subscribe (p0 Fast Paint)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-sync-sim="lazy-tap">4. Lazy Body Tap (records/@vN)</button>
+      </div>
+
+      <div class="panel-box" id="sync-sim-output" aria-live="polite"></div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 3: UI IMPACT MAP
+         ===================================================================== -->
+    <section id="panel-ui-impact" class="tabpanel" role="tabpanel" aria-labelledby="tab-btn-ui-impact">
+      <h2 class="first-heading">UI Impact Across Existing Screens</h2>
+      <p>Because subscribing pulls full WQL metadata while keeping Note bodies lazy, existing screens stay familiar while gaining clean offline/lazy status cues and Decision-5 version continuity.</p>
+
+      <div class="btn-row" role="group" aria-label="Filter UI impact cards by area">
+        <button type="button" class="action-btn active" aria-pressed="true" data-ui-filter="all">All Surfaces (5)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-ui-filter="notebooks">Notebooks</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-ui-filter="search">WQL Search</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-ui-filter="versioning">Version Header</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-ui-filter="feeds">Feeds &amp; Publish</button>
+      </div>
+
+      <!-- Wireframe 1 -->
+      <article class="wireframe-card" data-ui-area="notebooks">
+        <div class="layer-card-head">
+          <h3>1. Notebooks Gallery (<code>/notebooks</code>)</h3>
+          <span class="pill pill-primary">NotebookService + notebookGalleryModel</span>
+        </div>
+        <p>Only User Notebooks and Subscribed Feed Notebooks render in <code>/notebooks</code>. Each subscribed card clearly shows whether its Note bodies are cached offline or fetched lazily on demand.</p>
+        <div class="wireframe-pair">
+          <div class="mock-screen">
+            <div class="mock-head"><span>Before (Current UI)</span><span class="pill pill-danger">System Noise</span></div>
+            <div class="mock-row"><span><strong>Defaults</strong> · Base primitives</span><span class="pill">System</span></div>
+            <div class="mock-row"><span><strong>Efforts</strong> · 140 movement notes</span><span class="pill">Core</span></div>
+            <div class="mock-row"><span><strong>Guides</strong> · 9 guide chapters</span><span class="pill">Core</span></div>
+            <div class="mock-row"><span><strong>Garage Strength</strong> · 24 notes</span><span class="pill">Subscribed</span></div>
+          </div>
+          <div class="mock-screen">
+            <div class="mock-head"><span>After (Target UI)</span><span class="pill pill-success">Focused Library</span></div>
+            <div class="mock-row"><span><strong>My Spring Cycle</strong> · 12 notes · v4</span><span class="pill pill-success">Local · Public</span></div>
+            <div class="mock-row"><span><strong>Garage Strength</strong> · 24 notes · 4 overrides</span><span class="pill pill-success">Offline Ready</span></div>
+            <div class="mock-row mock-row-lazy"><span><strong>CrossFit Benchmark Pack</strong> · 38 notes</span><span class="pill pill-primary">WQL Ready · Lazy Body</span></div>
+          </div>
+        </div>
+        <p class="mock-note-callout"><strong>Note:</strong> <code>notebook/defaults</code> and <code>notebook/custom</code> do not appear inside <code>/notebooks</code>. Personal overrides remain accessible via Catalog (<code>/efforts</code>, <code>/equipment</code>, <code>/tags</code>) and Settings.</p>
+      </article>
+
+      <!-- Wireframe 2 -->
+      <article class="wireframe-card" data-ui-area="search">
+        <div class="layer-card-head">
+          <h3>2. Unified WQL Search (<code>/notes</code> &amp; Dashboards)</h3>
+          <span class="pill pill-primary">QueryService + lazy body fetch</span>
+        </div>
+        <p>Subscription focuses WQL on the feeds you subscribed to. Because metadata (tags, efforts, equipment, CodeStatement metrics) is ingested on Subscribe, <strong>no partial-scope warning banner is needed</strong>.</p>
+        <div class="wireframe-pair">
+          <div class="mock-screen">
+            <div class="mock-head"><span>Query: <code>:note{effort:thruster reps&gt;=40}</code></span><span class="pill pill-success">100% Subscribed Scope</span></div>
+            <div class="mock-row"><span><strong>Kalsu</strong> · 100 Thrusters (<code>v2</code>)</span><span class="pill pill-success">Local</span></div>
+            <div class="mock-row"><span><strong>Fran</strong> · 45 Thrusters · 95 lb</span><span class="pill pill-success">Offline Cached</span></div>
+            <div class="mock-row mock-row-lazy"><span><strong>Heavy Jackie</strong> · 50 Thrusters · 45 lb</span><span class="pill pill-primary">Lazy Body · Opens Online</span></div>
+          </div>
+          <div class="mock-screen">
+            <div class="mock-head"><span>Opening a Lazy Note Offline (Edge Case)</span><span class="pill pill-warning">Graceful Recovery</span></div>
+            <div class="mock-row"><span><strong>Heavy Jackie</strong> · Indexed outline: <code>50 Thruster 45 lb</code></span><span class="mock-annotation">Body not cached offline</span></div>
+            <div class="mock-row"><span>Actions shown in place of blank error:</span><span><span class="mock-annotation">Retry Download</span> <span class="mock-annotation">Pin for Next Sync</span></span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Wireframe 3 -->
+      <article class="wireframe-card" data-ui-area="versioning">
+        <div class="layer-card-head">
+          <h3>3. Note Header &amp; Version Continuity (Locked Decision 5)</h3>
+          <span class="pill pill-primary">NoteByIdPage + NotebookItemPage</span>
+        </div>
+        <p>When a synced/subscribed Note updates from <code>v1</code> to <code>v2</code>, existing <code>v1</code> Sessions trigger an automatic snapshot into <code>note_revisions</code>, the current view advances cleanly to <code>v2</code>, and a calm <strong>Changed since run</strong> pill preserves exact historical replay.</p>
+        <div class="wireframe-pair">
+          <div class="mock-screen">
+            <div class="mock-head"><span>Note View After Upstream Update (<code>v1 &rarr; v2</code>)</span><span class="pill pill-warning">Changed since run</span></div>
+            <div class="mock-row">
+              <span><strong>Current:</strong> <code>v2</code> · 2 Sessions pinned to <code>v1</code></span>
+              <span><span class="mock-annotation">Compare v1 vs v2</span> <span class="mock-annotation">Fork</span></span>
+            </div>
+            <div class="mock-row">
+              <span><strong>Run History:</strong> <code>2026-11-18 (v1)</code> · <code>2026-11-25 (v1)</code></span>
+              <span class="pill pill-mono">note_revisions[id, 1]</span>
+            </div>
+          </div>
+          <div class="mock-screen">
+            <div class="mock-head"><span>Session Detail (<code>/results/:sessionId</code>)</span><span class="pill pill-success">Exact v1 Snapshot</span></div>
+            <div class="mock-row">
+              <span>Loaded pinned <code>v1</code> from <code>note_revisions</code> (<code>Changed since run</code>)</span>
+              <span class="mock-annotation">View current v2</span>
+            </div>
+            <div class="mock-row">
+              <span>Re-run options:</span>
+              <span><span class="mock-annotation">Run v1 (exact)</span> <span class="mock-annotation">Run latest v2</span></span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Wireframe 4 -->
+      <article class="wireframe-card" data-ui-area="feeds">
+        <div class="layer-card-head">
+          <h3>4. Feeds &amp; Outbound Publishing (<code>/feeds</code> + <code>PublishFeedDialog</code>)</h3>
+          <span class="pill pill-primary">FeedPublisher + wod server / Static</span>
+        </div>
+        <p>Separates <strong>Subscribe</strong> (pull metadata into DB so WQL works) from <strong>Download Offline</strong> (pre-cache Markdown bodies), while emitting identical schemas from <code>wod server</code> and static GitHub Pages.</p>
+        <div class="wireframe-pair">
+          <div class="mock-screen">
+            <div class="mock-head"><span>Inbound Feed (<code>/feeds</code>)</span><span class="pill pill-primary">WQL Focused</span></div>
+            <div class="mock-row"><span><strong>Coach Alex</strong> · <code>v14</code> · 3 Notebooks</span><span class="pill pill-success">Subscribed (Metadata Full)</span></div>
+            <div class="mock-row"><span>Per-Notebook offline bodies: 1/3 cached</span><span><span class="mock-annotation">Download Offline</span> <span class="mock-annotation">Check Updates</span></span></div>
+          </div>
+          <div class="mock-screen">
+            <div class="mock-head"><span>Outbound Publish (<code>wod server</code> or Static)</span><span class="pill pill-warning">2 Local Changes</span></div>
+            <div class="mock-row"><span><strong>Self-Hosted:</strong> <code>/feed/</code> (DB-backed)</span><span class="mock-annotation">Publish Feed</span></div>
+            <div class="mock-row"><span><strong>Static Export:</strong> <code>dist/</code> + <code>records/@vN</code> + <code>.jsonl</code></span><span class="mock-annotation">Export .zip / Folder</span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Wireframe 5 -->
+      <article class="wireframe-card" data-ui-area="notebooks">
+        <div class="layer-card-head">
+          <h3>5. Visibility Rules by Plain <code>Note.type</code></h3>
+          <span class="pill pill-primary">App Routes + L1 Zones</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col"><code>Note.type</code></th>
+                <th scope="col">Default Container</th>
+                <th scope="col"><code>/notes</code> &amp; <code>/journal</code></th>
+                <th scope="col"><code>/notebooks</code></th>
+                <th scope="col">Primary Home &amp; Edit Rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>note</code>, <code>journal</code>, <code>playground</code>, <code>page</code></td>
+                <td>User Notebook, Feed Notebook, or unfiled Journal</td>
+                <td>Visible (Notes + Journal/Calendar)</td>
+                <td>Owning Notebook visible</td>
+                <td>Editable if <code>owner:user</code>; lazy/read-only if Feed until forked</td>
+              </tr>
+              <tr>
+                <td><code>effort</code>, <code>equipment</code>, <code>tag</code>, <code>tag-type</code></td>
+                <td><code>notebook/defaults</code> (hidden) or Override</td>
+                <td>Hidden from default <code>:note{}</code> stream</td>
+                <td>Both <code>defaults</code> &amp; <code>custom</code> hidden</td>
+                <td><strong>Catalog L1</strong> (<code>/efforts</code>, <code>/equipment</code>, <code>/tags</code>) via <code>PropertyLayerStrip</code></td>
+              </tr>
+              <tr>
+                <td><code>guide</code></td>
+                <td><code>notebook/defaults</code> (hidden)</td>
+                <td>Hidden from <code>/notes</code> &amp; <code>/journal</code></td>
+                <td>Hidden</td>
+                <td><strong>Guides L1</strong> (<code>/page/guide-*</code>) — read-only outside dev build</td>
+              </tr>
+              <tr>
+                <td><code>dashboard</code></td>
+                <td><code>notebook/defaults</code> or user Notebook</td>
+                <td>Hidden from <code>/notes</code> unless explicit</td>
+                <td>Hidden system defaults</td>
+                <td><strong>Analyze L1</strong> (<code>/dashboards</code>, <code>/dashboard/:slug</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <h2>Preserved Capabilities Contract</h2>
+      <div class="panel-box">
+        <ul class="checklist">
+          <li><strong>Journal Agenda &amp; Planner (ADR 0009):</strong> Scheduling a lazy subscribed Note automatically fetches <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> and locks <code>retention: 'schedule-pinned'</code> for offline gym-floor execution.</li>
+          <li><strong>Notebook Wiki &amp; Calendar Modes (ADR 0010):</strong> <code>/notebook/:slug</code> renders all subscribed Notes from their local metadata stubs with zero blocking spinner.</li>
+          <li><strong>4-Layer Property Inheritance (ADR 0011):</strong> <code>notebook/defaults</code> &rarr; Feed &rarr; User Notebook &rarr; <code>notebook/custom</code> stays intact while hiding <code>defaults</code> and <code>custom</code> from <code>/notebooks</code>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 4: LINKING ARCHITECTURE
+         ===================================================================== -->
+    <section id="panel-linking" class="tabpanel" role="tabpanel" aria-labelledby="tab-btn-linking">
+      <h2 class="first-heading">Where Each Kind of Linking Makes Sense</h2>
+      <p>Select any relationship button or click an arrow in the diagram to inspect its database key, static file artifact, UI surface, and offline behavior.</p>
+
+      <div class="btn-row" role="group" aria-label="Select relationship edge to inspect">
+        <button type="button" class="action-btn active" aria-pressed="true" data-edge="feed-notebook">Feed &rarr; Notebook</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-edge="notebook-note">Notebook &harr; Note</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-edge="note-version">Note &rarr; Version</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-edge="session-pin">Session &rarr; Pin</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-edge="schedule-note">Schedule &rarr; Note</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-edge="fork-provenance">Fork &rarr; Provenance</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-edge="property-bind">Note &rarr; Properties</button>
+      </div>
+
+      <div class="split-inspector">
+        <div class="svg-stage">
+          <svg class="graph-svg" viewBox="0 0 740 430" role="group" aria-label="Interactive entity relationship diagram of distributed notes, versions, sessions, schedules, and property overrides">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+              </marker>
+            </defs>
+
+            <g class="edge-group active" data-edge="feed-notebook" tabindex="0" role="button" aria-pressed="true" aria-label="Inspect Feed to Notebook relationship">
+              <path class="edge-hit" d="M 162 66 L 270 66" />
+              <path class="edge-path" d="M 162 66 L 270 66" marker-end="url(#arrow)" />
+              <text class="edge-label" x="216" y="54" text-anchor="middle">subscribes</text>
+            </g>
+
+            <g class="edge-group" data-edge="notebook-note" tabindex="0" role="button" aria-pressed="false" aria-label="Inspect Notebook to Note many-to-many link">
+              <path class="edge-hit" d="M 358 96 L 358 158" />
+              <path class="edge-path" d="M 358 96 L 358 158" marker-end="url(#arrow)" />
+              <text class="edge-label" x="358" y="130" text-anchor="middle">NotebookLink</text>
+            </g>
+
+            <g class="edge-group" data-edge="note-version" tabindex="0" role="button" aria-pressed="false" aria-label="Inspect Note to NoteVersion relationship">
+              <path class="edge-hit" d="M 442 192 L 538 192" />
+              <path class="edge-path" d="M 442 192 L 538 192" marker-end="url(#arrow)" />
+              <text class="edge-label" x="490" y="180" text-anchor="middle">versions</text>
+            </g>
+
+            <g class="edge-group" data-edge="session-pin" tabindex="0" role="button" aria-pressed="false" aria-label="Inspect Session to NoteVersion immutable pin">
+              <path class="edge-hit" d="M 622 300 L 622 228" />
+              <path class="edge-path" d="M 622 300 L 622 228" marker-end="url(#arrow)" />
+              <text class="edge-label" x="622" y="268" text-anchor="middle">immutable pin</text>
+            </g>
+
+            <g class="edge-group" data-edge="schedule-note" tabindex="0" role="button" aria-pressed="false" aria-label="Inspect ScheduleItem to Note link">
+              <path class="edge-hit" d="M 162 318 L 285 228" />
+              <path class="edge-path" d="M 162 318 L 285 228" marker-end="url(#arrow)" />
+              <text class="edge-label" x="218" y="268" text-anchor="middle">ScheduleItem</text>
+            </g>
+
+            <g class="edge-group" data-edge="fork-provenance" tabindex="0" role="button" aria-pressed="false" aria-label="Inspect Fork Provenance soft link">
+              <path class="edge-hit" d="M 358 300 L 358 228" />
+              <path class="edge-path" d="M 358 300 L 358 228" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+              <text class="edge-label" x="358" y="268" text-anchor="middle">Provenance</text>
+            </g>
+
+            <g class="edge-group" data-edge="property-bind" tabindex="0" role="button" aria-pressed="false" aria-label="Inspect Note to Property Stack late binding">
+              <path class="edge-hit" d="M 270 192 L 166 192" />
+              <path class="edge-path" d="M 270 192 L 166 192" stroke-dasharray="3 3" marker-end="url(#arrow)" />
+              <text class="edge-label" x="218" y="180" text-anchor="middle">late-bind</text>
+            </g>
+
+            <!-- Nodes -->
+            <g class="graph-node" transform="translate(18, 36)">
+              <rect width="144" height="60" rx="10" />
+              <text x="72" y="26" text-anchor="middle">Feed</text>
+              <text class="sub" x="72" y="45" text-anchor="middle">Server or Static</text>
+            </g>
+
+            <g class="graph-node" transform="translate(272, 36)">
+              <rect width="172" height="60" rx="10" />
+              <text x="86" y="26" text-anchor="middle">Notebook</text>
+              <text class="sub" x="86" y="45" text-anchor="middle">Lazy / Offline / User</text>
+            </g>
+
+            <g class="graph-node system" transform="translate(534, 36)">
+              <rect width="186" height="60" rx="10" />
+              <text x="93" y="26" text-anchor="middle">defaults &amp; custom</text>
+              <text class="sub" x="93" y="45" text-anchor="middle">Hidden Containers</text>
+            </g>
+
+            <g class="graph-node" transform="translate(18, 160)">
+              <rect width="146" height="64" rx="10" />
+              <text x="73" y="26" text-anchor="middle">Property Notes</text>
+              <text class="sub" x="73" y="46" text-anchor="middle">effort / equip / tag</text>
+            </g>
+
+            <g class="graph-node" transform="translate(272, 160)">
+              <rect width="170" height="64" rx="10" />
+              <text x="85" y="26" text-anchor="middle">Note (Stub/Full)</text>
+              <text class="sub" x="85" y="46" text-anchor="middle">UUID + Note.type</text>
+            </g>
+
+            <g class="graph-node" transform="translate(540, 160)">
+              <rect width="168" height="64" rx="10" />
+              <text x="84" y="26" text-anchor="middle">NoteVersion (vN)</text>
+              <text class="sub" x="84" y="46" text-anchor="middle">[noteId, version]</text>
+            </g>
+
+            <g class="graph-node" transform="translate(18, 300)">
+              <rect width="148" height="64" rx="10" />
+              <text x="74" y="26" text-anchor="middle">ScheduleItem</text>
+              <text class="sub" x="74" y="46" text-anchor="middle">Journal Calendar</text>
+            </g>
+
+            <g class="graph-node" transform="translate(272, 300)">
+              <rect width="172" height="64" rx="10" />
+              <text x="86" y="26" text-anchor="middle">Local Fork</text>
+              <text class="sub" x="86" y="46" text-anchor="middle">owner:user copy</text>
+            </g>
+
+            <g class="graph-node" transform="translate(540, 300)">
+              <rect width="168" height="64" rx="10" />
+              <text x="84" y="26" text-anchor="middle">Session</text>
+              <text class="sub" x="84" y="46" text-anchor="middle">Logs + Events</text>
+            </g>
+          </svg>
+        </div>
+
+        <aside class="panel-box" id="edge-inspector" aria-label="Selected relationship details" aria-live="polite"></aside>
+      </div>
+
+      <h2>Linking Decision Rubric</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Seam</th>
+              <th scope="col">Strategy</th>
+              <th scope="col">Why This Strategy Wins</th>
+              <th scope="col">UI Surface</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Note &harr; Notebook</strong></td>
+              <td>N:M <code>NotebookLink</code></td>
+              <td>Shares one workout Note across multiple Notebooks without duplicating Markdown or splitting Sessions.</td>
+              <td><code>NotePromotionSheet</code>, L3 Connections</td>
+            </tr>
+            <tr>
+              <td><strong>Note &rarr; Calendar Day</strong></td>
+              <td><code>ScheduleItem</code> (Link-First)</td>
+              <td>Supports AM/PM slots and status without polluting Notebooks; scheduling a lazy Note auto-fetches and pins its body.</td>
+              <td>Journal Agenda / Planner, Day Stack</td>
+            </tr>
+            <tr>
+              <td><strong>Session &rarr; Note</strong></td>
+              <td>Immutable Version Pin</td>
+              <td>When upstream advances <code>v1 &rarr; v2</code>, <code>note_revisions</code> preserves <code>v1</code> for exact replay + <code>Changed since run</code> badge.</td>
+              <td>Session Results, Note Header</td>
+            </tr>
+            <tr>
+              <td><strong>Note &rarr; Effort / Equip / Tag</strong></td>
+              <td>Late-Bound Canonical Slug</td>
+              <td>Allows <code>defaults</code> + Feed + User Notebook + <code>custom</code> 4-layer stacking without fragile UUID foreign keys.</td>
+              <td>Editor Autocomplete, <code>PropertyLayerStrip</code></td>
+            </tr>
+            <tr>
+              <td><strong>Fork &rarr; Upstream Note</strong></td>
+              <td>Soft <code>NoteProvenance</code></td>
+              <td>Keeps upstream jump link while subscribed and degrades to an archival lineage stamp if unsubscribed.</td>
+              <td>Provenance Pill, L3 Backlinks</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 5: APPLICATION UPDATE PLAN
+         ===================================================================== -->
+    <section id="panel-updates" class="tabpanel" role="tabpanel" aria-labelledby="tab-btn-updates">
+      <h2 class="first-heading">Verified Codebase Deltas &amp; Update Plan</h2>
+      <p>Every update below reflects the locked Metadata-Full / Body-Lazy &amp; 4-Tier Incremental Sync architecture and verified repository seams. Expand technical details inside any area when planning PRs.</p>
+
+      <div class="btn-row" role="group" aria-label="Filter update matrix by package">
+        <button type="button" class="action-btn active" aria-pressed="true" data-pkg-filter="all">All Areas (9)</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-pkg-filter="core">packages/core</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-pkg-filter="engine">packages/engine</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-pkg-filter="wql">packages/wql</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-pkg-filter="tools">packages/tools &amp; server</button>
+        <button type="button" class="action-btn" aria-pressed="false" data-pkg-filter="playground">apps/playground</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Phase</th>
+              <th scope="col">Area</th>
+              <th scope="col">Current Gap</th>
+              <th scope="col">Required Update</th>
+            </tr>
+          </thead>
+          <tbody id="updates-tbody">
+            <tr data-pkg="core">
+              <td><span class="pill pill-mono">Phase 1</span></td>
+              <td><strong>Core Note Subtypes &amp; Hidden Defaults</strong></td>
+              <td><code>BUILTIN_NOTEBOOKS</code> exposes 8 slugs; <code>NoteKind</code> omits <code>effort</code>, <code>equipment</code>, <code>tag</code>, <code>tag-type</code>, <code>guide</code>; <code>Note</code> lacks <code>bodyVersion</code>.
+                <details class="seam-details"><summary>Files</summary><code>packages/core/src/types/storage.ts</code><br><code>packages/core/src/types/notebook.ts</code></details>
+              </td>
+              <td>Add plain <code>NoteKind</code> values (no <code>note-</code> prefix) + optional <code>Note.bodyVersion</code>; mark <code>defaults</code> &amp; <code>custom</code> hidden from <code>/notebooks</code>; drive ownership off explicit <code>Note.type</code>.</td>
+            </tr>
+            <tr data-pkg="engine">
+              <td><span class="pill pill-mono">Phase 1</span></td>
+              <td><strong>Seed Contract v10 (4-Tier Sync &amp; Sharded Indexes)</strong></td>
+              <td><code>SeedRecordRef</code> carries only basic fields; contract lacks <code>head.json</code>, <code>deltas/</code> patches, and sharded <code>p&lt;k&gt;.json</code> page schemas.
+                <details class="seam-details"><summary>Files</summary><code>packages/engine/src/seed/contract.ts</code><br><code>packages/engine/src/seed/validation.ts</code></details>
+              </td>
+              <td>Bump <code>SEED_SCHEMA = 10</code> (accepting v9 backward-compatibly); add <code>FeedHeadManifest</code> (<code>head.json</code>), <code>NotebookIndexMeta</code>, <code>NotebookIndexPage</code> (<code>p&lt;k&gt;.json</code>), <code>NotebookIndexDelta</code> (<code>deltas/</code>), and <code>SeedStatementSummary</code>.</td>
+            </tr>
+            <tr data-pkg="engine">
+              <td><span class="pill pill-mono">Phase 2</span></td>
+              <td><strong>Metadata-Full Subscribe Ingestion</strong></td>
+              <td><code>index-only</code> writes only <code>meta[feed:index:*]</code> + overrides, leaving <code>notes</code>, <code>block_efforts</code>, <code>block_equipment</code>, and metric fields empty until full chunk sync.
+                <details class="seam-details"><summary>Files</summary><code>packages/engine/src/feed/lifecycle.ts</code><br><code>apps/playground/src/services/feed/feedCatalog.ts</code><br><code>apps/playground/src/services/feed/FeedImportStorage.ts</code></details>
+              </td>
+              <td>On Subscribe, ingest lightweight <code>Note</code> stubs (<code>retention: 'indexed'</code>, <code>rawContent: ''</code>) + <code>note_tags</code> + <code>block_efforts</code> + <code>block_equipment</code> + CodeStatement metric rows into DB with zero Lezer parsing.</td>
+            </tr>
+            <tr data-pkg="wql">
+              <td><span class="pill pill-mono">Phase 2</span></td>
+              <td><strong>Unified Subscribed WQL &amp; Type Filtering</strong></td>
+              <td><code>QueryService.ts:2991</code> falls back to remote indexes only on empty single-notebook queries; system notes need clean filtering from default streams.
+                <details class="seam-details"><summary>Files</summary><code>packages/wql/src/QueryService.ts</code><br><code>packages/wql/src/stores.ts</code></details>
+              </td>
+              <td>Remove the partial remote fallback hack (metadata is now in local DB on Subscribe!); hide <code>defaults</code>/<code>custom</code> from <code>:notebook{}</code> and system subtypes from default <code>:note{}</code>.</td>
+            </tr>
+            <tr data-pkg="engine">
+              <td><span class="pill pill-mono">Phase 3</span></td>
+              <td><strong>Feed Publisher (<code>head.json</code>, <code>deltas/</code>, Sharded <code>p&lt;k&gt;</code> &amp; Immutable Records)</strong></td>
+              <td><code>publisher.ts</code> writes single monolithic notebook indexes and one current record without <code>head.json</code>, <code>deltas/</code>, or content-hashed pages.
+                <details class="seam-details"><summary>Files</summary><code>packages/engine/src/feed/publisher.ts</code><br><code>packages/engine/src/notebook/schedule.ts</code></details>
+              </td>
+              <td>Emit <code>head.json</code>, <code>deltas/&lt;slug&gt;/v&lt;n&gt;.json</code>, sharded <code>indexes/&lt;slug&gt;/meta.json</code> + <code>p&lt;k&gt;.&lt;sha8&gt;.json</code>, immutable <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code>, and content-hashed offline chunks.</td>
+            </tr>
+            <tr data-pkg="tools">
+              <td><span class="pill pill-mono">Phase 3</span></td>
+              <td><strong>Server / Static Parity &amp; Dynamic Delta Endpoint</strong></td>
+              <td>Self-hosted <code>wod server</code> and static GitHub Pages <code>wod publish</code> need identical v10 trees, HTTP cache headers, and <code>dynamic-delta</code> support.
+                <details class="seam-details"><summary>Files</summary><code>packages/tools/src/server/app.ts</code><br><code>packages/tools/src/seedbuild/compiler.ts</code><br><code>packages/tools/src/cli/publish.ts</code><br><code>packages/tools/src/cli/agentCommands.ts</code></details>
+              </td>
+              <td>Serve <code>head.json</code> (<code>ETag</code> + <code>capabilities: ["dynamic-delta"]</code>), <code>GET /feed/deltas/&lt;slug&gt;?since=&lt;v&gt;</code>, sharded <code>p&lt;k&gt;.&lt;sha8&gt;.json</code>, and immutable <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> (<code>max-age=31536000, immutable</code>) matching static exports.</td>
+            </tr>
+            <tr data-pkg="playground">
+              <td><span class="pill pill-mono">Phase 3</span></td>
+              <td><strong>4-Tier Worker Sync, Priority Queue &amp; Lazy Hydration</strong></td>
+              <td><code>feedSyncCore.ts</code> pulls full <code>manifest.json</code> + monolithic indexes/chunks without conditional <code>head.json</code> checks, delta patching, or 4-lane priority scheduling.
+                <details class="seam-details"><summary>Files</summary><code>apps/playground/src/services/feed/feedSyncCore.ts</code><br><code>apps/playground/src/services/feed/feedSync.worker.ts</code><br><code>apps/playground/src/services/feed/feedCatalog.ts</code></details>
+              </td>
+              <td>Implement <code>head.json</code> <code>ETag</code>/<code>304</code> check &rarr; <code>deltas/</code> (or <code>dynamic-delta</code>) &rarr; sharded <code>p&lt;k&gt;.json</code>; 4-lane queue (<code>P0</code>–<code>P3</code>); 25–50 note micro-batched IDB commits; hover prefetch; and <code>bodyVersion &lt; sourceRevision</code> version auto-advance.</td>
+            </tr>
+            <tr data-pkg="playground">
+              <td><span class="pill pill-mono">Phase 4</span></td>
+              <td><strong>Playground UI Surfaces &amp; Links</strong></td>
+              <td><code>/notebooks</code> injects <code>coreNotebookCatalog</code>; Note header lacks <code>Changed since run</code> pill; offline lazy-open needs non-blocking recovery.
+                <details class="seam-details"><summary>Files</summary><code>apps/playground/app/views/notebook-gallery/notebookGalleryModel.ts</code><br><code>apps/playground/app/pages/NoteByIdPage.tsx</code><br><code>apps/playground/app/pages/NotebookItemPage.tsx</code><br><code>apps/playground/app/pages/shared/noteContextLinks.tsx</code></details>
+              </td>
+              <td>Remove system defaults &amp; custom from <code>/notebooks</code>; add <code>Changed since run</code> pill + revision comparison; render offline indexed outline when lazy body is uncached offline.</td>
+            </tr>
+            <tr data-pkg="playground">
+              <td><span class="pill pill-mono">Phase 4</span></td>
+              <td><strong>Ontology, Agent Parity &amp; E2E</strong></td>
+              <td>New metadata-full subscription, 4-tier delta sync &amp; lazy-open offline states need ontology sync, Storybook stories, and Playwright coverage.
+                <details class="seam-details"><summary>Files</summary><code>ontology/</code>, <code>apps/storybook/</code>, <code>e2e/</code></details>
+              </td>
+              <td>Run <code>changeset.ts</code>, <code>sync:agent-manifest</code>, <code>check:agent-parity</code>; add Storybook states and Tier 1c / Tier 3 E2E journey for Metadata-Full Subscribe + Lazy Open.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 6: UX & ARCHITECTURE CRITIQUE
+         ===================================================================== -->
+    <section id="panel-critique" class="tabpanel" role="tabpanel" aria-labelledby="tab-btn-critique">
+      <h2 class="first-heading">UX &amp; Engineering Risk Review (Metadata-Full / Body-Lazy)</h2>
+      <p>Moving from partial index-only search to Metadata-Full / Body-Lazy eliminates the biggest user confusion ("why did WQL miss my subscribed workout?"), while sharpening three specific design challenges.</p>
+
+      <div class="grid-3">
+        <article class="panel-box">
+          <h3>1. Gym-Floor Offline Tap</h3>
+          <p><span class="pill pill-warning">P1 UX Risk</span> An athlete finds a subscribed workout via WQL offline at the gym, taps it, and hits a network failure because the Markdown body is lazy.</p>
+          <p><strong>Mitigation:</strong> Scheduling onto Journal automatically fetches &amp; pins the body; tapping an uncached Note offline still renders its indexed efforts/metrics outline with a clear <em>Offline — Body not downloaded</em> banner and queue button.</p>
+        </article>
+        <article class="panel-box">
+          <h3>2. Local Override vs Index Metrics</h3>
+          <p><span class="pill pill-warning">P1 Data Risk</span> If an athlete overrides an Effort or Tag rule in <code>notebook/custom</code>, pre-compiled CodeStatement metrics in a subscribed Feed index might lag behind personal rules.</p>
+          <p><strong>Mitigation (Locked E2):</strong> Subscribed index metrics represent author-prescribed values for WQL; local <code>notebook/custom</code> overrides re-evaluate dynamically when a lazy Note is opened or run.</p>
+        </article>
+        <article class="panel-box">
+          <h3>3. Index Payload Budget</h3>
+          <p><span class="pill pill-primary">P2 Perf Risk</span> Carrying full AST/CodeStatement objects for 500+ notes could bloat <code>indexes/notebooks/&lt;slug&gt;.json</code>.</p>
+          <p><strong>Mitigation (Locked E1):</strong> Emit compact normalized <code>SeedStatementSummary[]</code> primitives inline inside <code>NotebookIndex.records[]</code> (<code>blockId</code>, <code>effort</code>, <code>equipment</code>, <code>metrics</code>, <code>rounds</code>, <code>timer</code>).</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 7: ALL 10 DECISIONS LOCKED
+         ===================================================================== -->
+    <section id="panel-decisions" class="tabpanel" role="tabpanel" aria-labelledby="tab-btn-decisions">
+      <h2 class="first-heading">All 10 Decisions Locked (10 / 10)</h2>
+      <p>Confirmed choices across Core Architecture (Decisions 1–6) and Metadata-Full / Body-Lazy Edge Cases (Decisions E1–E4), now baked into Tabs 1–6 and the codebase.</p>
+
+      <div class="grid-3">
+        <article class="panel-box">
+          <h3>1. Plain <code>Note.type</code></h3>
+          <p><span class="pill pill-success">Locked</span> Direct values (<code>note</code>, <code>journal</code>, <code>playground</code>, <code>page</code>, <code>effort</code>, <code>equipment</code>, <code>tag</code>, <code>tag-type</code>, <code>guide</code>, <code>dashboard</code>) — no <code>note-</code> prefix.</p>
+        </article>
+        <article class="panel-box">
+          <h3>2. Static Version Snapshots</h3>
+          <p><span class="pill pill-success">Locked</span> Emit <code>records/&lt;uuid&gt;@v&lt;n&gt;.json</code> snapshots for versions referenced by Sessions or recent history.</p>
+        </article>
+        <article class="panel-box">
+          <h3>3. Metadata-Full / Body-Lazy WQL</h3>
+          <p><span class="pill pill-success">Locked</span> Subscription focuses WQL on subscribed feeds by pulling full metadata into local DB while keeping individual Note bodies lazy until opened.</p>
+        </article>
+        <article class="panel-box">
+          <h3>4. Hidden <code>defaults</code> &amp; <code>custom</code></h3>
+          <p><span class="pill pill-success">Locked</span> Hide both <code>notebook/defaults</code> and <code>notebook/custom</code> from <code>/notebooks</code>; keep <code>custom</code> reachable via Property Strip &amp; Settings.</p>
+        </article>
+        <article class="panel-box">
+          <h3>5. Auto-Advance w/ <code>Changed since run</code></h3>
+          <p><span class="pill pill-success">Locked</span> Snapshot <code>v1</code> into <code>note_revisions</code> when Sessions exist, advance current view to <code>v2</code>, and mark historical runs with a <code>Changed since run</code> pill.</p>
+        </article>
+        <article class="panel-box">
+          <h3>6. Rich Subscribe Index</h3>
+          <p><span class="pill pill-success">Locked</span> Include <code>uuid</code>, <code>title</code>, <code>tags</code>, <code>type</code>, <code>version</code>, <code>commit</code>, <code>date</code>, <code>path</code>, efforts, equipment, and CodeStatement metrics (no prose/blocks).</p>
+        </article>
+      </div>
+
+      <h2>Metadata-Full / Body-Lazy Edge Cases (E1–E4 Locked)</h2>
+      <p>All four edge-case seams are locked alongside Decisions 1–6.</p>
+
+      <div class="grid-2" id="decisions-grid">
+        <article class="panel-box" data-decision-id="e1">
+          <h3 id="q-e1">E1. Inline Compact <code>SeedStatementSummary[]</code></h3>
+          <p><span class="pill pill-success">Locked</span> Pack compact normalized <code>SeedStatementSummary[]</code> rows (<code>blockId</code>, <code>effort</code>, <code>equipment</code>, <code>metrics</code>, <code>rounds</code>, <code>timer</code>) inline inside <code>NotebookIndex.records[]</code> (<code>p&lt;k&gt;.&lt;sha8&gt;.json</code>) so Subscribe stays a single HTTP fetch per notebook page with zero companion metric files.</p>
+        </article>
+
+        <article class="panel-box" data-decision-id="e2">
+          <h3 id="q-e2">E2. Author-Prescribed Index Metrics + Custom Overrides on Open/Run</h3>
+          <p><span class="pill pill-success">Locked</span> Subscribed index metrics reflect author-prescribed values for unified WQL search; local <code>notebook/custom</code> property overrides re-evaluate dynamically when a lazy Note is opened or run.</p>
+        </article>
+
+        <article class="panel-box" data-decision-id="e3">
+          <h3 id="q-e3">E3. Offline Indexed Summary + Retry &amp; Queue Sync</h3>
+          <p><span class="pill pill-success">Locked</span> Opening an uncached lazy Note while offline renders its indexed summary card (title, tags, efforts, statement metrics) plus a calm non-blocking offline notice with <strong>Retry</strong> and <strong>Queue Sync</strong> actions (auto-drained when back online).</p>
+        </article>
+
+        <article class="panel-box" data-decision-id="e4">
+          <h3 id="q-e4">E4. Keep Cached Bodies Until Unsubscribe / Manual Clear (Never Evict Pinned)</h3>
+          <p><span class="pill pill-success">Locked</span> Cached lazy Note bodies (<code>retention: 'cached'</code>) remain in IndexedDB until unsubscribe or manual <strong>Clear Lazy Body Cache</strong> in Storage Settings (resetting back to <code>retention: 'indexed'</code>); <code>schedule-pinned</code>, <code>session-pinned</code>, and all user-owned notes are never evicted.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const THEME_KEY = 'wodwiki.whiteboard.theme';
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // Theme toggle strictly on <html> (.dark)
+      const root = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+      const themeLabel = document.getElementById('theme-label');
+
+      function applyTheme(mode) {
+        const isDark = mode === 'dark';
+        root.classList.toggle('dark', isDark);
+        themeBtn.setAttribute('aria-pressed', String(isDark));
+        themeLabel.textContent = isDark ? 'Mineral Light' : 'Arctic Frost';
+      }
+
+      try {
+        applyTheme(localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light');
+      } catch {
+        applyTheme('light');
+      }
+
+      themeBtn.addEventListener('click', function () {
+        const next = root.classList.contains('dark') ? 'light' : 'dark';
+        applyTheme(next);
+        try { localStorage.setItem(THEME_KEY, next); } catch {}
+      });
+
+      // Expand All (Search / Print) toggle
+      const expandAllBtn = document.getElementById('expand-all-btn');
+      expandAllBtn.addEventListener('click', function () {
+        const next = !document.body.classList.contains('expand-all');
+        document.body.classList.toggle('expand-all', next);
+        expandAllBtn.setAttribute('aria-pressed', String(next));
+        expandAllBtn.textContent = next ? 'Tabbed View' : 'Expand All';
+      });
+
+      // Accessible Tablist + History pushState + hashchange
+      const tabButtons = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+      const tabPanels = Array.from(document.querySelectorAll('.tabpanel[role="tabpanel"]'));
+
+      function activateTab(tabId, opts) {
+        const focusButton = opts && opts.focusButton;
+        const skipHistory = opts && opts.skipHistory;
+        let matched = false;
+        tabButtons.forEach((btn) => {
+          const isTarget = btn.dataset.tab === tabId;
+          if (isTarget) matched = true;
+          btn.setAttribute('aria-selected', String(isTarget));
+          btn.setAttribute('tabindex', isTarget ? '0' : '-1');
+          if (isTarget && focusButton) btn.focus();
+        });
+        if (!matched) return;
+        tabPanels.forEach((panel) => {
+          panel.classList.toggle('active', panel.id === 'panel-' + tabId);
+        });
+        if (!skipHistory && history.pushState && window.location.hash !== '#' + tabId) {
+          history.pushState(null, '', '#' + tabId);
+        }
+      }
+
+      tabButtons.forEach((btn, idx) => {
+        btn.addEventListener('click', () => activateTab(btn.dataset.tab, { focusButton: false }));
+        btn.addEventListener('keydown', (e) => {
+          let nextIdx = idx;
+          if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+          else return;
+          e.preventDefault();
+          activateTab(tabButtons[nextIdx].dataset.tab, { focusButton: true });
+        });
+      });
+
+      function syncFromHash() {
+        const id = window.location.hash.replace(/^#/, '');
+        if (tabButtons.some((b) => b.dataset.tab === id)) {
+          activateTab(id, { skipHistory: true });
+        }
+      }
+      window.addEventListener('hashchange', syncFromHash);
+      syncFromHash();
+
+      // Tab 1: Lifecycle Simulator (escaped safely)
+      const SIM_DATA = {
+        'subscribe': {
+          title: '1. Subscribe to Feed (Metadata-Full / Body-Lazy)',
+          layer: 'Subscribed (Metadata-Full · Body-Lazy)',
+          artifacts: 'Fetches head.json -> indexes/<slug>/meta.json + p0.<sha8>.json (P1 fast paint) then p1..pN in feedSync.worker.ts (P2). Ingests lightweight Note stubs (retention: "indexed", rawContent: ""), note_tags, block_efforts, block_equipment, CodeStatement metric summaries, and property_overrides into IStorage in 25–50 note micro-batches.',
+          wql: 'Subscribed Feed immediately joins 100% of WQL queries (text:, tags:, effort:, equipment:, metrics) — zero Lezer parsing during subscribe.',
+          versioning: 'Stamps Note.sourceRevision = rec.version and stores per-notebook indexSha256 + overridesSha256 checkpoint without pulling multi-KB Markdown bodies.',
+          ui: 'Notebook appears in /notebooks with "WQL Ready · Lazy Body" pill; zero blocking download.'
+        },
+        'wql': {
+          title: '2. Deep WQL Search Across Subscribed & Local Notes',
+          layer: 'Unified Local + Subscribed DB Query',
+          artifacts: 'Reads notes, note_tags, block_efforts, block_equipment, and compiled statement metrics directly from IStorage (no secondary remote search fallback needed).',
+          wql: ':note{effort:thruster reps>=40} matches local workouts, offline notebooks, AND body-lazy subscribed workouts uniformly.',
+          versioning: 'Results reference canonical Note UUID + current synced version.',
+          ui: 'Single unified result stream — lazy matches carry a subtle "Lazy Body · Opens Online" pill.'
+        },
+        'lazy-open': {
+          title: '3. Open, Schedule, or Run a Lazy Note',
+          layer: 'Lazy Body Hydration (records/<uuid>@v<n>.json)',
+          artifacts: 'P0 priority fetch of immutable records/<uuid>@v<n>.json (Cache-Control: public, max-age=31536000, immutable), updating Note.rawContent, setting bodyVersion = sourceRevision, and promoting retention to "cached" (or "schedule-pinned" / "session-pinned").',
+          wql: 'WQL metadata was already present; now full Markdown editing/forking, live timer compilation, and offline replay work for this Note.',
+          versioning: 'Pins exact version onto ScheduleItem or Session when run.',
+          ui: 'Seamless open (<100ms on broadband, instant if hover-prefetched); if offline & uncached, renders indexed outline + calm Retry banner.'
+        },
+        'offline': {
+          title: '4. Toggle Offline Ready on a Subscribed Notebook',
+          layer: 'Full Offline Body Cache (chunks/notebook.<slug>.<sha8>.json)',
+          artifacts: 'P3 idle worker downloads immutable chunks/notebook.<slug>.<sha8>.json so every Note.rawContent and BlockRevision in that Notebook is cached in IndexedDB.',
+          wql: 'Zero change to WQL results — search already worked from Subscribe metadata.',
+          versioning: 'Records chunk sha256 + version in seed:<feedId> checkpoint with bodyVersion = sourceRevision.',
+          ui: 'Notebook pill flips to "Offline Ready"; safe for zero-Wi-Fi garage gyms.'
+        },
+        'version-drift': {
+          title: '5. Upstream Advances v1 -> v2 With Existing v1 Sessions (Decision 5)',
+          layer: 'Metadata + Out-of-Phase Body Continuity',
+          artifacts: 'T1 delta (deltas/<slug>/v2.json) updates stub metadata immediately. If retention is "indexed", stub overwrites in place; if "cached"/"pinned", snapshotNoteRevisionIfHasSessionsInTx saves [noteId, 1] into note_revisions while marking bodyVersion (1) < sourceRevision (2).',
+          wql: 'Current WQL updates to v2 metadata; historical Session analytics stay pinned to (noteId, noteSourceRevision: 1, blockId, blockVersion).',
+          versioning: 'Current Note advances cleanly to v2 (hydrating records/<uuid>@v2.json lazily on next open) while v1 remains immutable in note_revisions and records/<uuid>@v1.json.',
+          ui: 'Note & Session views display "Changed since run" pill with 1-click "Compare v1 vs v2" and "Run v1 (exact)".'
+        },
+        'publish': {
+          title: '6. Publish Local Notebook (wod server DB vs Static GitHub Pages)',
+          layer: 'Outbound Layer 3 -> Identical Feed Protocol',
+          artifacts: 'FeedPublisher emits head.json, manifest.json, deltas/<slug>/v<n>.json, sharded indexes/<slug>/meta.json + p<k>.<sha8>.json, chunks/notebook.<slug>.<sha8>.json, records/<uuid>@v<n>.json, markdown/*.md, and public .jsonl.',
+          wql: 'Any subscriber pointing at https://my-server/feed/ (with capabilities: ["dynamic-delta"]) or https://user.github.io/feed/ gets identical WQL search + lazy open behavior.',
+          versioning: 'Publishes current version plus historical records/<uuid>@v<n>.json snapshots referenced by public Sessions.',
+          ui: 'PublishFeedDialog tracks dirty state uniformly for both server and static .zip/folder exports.'
+        }
+      };
+
+      const simOutput = document.getElementById('sim-output');
+      const simBtns = Array.from(document.querySelectorAll('[data-sim]'));
+
+      function renderSim(key) {
+        const d = SIM_DATA[key];
+        if (!d) return;
+        simOutput.innerHTML =
+          '<h3>' + escapeHtml(d.title) + '</h3>' +
+          '<ul class="kv-list">' +
+          '<li><span class="kv-key">Active State</span>' + escapeHtml(d.layer) + '</li>' +
+          '<li><span class="kv-key">Storage &amp; Files</span>' + escapeHtml(d.artifacts) + '</li>' +
+          '<li><span class="kv-key">WQL Behavior</span>' + escapeHtml(d.wql) + '</li>' +
+          '<li><span class="kv-key">Version &amp; Session State</span>' + escapeHtml(d.versioning) + '</li>' +
+          '<li><span class="kv-key">User-Visible UI</span>' + escapeHtml(d.ui) + '</li>' +
+          '</ul>';
+      }
+
+      simBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          simBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          renderSim(btn.dataset.sim);
+        });
+      });
+      renderSim('subscribe');
+
+      // Tab 2: Network Cost & Sync Path Simulator (escaped safely + aria-pressed)
+      const SYNC_SIM_DATA = {
+        'idle-304': {
+          title: '1. Idle Check (304 Not Modified)',
+          requests: 'GET /feed/head.json with If-None-Match: "etag-42" -> HTTP 304 Not Modified',
+          transfer: '0 B payload body (~300 B HTTP headers only); manifest.json, indexes/, deltas/, and records/ are completely untouched.',
+          pipeline: 'feedSync.worker.ts short-circuits in <5ms; 0 IndexedDB writes; UI continues running on Stale-While-Revalidate cache at 60fps.',
+          versioning: 'All subscribed notebooks retain existing version & indexSha256 checkpoints; cached/pinned bodyVersion stays unchanged.',
+          ux: 'Zero spinner, zero main-thread work, negligible mobile battery & data cost.'
+        },
+        'delta-1wod': {
+          title: '2. 1-WOD Delta Update (~2 KB)',
+          requests: 'GET /feed/head.json (200 OK, ~1.1 KB) -> detects garage-strength v13 -> v14 -> GET /feed/deltas/garage-strength/v14.json (static) or GET /feed/deltas/garage-strength?since=13 (wod server)',
+          transfer: '~2 KB total wire payload (delta patch with 1 upsert SeedRecordRef + optional remove[]).',
+          pipeline: 'P2 worker applies 1 micro-batch IDB transaction (0 Lezer parses) updating Note stub, note_tags, block_efforts, block_equipment, and statements.',
+          versioning: 'Out-of-phase handling: retention="indexed" overwrites stub in place; retention="cached"/"pinned" snapshots v1 into note_revisions and sets bodyVersion (1) < sourceRevision (2) until next open.',
+          ux: 'Updated workout becomes immediately WQL-searchable; existing v1 Sessions display the calm "Changed since run" pill.'
+        },
+        'large-subscribe': {
+          title: '3. Initial Large-Notebook Subscribe (500 Notes, p0 Fast Paint)',
+          requests: 'GET head.json (~1 KB) -> GET indexes/garage-strength/meta.json (~2 KB) -> P1 GET p0.<sha8>.json (newest 100 notes, ~48 KB) -> P2 GET p1..p4.<sha8>.json (~48 KB each, immutable)',
+          transfer: '~51 KB for immediate first paint; ~240 KB total metadata across all 500 notes (vs ~3.5 MB+ for full Markdown + telemetry chunks).',
+          pipeline: 'P1 paints /notebook/garage-strength after p0 lands; P2 streams p1..p4 in feedSync.worker.ts using 25–50 note IDB micro-batches with 0 Lezer parsing.',
+          versioning: 'All 500 Notes enter IStorage as retention="indexed", rawContent="", sourceRevision=rec.version; P3 offline chunk downloads only if Offline Ready is toggled.',
+          ux: 'Newest 100 WODs render smoothly at 60fps in <150ms; 100% WQL search unlocks once P2 micro-batches finish.'
+        },
+        'lazy-tap': {
+          title: '4. Lazy Body Tap (records/<uuid>@v<n>.json)',
+          requests: 'P0 GET records/7f3a...91c2@v2.json (preempts background P2/P3 lanes; optionally warmed earlier by hover/viewport prefetch)',
+          transfer: '~1.5–4 KB with Cache-Control: public, max-age=31536000, immutable (zero future network revalidation).',
+          pipeline: 'Writes Note.rawContent + BlockRevisions into IDB, updates bodyVersion = sourceRevision (2), sets retention="cached" (or "schedule-pinned" / "session-pinned"), and compiles timer blocks on open.',
+          versioning: 'If Note was previously cached at v1 with bodyVersion (1) < sourceRevision (2), opening seamlessly hydrates v2 while keeping v1 in note_revisions for Session replay.',
+          ux: 'Opens in <100ms (0ms if prefetched on hover); offline taps on uncached notes degrade gracefully to indexed outline + Retry.'
+        }
+      };
+
+      const syncSimOutput = document.getElementById('sync-sim-output');
+      const syncSimBtns = Array.from(document.querySelectorAll('[data-sync-sim]'));
+
+      function renderSyncSim(key) {
+        const d = SYNC_SIM_DATA[key];
+        if (!d || !syncSimOutput) return;
+        syncSimOutput.innerHTML =
+          '<h3>' + escapeHtml(d.title) + '</h3>' +
+          '<ul class="kv-list">' +
+          '<li><span class="kv-key">Request Path</span><code>' + escapeHtml(d.requests) + '</code></li>' +
+          '<li><span class="kv-key">Wire Cost &amp; Caching</span>' + escapeHtml(d.transfer) + '</li>' +
+          '<li><span class="kv-key">Queue Lane &amp; Worker Batching</span>' + escapeHtml(d.pipeline) + '</li>' +
+          '<li><span class="kv-key">Version &amp; Body Continuity</span>' + escapeHtml(d.versioning) + '</li>' +
+          '<li><span class="kv-key">User-Visible Result</span>' + escapeHtml(d.ux) + '</li>' +
+          '</ul>';
+      }
+
+      syncSimBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          syncSimBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          renderSyncSim(btn.dataset.syncSim);
+        });
+      });
+      renderSyncSim('idle-304');
+
+      // Tab 3: UI Impact Filters
+      const uiFilterBtns = Array.from(document.querySelectorAll('[data-ui-filter]'));
+      const uiCards = Array.from(document.querySelectorAll('[data-ui-area]'));
+      uiFilterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.uiFilter;
+          uiFilterBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          uiCards.forEach((card) => {
+            card.classList.toggle('hidden-row', target !== 'all' && card.dataset.uiArea !== target);
+          });
+        });
+      });
+
+      // Tab 4: Interactive Linking Inspector (escaped safely + aria-pressed)
+      const EDGE_DATA = {
+        'feed-notebook': {
+          title: 'Feed -> Notebook (Metadata-Full Subscribe vs Offline)',
+          mechanism: '4-Tier Incremental Sync + Orthogonal Offline Cache',
+          storage: 'feed:subscriptions, catalog:<feedId>, feed:index:<feedId>:<nbId>, seed:<feedId>',
+          staticFiles: 'head.json -> manifest.json -> deltas/<slug>/v<n>.json | indexes/<slug>/meta.json + p<k>.<sha8>.json -> chunks/notebook.<slug>.<sha8>.json',
+          ui: '/feeds, /notebooks, /notebook/:slug landing header',
+          offline: 'Subscribe pulls full WQL metadata via p0/p1 or deltas/ while bodies stay lazy; Offline Ready pre-caches chunks/notebook.<slug>.<sha8>.json.'
+        },
+        'notebook-note': {
+          title: 'Notebook <-> Note (Many-to-Many Membership)',
+          mechanism: 'N:M Junction Table (Link-First)',
+          storage: 'notebook_links (${notebookId}:note:${noteId}) mirrored on Note.notebookIds',
+          staticFiles: 'markdown/notebooks/<slug>/*.md + NotebookIndex.records[]',
+          ui: 'NotePromotionSheet, /notebook/:slug Wiki/Calendar stream, noteContextLinks.tsx',
+          offline: 'Promoting a note across multiple user Notebooks never duplicates Markdown or splits Session history.'
+        },
+        'note-version': {
+          title: 'Note -> NoteVersion (Immutable Revision Snapshots)',
+          mechanism: 'Append-Only Snapshot on Session-Bearing Mutations & Sync',
+          storage: 'note_revisions [noteId, version] + block_revisions [noteId, blockId, version]',
+          staticFiles: 'records/<uuid>@v<n>.json alongside current records/<uuid>.json',
+          ui: 'Note Header "Changed since run" pill, Compare Revision view',
+          offline: 'Archived revisions stay readable offline whenever local Sessions or schedules reference them.'
+        },
+        'session-pin': {
+          title: 'Session -> NoteVersion (Immutable Execution Pin)',
+          mechanism: 'Composite Version Pin (session_pin_guard)',
+          storage: 'Session.(noteId, noteSourceRevision, blockId, blockVersion) + scheduleItemId + sessionDate',
+          staticFiles: '<stem>.jsonl (Portability v2 bundle when Session.public === true)',
+          ui: '/results/:sessionId, /sessions, Journal Day Overlay',
+          offline: 'Unsubscribing or advancing upstream to v2 never mutates or orphans the pinned v1 Session.'
+        },
+        'schedule-note': {
+          title: 'ScheduleItem -> Note (Training Calendar Link)',
+          mechanism: 'Many-to-Many Calendar Placement (ADR 0009)',
+          storage: 'schedule_items indexed by-date, by-note, by-date-note',
+          staticFiles: 'Local user schedule state (never emitted into public Feed templates)',
+          ui: 'Journal Agenda / Planner, Day Stack, /notebook/:slug Calendar Mode',
+          offline: 'Scheduling a lazy subscribed Note automatically fetches its body and sets retention: "schedule-pinned".'
+        },
+        'fork-provenance': {
+          title: 'Local Fork -> Upstream Note (Soft Provenance)',
+          mechanism: 'Structured Lineage Stamp (NoteProvenance)',
+          storage: 'Note.provenance { sourceNoteId, sourceVersion, sourceCommit, feedSourceId, sourceNotebookId, sourcePath }',
+          staticFiles: 'Frontmatter provenance metadata when exported/published',
+          ui: 'PublicationPill, noteContextLinks.tsx "Up / Source" & Backlinks',
+          offline: 'Jumps live to upstream Note while subscribed; degrades cleanly to archival stamp if unsubscribed.'
+        },
+        'property-bind': {
+          title: 'Note -> Property Stack (4-Layer Late Binding)',
+          mechanism: 'Canonical Slug Resolution Across Ordered Layers (ADR 0011)',
+          storage: 'property_overrides (${notebookId}:${kind}:${slug}) + notebook:rule-precedence',
+          staticFiles: 'NotebookIndex.overrides[] + hidden defaults primitives',
+          ui: 'CodeMirror autocomplete, Metric Shake-Out Queue, PropertyLayerStrip',
+          offline: 'Hidden defaults (0) -> Feed (1) -> User Notebook (2) -> Hidden custom (3) resolves deterministically offline.'
+        }
+      };
+
+      const edgeInspector = document.getElementById('edge-inspector');
+      const edgeEls = Array.from(document.querySelectorAll('[data-edge]'));
+
+      function selectEdge(edgeId) {
+        const d = EDGE_DATA[edgeId];
+        if (!d) return;
+        edgeEls.forEach((el) => {
+          const active = el.dataset.edge === edgeId;
+          el.classList.toggle('active', active);
+          el.setAttribute('aria-pressed', String(active));
+        });
+        edgeInspector.innerHTML =
+          '<h3>' + escapeHtml(d.title) + '</h3>' +
+          '<ul class="kv-list">' +
+          '<li><span class="kv-key">Linking Mechanism</span>' + escapeHtml(d.mechanism) + '</li>' +
+          '<li><span class="kv-key">Database / Storage Key</span><code>' + escapeHtml(d.storage) + '</code></li>' +
+          '<li><span class="kv-key">Static Feed Files</span><code>' + escapeHtml(d.staticFiles) + '</code></li>' +
+          '<li><span class="kv-key">UI Surfaces</span>' + escapeHtml(d.ui) + '</li>' +
+          '<li><span class="kv-key">Offline / Failure Behavior</span>' + escapeHtml(d.offline) + '</li>' +
+          '</ul>';
+      }
+
+      edgeEls.forEach((el) => {
+        el.addEventListener('click', () => selectEdge(el.dataset.edge));
+        if (el.tagName.toLowerCase() === 'g') {
+          el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              selectEdge(el.dataset.edge);
+            }
+          });
+        }
+      });
+      selectEdge('feed-notebook');
+
+      // Tab 5: Update Plan Filter
+      const pkgFilterBtns = Array.from(document.querySelectorAll('[data-pkg-filter]'));
+      const updateRows = Array.from(document.querySelectorAll('#updates-tbody tr'));
+      pkgFilterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.pkgFilter;
+          pkgFilterBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          updateRows.forEach((row) => {
+            row.classList.toggle('hidden-row', target !== 'all' && row.dataset.pkg !== target);
+          });
+        });
+      });
+
+      // All 10 architectural decisions (1-6 + E1-E4) are locked statically above.
+    })();
+  </script>
+</body>
+</html>
