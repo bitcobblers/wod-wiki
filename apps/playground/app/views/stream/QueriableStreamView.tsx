@@ -67,7 +67,7 @@ import { useFeedImportPending, useFeedLibraryMissing, useFeedReadiness } from '@
 import { subscribeAppEffortRegistry } from '@/services/effortRegistry'
 import { defaultFeedSources, subscribeFeed, syncFeedSource, type FeedSyncProgress } from '@/services/feed/feedSync'
 import { canonicalNotebookSlug, listFeedSources, feedSourceById } from '@/services/feed/feedSources'
-import { flushFeedStatePersistence, isFeedSubscribed, subscribeFeedSubscriptions } from '@/services/feed/feedSubscriptions'
+import { flushFeedStatePersistence, isFeedSubscribed, isNotebookOffline, subscribeFeedSubscriptions } from '@/services/feed/feedSubscriptions'
 import { toast } from '@/hooks/use-toast'
 import { TEST_IDS } from '@/lib/testIds'
 import { getSyncActivity, subscribeSyncActivity } from '@/services/syncActivity'
@@ -128,7 +128,7 @@ import { entryToPeekTarget, withPeekSearch } from '../../nav/peekUrl'
 import type { EntityPeekTarget } from '../../nav/navTypes'
 import { entryOpenHref } from '../../lib/entryActions'
 import { ResponsiveActions } from '../../nav/ResponsiveActions'
-import { cloneRemotePreviewNoteToNotebook, playgroundFeedCatalogStore } from '@/services/feed/feedCatalog'
+import { cloneRemotePreviewNoteToNotebook, loadRemoteRecordDetail, playgroundFeedCatalogStore } from '@/services/feed/feedCatalog'
 import {
   downloadNotebookOffline,
   removeNotebookOffline,
@@ -442,6 +442,31 @@ function StreamQueryStatus({
   )
 }
 
+/**
+ * True when an `Entry` represents a subscribed note whose body is still lazy
+ * (`retention === 'indexed'` in storage or explicit `retention: 'indexed'`).
+ * Never matches unsubscribed `remote:<feed>:<uuid>` previews.
+ */
+export function isSubscribedIndexedNoteEntry(
+  entry: Entry,
+  indexedNoteIds?: ReadonlySet<string>,
+  activeNotebookSubscribed?: boolean,
+): boolean {
+  if (entry.kind !== 'note') return false
+  if (entry.id.startsWith('remote:')) return false
+  const explicitRetention = (entry as Entry & { retention?: string }).retention
+  if (explicitRetention === 'indexed') {
+    return entry.subscribed !== false
+  }
+  if (indexedNoteIds?.has(entry.id)) {
+    return true
+  }
+  if (entry.isRemotePreview) {
+    return entry.subscribed === true || Boolean(activeNotebookSubscribed)
+  }
+  return false
+}
+
 export interface QueriableStreamViewProps {
   /** Configuration profile for this stream route. */
   profile: StreamProfile
@@ -456,10 +481,14 @@ export interface QueriableStreamViewProps {
   /** Register a getter and apply callback for the LIVE composer draft while
    *  this view is mounted (global ⌘K / ⌘/ palette). */
   registerStreamDraft?: (getDraft: () => string | null, applyDraft?: (wql: string) => void) => () => void
+  /** Optional speculative prefetch hook for lazy-body notes on hover/focus. */
+  onPrefetchNote?: (entry: Entry) => void | Promise<unknown>
   /** Dependency overrides for tests (all default to production modules). */
   deps?: {
     /** Engine for README `[heading](:query)!` embeds (defaults to the shared engine). */
     readmeQueryEngine?: typeof defaultStreamQueryEngine
+    /** Speculative remote detail loader override for lazy subscribed notes. */
+    loadRemoteRecordDetail?: typeof loadRemoteRecordDetail
   }
 }
 
@@ -471,6 +500,7 @@ export function QueriableStreamView({
   onAddToToday,
   onOpenPublish,
   registerStreamDraft,
+  onPrefetchNote,
 }: QueriableStreamViewProps) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -1553,6 +1583,7 @@ export function QueriableStreamView({
   const [usageCounts, setUsageCounts] = useState<ReadonlyMap<string, NoteUsageCounts>>(
     () => new Map(),
   )
+  const [indexedNoteIds, setIndexedNoteIds] = useState<ReadonlySet<string>>(() => new Set())
   const [allScheduleItems, setAllScheduleItems] = useState<ScheduleItem[]>([])
   const [overlaySessions, setOverlaySessions] = useState<StoredSession[]>([])
   const [overlayNotesById, setOverlayNotesById] = useState<ReadonlyMap<string, StoredNote>>(() => new Map())
@@ -1566,6 +1597,11 @@ export function QueriableStreamView({
       location.pathname.startsWith('/notebook/')
     const needsCalendarOverlay =
       Boolean(profile.calendarCapable) && (layout === 'planner' || layout === 'agenda')
+    const needsIndexedNotes =
+      profile.target === 'note' ||
+      profile.route === '/notes' ||
+      Boolean(profile.notebookSlug) ||
+      location.pathname.startsWith('/notebook/')
 
     if (needsCounts) {
       journalSchedule
@@ -1575,22 +1611,53 @@ export function QueriableStreamView({
         })
         .catch(() => {})
     }
+    if (needsIndexedNotes || needsCalendarOverlay) {
+      void storageService.getAllNotes().then((notes) => {
+        if (cancelled) return
+        if (needsIndexedNotes) {
+          const nextIndexed = new Set<string>()
+          for (const n of notes) {
+            if (n.retention === 'indexed') nextIndexed.add(n.id)
+          }
+          setIndexedNoteIds(nextIndexed)
+        }
+        if (needsCalendarOverlay) {
+          setOverlayNotesById(new Map(notes.map((n) => [n.id, n])))
+        }
+      }).catch(() => {})
+    }
     if (needsCalendarOverlay) {
       void Promise.all([
         journalSchedule.listAll().catch(() => [] as ScheduleItem[]),
         storage.readonly('sessions').getAll().catch(() => [] as StoredSession[]),
-        storageService.getAllNotes().catch(() => [] as StoredNote[]),
-      ]).then(([sched, sess, notes]) => {
+      ]).then(([sched, sess]) => {
         if (cancelled) return
         setAllScheduleItems(sched)
         setOverlaySessions(sess)
-        setOverlayNotesById(new Map(notes.map((n) => [n.id, n])))
       })
     }
     return () => {
       cancelled = true
     }
-  }, [profile.route, profile.notebookSlug, profile.calendarCapable, location.pathname, layout, savedTick, loading, hasSettledRun])
+  }, [profile.route, profile.target, profile.notebookSlug, profile.calendarCapable, location.pathname, layout, savedTick, loading, hasSettledRun])
+
+  const prefetchedIdsRef = useRef<Set<string>>(new Set())
+  const prefetchLazyEntry = useCallback(
+    (entry: Entry) => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      if (!entry.id || prefetchedIdsRef.current.has(entry.id)) return
+      prefetchedIdsRef.current.add(entry.id)
+      const task = onPrefetchNote
+        ? Promise.resolve(onPrefetchNote(entry))
+        : (deps?.loadRemoteRecordDetail ?? loadRemoteRecordDetail)(entry.id, {
+            storage: storageService.storage,
+          })
+      void task.catch(() => {
+        prefetchedIdsRef.current.delete(entry.id)
+      })
+    },
+    [onPrefetchNote, deps],
+  )
 
   const enrichedEntries = useMemo(() => {
     const schedDatesByNote = new Map<string, string[]>()
@@ -2303,7 +2370,7 @@ export function QueriableStreamView({
             ) : (
               <Cloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
             )}
-            <span>{activeNotebookMeta.offlineReady ? 'Offline ready' : 'Online index · Save offline'}</span>
+            <span>{activeNotebookMeta.offlineReady ? 'Offline Ready' : 'WQL Ready · Lazy Body'}</span>
           </Button>
         )}
         {notebookRules.rows.length > 0 && (
@@ -2321,6 +2388,66 @@ export function QueriableStreamView({
         )}
       </>
     ) : null
+
+  const renderStreamLibraryRow = (
+    entry: Entry,
+    opts?: { tone?: 'primary' | 'secondary'; batchSelectable?: boolean },
+  ) => {
+    const isLazySubscribed = isSubscribedIndexedNoteEntry(entry, indexedNoteIds, activeNotebookMeta?.subscribed)
+    const isSubscribedNb =
+      entry.kind === 'notebook' &&
+      entry.subscribed === true &&
+      Boolean(entry.feedId) &&
+      entry.feedId !== 'local' &&
+      entry.feedId !== 'core' &&
+      Boolean(entry.seedChunkId)
+    const nbOffline = isSubscribedNb ? isNotebookOffline(entry.feedId!, entry.seedChunkId!) : false
+    const leadingBadge = isLazySubscribed ? (
+      <span
+        data-testid={TEST_IDS.LAZY_BODY_PILL}
+        title="Metadata indexed for WQL; body hydrates on open"
+        className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground whitespace-nowrap"
+      >
+        <Cloud className="size-3 shrink-0" aria-hidden="true" />
+        <span>Lazy Body</span>
+      </span>
+    ) : isSubscribedNb ? (
+      <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground whitespace-nowrap">
+        {nbOffline ? 'Offline Ready' : 'WQL Ready · Lazy Body'}
+      </span>
+    ) : undefined
+
+    return (
+      <div
+        key={entry.id}
+        onPointerEnter={isLazySubscribed ? () => prefetchLazyEntry(entry) : undefined}
+        onFocus={isLazySubscribed ? () => prefetchLazyEntry(entry) : undefined}
+      >
+        <LibraryRow
+          entry={entry}
+          leading={leadingBadge}
+          visibleFieldIds={settings.visibleFields}
+          tone={opts?.tone}
+          selected={opts?.batchSelectable ? Boolean(notebookStreamSlug) && selectedBatchNoteIds.has(entry.id) : undefined}
+          onToggleSelect={opts?.batchSelectable && notebookStreamSlug ? handleToggleBatchSelect : undefined}
+          onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
+          onAddToToday={handleAddToToday}
+          onRunStart={handleRunEntry}
+          moveNotebookTargets={moveNotebookTargets}
+          onMoveNotebook={(e, notebookId) => void handleMoveNotebook(e.id, notebookId)}
+          onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
+          subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
+          onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
+          onPublishFeed={() => handlePublishOutboundFeed()}
+          publishing={publishingFeed}
+          onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
+          onEditNotebook={(e) => void handleOpenEditNotebook(e)}
+          onDeleteNotebook={(e) => void handleDeleteNotebookEntry(e)}
+          onDeleteSession={(e) => handleDeleteSessionEntry(e)}
+        />
+      </div>
+    )
+  }
 
   return (
     <div
@@ -2703,8 +2830,11 @@ export function QueriableStreamView({
         </div>
       )}
 
-      {/* Zero-import remote preview banner when viewing an unsubscribed remote Notebook */}
-      {entries.length > 0 && entries.every(e => e.isRemotePreview) && notebookStreamSlug && (
+      {/* Zero-import remote preview banner only when viewing an unsubscribed remote Notebook */}
+      {entries.length > 0 &&
+        entries.every(e => e.isRemotePreview && !isSubscribedIndexedNoteEntry(e, indexedNoteIds, activeNotebookMeta?.subscribed)) &&
+        notebookStreamSlug &&
+        !activeNotebookMeta?.subscribed && (
         <div className="mx-6 mt-4 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs" data-testid="remote-notebook-preview-banner">
           <div>
             <p className="font-semibold text-foreground">
@@ -2854,27 +2984,7 @@ export function QueriableStreamView({
                       </button>
                       {shelfOpen && (
                         <div className="divide-y divide-border/40">
-                          {group.entries.map(entry => (
-                            <LibraryRow
-                              key={entry.id}
-                              entry={entry}
-                              visibleFieldIds={settings.visibleFields}
-                              onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
-                              onAddToToday={handleAddToToday}
-                              onRunStart={handleRunEntry}
-                              moveNotebookTargets={moveNotebookTargets}
-                              onMoveNotebook={(e, notebookId) => void handleMoveNotebook(e.id, notebookId)}
-                              onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
-                              subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
-                              onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
-                              onPublishFeed={() => handlePublishOutboundFeed()}
-                              publishing={publishingFeed}
-                              onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
-                              onEditNotebook={(e) => void handleOpenEditNotebook(e)}
-                              onDeleteNotebook={(e) => void handleDeleteNotebookEntry(e)}
-                              onDeleteSession={(e) => handleDeleteSessionEntry(e)}
-                            />
-                          ))}
+                          {group.entries.map(entry => renderStreamLibraryRow(entry))}
                         </div>
                       )}
                     </div>
@@ -2906,30 +3016,12 @@ export function QueriableStreamView({
                     />
                     {!groupCollapsed && (
                     <div className="divide-y divide-border/30">
-                      {group.entries.map(entry => (
-                        <LibraryRow
-                          key={entry.id}
-                          entry={entry}
-                          visibleFieldIds={settings.visibleFields}
-                          tone={group.isToday ? 'primary' : 'secondary'}
-                          selected={Boolean(notebookStreamSlug) && selectedBatchNoteIds.has(entry.id)}
-                          onToggleSelect={notebookStreamSlug ? handleToggleBatchSelect : undefined}
-                          onPeek={entryToPeekTarget(entry, { browseOnly: true }) ? handlePeekBrowseEntry : undefined}
-                          onAddToToday={handleAddToToday}
-                          onRunStart={handleRunEntry}
-                          moveNotebookTargets={moveNotebookTargets}
-                          onMoveNotebook={(e, notebookId) => void handleMoveNotebook(e.id, notebookId)}
-                          onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
-                          subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
-                          onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
-                          onPublishFeed={() => handlePublishOutboundFeed()}
-                          publishing={publishingFeed}
-                          onCloneRemote={(e) => void handleCloneRemoteEntry(e)}
-                          onEditNotebook={(e) => void handleOpenEditNotebook(e)}
-                          onDeleteNotebook={(e) => void handleDeleteNotebookEntry(e)}
-                          onDeleteSession={(e) => handleDeleteSessionEntry(e)}
-                        />
-                      ))}
+                      {group.entries.map(entry =>
+                        renderStreamLibraryRow(entry, {
+                          tone: group.isToday ? 'primary' : 'secondary',
+                          batchSelectable: true,
+                        }),
+                      )}
                     </div>
                     )}
                   </div>

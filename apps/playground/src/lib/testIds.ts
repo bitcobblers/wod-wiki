@@ -263,6 +263,14 @@ export const TEST_IDS = {
   NOTEBOOK_RULES_DRAWER: 'notebook-rules-drawer',
   NOTEBOOK_OFFLINE_BADGE: 'notebook-offline-badge',
   FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX: 'feed-notebook-offline-toggle-',
+  LAZY_BODY_PILL: 'lazy-body-pill',
+  CHANGED_SINCE_RUN_PILL: 'changed-since-run-pill',
+  CHANGED_SINCE_RUN_INSPECT_BTN: 'changed-since-run-inspect-btn',
+  CHANGED_SINCE_RUN_LATEST_LINK: 'changed-since-run-latest-link',
+  CHANGED_SINCE_RUN_SNAPSHOT_PANEL: 'changed-since-run-snapshot-panel',
+  OFFLINE_INDEXED_SUMMARY: 'offline-indexed-summary',
+  RETRY_LAZY_BODY_BTN: 'retry-lazy-body-btn',
+  QUEUE_LAZY_SYNC_BTN: 'queue-lazy-sync-btn',
 
   // ── Runtime overlays & Feeds ───────────────────────────────────────────────
   TIMER_FULLSCREEN_OVERLAY: 'timer-fullscreen-overlay',

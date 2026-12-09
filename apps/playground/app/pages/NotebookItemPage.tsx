@@ -29,7 +29,8 @@ import { useSeedContent } from '@/services/content/seedContent';
 import { storageService } from '@/services/storage';
 import { onResultSaved } from '@/services/resultRecorder';
 import { captureRun, captureStoredRun } from '@/services/runCapture';
-import type { Note, Session } from '@/types/storage';
+import type { Note, NoteRevision, Session } from '@/types/storage';
+import { journalSchedule } from '../services/journalSchedule';
 import {
   ForkToMyNotesDialog,
   OwnershipPillBadge,
@@ -51,9 +52,15 @@ import { dayPath, notePath, runPath } from '../lib/routes';
 import { GitFork, Play, RefreshCw } from 'lucide-react';
 import { useNotePageNav } from './shared/useNotePageNav';
 import {
+  ChangedSinceRunBanner,
   NoteContextNav,
+  OfflineIndexedSummaryCard,
+  loadIndexedSummaryMetadata,
+  needsLazyBodyHydration,
   noteOwnership,
+  revisionLinks,
   useNoteContextLinks,
+  type IndexedSummaryData,
 } from './shared/noteContextLinks';
 import { useScriptBlockCommands } from '../hooks/useScriptBlockCommands';
 import { shareBlock, openBlockInPlayground } from '../services/openInPlayground';
@@ -99,8 +106,11 @@ export function NotebookItemPage({
   const [resolvingNote, setResolvingNote] = useState(true);
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [offlineSummary, setOfflineSummary] = useState<IndexedSummaryData | null>(null);
   const [remoteRetryTick, setRemoteRetryTick] = useState(0);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [noteRevisions, setNoteRevisions] = useState<NoteRevision[]>([]);
+  const [showPinnedSnapshot, setShowPinnedSnapshot] = useState(false);
   const [forkOpen, setForkOpen] = useState(false);
 
   const notebookItem = useMemo(() => {
@@ -117,6 +127,8 @@ export function NotebookItemPage({
     setStoredNote(null);
     setResolvedRemote(null);
     setRemoteError(null);
+    setOfflineSummary(null);
+    setShowPinnedSnapshot(false);
     const targetSourceId = `notebook:${slug}/${itemDate}/${item}`;
     const resolveLocalOrRemote = async () => {
       try {
@@ -144,6 +156,60 @@ export function NotebookItemPage({
             )),
         );
         if (found) {
+          if (needsLazyBodyHydration(found)) {
+            setRemoteLoading(true);
+            const feedIdForStub = feedParam ?? found.feedSourceId;
+            const locator = feedIdForStub
+              ? `remote:${feedIdForStub}:${found.id}`
+              : found.id;
+            const isStaleCachedBody =
+              typeof found.bodyVersion === 'number' &&
+              typeof found.sourceRevision === 'number' &&
+              found.bodyVersion < found.sourceRevision;
+            try {
+              const res = await resolveRemoteWorkout(locator, {
+                storage: storageService.storage,
+                forceRefresh: isStaleCachedBody,
+                ...(feedIdForStub ? { feedId: feedIdForStub } : {}),
+              });
+              if (cancelled) return;
+              if (res) {
+                setResolvedRemote(res);
+                setStoredNote(res.note);
+                setOfflineSummary(null);
+                return;
+              }
+              const meta = lookupRemoteRecord(found.id);
+              const summary = await loadIndexedSummaryMetadata(found, {
+                remoteEfforts: meta?.record.efforts,
+                remoteTags: meta?.record.tags,
+                remoteStatements: meta?.record.statements,
+                errorMessage: 'This workout body could not be downloaded while offline.',
+              });
+              if (cancelled) return;
+              setStoredNote(found);
+              setOfflineSummary(summary);
+              return;
+            } catch (lazyErr) {
+              if (cancelled) return;
+              const meta = lookupRemoteRecord(found.id);
+              const summary = await loadIndexedSummaryMetadata(found, {
+                remoteEfforts: meta?.record.efforts,
+                remoteTags: meta?.record.tags,
+                remoteStatements: meta?.record.statements,
+                errorMessage:
+                  lazyErr instanceof Error
+                    ? lazyErr.message
+                    : 'Unable to download this workout body while offline.',
+              });
+              if (cancelled) return;
+              setStoredNote(found);
+              setOfflineSummary(summary);
+              return;
+            } finally {
+              if (!cancelled) setRemoteLoading(false);
+            }
+          }
           setStoredNote(found);
           setResolvedRemote(null);
           return;
@@ -183,14 +249,55 @@ export function NotebookItemPage({
           });
           if (cancelled) return;
           if (!res) {
-            setRemoteError('This workout could not be fetched from its feed.');
+            const meta = lookupRemoteRecord(locator);
+            if (matchedRemote || meta) {
+              const summary = await loadIndexedSummaryMetadata(
+                matchedRemote ?? {
+                  id: meta!.record.uuid,
+                  title: meta!.record.title ?? meta!.record.uuid,
+                  tags: meta!.record.tags,
+                  sourceRevision: meta!.record.version,
+                  retention: 'indexed',
+                },
+                {
+                  remoteEfforts: meta?.record.efforts,
+                  remoteTags: meta?.record.tags,
+                  remoteStatements: meta?.record.statements,
+                  errorMessage: 'This workout could not be fetched from its feed.',
+                },
+              );
+              if (!cancelled) setOfflineSummary(summary);
+            } else {
+              setRemoteError('This workout could not be fetched from its feed.');
+            }
           } else {
             setResolvedRemote(res);
             setStoredNote(res.note);
+            setOfflineSummary(null);
           }
         } catch (err) {
           if (!cancelled) {
-            setRemoteError(err instanceof Error ? err.message : 'Unable to fetch workout from feed.');
+            const meta = lookupRemoteRecord(locator);
+            if (matchedRemote || meta) {
+              const summary = await loadIndexedSummaryMetadata(
+                matchedRemote ?? {
+                  id: meta!.record.uuid,
+                  title: meta!.record.title ?? meta!.record.uuid,
+                  tags: meta!.record.tags,
+                  sourceRevision: meta!.record.version,
+                  retention: 'indexed',
+                },
+                {
+                  remoteEfforts: meta?.record.efforts,
+                  remoteTags: meta?.record.tags,
+                  remoteStatements: meta?.record.statements,
+                  errorMessage: err instanceof Error ? err.message : 'Unable to fetch workout from feed.',
+                },
+              );
+              if (!cancelled) setOfflineSummary(summary);
+            } else {
+              setRemoteError(err instanceof Error ? err.message : 'Unable to fetch workout from feed.');
+            }
           }
         } finally {
           if (!cancelled) setRemoteLoading(false);
@@ -224,8 +331,10 @@ export function NotebookItemPage({
 
   useEffect(() => {
     setSessions([]);
+    setNoteRevisions([]);
     const refresh = () => {
       void storageService.getSessionsForNote(canonicalNoteId).then(setSessions).catch(() => {});
+      void journalSchedule.listNoteRevisions(canonicalNoteId).then(setNoteRevisions).catch(() => {});
     };
     refresh();
     const unsub = onResultSaved((saved) => {
@@ -453,11 +562,33 @@ export function NotebookItemPage({
     </div>
   );
 
+  const currentRevision = effectiveRevision ?? 1;
+  const staleSessions = useMemo(
+    () => sessions.filter((s) => typeof s.noteSourceRevision === 'number' && s.noteSourceRevision < currentRevision),
+    [sessions, currentRevision],
+  );
+  const oldestStaleRevision = useMemo(
+    () => (staleSessions.length > 0 ? Math.min(...staleSessions.map((s) => s.noteSourceRevision!)) : undefined),
+    [staleSessions],
+  );
+  const pinnedSnapshot = useMemo(
+    () => (oldestStaleRevision !== undefined ? noteRevisions.find((r) => r.version === oldestStaleRevision) : undefined),
+    [noteRevisions, oldestStaleRevision],
+  );
+  const contextWithRevisions = useMemo(() => {
+    if (noteRevisions.length === 0) return contextData;
+    return {
+      ...contextData,
+      revisions: revisionLinks(noteRevisions, currentRevision, () => setShowPinnedSnapshot(true)),
+    };
+  }, [contextData, noteRevisions, currentRevision]);
+
   const castTransport = useCastTransport();
   const isWorkoutUnavailable =
     !contentLoading &&
     !resolvingNote &&
     !remoteLoading &&
+    !offlineSummary &&
     Boolean(remoteError || (!storedNote && !notebookItem && !resolvedRemote && !effectiveContent.trim()));
 
   // When a non-local/remote note fails to load, return the Chromecast receiver
@@ -475,6 +606,24 @@ export function NotebookItemPage({
     return (
       <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground" role="status">
         {remoteLoading ? 'Loading workout from feed…' : 'Loading…'}
+      </div>
+    );
+  }
+
+  if (offlineSummary) {
+    return (
+      <div className="flex flex-1 flex-col px-4 py-6">
+        <OfflineIndexedSummaryCard
+          summary={offlineSummary}
+          onRetry={() => setRemoteRetryTick(t => t + 1)}
+          onQueueSync={() => {
+            toast({
+              title: 'Queued for sync',
+              description: 'Full workout body will download automatically when back online.',
+            });
+          }}
+          onBrowseFeeds={() => navigate('/feeds')}
+        />
       </div>
     );
   }
@@ -515,8 +664,18 @@ export function NotebookItemPage({
         }
         editor={
           <div className="flex flex-col gap-3 px-4 py-6 sm:px-6">
-            <NoteContextNav data={contextData} up={ownership.up} peekMode onPeekEntity={openPeek} />
+            <NoteContextNav data={contextWithRevisions} up={ownership.up} peekMode onPeekEntity={openPeek} />
             {ownershipHeaderBar}
+            {staleSessions.length > 0 && oldestStaleRevision !== undefined && (
+              <ChangedSinceRunBanner
+                currentRevision={currentRevision}
+                pinnedRevision={oldestStaleRevision}
+                snapshot={pinnedSnapshot}
+                showSnapshot={showPinnedSnapshot}
+                onToggleSnapshot={() => setShowPinnedSnapshot((v) => !v)}
+                sessionsCount={staleSessions.length}
+              />
+            )}
             <NoteEditor
               key={canonicalNoteId}
               readonly={true}

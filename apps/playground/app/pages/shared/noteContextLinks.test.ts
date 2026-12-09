@@ -33,8 +33,10 @@ import {
   pagePlacementLinks,
   provenanceLink,
   relatedBlockLinks,
+  revisionLinks,
   scheduleLinks,
   tagLinks,
+  versionedProvenanceLink,
   type NotePeekTarget,
 } from './noteContextLinks'
 
@@ -556,5 +558,74 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
     })
     expect(own.zone).toBe('notebooks')
     expect(own.up).toMatchObject({ id: 'hyrox', title: 'HYROX', to: '/notebook/hyrox' })
+  })
+
+  it('excludes hidden system notebooks (defaults, custom, guides, efforts, equipment, dashboards) from collectionLinks and noteOwnership', () => {
+    const chips = collectionLinks({
+      id: '018f3c2a-9b7c-7d4e-8f1a-2b3c4d5e6f88',
+      notebookId: 'notebook/defaults',
+      notebookIds: ['notebook/defaults', 'notebook/custom', 'notebook/guides', 'notebook/strength'],
+      tags: ['notebook:defaults', 'notebook:custom'],
+    })
+    expect(chips).toEqual([
+      { id: 'strength', title: 'strength', to: '/notebook/strength' },
+    ])
+
+    const own = noteOwnership({
+      id: '018f3c2a-9b7c-7d4e-8f1a-2b3c4d5e6f88',
+      type: 'note',
+      notebookId: 'notebook/defaults',
+      notebookIds: ['notebook/defaults', 'notebook/custom'],
+    })
+    expect(own.zone).toBeNull()
+    expect(own.up).toBeNull()
+  })
+
+  it('preserves versioned provenance and revisionLinks in L3 Connections', () => {
+    const stamped = provenanceLink('/notebook/crossfit-girls/fran?v=2#seg-1')
+    expect(stamped).toEqual({
+      id: '/notebook/crossfit-girls/fran?v=2',
+      title: 'fran',
+      to: '/notebook/crossfit-girls/fran?v=2',
+    })
+
+    const prov = versionedProvenanceLink(
+      {
+        sourceNoteId: 'fran-uuid-1',
+        sourceVersion: 2,
+        clonedAt: 1000,
+      },
+      'Fran',
+    )
+    expect(prov).toEqual({
+      id: 'provenance:fran-uuid-1:2',
+      title: 'Fran',
+      to: '/note/fran-uuid-1?v=2',
+      badge: 'v2',
+    })
+
+    const revs = revisionLinks(
+      [
+        { noteId: 'n1', version: 1, title: 'Fran', rawContent: 'v1', blocks: {}, savedAt: 100 },
+        { noteId: 'n1', version: 2, title: 'Fran', rawContent: 'v2', blocks: {}, savedAt: 200 },
+      ],
+      2,
+    )
+    const spec = buildNoteContextSpec({
+      data: {
+        efforts: [],
+        related: [],
+        backlinks: [],
+        revisions: revs,
+      },
+    })
+    const revSec = spec.find(s => s.id === 'note-context-revisions')
+    expect(revSec?.kind).toBe('section')
+    if (revSec?.kind === 'section') {
+      expect(revSec.entries.map(e => (e.kind === 'link' ? `${e.label}:${e.badge ?? ''}` : ''))).toEqual([
+        'Fran · v2:',
+        'Fran · v1:Pinned',
+      ])
+    }
   })
 })

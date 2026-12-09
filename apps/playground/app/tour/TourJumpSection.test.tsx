@@ -9,10 +9,10 @@ import { parseNotebookChunkId } from '../views/notebook-gallery/notebookGalleryM
 const CARDS = NOTEBOOKS.filter(notebook => parseNotebookChunkId(notebook.chunkId) !== null)
 /** Seeds that publish at least one card notebook. */
 const SEEDS = FEED_SOURCES.filter(seed => CARDS.some(notebook => notebook.feedId === seed.id))
-/** Default card order: nothing imported → labels alphabetically. The
- *  trailing Local card carries the app-owned core notebooks (ticket 05). */
+/** Default card order: nothing imported → labels alphabetically. Hidden
+ *  core system notebooks (efforts/equipment/dashboards) are never injected. */
 const feedCardIds = (seeds = SEEDS) =>
-  [...seeds.map(seed => ({ id: seed.id, label: seed.label })), { id: 'local', label: 'Local' }]
+  seeds.map(seed => ({ id: seed.id, label: seed.label }))
     .sort((a, b) => a.label.localeCompare(b.label))
     .map(card => `feed-card-${card.id}`)
 
@@ -206,16 +206,12 @@ describe('TourJumpSection', () => {
     expect(cardPresent('feed-card-sport-crossfit')).toBe(true)
   })
 
-  it('lists the app-owned core notebooks on the Local card', () => {
+  it('excludes hidden system notebooks (efforts, equipment, dashboards) from feed cards', () => {
     renderSection()
-
-    // Cards render in both marquee copies — inspect the first.
-    const local = screen.getAllByTestId('feed-card-local')[0]!
-    expect(within(local).getByTestId('feed-card-local-notebooks').textContent)
-      .toContain('Efforts')
-    expect(within(local).getByTestId('feed-card-local-notebook-core-efforts')).toBeTruthy()
-    expect(within(local).getByTestId('feed-card-local-notebook-core-equipment')).toBeTruthy()
-    expect(within(local).getByTestId('feed-card-local-notebook-core-dashboards')).toBeTruthy()
+    expect(screen.queryAllByTestId('feed-card-local')).toHaveLength(0)
+    expect(screen.queryByTestId('feed-card-local-notebook-core-efforts')).toBeNull()
+    expect(screen.queryByTestId('feed-card-local-notebook-core-equipment')).toBeNull()
+    expect(screen.queryByTestId('feed-card-local-notebook-core-dashboards')).toBeNull()
   })
 
   it('name sort reorders the cards inside both rows', () => {
@@ -298,11 +294,10 @@ describe('TourJumpSection', () => {
     fireEvent.change(seedSelect, { target: { value: '' } })
     expect(screen.getByTestId('feed-card-sport-swimming')).toBeTruthy()
 
-    // Enable subscribed only when nothing is subscribed -> only the Local
-    // card (the app-owned core notebooks are always delivered) remains.
+    // Enable subscribed only when nothing is subscribed -> shows empty state
     const subCheckbox = screen.getByTestId('filter-subscribed-only')
     fireEvent.click(subCheckbox)
-    expect(screen.queryAllByTestId('feed-card-local').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('jump-empty')).toBeTruthy()
     expect(screen.queryAllByTestId('feed-card-sport-crossfit')).toHaveLength(0)
 
     // Uncheck subscribed only -> all feeds visible again

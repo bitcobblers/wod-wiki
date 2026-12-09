@@ -14,21 +14,28 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { History, RefreshCw, WifiOff } from 'lucide-react'
+import { Button } from '@bitcobblers/wod-wiki-ui/primitives'
 import {
   BUILTIN_NOTEBOOKS,
+  isHiddenSystemNotebook,
   isNotebookLanding,
   notebookSlugFromId,
   orderPlacements,
   type NotebookLink,
+  type NoteProvenance,
+  type NoteRevision,
   type Page,
   type PageNote,
   type ScheduleItem,
   type Tag,
 } from '@bitcobblers/wod-wiki-core'
+import type { SeedStatementSummary } from '@bitcobblers/wod-wiki-engine'
 import { WQL_TYPED_TAG_KEYS } from '@bitcobblers/wod-wiki-wql'
 import { storage, storageService } from '@/services/storage'
 import { subscribeNotebooks } from '@/services/NotebookService'
+import { TEST_IDS } from '@/lib/testIds'
 import { journalSchedule, subscribeSchedule } from '../../services/journalSchedule'
 import type { BlockEffort, BlockEquipment, BlockIndexRow, Note } from '@/types/storage'
 import type { HistoryRecord } from '@/types/history'
@@ -64,7 +71,7 @@ import {
 } from './useLiveNoteFacets'
 
 const TYPED_WQL_KEYS = new Set<string>(WQL_TYPED_TAG_KEYS)
-const INTERNAL_NOTEBOOKS = new Set(['journal', 'playground', 'guides', 'efforts', 'equipment', 'dashboards'])
+const INTERNAL_NOTEBOOKS = new Set(['journal', 'playground', 'defaults', 'custom', 'guides', 'efforts', 'equipment', 'dashboards'])
 
 /**
  * Routable path for a STORED note id. Composite ids keep their family route
@@ -128,6 +135,8 @@ export interface NoteContextData {
   relatedViewAllTo?: string
   /** Notes whose sourceNote stamp (`sourceId`) points at this note. */
   backlinks: ContextNoteLink[]
+  /** Pinned `note_revisions` snapshots for version continuity. */
+  revisions?: ContextNoteLink[]
 }
 
 /** Relationship-free context — pages whose L3 Connections are Up/calendar/recent only. */
@@ -198,6 +207,9 @@ export function noteOwnership(
       }
     }
     if (ref.category === 'notebook') {
+      if (ref.id && isHiddenSystemNotebook(ref.id)) {
+        return { zone: null, up: null, stamps: [] }
+      }
       return {
         zone: 'notebooks',
         up: ref.id ? { id: ref.id, title: resolveNotebookDisplayTitle(ref.id), to: notebookPath(ref.id) } : null,
@@ -205,6 +217,9 @@ export function noteOwnership(
       }
     }
     if (ref.category) {
+      if (isHiddenSystemNotebook(ref.category)) {
+        return { zone: null, up: null, stamps: [] }
+      }
       return {
         zone: 'notebooks',
         up: { id: ref.category, title: resolveNotebookDisplayTitle(ref.category), to: notebookPath(ref.category) },
@@ -218,7 +233,7 @@ export function noteOwnership(
   ]
   for (const nbId of candidateNotebookIds) {
     const slug = notebookSlugFromId(nbId)
-    if (slug && slug !== 'journal' && slug !== 'playground' && slug !== 'guides') {
+    if (slug && slug !== 'journal' && slug !== 'playground' && !isHiddenSystemNotebook(slug)) {
       return {
         zone: 'notebooks',
         up: { id: slug, title: resolveNotebookDisplayTitle(slug), to: notebookPath(slug) },
@@ -256,7 +271,8 @@ export function noteOwnership(
 export function provenanceLink(sourceId: string): ContextNoteLink | null {
   if (!sourceId.startsWith('/')) return null
   const to = sourceId.split('#')[0]
-  const segs = to.replace(/\/+$/, '').split('/').filter(Boolean)
+  const pathOnly = to.split('?')[0] ?? to
+  const segs = pathOnly.replace(/\/+$/, '').split('/').filter(Boolean)
   const rawLabel = segs[segs.length - 1]
   let label = rawLabel
   if (label) {
@@ -267,6 +283,46 @@ export function provenanceLink(sourceId: string): ContextNoteLink | null {
     }
   }
   return { id: to, title: label || to, to }
+}
+
+/**
+ * Resolve structured `NoteProvenance` into an L3 link preserving `sourceVersion`
+ * and clean `noteLinkPath` routing.
+ */
+export function versionedProvenanceLink(
+  provenance: NoteProvenance | undefined | null,
+  sourceTitle?: string,
+): ContextNoteLink | null {
+  if (!provenance?.sourceNoteId) return null
+  const basePath = noteLinkPath(provenance.sourceNoteId)
+  const to =
+    provenance.sourceVersion !== undefined
+      ? `${basePath}${basePath.includes('?') ? '&' : '?'}v=${provenance.sourceVersion}`
+      : basePath
+  return {
+    id: `provenance:${provenance.sourceNoteId}:${provenance.sourceVersion ?? 'latest'}`,
+    title: sourceTitle || provenance.sourceNoteId,
+    to,
+    ...(provenance.sourceVersion !== undefined ? { badge: `v${provenance.sourceVersion}` } : {}),
+  }
+}
+
+/**
+ * Build L3 links for pinned `note_revisions` snapshots (newest first).
+ */
+export function revisionLinks(
+  revisions: readonly NoteRevision[],
+  currentRevision?: number,
+  onSelectRevision?: (revision: NoteRevision) => void,
+): ContextNoteLink[] {
+  return [...revisions]
+    .sort((a, b) => b.version - a.version)
+    .map((rev) => ({
+      id: `${rev.noteId}:v${rev.version}`,
+      title: `${rev.title || 'Snapshot'} · v${rev.version}`,
+      badge: currentRevision !== undefined && rev.version < currentRevision ? 'Pinned' : undefined,
+      ...(onSelectRevision ? { onSelect: () => onSelectRevision(rev) } : {}),
+    }))
 }
 
 // ── Index-derived link builders (pure) ───────────────────────────────────────
@@ -281,7 +337,7 @@ export function collectionLinks(
   const slugs: string[] = []
   const pushSlug = (raw: string | undefined) => {
     const clean = raw?.trim()
-    if (!clean || INTERNAL_NOTEBOOKS.has(clean.toLowerCase())) return
+    if (!clean || INTERNAL_NOTEBOOKS.has(clean.toLowerCase()) || isHiddenSystemNotebook(clean)) return
     if (!slugs.includes(clean)) slugs.push(clean)
   }
 
@@ -775,7 +831,7 @@ export type PartialNoteContextData = Pick<NoteContextData, 'efforts' | 'related'
   Partial<
     Pick<
       NoteContextData,
-      'collections' | 'schedules' | 'pages' | 'tags' | 'equipment' | 'unrecognized' | 'relatedTotal' | 'relatedViewAllTo'
+      'collections' | 'schedules' | 'pages' | 'tags' | 'equipment' | 'unrecognized' | 'relatedTotal' | 'relatedViewAllTo' | 'revisions'
     >
   >
 
@@ -984,6 +1040,7 @@ export function buildNoteContextSpec({
   section('note-context-backlinks', 'Journal copies', data.backlinks, {
     toPeekTarget: (item) => ({ kind: 'note', noteId: item.id, title: item.title }),
   })
+  section('note-context-revisions', 'Revisions', data.revisions)
   if (trailingSections) spec.push(...trailingSections)
   return spec
 }
@@ -1122,4 +1179,411 @@ export function useNotebookEntryDates(slug: string): Set<string> {
     }
   }, [slug])
   return dates
+}
+
+// ── Distributed Notes: Lazy Body Offline Recovery & Version Continuity ────────
+
+export interface LazyBodyCandidate {
+  id?: string;
+  title?: string;
+  rawContent?: string;
+  retention?: string;
+  bodyVersion?: number;
+  sourceRevision?: number;
+  feedOrigin?: string;
+  seedOrigin?: string;
+  tags?: readonly string[];
+}
+
+/**
+ * True when a feed/seed note needs lazy body hydration on open:
+ * either `retention === 'indexed'` with empty body, or `bodyVersion < sourceRevision`.
+ */
+export function needsLazyBodyHydration(note: LazyBodyCandidate | null | undefined): boolean {
+  if (!note) return false
+  const isExternal =
+    note.feedOrigin === 'feed' ||
+    note.seedOrigin === 'seed' ||
+    note.retention === 'indexed' ||
+    note.retention === 'cached'
+  if (!isExternal) return false
+  if (note.retention === 'indexed' && !(note.rawContent ?? '').trim()) return true
+  if (
+    typeof note.bodyVersion === 'number' &&
+    typeof note.sourceRevision === 'number' &&
+    note.bodyVersion < note.sourceRevision
+  ) {
+    return true
+  }
+  return false
+}
+
+export interface IndexedSummaryMetricLine {
+  id: string
+  label: string
+  metrics: string[]
+}
+
+export interface IndexedSummaryData {
+  noteId: string
+  title: string
+  tags: string[]
+  efforts: string[]
+  statementMetrics: IndexedSummaryMetricLine[]
+  sourceRevision?: number
+  bodyVersion?: number
+  retention?: string
+  errorMessage?: string
+}
+
+function formatStatementSummaryLine(
+  stmt: SeedStatementSummary,
+  idx: number,
+  effortLabels: ReadonlyMap<string, string>,
+): IndexedSummaryMetricLine {
+  const label = stmt.effort
+    ? (effortLabels.get(stmt.effort) || stmt.effort)
+    : `Block ${stmt.blockId || idx + 1}`
+  const metrics: string[] = []
+  if (stmt.rounds !== undefined) metrics.push(`${stmt.rounds} rounds`)
+  if (stmt.timer) metrics.push(stmt.timer)
+  for (const m of stmt.metrics ?? []) {
+    metrics.push(m.unit ? `${m.value} ${m.unit}` : `${m.type}: ${m.value}`)
+  }
+  return {
+    id: `${stmt.blockId || 'stmt'}:${idx}`,
+    label,
+    metrics,
+  }
+}
+
+export async function loadIndexedSummaryMetadata(
+  note: LazyBodyCandidate & { id: string },
+  options?: {
+    remoteEfforts?: readonly string[]
+    remoteTags?: readonly string[]
+    remoteStatements?: readonly SeedStatementSummary[]
+    errorMessage?: string
+  },
+): Promise<IndexedSummaryData> {
+  const [noteTags, effortRows, allEfforts, blockRows] = await Promise.all([
+    storageService.getTagsForNote(note.id).catch(() => [] as Tag[]),
+    (storageService.getAllFromIndex('block_efforts', 'by-note', note.id) as Promise<BlockEffort[]>).catch(
+      () => [] as BlockEffort[],
+    ),
+    storageService.getAllEfforts().catch(() => [] as Array<{ slug: string; label?: string }>),
+    (
+      storageService.getAllFromIndex('block_index' as 'block_efforts', 'by-note', note.id) as unknown as Promise<
+        BlockIndexRow[]
+      >
+    ).catch(() => [] as BlockIndexRow[]),
+  ])
+
+  const effortLabels = new Map<string, string>(
+    allEfforts.map((e): [string, string] => [e.slug, e.label || e.slug]),
+  )
+  const tagSet = new Set<string>()
+  const effortSet = new Set<string>()
+
+  const pushTag = (raw: string | undefined) => {
+    const clean = raw?.trim()
+    if (!clean || clean.startsWith('notebook:') || clean.startsWith('notebook/') || clean === 'preview:remote') return
+    if (clean.startsWith('effort:')) {
+      const slug = clean.slice('effort:'.length).trim()
+      if (slug) effortSet.add(effortLabels.get(slug) || slug)
+      return
+    }
+    tagSet.add(clean)
+  }
+
+  for (const t of note.tags ?? []) pushTag(t)
+  for (const t of options?.remoteTags ?? []) pushTag(t)
+  for (const t of noteTags) {
+    if (t.type?.toLowerCase() === 'effort') {
+      const slug = t.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      if (slug) effortSet.add(effortLabels.get(slug) || t.label.trim())
+    } else if (t.type?.toLowerCase() !== 'equipment') {
+      pushTag(t.label)
+    }
+  }
+
+  for (const row of effortRows) {
+    if (row.effortSlug) effortSet.add(effortLabels.get(row.effortSlug) || row.effortSlug)
+  }
+  for (const slug of options?.remoteEfforts ?? []) {
+    if (slug) effortSet.add(effortLabels.get(slug) || slug)
+  }
+
+  const statementMetrics: IndexedSummaryMetricLine[] = (options?.remoteStatements ?? [])
+    .map((stmt, idx) => formatStatementSummaryLine(stmt, idx, effortLabels))
+    .filter((line) => line.metrics.length > 0 || Boolean(line.label))
+
+  if (statementMetrics.length === 0 && blockRows.length > 0) {
+    for (let i = 0; i < blockRows.length; i++) {
+      const row = blockRows[i]!
+      const lineText = row.rawContent?.trim()
+      if (!lineText) continue
+      statementMetrics.push({
+        id: row.id || `block:${i}`,
+        label: row.blockId || `Block ${i + 1}`,
+        metrics: lineText.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4),
+      })
+    }
+  }
+
+  return {
+    noteId: note.id,
+    title: note.title?.trim() || 'Untitled workout',
+    tags: [...tagSet],
+    efforts: [...effortSet],
+    statementMetrics,
+    sourceRevision: note.sourceRevision,
+    bodyVersion: note.bodyVersion,
+    retention: note.retention,
+    errorMessage: options?.errorMessage,
+  }
+}
+
+export function OfflineIndexedSummaryCard({
+  summary,
+  onRetry,
+  onQueueSync,
+  onBrowseFeeds,
+  retrying,
+}: {
+  summary: IndexedSummaryData
+  onRetry: () => void
+  onQueueSync?: () => void
+  onBrowseFeeds?: () => void
+  retrying?: boolean
+}) {
+  const [syncQueued, setSyncQueued] = useState(false)
+
+  useEffect(() => {
+    if (!syncQueued || typeof window === 'undefined') return
+    const handleOnline = () => {
+      setSyncQueued(false)
+      onRetry()
+    }
+    window.addEventListener('online', handleOnline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+    }
+  }, [syncQueued, onRetry])
+
+  const versionDetail =
+    typeof summary.bodyVersion === 'number' &&
+    typeof summary.sourceRevision === 'number' &&
+    summary.bodyVersion < summary.sourceRevision
+      ? `Cached body v${summary.bodyVersion} is behind indexed v${summary.sourceRevision}.`
+      : `Indexed metadata${summary.sourceRevision ? ` (v${summary.sourceRevision})` : ''} is available offline; full body downloads when online.`
+
+  return (
+    <div
+      data-testid={TEST_IDS.OFFLINE_INDEXED_SUMMARY}
+      className="mx-auto my-8 w-full max-w-xl rounded-xl border border-border bg-card p-6 shadow-sm space-y-4"
+      role="region"
+      aria-label="Offline Indexed Summary"
+    >
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+      >
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <WifiOff className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Offline Body · Metadata summary loaded from local index</span>
+        </span>
+        {syncQueued && (
+          <span className="text-[11px] font-medium text-primary">
+            Sync queued for reconnect
+          </span>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          Offline Indexed Summary
+        </p>
+        <h1 className="text-lg font-semibold text-foreground break-words">
+          {summary.title}
+        </h1>
+        <p className="text-xs text-muted-foreground">{versionDetail}</p>
+      </div>
+
+      {summary.efforts.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Efforts
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {summary.efforts.map((effort) => (
+              <span
+                key={effort}
+                className="inline-flex items-center rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-foreground"
+              >
+                {effort}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {summary.tags.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Tags
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {summary.tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center rounded-full border border-border/70 bg-background px-2.5 py-0.5 text-xs text-muted-foreground"
+              >
+                {tag.startsWith('#') ? tag : `#${tag}`}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {summary.statementMetrics.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Statement Metrics
+          </div>
+          <ul className="divide-y divide-border/50 rounded-lg border border-border/70 bg-muted/20 text-xs">
+            {summary.statementMetrics.map((stmt) => (
+              <li key={stmt.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span className="font-medium text-foreground">{stmt.label}</span>
+                {stmt.metrics.length > 0 && (
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {stmt.metrics.join(' · ')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {summary.errorMessage && (
+        <p className="text-xs text-muted-foreground" role="status">
+          {summary.errorMessage}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          disabled={retrying}
+          data-testid={TEST_IDS.RETRY_LAZY_BODY_BTN}
+          onClick={onRetry}
+          className="gap-1.5"
+        >
+          <RefreshCw className={`size-3.5 ${retrying ? 'animate-spin' : ''}`} aria-hidden="true" />
+          Retry Download
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={syncQueued}
+          data-testid={TEST_IDS.QUEUE_LAZY_SYNC_BTN}
+          onClick={() => {
+            setSyncQueued(true)
+            onQueueSync?.()
+          }}
+        >
+          {syncQueued ? 'Queued for Sync' : 'Queue Sync'}
+        </Button>
+        {onBrowseFeeds && (
+          <Button type="button" variant="outline" size="sm" onClick={onBrowseFeeds}>
+            Browse feeds
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function ChangedSinceRunBanner({
+  currentRevision,
+  pinnedRevision,
+  snapshot,
+  showSnapshot,
+  onToggleSnapshot,
+  latestHref,
+  latestLabel,
+  sessionsCount,
+}: {
+  currentRevision: number
+  pinnedRevision: number
+  snapshot?: NoteRevision | null
+  showSnapshot: boolean
+  onToggleSnapshot: () => void
+  latestHref?: string
+  latestLabel?: string
+  sessionsCount?: number
+}) {
+  return (
+    <div className="w-full space-y-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        <span
+          data-testid={TEST_IDS.CHANGED_SINCE_RUN_PILL}
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-700/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:border-amber-400/30 dark:text-amber-200"
+        >
+          <History className="size-3 shrink-0" aria-hidden="true" />
+          <span>Changed since run</span>
+        </span>
+        <span>
+          {sessionsCount && sessionsCount > 1
+            ? `${sessionsCount} recorded sessions ran on v${pinnedRevision}; note is now v${currentRevision}.`
+            : `Recorded run used v${pinnedRevision}; note is now v${currentRevision}.`}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid={TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN}
+            onClick={onToggleSnapshot}
+            className="inline-flex items-center rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {showSnapshot ? `Hide v${pinnedRevision} snapshot` : `Inspect v${pinnedRevision} snapshot`}
+          </button>
+          {latestHref && (
+            <Link
+              to={latestHref}
+              data-testid={TEST_IDS.CHANGED_SINCE_RUN_LATEST_LINK}
+              className="inline-flex items-center rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {latestLabel ?? `View latest (v${currentRevision})`}
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {showSnapshot && (
+        <div
+          data-testid={TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL}
+          className="rounded-md border border-border/70 bg-muted/20 p-3 space-y-1.5 text-xs"
+        >
+          {snapshot ? (
+            <>
+              <div className="font-semibold text-foreground">
+                Pinned Snapshot v{snapshot.version}: {snapshot.title || 'Untitled'}
+              </div>
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-muted-foreground">
+                {snapshot.rawContent}
+              </pre>
+            </>
+          ) : (
+            <div className="text-muted-foreground">
+              Pinned snapshot v{pinnedRevision} metadata is recorded, but full revision text is unavailable locally.
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useEffect } from 'react';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
+import { InMemoryStorage } from '@bitcobblers/wod-wiki-storage';
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider';
 import {
   renderWithPlaygroundHost,
@@ -993,5 +994,161 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
     });
     expect(screen.queryByTestId(TEST_IDS.NOTE_HEADER_RENAME_BTN)).toBeNull();
     expect(seedActions.some((a) => a.label === 'Rename note')).toBe(false);
+  });
+
+  it('Decision 5: renders Changed since run pill when session noteSourceRevision < note.sourceRevision and reveals pinned snapshot', async () => {
+    const v1Content = '# Cindy v1\n\n```wod\n15:00 AMRAP\n  5 Pull-up\n```';
+    const v2Content = '# Cindy v2\n\n```wod\n20:00 AMRAP\n  5 Pull-up\n  10 Push-up\n```';
+    const v1Blocks = reconcileNoteBlocks(v1Content, { sourceRevision: 1 });
+    const v2Blocks = reconcileNoteBlocks(v2Content, { sourceRevision: 2 });
+
+    const v1Block = Object.values(v1Blocks)[0];
+
+    const mem = new InMemoryStorage();
+    await mem.transaction(['notes', 'sessions', 'note_revisions', 'block_revisions'], 'readwrite', async (tx) => {
+      await tx.readwrite('notes').put({
+        id: 'decision5-note-1',
+        title: 'Cindy v2',
+        rawContent: v2Content,
+        sourceRevision: 2,
+        blocks: v2Blocks,
+        createdAt: Date.now(),
+        type: 'note',
+        seedOrigin: 'user',
+      });
+      await tx.readwrite('note_revisions').put({
+        noteId: 'decision5-note-1',
+        version: 1,
+        title: 'Cindy v1',
+        rawContent: v1Content,
+        blocks: v1Blocks,
+        savedAt: Date.now() - 60_000,
+      });
+      if (v1Block) {
+        await tx.readwrite('block_revisions').put({
+          noteId: 'decision5-note-1',
+          blockId: v1Block.id,
+          version: v1Block.version,
+          kind: v1Block.kind,
+          rawContent: v1Content.slice(v1Block.from, v1Block.to),
+          savedAt: Date.now() - 60_000,
+          dialect: v1Block.dialect,
+        });
+      }
+      await tx.readwrite('sessions').put({
+        id: 'sess-d5-1',
+        noteId: 'decision5-note-1',
+        noteSourceRevision: 1,
+        blockId: v1Block?.id ?? 'wod-1',
+        blockVersion: v1Block?.version ?? 1,
+        startTime: Date.now() - 50_000,
+        endTime: Date.now() - 40_000,
+        duration: 10_000,
+        completed: true,
+        createdAt: Date.now() - 40_000,
+      });
+    });
+
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId="decision5-note-1" theme="light" />,
+      { route: '/note/decision5-note-1', storage: mem },
+    );
+    activeHosts.push(host);
+
+    const pill = await waitFor(() => screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_PILL));
+    expect(pill.textContent).toContain('Changed since run');
+
+    const inspectBtn = screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN);
+    fireEvent.click(inspectBtn);
+    const panel = await waitFor(() => screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL));
+    expect(panel.textContent).toContain('Cindy v1');
+    expect(panel.textContent).toContain('15:00 AMRAP');
+  });
+
+  it('renders Offline Indexed Summary with tags, efforts, and Retry Download / Queue Sync when lazy body fetch fails, and recovers on retry', async () => {
+    const franRaw = '# Fran\n\n```wod\n21-15-9\n  Thruster 95lb\n  Pull-up\n```';
+    const franBlocks = reconcileNoteBlocks(franRaw, { sourceRevision: 2 });
+    const spy = vi
+      .spyOn(feedCatalogModule, 'resolveRemoteWorkout')
+      .mockRejectedValue(new Error('Network offline'));
+
+    const mem = new InMemoryStorage();
+    await mem.transaction(['notes', 'efforts', 'block_efforts'], 'readwrite', async (tx) => {
+      await tx.readwrite('notes').put({
+        id: 'lazy-offline-note-1',
+        title: 'Fran',
+        rawContent: '',
+        sourceRevision: 2,
+        blocks: {},
+        createdAt: Date.now(),
+        tags: ['benchmark', 'girls'],
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        feedSourceId: 'sport-crossfit',
+        retention: 'indexed',
+        upstreamStatus: 'live',
+      });
+      await tx.readwrite('efforts').put({
+        slug: 'thruster',
+        label: 'Thruster',
+        baseAttributes: { discipline: 'weightlifting', met: 6 },
+      } as never);
+      await tx.readwrite('block_efforts').put({
+        id: 'be-1',
+        noteId: 'lazy-offline-note-1',
+        blockId: 'b1',
+        effortSlug: 'thruster',
+        createdAt: Date.now(),
+      });
+    });
+
+    try {
+      const host = await renderWithPlaygroundHost(
+        <NoteByIdPage noteId="lazy-offline-note-1" theme="light" />,
+        { route: '/note/lazy-offline-note-1', storage: mem },
+      );
+      activeHosts.push(host);
+
+      const summary = await waitFor(() => screen.getByTestId(TEST_IDS.OFFLINE_INDEXED_SUMMARY));
+      expect(summary.textContent).toContain('Offline Indexed Summary');
+      expect(summary.textContent).toContain('Fran');
+      expect(summary.textContent).toContain('#benchmark');
+      expect(summary.textContent).toContain('Thruster');
+      expect(screen.getByTestId(TEST_IDS.QUEUE_LAZY_SYNC_BTN)).toBeDefined();
+
+      // Now bring network back and click Retry Download
+      spy.mockResolvedValue({
+        canonicalNoteId: 'lazy-offline-note-1',
+        remoteNoteId: 'remote:sport-crossfit:lazy-offline-note-1',
+        feedId: 'sport-crossfit',
+        fromCache: false,
+        note: {
+          id: 'lazy-offline-note-1',
+          title: 'Fran',
+          rawContent: franRaw,
+          sourceRevision: 2,
+          bodyVersion: 2,
+          blocks: franBlocks,
+          createdAt: Date.now(),
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-crossfit',
+          retention: 'cached',
+          upstreamStatus: 'live',
+        },
+        seedRow: { path: 'girls/fran.md', content: franRaw, blocks: franBlocks, blockIndex: [], blockEfforts: [], blockEquipment: [] },
+        row: { path: 'girls/fran.md', content: franRaw, blocks: franBlocks, blockIndex: [], blockEfforts: [], blockEquipment: [] },
+      });
+
+      const retryBtn = screen.getByTestId(TEST_IDS.RETRY_LAZY_BODY_BTN);
+      fireEvent.click(retryBtn);
+
+      await waitFor(() => {
+        expect(screen.queryByTestId(TEST_IDS.OFFLINE_INDEXED_SUMMARY)).toBeNull();
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Fran');
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

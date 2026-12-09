@@ -14,7 +14,7 @@
  * one. Pure functions only — React and storage live in the section.
  */
 
-import { BUILTIN_NOTEBOOKS } from '@bitcobblers/wod-wiki-core';
+import { isHiddenSystemNotebook } from '@bitcobblers/wod-wiki-core';
 import { buildGroupings, type Grouping } from '@/repositories/groupings';
 import { feedSourceById, type NotebookDef, type FeedSource } from '@/services/feed/feedSources';
 
@@ -51,6 +51,18 @@ export interface NotebookSummary {
   installed: boolean;
   chunkId?: string;
   subscribed?: boolean;
+  /** True when the notebook body chunk is cached offline. */
+  offlineReady?: boolean;
+  /** Availability badge for subscribed notebooks (`WQL Ready · Lazy Body` vs `Offline Ready`). */
+  availabilityLabel?: 'WQL Ready · Lazy Body' | 'Offline Ready';
+}
+
+export function resolveNotebookAvailabilityLabel(opts: {
+  subscribed?: boolean;
+  offlineReady?: boolean;
+}): 'WQL Ready · Lazy Body' | 'Offline Ready' | undefined {
+  if (opts.subscribed === false) return undefined;
+  return opts.offlineReady ? 'Offline Ready' : 'WQL Ready · Lazy Body';
 }
 
 export type NotebookSort = 'updated' | 'name' | 'size';
@@ -98,6 +110,8 @@ function summarizeGrouping(grouping: Grouping): NotebookSummary {
       : {}),
     ...(grouping.readme !== undefined ? { readme: grouping.readme } : {}),
     installed: true,
+    offlineReady: true,
+    availabilityLabel: 'Offline Ready',
   };
 }
 
@@ -106,13 +120,20 @@ function summarizeGrouping(grouping: Grouping): NotebookSummary {
  * even when their chunk has not been imported (installed=false → the card
  * renders a review state; the feed header carries the import action). Local
  * groupings with no registry entry (custom feeds synced whole) appear as
- * Local notebooks.
+ * Local notebooks. Hidden system notebooks (`defaults`, `custom`, `guides`,
+ * `efforts`, `equipment`, `dashboards`) are excluded from `/notebooks`.
  */
-export function buildNotebookCatalog(notebooks: readonly NotebookDef[], files: Record<string, string> | null, isSubscribed?: (feedId: string, chunkId: string) => boolean): NotebookSummary[] {
+export function buildNotebookCatalog(
+  notebooks: readonly NotebookDef[],
+  files: Record<string, string> | null,
+  isSubscribed?: (feedId: string, chunkId: string) => boolean,
+  isOfflineReady?: (feedId: string, chunkId: string) => boolean,
+): NotebookSummary[] {
   const local: NotebookSummary[] = [];
   const bySlug = new Map<string, Grouping>();
   if (files) {
     for (const grouping of buildGroupings('notebooks', files)) {
+      if (isHiddenSystemNotebook(grouping.id)) continue;
       bySlug.set(grouping.id, grouping);
       local.push(summarizeGrouping(grouping));
     }
@@ -121,13 +142,16 @@ export function buildNotebookCatalog(notebooks: readonly NotebookDef[], files: R
   const registry = notebooks
     .map((notebook): NotebookSummary | null => {
       const parsed = parseNotebookChunkId(notebook.chunkId);
-      if (!parsed) return null;
+      if (!parsed || isHiddenSystemNotebook(parsed.slug)) return null;
       const grouping = bySlug.get(parsed.slug);
       const feed = feedSourceById(notebook.feedId);
       const dates = (grouping?.items ?? [])
         .map(item => item.date)
         .filter((date): date is string => !!date)
         .sort();
+      const subscribed = isSubscribed ? isSubscribed(notebook.feedId, notebook.chunkId) : true;
+      const offlineReady = isOfflineReady ? isOfflineReady(notebook.feedId, notebook.chunkId) : Boolean(grouping);
+      const availabilityLabel = resolveNotebookAvailabilityLabel({ subscribed, offlineReady });
       return {
         packageId: notebook.id,
         feedId: notebook.feedId,
@@ -147,42 +171,15 @@ export function buildNotebookCatalog(notebooks: readonly NotebookDef[], files: R
           : {}),
         ...(grouping?.readme !== undefined ? { readme: grouping.readme } : {}),
         installed: !!grouping,
-        subscribed: isSubscribed ? isSubscribed(notebook.feedId, notebook.chunkId) : true,
+        subscribed,
+        offlineReady,
+        ...(availabilityLabel ? { availabilityLabel } : {}),
       };
     })
     .filter((summary): summary is NotebookSummary => summary !== null);
 
   const registryKeys = new Set(registry.map(summary => summary.slug));
-  return [...registry, ...local.filter(summary => !registryKeys.has(summary.slug)), ...coreNotebookCatalog(files)];
-}
-
-// ── App-owned core notebooks ───────────────────────────────────────────────
-
-function coreNotebookCatalog(files: Record<string, string> | null): NotebookSummary[] {
-  return BUILTIN_NOTEBOOKS
-    .filter((spec): spec is typeof spec & { seedChunkId: string } =>
-      spec.feedEntryId === 'core' && spec.slug !== 'guides' && typeof spec.seedChunkId === 'string',
-    )
-    .map((notebook) => {
-      const prefix = `markdown/${notebook.slug}/`;
-      const paths = files
-        ? Object.keys(files).filter((p) => p.startsWith(prefix) && p.endsWith('.md') && !p.endsWith('/README.md'))
-        : [];
-      return {
-        packageId: `core-${notebook.slug}`,
-        feedId: 'core',
-        chunkId: notebook.seedChunkId,
-        slug: notebook.slug,
-        label: notebook.name,
-        description: notebook.description,
-        categories: [],
-        sourceLabel: 'Core',
-        href: notebook.href,
-        itemCount: paths.length,
-        installed: files ? paths.length > 0 : false,
-        subscribed: true,
-      };
-    });
+  return [...registry, ...local.filter(summary => !registryKeys.has(summary.slug))];
 }
 // ── Feed grouping ──────────────────────────────────────────────────────────
 
@@ -252,6 +249,8 @@ export interface FeedSummary {
   /** Every published notebook is present locally. */
   installed: boolean;
   subscribed?: boolean;
+  /** Every published notebook is cached offline. */
+  offlineReady?: boolean;
   /** Newest item date across its notebooks (feeds only). */
   latestDate?: string;
   /** Where an installed feed leads — the library listing. */
@@ -274,8 +273,9 @@ export function buildFeedCatalog(
   files: Record<string, string> | null,
   feeds: readonly FeedSource[],
   isSubscribed?: (feedId: string, chunkId: string) => boolean,
+  isOfflineReady?: (feedId: string, chunkId: string) => boolean,
 ): FeedSummary[] {
-  return groupNotebooksByFeed(buildNotebookCatalog(notebooks, files, isSubscribed), feeds).map((group): FeedSummary => {
+  return groupNotebooksByFeed(buildNotebookCatalog(notebooks, files, isSubscribed, isOfflineReady), feeds).map((group): FeedSummary => {
     const dates = group.notebooks
       .map((notebook) => notebook.latestDate)
       .filter((date): date is string => !!date)
@@ -291,6 +291,7 @@ export function buildFeedCatalog(
       itemCount: group.notebooks.reduce((sum, notebook) => sum + notebook.itemCount, 0),
       installed: group.notebooks.every((notebook) => notebook.installed),
       subscribed: group.notebooks.some((notebook) => notebook.subscribed),
+      offlineReady: group.notebooks.every((notebook) => Boolean(notebook.offlineReady)),
       ...(dates.length > 0 ? { latestDate: dates[dates.length - 1] } : {}),
       href: '/notebooks',
     };

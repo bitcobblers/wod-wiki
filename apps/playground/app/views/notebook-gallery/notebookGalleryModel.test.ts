@@ -70,22 +70,60 @@ describe('parseNotebookChunkId', () => {
 });
 
 describe('buildNotebookCatalog', () => {
-  it('lists registry packages even without local corpus, marked not installed', () => {
+  it('lists registry packages even without local corpus, marked WQL Ready · Lazy Body', () => {
     const catalog = buildNotebookCatalog(NOTEBOOK_FIXTURES, null);
-    // both crossfit notebooks plus the three app-owned core notebooks
-    expect(catalog).toHaveLength(5);
-    expect(catalog.slice(-3).map(n => n.slug)).toEqual(['efforts', 'equipment', 'dashboards']);
-    expect(catalog[2]!.installed).toBe(false);
-    expect(catalog[2]!.itemCount).toBe(0);
-    expect(catalog[2]!.sourceLabel).toBe('Core');
-    expect(catalog[2]!.href).toBe('/efforts');
+    // Only the two crossfit notebooks — hidden system notebooks (efforts/equipment/dashboards) are excluded.
+    expect(catalog).toHaveLength(2);
     const feed = catalog.find(n => n.slug === 'crossfit-programming')!;
     expect(feed.installed).toBe(false);
     expect(feed.itemCount).toBe(0);
+    expect(feed.offlineReady).toBe(false);
+    expect(feed.availabilityLabel).toBe('WQL Ready · Lazy Body');
     expect(feed.description).toBe('Weekly CrossFit programming.');
     expect(feed.href).toBe('/notebook/crossfit-programming');
     const collection = catalog.find(n => n.slug === 'crossfit-girls')!;
     expect(collection.href).toBe('/notebook/crossfit-girls');
+  });
+
+  it('hides system notebooks (defaults, custom, guides, efforts, equipment, dashboards) from registry and local corpus', () => {
+    const withHiddenRegistry: NotebookDef[] = [
+      ...NOTEBOOK_FIXTURES,
+      { id: 'hidden-defaults', feedId: 'core', chunkId: 'notebook.defaults', label: 'Defaults', category: 'system', description: '' },
+      { id: 'hidden-custom', feedId: 'core', chunkId: 'notebook.custom', label: 'Custom', category: 'system', description: '' },
+    ];
+    const files = {
+      'markdown/notebooks/defaults/README.md': '# Defaults\n',
+      'markdown/notebooks/custom/README.md': '# Custom\n',
+      'markdown/notebooks/guides/README.md': '# Guides\n',
+      'markdown/notebooks/efforts/README.md': '# Efforts\n',
+      'markdown/notebooks/equipment/README.md': '# Equipment\n',
+      'markdown/notebooks/dashboards/README.md': '# Dashboards\n',
+      'markdown/notebooks/user-strength/README.md': '# User Strength\n',
+    };
+    const catalog = buildNotebookCatalog(withHiddenRegistry, files);
+    const slugs = catalog.map(n => n.slug);
+    expect(slugs).toEqual(['crossfit-programming', 'crossfit-girls', 'user-strength']);
+  });
+
+  it('exposes WQL Ready · Lazy Body vs Offline Ready labels on subscribed feed notebooks', () => {
+    const catalog = buildNotebookCatalog(
+      NOTEBOOK_FIXTURES,
+      null,
+      (_feedId, chunkId) => chunkId === 'notebook.crossfit-programming' || chunkId === 'notebook.crossfit-girls',
+      (_feedId, chunkId) => chunkId === 'notebook.crossfit-girls',
+    );
+    const lazyNb = catalog.find(n => n.slug === 'crossfit-programming')!;
+    expect(lazyNb.subscribed).toBe(true);
+    expect(lazyNb.offlineReady).toBe(false);
+    expect(lazyNb.availabilityLabel).toBe('WQL Ready · Lazy Body');
+
+    const offlineNb = catalog.find(n => n.slug === 'crossfit-girls')!;
+    expect(offlineNb.subscribed).toBe(true);
+    expect(offlineNb.offlineReady).toBe(true);
+    expect(offlineNb.availabilityLabel).toBe('Offline Ready');
+
+    const unsubscribed = buildNotebookCatalog(NOTEBOOK_FIXTURES, null, () => false);
+    expect(unsubscribed[0]!.availabilityLabel).toBeUndefined();
   });
 
   it('enriches installed packages with local stats, categories, cover and dates', () => {
@@ -121,24 +159,21 @@ describe('groupNotebooksByFeed', () => {
   it('groups notebooks under the feed that publishes them, registry order', () => {
     const catalog = buildNotebookCatalog(NOTEBOOK_FIXTURES, null);
     const groups = groupNotebooksByFeed(catalog, FEED_SOURCES);
-    expect(groups.map(group => group.feed?.id)).toEqual(['sport-crossfit', undefined]);
+    expect(groups.map(group => group.feed?.id)).toEqual(['sport-crossfit']);
     expect(groups[0]!.label).toBe('CrossFit');
     expect(groups[0]!.repositoryUrl).toContain('wod-wiki-sport-crossfit');
     expect(groups[0]!.notebooks.map(n => n.packageId))
       .toEqual(['community-crossfit-programming', 'community-crossfit-girls']);
-    // The app-owned core notebooks ride the Local group here — no passed
-    // feed claims them (the core feed is not a library entry).
-    expect(groups[1]!.notebooks.map(n => n.slug)).toEqual(['efforts', 'equipment', 'dashboards']);
     // The card's source line names the seed, not a package source.
     expect(catalog[0]!.sourceLabel).toBe('CrossFit');
   });
 
-  it('keeps local content and the core notebooks in the trailing Local group', () => {
+  it('keeps local-only groupings in the trailing Local group without injecting hidden core notebooks', () => {
     const withLocal = buildNotebookCatalog(NOTEBOOK_FIXTURES, feedFiles('my-garage-gym'));
     const groups = groupNotebooksByFeed(withLocal, FEED_SOURCES);
     expect(groups.at(-1)!.label).toBe('Local');
     expect(groups.at(-1)!.feed).toBeUndefined();
-    expect(groups.at(-1)!.notebooks.map(n => n.slug)).toEqual(['my-garage-gym', 'efforts', 'equipment', 'dashboards']);
+    expect(groups.at(-1)!.notebooks.map(n => n.slug)).toEqual(['my-garage-gym']);
   });
 });
 
@@ -170,7 +205,7 @@ describe('sortNotebooks', () => {
 describe('buildFeedCatalog', () => {
   it('builds one card per seed, holding its notebooks and local totals', () => {
     const catalog = buildFeedCatalog(NOTEBOOK_FIXTURES, feedFiles('crossfit-programming'), FEED_SOURCES);
-    expect(catalog.map(card => card.feedId)).toEqual(['sport-crossfit', undefined]);
+    expect(catalog.map(card => card.feedId)).toEqual(['sport-crossfit']);
     expect(catalog[0]).toMatchObject({ label: 'CrossFit', slug: 'sport-crossfit', itemCount: 2, href: '/notebooks' });
     expect(catalog[0]!.notebooks.map(n => n.packageId))
       .toEqual(['community-crossfit-programming', 'community-crossfit-girls']);
@@ -186,6 +221,7 @@ describe('buildFeedCatalog', () => {
     };
     const catalog = buildFeedCatalog(NOTEBOOK_FIXTURES, files, FEED_SOURCES);
     expect(catalog[0]!.installed).toBe(true);
+    expect(catalog[0]!.offlineReady).toBe(true);
   });
 
   it('keeps locally discovered content as a Local card', () => {
@@ -193,7 +229,7 @@ describe('buildFeedCatalog', () => {
     const local = catalog.at(-1)!;
     expect(local.feedId).toBeUndefined();
     expect(local.label).toBe('Local');
-    expect(local.notebooks.map(notebook => notebook.slug)).toEqual(['my-garage-gym', 'efforts', 'equipment', 'dashboards']);
+    expect(local.notebooks.map(notebook => notebook.slug)).toEqual(['my-garage-gym']);
   });
 });
 
@@ -211,12 +247,11 @@ describe('filterFeeds / sortFeeds', () => {
     const subCatalog = buildFeedCatalog(NOTEBOOK_FIXTURES, null, FEED_SOURCES, isSubscribed);
     expect(filterFeeds(subCatalog, { feedId: 'sport-crossfit' })).toHaveLength(1);
     expect(filterFeeds(subCatalog, { feedId: 'other-seed' })).toHaveLength(0);
-    // The Local card (core notebooks delivered with the app) is always subscribed.
-    expect(filterFeeds(subCatalog, { subscribedOnly: true })).toHaveLength(2);
+    expect(filterFeeds(subCatalog, { subscribedOnly: true })).toHaveLength(1);
 
     const noneSubscribed = buildFeedCatalog(NOTEBOOK_FIXTURES, null, FEED_SOURCES, () => false);
-    expect(filterFeeds(noneSubscribed, { subscribedOnly: true })).toHaveLength(1);
-    expect(filterFeeds(noneSubscribed, { subscribedOnly: false })).toHaveLength(2);
+    expect(filterFeeds(noneSubscribed, { subscribedOnly: true })).toHaveLength(0);
+    expect(filterFeeds(noneSubscribed, { subscribedOnly: false })).toHaveLength(1);
   });
 
   it('sorts by name and by local size', () => {

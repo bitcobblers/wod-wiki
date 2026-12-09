@@ -3011,4 +3011,68 @@ describe('QueriableStreamView — query truth and retained state', () => {
     const playground = await waitFor(() => screen.getByTestId(TEST_IDS.STREAM_EXCLUDED_PLAYGROUND))
     expect(playground.textContent).toContain('56 playground/sample notes excluded')
   })
+
+  it('renders Lazy Body pill on subscribed indexed notes without preview banner and prefetches on hover/focus when online', async () => {
+    const mem = new InMemoryStorage()
+    setStorageForTesting(mem)
+    try {
+      await mem.transaction(['notes'], 'readwrite', async (tx) => {
+        await tx.readwrite('notes').put({
+          id: 'lazy-uuid-1',
+          title: 'Helen',
+          rawContent: '',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: Date.now(),
+          notebookId: 'notebook/crossfit-girls',
+          feedOrigin: 'feed',
+          feedSourceId: 'sport-crossfit',
+          seedOrigin: 'seed',
+          seedChunkId: 'notebook.crossfit-girls',
+          retention: 'indexed',
+          upstreamStatus: 'live',
+        } as Note)
+      })
+      const prefetchSpy = mock(async (_id: string, _opts?: { storage?: unknown }) => undefined)
+      const lazyEntries: Entry[] = [
+        {
+          id: 'lazy-uuid-1',
+          kind: 'note',
+          sourceNotebook: 'crossfit-girls',
+          sourceNote: 'helen',
+          title: 'Helen',
+          date: null,
+          feedId: 'sport-crossfit',
+          seedChunkId: 'notebook.crossfit-girls',
+          isRemotePreview: true,
+          subscribed: true,
+          editable: false,
+        },
+      ]
+      const { engine } = stubEngine(() => lazyEntries)
+
+      render(
+        <MemoryRouter initialEntries={['/notes']}>
+          <QueriableStreamView
+            profile={NOTES_STREAM_PROFILE}
+            queryEngine={engine}
+            deps={{ loadRemoteRecordDetail: prefetchSpy as never }}
+          />
+        </MemoryRouter>,
+      )
+
+      const pill = await waitFor(() => screen.getByTestId(TEST_IDS.LAZY_BODY_PILL))
+      expect(pill.textContent).toContain('Lazy Body')
+      expect(screen.queryByTestId('remote-notebook-preview-banner')).toBeNull()
+
+      const row = screen.getByTestId('library-row-note')
+      fireEvent.pointerEnter(row)
+      await waitFor(() => {
+        expect(prefetchSpy).toHaveBeenCalledTimes(1)
+        expect(prefetchSpy).toHaveBeenCalledWith('lazy-uuid-1', expect.objectContaining({ storage: expect.any(Object) }))
+      })
+    } finally {
+      resetStorageForTesting()
+    }
+  })
 })

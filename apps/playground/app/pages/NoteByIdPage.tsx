@@ -15,7 +15,7 @@ import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
 import { dayPath, notePath, pagePath, ROUTE_PATTERNS } from '../lib/routes'
 import { appendWidget, notebookOriginOfItem, resolveEntityScope } from '@bitcobblers/wod-wiki-wql'
-import { isNoteEditable, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
+import { isHiddenSystemNotebook, isNoteEditable, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
 import { journalSchedule, subscribeSchedule } from '../services/journalSchedule'
 import { parseRemoteNoteId } from '@bitcobblers/wod-wiki-engine'
 import {
@@ -51,12 +51,19 @@ import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
 import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
 import { PageActions } from './shared/PageActions'
 import {
+  ChangedSinceRunBanner,
   NoteContextNav,
+  OfflineIndexedSummaryCard,
+  loadIndexedSummaryMetadata,
+  needsLazyBodyHydration,
   noteOwnership,
   provenanceLink,
+  revisionLinks,
   useJournalEntryDates,
   useNoteContextLinks,
+  versionedProvenanceLink,
   type ContextNoteLink,
+  type IndexedSummaryData,
 } from './shared/noteContextLinks'
 import type { NoteHelpfulAction } from './shared/useNotePageNav'
 const contentProvider = new IndexedDBContentProvider()
@@ -110,7 +117,9 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   const [resolving, setResolving] = useState(true)
   const [remoteLoading, setRemoteLoading] = useState(false)
   const [remoteError, setRemoteError] = useState<string | null>(null)
+  const [offlineSummary, setOfflineSummary] = useState<IndexedSummaryData | null>(null)
   const [remoteRetryTick, setRemoteRetryTick] = useState(0)
+  const [showPinnedSnapshot, setShowPinnedSnapshot] = useState(false)
   const [forkOpen, setForkOpen] = useState(false)
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const isPageView = location.pathname.startsWith('/page/')
@@ -155,7 +164,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   // changed since the previous page loaded).
   const sourcesReady = usePageSourcesReady()
   const { isSettling, settlementTick } = useColdRouteResolution({
-    loading: (!entry && !missing && !remoteError) || remoteLoading || resolving || tentativeMissing,
+    loading: (!entry && !missing && !remoteError && !offlineSummary) || remoteLoading || resolving || tentativeMissing,
     missing: missing || tentativeMissing,
   })
   const isSettlingRef = useRef(isSettling)
@@ -196,6 +205,8 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       setMissing(false)
       setTentativeMissing(false)
       setRemoteError(null)
+      setOfflineSummary(null)
+      setShowPinnedSnapshot(false)
       setRemoteLoading(false)
       setResolving(true)
     } else if (tentativeMissingRef.current) {
@@ -223,8 +234,91 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           if (cancelled) return
         }
         if (loaded || fetchedRaw) {
+          const candidateForLazy = fetchedRaw ?? (loaded as unknown as Note)
+          if (needsLazyBodyHydration(candidateForLazy)) {
+            setRemoteLoading(true)
+            setOfflineSummary(null)
+            const feedIdForStub = feedParam ?? fetchedRaw?.feedSourceId
+            const locator = parsedRemote.isRemote
+              ? noteId
+              : feedIdForStub
+                ? `remote:${feedIdForStub}:${lookupKey}`
+                : lookupKey
+            const isStaleCachedBody =
+              typeof candidateForLazy.bodyVersion === 'number' &&
+              typeof candidateForLazy.sourceRevision === 'number' &&
+              candidateForLazy.bodyVersion < candidateForLazy.sourceRevision
+            try {
+              const resolved = await resolveRemoteWorkout(locator, {
+                storage: storageService.storage,
+                forceRefresh: isStaleCachedBody,
+                ...(feedIdForStub ? { feedId: feedIdForStub } : {}),
+              })
+              if (cancelled) return
+              if (resolved) {
+                const [afterRecord, afterRaw] = await Promise.all([
+                  contentProvider.getRecord(resolved.canonicalNoteId),
+                  storageService.getNote(resolved.canonicalNoteId),
+                ])
+                if (cancelled) return
+                setRawNote(afterRaw ?? resolved.note)
+                setEntry(afterRecord ?? noteToHistoryRecord(resolved.note, resolved.canonicalNoteId, 'seed'))
+                setOfflineSummary(null)
+                setMissing(false)
+                setTentativeMissing(false)
+                setRemoteLoading(false)
+                setRemoteError(null)
+                setResolving(false)
+                return
+              }
+              const meta = lookupRemoteRecord(lookupKey)
+              const summary = await loadIndexedSummaryMetadata(
+                { ...(candidateForLazy as Note), id: lookupKey },
+                {
+                  remoteEfforts: meta?.record.efforts,
+                  remoteTags: meta?.record.tags,
+                  remoteStatements: meta?.record.statements,
+                  errorMessage: 'This workout body could not be downloaded while offline.',
+                },
+              )
+              if (cancelled) return
+              setRawNote(fetchedRaw ?? null)
+              setOfflineSummary(summary)
+              setMissing(false)
+              setTentativeMissing(false)
+              setRemoteLoading(false)
+              setRemoteError(null)
+              setResolving(false)
+              return
+            } catch (lazyErr) {
+              if (cancelled) return
+              const meta = lookupRemoteRecord(lookupKey)
+              const summary = await loadIndexedSummaryMetadata(
+                { ...(candidateForLazy as Note), id: lookupKey },
+                {
+                  remoteEfforts: meta?.record.efforts,
+                  remoteTags: meta?.record.tags,
+                  remoteStatements: meta?.record.statements,
+                  errorMessage:
+                    lazyErr instanceof Error
+                      ? lazyErr.message
+                      : 'Unable to download this workout body while offline.',
+                },
+              )
+              if (cancelled) return
+              setRawNote(fetchedRaw ?? null)
+              setOfflineSummary(summary)
+              setMissing(false)
+              setTentativeMissing(false)
+              setRemoteLoading(false)
+              setRemoteError(null)
+              setResolving(false)
+              return
+            }
+          }
           setRawNote(fetchedRaw ?? null)
           setEntry(loaded ?? noteToHistoryRecord(fetchedRaw!, lookupKey))
+          setOfflineSummary(null)
           setMissing(false)
           setTentativeMissing(false)
           setRemoteLoading(false)
@@ -245,6 +339,29 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           })
           if (cancelled) return
           if (!resolved) {
+            const meta = lookupRemoteRecord(remoteParam ?? noteId)
+            if (meta) {
+              const summary = await loadIndexedSummaryMetadata(
+                {
+                  id: meta.record.uuid,
+                  title: meta.record.title ?? meta.record.uuid,
+                  tags: meta.record.tags,
+                  sourceRevision: meta.record.version,
+                  retention: 'indexed',
+                },
+                {
+                  remoteEfforts: meta.record.efforts,
+                  remoteTags: meta.record.tags,
+                  remoteStatements: meta.record.statements,
+                  errorMessage: 'This remote workout could not be fetched from its feed.',
+                },
+              )
+              if (cancelled) return
+              setOfflineSummary(summary)
+              setRemoteLoading(false)
+              setResolving(false)
+              return
+            }
             setRemoteError('This remote workout could not be fetched from its feed.')
             setRemoteLoading(false)
             setResolving(false)
@@ -257,6 +374,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           if (cancelled) return
           setRawNote(afterRaw ?? resolved.note)
           setEntry(afterRecord ?? noteToHistoryRecord(resolved.note, resolved.canonicalNoteId, 'seed'))
+          setOfflineSummary(null)
           setMissing(false)
           setTentativeMissing(false)
           setRemoteLoading(false)
@@ -273,9 +391,33 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           setResolving(false)
         }
       })
-      .catch((err) => {
+      .catch(async (err) => {
         if (cancelled) return
         if (parsedRemote.isRemote || feedParam || remoteParam) {
+          const meta = lookupRemoteRecord(remoteParam ?? noteId)
+          if (meta) {
+            const summary = await loadIndexedSummaryMetadata(
+              {
+                id: meta.record.uuid,
+                title: meta.record.title ?? meta.record.uuid,
+                tags: meta.record.tags,
+                sourceRevision: meta.record.version,
+                retention: 'indexed',
+              },
+              {
+                remoteEfforts: meta.record.efforts,
+                remoteTags: meta.record.tags,
+                remoteStatements: meta.record.statements,
+                errorMessage: err instanceof Error ? err.message : 'Unable to load this remote workout.',
+              },
+            )
+            if (!cancelled) {
+              setOfflineSummary(summary)
+              setRemoteLoading(false)
+              setResolving(false)
+            }
+            return
+          }
           setRemoteError(err instanceof Error ? err.message : 'Unable to load this remote workout.')
           setRemoteLoading(false)
           setResolving(false)
@@ -627,11 +769,52 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
 
   const handleCompleteWorkout = useCallback(() => Promise.resolve(), []);
 
+  const currentRevision = entry?.sourceRevision ?? rawNote?.sourceRevision ?? 1
+  const staleSessions = useMemo(
+    () => results.filter((s) => typeof s.noteSourceRevision === 'number' && s.noteSourceRevision < currentRevision),
+    [results, currentRevision],
+  )
+  const oldestStaleRevision = useMemo(
+    () => (staleSessions.length > 0 ? Math.min(...staleSessions.map((s) => s.noteSourceRevision!)) : undefined),
+    [staleSessions],
+  )
+  const pinnedSnapshot = useMemo(
+    () => (oldestStaleRevision !== undefined ? noteRevisions.find((r) => r.version === oldestStaleRevision) : undefined),
+    [noteRevisions, oldestStaleRevision],
+  )
+  const l3ContextWithRevisions = useMemo(() => {
+    if (noteRevisions.length === 0) return contextLinks
+    return {
+      ...contextLinks,
+      revisions: revisionLinks(noteRevisions, currentRevision, () => setShowPinnedSnapshot(true)),
+    }
+  }, [contextLinks, noteRevisions, currentRevision])
+  const l3SourceLink = useMemo(
+    () => (entry?.provenance ? versionedProvenanceLink(entry.provenance, sourceEntry?.title) : null),
+    [entry?.provenance, sourceEntry?.title],
+  )
+
   let body: ReactNode
   if (remoteLoading) {
     body = (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
         <p>Loading workout from feed…</p>
+      </div>
+    )
+  } else if (offlineSummary) {
+    body = (
+      <div className="flex flex-1 flex-col px-4 py-6">
+        <OfflineIndexedSummaryCard
+          summary={offlineSummary}
+          onRetry={() => setRemoteRetryTick(t => t + 1)}
+          onQueueSync={() => {
+            toast({
+              title: 'Queued for sync',
+              description: 'Full workout body will download automatically when back online.',
+            })
+          }}
+          onBrowseFeeds={() => navigate('/feeds')}
+        />
       </div>
     )
   } else if (remoteError) {
@@ -704,8 +887,9 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           editor={
             <div className="flex flex-col gap-4 px-4 py-6 sm:px-6 min-w-0 max-w-full">
               <NoteContextNav
-                data={contextLinks}
+                data={l3ContextWithRevisions}
                 up={parentLink}
+                source={l3SourceLink}
                 calendar={calendar}
                 peekMode
                 onPeekEntity={nav.openPeek}
@@ -731,12 +915,31 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                   onForked={(forked) => { void navigate(`${notePath(forked.id)}?edit=1`) }}
                   onChanged={handlePublicationChanged}
                 />
-                {!isReadOnly && (noteSchedules.length > 0 || results.length > 0 || Math.max(contextLinks.collections.length, entry.notebookIds?.length ?? (entry.notebookId ? 1 : 0)) > 1 || ((entry.notebookIds?.length ?? -1) === 0 && contextLinks.collections.length === 0)) && (() => {
+                {staleSessions.length > 0 && oldestStaleRevision !== undefined && (
+                  <ChangedSinceRunBanner
+                    currentRevision={currentRevision}
+                    pinnedRevision={oldestStaleRevision}
+                    snapshot={pinnedSnapshot}
+                    showSnapshot={showPinnedSnapshot}
+                    onToggleSnapshot={() => setShowPinnedSnapshot((v) => !v)}
+                    sessionsCount={staleSessions.length}
+                  />
+                )}
+                {!isReadOnly && (() => {
+                  const visibleNotebookIds = (entry.notebookIds ?? (entry.notebookId ? [entry.notebookId] : [])).filter(
+                    (id) => !isHiddenSystemNotebook(id),
+                  )
+                  const isUnfiled = (entry.notebookIds?.length ?? -1) === 0 && contextLinks.collections.length === 0
+                  const shouldShowBanner =
+                    noteSchedules.length > 0 ||
+                    results.length > 0 ||
+                    Math.max(contextLinks.collections.length, visibleNotebookIds.length) > 1 ||
+                    isUnfiled
+                  if (!shouldShowBanner) return null
                   const notebookCount = Math.max(
                     contextLinks.collections.length,
-                    entry.notebookIds?.length ?? (entry.notebookId ? 1 : 0),
+                    visibleNotebookIds.length,
                   )
-                  const isUnfiled = entry.notebookIds?.length === 0 && contextLinks.collections.length === 0
                   return (
                   <div
                     data-testid={TEST_IDS.NOTE_SHARED_BANNER}

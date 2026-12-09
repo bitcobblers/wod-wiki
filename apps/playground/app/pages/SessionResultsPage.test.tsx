@@ -11,6 +11,8 @@ import * as rpeModule from '@/services/analytics/captureSessionRpe';
 import * as correctionModule from '@/services/analytics/captureMetricCorrection';
 import * as seedContentModule from '@/services/content/seedContent';
 import * as useDashboardsModule from '../hooks/useDashboards';
+import * as journalScheduleModule from '../services/journalSchedule';
+import { storageService } from '@/services/storage';
 import { MainLandmark } from '@/templates/SidebarLayout';
 import { MobileQuerySlotProvider, MobileQuerySlotTarget } from '@/panels/page-shells';
 import { NavProvider } from '../nav/NavContext';
@@ -324,5 +326,48 @@ describe('SessionResultsPage', () => {
     // Compact StreamQueryBar is portaled cleanly into the mobile slot alongside the bar
     const mobileSlot = screen.getByTestId('mobile-query-slot');
     expect(mobileSlot.children.length).toBeGreaterThan(0);
+  });
+
+  it('Decision 5: renders Changed since run pill when session.noteSourceRevision < parentNote.sourceRevision with snapshot and latest link', async () => {
+    spyOn(storageService, 'getSessionById').mockResolvedValue({
+      id: 'res-fran-1',
+      noteId: 'note-fran',
+      noteSourceRevision: 1,
+      blockId: 'wod-1',
+      blockVersion: 1,
+      startTime: T0,
+      endTime: T0 + 95_000,
+      duration: 95_000,
+      completed: true,
+      createdAt: T0,
+    });
+    spyOn(storageService, 'getNote').mockResolvedValue({
+      id: 'note-fran',
+      title: 'KB Fran Benchmark v2',
+      rawContent: '# KB Fran Benchmark v2\n',
+      sourceRevision: 2,
+      blocks: {},
+      createdAt: T0,
+    });
+    spyOn(journalScheduleModule.journalSchedule, 'getNoteRevision').mockResolvedValue({
+      noteId: 'note-fran',
+      version: 1,
+      title: 'KB Fran Benchmark v1',
+      rawContent: '# KB Fran Benchmark v1\n21-15-9\n',
+      blocks: {},
+      savedAt: T0 - 10_000,
+    });
+
+    renderAt('/results/res-fran-1');
+
+    const pill = await screen.findByTestId(TEST_IDS.CHANGED_SINCE_RUN_PILL);
+    expect(pill.textContent).toContain('Changed since run');
+
+    const latestLink = screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_LATEST_LINK);
+    expect(latestLink.getAttribute('href')).toBe('/note/note-fran');
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN));
+    const snapshotPanel = await screen.findByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL);
+    expect(snapshotPanel.textContent).toContain('KB Fran Benchmark v1');
   });
 });

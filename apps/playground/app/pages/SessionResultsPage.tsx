@@ -42,7 +42,7 @@ import {
 import { onResultSaved } from '@/services/resultRecorder';
 import { useComposerQueryState } from '../hooks/useComposerQueryState';
 import { useIsMobile } from '../hooks/useIsMobile';
-import type { NoteRevision, ScheduleItem, Session } from '@bitcobblers/wod-wiki-core';
+import type { Note, NoteRevision, ScheduleItem, Session } from '@bitcobblers/wod-wiki-core';
 import { dashboardsPath, dayPath, notePath, sessionDetailPath, sessionsPath } from '../lib/routes';
 import { journalSchedule } from '../services/journalSchedule';
 import { storageService } from '@/services/storage';
@@ -53,6 +53,7 @@ import { StreamQueryBar } from '../views/stream/StreamQueryBar';
 import { useNav, type L3ActionItem } from '../nav/NavContext';
 import type { NavItemL3 } from '../nav/navTypes';
 import { PageActions } from './shared/PageActions';
+import { ChangedSinceRunBanner } from './shared/noteContextLinks';
 import type { GroupedL3ActionItem } from './shared/useNotePageNav';
 
 function extractSessionIdFromPath(pathname: string): string {
@@ -143,8 +144,43 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
 
   const [sheetSaving, setSheetSaving] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
+  const [versionCtx, setVersionCtx] = useState<{
+    session: Session;
+    parentNote: Note | null;
+    archivedRevision: NoteRevision | null;
+  } | null>(null);
+  const [showVersionSnapshot, setShowVersionSnapshot] = useState(false);
 
   const baseBlockContentId = baseRun?.summary?.blockContentId;
+
+  useEffect(() => {
+    let cancelled = false;
+    setVersionCtx(null);
+    setShowVersionSnapshot(false);
+    if (!sessionId) return;
+    storageService
+      .getSessionById(sessionId)
+      .then(async (sess) => {
+        if (cancelled || !sess) return;
+        const [parentNote, archivedRevision] = await Promise.all([
+          storageService.getNote(sess.noteId).catch(() => undefined),
+          sess.noteSourceRevision
+            ? journalSchedule.getNoteRevision(sess.noteId, sess.noteSourceRevision).catch(() => undefined)
+            : Promise.resolve(undefined),
+        ]);
+        if (!cancelled) {
+          setVersionCtx({
+            session: sess,
+            parentNote: parentNote ?? null,
+            archivedRevision: archivedRevision ?? null,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, refreshTick]);
 
   useEffect(() => {
     return onResultSaved((saved) => {
@@ -623,6 +659,20 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
         ) : (
           baseRun && (
             <>
+              {versionCtx?.parentNote &&
+                typeof versionCtx.session.noteSourceRevision === 'number' &&
+                versionCtx.session.noteSourceRevision < versionCtx.parentNote.sourceRevision && (
+                  <ChangedSinceRunBanner
+                    currentRevision={versionCtx.parentNote.sourceRevision}
+                    pinnedRevision={versionCtx.session.noteSourceRevision}
+                    snapshot={versionCtx.archivedRevision}
+                    showSnapshot={showVersionSnapshot}
+                    onToggleSnapshot={() => setShowVersionSnapshot((v) => !v)}
+                    latestHref={notePath(versionCtx.session.noteId)}
+                    latestLabel={`View latest (v${versionCtx.parentNote.sourceRevision})`}
+                  />
+                )}
+
               <div id="results-summary-section" data-testid={TEST_IDS.RESULTS_SESSION_KPI_STRIP}>
                 <SessionSummaryCard
                   run={baseRun}

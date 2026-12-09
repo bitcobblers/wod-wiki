@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
+import { InMemoryStorage } from '@bitcobblers/wod-wiki-storage';
 import {
   renderWithPlaygroundHost,
   type PlaygroundRenderResult,
 } from '@/testing/host';
 import * as feedCatalogModule from '@/services/feed/feedCatalog';
+import { TEST_IDS } from '@/lib/testIds';
 import { pendingRuntimes } from '../runtimeStore';
 import { NotebookItemPage } from './NotebookItemPage';
 
@@ -132,5 +134,130 @@ describe('NotebookItemPage virtual cloud workout start (P0 regression fix)', () 
       expect(screen.getAllByText(/My Workout/i).length).toBeGreaterThan(0);
     });
     expect(screen.queryByText('Workout unavailable')).toBeNull();
+  });
+
+  it('renders Changed since run pill when session noteSourceRevision < note.sourceRevision and reveals pinned snapshot', async () => {
+    const itemId = 'nb-item-d5-1';
+    const v1Raw = '# Hero v1\n\n```time\n10:00 AMRAP\n  5 Pull-up\n```';
+    const v2Raw = '# Hero v2\n\n```time\n20:00 AMRAP\n  5 Pull-up\n```';
+    const v1Blocks = reconcileNoteBlocks(v1Raw, { sourceRevision: 1 });
+    const v2Blocks = reconcileNoteBlocks(v2Raw, { sourceRevision: 2 });
+
+    const v1Block = Object.values(v1Blocks)[0];
+
+    const mem = new InMemoryStorage();
+    await mem.transaction(['notes', 'sessions', 'note_revisions', 'block_revisions'], 'readwrite', async (tx) => {
+      await tx.readwrite('notes').put({
+        id: itemId,
+        title: 'Hero v2',
+        rawContent: v2Raw,
+        sourceRevision: 2,
+        bodyVersion: 2,
+        blocks: v2Blocks,
+        type: 'note',
+        notebookId: 'notebook/crossfit-girls',
+        notebookIds: ['notebook/crossfit-girls'],
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        feedSourceId: 'sport-crossfit',
+        retention: 'cached',
+        createdAt: Date.now(),
+      });
+      await tx.readwrite('note_revisions').put({
+        noteId: itemId,
+        version: 1,
+        title: 'Hero v1',
+        rawContent: v1Raw,
+        blocks: v1Blocks,
+        savedAt: Date.now() - 30_000,
+      });
+      if (v1Block) {
+        await tx.readwrite('block_revisions').put({
+          noteId: itemId,
+          blockId: v1Block.id,
+          version: v1Block.version,
+          kind: v1Block.kind,
+          rawContent: v1Raw.slice(v1Block.from, v1Block.to),
+          savedAt: Date.now() - 30_000,
+          dialect: v1Block.dialect,
+        });
+      }
+      await tx.readwrite('sessions').put({
+        id: 'sess-nb-d5',
+        noteId: itemId,
+        noteSourceRevision: 1,
+        blockId: v1Block?.id ?? 'wod-1',
+        blockVersion: v1Block?.version ?? 1,
+        startTime: Date.now() - 20_000,
+        endTime: Date.now() - 10_000,
+        duration: 10_000,
+        completed: true,
+        createdAt: Date.now() - 10_000,
+      });
+    });
+
+    const host = await renderWithPlaygroundHost(
+      <NotebookItemPage slug="crossfit-girls" itemDate="2026-11-27" item={itemId} theme="light" />,
+      { route: `/notebook/crossfit-girls/2026-11-27/${itemId}`, storage: mem },
+    );
+    activeHosts.push(host);
+
+    const pill = await waitFor(() => screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_PILL));
+    expect(pill.textContent).toContain('Changed since run');
+    fireEvent.click(screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN));
+    const snapshotPanel = await waitFor(() => screen.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL));
+    expect(snapshotPanel.textContent).toContain('Hero v1');
+  });
+
+  it('renders Offline Indexed Summary and Retry Download when indexed notebook item fails body fetch offline', async () => {
+    const itemId = 'nb-lazy-offline-1';
+    const spy = vi.spyOn(feedCatalogModule, 'resolveRemoteWorkout').mockRejectedValue(new Error('Offline'));
+    const mem = new InMemoryStorage();
+    await mem.transaction(['notes', 'efforts', 'block_efforts'], 'readwrite', async (tx) => {
+      await tx.readwrite('notes').put({
+        id: itemId,
+        title: 'Indexed Grace',
+        rawContent: '',
+        sourceRevision: 1,
+        blocks: {},
+        tags: ['barbell'],
+        type: 'note',
+        notebookId: 'notebook/crossfit-girls',
+        notebookIds: ['notebook/crossfit-girls'],
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        feedSourceId: 'sport-crossfit',
+        retention: 'indexed',
+        createdAt: Date.now(),
+      });
+      await tx.readwrite('efforts').put({
+        slug: 'clean-and-jerk',
+        label: 'Clean & Jerk',
+        baseAttributes: { discipline: 'weightlifting', met: 7 },
+      } as never);
+      await tx.readwrite('block_efforts').put({
+        id: 'be-nb-1',
+        noteId: itemId,
+        blockId: 'b1',
+        effortSlug: 'clean-and-jerk',
+        createdAt: Date.now(),
+      });
+    });
+
+    try {
+      const host = await renderWithPlaygroundHost(
+        <NotebookItemPage slug="crossfit-girls" itemDate="2026-11-27" item={itemId} theme="light" />,
+        { route: `/notebook/crossfit-girls/2026-11-27/${itemId}`, storage: mem },
+      );
+      activeHosts.push(host);
+
+      const summary = await waitFor(() => screen.getByTestId(TEST_IDS.OFFLINE_INDEXED_SUMMARY));
+      expect(summary.textContent).toContain('Indexed Grace');
+      expect(summary.textContent).toContain('#barbell');
+      expect(summary.textContent).toContain('Clean & Jerk');
+      expect(screen.getByTestId(TEST_IDS.RETRY_LAZY_BODY_BTN)).toBeDefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
