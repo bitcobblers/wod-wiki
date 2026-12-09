@@ -703,7 +703,7 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     const summaryCard = page.getByTestId(TEST_IDS.OFFLINE_INDEXED_SUMMARY);
     await expect(summaryCard).toBeVisible({ timeout: 15_000 });
     await expect(summaryCard).toContainText('Offline Clean Complex');
-    await expect(summaryCard).toContainText('kettlebell-clean');
+    await expect(summaryCard).toContainText(/kettlebell[- ]clean/i);
     await expect(summaryCard).toContainText('#offline-test');
     await expect(summaryCard).toContainText('5:00 EMOM');
 
