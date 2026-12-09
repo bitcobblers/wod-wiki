@@ -11,8 +11,10 @@
  */
 
 import {
+  MetricType,
   blockContentId,
   isNonPublishableNotebook,
+  isNotebookTag,
   isPublishableNotebookLanding,
   notebookSlugFromId,
   toNotebookId,
@@ -24,8 +26,11 @@ import {
   type BlockIndexRow,
   type BlockRevision,
   type EventRecord,
+  type IMetric,
   type Note,
   type NoteBlock,
+  type NoteKind,
+  type NoteRevision,
   type NoteTelemetryBundle,
   type OverridePropertyKind,
   type Session,
@@ -39,13 +44,22 @@ import {
   SEED_REGISTERED_WIDGETS,
   SEED_SCHEMA,
   notebookSlugForChunkId,
+  type FeedHeadManifest,
+  type FeedHeadNotebookDigest,
   type ManifestChunk,
   type NotebookIndex,
+  type NotebookIndexDelta,
+  type NotebookIndexMeta,
+  type NotebookIndexPage,
+  type NotebookIndexPageRef,
   type NotebookIndexSummary,
   type NotebookOverrideEntry,
   type SeedManifest,
+  type SeedMetricValue,
   type SeedRecordRef,
+  type SeedRecordVersionRef,
   type SeedRow,
+  type SeedStatementSummary,
 } from '../seed/contract';
 import {
   listScopedPropertyOverrides,
@@ -53,7 +67,16 @@ import {
   resolveScopedPropertyCatalog,
 } from '../notebook/propertyInheritance';
 import { seedNoteId } from '../seed/runtime';
-import { assertNotebookIndex, assertSeedManifest, assertSeedRows } from '../seed/validation';
+import {
+  assertFeedHeadManifest,
+  assertNotebookIndex,
+  assertNotebookIndexDelta,
+  assertNotebookIndexMeta,
+  assertNotebookIndexPage,
+  assertSeedManifest,
+  assertSeedRecordRef,
+  assertSeedRows,
+} from '../seed/validation';
 import { composeNoteMarkdown, effortToMarkdown, equipmentToMarkdown, extractTypedTags, readFrontmatterMeta } from '../exchange';
 import { VERSION } from '../version';
 import { renderFeedLandingHtml, type LandingNotebook } from './landing';
@@ -68,6 +91,8 @@ import {
 import type { PublishTargetKind } from './publishTarget';
 
 export const PUBLISHED_FEED_META_KEY = 'publish:local-feed';
+export const DEFAULT_INDEX_PAGE_SIZE = 100;
+const MAX_RETAINED_DELTAS = 25;
 
 export interface PublishedFeedCheckpoint {
   key: typeof PUBLISHED_FEED_META_KEY;
@@ -79,6 +104,8 @@ export interface PublishedFeedCheckpoint {
   targetKind?: PublishTargetKind;
   manifestSha256: string;
   chunkShas: Record<string, string>;
+  notebookVersions?: Record<string, number>;
+  notebookShas?: Record<string, string>;
 }
 
 export interface PublishFeedOptions {
@@ -108,10 +135,13 @@ export interface PublishFeedOptions {
   recordCheckpoint?: boolean;
   /** Optional abort signal to cancel long-running feed compilation on timeout. */
   signal?: AbortSignal;
+  /** Page size for sharded `indexes/<slug>/p<k>.<sha8>.json` files (default 100). */
+  pageSize?: number;
 }
 
 export interface PublishFeedReport {
   manifest: SeedManifest;
+  head?: FeedHeadManifest;
   notebooks: string[];
   totalNotes: number;
   totalPublicSessions: number;
@@ -349,11 +379,181 @@ function repoReadmeMarkdown(
   });
 }
 
+function timerHintFromMetrics(metrics: readonly IMetric[]): string | undefined {
+  for (const m of metrics) {
+    if (m.type !== MetricType.Hint || typeof m.value !== 'string') continue;
+    switch (m.value) {
+      case 'workout.amrap':
+        return 'amrap';
+      case 'workout.emom':
+        return 'emom';
+      case 'workout.tabata':
+        return 'tabata';
+      case 'workout.for_time':
+        return 'for-time';
+      default:
+        break;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Extract compact `SeedStatementSummary[]` from all `wod` blocks in a Note
+ * using the shared parser and reference catalog so `indexes/` carries full
+ * workout search/filter facets without hydrating record JSONs.
+ */
+export function extractStatementSummaries(
+  content: string,
+  blocks: Record<string, NoteBlock>,
+  referenceIndex: ReferenceIndex,
+): SeedStatementSummary[] {
+  const summaries: SeedStatementSummary[] = [];
+  const sections = parseDocumentSections(content, { registeredWidgets: SEED_REGISTERED_WIDGETS });
+  const orderedBlocks = Object.values(blocks).sort((a, b) => a.from - b.from);
+
+  for (const block of orderedBlocks) {
+    if (block.kind !== 'wod') continue;
+    const section = sections.find((s) => s.from === block.from && s.to === block.to);
+    const scriptSource = section?.scriptBlock?.content ?? content.slice(block.from, block.to);
+    const parsed = parseScript(scriptSource, {
+      references: referenceIndex,
+      ...(block.sport ? { sport: block.sport } : {}),
+    });
+
+    for (const stmt of parsed.statements) {
+      const metricsArr: IMetric[] = Array.isArray(stmt.metrics)
+        ? stmt.metrics
+        : stmt.metrics?.toArray?.() ?? [];
+      const refs = extractStatementRefs([stmt]);
+
+      let effort: string | undefined = stmt.exerciseId || refs.efforts[0];
+      if (!effort) {
+        const effMetric = metricsArr.find((m) => m.type === MetricType.Effort);
+        if (effMetric && typeof effMetric.value === 'string') {
+          effort = referenceIndex.resolveEffort(effMetric.value)?.slug;
+        }
+      }
+
+      const equipmentSet = new Set<string>();
+      for (const rawEq of refs.equipment) {
+        const canonical = referenceIndex.resolveEquipment(rawEq)?.slug ?? rawEq;
+        if (canonical) equipmentSet.add(canonical);
+      }
+
+      let rounds: number | undefined;
+      let durationImage: string | undefined;
+      const timerHint = timerHintFromMetrics(metricsArr);
+      const compactMetrics: SeedMetricValue[] = [];
+
+      for (const m of metricsArr) {
+        if (m.type === MetricType.Hint || m.type === MetricType.Effort || m.type === MetricType.Equipment) {
+          continue;
+        }
+        if (m.type === MetricType.Rounds) {
+          if (typeof m.value === 'number' && Number.isFinite(m.value) && m.value >= 0) {
+            rounds = m.value;
+          } else if (typeof m.value === 'string' && m.value.trim()) {
+            compactMetrics.push({ type: 'rounds', value: m.value.trim() });
+          }
+          continue;
+        }
+        if (m.type === MetricType.Duration) {
+          if (typeof m.image === 'string' && m.image.trim()) {
+            durationImage = m.image.trim();
+          }
+          if (typeof m.value === 'number' && Number.isFinite(m.value)) {
+            compactMetrics.push({
+              type: 'duration',
+              value: m.value,
+              unit: m.unit ?? 'ms',
+            });
+          }
+          continue;
+        }
+        if (m.value !== null && typeof m.value === 'object' && 'amount' in m.value) {
+          const obj = m.value as { amount?: unknown; unit?: unknown };
+          if (typeof obj.amount === 'number' && Number.isFinite(obj.amount)) {
+            const unit = typeof obj.unit === 'string' && obj.unit ? obj.unit : m.unit;
+            compactMetrics.push({
+              type: String(m.type),
+              value: obj.amount,
+              ...(unit ? { unit } : {}),
+            });
+          }
+          continue;
+        }
+        if (typeof m.value === 'number' && Number.isFinite(m.value)) {
+          compactMetrics.push({
+            type: String(m.type),
+            value: m.value,
+            ...(m.unit ? { unit: m.unit } : {}),
+          });
+        } else if (typeof m.value === 'string' && m.value.trim()) {
+          compactMetrics.push({
+            type: String(m.type),
+            value: m.value.trim(),
+            ...(m.unit ? { unit: m.unit } : {}),
+          });
+        }
+      }
+
+      const timer = timerHint ?? durationImage;
+      if (!effort && equipmentSet.size === 0 && compactMetrics.length === 0 && rounds === undefined && !timer) {
+        continue;
+      }
+
+      summaries.push({
+        blockId: block.id,
+        ...(effort ? { effort } : {}),
+        ...(equipmentSet.size > 0 ? { equipment: [...equipmentSet] } : {}),
+        ...(compactMetrics.length > 0 ? { metrics: compactMetrics } : {}),
+        ...(rounds !== undefined ? { rounds } : {}),
+        ...(timer ? { timer } : {}),
+      });
+    }
+  }
+
+  return summaries;
+}
+
+export function extractTagsForSeedRecord(content: string, explicitTags?: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed || isNotebookTag(trimmed) || trimmed.startsWith('notebook/') || trimmed === 'preview:remote') {
+      return;
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  };
+  for (const t of explicitTags ?? []) push(t);
+  for (const t of extractTypedTags(content)) push(t.label);
+  return out;
+}
+
+export function sortSeedRecordsNewestFirst(records: readonly SeedRecordRef[]): SeedRecordRef[] {
+  return [...records].sort((a, b) => {
+    const dateDiff = (b.date ?? 0) - (a.date ?? 0);
+    if (dateDiff !== 0) return dateDiff;
+    return a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0;
+  });
+}
+
+function normalizeNoteKind(raw: unknown): NoteKind {
+  if (typeof raw === 'string' && raw.trim()) return raw.trim() as NoteKind;
+  return 'note';
+}
+
 async function compileSeedRowForNote(params: {
   notePath: string;
   content: string;
   title: string;
   createdAt: number;
+  version?: number;
   routeId?: string;
   sourceId?: string;
   publicSessions: Session[];
@@ -366,6 +566,7 @@ async function compileSeedRowForNote(params: {
     content,
     title,
     createdAt,
+    version = 1,
     routeId,
     sourceId,
     publicSessions,
@@ -529,7 +730,7 @@ async function compileSeedRowForNote(params: {
     blockEquipment,
     uuid,
     commit: '',
-    version: 1,
+    version,
     ...(telemetry ? { telemetry } : {}),
   };
 
@@ -541,6 +742,7 @@ interface CollectedPublicData {
   publicSessionsByNote: Map<string, Session[]>;
   eventsBySession: Map<string, EventRecord[]>;
   revisionsByKey: Map<string, BlockRevision>;
+  noteRevisionsByNote: Map<string, NoteRevision[]>;
   efforts: IEffort[];
   equipment: IEquipment[];
   notesById: Map<string, Note>;
@@ -554,6 +756,12 @@ async function collectPublicStorageState(
   let allLinks: Array<{ notebookId: string; targetKind: string; targetId: string; noteId: string }> = [];
   try {
     allLinks = await storage.readonly('notebook_links').getAll();
+  } catch {
+    // Optional store on lightweight mocks
+  }
+  let allNoteRevisions: NoteRevision[] = [];
+  try {
+    allNoteRevisions = await storage.readonly('note_revisions').getAll();
   } catch {
     // Optional store on lightweight mocks
   }
@@ -672,6 +880,16 @@ async function collectPublicStorageState(
     revisionsByKey.set(`${rev.noteId}\u0000${rev.blockId}\u0000${rev.version}`, rev);
   }
 
+  const noteRevisionsByNote = new Map<string, NoteRevision[]>();
+  for (const nr of allNoteRevisions) {
+    const list = noteRevisionsByNote.get(nr.noteId) ?? [];
+    list.push(nr);
+    noteRevisionsByNote.set(nr.noteId, list);
+  }
+  for (const list of noteRevisionsByNote.values()) {
+    list.sort((a, b) => a.version - b.version);
+  }
+
   const isCheckpoint = (v: unknown): v is PublishedFeedCheckpoint =>
     typeof v === 'object' && v !== null && 'key' in v && v.key === PUBLISHED_FEED_META_KEY;
   const storedCheckpoint = isCheckpoint(storedMeta) ? storedMeta : undefined;
@@ -681,6 +899,7 @@ async function collectPublicStorageState(
     publicSessionsByNote,
     eventsBySession,
     revisionsByKey,
+    noteRevisionsByNote,
     efforts,
     equipment,
     notesById,
@@ -691,11 +910,19 @@ async function collectPublicStorageState(
 /** Persist the published-feed checkpoint in the `meta` store after a successful publish/export. */
 export async function recordPublishedFeedCheckpoint(
   storage: IStorage,
-  report: Pick<PublishFeedReport, 'manifest' | 'manifestSha256'>,
+  report: Pick<PublishFeedReport, 'manifest' | 'head' | 'manifestSha256'>,
   meta?: { targetKind?: PublishTargetKind; exportedAt?: string },
 ): Promise<void> {
   const chunkShas: Record<string, string> = {};
   for (const c of report.manifest.chunks) chunkShas[c.id] = c.sha256;
+  const notebookVersions: Record<string, number> = {};
+  const notebookShas: Record<string, string> = {};
+  if (report.head) {
+    for (const [slug, digest] of Object.entries(report.head.notebooks)) {
+      notebookVersions[slug] = digest.version;
+      notebookShas[slug] = digest.indexSha256;
+    }
+  }
   const exportedAt = meta?.exportedAt ?? report.manifest.builtAt;
   const cp: PublishedFeedCheckpoint = {
     key: PUBLISHED_FEED_META_KEY,
@@ -705,10 +932,85 @@ export async function recordPublishedFeedCheckpoint(
     ...(meta?.targetKind ? { targetKind: meta.targetKind } : {}),
     manifestSha256: report.manifestSha256,
     chunkShas,
+    ...(Object.keys(notebookVersions).length > 0 ? { notebookVersions, notebookShas } : {}),
   };
   await storage.transaction(['meta'], 'readwrite', async (tx) => {
     await tx.readwrite('meta').put(cp);
   });
+}
+
+interface PriorTreeNotebookState {
+  digest?: FeedHeadNotebookDigest;
+  recordsByUuid: Map<string, SeedRecordRef>;
+}
+
+async function readPriorTreeState(
+  tree: FeedTreeReader,
+  artifactPrefix: string,
+): Promise<{ head?: FeedHeadManifest; bySlug: Map<string, PriorTreeNotebookState> }> {
+  const bySlug = new Map<string, PriorTreeNotebookState>();
+  let head: FeedHeadManifest | undefined;
+  try {
+    const rawHead = decodeUtf8(await tree.read(`${artifactPrefix}head.json`));
+    head = assertFeedHeadManifest(JSON.parse(rawHead));
+  } catch {
+    head = undefined;
+  }
+
+  if (head) {
+    for (const [slug, digest] of Object.entries(head.notebooks)) {
+      const recordsByUuid = new Map<string, SeedRecordRef>();
+      try {
+        const rawMeta = decodeUtf8(await tree.read(`${artifactPrefix}indexes/${slug}/meta.json`));
+        const meta = assertNotebookIndexMeta(JSON.parse(rawMeta));
+        for (const pageRef of meta.pages) {
+          const rawPage = decodeUtf8(await tree.read(`${artifactPrefix}${pageRef.path}`));
+          const page = assertNotebookIndexPage(JSON.parse(rawPage));
+          for (const rec of page.records) {
+            recordsByUuid.set(rec.uuid, rec);
+          }
+        }
+      } catch {
+        // Fallback to legacy single index if sharded pages aren't readable
+        try {
+          const rawLegacy = decodeUtf8(await tree.read(`${artifactPrefix}indexes/notebooks/notebook.${slug}.json`));
+          const legacy = assertNotebookIndex(JSON.parse(rawLegacy));
+          for (const rec of legacy.records) {
+            recordsByUuid.set(rec.uuid, rec);
+          }
+        } catch {
+          // Ignore missing prior records
+        }
+      }
+      bySlug.set(slug, { digest, recordsByUuid });
+    }
+  }
+  return { head, bySlug };
+}
+
+async function computeContiguousDeltaFloor(
+  tree: FeedTreeReader,
+  artifactPrefix: string,
+  slug: string,
+  latestVersion: number,
+): Promise<number> {
+  let floor = latestVersion;
+  for (let v = latestVersion; v > 1 && latestVersion - v < MAX_RETAINED_DELTAS; v--) {
+    const deltaPath = `${artifactPrefix}deltas/${slug}/v${v}.json`;
+    try {
+      const raw = decodeUtf8(await tree.read(deltaPath));
+      const parsed = assertNotebookIndexDelta(JSON.parse(raw));
+      if (parsed.toVersion !== v || parsed.fromVersion >= v) break;
+      floor = parsed.fromVersion;
+      if (parsed.fromVersion < v - 1) {
+        // Jump across multi-step delta if emitted
+        v = parsed.fromVersion + 1;
+      }
+    } catch {
+      break;
+    }
+  }
+  return floor;
 }
 
 export async function publishFeedFromStorage(
@@ -741,9 +1043,12 @@ export async function publishFeedFromStorage(
   const nextVersion = options.version ?? ((state.storedCheckpoint?.version ?? 0) + 1);
   const builtAt = options.builtAt ?? new Date().toISOString();
   const artifactPrefix = layout === 'repository' ? 'dist/' : '';
+  const pageSize = Math.max(1, options.pageSize ?? DEFAULT_INDEX_PAGE_SIZE);
+  const priorTreeState = await readPriorTreeState(tree, artifactPrefix);
 
   const manifestChunks: ManifestChunk[] = [];
   const manifestNotebooks: NotebookIndexSummary[] = [];
+  const headNotebooks: Record<string, FeedHeadNotebookDigest> = {};
   const landingNotebooks: LandingNotebook[] = [];
   const referencedUserEfforts = new Set<string>();
   const referencedUserEquipment = new Set<string>();
@@ -758,6 +1063,7 @@ export async function publishFeedFromStorage(
   for (const notebookSlug of sortedSlugs) {
     const group = state.notebooks.get(notebookSlug)!;
     const chunkId = `notebook.${notebookSlug}`;
+    const canonicalNbId = toNotebookId(notebookSlug);
     const usedStems = new Set<string>();
     const rows: SeedRow[] = [];
     const records: SeedRecordRef[] = [];
@@ -765,6 +1071,7 @@ export async function publishFeedFromStorage(
     const nbReferencedEfforts = new Set<string>();
     const nbReferencedEquipment = new Set<string>();
     const nbReferencedTags = new Set<string>();
+    const priorNbState = priorTreeState.bySlug.get(notebookSlug);
 
     if (layout === 'repository') {
       const readmeMd = group.landing
@@ -799,14 +1106,28 @@ export async function publishFeedFromStorage(
         return userPinned.length === 0 || userPinned.includes(targetNbId);
       });
       totalPublicSessions += publicSessions.length;
+
+      const currentVersion = note.sourceRevision ?? 1;
+      const noteRevs = (state.noteRevisionsByNote.get(note.id) ?? []).filter(
+        (rev) => rev.version < currentVersion,
+      );
+      const snapshotVersionSet = new Set(noteRevs.map((r) => r.version));
+      const currentSessions = publicSessions.filter(
+        (s) =>
+          s.noteSourceRevision === undefined ||
+          s.noteSourceRevision >= currentVersion ||
+          !snapshotVersionSet.has(s.noteSourceRevision),
+      );
+
       const { row, uuid, companionBundle } = await compileSeedRowForNote({
         notePath,
         content: contentForSeed,
         title: note.title || stem,
         createdAt: note.date ?? note.createdAt,
+        version: currentVersion,
         routeId: `${notebookSlug}/${stem}`,
         sourceId: `notebook:${notebookSlug}/${stem}`,
-        publicSessions,
+        publicSessions: currentSessions,
         eventsBySession: state.eventsBySession,
         revisionsByKey: state.revisionsByKey,
         referenceIndex,
@@ -829,11 +1150,16 @@ export async function publishFeedFromStorage(
 
       rows.push(row);
 
-      // Write source .md and optional .jsonl at root (and inside dist/ for compiled records)
+      // Write source .md, legacy .json, latest records/<uuid>.json, and immutable records/<uuid>@v<n>.json
       await tree.write(notePath, encodeUtf8(portableMd));
-      const recordRelPath = notePath.replace(/\.md$/, '.json');
+      const legacyRecordRelPath = notePath.replace(/\.md$/, '.json');
+      const latestRecordRelPath = `records/${uuid}.json`;
+      const versionedRecordRelPath = `records/${uuid}@v${currentVersion}.json`;
       const recordBytes = encodeUtf8(JSON.stringify(row, null, 2));
-      await tree.write(`${artifactPrefix}${recordRelPath}`, recordBytes);
+      const recordSha = await sha256HexAsync(recordBytes);
+      await tree.write(`${artifactPrefix}${legacyRecordRelPath}`, recordBytes);
+      await tree.write(`${artifactPrefix}${latestRecordRelPath}`, recordBytes);
+      await tree.write(`${artifactPrefix}${versionedRecordRelPath}`, recordBytes);
 
       if (companionBundle) {
         const jsonlText = serializeNoteBundleToJsonl(companionBundle) + '\n';
@@ -843,22 +1169,83 @@ export async function publishFeedFromStorage(
         }
       }
 
-      records.push({
+      // Preserve historical versions from note_revisions + prior tree versions referenced by public sessions or history
+      const versionRefsMap = new Map<number, SeedRecordVersionRef>();
+      for (const rev of noteRevs) {
+        const revSessions = publicSessions.filter((s) => s.noteSourceRevision === rev.version);
+        const revCompiled = await compileSeedRowForNote({
+          notePath,
+          content: rev.rawContent,
+          title: rev.title || note.title || stem,
+          createdAt: rev.savedAt ?? note.date ?? note.createdAt,
+          version: rev.version,
+          routeId: `${notebookSlug}/${stem}`,
+          sourceId: `notebook:${notebookSlug}/${stem}`,
+          publicSessions: revSessions,
+          eventsBySession: state.eventsBySession,
+          revisionsByKey: state.revisionsByKey,
+          referenceIndex,
+        });
+        const histPath = `records/${uuid}@v${rev.version}.json`;
+        const histBytes = encodeUtf8(JSON.stringify(revCompiled.row, null, 2));
+        const histSha = await sha256HexAsync(histBytes);
+        await tree.write(`${artifactPrefix}${histPath}`, histBytes);
+        versionRefsMap.set(rev.version, {
+          version: rev.version,
+          commit: '',
+          sha256: histSha,
+          recordPath: histPath,
+          savedAt: rev.savedAt,
+        });
+      }
+      const priorRef = priorNbState?.recordsByUuid.get(uuid);
+      for (const priorVer of priorRef?.versions ?? []) {
+        if (priorVer.version >= currentVersion || versionRefsMap.has(priorVer.version)) continue;
+        try {
+          await tree.read(`${artifactPrefix}${priorVer.recordPath}`);
+          versionRefsMap.set(priorVer.version, priorVer);
+        } catch {
+          // Historical artifact not present in tree; skip dangling ref
+        }
+      }
+      versionRefsMap.set(currentVersion, {
+        version: currentVersion,
+        commit: '',
+        sha256: recordSha,
+        recordPath: versionedRecordRelPath,
+        ...(note.date !== undefined || note.createdAt !== undefined ? { savedAt: note.date ?? note.createdAt } : {}),
+      });
+      const versions = [...versionRefsMap.values()].sort((a, b) => a.version - b.version);
+
+      const tags = extractTagsForSeedRecord(note.rawContent, note.tags);
+      const efforts = [...new Set(row.blockEfforts.map((e) => e.effortSlug))];
+      const equipment = [...new Set(row.blockEquipment.map((e) => e.equipmentSlug))];
+      const statements = extractStatementSummaries(contentForSeed, row.blocks, referenceIndex);
+      const noteKind = normalizeNoteKind(note.type);
+
+      const recordRef: SeedRecordRef = assertSeedRecordRef({
         uuid,
         path: notePath,
-        recordPath: recordRelPath,
+        recordPath: versionedRecordRelPath,
         commit: '',
-        version: note.sourceRevision ?? 1,
-        sha256: await sha256HexAsync(recordBytes),
+        version: currentVersion,
+        sha256: recordSha,
         title: note.title || stem,
         ...(note.date !== undefined ? { date: note.date } : {}),
+        type: noteKind,
+        ...(tags.length > 0 ? { tags } : {}),
+        ...(efforts.length > 0 ? { efforts } : {}),
+        ...(equipment.length > 0 ? { equipment } : {}),
+        ...(statements.length > 0 ? { statements } : {}),
+        versions,
       });
+      records.push(recordRef);
 
       landingNotes.push({
         title: note.title || stem,
         path: notePath,
         date: note.date,
-        recordPath: recordRelPath,
+        recordPath: versionedRecordRelPath,
         content: note.rawContent,
         publicSessions: publicSessions.length,
       });
@@ -919,13 +1306,134 @@ export async function publishFeedFromStorage(
       }
     }
 
+    const sortedRecords = sortSeedRecordsNewestFirst(records);
+
+    // Emit T2 sharded index artifacts: indexes/<slug>/meta.json + p<k>.<sha8>.json
+    const pageRefs: NotebookIndexPageRef[] = [];
+    for (let pageIdx = 0; pageIdx * pageSize < sortedRecords.length; pageIdx++) {
+      const pageRecords = sortedRecords.slice(pageIdx * pageSize, (pageIdx + 1) * pageSize);
+      const pagePayload: NotebookIndexPage = {
+        notebookId: canonicalNbId,
+        page: pageIdx,
+        records: pageRecords,
+      };
+      assertNotebookIndexPage(pagePayload);
+      const pageBytes = encodeUtf8(JSON.stringify(pagePayload));
+      const pageSha = await sha256HexAsync(pageBytes);
+      const pageRelPath = `indexes/${notebookSlug}/p${pageIdx}.${pageSha.slice(0, 8)}.json`;
+      await tree.write(`${artifactPrefix}${pageRelPath}`, pageBytes);
+      pageRefs.push({
+        page: pageIdx,
+        path: pageRelPath,
+        sha256: pageSha,
+        count: pageRecords.length,
+        bytes: pageBytes.byteLength,
+      });
+    }
+
+    const overridesSha256 =
+      nbOverrideEntries.length > 0
+        ? await sha256HexAsync(encodeUtf8(JSON.stringify(nbOverrideEntries)))
+        : undefined;
+    const indexSha256 = await sha256HexAsync(
+      encodeUtf8(
+        JSON.stringify({
+          pages: pageRefs.map((p) => p.sha256),
+          overridesSha256: overridesSha256 ?? null,
+        }),
+      ),
+    );
+
+    // Diff against prior manifest/tree state to compute per-notebook version and deltas/<slug>/v<n>.json
+    let nbVersion: number;
+    let latestDelta: string | undefined;
+    let deltaFloor: number;
+
+    if (priorNbState?.digest) {
+      const priorDigest = priorNbState.digest;
+      const unchanged =
+        priorDigest.indexSha256 === indexSha256 &&
+        priorDigest.overridesSha256 === overridesSha256;
+      if (unchanged) {
+        nbVersion = priorDigest.version;
+        latestDelta = priorDigest.latestDelta;
+        deltaFloor = priorDigest.deltaFloor ?? nbVersion;
+      } else {
+        nbVersion = priorDigest.version + 1;
+        const upsert: SeedRecordRef[] = [];
+        const nextUuidSet = new Set<string>();
+        for (const rec of sortedRecords) {
+          nextUuidSet.add(rec.uuid);
+          const prev = priorNbState.recordsByUuid.get(rec.uuid);
+          if (!prev || JSON.stringify(prev) !== JSON.stringify(rec)) {
+            upsert.push(rec);
+          }
+        }
+        const remove: string[] = [];
+        for (const prevUuid of priorNbState.recordsByUuid.keys()) {
+          if (!nextUuidSet.has(prevUuid)) remove.push(prevUuid);
+        }
+        const delta: NotebookIndexDelta = {
+          notebookId: canonicalNbId,
+          fromVersion: priorDigest.version,
+          toVersion: nbVersion,
+          builtAt,
+          upsert,
+          remove,
+          ...(nbOverrideEntries.length > 0 || priorDigest.overridesSha256 !== overridesSha256
+            ? { overrides: nbOverrideEntries }
+            : {}),
+        };
+        assertNotebookIndexDelta(delta);
+        const deltaRelPath = `deltas/${notebookSlug}/v${nbVersion}.json`;
+        await tree.write(`${artifactPrefix}${deltaRelPath}`, encodeUtf8(JSON.stringify(delta, null, 2) + '\n'));
+        latestDelta = deltaRelPath;
+        deltaFloor = await computeContiguousDeltaFloor(tree, artifactPrefix, notebookSlug, nbVersion);
+      }
+    } else {
+      const cpVer = state.storedCheckpoint?.notebookVersions?.[notebookSlug];
+      const cpSha = state.storedCheckpoint?.notebookShas?.[notebookSlug];
+      nbVersion = cpVer !== undefined ? (cpSha === indexSha256 ? cpVer : cpVer + 1) : 1;
+      deltaFloor = nbVersion;
+    }
+
+    const nbMeta: NotebookIndexMeta = {
+      notebookId: canonicalNbId,
+      slug: notebookSlug,
+      version: nbVersion,
+      indexSha256,
+      ...(overridesSha256 ? { overridesSha256 } : {}),
+      count: sortedRecords.length,
+      pages: pageRefs,
+      ...(nbOverrideEntries.length > 0 ? { overrides: nbOverrideEntries } : {}),
+      updatedAt: builtAt,
+    };
+    assertNotebookIndexMeta(nbMeta);
+    await tree.write(
+      `${artifactPrefix}indexes/${notebookSlug}/meta.json`,
+      encodeUtf8(JSON.stringify(nbMeta, null, 2) + '\n'),
+    );
+
+    headNotebooks[notebookSlug] = {
+      slug: notebookSlug,
+      notebookId: canonicalNbId,
+      version: nbVersion,
+      indexSha256,
+      ...(overridesSha256 ? { overridesSha256 } : {}),
+      count: sortedRecords.length,
+      pages: pageRefs.length,
+      ...(latestDelta ? { latestDelta } : {}),
+      deltaFloor,
+      updatedAt: builtAt,
+    };
+
     const indexPath = `indexes/notebooks/${chunkId}.json`;
     const summary: NotebookIndexSummary = {
       notebookId: chunkId,
       label: group.label,
       category: notebookSlugForChunkId(chunkId),
       indexPath,
-      version: nextVersion,
+      version: nbVersion,
       commit: '',
       updatedAt: builtAt,
       builtAt,
@@ -938,7 +1446,7 @@ export async function publishFeedFromStorage(
     };
     const notebookIndex: NotebookIndex = {
       ...summary,
-      records,
+      records: sortedRecords,
       ...(nbOverrideEntries.length > 0 ? { overrides: nbOverrideEntries } : {}),
     };
     assertNotebookIndex(notebookIndex);
@@ -1106,8 +1614,19 @@ export async function publishFeedFromStorage(
   const manifestSha256 = await sha256HexAsync(manifestBytes);
   await tree.write(`${artifactPrefix}manifest.json`, manifestBytes);
 
+  const head: FeedHeadManifest = {
+    schema: SEED_SCHEMA,
+    feedVersion: nextVersion,
+    manifestSha256,
+    builtAt,
+    notebooks: headNotebooks,
+  };
+  assertFeedHeadManifest(head);
+  await tree.write(`${artifactPrefix}head.json`, encodeUtf8(JSON.stringify(head, null, 2) + '\n'));
+
   const report: PublishFeedReport = {
     manifest,
+    head,
     notebooks: sortedSlugs,
     totalNotes,
     totalPublicSessions,

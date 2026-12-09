@@ -229,6 +229,176 @@ describe('wod server live Feed publishing & /feed/* serving', () => {
       const nbRes = await handler(new Request('https://wod.wiki/@coach-alex/benchmarks'));
       expect(nbRes.status).toBe(200);
       expect(await nbRes.text()).toContain('<title>Cloud SPA</title>');
+
+      // Cloud feed head.json carries dynamic-delta capability + ETag
+      const cloudHeadRes = await handler(new Request('https://wod.wiki/@coach-alex/feed/head.json'));
+      expect(cloudHeadRes.status).toBe(200);
+      expect(cloudHeadRes.headers.get('cache-control')).toBe('no-cache');
+      const cloudHead = (await cloudHeadRes.json()) as { capabilities?: string[] };
+      expect(cloudHead.capabilities).toContain('dynamic-delta');
+    } finally {
+      await cliDb.close();
+      if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('serves /feed/* with strong ETag + 304, Cache-Control tiers, dynamic-delta capability, and GET /feed/deltas/<slug>?since=<v>', async () => {
+    const tmpRoot = join(process.cwd(), 'temp-server-feed-etag-delta-test');
+    rmSync(tmpRoot, { recursive: true, force: true });
+    mkdirSync(join(tmpRoot, 'dist'), { recursive: true });
+    writeFileSync(join(tmpRoot, 'dist', 'index.html'), '<!doctype html><title>SPA</title>', 'utf8');
+
+    const dbPath = join(tmpRoot, 'server.db');
+    const feedDir = join(tmpRoot, 'published-feed');
+    const cliDb = await openCliDb(dbPath, { initialize: true });
+
+    try {
+      const handler = createHandler(cliDb.db, {
+        playgroundDist: join(tmpRoot, 'dist'),
+        feedDir,
+      });
+
+      await setNotebookPublic(cliDb.storage, 'notebook/benchmarks', true);
+      const franId = '01950000-0000-7000-8000-000000000701';
+      const raw1 = '# Fran\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n';
+      const blocks1 = reconcileNoteBlocks(raw1, { sourceRevision: 1 });
+      await cliDb.storage.readwrite('notes').put({
+        id: franId,
+        title: 'Fran',
+        rawContent: raw1,
+        sourceRevision: 1,
+        blocks: blocks1,
+        date: Date.parse('2026-11-10T12:00:00Z'),
+        createdAt: 1000,
+        notebookId: 'notebook/benchmarks',
+        seedOrigin: 'user',
+      });
+
+      // Publish v1
+      const pub1 = await handler(
+        new Request('http://localhost:3000/api/v1/feed/publish', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'ETag Feed' }),
+        }),
+      );
+      expect(pub1.status).toBe(200);
+
+      // head.json: Cache-Control: no-cache, capabilities: ['dynamic-delta'], ETag + 304
+      const headRes = await handler(new Request('http://localhost:3000/feed/head.json'));
+      expect(headRes.status).toBe(200);
+      expect(headRes.headers.get('cache-control')).toBe('no-cache');
+      const headEtag = headRes.headers.get('etag');
+      expect(headEtag).toMatch(/^"[0-9a-f]{64}"$/);
+      const headJson = (await headRes.json()) as {
+        capabilities?: string[];
+        notebooks: Record<string, { version: number; deltaFloor?: number }>;
+      };
+      expect(headJson.capabilities).toEqual(['dynamic-delta']);
+      expect(headJson.notebooks.benchmarks?.version).toBe(1);
+
+      const head304 = await handler(
+        new Request('http://localhost:3000/feed/head.json', {
+          headers: { 'if-none-match': headEtag! },
+        }),
+      );
+      expect(head304.status).toBe(304);
+
+      // manifest.json: Cache-Control: no-cache, ETag + 304
+      const manifestRes = await handler(new Request('http://localhost:3000/feed/manifest.json'));
+      expect(manifestRes.status).toBe(200);
+      expect(manifestRes.headers.get('cache-control')).toBe('no-cache');
+      const manifestEtag = manifestRes.headers.get('etag');
+      expect(manifestEtag).toMatch(/^"[0-9a-f]{64}"$/);
+      const manifest304 = await handler(
+        new Request('http://localhost:3000/feed/manifest.json', {
+          headers: { 'if-none-match': manifestEtag! },
+        }),
+      );
+      expect(manifest304.status).toBe(304);
+
+      // Sharded page p0.<sha8>.json + versioned record <uuid>@v1.json: immutable Cache-Control
+      const metaRes = await handler(new Request('http://localhost:3000/feed/indexes/benchmarks/meta.json'));
+      expect(metaRes.status).toBe(200);
+      expect(metaRes.headers.get('cache-control')).toBe('no-cache');
+      const meta = (await metaRes.json()) as {
+        pages: Array<{ path: string }>;
+      };
+      const pagePath = meta.pages[0]!.path;
+      const pageRes = await handler(new Request(`http://localhost:3000/feed/${pagePath}`));
+      expect(pageRes.status).toBe(200);
+      expect(pageRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+      const pageJson = (await pageRes.json()) as {
+        records: Array<{ uuid: string; recordPath: string }>;
+      };
+      const recordPath = pageJson.records[0]!.recordPath;
+      expect(recordPath).toMatch(/^records\/.+@v1\.json$/);
+      const verRecRes = await handler(new Request(`http://localhost:3000/feed/${recordPath}`));
+      expect(verRecRes.status).toBe(200);
+      expect(verRecRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+      const latestRecRes = await handler(
+        new Request(`http://localhost:3000/feed/records/${pageJson.records[0]!.uuid}.json`),
+      );
+      expect(latestRecRes.status).toBe(200);
+      expect(latestRecRes.headers.get('cache-control')).toBe('no-cache');
+
+      // Mutate Fran -> publish v2, then add Diane -> publish v3
+      const raw2 = '# Fran\n\n```time\n21-15-9\n  Thrusters 115lb\n  Pull-ups\n```\n';
+      await cliDb.storage.readwrite('notes').put({
+        id: franId,
+        title: 'Fran',
+        rawContent: raw2,
+        sourceRevision: 2,
+        blocks: reconcileNoteBlocks(raw2, { sourceRevision: 2 }),
+        date: Date.parse('2026-11-10T12:00:00Z'),
+        createdAt: 1000,
+        notebookId: 'notebook/benchmarks',
+        seedOrigin: 'user',
+      });
+      await handler(new Request('http://localhost:3000/api/v1/feed/publish', { method: 'POST' }));
+
+      const dianeId = '01950000-0000-7000-8000-000000000702';
+      const dianeRaw = '# Diane\n\n```time\n21-15-9\n  Deadlifts 225lb\n```\n';
+      await cliDb.storage.readwrite('notes').put({
+        id: dianeId,
+        title: 'Diane',
+        rawContent: dianeRaw,
+        sourceRevision: 1,
+        blocks: reconcileNoteBlocks(dianeRaw, { sourceRevision: 1 }),
+        date: Date.parse('2026-11-11T12:00:00Z'),
+        createdAt: 2000,
+        notebookId: 'notebook/benchmarks',
+        seedOrigin: 'user',
+      });
+      await handler(new Request('http://localhost:3000/api/v1/feed/publish', { method: 'POST' }));
+
+      // GET /feed/deltas/benchmarks?since=1 merges v2 + v3 -> fromVersion=1, toVersion=3
+      const mergedRes = await handler(new Request('http://localhost:3000/feed/deltas/benchmarks?since=1'));
+      expect(mergedRes.status).toBe(200);
+      expect(mergedRes.headers.get('cache-control')).toBe('no-cache');
+      const mergedEtag = mergedRes.headers.get('etag');
+      expect(mergedEtag).toMatch(/^"[0-9a-f]{64}"$/);
+      const merged = (await mergedRes.json()) as {
+        fromVersion: number;
+        toVersion: number;
+        upsert: Array<{ title?: string; version: number }>;
+        remove: string[];
+      };
+      expect(merged.fromVersion).toBe(1);
+      expect(merged.toVersion).toBe(3);
+      expect(merged.upsert.map((r) => r.title).sort()).toEqual(['Diane', 'Fran']);
+      expect(merged.remove).toEqual([]);
+
+      const merged304 = await handler(
+        new Request('http://localhost:3000/feed/deltas/benchmarks?since=1', {
+          headers: { 'if-none-match': mergedEtag! },
+        }),
+      );
+      expect(merged304.status).toBe(304);
+
+      // ?since=0 is below deltaFloor (1) -> returns 404 so clients fall back to sharded pages
+      const belowFloorRes = await handler(new Request('http://localhost:3000/feed/deltas/benchmarks?since=0'));
+      expect(belowFloorRes.status).toBe(404);
     } finally {
       await cliDb.close();
       if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true });

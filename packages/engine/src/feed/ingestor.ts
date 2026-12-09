@@ -25,6 +25,7 @@ import {
   type EventRecord,
   type Note,
   type NoteBlock,
+  type NoteKind,
   type NoteProvenance,
   type NoteTag,
   type NoteTelemetryBundle,
@@ -43,6 +44,7 @@ import {
 import type { IReadWriteStore, IStorage } from '@bitcobblers/wod-wiki-storage';
 import { notebookOfItem, notebooksOfItem } from '@bitcobblers/wod-wiki-wql';
 import { getNoteNotebooks, makeNotebookLinkId } from '../notebook/membership';
+import { snapshotNoteRevisionIfHasSessionsInTx } from '../notebook/schedule';
 import {
   composeNoteMarkdown,
   csvToTelemetryBundle,
@@ -52,9 +54,24 @@ import {
   readFrontmatterMeta,
   telemetryBundleToCsv,
 } from '../exchange';
-import { SEED_REGISTERED_WIDGETS, type NotebookIndex, type SeedRecordRef, type SeedRow } from '../seed/contract';
+import {
+  SEED_REGISTERED_WIDGETS,
+  notebookSlugForChunkId,
+  type NotebookIndex,
+  type NotebookOverrideEntry,
+  type SeedRecordRef,
+  type SeedRow,
+  type SeedStatementSummary,
+} from '../seed/contract';
 import { seedNoteId } from '../seed/runtime';
 import { assertNotebookIndex, assertSeedRow } from '../seed/validation';
+import {
+  advanceFeedNoteRevisionInTx,
+  applyNotebookIndexOverrides,
+  reconcileRemovedFeedNoteIdsInTx,
+  reconcileRemovedFeedRecords,
+  type RetentionNote,
+} from './lifecycle';
 import { decodeUtf8, FeedTreeError, type FeedTreeReader, type FetchLike } from './tree';
 
 function mintUuidV4(): string {
@@ -603,11 +620,6 @@ export async function cloneRemoteRecord(
   return clonedNote;
 }
 
-type RetentionNote = Note & {
-  retention?: 'indexed' | 'cached' | 'schedule-pinned' | 'session-pinned';
-  upstreamStatus?: 'live' | 'unsubscribed' | 'removed';
-};
-
 async function clearRowsByNoteIndex<T>(
   store: IReadWriteStore<T>,
   noteId: string,
@@ -665,7 +677,7 @@ export async function materializeCachedRemoteRecord(
   const now = Date.now();
 
   return storage.transaction(
-    ['notes', 'block_revisions', 'block_index', 'block_efforts', 'block_equipment', 'tags', 'note_tags'],
+    ['notes', 'block_revisions', 'note_revisions', 'sessions', 'block_index', 'block_efforts', 'block_equipment', 'tags', 'note_tags'],
     'readwrite',
     async (tx) => {
       const notesStore = tx.readwrite('notes');
@@ -673,12 +685,16 @@ export async function materializeCachedRemoteRecord(
       if (existing) {
         const isUserOwned =
           existing.seedOrigin !== 'seed' && existing.feedOrigin !== 'feed' && !existing.retention;
-        if (
-          isUserOwned ||
-          existing.retention === 'session-pinned' ||
-          existing.retention === 'schedule-pinned'
-        ) {
+        const isPinned = existing.retention === 'session-pinned' || existing.retention === 'schedule-pinned';
+        const isOutOfPhaseUpgrade =
+          isPinned &&
+          existing.bodyVersion !== undefined &&
+          version > existing.bodyVersion;
+        if (isUserOwned || (isPinned && !isOutOfPhaseUpgrade)) {
           return existing;
+        }
+        if (isOutOfPhaseUpgrade) {
+          await snapshotNoteRevisionIfHasSessionsInTx(tx, existing, now);
         }
         if (
           existing.rawContent === input.seedRow.content &&
@@ -687,10 +703,12 @@ export async function materializeCachedRemoteRecord(
         ) {
           if (
             existing.upstreamStatus !== (input.upstreamStatus ?? 'live') ||
+            existing.bodyVersion !== version ||
             (input.feedId && existing.feedSourceId !== input.feedId)
           ) {
             const refreshed: RetentionNote = {
               ...existing,
+              bodyVersion: version,
               ...(input.feedId ? { feedOrigin: 'feed', feedSourceId: input.feedId } : {}),
               upstreamStatus: input.upstreamStatus ?? 'live',
             };
@@ -701,7 +719,9 @@ export async function materializeCachedRemoteRecord(
         }
       }
 
-      const sourceRevision = existing ? existing.sourceRevision + 1 : 1;
+      const sourceRevision = existing
+        ? Math.max(existing.sourceRevision + 1, version)
+        : 1;
       const blocks: Record<string, NoteBlock> = {};
       const revisions: BlockRevision[] = [];
       const revStore = tx.readwrite('block_revisions');
@@ -753,12 +773,19 @@ export async function materializeCachedRemoteRecord(
         isStatic: true,
       }));
 
+      const nextRetention =
+        existing?.retention === 'session-pinned' || existing?.retention === 'schedule-pinned'
+          ? existing.retention
+          : (input.retention ?? 'cached');
       const cachedNote: RetentionNote = {
         id: canonicalId,
         title,
         rawContent: input.seedRow.content,
         sourceRevision,
+        bodyVersion: version,
         blocks,
+        ...(input.record?.type ? { type: input.record.type } : existing?.type ? { type: existing.type } : {}),
+        ...(input.record?.tags?.length ? { tags: [...input.record.tags] } : existing?.tags?.length ? { tags: [...existing.tags] } : {}),
         ...(input.record?.date !== undefined ? { date: input.record.date } : existing?.date !== undefined ? { date: existing.date } : {}),
         createdAt: existing?.createdAt ?? input.record?.date ?? now,
         ...(notebookId ? { notebookId, notebookIds: [notebookId] } : existing?.notebookId ? { notebookId: existing.notebookId } : {}),
@@ -769,7 +796,7 @@ export async function materializeCachedRemoteRecord(
         ...(commit ? { seedCommit: commit } : {}),
         sourceId: cachedSourceId,
         sourcePath: input.seedRow.path,
-        retention: input.retention ?? 'cached',
+        retention: nextRetention,
         upstreamStatus: input.upstreamStatus ?? 'live',
       };
 
@@ -813,6 +840,425 @@ export async function materializeCachedRemoteRecord(
       return cachedNote;
     },
   );
+}
+
+export const DEFAULT_METADATA_INGEST_BATCH_SIZE = 40;
+
+export interface IngestNotebookMetadataIndexInput {
+  feedId: string;
+  notebookId: string;
+  records: readonly SeedRecordRef[];
+  remove?: readonly string[];
+  liveUuids?: ReadonlySet<string>;
+  overrides?: readonly NotebookOverrideEntry[];
+  batchSize?: number;
+  importedAt?: number;
+  onBatch?: (progress: { processed: number; total: number }) => void;
+}
+
+export interface IngestNotebookMetadataIndexResult {
+  upsertedNotes: number;
+  updatedNotes: number;
+  snapshottedRevisions: number;
+  skippedUserOwned: number;
+  deletedNotes: number;
+  preservedPinned: number;
+  blockIndexRows: number;
+  blockEffortRows: number;
+  blockEquipmentRows: number;
+  noteTagRows: number;
+  overridesUpserted: number;
+  overridesDeleted: number;
+}
+
+function deriveNotebookSourceIdFromPath(path: string, nbSlug: string): string {
+  if (path.startsWith('markdown/notebooks/')) {
+    const rel = path.slice('markdown/notebooks/'.length).replace(/\.md$/i, '');
+    const segs = rel.split('/');
+    const stem = segs.at(-1) ?? '';
+    if (segs.length === 2 && stem.toLowerCase() === 'readme') {
+      return `notebook:${segs[0]}`;
+    }
+    return `notebook:${rel}`;
+  }
+  const stem = (path.split('/').at(-1) ?? 'note').replace(/\.md$/i, '');
+  return `notebook:${nbSlug}/${stem}`;
+}
+
+function summarizeStatementGroup(stmts: readonly SeedStatementSummary[]): string {
+  return stmts
+    .map((s) => {
+      const parts: string[] = [];
+      if (s.timer) parts.push(s.timer);
+      if (s.rounds !== undefined) parts.push(`${s.rounds} rounds`);
+      if (s.metrics?.length) {
+        for (const m of s.metrics) {
+          parts.push(m.unit ? `${m.value}${m.unit}` : String(m.value));
+        }
+      }
+      if (s.equipment?.length) parts.push(s.equipment.join(', '));
+      if (s.effort) parts.push(s.effort);
+      return parts.join(' ');
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function clearStaticRowsByNote<T extends { isStatic?: boolean }>(
+  store: IReadWriteStore<T>,
+  noteId: string,
+  keyOf: (row: T) => IDBValidKey | undefined,
+): Promise<void> {
+  let rows: T[];
+  try {
+    rows = await store.getAllFromIndex('by-note', noteId);
+  } catch {
+    rows = await store.getAll();
+  }
+  for (const row of rows) {
+    const rec = row as unknown as Record<string, unknown> | undefined;
+    if (!rec || rec['noteId'] !== noteId) continue;
+    if (row.isStatic === false) continue;
+    const key = keyOf(row);
+    if (key !== undefined) await store.delete(key);
+  }
+}
+
+/**
+ * Headless Metadata-Full / Body-Lazy index ingestion: writes lightweight `Note`
+ * stubs (`retention: 'indexed'`, `rawContent: ''`, `bodyVersion: undefined`,
+ * `sourceRevision: rec.version`, `type: rec.type ?? 'note'`, `tags: rec.tags`),
+ * `note_tags`, `block_efforts`, `block_equipment`, `block_index` summary rows,
+ * and `property_overrides` in micro-batches (default batch size 40) without
+ * needing `chunks/*.json`.
+ *
+ * Advances out-of-phase existing Notes via Decision-5 (`snapshotNoteRevisionIfHasSessionsInTx`
+ * before bumping `sourceRevision`, keeping `bodyVersion` at the cached body's version).
+ */
+export async function ingestNotebookMetadataIndex(
+  storage: IStorage,
+  input: IngestNotebookMetadataIndexInput,
+): Promise<IngestNotebookMetadataIndexResult> {
+  const result: IngestNotebookMetadataIndexResult = {
+    upsertedNotes: 0,
+    updatedNotes: 0,
+    snapshottedRevisions: 0,
+    skippedUserOwned: 0,
+    deletedNotes: 0,
+    preservedPinned: 0,
+    blockIndexRows: 0,
+    blockEffortRows: 0,
+    blockEquipmentRows: 0,
+    noteTagRows: 0,
+    overridesUpserted: 0,
+    overridesDeleted: 0,
+  };
+
+  const nbSlug = notebookSlugForChunkId(input.notebookId) ?? notebookSlugFromId(input.notebookId);
+  if (!nbSlug) return result;
+  const canonicalNotebookId = toNotebookId(nbSlug);
+  const seedChunkId = `notebook.${nbSlug}`;
+  const batchSize = Math.max(1, input.batchSize ?? DEFAULT_METADATA_INGEST_BATCH_SIZE);
+  const now = input.importedAt ?? Date.now();
+
+  if (input.overrides !== undefined) {
+    const ovRes = await applyNotebookIndexOverrides(storage, {
+      feedId: input.feedId,
+      notebookId: canonicalNotebookId,
+      overrides: input.overrides,
+      importedAt: now,
+    });
+    result.overridesUpserted = ovRes.upserted;
+    result.overridesDeleted = ovRes.deleted;
+  }
+
+  let processed = 0;
+  for (let offset = 0; offset < input.records.length; offset += batchSize) {
+    const batch = input.records.slice(offset, offset + batchSize);
+    await storage.transaction(
+      [
+        'notes',
+        'note_revisions',
+        'sessions',
+        'block_index',
+        'block_efforts',
+        'block_equipment',
+        'tags',
+        'note_tags',
+      ],
+      'readwrite',
+      async (tx) => {
+        const notesStore = tx.readwrite('notes');
+        const blockIndexStore = tx.readwrite('block_index');
+        const blockEffortsStore = tx.readwrite('block_efforts');
+        const blockEquipmentStore = tx.readwrite('block_equipment');
+        const tagsStore = tx.readwrite('tags');
+        const noteTagsStore = tx.readwrite('note_tags');
+
+        const allTags = await tagsStore.getAll();
+        const tagsByLabel = new Map<string, Tag>(allTags.map((t) => [t.label, t]));
+        const newTagsToPut: Tag[] = [];
+
+        const batchNotesToPut: RetentionNote[] = [];
+        const batchBlockIndex: BlockIndexRow[] = [];
+        const batchBlockEfforts: BlockEffort[] = [];
+        const batchBlockEquipment: BlockEquipment[] = [];
+        const batchNoteTags: NoteTag[] = [];
+
+        for (const rec of batch) {
+          const noteId = rec.uuid;
+          const incomingVersion = rec.version ?? 1;
+          const existing = (await notesStore.get(noteId)) as RetentionNote | undefined;
+          if (existing) {
+            const isUserOwned =
+              existing.seedOrigin !== 'seed' && existing.feedOrigin !== 'feed' && !existing.retention;
+            if (isUserOwned) {
+              result.skippedUserOwned++;
+              continue;
+            }
+          }
+
+          const title = rec.title?.trim() || titleFromMarkdown(rec.path, '');
+          const sourceId = deriveNotebookSourceIdFromPath(rec.path, nbSlug);
+          const noteType: NoteKind = rec.type ?? 'note';
+          const cleanTags = rec.tags
+            ? [...new Set(rec.tags.map((t) => t.trim()).filter(Boolean))]
+            : [];
+          const createdAt = rec.date ?? existing?.createdAt ?? now;
+
+          let skipDerivedUpdate = false;
+          if (!existing) {
+            const stub: RetentionNote = {
+              id: noteId,
+              title,
+              rawContent: '',
+              sourceRevision: incomingVersion,
+              blocks: {},
+              ...(rec.date !== undefined ? { date: rec.date } : {}),
+              createdAt,
+              type: noteType,
+              ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
+              notebookId: canonicalNotebookId,
+              notebookIds: [canonicalNotebookId],
+              feedOrigin: 'feed',
+              feedSourceId: input.feedId,
+              seedOrigin: 'seed',
+              seedChunkId,
+              seedVersion: incomingVersion,
+              ...(rec.commit ? { seedCommit: rec.commit } : {}),
+              sourceId,
+              sourcePath: rec.path,
+              retention: 'indexed',
+              upstreamStatus: 'live',
+            };
+            batchNotesToPut.push(stub);
+            result.upsertedNotes++;
+          } else {
+            skipDerivedUpdate =
+              existing.retention !== 'indexed' &&
+              existing.rawContent.length > 0 &&
+              existing.bodyVersion === incomingVersion;
+            const adv = await advanceFeedNoteRevisionInTx(
+              tx,
+              existing,
+              {
+                version: incomingVersion,
+                title,
+                type: noteType,
+                ...(rec.tags !== undefined ? { tags: cleanTags } : {}),
+                ...(rec.date !== undefined ? { date: rec.date } : {}),
+                ...(rec.commit ? { commit: rec.commit } : {}),
+                upstreamStatus: 'live',
+                notebookId: canonicalNotebookId,
+                seedChunkId,
+                sourceId,
+                sourcePath: rec.path,
+                feedSourceId: input.feedId,
+              },
+              now,
+            );
+            if (adv.snapshotted) result.snapshottedRevisions++;
+            if (adv.changed) {
+              batchNotesToPut.push(adv.note);
+              result.updatedNotes++;
+            }
+          }
+
+          if (skipDerivedUpdate) {
+            continue;
+          }
+
+          // Refresh note_tags from SeedRecordRef.tags
+          await clearRowsByNoteIndex(noteTagsStore, noteId, (r) => r.id);
+          const seenTagIds = new Set<string>();
+          for (const label of cleanTags) {
+            let tag = tagsByLabel.get(label);
+            if (!tag) {
+              const tagId = await seedNoteId(`tag:${label}`);
+              tag = { id: tagId, label, createdAt: now };
+              tagsByLabel.set(label, tag);
+              newTagsToPut.push(tag);
+            }
+            if (!seenTagIds.has(tag.id)) {
+              seenTagIds.add(tag.id);
+              batchNoteTags.push({ id: `${noteId}:${tag.id}`, noteId, tagId: tag.id });
+              result.noteTagRows++;
+            }
+          }
+
+          // Refresh static block_index, block_efforts, block_equipment summary rows
+          await clearStaticRowsByNote(blockIndexStore, noteId, (r) => r.id);
+          await clearStaticRowsByNote(blockEffortsStore, noteId, (r) => r.id);
+          await clearStaticRowsByNote(blockEquipmentStore, noteId, (r) => r.id);
+
+          const stmtsByBlock = new Map<string, SeedStatementSummary[]>();
+          for (const stmt of rec.statements ?? []) {
+            const arr = stmtsByBlock.get(stmt.blockId) ?? [];
+            arr.push(stmt);
+            stmtsByBlock.set(stmt.blockId, arr);
+          }
+          if (stmtsByBlock.size === 0 && ((rec.efforts?.length ?? 0) > 0 || (rec.equipment?.length ?? 0) > 0)) {
+            stmtsByBlock.set('wod-0', []);
+          }
+
+          let position = 0;
+          let firstBlockId: string | undefined;
+          for (const [blockId, stmts] of stmtsByBlock.entries()) {
+            if (!firstBlockId) firstBlockId = blockId;
+            const summaryText = summarizeStatementGroup(stmts);
+            batchBlockIndex.push({
+              id: `${noteId}:${blockId}`,
+              noteId,
+              blockId,
+              blockVersion: 1,
+              sourceRevision: incomingVersion,
+              from: 0,
+              to: Math.max(1, summaryText.length),
+              position: position++,
+              dataType: 'wod',
+              rawContent: summaryText,
+              noteTitle: title,
+              createdAt,
+              isStatic: true,
+              sourceId,
+              sourcePath: rec.path,
+              notebookId: canonicalNotebookId,
+            });
+            result.blockIndexRows++;
+          }
+
+          const seenEffortLinks = new Set<string>();
+          const seenEquipLinks = new Set<string>();
+          const linkedEfforts = new Set<string>();
+          const linkedEquip = new Set<string>();
+
+          for (const stmt of rec.statements ?? []) {
+            if (stmt.effort) {
+              const linkId = `${noteId}:${stmt.blockId}:${stmt.effort}`;
+              if (!seenEffortLinks.has(linkId)) {
+                seenEffortLinks.add(linkId);
+                linkedEfforts.add(stmt.effort);
+                batchBlockEfforts.push({
+                  id: linkId,
+                  noteId,
+                  blockId: stmt.blockId,
+                  effortSlug: stmt.effort,
+                  isStatic: true,
+                  sourcePath: rec.path,
+                  createdAt,
+                });
+                result.blockEffortRows++;
+              }
+            }
+            for (const eqSlug of stmt.equipment ?? []) {
+              const linkId = `${noteId}:${stmt.blockId}:${eqSlug}`;
+              if (!seenEquipLinks.has(linkId)) {
+                seenEquipLinks.add(linkId);
+                linkedEquip.add(eqSlug);
+                batchBlockEquipment.push({
+                  id: linkId,
+                  noteId,
+                  blockId: stmt.blockId,
+                  equipmentSlug: eqSlug,
+                  isStatic: true,
+                  sourcePath: rec.path,
+                  createdAt,
+                });
+                result.blockEquipmentRows++;
+              }
+            }
+          }
+
+          const fallbackBlockId = firstBlockId ?? 'wod-0';
+          for (const effSlug of rec.efforts ?? []) {
+            if (linkedEfforts.has(effSlug)) continue;
+            const linkId = `${noteId}:${fallbackBlockId}:${effSlug}`;
+            if (!seenEffortLinks.has(linkId)) {
+              seenEffortLinks.add(linkId);
+              batchBlockEfforts.push({
+                id: linkId,
+                noteId,
+                blockId: fallbackBlockId,
+                effortSlug: effSlug,
+                isStatic: true,
+                sourcePath: rec.path,
+                createdAt,
+              });
+              result.blockEffortRows++;
+            }
+          }
+          for (const eqSlug of rec.equipment ?? []) {
+            if (linkedEquip.has(eqSlug)) continue;
+            const linkId = `${noteId}:${fallbackBlockId}:${eqSlug}`;
+            if (!seenEquipLinks.has(linkId)) {
+              seenEquipLinks.add(linkId);
+              batchBlockEquipment.push({
+                id: linkId,
+                noteId,
+                blockId: fallbackBlockId,
+                equipmentSlug: eqSlug,
+                isStatic: true,
+                sourcePath: rec.path,
+                createdAt,
+              });
+              result.blockEquipmentRows++;
+            }
+          }
+        }
+
+        if (batchNotesToPut.length > 0) await notesStore.putMany(batchNotesToPut);
+        if (newTagsToPut.length > 0) await tagsStore.putMany(newTagsToPut);
+        if (batchNoteTags.length > 0) await noteTagsStore.putMany(batchNoteTags);
+        if (batchBlockIndex.length > 0) await blockIndexStore.putMany(batchBlockIndex);
+        if (batchBlockEfforts.length > 0) await blockEffortsStore.putMany(batchBlockEfforts);
+        if (batchBlockEquipment.length > 0) await blockEquipmentStore.putMany(batchBlockEquipment);
+      },
+    );
+
+    processed += batch.length;
+    input.onBatch?.({ processed, total: input.records.length });
+    if (offset + batchSize < input.records.length) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  if (input.remove && input.remove.length > 0) {
+    const remRes = await storage.transaction(
+      ['notes', 'attachments', 'tags', 'note_tags', 'block_index', 'block_efforts', 'block_equipment', 'page_notes', 'schedule_items', 'sessions'],
+      'readwrite',
+      async (tx) => reconcileRemovedFeedNoteIdsInTx(tx, input.feedId, seedChunkId, input.remove!),
+    );
+    result.deletedNotes += remRes.deleted;
+    result.preservedPinned += remRes.preservedPinned;
+  }
+
+  if (input.liveUuids) {
+    const recRes = await reconcileRemovedFeedRecords(storage, input.feedId, seedChunkId, input.liveUuids);
+    result.deletedNotes += recRes.deleted;
+    result.preservedPinned += recRes.preservedPinned;
+  }
+
+  return result;
 }
 
 // ── Symmetric Portable Files Export & Import (.md + .jsonl / .csv) ──────────

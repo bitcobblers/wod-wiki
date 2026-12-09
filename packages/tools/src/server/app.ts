@@ -15,6 +15,7 @@
  * /api request answers 404 — the playground never touches a server database.
  */
 
+import { createHash } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { stat, realpath } from 'node:fs/promises';
 import { realpathSync, createReadStream } from 'node:fs';
@@ -38,7 +39,11 @@ import { keyFromValue, type KeyDTO, type RangeDTO, type TxOp } from '@bitcobbler
 import {
   FeedTreeError,
   MemoryFeedTree,
+  assertFeedHeadManifest,
+  assertNotebookIndexDelta,
   checkUnpublishedFeedChanges,
+  decodeUtf8,
+  encodeUtf8,
   isAllowedFeedAssetSubpath,
   isValidCloudUsername,
   normalizeCloudUsername,
@@ -48,7 +53,10 @@ import {
   resolveSelfHostedFeedUrl,
   resolveSubscribeUrl,
   type FeedTree,
+  type NotebookIndexDelta,
+  type NotebookOverrideEntry,
   type PublishTargetKind,
+  type SeedRecordRef,
 } from '@bitcobblers/wod-wiki-engine';
 import { exportAgentCapabilitiesManifest } from '@bitcobblers/wod-wiki-engine/agent';
 import { NodeFsFeedTree } from '../cli/nodeFeedTree';
@@ -315,41 +323,227 @@ async function storeRoutes(db: Database, method: string, sub: string, url: URL, 
   return methodNotAllowed();
 }
 
+function isFeedAssetSubpathAllowed(sub: string): boolean {
+  if (isAllowedFeedAssetSubpath(sub)) return true;
+  if (!sub || sub.includes('..') || sub.startsWith('/')) return false;
+  return (
+    sub === 'head.json' ||
+    sub.startsWith('deltas/') ||
+    sub.startsWith('records/')
+  );
+}
+
 function isPublishedFeedAssetPath(pathname: string): string | null {
   if (pathname === '/feed' || pathname === '/feed/') return 'index.html';
   if (!pathname.startsWith('/feed/')) return null;
   const sub = pathname.slice('/feed/'.length);
-  return isAllowedFeedAssetSubpath(sub) ? sub : null;
+  return isFeedAssetSubpathAllowed(sub) ? sub : null;
 }
 
-async function servePublishedFeed(feedTree: FeedTree, method: string, relPath: string): Promise<Response> {
+function parseCloudFeedAssetFallback(pathname: string): { username: string; assetPath: string } | null {
+  if (!pathname.startsWith('/@')) return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const segments = decoded.slice(1).split('/');
+  if (segments.some((seg) => seg === '..' || seg === '.')) return null;
+  const rawHandle = segments[0] ?? '';
+  if (!rawHandle.startsWith('@')) return null;
+  const username = normalizeCloudUsername(rawHandle);
+  if (!isValidCloudUsername(username)) return null;
+  if (segments[1] !== 'feed') return null;
+  const sub = segments.slice(2).join('/');
+  if (!isFeedAssetSubpathAllowed(sub)) return null;
+  return { username, assetPath: sub };
+}
+
+function computeStrongEtag(bytes: Uint8Array): string {
+  const hex = createHash('sha256').update(bytes).digest('hex');
+  return `"${hex}"`;
+}
+
+function matchesIfNoneMatch(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  if (trimmed === '*') return true;
+  const normalize = (tag: string): string => tag.trim().replace(/^W\//i, '');
+  const target = normalize(etag);
+  return trimmed.split(',').some((part) => normalize(part) === target);
+}
+
+function feedCacheControlForPath(decoded: string): string {
+  if (
+    decoded.startsWith('chunks/') ||
+    /^indexes\/[^/]+\/p\d+\.[0-9a-f]{8}\.json$/i.test(decoded) ||
+    /^records\/[^/]+@v\d+\.json$/i.test(decoded)
+  ) {
+    return 'public, max-age=31536000, immutable';
+  }
+  return 'no-cache';
+}
+
+function feedCorsHeaders(): Record<string, string> {
+  return {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+    'access-control-allow-headers': 'If-None-Match, Content-Type',
+    'access-control-expose-headers': 'ETag',
+  };
+}
+
+function respondWithFeedBytes(
+  req: Request,
+  bytes: Uint8Array,
+  contentType: string,
+  cacheControl: string,
+): Response {
+  const etag = computeStrongEtag(bytes);
+  const baseHeaders: Record<string, string> = {
+    'cache-control': cacheControl,
+    etag,
+    ...feedCorsHeaders(),
+  };
+  if (matchesIfNoneMatch(req.headers.get('if-none-match'), etag)) {
+    return new Response(null, { status: 304, headers: baseHeaders });
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return new Response(copy.buffer, {
+    status: 200,
+    headers: {
+      'content-type': contentType,
+      ...baseHeaders,
+    },
+  });
+}
+
+async function serveDynamicDelta(
+  feedTree: FeedTree,
+  req: Request,
+  url: URL,
+  slug: string,
+): Promise<Response> {
+  const sinceParam = url.searchParams.get('since');
+  if (sinceParam === null) return notFound();
+  const since = Number(sinceParam);
+  if (!Number.isSafeInteger(since) || since < 0) {
+    return json({ error: 'invalid ?since' }, 400);
+  }
+
+  let head;
+  try {
+    const rawHead = decodeUtf8(await feedTree.read('head.json'));
+    head = assertFeedHeadManifest(JSON.parse(rawHead));
+  } catch (err) {
+    if (err instanceof FeedTreeError && err.code === 'not-found') return notFound();
+    return notFound();
+  }
+
+  const digest =
+    head.notebooks[slug] ??
+    Object.values(head.notebooks).find((d) => d.slug === slug);
+  if (!digest) return notFound();
+
+  const floor = digest.deltaFloor ?? digest.version;
+  if (since < floor || since > digest.version) {
+    return notFound();
+  }
+
+  let merged: NotebookIndexDelta;
+  if (since === digest.version) {
+    merged = {
+      notebookId: digest.notebookId,
+      fromVersion: since,
+      toVersion: digest.version,
+      builtAt: head.builtAt,
+      upsert: [],
+      remove: [],
+    };
+  } else {
+    const upserts = new Map<string, SeedRecordRef>();
+    const removes = new Set<string>();
+    let latestOverrides: NotebookOverrideEntry[] | undefined;
+    let builtAt = head.builtAt;
+
+    for (let v = since + 1; v <= digest.version; v++) {
+      try {
+        const rawDelta = decodeUtf8(await feedTree.read(`deltas/${digest.slug}/v${v}.json`));
+        const delta = assertNotebookIndexDelta(JSON.parse(rawDelta));
+        for (const rec of delta.upsert) {
+          removes.delete(rec.uuid);
+          upserts.set(rec.uuid, rec);
+        }
+        for (const id of delta.remove) {
+          upserts.delete(id);
+          removes.add(id);
+        }
+        if (delta.overrides !== undefined) {
+          latestOverrides = delta.overrides;
+        }
+        builtAt = delta.builtAt;
+      } catch (err) {
+        if (err instanceof FeedTreeError && err.code === 'not-found') return notFound();
+        return notFound();
+      }
+    }
+
+    merged = {
+      notebookId: digest.notebookId,
+      fromVersion: since,
+      toVersion: digest.version,
+      builtAt,
+      upsert: [...upserts.values()],
+      remove: [...removes],
+      ...(latestOverrides !== undefined ? { overrides: latestOverrides } : {}),
+    };
+  }
+
+  assertNotebookIndexDelta(merged);
+  const bytes = encodeUtf8(JSON.stringify(merged, null, 2) + '\n');
+  return respondWithFeedBytes(req, bytes, MIME.json, 'no-cache');
+}
+
+async function servePublishedFeed(
+  feedTree: FeedTree,
+  req: Request,
+  url: URL,
+  method: string,
+  relPath: string,
+): Promise<Response> {
   if (method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
-      headers: {
-        'access-control-allow-origin': '*',
-        'access-control-allow-methods': 'GET, HEAD, OPTIONS',
-      },
+      headers: feedCorsHeaders(),
     });
   }
   if (method !== 'GET') return methodNotAllowed();
   try {
     const decoded = decodeURIComponent(relPath);
-    const bytes = await feedTree.read(decoded);
+    const dynamicDeltaMatch = /^deltas\/([^/]+)$/.exec(decoded);
+    if (dynamicDeltaMatch?.[1]) {
+      return await serveDynamicDelta(feedTree, req, url, dynamicDeltaMatch[1]);
+    }
+
+    let bytes = await feedTree.read(decoded);
+    if (decoded === 'head.json') {
+      try {
+        const parsed = assertFeedHeadManifest(JSON.parse(decodeUtf8(bytes)));
+        const caps = new Set<'dynamic-delta'>(parsed.capabilities ?? []);
+        caps.add('dynamic-delta');
+        bytes = encodeUtf8(
+          JSON.stringify({ ...parsed, capabilities: [...caps] }, null, 2) + '\n',
+        );
+      } catch {
+        // Serve raw head.json bytes if parsing fails
+      }
+    }
+
     const ext = decoded.includes('.') ? decoded.slice(decoded.lastIndexOf('.') + 1).toLowerCase() : 'html';
-    const cache = decoded.startsWith('chunks/')
-      ? 'public, max-age=31536000, immutable'
-      : 'no-cache';
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    return new Response(copy.buffer, {
-      status: 200,
-      headers: {
-        'content-type': MIME[ext] ?? 'application/octet-stream',
-        'cache-control': cache,
-        'access-control-allow-origin': '*',
-      },
-    });
+    const cache = feedCacheControlForPath(decoded);
+    return respondWithFeedBytes(req, bytes, MIME[ext] ?? 'application/octet-stream', cache);
   } catch (err) {
     if (err instanceof FeedTreeError && err.code === 'not-found') return notFound();
     if (err instanceof FeedTreeError && err.code === 'layout') return plain('forbidden', 403);
@@ -532,8 +726,23 @@ export function createHandler(
             }
             return await servePublishedFeed(
               feedTree,
+              request,
+              url,
               request.method === 'OPTIONS' ? 'OPTIONS' : method,
               parsedCloud.assetPath,
+            );
+          }
+          const cloudFeedFallback = !parsedCloud ? parseCloudFeedAssetFallback(path) : null;
+          if (cloudFeedFallback) {
+            if (!normalizedCloudUsername || cloudFeedFallback.username !== normalizedCloudUsername) {
+              return notFound();
+            }
+            return await servePublishedFeed(
+              feedTree,
+              request,
+              url,
+              request.method === 'OPTIONS' ? 'OPTIONS' : method,
+              cloudFeedFallback.assetPath,
             );
           }
           // `/@<username>/<notebook-slug>` falls through to SPA shell when handle matches
@@ -543,7 +752,13 @@ export function createHandler(
         }
         const feedAsset = isPublishedFeedAssetPath(path);
         if (feedAsset !== null) {
-          return await servePublishedFeed(feedTree, request.method === 'OPTIONS' ? 'OPTIONS' : method, feedAsset);
+          return await servePublishedFeed(
+            feedTree,
+            request,
+            url,
+            request.method === 'OPTIONS' ? 'OPTIONS' : method,
+            feedAsset,
+          );
         }
       }
       return await staticResponse(distRoot, method, path);

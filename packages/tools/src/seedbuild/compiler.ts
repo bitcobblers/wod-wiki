@@ -1,6 +1,13 @@
 /** Compiles exact source, occurrence maps and sparse projections into atomic notes chunks. */
-import { parseScript, whiteboardParser } from '@bitcobblers/wod-wiki-lang';
-import { blockContentId, parseDocumentSections, parseNoteBundleFromJsonl, reconcileNoteBlocks, serializeNoteBundleToJsonl } from '@bitcobblers/wod-wiki-core';
+import {
+  blockContentId,
+  parseDocumentSections,
+  parseNoteBundleFromJsonl,
+  reconcileNoteBlocks,
+  serializeNoteBundleToJsonl,
+  toNotebookId,
+  type NoteKind,
+} from '@bitcobblers/wod-wiki-core';
 import type { BlockEffort, BlockEquipment, BlockIndexRow } from '@bitcobblers/wod-wiki-storage';
 import {
   buildDashboardDocument,
@@ -12,17 +19,36 @@ import {
 } from '@bitcobblers/wod-wiki-wql';
 import {
   DASHBOARDS_CHUNK_ID,
+  DEFAULT_INDEX_PAGE_SIZE,
   SEED_NAMESPACE,
   SEED_SCHEMA,
   SEED_REGISTERED_WIDGETS,
+  assertFeedHeadManifest,
+  assertNotebookIndex,
+  assertNotebookIndexDelta,
+  assertNotebookIndexMeta,
+  assertNotebookIndexPage,
+  assertSeedManifest,
+  assertSeedRecordRef,
+  assertSeedRows,
   canvasRouteSlug,
+  extractStatementSummaries,
+  extractTagsForSeedRecord,
   seedNoteSourceId,
+  sortSeedRecordsNewestFirst,
   notebookSlugForChunkId,
+  type FeedHeadManifest,
+  type FeedHeadNotebookDigest,
   type ManifestChunk,
   type NotebookIndex,
+  type NotebookIndexDelta,
+  type NotebookIndexMeta,
+  type NotebookIndexPage,
+  type NotebookIndexPageRef,
   type NotebookIndexSummary,
   type SeedManifest,
   type SeedRecordRef,
+  type SeedRecordVersionRef,
   type SeedRow,
 } from './contract';
 import { fileToDisplayName } from './filename';
@@ -30,11 +56,11 @@ import { createReferenceIndex, extractStatementRefs, parseEffortFile, parseEquip
 import { resolveGitVersion } from './git-version';
 import { writeBuildReport } from './report';
 import { getScalar, parseFrontmatter } from './frontmatter';
-import { assertNotebookIndex, assertSeedManifest, assertSeedRows } from './validation';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
+import { parseScript, whiteboardParser } from '@bitcobblers/wod-wiki-lang';
 
 // BlockEffort/BlockIndexRow row types come from @bitcobblers/wod-wiki-storage
 // (type-only import — chunk rows are plain JSON applied structurally by the
@@ -715,6 +741,91 @@ function sha256Hex(data: string | Buffer): string {
   return createHash('sha256').update(data).digest('hex');
 }
 
+const MAX_RETAINED_DELTAS = 25;
+
+interface PriorOutDirSnapshot {
+  head?: FeedHeadManifest;
+  recordsBySlug: Map<string, Map<string, SeedRecordRef>>;
+  deltasBySlug: Map<string, Map<number, { raw: string; delta: NotebookIndexDelta }>>;
+  versionedRecords: Map<string, string>;
+}
+
+function readPriorOutDirSnapshot(outDir: string): PriorOutDirSnapshot {
+  const empty: PriorOutDirSnapshot = {
+    recordsBySlug: new Map(),
+    deltasBySlug: new Map(),
+    versionedRecords: new Map(),
+  };
+  const headPath = join(outDir, 'head.json');
+  if (!existsSync(headPath)) return empty;
+
+  let head: FeedHeadManifest;
+  try {
+    head = assertFeedHeadManifest(JSON.parse(readFileSync(headPath, 'utf8')));
+  } catch {
+    return empty;
+  }
+  empty.head = head;
+
+  for (const [slug] of Object.entries(head.notebooks)) {
+    const recMap = new Map<string, SeedRecordRef>();
+    const metaPath = join(outDir, 'indexes', slug, 'meta.json');
+    if (existsSync(metaPath)) {
+      try {
+        const meta = assertNotebookIndexMeta(JSON.parse(readFileSync(metaPath, 'utf8')));
+        for (const pageRef of meta.pages) {
+          const pagePath = join(outDir, pageRef.path);
+          if (!existsSync(pagePath)) continue;
+          const page = assertNotebookIndexPage(JSON.parse(readFileSync(pagePath, 'utf8')));
+          for (const rec of page.records) {
+            recMap.set(rec.uuid, rec);
+            for (const ver of rec.versions ?? []) {
+              const verAbs = join(outDir, ver.recordPath);
+              if (existsSync(verAbs) && !empty.versionedRecords.has(ver.recordPath)) {
+                empty.versionedRecords.set(ver.recordPath, readFileSync(verAbs, 'utf8'));
+              }
+            }
+          }
+        }
+      } catch {
+        // Ignore corrupt prior index
+      }
+    }
+    empty.recordsBySlug.set(slug, recMap);
+
+    const deltaMap = new Map<number, { raw: string; delta: NotebookIndexDelta }>();
+    const deltasDir = join(outDir, 'deltas', slug);
+    if (existsSync(deltasDir)) {
+      for (const entry of readdirSync(deltasDir)) {
+        const m = /^v(\d+)\.json$/.exec(entry);
+        if (!m) continue;
+        try {
+          const raw = readFileSync(join(deltasDir, entry), 'utf8');
+          const parsed = assertNotebookIndexDelta(JSON.parse(raw));
+          deltaMap.set(parsed.toVersion, { raw, delta: parsed });
+        } catch {
+          // Ignore corrupt delta
+        }
+      }
+    }
+    empty.deltasBySlug.set(slug, deltaMap);
+  }
+
+  return empty;
+}
+
+function resolveCompiledNoteKind(content: string, chunkId: string): NoteKind {
+  const fmType = getScalar(parseFrontmatter(content).meta, 'type');
+  if (typeof fmType === 'string' && fmType.trim()) {
+    return fmType.trim() as NoteKind;
+  }
+  if (chunkId === 'efforts') return 'effort';
+  if (chunkId === 'equipment') return 'equipment';
+  if (chunkId === 'dashboards') return 'dashboard';
+  if (chunkId === 'canvas') return 'guide';
+  return 'note';
+}
+
 export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedResult {
   const t0 = Date.now();
   const passMs = { scan: 0, blockIndex: 0, parseGate: 0, blockEfforts: 0, write: 0 };
@@ -756,6 +867,7 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
     throw new Error(`[wod build] block syntax gate failed — ${syntaxProblems.length} block(s) do not parse:\n${shown}${more}`);
   }
 
+  const priorSnapshot = readPriorOutDirSnapshot(outDir);
   const chunksDir = join(outDir, 'chunks');
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(chunksDir, { recursive: true });
@@ -764,6 +876,7 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
   const tBlockEfforts = Date.now();
   const effortRows = buildBlockEffortRows(markdownDir, corpusRoot, blockRows);
   const equipmentRows = buildBlockEquipmentRows(markdownDir, corpusRoot, blockRows);
+  const referenceIndex = createReferenceIndex(loadCorpusReferenceCatalog(markdownDir));
   passMs.blockEfforts = Date.now() - tBlockEfforts;
   const blocksByPath = new Map<string, BlockIndexRow[]>();
   const effortsByPath = new Map<string, BlockEffort[]>();
@@ -782,10 +895,16 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
   }
   let totalFiles = 0;
   const manifestNotebooks: NotebookIndexSummary[] = [];
+  const headNotebooks: Record<string, FeedHeadNotebookDigest> = {};
   const manifestBuiltAt = new Date().toISOString();
 
   const tWrite = Date.now();
   for (const { id, files } of groups) {
+    const slug = notebookSlugForChunkId(id) ?? (id === 'notebook._root' ? '_root' : id);
+    const canonicalNbId = id.startsWith('notebook.') ? toNotebookId(slug) : id;
+    const priorDigest = priorSnapshot.head?.notebooks[slug];
+    const priorRecords = priorSnapshot.recordsBySlug.get(slug);
+    const priorDeltas = priorSnapshot.deltasBySlug.get(slug);
     const records: SeedRecordRef[] = [];
     const rows: SeedRow[] = files.map((p) => {
       const raw = readFileSync(join(corpusRoot, p), 'utf8');
@@ -802,27 +921,67 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
       compiled.uuid = uuid;
       compiled.version = fileVer;
 
-      // Write compiled record JSON alongside markdown
-      const recordRelPath = p.replace(/\.md$/, '.json');
-      const recordOutFile = join(outDir, recordRelPath);
-      mkdirSync(dirname(recordOutFile), { recursive: true });
+      // Write compiled record JSON alongside markdown AND at records/<uuid>.json + records/<uuid>@v<n>.json
+      const legacyRecordRelPath = p.replace(/\.md$/, '.json');
+      const latestRecordRelPath = `records/${uuid}.json`;
+      const versionedRecordRelPath = `records/${uuid}@v${fileVer}.json`;
       const recordBytes = Buffer.from(JSON.stringify(compiled, null, 2), 'utf8');
-      writeFileSync(recordOutFile, recordBytes);
+      const recordSha = sha256Hex(recordBytes);
+
+      for (const rel of [legacyRecordRelPath, latestRecordRelPath, versionedRecordRelPath]) {
+        const outFile = join(outDir, rel);
+        mkdirSync(dirname(outFile), { recursive: true });
+        writeFileSync(outFile, recordBytes);
+      }
       if (compiled.telemetry) {
         writeFileSync(join(outDir, p.replace(/\.md$/, '.jsonl')), serializeNoteBundleToJsonl(compiled.telemetry) + '\n');
       }
 
+      // Preserve any historical versioned records < fileVer referenced by prior builds
+      const versionRefsMap = new Map<number, SeedRecordVersionRef>();
+      const priorRec = priorRecords?.get(uuid);
+      for (const priorVer of priorRec?.versions ?? []) {
+        if (priorVer.version >= fileVer) continue;
+        const cachedRaw = priorSnapshot.versionedRecords.get(priorVer.recordPath);
+        if (!cachedRaw) continue;
+        const histFile = join(outDir, priorVer.recordPath);
+        mkdirSync(dirname(histFile), { recursive: true });
+        writeFileSync(histFile, cachedRaw, 'utf8');
+        versionRefsMap.set(priorVer.version, priorVer);
+      }
+      const dateMs = frontmatterDateToCreatedAt(content, p);
+      versionRefsMap.set(fileVer, {
+        version: fileVer,
+        commit: fileCommit,
+        sha256: recordSha,
+        recordPath: versionedRecordRelPath,
+        ...(dateMs !== undefined ? { savedAt: dateMs } : {}),
+      });
+      const versions = [...versionRefsMap.values()].sort((a, b) => a.version - b.version);
+
       const title = compiled.blockIndex[0]?.noteTitle ?? fileToDisplayName(p.split('/').at(-1) ?? p);
-      records.push({
+      const tags = extractTagsForSeedRecord(content);
+      const efforts = [...new Set(compiled.blockEfforts.map((e) => e.effortSlug))];
+      const equipment = [...new Set(compiled.blockEquipment.map((e) => e.equipmentSlug))];
+      const statements = extractStatementSummaries(content, compiled.blocks, referenceIndex);
+      const noteKind = resolveCompiledNoteKind(content, id);
+
+      records.push(assertSeedRecordRef({
         uuid,
         path: p,
-        recordPath: recordRelPath,
+        recordPath: versionedRecordRelPath,
         commit: fileCommit,
         version: fileVer,
-        sha256: sha256Hex(recordBytes),
+        sha256: recordSha,
         title,
-        date: frontmatterDateToCreatedAt(content, p),
-      });
+        ...(dateMs !== undefined ? { date: dateMs } : {}),
+        type: noteKind,
+        ...(tags.length > 0 ? { tags } : {}),
+        ...(efforts.length > 0 ? { efforts } : {}),
+        ...(equipment.length > 0 ? { equipment } : {}),
+        ...(statements.length > 0 ? { statements } : {}),
+        versions,
+      }));
 
       return compiled;
     });
@@ -834,19 +993,148 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
     manifestChunks.push({ id, path: file, sha256: sha, bytes: bytes.length, count: rows.length });
     totalFiles += rows.length;
 
-    // Emit notebook index
     const groupPath = groupCorpusPath(id);
     const groupVersion = getPathVersion(groupPath, corpusRoot);
     const groupCommit = getPathCommit(groupPath, corpusRoot) || gitVersion.commit || '';
     const groupUpdatedAt = getPathUpdatedAt(groupPath, corpusRoot);
 
+    const sortedRecords = sortSeedRecordsNewestFirst(records);
+
+    // Emit T2 sharded index artifacts: indexes/<slug>/meta.json + p<k>.<sha8>.json
+    const pageRefs: NotebookIndexPageRef[] = [];
+    for (let pageIdx = 0; pageIdx * DEFAULT_INDEX_PAGE_SIZE < sortedRecords.length; pageIdx++) {
+      const pageRecords = sortedRecords.slice(
+        pageIdx * DEFAULT_INDEX_PAGE_SIZE,
+        (pageIdx + 1) * DEFAULT_INDEX_PAGE_SIZE,
+      );
+      const pagePayload: NotebookIndexPage = {
+        notebookId: canonicalNbId,
+        page: pageIdx,
+        records: pageRecords,
+      };
+      assertNotebookIndexPage(pagePayload);
+      const pageBytes = Buffer.from(JSON.stringify(pagePayload), 'utf8');
+      const pageSha = sha256Hex(pageBytes);
+      const pageRelPath = `indexes/${slug}/p${pageIdx}.${pageSha.slice(0, 8)}.json`;
+      const pageOutFile = join(outDir, pageRelPath);
+      mkdirSync(dirname(pageOutFile), { recursive: true });
+      writeFileSync(pageOutFile, pageBytes);
+      pageRefs.push({
+        page: pageIdx,
+        path: pageRelPath,
+        sha256: pageSha,
+        count: pageRecords.length,
+        bytes: pageBytes.length,
+      });
+    }
+
+    const indexSha256 = sha256Hex(
+      JSON.stringify({ pages: pageRefs.map((p) => p.sha256), overridesSha256: null }),
+    );
+
+    // Diff against prior outDir head/index to emit deltas/<slug>/v<n>.json
+    let nbVersion: number;
+    let latestDelta: string | undefined;
+    let deltaFloor: number;
+
+    if (priorDigest && priorRecords) {
+      if (priorDigest.indexSha256 === indexSha256) {
+        nbVersion = priorDigest.version;
+        latestDelta = priorDigest.latestDelta;
+        deltaFloor = priorDigest.deltaFloor ?? nbVersion;
+        if (priorDeltas && priorDeltas.size > 0) {
+          for (const [ver, entry] of priorDeltas.entries()) {
+            const deltaOutFile = join(outDir, `deltas/${slug}/v${ver}.json`);
+            mkdirSync(dirname(deltaOutFile), { recursive: true });
+            writeFileSync(deltaOutFile, entry.raw, 'utf8');
+          }
+        }
+      } else {
+        nbVersion = Math.max(groupVersion, priorDigest.version + 1);
+        const upsert: SeedRecordRef[] = [];
+        const nextUuids = new Set<string>();
+        for (const rec of sortedRecords) {
+          nextUuids.add(rec.uuid);
+          const prev = priorRecords.get(rec.uuid);
+          if (!prev || JSON.stringify(prev) !== JSON.stringify(rec)) {
+            upsert.push(rec);
+          }
+        }
+        const remove: string[] = [];
+        for (const prevUuid of priorRecords.keys()) {
+          if (!nextUuids.has(prevUuid)) remove.push(prevUuid);
+        }
+        const delta: NotebookIndexDelta = {
+          notebookId: canonicalNbId,
+          fromVersion: priorDigest.version,
+          toVersion: nbVersion,
+          builtAt: manifestBuiltAt,
+          upsert,
+          remove,
+        };
+        assertNotebookIndexDelta(delta);
+        const deltaRelPath = `deltas/${slug}/v${nbVersion}.json`;
+        const deltaOutFile = join(outDir, deltaRelPath);
+        mkdirSync(dirname(deltaOutFile), { recursive: true });
+        writeFileSync(deltaOutFile, JSON.stringify(delta, null, 2) + '\n', 'utf8');
+        latestDelta = deltaRelPath;
+
+        // Re-emit contiguous prior deltas up to MAX_RETAINED_DELTAS
+        deltaFloor = priorDigest.version;
+        if (priorDeltas && priorDeltas.size > 0) {
+          let cursor = priorDigest.version;
+          let retained = 1;
+          while (retained < MAX_RETAINED_DELTAS && priorDeltas.has(cursor)) {
+            const entry = priorDeltas.get(cursor)!;
+            if (entry.delta.toVersion !== cursor || entry.delta.fromVersion >= cursor) break;
+            const prevOut = join(outDir, `deltas/${slug}/v${cursor}.json`);
+            mkdirSync(dirname(prevOut), { recursive: true });
+            writeFileSync(prevOut, entry.raw, 'utf8');
+            deltaFloor = entry.delta.fromVersion;
+            cursor = entry.delta.fromVersion;
+            retained++;
+          }
+        }
+      }
+    } else {
+      nbVersion = groupVersion;
+      deltaFloor = nbVersion;
+    }
+
+    const nbMeta: NotebookIndexMeta = {
+      notebookId: canonicalNbId,
+      slug,
+      version: nbVersion,
+      indexSha256,
+      count: sortedRecords.length,
+      pages: pageRefs,
+      updatedAt: groupUpdatedAt ?? manifestBuiltAt,
+    };
+    assertNotebookIndexMeta(nbMeta);
+    const nbMetaOutFile = join(outDir, `indexes/${slug}/meta.json`);
+    mkdirSync(dirname(nbMetaOutFile), { recursive: true });
+    writeFileSync(nbMetaOutFile, JSON.stringify(nbMeta, null, 2) + '\n', 'utf8');
+
+    headNotebooks[slug] = {
+      slug,
+      notebookId: canonicalNbId,
+      version: nbVersion,
+      indexSha256,
+      count: sortedRecords.length,
+      pages: pageRefs.length,
+      ...(latestDelta ? { latestDelta } : {}),
+      deltaFloor,
+      updatedAt: groupUpdatedAt ?? manifestBuiltAt,
+    };
+
+    // Emit backward-compatible notebook index
     const notebookIndexPath = `indexes/notebooks/${id}.json`;
     const summary: NotebookIndexSummary = {
       notebookId: id,
       label: fileToDisplayName(id.split('.').at(-1) ?? id),
       category: notebookSlugForChunkId(id),
       indexPath: notebookIndexPath,
-      version: groupVersion,
+      version: nbVersion,
       commit: groupCommit,
       updatedAt: groupUpdatedAt,
       builtAt: manifestBuiltAt,
@@ -856,7 +1144,7 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
     };
     const notebookIndex: NotebookIndex = {
       ...summary,
-      records,
+      records: sortedRecords,
     };
     assertNotebookIndex(notebookIndex);
     const indexOutFile = join(outDir, notebookIndexPath);
@@ -881,7 +1169,19 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
     notebooks: manifestNotebooks,
   };
   assertSeedManifest(manifest);
-  writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  const manifestSha256 = sha256Hex(manifestBytes);
+  writeFileSync(join(outDir, 'manifest.json'), manifestBytes);
+
+  const head: FeedHeadManifest = {
+    schema: SEED_SCHEMA,
+    feedVersion: gitVersion.version,
+    manifestSha256,
+    builtAt: manifestBuiltAt,
+    notebooks: headNotebooks,
+  };
+  assertFeedHeadManifest(head);
+  writeFileSync(join(outDir, 'head.json'), JSON.stringify(head, null, 2) + '\n');
 
   const reportPath = writeBuildReport(outDir, {
     manifest,

@@ -216,18 +216,93 @@ describe('generateSeed', () => {
       expect(parsedIndex.version).toBe(cat1Nb!.version);
 
       const recordRef = parsedIndex.records[0];
-      expect(recordRef.recordPath).toBe('markdown/notebooks/cat1/c.json');
       expect(recordRef.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(recordRef.recordPath).toBe(`records/${recordRef.uuid}@v${recordRef.version}.json`);
       expect(recordRef.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(recordRef.type).toBe('note');
+      expect(recordRef.versions?.map((v: { version: number }) => v.version)).toContain(recordRef.version);
 
-      // Verify individual record JSON was written alongside the markdown in outDir
+      // Verify versioned record, latest record, and legacy path alongside markdown all exist in outDir
       const recordJsonPath = join(outDir, recordRef.recordPath);
       expect(existsSync(recordJsonPath)).toBe(true);
+      expect(existsSync(join(outDir, `records/${recordRef.uuid}.json`))).toBe(true);
+      expect(existsSync(join(outDir, 'markdown/notebooks/cat1/c.json'))).toBe(true);
       const parsedRecord = JSON.parse(readFileSync(recordJsonPath, 'utf8'));
       expect(parsedRecord.path).toBe('markdown/notebooks/cat1/c.md');
       expect(parsedRecord.content).toBe('# C');
       expect(parsedRecord.uuid).toBe(recordRef.uuid);
 
+      // Verify v10 4-tier artifacts: head.json, indexes/cat1/meta.json, and sharded p0.<sha8>.json
+      expect(existsSync(join(outDir, 'head.json'))).toBe(true);
+      const head = JSON.parse(readFileSync(join(outDir, 'head.json'), 'utf8'));
+      expect(head.schema).toBe(SEED_SCHEMA);
+      expect(head.notebooks.cat1.notebookId).toBe('notebook/cat1');
+      expect(head.notebooks.cat1.pages).toBe(1);
+      const shardedMetaPath = join(outDir, 'indexes/cat1/meta.json');
+      expect(existsSync(shardedMetaPath)).toBe(true);
+      const shardedMeta = JSON.parse(readFileSync(shardedMetaPath, 'utf8'));
+      expect(shardedMeta.pages).toHaveLength(1);
+      expect(existsSync(join(outDir, shardedMeta.pages[0].path))).toBe(true);
+
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('populates SeedRecordRef workout statements/efforts/tags and emits incremental deltas when rebuilding over prior outDir', () => {
+    const tmp = makeTmpCorpus();
+    try {
+      mkdirSync(join(tmp, 'markdown/efforts'), { recursive: true });
+      writeFileSync(
+        join(tmp, 'markdown/efforts/thruster.md'),
+        '---\nid: effort-thruster\nslug: thruster\nlabel: Thruster\naliases:\n  - Thrusters\nbaseAttributes:\n  met: 6\n  discipline: strength\n  intensityTier: high\n---\n',
+      );
+      writeFileSync(
+        join(tmp, 'markdown/notebooks/cat1/fran.md'),
+        '---\ntitle: Fran\ndate: 2026-11-01\ntags: [benchmark]\n---\n\n# Fran\n\n```time\n3 rounds\n  21 Thrusters 95lb\n```\n',
+      );
+      const outDir = join(tmp, 'out');
+      generateSeed({
+        markdownDir: join(tmp, 'markdown'),
+        outDir,
+        corpusRoot: tmp,
+        version: 1,
+      });
+
+      const meta1 = JSON.parse(readFileSync(join(outDir, 'indexes/cat1/meta.json'), 'utf8'));
+      const p0v1 = JSON.parse(readFileSync(join(outDir, meta1.pages[0].path), 'utf8'));
+      const franRef = p0v1.records.find((r: { title?: string }) => r.title === 'Fran');
+      expect(franRef).toBeDefined();
+      expect(franRef.tags).toEqual(['benchmark']);
+      expect(franRef.efforts).toContain('thruster');
+      expect(franRef.statements.some((s: { rounds?: number }) => s.rounds === 3)).toBe(true);
+      expect(
+        franRef.statements.some((s: { metrics?: Array<{ type: string; value: number; unit?: string }> }) =>
+          s.metrics?.some((m) => m.type === 'resistance' && m.value === 95 && m.unit === 'lb'),
+        ),
+      ).toBe(true);
+
+      // Update Fran and remove c.md, then rebuild into same outDir -> emits deltas/cat1/v*.json
+      writeFileSync(
+        join(tmp, 'markdown/notebooks/cat1/fran.md'),
+        '---\ntitle: Fran\ndate: 2026-11-01\ntags: [benchmark, updated]\n---\n\n# Fran\n\n```time\n3 rounds\n  21 Thrusters 115lb\n```\n',
+      );
+      rmSync(join(tmp, 'markdown/notebooks/cat1/c.md'));
+
+      generateSeed({
+        markdownDir: join(tmp, 'markdown'),
+        outDir,
+        corpusRoot: tmp,
+        version: 2,
+      });
+
+      const head2 = JSON.parse(readFileSync(join(outDir, 'head.json'), 'utf8'));
+      expect(head2.notebooks.cat1.latestDelta).toMatch(/^deltas\/cat1\/v\d+\.json$/);
+      const delta = JSON.parse(readFileSync(join(outDir, head2.notebooks.cat1.latestDelta), 'utf8'));
+      expect(delta.fromVersion).toBe(meta1.version);
+      expect(delta.toVersion).toBe(head2.notebooks.cat1.version);
+      expect(delta.upsert.map((r: { title?: string }) => r.title)).toEqual(['Fran']);
+      expect(delta.remove).toHaveLength(1);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

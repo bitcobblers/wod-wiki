@@ -2,6 +2,9 @@ import {
   notebookSlugFromId,
   toNotebookId,
   type Note,
+  type NoteKind,
+  type NoteRevision,
+  type NoteUpstreamStatus,
   type ScopedPropertyOverride,
   type Tag,
   type TagContribution,
@@ -17,6 +20,7 @@ import {
 import type { IStorage, IStorageTransaction } from '@bitcobblers/wod-wiki-storage';
 import { readFrontmatterMeta } from '../exchange';
 import { makeScopedOverrideId } from '../notebook/propertyInheritance';
+import { snapshotNoteRevisionIfHasSessionsInTx } from '../notebook/schedule';
 import {
   FEED_INDEX_META_PREFIX,
   emptySeedMeta,
@@ -71,9 +75,9 @@ export interface RemoveSeedSourceResult {
   preservedPinned: number;
 }
 
-type RetentionNote = Note & {
+export type RetentionNote = Note & {
   retention?: 'indexed' | 'cached' | 'schedule-pinned' | 'session-pinned';
-  upstreamStatus?: 'live' | 'unsubscribed' | 'removed';
+  upstreamStatus?: NoteUpstreamStatus;
 };
 
 async function noteHasSessions(tx: IStorageTransaction, noteId: string): Promise<boolean> {
@@ -167,7 +171,11 @@ export async function removeSeedSourceContent(
           if (
             note.seedOrigin === 'seed' &&
             note.feedSourceId === removedSourceId &&
-            (chunkKeys.length === 0 || rNote.retention === 'cached' || rNote.retention === 'schedule-pinned' || rNote.retention === 'session-pinned')
+            (chunkKeys.length === 0 ||
+              rNote.retention === 'indexed' ||
+              rNote.retention === 'cached' ||
+              rNote.retention === 'schedule-pinned' ||
+              rNote.retention === 'session-pinned')
           ) {
             targetIds.add(note.id);
           }
@@ -220,7 +228,11 @@ export async function removeSeedSourceContent(
         if (!note || note.seedOrigin !== 'seed') continue;
         const ownedByFeedStamp =
           note.feedSourceId === removedSourceId &&
-          (chunkKeys.length === 0 || note.retention === 'cached' || note.retention === 'schedule-pinned' || note.retention === 'session-pinned');
+          (chunkKeys.length === 0 ||
+            note.retention === 'indexed' ||
+            note.retention === 'cached' ||
+            note.retention === 'schedule-pinned' ||
+            note.retention === 'session-pinned');
         if (!ownedByFeedStamp && note.seedChunkId && !meta.chunks[note.seedChunkId]) continue;
 
         const outcome = await deleteOrPreserveFeedNote(
@@ -624,6 +636,175 @@ export async function reconcileRemovedFeedRecords(
       return { deleted, preservedPinned };
     },
   );
+}
+
+/**
+ * Remove or preserve-if-pinned a specific list of feed Note UUIDs (used by
+ * T1 `NotebookIndexDelta.remove` processing).
+ */
+export async function reconcileRemovedFeedNoteIdsInTx(
+  tx: IStorageTransaction,
+  feedId: string,
+  notebookId: string,
+  removeIds: readonly string[],
+): Promise<{ deleted: number; preservedPinned: number }> {
+  if (removeIds.length === 0) return { deleted: 0, preservedPinned: 0 };
+  const notes = tx.readwrite('notes');
+  const touchedTagIds = new Set<string>();
+  let deleted = 0;
+  let preservedPinned = 0;
+
+  for (const id of removeIds) {
+    const note = (await notes.get(id)) as RetentionNote | undefined;
+    if (!note || note.seedOrigin !== 'seed') continue;
+    if (note.feedSourceId !== feedId) continue;
+    if (note.seedChunkId && note.seedChunkId !== notebookId && note.notebookId !== notebookId) continue;
+    const outcome = await deleteOrPreserveFeedNote(tx, note, 'removed', touchedTagIds);
+    if (outcome === 'pinned') preservedPinned++;
+    else deleted++;
+  }
+
+  await pruneOrphanTags(tx, touchedTagIds);
+  return { deleted, preservedPinned };
+}
+
+export interface AdvanceFeedNoteVersionInput {
+  version: number;
+  title?: string;
+  type?: NoteKind;
+  tags?: string[];
+  date?: number;
+  commit?: string;
+  upstreamStatus?: NoteUpstreamStatus;
+  notebookId?: string;
+  seedChunkId?: string;
+  sourceId?: string;
+  sourcePath?: string;
+  feedSourceId?: string;
+}
+
+export interface AdvanceFeedNoteVersionResult {
+  note: RetentionNote;
+  snapshotted: boolean;
+  revision?: NoteRevision;
+  changed: boolean;
+}
+
+/**
+ * Decision-5 out-of-phase update helper: when advancing an existing feed Note
+ * from `v1` to `v2`, if local `sessions` exist for `noteId`, snapshot `v1`
+ * into `note_revisions` (`snapshotNoteRevisionIfHasSessionsInTx`) before
+ * advancing `Note.sourceRevision` to `v2` (leaving `bodyVersion` at `v1` if
+ * body stays lazy until opened).
+ */
+export async function advanceFeedNoteRevisionInTx(
+  tx: IStorageTransaction,
+  existing: RetentionNote,
+  incoming: AdvanceFeedNoteVersionInput,
+  now = Date.now(),
+): Promise<AdvanceFeedNoteVersionResult> {
+  const currentUpstreamVersion = existing.seedVersion ?? existing.sourceRevision;
+  const isAdvancing = incoming.version > currentUpstreamVersion;
+  let snapshot: NoteRevision | undefined;
+  if (isAdvancing) {
+    snapshot = await snapshotNoteRevisionIfHasSessionsInTx(tx, existing, now);
+  }
+
+  const hasLocalBody = existing.retention !== 'indexed' && existing.rawContent.length > 0;
+  const nextBodyVersion = isAdvancing
+    ? (hasLocalBody ? (existing.bodyVersion ?? currentUpstreamVersion) : undefined)
+    : existing.bodyVersion;
+
+  const nextSourceRevision = isAdvancing
+    ? Math.max(existing.sourceRevision + 1, incoming.version)
+    : existing.sourceRevision;
+  const nextSeedVersion = Math.max(existing.seedVersion ?? 0, incoming.version);
+  const nextBlocks =
+    nextSourceRevision !== existing.sourceRevision
+      ? Object.fromEntries(
+          Object.entries(existing.blocks ?? {}).map(([blockId, block]) => [
+            blockId,
+            { ...block, sourceRevision: nextSourceRevision },
+          ]),
+        )
+      : existing.blocks;
+  const nextTitle = incoming.title ?? existing.title;
+  const nextType = incoming.type ?? existing.type ?? 'note';
+  const nextTags = incoming.tags !== undefined ? [...incoming.tags] : existing.tags;
+  const nextDate = incoming.date !== undefined ? incoming.date : existing.date;
+  const nextCommit = incoming.commit !== undefined && incoming.commit !== ''
+    ? incoming.commit
+    : existing.seedCommit;
+  const nextUpstreamStatus = incoming.upstreamStatus ?? 'live';
+
+  const updated: RetentionNote = {
+    ...existing,
+    title: nextTitle,
+    type: nextType,
+    blocks: nextBlocks,
+    ...(nextTags !== undefined ? { tags: nextTags } : {}),
+    ...(nextDate !== undefined ? { date: nextDate } : {}),
+    sourceRevision: nextSourceRevision,
+    seedVersion: nextSeedVersion,
+    ...(nextCommit ? { seedCommit: nextCommit } : {}),
+    ...(incoming.notebookId ? { notebookId: incoming.notebookId, notebookIds: [incoming.notebookId] } : {}),
+    ...(incoming.seedChunkId ? { seedChunkId: incoming.seedChunkId } : {}),
+    ...(incoming.sourceId ? { sourceId: incoming.sourceId } : {}),
+    ...(incoming.sourcePath ? { sourcePath: incoming.sourcePath } : {}),
+    ...(incoming.feedSourceId ? { feedOrigin: 'feed' as const, feedSourceId: incoming.feedSourceId } : {}),
+    upstreamStatus: nextUpstreamStatus,
+  };
+
+  if (nextBodyVersion !== undefined) {
+    updated.bodyVersion = nextBodyVersion;
+  } else {
+    delete updated.bodyVersion;
+  }
+
+  const changed =
+    existing.sourceRevision !== updated.sourceRevision ||
+    existing.bodyVersion !== updated.bodyVersion ||
+    existing.seedVersion !== updated.seedVersion ||
+    existing.title !== updated.title ||
+    existing.type !== updated.type ||
+    existing.date !== updated.date ||
+    existing.seedCommit !== updated.seedCommit ||
+    existing.upstreamStatus !== updated.upstreamStatus ||
+    JSON.stringify(existing.tags ?? []) !== JSON.stringify(updated.tags ?? []);
+
+  return {
+    note: updated,
+    snapshotted: Boolean(snapshot),
+    ...(snapshot ? { revision: snapshot } : {}),
+    changed,
+  };
+}
+
+/**
+ * Standalone transactional Decision-5 update helper advancing `noteId` to
+ * `incoming.version` while snapshotting any prior Session-bearing version
+ * into `note_revisions`.
+ */
+export async function advanceFeedNoteRevision(
+  storage: IStorage,
+  noteId: string,
+  incoming: AdvanceFeedNoteVersionInput,
+  now = Date.now(),
+): Promise<AdvanceFeedNoteVersionResult | undefined> {
+  return storage.transaction(['notes', 'note_revisions', 'sessions'], 'readwrite', async (tx) => {
+    const notesStore = tx.readwrite('notes');
+    const existing = (await notesStore.get(noteId)) as RetentionNote | undefined;
+    if (!existing) return undefined;
+    const isUserOwned = existing.seedOrigin !== 'seed' && existing.feedOrigin !== 'feed' && !existing.retention;
+    if (isUserOwned) {
+      return { note: existing, snapshotted: false, changed: false };
+    }
+    const res = await advanceFeedNoteRevisionInTx(tx, existing, incoming, now);
+    if (res.changed) {
+      await notesStore.put(res.note);
+    }
+    return res;
+  });
 }
 
 export async function readFeedRegistryHeadless(storage: IStorage): Promise<FeedRegistryMetaRecord> {
