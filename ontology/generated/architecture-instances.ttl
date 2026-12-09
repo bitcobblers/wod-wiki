@@ -117,6 +117,7 @@ arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/sr
 arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/ingestor.ts> .
 arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/landing.ts> .
 arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/lifecycle.ts> .
+arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/publishTarget.ts> .
 arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/publisher.ts> .
 arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/qr.ts> .
 arch:pkg_engine arch:containsFile <https://wod.wiki/code/file/packages/engine/src/feed/tree.ts> .
@@ -271,6 +272,7 @@ arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/re
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/index.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/markdown.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/runner.ts> .
+arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/traceQuery.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime-scenario/types.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime/BehaviorContext.ts> .
 arch:pkg_lang arch:containsFile <https://wod.wiki/code/file/packages/lang/src/runtime/BlockContext.ts> .
@@ -784,4 +786,14 @@ arch:ADR-0009 a arch:ArchitectureDecision ;
     rdfs:label "ADR 0009: Many-to-Many Schedule Items, Session Overlay Attribution, and Versioned Session Notes" ;
     arch:adrNumber "0009" ;
     arch:adrFile <https://wod.wiki/code/file/docs/adrs/0009-schedule-items-session-overlay-and-note-versioning.md> .
+
+arch:ADR-0010 a arch:ArchitectureDecision ;
+    rdfs:label "ADR 0010: Unified Notebook Workspace, Note-Type Visibility Consolidation, and Three-Plane Feed Publishing" ;
+    arch:adrNumber "0010" ;
+    arch:adrFile <https://wod.wiki/code/file/docs/adrs/0010-unified-notebook-workspace-and-three-plane-publishing.md> .
+
+arch:ADR-0011 a arch:ArchitectureDecision ;
+    rdfs:label "ADR 0011: 4-Layer Global Overrides and Per-Notebook Offline Feeds" ;
+    arch:adrNumber "0011" ;
+    arch:adrFile <https://wod.wiki/code/file/docs/adrs/0011-layered-global-overrides-and-per-notebook-offline-feeds.md> .
 
