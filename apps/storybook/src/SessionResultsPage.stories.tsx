@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
+import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
 import type { DomainWorldInput } from '@bitcobblers/wod-wiki-core/testing';
 import { SecondaryNav } from '@app/nav/SecondaryNav';
 import { SessionResultsPage } from '@app/pages/SessionResultsPage';
@@ -43,7 +44,9 @@ const versionContinuityWorld: DomainWorldInput = {
       rawContent: '# Fran (v1 Rx)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n',
       tags: ['benchmark'],
       notebookIds: ['notebook/journal'],
-      blocks: {},
+      blocks: reconcileNoteBlocks('# Fran (v1 Rx)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n', {
+        sourceRevision: 1,
+      }),
       savedAt: 1790236800000,
     },
   ],

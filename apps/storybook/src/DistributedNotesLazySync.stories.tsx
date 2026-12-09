@@ -25,7 +25,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { NoteRevision } from '@bitcobblers/wod-wiki-core';
+import { reconcileNoteBlocks, type NoteRevision } from '@bitcobblers/wod-wiki-core';
 import type { DomainWorldInput } from '@bitcobblers/wod-wiki-core/testing';
 import type { SeedManifest } from '@bitcobblers/wod-wiki-engine';
 import type { ParsedFindQuery, ParsedRowsQuery } from '@bitcobblers/wod-wiki-engine';
@@ -387,7 +387,7 @@ export const OfflineIndexedSummaryRecovery: Story = {
     await expect(card).toBeVisible();
 
     await expect(within(card).getByRole('heading', { name: 'Helen' })).toBeVisible();
-    await expect(within(card).getByText('Kettlebell Swing')).toBeVisible();
+    await expect(within(card).getAllByText('Kettlebell Swing')[0]).toBeVisible();
     await expect(within(card).getByText('#benchmark')).toBeVisible();
     await expect(within(card).getByText('21 reps · 24 kg')).toBeVisible();
 
@@ -454,7 +454,9 @@ const VERSION_CONTINUITY_WORLD: DomainWorldInput = {
       rawContent: '# Fran (Benchmark v1)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n',
       tags: ['benchmark'],
       notebookIds: ['notebook/journal'],
-      blocks: {},
+      blocks: reconcileNoteBlocks('# Fran (Benchmark v1)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n', {
+        sourceRevision: 1,
+      }),
       savedAt: 1790236800000,
     },
   ],
@@ -547,7 +549,9 @@ function ClearLazyBodyCacheHarness() {
           rawContent: '# Cached Feed 1\n\n```time\n21-15-9\n  Thrusters\n```\n',
           sourceRevision: 1,
           bodyVersion: 1,
-          blocks: {},
+          blocks: reconcileNoteBlocks('# Cached Feed 1\n\n```time\n21-15-9\n  Thrusters\n```\n', {
+            sourceRevision: 1,
+          }),
           createdAt: now,
           seedOrigin: 'seed',
           feedOrigin: 'feed',
@@ -560,7 +564,9 @@ function ClearLazyBodyCacheHarness() {
           rawContent: '# Cached Feed 2\n\n```time\n5 Rounds\n  400m Run\n```\n',
           sourceRevision: 2,
           bodyVersion: 2,
-          blocks: {},
+          blocks: reconcileNoteBlocks('# Cached Feed 2\n\n```time\n5 Rounds\n  400m Run\n```\n', {
+            sourceRevision: 2,
+          }),
           createdAt: now,
           seedOrigin: 'seed',
           feedOrigin: 'feed',
