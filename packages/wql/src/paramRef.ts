@@ -171,11 +171,12 @@ function bindFilters(
       const formatted = /[\s,{}"]/.test(rawVal) && !rawVal.startsWith('"')
         ? `"${rawVal.replace(/"/g, '')}"`
         : rawVal;
-      const probe = parseQuery(`:segment{${f.key}:${formatted}}`);
+      const op = f.operator ?? ':';
+      const probe = parseQuery(`:segment{${f.key}${op}${formatted}}`);
       if (!probe.error && probe.family === 'find' && probe.filters[0]) {
         nextValues.push(...probe.filters[0].values);
       } else {
-        const noteProbe = parseQuery(`:note{${f.key}:${formatted}}`);
+        const noteProbe = parseQuery(`:note{${f.key}${op}${formatted}}`);
         if (!noteProbe.error && noteProbe.family === 'find' && noteProbe.filters[0]) {
           nextValues.push(...noteProbe.filters[0].values);
         } else {
@@ -188,7 +189,12 @@ function bindFilters(
       }
     }
     if (nextValues.length > 0) {
-      bound.push({ key: f.key, negate: f.negate, values: nextValues });
+      bound.push({
+        key: f.key,
+        negate: f.negate,
+        ...(f.operator ? { operator: f.operator } : {}),
+        values: nextValues,
+      });
     }
   }
 

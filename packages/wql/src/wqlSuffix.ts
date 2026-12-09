@@ -254,13 +254,14 @@ function normalizeCommaFilterValues(text: string): string {
     }
   }
   parts.push(current);
+  const HAS_CMP_OP_RE = />=|<=|!=|==|[><]/;
   const merged: string[] = [];
   for (let i = 0; i < parts.length; i++) {
     let part = parts[i]!;
-    if (!part.trim().startsWith('$')) {
+    if (!part.trim().startsWith('$') && !HAS_CMP_OP_RE.test(part)) {
       while (i + 1 < parts.length) {
         const next = parts[i + 1]!.trim();
-        if (next && !next.includes(':') && !next.includes('"') && !next.startsWith('$')) {
+        if (next && !next.includes(':') && !next.includes('"') && !next.startsWith('$') && !HAS_CMP_OP_RE.test(next)) {
           part = `${part}|${next}`;
           i++;
         } else break;

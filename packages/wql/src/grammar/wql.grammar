@@ -63,7 +63,7 @@ DatasetReference { At Word }
 
 Filters { braceOpen (Filter (comma Filter)*)? braceClose }
 
-Filter { Negate? TagKey colon TagValue | ParamRef }
+Filter { Negate? TagKey (colon TagValue | CompOp CompValue) | ParamRef }
 
 TagKey { Word }
 
@@ -78,6 +78,8 @@ TagKey { Word }
 TagValue { pipe* Value (pipe+ Value)* pipe* }
 
 Value { Star | ParamRef | Word ((colon | dot) Word)* Star? | Quoted Star? }
+
+CompValue { (ParamRef | Word ((colon | dot) Word)*) Word? | Quoted }
 
 GroupBy { By braceOpen (Dimension (comma Dimension)*)? braceClose }
 
@@ -98,6 +100,7 @@ Rollup { RollupDot parenOpen Int Word parenClose }
   At { "@" }
   Star { "*" }
   Negate { "!" }
+  CompOp { ">=" | "<=" | "!=" | "==" | ">" | "<" }
   // Double-quoted phrase for multi-word text filters — lexically distinct
   // from Word (starts with `"`), so it cannot shadow any word position. The
   // AST mapper strips the quotes (src/wql.ts).

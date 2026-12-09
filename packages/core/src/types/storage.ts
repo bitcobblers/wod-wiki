@@ -231,6 +231,15 @@ export interface BlockIndexRow {
   sourcePath?: string;
   routeId?: string;
   notebookId?: string;
+  /** Compact prescribed CodeStatement summaries attached during metadata-full subscription ingestion. */
+  statements?: Array<{
+    blockId?: string;
+    effort?: string;
+    equipment?: string[];
+    metrics?: Array<{ type: string; value: number | string; unit?: string }>;
+    rounds?: number;
+    timer?: string;
+  }>;
 }
 
 // ---------------------------------------------------------------------------

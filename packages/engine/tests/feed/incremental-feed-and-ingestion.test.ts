@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { libsqlDatabase, SqlStorage } from '@bitcobblers/wod-wiki-storage/sql';
 import {
+  parseQuery,
+  QueryService,
+  type ParsedFindQuery,
+} from '@bitcobblers/wod-wiki-wql';
+import {
   MemoryFeedTree,
   SEED_SCHEMA,
   advanceFeedNoteRevision,
@@ -370,6 +375,9 @@ describe('4-tier incremental feed publisher, metadata-full lazy ingestion, and D
     expect(stub.type).toBe('note');
     expect(stub.tags).toEqual(['metcon', 'tier-0']);
 
+    const indexedBlock = (await storage.readonly('block_index').getAllFromIndex('by-note', targetId))[0];
+    expect(indexedBlock?.statements).toEqual(records[1]!.statements);
+
     // Hydrate target note body -> retention: 'cached', bodyVersion: 1
     const v1Md = '# Demo WOD 0\n\n```time\n3 rounds\n  21 Thrusters 95lb\n```\n';
     const seedRowV1 = await compileSeedRowFromMarkdown({
@@ -389,6 +397,9 @@ describe('4-tier incremental feed publisher, metadata-full lazy ingestion, and D
     expect(hydrated.bodyVersion).toBe(1);
     expect(hydrated.seedVersion).toBe(1);
     expect(hydrated.sourceRevision).toBe(2);
+
+    const hydratedBlock = (await storage.readonly('block_index').getAllFromIndex('by-note', targetId))[0];
+    expect(hydratedBlock?.statements).toEqual(records[1]!.statements);
 
     // Record a local Session against hydrated note (pinned to hydrated.sourceRevision & block.version)
     const blockId = Object.keys(hydrated.blocks)[0]!;
@@ -447,5 +458,150 @@ describe('4-tier incremental feed publisher, metadata-full lazy ingestion, and D
     expect(noSessAdv?.note.sourceRevision).toBe(3);
     expect(noSessAdv?.note.bodyVersion).toBeUndefined();
     expect(await getNoteRevision(storage, noSessId, 1)).toBeUndefined();
+  });
+
+  it('persists BlockIndexRow.statements during lazy ingestion and queries prescribed metrics via WQL with zero Sessions', async () => {
+    const storage = createRealStorage();
+
+    const heavyFranId = '01950000-0000-7000-8000-000000000201';
+    const lightHelenId = '01950000-0000-7000-8000-000000000202';
+    const longCindyId = '01950000-0000-7000-8000-000000000203';
+
+    const records: SeedRecordRef[] = [
+      {
+        uuid: heavyFranId,
+        path: 'markdown/notebooks/benchmarks/heavy-fran.md',
+        recordPath: `records/${heavyFranId}@v1.json`,
+        commit: 'c1',
+        version: 1,
+        sha256: '1'.repeat(64),
+        title: 'Heavy Fran',
+        type: 'note',
+        efforts: ['thruster', 'pull-up'],
+        equipment: ['barbell'],
+        statements: [
+          {
+            blockId: 'wod-0',
+            rounds: 3,
+            timer: 'for-time',
+            metrics: [
+              { type: 'rep', value: 21 },
+              { type: 'rep', value: 15 },
+              { type: 'rep', value: 9 },
+            ],
+          },
+          {
+            blockId: 'wod-0',
+            effort: 'thruster',
+            equipment: ['barbell'],
+            metrics: [{ type: 'resistance', value: 135, unit: 'lb' }],
+          },
+        ],
+      },
+      {
+        uuid: lightHelenId,
+        path: 'markdown/notebooks/benchmarks/helen.md',
+        recordPath: `records/${lightHelenId}@v1.json`,
+        commit: 'c1',
+        version: 1,
+        sha256: '2'.repeat(64),
+        title: 'Helen',
+        type: 'note',
+        efforts: ['run', 'kettlebell-swing'],
+        equipment: ['kettlebell'],
+        statements: [
+          {
+            blockId: 'wod-0',
+            rounds: 3,
+            effort: 'run',
+            metrics: [
+              { type: 'distance', value: 0.5, unit: 'km' },
+              { type: 'duration', value: 480000, unit: 'ms' },
+            ],
+          },
+          {
+            blockId: 'wod-0',
+            effort: 'kettlebell-swing',
+            equipment: ['kettlebell'],
+            metrics: [
+              { type: 'rep', value: 21 },
+              { type: 'resistance', value: 24, unit: 'kg' },
+            ],
+          },
+        ],
+      },
+      {
+        uuid: longCindyId,
+        path: 'markdown/notebooks/benchmarks/cindy.md',
+        recordPath: `records/${longCindyId}@v1.json`,
+        commit: 'c1',
+        version: 1,
+        sha256: '3'.repeat(64),
+        title: 'Cindy',
+        type: 'note',
+        efforts: ['pull-up'],
+        statements: [
+          {
+            blockId: 'wod-0',
+            timer: 'amrap',
+            metrics: [
+              { type: 'duration', value: 20, unit: 'min' },
+              { type: 'rep', value: 30 },
+            ],
+          },
+        ],
+      },
+    ];
+
+    await ingestNotebookMetadataIndex(storage, {
+      feedId: 'bench-feed',
+      notebookId: 'notebook/benchmarks',
+      records,
+    });
+
+    // Zero sessions exist, all notes have retention: 'indexed' & rawContent: ''
+    expect(await storage.readonly('sessions').count()).toBe(0);
+    const franNote = await storage.readonly('notes').get(heavyFranId);
+    expect(franNote?.retention).toBe('indexed');
+    expect(franNote?.rawContent).toBe('');
+
+    const qs = new QueryService({
+      noteStore: {
+        getAllNotes: () => storage.readonly('notes').getAll(),
+        getNotesByIds: (ids) => storage.readonly('notes').getMany(ids).then((rows) => rows.filter((r): r is Note => Boolean(r))),
+        getNoteIdsForTag: async () => new Set<string>(),
+        getNoteTagLabels: async () => [],
+      },
+      blockStore: {
+        getAllBlocks: () => storage.readonly('block_index').getAll(),
+      },
+      blockEffortsStore: {
+        getAllFromIndex: (index, key) => storage.readonly('block_efforts').getAllFromIndex(index as 'by-effort', key),
+      },
+      blockEquipmentStore: {
+        getAllFromIndex: (index, key) => storage.readonly('block_equipment').getAllFromIndex(index as 'by-equipment', key),
+      },
+      tagsStore: {
+        getAllFromIndex: (index, key) => storage.readonly('tags').getAllFromIndex(index as 'by-label', key),
+      },
+      noteTagsStore: {
+        getAllFromIndex: (index, key) => storage.readonly('note_tags').getAllFromIndex(index as 'by-note', key),
+      },
+    });
+
+    const thruster40 = await qs.runFind(parseQuery(':note{effort:thruster, reps>=40}') as ParsedFindQuery);
+    expect(thruster40.notes.map((n) => n.id)).toEqual([heavyFranId]);
+
+    const heavy60kg = await qs.runFind(parseQuery(':note{weight>=60kg}') as ParsedFindQuery);
+    expect(heavy60kg.notes.map((n) => n.id)).toEqual([heavyFranId]);
+
+    const dist400m = await qs.runFind(parseQuery(':note{distance>=400m}') as ParsedFindQuery);
+    expect(dist400m.notes.map((n) => n.id)).toEqual([lightHelenId]);
+
+    const under10m = await qs.runFind(parseQuery(':note{duration<=600}') as ParsedFindQuery);
+    expect(under10m.notes.map((n) => n.id)).toEqual([lightHelenId]);
+
+    const blocksRounds = await qs.runFind(parseQuery(':block{rounds>=3}') as ParsedFindQuery);
+    expect(blocksRounds.blocks.map((b) => b.noteId).sort()).toEqual([heavyFranId, lightHelenId]);
   });
 });

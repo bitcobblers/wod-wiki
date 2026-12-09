@@ -749,17 +749,26 @@ export async function materializeCachedRemoteRecord(
       await clearRowsByNoteIndex(blockEffortsStore, canonicalId, (r) => r.id);
       await clearRowsByNoteIndex(blockEquipmentStore, canonicalId, (r) => r.id);
 
-      const blockIndex: BlockIndexRow[] = input.seedRow.blockIndex.map((proj) => ({
-        ...proj,
-        id: `${canonicalId}:${proj.blockId}`,
-        noteId: canonicalId,
-        blockVersion: blockVer,
-        sourceRevision,
-        isStatic: true,
-        sourceId: cachedSourceId,
-        sourcePath: input.seedRow.path,
-        ...(notebookId ? { notebookId } : {}),
-      }));
+      const wodBlocksCount = input.seedRow.blockIndex.filter((b) => b.dataType === 'wod').length;
+      const blockIndex: BlockIndexRow[] = input.seedRow.blockIndex.map((proj) => {
+        let statements = proj.statements;
+        if (!statements && proj.dataType === 'wod' && input.record?.statements?.length) {
+          const matching = input.record.statements.filter((s) => s.blockId === proj.blockId);
+          statements = matching.length > 0 ? matching : (wodBlocksCount === 1 ? [...input.record.statements] : undefined);
+        }
+        return {
+          ...proj,
+          id: `${canonicalId}:${proj.blockId}`,
+          noteId: canonicalId,
+          blockVersion: blockVer,
+          sourceRevision,
+          isStatic: true,
+          sourceId: cachedSourceId,
+          sourcePath: input.seedRow.path,
+          ...(notebookId ? { notebookId } : {}),
+          ...(statements?.length ? { statements } : {}),
+        };
+      });
       const blockEfforts: BlockEffort[] = input.seedRow.blockEfforts.map((eff) => ({
         ...eff,
         id: `${canonicalId}:${eff.blockId}:${eff.effortSlug}`,
@@ -1143,6 +1152,7 @@ export async function ingestNotebookMetadataIndex(
               sourceId,
               sourcePath: rec.path,
               notebookId: canonicalNotebookId,
+              ...(stmts.length > 0 ? { statements: [...stmts] } : {}),
             });
             result.blockIndexRows++;
           }

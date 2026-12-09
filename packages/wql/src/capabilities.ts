@@ -105,6 +105,12 @@ export function wqlGroupingDimensions(target: string, family: 'find' | 'aggregat
   return CONTENT_GROUPING_DIMENSIONS;
 }
 
+const NON_METRIC_CONTENT_KEYS: ReadonlySet<string> = new Set([
+  ...WQL_CONTENT_ONLY_KEYS,
+  ...WQL_TYPED_TAG_KEYS,
+  'tags', 'tag', 'effort', 'notebook', 'page', 'note', 'result', 'block', 'plane',
+]);
+
 /** Fact dimensions are open, but content-only fields and plane have no fact meaning. */
 export function supportsWqlFilterKey(target: string, family: 'find' | 'aggregate', rawKey: string): boolean {
   const key = rawKey === 'tag' ? 'tags' : rawKey;
@@ -116,4 +122,13 @@ export function supportsWqlFilterKey(target: string, family: 'find' | 'aggregate
       && key !== 'plane';
   }
   return wqlFilterKeys(target, family).includes(key);
+}
+
+/** Prescribed CodeStatement metric comparison filters (`reps>=40`, `weight>=135lb`, `duration<=600`)
+ *  are supported on `:note`, `:block`, and `:notebook` (when delegating to notes). */
+export function supportsWqlComparisonFilter(target: string, rawKey: string): boolean {
+  if (target !== 'note' && target !== 'block' && target !== 'notebook') return false;
+  const key = rawKey.trim().toLowerCase();
+  if (!key) return false;
+  return !NON_METRIC_CONTENT_KEYS.has(key);
 }

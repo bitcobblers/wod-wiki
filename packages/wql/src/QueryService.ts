@@ -53,6 +53,7 @@ import {
 
 import {
   parseQuery,
+  parseComparisonThreshold,
   isFindQuery,
   isPipelineQuery,
   findTargetAdvisories,
@@ -2930,6 +2931,7 @@ export class QueryService {
     // Tag filters — intersect note IDs across OR'd values within a key.
     // Handles general 'tags' plus dynamic typed tags (domain, format, equipment, quality, intent)
     // and exercise containment ('effort').
+    let effortMatchedBlockIds: Set<string> | undefined;
     for (const filter of parsed.filters) {
       if (isTagLabelKey(filter.key) && !filter.negate) {
         const matchingIds = new Set<string>();
@@ -2945,11 +2947,16 @@ export class QueryService {
         }
       } else if (filter.key === 'effort' && !filter.negate) {
         const matchingIds = new Set<string>();
+        const matchingBlocks = new Set<string>();
         for (const v of filter.values) {
-          const ids = await this.getNoteIdsForEffort(v.value);
-          ids.forEach(id => matchingIds.add(id));
+          const match = await this.getEffortMatches(v.value);
+          match.noteIds.forEach((id) => matchingIds.add(id));
+          match.blockKeys.forEach((key) => matchingBlocks.add(key));
         }
         notes = notes.filter(n => matchingIds.has(n.id));
+        effortMatchedBlockIds = effortMatchedBlockIds
+          ? new Set([...effortMatchedBlockIds].filter((id) => matchingBlocks.has(id)))
+          : matchingBlocks;
       } else if (WQL_TYPED_TAG_KEYS.includes(filter.key as WqlTypedTagKey) && !filter.negate) {
         const matchingIds = new Set<string>();
         for (const v of filter.values) {
@@ -3129,6 +3136,40 @@ export class QueryService {
         const wanted = new Set(filter.values.map(v => v.value));
         notes = notes.filter(n => (filter.negate ? !wanted.has(n.id) : wanted.has(n.id)));
       }
+    }
+
+    // Prescribed CodeStatement metric comparison filters (reps>=40, weight>=135lb, duration<=600, etc.)
+    const comparisonFilters = parsed.filters.filter((f) => f.operator !== undefined);
+    if (comparisonFilters.length > 0 && notes.length > 0) {
+      const candidateNoteIds = new Set(notes.map((n) => n.id));
+      const allBlocks = await this.blockStore.getAllBlocks();
+      const candidateBlocks = allBlocks.filter((b) => candidateNoteIds.has(b.noteId));
+      const hydrated = await this.hydrateBlocks(candidateBlocks);
+      const hydratedIds = new Set(hydrated.map((b) => b.id));
+      const blocksByNote = new Map<string, BlockIndexRow[]>();
+      for (const b of hydrated) {
+        const list = blocksByNote.get(b.noteId);
+        if (list) list.push(b);
+        else blocksByNote.set(b.noteId, [b]);
+      }
+      const notesById = new Map(notes.map((n) => [n.id, n]));
+      for (const b of candidateBlocks) {
+        if (hydratedIds.has(b.id) || !b.statements?.length) continue;
+        const parent = notesById.get(b.noteId);
+        if (!parent || parent.retention === 'indexed') continue;
+        if (Object.keys(parent.blocks).length === 0 && b.sourceRevision === parent.sourceRevision) {
+          const list = blocksByNote.get(b.noteId);
+          if (list) list.push(b);
+          else blocksByNote.set(b.noteId, [b]);
+        }
+      }
+      notes = notes.filter((n) => {
+        const noteBlocks = blocksByNote.get(n.id) ?? [];
+        const scopedBlocks = effortMatchedBlockIds
+          ? noteBlocks.filter((b) => effortMatchedBlockIds.has(`${b.noteId}:${b.blockId}`))
+          : noteBlocks;
+        return scopedBlocks.some((b) => matchesComparisonFiltersOnBlock(b, comparisonFilters));
+      });
     }
     // Time window (ticket 12 precedence): an explicit query window wins; the
     // host `range` option supplies the default when the query has none.
@@ -3453,6 +3494,12 @@ export class QueryService {
         const wanted = new Set(filter.values.map(v => v.value));
         blocks = blocks.filter(b => (filter.negate ? !wanted.has(b.noteId) : wanted.has(b.noteId)));
       }
+    }
+
+    // Prescribed CodeStatement metric comparison filters (reps>=40, weight>=135lb, duration<=600, etc.)
+    const blockComparisonFilters = parsed.filters.filter((f) => f.operator !== undefined);
+    if (blockComparisonFilters.length > 0) {
+      blocks = blocks.filter((b) => matchesComparisonFiltersOnBlock(b, blockComparisonFilters));
     }
 
     // Time window: parent note's date, falling back to note createdAt, falling back to block createdAt
@@ -4620,10 +4667,16 @@ export class QueryService {
     return { noteTags, typedNoteTags, effortsBySlug, noteNotebooks, sessionNotebooks, noteTitles };
   }
 
-  /** Resolve matching note IDs for an exercise slug via the block_efforts containment index. */
-  private async getNoteIdsForEffort(effortSlug: string): Promise<Set<string>> {
+  /** Resolve matching note IDs and `${noteId}:${blockId}` keys for an exercise slug via block_efforts. */
+  private async getEffortMatches(effortSlug: string): Promise<{ noteIds: Set<string>; blockKeys: Set<string> }> {
     const rows = await this.blockEffortsStore.getAllFromIndex('by-effort', effortSlug);
-    return new Set(rows.map(r => r.noteId));
+    const noteIds = new Set<string>();
+    const blockKeys = new Set<string>();
+    for (const r of rows) {
+      noteIds.add(r.noteId);
+      blockKeys.add(`${r.noteId}:${r.blockId}`);
+    }
+    return { noteIds, blockKeys };
   }
 
   /** Resolve matching note IDs for a canonical typed tag (e.g. equipment:kettlebell). */
@@ -5278,4 +5331,138 @@ function tagContributionSummary(tag: Pick<Tag, 'contributions'>): string {
       : c.kind === 'tag' ? `tag ${c.slug}`
         : `function ${c.name}`);
   return parts.length ? `contributes ${parts.join(', ')}` : '';
+}
+
+type PrescribedStatementSummary = NonNullable<BlockIndexRow['statements']>[number];
+
+const PRESCRIBED_METRIC_ALIASES: Readonly<Record<string, {
+  types: readonly string[];
+  mode: 'sum' | 'any';
+  defaultUnit?: string;
+}>> = {
+  reps: { types: ['rep', 'reps', 'totalreps'], mode: 'sum' },
+  rep: { types: ['rep', 'reps', 'totalreps'], mode: 'sum' },
+  totalreps: { types: ['rep', 'reps', 'totalreps'], mode: 'sum' },
+  weight: { types: ['resistance', 'weight', 'load'], mode: 'any' },
+  load: { types: ['resistance', 'weight', 'load'], mode: 'any' },
+  resistance: { types: ['resistance', 'weight', 'load'], mode: 'any' },
+  rounds: { types: ['rounds', 'round'], mode: 'any' },
+  round: { types: ['rounds', 'round'], mode: 'any' },
+  distance: { types: ['distance', 'totaldistance'], mode: 'sum', defaultUnit: 'm' },
+  totaldistance: { types: ['distance', 'totaldistance'], mode: 'sum', defaultUnit: 'm' },
+  duration: { types: ['duration', 'time', 'elapsed'], mode: 'sum', defaultUnit: 's' },
+  time: { types: ['duration', 'time', 'elapsed'], mode: 'sum', defaultUnit: 's' },
+  elapsed: { types: ['duration', 'time', 'elapsed'], mode: 'sum', defaultUnit: 's' },
+  volume: { types: ['volume', 'totalvolume'], mode: 'sum' },
+  totalvolume: { types: ['volume', 'totalvolume'], mode: 'sum' },
+  calories: { types: ['calories', 'kcal', 'energy', 'cal'], mode: 'sum', defaultUnit: 'cal' },
+  kcal: { types: ['calories', 'kcal', 'energy', 'cal'], mode: 'sum', defaultUnit: 'kcal' },
+  energy: { types: ['calories', 'kcal', 'energy', 'cal'], mode: 'sum', defaultUnit: 'cal' },
+};
+
+const CLOCK_STRING_RE = /^\d+:\d{2}(?::\d{2})?$/;
+
+function convertMetricValue(value: number, fromUnit: string | undefined, toUnit: string): number | undefined {
+  if (!fromUnit) return undefined;
+  if (fromUnit.toLowerCase() === toUnit.toLowerCase()) return value;
+  try {
+    return convertViaCatalog(value, fromUnit, toUnit);
+  } catch {
+    return undefined;
+  }
+}
+
+function collectPrescribedMetricValues(
+  statements: readonly PrescribedStatementSummary[],
+  key: string,
+  targetUnit?: string,
+): { values: number[]; mode: 'sum' | 'any' } {
+  const normKey = key.trim().toLowerCase();
+  const spec = PRESCRIBED_METRIC_ALIASES[normKey] ?? { types: [normKey], mode: 'any' as const };
+  const unitGoal = targetUnit ?? spec.defaultUnit;
+  const values: number[] = [];
+
+  for (const stmt of statements) {
+    let sawRoundsMetric = false;
+    let sawDurationMetric = false;
+
+    for (const m of stmt.metrics ?? []) {
+      const mType = m.type.trim().toLowerCase();
+      if (!spec.types.includes(mType)) continue;
+      if (mType === 'rounds' || mType === 'round') sawRoundsMetric = true;
+      if (mType === 'duration' || mType === 'time' || mType === 'elapsed') sawDurationMetric = true;
+
+      let numVal: number | undefined;
+      let mUnit = m.unit;
+      if (typeof m.value === 'number' && Number.isFinite(m.value)) {
+        numVal = m.value;
+      } else if (typeof m.value === 'string') {
+        const parsed = parseComparisonThreshold(m.value);
+        if (parsed) {
+          numVal = parsed.value;
+          mUnit = mUnit ?? parsed.unit;
+        }
+      }
+      if (numVal === undefined) continue;
+      if (!mUnit && (mType === 'kcal' || mType === 'cal' || mType === 'calories')) {
+        mUnit = mType === 'kcal' ? 'kcal' : 'cal';
+      }
+
+      if (unitGoal) {
+        if (mUnit) {
+          const converted = convertMetricValue(numVal, mUnit, unitGoal);
+          if (converted !== undefined) values.push(converted);
+        } else if (!targetUnit) {
+          values.push(numVal);
+        }
+      } else {
+        values.push(numVal);
+      }
+    }
+
+    if (!sawRoundsMetric && spec.types.includes('rounds') && typeof stmt.rounds === 'number' && Number.isFinite(stmt.rounds)) {
+      values.push(stmt.rounds);
+    }
+
+    if (!sawDurationMetric && spec.types.includes('duration') && typeof stmt.timer === 'string' && CLOCK_STRING_RE.test(stmt.timer.trim())) {
+      const parsedTimer = parseComparisonThreshold(stmt.timer);
+      if (parsedTimer) {
+        const goal = unitGoal ?? 's';
+        const converted = convertMetricValue(parsedTimer.value, parsedTimer.unit ?? 's', goal);
+        if (converted !== undefined) values.push(converted);
+      }
+    }
+  }
+
+  return { values, mode: spec.mode };
+}
+
+function matchesComparisonFilterOnStatements(
+  statements: readonly PrescribedStatementSummary[],
+  filter: TagFilter,
+): boolean {
+  if (!filter.operator) return true;
+  return filter.values.some((v) => {
+    const threshold = parseComparisonThreshold(v.value);
+    if (!threshold) return false;
+    const { values, mode } = collectPrescribedMetricValues(statements, filter.key, threshold.unit);
+    if (values.length === 0) return false;
+    if (mode === 'sum') {
+      const total = values.reduce((acc, n) => acc + n, 0);
+      return compareOp(total, filter.operator!, threshold.value);
+    }
+    if (filter.operator === '!=') {
+      return values.every((val) => val !== threshold.value);
+    }
+    return values.some((val) => compareOp(val, filter.operator!, threshold.value));
+  });
+}
+
+function matchesComparisonFiltersOnBlock(
+  block: BlockIndexRow,
+  filters: readonly TagFilter[],
+): boolean {
+  const statements = block.statements;
+  if (!statements || statements.length === 0) return false;
+  return filters.every((filter) => matchesComparisonFilterOnStatements(statements, filter));
 }

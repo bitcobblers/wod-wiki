@@ -36,7 +36,7 @@ import {
   type WqlComparisonOp,
 } from './vocabulary';
 import { parseWqlSuffixes, splitAtWhere, type ParsedWqlWindowSuffix } from './wqlSuffix';
-import { allowedFilterTypesForTarget, supportsWqlFilterKey, wqlFilterKeys, wqlGroupingDimensions } from './capabilities';
+import { allowedFilterTypesForTarget, supportsWqlComparisonFilter, supportsWqlFilterKey, wqlFilterKeys, wqlGroupingDimensions } from './capabilities';
 
 export { WQL_AGGREGATORS, WQL_COMPARISON_OPS, WQL_SOURCE_VALUES } from './vocabulary';
 export { parseWqlSuffixes, splitAtWhere } from './wqlSuffix';
@@ -57,7 +57,29 @@ export interface TagFilter {
   param?: string;
   key: string;
   negate: boolean;
+  /** Comparison operator for prescribed metric filters (`reps>=40`, `weight>=135lb`). Omitted for `key:value` filters. */
+  operator?: ComparisonOp;
   values: TagValue[];
+}
+
+/** Parse a comparison threshold such as `40`, `135lb`, `62.5 kg`, `400m`, or `10:00`. */
+export function parseComparisonThreshold(raw: string): { value: number; unit?: string } | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const clock = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (clock) {
+    const a = Number(clock[1]);
+    const b = Number(clock[2]);
+    const c = clock[3] !== undefined ? Number(clock[3]) : undefined;
+    const secs = c !== undefined ? a * 3600 + b * 60 + c : a * 60 + b;
+    return Number.isFinite(secs) ? { value: secs, unit: 's' } : undefined;
+  }
+  const m = /^(-?\d+(?:\.\d+)?)\s*([a-zA-Z%][a-zA-Z0-9_/%-]*)?$/.exec(trimmed);
+  if (!m) return undefined;
+  const value = Number(m[1]);
+  if (!Number.isFinite(value)) return undefined;
+  const unit = m[2]?.trim() || undefined;
+  return { value, ...(unit ? { unit } : {}) };
 }
 
 /** Comparison operator in a cross-store metric predicate (`> 5000`). */
@@ -775,6 +797,33 @@ function extractFilters(query: SyntaxNode, text: string): TagFilter[] {
       continue;
     }
     const keyNode = filter.getChild(terms.TagKey);
+    const opNode = filter.getChild(terms.CompOp);
+    const compValNode = filter.getChild(terms.CompValue);
+    if (keyNode && opNode && compValNode) {
+      const operator = text.slice(opNode.from, opNode.to) as ComparisonOp;
+      const paramNode = compValNode.getChild(terms.ParamRef);
+      const quotedNode = compValNode.getChild(terms.Quoted);
+      const rawVal = text.slice(compValNode.from, compValNode.to).trim();
+      let values: TagValue[];
+      if (paramNode && compValNode.from === paramNode.from && compValNode.to === paramNode.to) {
+        const wordNode = paramNode.getChild(terms.Word);
+        const param = wordNode ? text.slice(wordNode.from, wordNode.to) : text.slice(paramNode.from + 1, paramNode.to);
+        values = param ? [{ value: `$${param}`, wildcard: false, param }] : [];
+      } else if (quotedNode) {
+        const unquoted = rawVal.slice(1, -1);
+        values = unquoted ? [{ value: unquoted, wildcard: false }] : [];
+      } else {
+        values = rawVal ? [{ value: rawVal, wildcard: false }] : [];
+      }
+      if (values.length === 0) continue;
+      out.push({
+        key: text.slice(keyNode.from, keyNode.to),
+        negate: filter.getChild(terms.Negate) !== null,
+        operator,
+        values,
+      });
+      continue;
+    }
     const valueNode = filter.getChild(terms.TagValue);
     if (!keyNode || !valueNode) continue;
     const values: TagValue[] = [];
@@ -948,6 +997,11 @@ function parseAggregateQuery(raw: string, opts: { colon: boolean; inheritedMetri
         .filter((k) => (WQL_CONTENT_ONLY_KEYS as readonly string[]).includes(k));
   if (contentKeys.length > 0) {
     base.error = `Content filter key(s) ${contentKeys.map(k => `"${k}"`).join(', ')} cannot narrow an aggregate — facts carry effort/dimension data, not note text. Aggregate dims: ${WQL_TAG_KEYS.join(', ')}, plus any custom dimension.`;
+    return base;
+  }
+  const compFilter = base.filters.find((f) => f.operator !== undefined);
+  if (compFilter) {
+    base.error = `Comparison filter "${compFilter.key}${compFilter.operator}..." is only supported on :note and :block queries.`;
     return base;
   }
   const grainError = retiredGrainRollup(base.filters);
@@ -1143,6 +1197,20 @@ function parseFindQuery(raw: string, opts?: { colon?: boolean }): ParsedFindQuer
   if (feedError) { result.error = feedError; return result; }
   const findGrainError = retiredGrainRollup(result.filters);
   if (findGrainError) { result.error = findGrainError; return result; }
+  for (const f of result.filters) {
+    if (!f.operator) continue;
+    if (f.negate) {
+      result.error = `Negation '!' cannot be combined with comparison operator '${f.operator}' on '${f.key}'.`;
+      return result;
+    }
+    for (const v of f.values) {
+      if (v.param !== undefined) continue;
+      if (!parseComparisonThreshold(v.value)) {
+        result.error = `Invalid comparison value "${v.value}" for "${f.key}${f.operator}..." — expected a number with optional unit (e.g. 40, 135lb, 400m, 10:00).`;
+        return result;
+      }
+    }
+  }
   const target = result.target;
   if (suffixes.rollup) advisories.push(`:${target} ignores '.rollup(...)'; rollup is supported by aggregate queries.`);
   if (whereText) {
@@ -1318,7 +1386,11 @@ export function findTargetAdvisories(query: ParsedFindQuery): string[] {
   const advisories: string[] = [];
   const target = query.target;
   const supported = allowedFilterTypesForTarget(target, 'find');
-  const ignored = [...new Set(query.filters.filter(f => f.kind !== 'spreadParam' && !f.key.startsWith('$') && !supportsWqlFilterKey(target, 'find', f.key)).map(f => f.key))];
+  const ignored = [...new Set(query.filters.filter(f => {
+    if (f.kind === 'spreadParam' || f.key.startsWith('$')) return false;
+    if (f.operator !== undefined) return !supportsWqlComparisonFilter(target, f.key);
+    return !supportsWqlFilterKey(target, 'find', f.key);
+  }).map(f => f.key))];
   if (ignored.length) {
     const custom = target === 'segment' || target === 'event' ? ', custom fact dimensions' : '';
     const effortKey = ignored.find(key => key !== 'text' && (WQL_EFFORT_FILTER_KEYS as readonly string[]).includes(key));

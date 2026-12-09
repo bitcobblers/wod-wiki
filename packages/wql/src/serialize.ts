@@ -142,6 +142,11 @@ function serializeFilters(filters: TagFilter[]): string {
         const p = f.param ?? f.key.replace(/^\$/, '');
         return `$${p}`;
       }
+      if (f.operator) {
+        const val = f.values[0];
+        const rendered = val?.param ? `$${val.param}` : serializeValue(val?.value ?? '');
+        return `${f.key}${f.operator}${rendered}`;
+      }
       return `${f.negate ? '!' : ''}${f.key}:${f.values
         .map((v) =>
           v.param

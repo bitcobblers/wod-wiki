@@ -470,6 +470,7 @@ export async function ingestNotebookMetadataRecords(
             sourceId,
             sourcePath: rec.path,
             notebookId: canonicalNotebookId,
+            ...(stmts.length > 0 ? { statements: [...stmts] } : {}),
           });
           for (const stmt of stmts) {
             if (stmt.effort && stmt.effort.trim()) {
