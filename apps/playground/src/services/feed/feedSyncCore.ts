@@ -564,7 +564,6 @@ export async function runSourceSyncCore(
         const localVersion = cached?.version ?? 0;
         const canTryDelta = Boolean(
           cached &&
-          !deps.force &&
           nb.digest &&
           nb.digest.deltaFloor !== undefined &&
           localVersion >= nb.digest.deltaFloor &&

@@ -173,6 +173,8 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   const prevLookupKeyRef = useRef<string | null>(null)
   const loadedEntryRef = useRef<HistoryRecord | null>(null)
   loadedEntryRef.current = entry
+  const offlineSummaryRef = useRef<IndexedSummaryData | null>(null)
+  offlineSummaryRef.current = offlineSummary
   const tentativeMissingRef = useRef(false)
   tentativeMissingRef.current = tentativeMissing
   const handlePublicationChanged = useCallback(() => {
@@ -198,7 +200,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
     const lookupRouteKey = `${noteId}|${remoteUuid ?? ''}|${feedParam ?? ''}|${remoteParam ?? ''}|${remoteRetryTick}`
     const routeChanged = prevLookupKeyRef.current !== lookupRouteKey
     prevLookupKeyRef.current = lookupRouteKey
-    if (!routeChanged && loadedEntryRef.current) {
+    if (!routeChanged && (loadedEntryRef.current || offlineSummaryRef.current)) {
       return
     }
     if (routeChanged) {

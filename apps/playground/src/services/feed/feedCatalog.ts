@@ -783,9 +783,8 @@ async function finalizeCachedBodyMetadata(
   const hasVersionOneMismatch =
     normalizeInitialBlockVersion &&
     Object.values(cachedNote.blocks).some((b) => b.version !== 1);
-  const nextSourceRev = hasVersionOneMismatch
-    ? Math.max(cachedNote.sourceRevision + 1, hydratedVersion, 1)
-    : upgradeSourceRevisionIfBehind
+  const nextSourceRev =
+    hasVersionOneMismatch || upgradeSourceRevisionIfBehind
       ? Math.max(cachedNote.sourceRevision, hydratedVersion, 1)
       : cachedNote.sourceRevision;
 

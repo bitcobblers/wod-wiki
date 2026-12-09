@@ -66,6 +66,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     }) => {
       const { page } = app;
       await page.setViewportSize(viewport);
+      await page.context().route(`${INTAKE_SOURCE}**`, (route) => route.fulfill({ status: 404, body: 'Not found' }));
       await page.context().route(`${INTAKE_SOURCE}manifest.json`, (route) => route.fulfill({ json: INTAKE_MANIFEST }));
 
       await page.goto(`/subscribe?source=${encodeURIComponent(INTAKE_SOURCE)}`);
@@ -200,7 +201,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(page).toHaveURL(/\/notebooks\?q=(:|%3A)notebook\{feed(:|%3A)training-catalog\}$/i);
     await app.feeds.waitForReady();
     expect(chunkFetches, 'index-only subscribe performs zero eager chunk fetches').toEqual([]);
-    expect(await getNoteContentByRouteId(page, intakeRowUuid)).toBeNull();
+    expect(await getNoteContentByRouteId(page, intakeRowUuid)).toBe('');
 
     await app.goto('/settings/sync');
     const row = page.getByTestId('feed-source-training-catalog');
@@ -246,6 +247,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
         };
       });
 
+    await page.context().route(`${MANAGE_URL}**`, (route) => route.fulfill({ status: 404, body: 'Not found' }));
     await page.context().route(`${MANAGE_URL}manifest.json`, (route) =>
       route.fulfill({
         json: {
@@ -356,7 +358,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(row.getByTestId('feed-sync-status')).toContainText('Online index', { timeout: 30_000 });
     expect(chunkFetches, 'initial Subscribe uses index-only without downloading chunks').toEqual([]);
     for (const chunk of chunks) {
-      expect(await getNoteContentByRouteId(page, chunk.noteUuid)).toBeNull();
+      await expect.poll(() => getNoteContentByRouteId(page, chunk.noteUuid), { timeout: 10_000 }).toBe('');
     }
 
     // Download offline -> pulls BOTH Notebook chunks published by the Feed
@@ -542,6 +544,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     const releaseInspectManifest = Promise.withResolvers<void>();
     const inspectManifestRequested = Promise.withResolvers<void>();
 
+    await page.context().route(`${slowUrl}**`, (route) => route.fulfill({ status: 404, body: 'Not found' }));
     await page.context().route(`${slowUrl}manifest.json`, async (route) => {
       inspectManifestRequested.resolve();
       await releaseInspectManifest.promise;

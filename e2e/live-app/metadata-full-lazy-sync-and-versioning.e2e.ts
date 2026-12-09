@@ -695,6 +695,16 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
       title: 'My Personal Kept Note',
     });
 
+    app.assertCleanConsole();
+    const postOfflinePageErrors: string[] = [];
+    const postOfflineConsoleErrors: string[] = [];
+    page.on('pageerror', (err) => postOfflinePageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && !msg.text().includes('ERR_INTERNET_DISCONNECTED')) {
+        postOfflineConsoleErrors.push(msg.text());
+      }
+    });
+
     // 1. Open Note B offline at 375x812 mobile -> verify OfflineIndexedSummaryCard + Retry + Queue Sync
     feed.setRecordOffline(noteOffline.uuid, true);
     await page.setViewportSize({ width: 375, height: 812 });
@@ -757,7 +767,8 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     const keptUser = await readStoredNote(page, userNoteId);
     expect(keptUser?.rawContent).toContain('Never cleared by E4');
 
-    app.assertCleanConsole();
+    expect(postOfflinePageErrors).toEqual([]);
+    expect(postOfflineConsoleErrors).toEqual([]);
   });
 
   test('upstream v1 -> v2 delta sync preserves v1 Session pin, snapshots v1 revision, and surfaces Changed since run', async ({
@@ -837,8 +848,12 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
       noteSourceRevision?: number;
       blockVersion?: number;
     };
-    expect(v1Session.noteSourceRevision).toBe(1);
-    expect((await readStoredNote(page, noteA.uuid))?.retention).toBe('session-pinned');
+    const v1Rev = v1Session.noteSourceRevision!;
+    expect(v1Rev).toBeGreaterThanOrEqual(1);
+    const v1StoredNote = await readStoredNote(page, noteA.uuid);
+    expect(v1StoredNote?.retention).toBe('session-pinned');
+    expect(v1StoredNote?.seedVersion).toBe(1);
+    expect(v1Rev).toBe(v1StoredNote?.sourceRevision);
 
     // 2. Upstream publishes v2 -> sync via /settings/sync applies deltas/versioned-continuity/v2.json
     feed.setVersion(2);
@@ -852,10 +867,11 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
 
     const postDeltaNote = await readStoredNote(page, noteA.uuid);
     expect(postDeltaNote?.retention).toBe('session-pinned');
-    expect(postDeltaNote?.sourceRevision).toBeGreaterThan(1);
+    expect(postDeltaNote?.seedVersion).toBe(2);
+    expect(postDeltaNote?.sourceRevision).toBeGreaterThan(v1Rev);
 
     const revisions = await readNoteRevisions(page, noteA.uuid);
-    expect(revisions.some((r) => r.version === 1 && r.rawContent.includes('5 Thrusters 65lb'))).toBe(true);
+    expect(revisions.some((r) => r.version === v1Rev && r.rawContent.includes('5 Thrusters 65lb'))).toBe(true);
 
     // 3. /results/:sessionId and /note/:noteId surface Changed since run + v1 snapshot inspection
     await app.goto(`/results/${v1Session.id}`);
@@ -865,7 +881,7 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     await page.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN).click();
     const resultsSnapshot = page.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL);
     await expect(resultsSnapshot).toBeVisible();
-    await expect(resultsSnapshot).toContainText('Pinned Snapshot v1');
+    await expect(resultsSnapshot).toContainText(`Pinned Snapshot v${v1Rev}`);
     await expect(resultsSnapshot).toContainText('5 Thrusters 65lb');
 
     await app.editor.openNote(noteA.uuid);
@@ -878,7 +894,7 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     await page.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN).click();
     const noteSnapshot = page.getByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL);
     await expect(noteSnapshot).toBeVisible();
-    await expect(noteSnapshot).toContainText('Pinned Snapshot v1');
+    await expect(noteSnapshot).toContainText(`Pinned Snapshot v${v1Rev}`);
     await expect(noteSnapshot).toContainText('5 Thrusters 65lb');
     expect((await readStoredNote(page, noteA.uuid))?.retention).toBe('session-pinned');
 

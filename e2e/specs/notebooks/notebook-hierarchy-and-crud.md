@@ -18,7 +18,7 @@ notebook container records, and `notebook:<slug>` narrows those notebooks.
 
 Given a coach who has not created any notebooks yet:
 1. Coach opens '/notebooks'.
-- expect: the library lists 'Defaults', 'Custom', 'Efforts', 'Equipment', and 'Dashboards'.
+- expect: the library lists visible built-in notebooks ('Journal' and 'Playground') and hides system notebooks ('Defaults', 'Custom', 'Guides', 'Efforts', 'Equipment', and 'Dashboards').
 - expect: the browser console stays clean.
 
 ### Scenario 2: A user notebook supports create, rename, acronym breadcrumb fidelity, and delete
@@ -37,9 +37,9 @@ Given an athlete on the Notebooks library:
 Given an athlete who has just created the notebook 'Coastal Runs 2099' (it ships one landing note):
 1. Athlete queries '/notebooks' with ':notebook{notebook:coastal-runs-2099}'.
 - expect: the stream shows the notebook's landing note 'Coastal Runs 2099'.
-- expect: notes from other notebooks (e.g. 'My Workout' in Custom) do not leak in.
+- expect: notes from other notebooks (e.g. 'Playground') do not leak in.
 2. Athlete queries '/notebooks' with ':notebook{!notebook:coastal-runs-2099}'.
-- expect: the narrowed plane drops the 'Coastal Runs 2099' note while other notebooks' notes remain.
+- expect: the narrowed plane drops the 'Coastal Runs 2099' note while other notebooks' containers (e.g. 'Playground') remain.
 - expect: the browser console stays clean.
 
 ### Scenario 4: Sidebar Recent list reflects recently visited notebooks

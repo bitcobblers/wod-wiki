@@ -16,8 +16,11 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
   test('the library always shows the built-in notebooks', async ({ app }) => {
     await app.notebooks.openLibrary();
 
-    for (const builtIn of ['Defaults', 'Custom', 'Efforts', 'Equipment', 'Dashboards']) {
+    for (const builtIn of ['Journal', 'Playground']) {
       await app.wql.expectStreamContains(builtIn);
+    }
+    for (const hiddenSystem of ['Defaults', 'Custom', 'Guides', 'Efforts', 'Equipment', 'Dashboards']) {
+      await app.wql.expectStreamExcludes(hiddenSystem);
     }
     app.assertCleanConsole();
   });
@@ -78,12 +81,12 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     await app.wql.queryStream('/notebooks', ':notebook{notebook:coastal-runs-2099}');
     await app.wql.expectStreamContains(NB_WQL);
     // Other notebook containers must not leak into the narrowed plane.
-    await app.wql.expectStreamExcludes('Custom');
+    await app.wql.expectStreamExcludes('Playground');
 
     // Negation drops Coastal Runs 2099 while other notebook containers remain.
     await app.wql.queryStream('/notebooks', ':notebook{!notebook:coastal-runs-2099}');
     await app.wql.expectStreamExcludes(NB_WQL);
-    await app.wql.expectStreamContains('Custom');
+    await app.wql.expectStreamContains('Playground');
 
     await app.notebooks.openLibrary();
     await app.notebooks.delete('coastal-runs-2099');

@@ -725,20 +725,24 @@ export async function materializeCachedRemoteRecord(
       const blocks: Record<string, NoteBlock> = {};
       const revisions: BlockRevision[] = [];
       const revStore = tx.readwrite('block_revisions');
-      const blockVer = existing ? sourceRevision : 1;
+      const isInitialBlockPopulation = !existing || Object.keys(existing.blocks).length === 0;
+      const blockVer = isInitialBlockPopulation ? 1 : sourceRevision;
 
       for (const [key, block] of Object.entries(input.seedRow.blocks)) {
         blocks[key] = { ...block, version: blockVer, sourceRevision };
-        revisions.push({
-          noteId: canonicalId,
-          blockId: block.id,
-          version: blockVer,
-          kind: block.kind,
-          rawContent: input.seedRow.content.slice(block.from, block.to),
-          savedAt: now,
-          ...(block.dialect ? { dialect: block.dialect } : {}),
-          ...(block.sport ? { sport: block.sport } : {}),
-        });
+        const existingRev = await revStore.get([canonicalId, block.id, blockVer]).catch(() => undefined);
+        if (!existingRev) {
+          revisions.push({
+            noteId: canonicalId,
+            blockId: block.id,
+            version: blockVer,
+            kind: block.kind,
+            rawContent: input.seedRow.content.slice(block.from, block.to),
+            savedAt: now,
+            ...(block.dialect ? { dialect: block.dialect } : {}),
+            ...(block.sport ? { sport: block.sport } : {}),
+          });
+        }
       }
 
       const cachedSourceId = input.feedId ? `feed:${input.feedId}/${input.seedRow.path}` : input.seedRow.path;

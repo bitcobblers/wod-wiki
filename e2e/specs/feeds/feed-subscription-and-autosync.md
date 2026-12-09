@@ -28,7 +28,7 @@ Given the same unregistered peer Feed at '/subscribe?source=<url>':
 2. Athlete reopens '/subscribe?source=<url>', checks 'Auto-sync updates', leaves 'Download for offline' unchecked, and clicks 'Subscribe' (`feed-intake-subscribe`).
 3. Athlete opens '/settings/sync', verifies `Online index` and `Auto-sync` checked on `feed-source-training-catalog`, and clicks `Save all offline` (`feed-download-offline-training-catalog`).
 - expect: Step 1 navigates to `/feeds` without registering any source in `feed:registry` or `localStorage`.
-- expect: Step 2 subscribes index-only without eagerly downloading chunks (`chunkFetches` empty; note remains absent from `notes` store).
+- expect: Step 2 subscribes metadata-full / body-lazy without eagerly downloading chunks (`chunkFetches` empty; note lands in `notes` store as an `indexed` stub with empty `rawContent` `''`).
 - expect: Step 3 downloads chunks offline, transitions `feed-sync-status` to `Offline ready`, and persists the note locally.
 
 ### Scenario 3: Multi-Notebook index-first subscribe, Download offline, overflow menu dismissal, auto-sync vs manual updates, and Unsubscribe/Delete EditorDialog preserve user Notes
