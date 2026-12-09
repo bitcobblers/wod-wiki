@@ -78,8 +78,8 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
   const { setL3Items } = useNav()
   const outline = useMemo<NavItemL3[]>(() => [
     { id: 'tour-hero', label: 'Welcome', level: 3, action: { type: 'scroll', sectionId: 'tour-hero' } },
-    { id: 'community-feeds', label: 'Library & Community Feeds', level: 3, action: { type: 'scroll', sectionId: 'tour-section-community-feeds' } },
     { id: 'offerings', label: 'Who owns the Data?', level: 3, action: { type: 'scroll', sectionId: 'tour-section-offerings' } },
+    { id: 'community-feeds', label: 'Library & Community Feeds', level: 3, action: { type: 'scroll', sectionId: 'tour-section-community-feeds' } },
     { id: 'university', label: 'Wod Wiki University', level: 3, action: { type: 'scroll', sectionId: 'tour-section-university' } },
   ], [])
   useEffect(() => {
@@ -95,7 +95,7 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
 
   const offeringsBlock = (
     <>
-      <OfferingTiers />
+      <OfferingTiers index="03" />
       <p className="-mt-4 px-4 pb-8 text-center font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground xl:text-[11px]">
         — or learn the language with examples{' '}
         <Link to="/syntax" className="inline-flex min-h-11 items-center text-foreground underline underline-offset-4 transition-colors hover:text-primary">
@@ -128,8 +128,8 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
           <TourHeroHeading />
           {showcaseBlock}
         </section>
-        <TourJumpSection feedDeps={jumpFeedDeps} />
         {offeringsBlock}
+        <TourJumpSection feedDeps={jumpFeedDeps} index="04" />
         <GuideIndexFooter variant="university" />
         <TourFooter />
       </div>
@@ -150,9 +150,9 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
         {showcaseBlock}
       </section>
 
-      <TourJumpSection feedDeps={jumpFeedDeps} />
-
       {offeringsBlock}
+
+      <TourJumpSection feedDeps={jumpFeedDeps} index="04" />
 
       <GuideIndexFooter variant="university" />
       <TourFooter />

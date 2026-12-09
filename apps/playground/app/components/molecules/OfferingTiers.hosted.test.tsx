@@ -34,14 +34,14 @@ describe('OfferingTiers hosted interest flow', () => {
     expect(screen.queryByText('Fill out interest survey')).toBeNull()
   })
 
-  it('records hosted_interest_clicked with the feature id and reveals the survey footer', () => {
+  it('records hosted_interest_clicked with the audience track id and reveals the survey footer', () => {
     renderHosted()
-    fireEvent.click(screen.getByTestId('hosted-interest-managed-hosting'))
-    fireEvent.click(screen.getByTestId('hosted-interest-coaches-portal'))
+    fireEvent.click(screen.getByTestId('hosted-interest-individuals'))
+    fireEvent.click(screen.getByTestId('hosted-interest-coaches'))
 
     expect(record.mock.calls.map(([name, payload]) => ({ name, payload }))).toEqual([
-      { name: 'home:hosted_interest_clicked', payload: { feature: 'managed-hosting' } },
-      { name: 'home:hosted_interest_clicked', payload: { feature: 'coaches-portal' } },
+      { name: 'home:hosted_interest_clicked', payload: { feature: 'individuals' } },
+      { name: 'home:hosted_interest_clicked', payload: { feature: 'coaches' } },
     ])
 
     // Interest in either offering mounts the thank-you footer with a button
@@ -52,12 +52,12 @@ describe('OfferingTiers hosted interest flow', () => {
     expect(screen.getByText('Thanks for showing interest — please fill out the survey and give us feedback.')).toBeTruthy()
   })
 
-  it('marks the clicked feature as interested exactly once (latch, no double counting)', () => {
+  it('marks the clicked audience track as interested exactly once (latch, no double counting)', () => {
     renderHosted()
-    const button = screen.getByTestId('hosted-interest-public-profile')
-    expect(button.textContent).toBe('Interested')
+    const button = screen.getByTestId('hosted-interest-individuals')
+    expect(button.textContent).toBe('Interested (Individuals)')
     fireEvent.click(button)
-    expect(button.textContent).toBe('✓ Interested')
+    expect(button.textContent).toContain('Interested — survey unlocked')
     expect((button as HTMLButtonElement).disabled).toBe(true)
     expect(record.mock.calls.length).toBe(1)
   })

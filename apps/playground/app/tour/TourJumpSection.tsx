@@ -100,7 +100,13 @@ export interface TourJumpSectionFeedDeps {
   readFeedCoverage: typeof readFeedCoverage
 }
 
-export const TourJumpSection = memo(function TourJumpSection({ feedDeps }: { feedDeps?: Partial<TourJumpSectionFeedDeps> } = {}) {
+export const TourJumpSection = memo(function TourJumpSection({
+  feedDeps,
+  index = '03',
+}: {
+  feedDeps?: Partial<TourJumpSectionFeedDeps>
+  index?: string
+} = {}) {
   const deps = useMemo<TourJumpSectionFeedDeps>(() => ({
     isNotebookSubscribed,
     setNotebookSubscribed,
@@ -225,11 +231,11 @@ export const TourJumpSection = memo(function TourJumpSection({ feedDeps }: { fee
     <section
       id="tour-section-community-feeds"
       data-testid="tour-jump-section"
-      className="flex flex-col border-b border-border bg-muted/20 pb-8 xl:pb-12"
+      className="flex flex-col border-y border-border bg-muted/20 pb-8 xl:pb-12"
       aria-label="Library and community feeds"
     >
       <TaglineHeader
-        index="03"
+        index={index}
         before="Library & "
         accentText="Community Feeds"
         after=""
