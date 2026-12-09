@@ -1,5 +1,24 @@
 import { blockContentId, parseDocumentSections, validateNoteBlocks, type OverridePropertyKind } from '@bitcobblers/wod-wiki-core';
-import { SEED_REGISTERED_WIDGETS, SEED_SCHEMA, type NotebookIndex, type NotebookIndexSummary, type NotebookOverrideEntry, type SeedManifest, type SeedRecordRef, type SeedRow } from './contract';
+import {
+  SEED_REGISTERED_WIDGETS,
+  SEED_SCHEMA,
+  isSupportedSeedSchema,
+  type FeedHeadManifest,
+  type FeedHeadNotebookDigest,
+  type NotebookIndex,
+  type NotebookIndexDelta,
+  type NotebookIndexMeta,
+  type NotebookIndexPage,
+  type NotebookIndexPageRef,
+  type NotebookIndexSummary,
+  type NotebookOverrideEntry,
+  type SeedManifest,
+  type SeedMetricValue,
+  type SeedRecordRef,
+  type SeedRecordVersionRef,
+  type SeedRow,
+  type SeedStatementSummary,
+} from './contract';
 
 const OVERRIDE_PROPERTY_KINDS: ReadonlySet<string> = new Set(['effort', 'equipment', 'tag', 'tag-type']);
 
@@ -48,6 +67,8 @@ function object(value: unknown): value is Record<string, unknown> { return typeo
 function positive(value: unknown): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value > 0; }
 function nonnegative(value: unknown): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0; }
 function finite(value: unknown): value is number { return typeof value === 'number' && Number.isFinite(value); }
+function isStringArray(value: unknown): value is string[] { return Array.isArray(value) && value.every((item) => typeof item === 'string'); }
+function isIsoDateString(value: unknown): value is string { return typeof value === 'string' && Number.isFinite(Date.parse(value)); }
 
 function isSafeRelativePath(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && !value.startsWith('/') && !value.split('/').includes('..');
@@ -71,7 +92,7 @@ export function assertSeedManifest(value: unknown): SeedManifest {
   const hasNotebooks = Array.isArray(value.notebooks);
   if (value.schema === undefined) {
     if (!hasNotebooks) throw new Error('Incompatible seed schema; rebuild seed artifacts');
-  } else if (!positive(value.schema) || (value.schema !== SEED_SCHEMA && !hasNotebooks)) {
+  } else if (!positive(value.schema) || (!isSupportedSeedSchema(value.schema) && !hasNotebooks)) {
     throw new Error('Incompatible seed schema; rebuild seed artifacts');
   }
 
@@ -167,6 +188,128 @@ export function assertSeedManifest(value: unknown): SeedManifest {
   };
 }
 
+function validateSeedMetricValue(raw: unknown, errPrefix: string): SeedMetricValue {
+  if (
+    !object(raw) ||
+    typeof raw.type !== 'string' ||
+    !raw.type.trim() ||
+    (typeof raw.value === 'number' ? !Number.isFinite(raw.value) : typeof raw.value !== 'string') ||
+    (raw.unit !== undefined && typeof raw.unit !== 'string')
+  ) {
+    throw new Error(`${errPrefix}: invalid statement metric`);
+  }
+  return raw as unknown as SeedMetricValue;
+}
+
+function validateSeedStatementSummary(raw: unknown, errPrefix: string): SeedStatementSummary {
+  if (
+    !object(raw) ||
+    typeof raw.blockId !== 'string' ||
+    !raw.blockId ||
+    (raw.effort !== undefined && typeof raw.effort !== 'string') ||
+    (raw.equipment !== undefined && !isStringArray(raw.equipment)) ||
+    (raw.rounds !== undefined && (!finite(raw.rounds) || raw.rounds < 0)) ||
+    (raw.timer !== undefined && typeof raw.timer !== 'string')
+  ) {
+    throw new Error(`${errPrefix}: invalid statement summary`);
+  }
+  if (raw.metrics !== undefined) {
+    if (!Array.isArray(raw.metrics)) throw new Error(`${errPrefix}: invalid statement metrics`);
+    for (const metric of raw.metrics) {
+      validateSeedMetricValue(metric, errPrefix);
+    }
+  }
+  return raw as unknown as SeedStatementSummary;
+}
+
+function validateSeedRecordVersionRef(raw: unknown, errPrefix: string): SeedRecordVersionRef {
+  if (
+    !object(raw) ||
+    !nonnegative(raw.version) ||
+    (raw.commit !== undefined && typeof raw.commit !== 'string') ||
+    typeof raw.sha256 !== 'string' ||
+    !raw.sha256 ||
+    !isSafeRelativePath(raw.recordPath) ||
+    (raw.savedAt !== undefined && !finite(raw.savedAt))
+  ) {
+    throw new Error(`${errPrefix}: invalid record version ref`);
+  }
+  return raw as unknown as SeedRecordVersionRef;
+}
+
+function validateSeedRecordRef(r: unknown, errPrefix: string): SeedRecordRef {
+  if (
+    !object(r) ||
+    typeof r.uuid !== 'string' ||
+    !r.uuid ||
+    !isSafeRelativePath(r.path)
+  ) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  const hasRecordPath = r.recordPath !== undefined;
+  const hasRawUrl = r.rawUrl !== undefined;
+  const hasMdPath = /\.md$/i.test(r.path);
+  if (hasRecordPath && !isSafeRelativePath(r.recordPath)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (hasRawUrl && !isSafeRawUrlOrPath(r.rawUrl)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (!hasRecordPath && !hasRawUrl && !hasMdPath) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.commit !== undefined && typeof r.commit !== 'string') {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.version !== undefined && !nonnegative(r.version)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.sha256 !== undefined && typeof r.sha256 !== 'string') {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.title !== undefined && typeof r.title !== 'string') {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.date !== undefined && !finite(r.date)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.type !== undefined && (typeof r.type !== 'string' || !r.type.trim())) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.tags !== undefined && !isStringArray(r.tags)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.efforts !== undefined && !isStringArray(r.efforts)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.equipment !== undefined && !isStringArray(r.equipment)) {
+    throw new Error(`${errPrefix}: invalid record ref`);
+  }
+  if (r.statements !== undefined) {
+    if (!Array.isArray(r.statements)) throw new Error(`${errPrefix}: invalid record ref`);
+    for (const stmt of r.statements) {
+      validateSeedStatementSummary(stmt, errPrefix);
+    }
+  }
+  if (r.versions !== undefined) {
+    if (!Array.isArray(r.versions)) throw new Error(`${errPrefix}: invalid record ref`);
+    for (const ver of r.versions) {
+      validateSeedRecordVersionRef(ver, errPrefix);
+    }
+  }
+
+  return {
+    ...(r as unknown as SeedRecordRef),
+    commit: (r.commit as string | undefined) ?? '',
+    version: (r.version as number | undefined) ?? 1,
+    sha256: (r.sha256 as string | undefined) ?? '',
+  };
+}
+
+export function assertSeedRecordRef(value: unknown): SeedRecordRef {
+  return validateSeedRecordRef(value, 'seed record ref failed shape validation');
+}
+
 export function assertNotebookIndex(value: unknown): NotebookIndex {
   if (!object(value)) throw new Error('notebook index failed shape validation');
   if (
@@ -189,51 +332,9 @@ export function assertNotebookIndex(value: unknown): NotebookIndex {
   const overrideCounts = validateOverrideCounts(value.overrideCounts);
   const overrides = validateNotebookOverrides(value.overrides);
 
-  const normalizedRecords: SeedRecordRef[] = [];
-  for (const r of value.records) {
-    if (
-      !object(r) ||
-      typeof r.uuid !== 'string' ||
-      !r.uuid ||
-      !isSafeRelativePath(r.path)
-    ) {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    const hasRecordPath = r.recordPath !== undefined;
-    const hasRawUrl = r.rawUrl !== undefined;
-    const hasMdPath = /\.md$/i.test(r.path);
-    if (hasRecordPath && !isSafeRelativePath(r.recordPath)) {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (hasRawUrl && !isSafeRawUrlOrPath(r.rawUrl)) {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (!hasRecordPath && !hasRawUrl && !hasMdPath) {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (r.commit !== undefined && typeof r.commit !== 'string') {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (r.version !== undefined && !nonnegative(r.version)) {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (r.sha256 !== undefined && typeof r.sha256 !== 'string') {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (r.title !== undefined && typeof r.title !== 'string') {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-    if (r.date !== undefined && !finite(r.date)) {
-      throw new Error('notebook index failed shape validation: invalid record ref');
-    }
-
-    normalizedRecords.push({
-      ...(r as unknown as SeedRecordRef),
-      commit: (r.commit as string | undefined) ?? '',
-      version: (r.version as number | undefined) ?? 1,
-      sha256: (r.sha256 as string | undefined) ?? '',
-    });
-  }
+  const normalizedRecords: SeedRecordRef[] = value.records.map((r) =>
+    validateSeedRecordRef(r, 'notebook index failed shape validation'),
+  );
 
   return {
     ...(value as unknown as NotebookIndex),
@@ -244,6 +345,153 @@ export function assertNotebookIndex(value: unknown): NotebookIndex {
     bytes: (value.bytes as number | undefined) ?? 0,
     records: normalizedRecords,
     ...(overrideCounts !== undefined ? { overrideCounts } : {}),
+    ...(overrides !== undefined ? { overrides } : {}),
+  };
+}
+
+export function assertFeedHeadManifest(value: unknown): FeedHeadManifest {
+  if (!object(value)) throw new Error('feed head manifest failed shape validation');
+  if (!isSupportedSeedSchema(value.schema)) {
+    throw new Error('Incompatible feed head schema; rebuild seed artifacts');
+  }
+  if (
+    !nonnegative(value.feedVersion) ||
+    !isIsoDateString(value.builtAt) ||
+    !object(value.notebooks) ||
+    (value.manifestSha256 !== undefined && (typeof value.manifestSha256 !== 'string' || !value.manifestSha256))
+  ) {
+    throw new Error('feed head manifest failed shape validation');
+  }
+  if (value.capabilities !== undefined) {
+    if (!Array.isArray(value.capabilities) || !value.capabilities.every((cap) => cap === 'dynamic-delta')) {
+      throw new Error('feed head manifest failed shape validation: invalid capabilities');
+    }
+  }
+
+  const notebooks: Record<string, FeedHeadNotebookDigest> = {};
+  for (const [key, digest] of Object.entries(value.notebooks)) {
+    if (
+      !key.trim() ||
+      !object(digest) ||
+      typeof digest.slug !== 'string' ||
+      !digest.slug.trim() ||
+      typeof digest.notebookId !== 'string' ||
+      !digest.notebookId.trim() ||
+      !nonnegative(digest.version) ||
+      typeof digest.indexSha256 !== 'string' ||
+      !digest.indexSha256 ||
+      !nonnegative(digest.count) ||
+      (digest.overridesSha256 !== undefined && (typeof digest.overridesSha256 !== 'string' || !digest.overridesSha256)) ||
+      (digest.pages !== undefined && !nonnegative(digest.pages)) ||
+      (digest.latestDelta !== undefined && !isSafeRawUrlOrPath(digest.latestDelta)) ||
+      (digest.deltaFloor !== undefined && !nonnegative(digest.deltaFloor)) ||
+      (digest.updatedAt !== undefined && !isIsoDateString(digest.updatedAt))
+    ) {
+      throw new Error('feed head manifest failed shape validation: invalid notebook digest');
+    }
+    notebooks[key] = digest as unknown as FeedHeadNotebookDigest;
+  }
+
+  return {
+    ...(value as unknown as FeedHeadManifest),
+    notebooks,
+  };
+}
+
+export function assertNotebookIndexMeta(value: unknown): NotebookIndexMeta {
+  if (
+    !object(value) ||
+    typeof value.notebookId !== 'string' ||
+    !value.notebookId.trim() ||
+    typeof value.slug !== 'string' ||
+    !value.slug.trim() ||
+    !nonnegative(value.version) ||
+    typeof value.indexSha256 !== 'string' ||
+    !value.indexSha256 ||
+    !nonnegative(value.count) ||
+    !Array.isArray(value.pages) ||
+    (value.overridesSha256 !== undefined && (typeof value.overridesSha256 !== 'string' || !value.overridesSha256)) ||
+    (value.updatedAt !== undefined && !isIsoDateString(value.updatedAt))
+  ) {
+    throw new Error('notebook index meta failed shape validation');
+  }
+
+  const pageNumbers = new Set<number>();
+  const pagePaths = new Set<string>();
+  const pages: NotebookIndexPageRef[] = [];
+  for (const page of value.pages) {
+    if (
+      !object(page) ||
+      !nonnegative(page.page) ||
+      !isSafeRelativePath(page.path) ||
+      typeof page.sha256 !== 'string' ||
+      !page.sha256 ||
+      !nonnegative(page.count) ||
+      (page.bytes !== undefined && !nonnegative(page.bytes)) ||
+      pageNumbers.has(page.page) ||
+      pagePaths.has(page.path)
+    ) {
+      throw new Error('notebook index meta failed shape validation: invalid page ref');
+    }
+    pageNumbers.add(page.page);
+    pagePaths.add(page.path);
+    pages.push(page as unknown as NotebookIndexPageRef);
+  }
+
+  const overrides = validateNotebookOverrides(value.overrides);
+  return {
+    ...(value as unknown as NotebookIndexMeta),
+    pages,
+    ...(overrides !== undefined ? { overrides } : {}),
+  };
+}
+
+export function assertNotebookIndexPage(value: unknown): NotebookIndexPage {
+  if (
+    !object(value) ||
+    typeof value.notebookId !== 'string' ||
+    !value.notebookId.trim() ||
+    !nonnegative(value.page) ||
+    (value.sha256 !== undefined && (typeof value.sha256 !== 'string' || !value.sha256)) ||
+    !Array.isArray(value.records)
+  ) {
+    throw new Error('notebook index page failed shape validation');
+  }
+  const records = value.records.map((r) =>
+    validateSeedRecordRef(r, 'notebook index page failed shape validation'),
+  );
+  return {
+    ...(value as unknown as NotebookIndexPage),
+    records,
+  };
+}
+
+export function assertNotebookIndexDelta(value: unknown): NotebookIndexDelta {
+  if (
+    !object(value) ||
+    typeof value.notebookId !== 'string' ||
+    !value.notebookId.trim() ||
+    !nonnegative(value.fromVersion) ||
+    !nonnegative(value.toVersion) ||
+    value.toVersion < value.fromVersion ||
+    !isIsoDateString(value.builtAt) ||
+    !Array.isArray(value.upsert) ||
+    !Array.isArray(value.remove)
+  ) {
+    throw new Error('notebook index delta failed shape validation');
+  }
+  const upsert = value.upsert.map((r) =>
+    validateSeedRecordRef(r, 'notebook index delta failed shape validation'),
+  );
+  for (const id of value.remove) {
+    if (typeof id !== 'string' || !id.trim()) {
+      throw new Error('notebook index delta failed shape validation: invalid remove id');
+    }
+  }
+  const overrides = validateNotebookOverrides(value.overrides);
+  return {
+    ...(value as unknown as NotebookIndexDelta),
+    upsert,
     ...(overrides !== undefined ? { overrides } : {}),
   };
 }

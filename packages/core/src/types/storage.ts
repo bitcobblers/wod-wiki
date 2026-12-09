@@ -28,7 +28,53 @@ export interface BlockRevision {
 // ---------------------------------------------------------------------------
 // Note — root container
 // ---------------------------------------------------------------------------
-export type NoteKind = 'journal' | 'playground' | 'dashboard' | 'page' | 'note' | (string & {});
+export type NoteKind =
+  | 'note'
+  | 'journal'
+  | 'playground'
+  | 'page'
+  | 'effort'
+  | 'equipment'
+  | 'tag'
+  | 'tag-type'
+  | 'guide'
+  | 'dashboard'
+  | (string & {});
+
+export const PROPERTY_NOTE_KINDS = ['effort', 'equipment', 'tag', 'tag-type'] as const;
+export const SYSTEM_CONTENT_NOTE_KINDS = ['guide', 'dashboard'] as const;
+export const USER_STREAM_NOTE_KINDS = ['note', 'journal', 'playground', 'page'] as const;
+
+export type PropertyNoteKind = (typeof PROPERTY_NOTE_KINDS)[number];
+export type SystemContentNoteKind = (typeof SYSTEM_CONTENT_NOTE_KINDS)[number];
+export type SystemNoteKind = PropertyNoteKind | SystemContentNoteKind;
+export type UserStreamNoteKind = (typeof USER_STREAM_NOTE_KINDS)[number];
+
+const PROPERTY_NOTE_KIND_SET: ReadonlySet<string> = new Set(PROPERTY_NOTE_KINDS);
+const SYSTEM_CONTENT_NOTE_KIND_SET: ReadonlySet<string> = new Set(SYSTEM_CONTENT_NOTE_KINDS);
+const USER_STREAM_NOTE_KIND_SET: ReadonlySet<string> = new Set(USER_STREAM_NOTE_KINDS);
+
+/** True when `type` is a Property Note kind (`effort`, `equipment`, `tag`, `tag-type`). */
+export function isPropertyNoteKind(type?: string | null): type is PropertyNoteKind {
+  if (typeof type !== 'string') return false;
+  return PROPERTY_NOTE_KIND_SET.has(type.trim());
+}
+
+/** True when `type` is a system or reference note kind (`effort`, `equipment`, `tag`, `tag-type`, `guide`, `dashboard`). */
+export function isSystemNoteKind(type?: string | null): type is SystemNoteKind {
+  if (typeof type !== 'string') return false;
+  const normalized = type.trim();
+  return PROPERTY_NOTE_KIND_SET.has(normalized) || SYSTEM_CONTENT_NOTE_KIND_SET.has(normalized);
+}
+
+/** True when `type` (defaulting omitted `Note.type` to `'note'`) is a user stream note kind (`note`, `journal`, `playground`, `page`). */
+export function isUserStreamNoteKind(type?: string | null): boolean {
+  if (type === undefined || type === null) return true;
+  if (typeof type !== 'string') return false;
+  const normalized = type.trim();
+  if (!normalized) return false;
+  return USER_STREAM_NOTE_KIND_SET.has(normalized);
+}
 
 export interface NoteProvenance {
   /** Canonical UUID of the original Note at the time of cloning/execution. */
@@ -88,6 +134,10 @@ export interface Note {
   /** Local retention tier for external/feed notes ('indexed' remote preview,
    *  'cached' locally materialized, or 'session-pinned' immutable archival copy). */
   retention?: NoteRetention;
+  /** `sourceRevision` matching the currently stored `rawContent` when `retention`
+   *  is `'cached'` or `'indexed'`, allowing metadata to advance (`v1 -> v2`)
+   *  while the body hydrates lazily on next open. */
+  bodyVersion?: number;
   /** Lifecycle state of the upstream feed record when known. */
   upstreamStatus?: NoteUpstreamStatus;
 }

@@ -15,9 +15,11 @@ export type NotebookId = `notebook/${string}`;
 
 export const READONLY_SYSTEM_NOTEBOOK_SLUGS = ['defaults', 'guides', 'efforts', 'equipment', 'dashboards'] as const;
 export const NON_PUBLISHABLE_NOTEBOOK_SLUGS = ['defaults', 'guides', 'efforts', 'equipment', 'dashboards'] as const;
+export const HIDDEN_SYSTEM_NOTEBOOK_SLUGS = ['defaults', 'custom', 'guides', 'efforts', 'equipment', 'dashboards'] as const;
 
 const READONLY_SET: ReadonlySet<string> = new Set(READONLY_SYSTEM_NOTEBOOK_SLUGS);
 const NON_PUBLISHABLE_SET: ReadonlySet<string> = new Set(NON_PUBLISHABLE_NOTEBOOK_SLUGS);
+const HIDDEN_SYSTEM_SET: ReadonlySet<string> = new Set(HIDDEN_SYSTEM_NOTEBOOK_SLUGS);
 
 export function isSystemReadOnlyNotebook(slugOrId: string): boolean {
   return READONLY_SET.has(notebookSlugFromId(slugOrId));
@@ -25,6 +27,10 @@ export function isSystemReadOnlyNotebook(slugOrId: string): boolean {
 
 export function isNonPublishableNotebook(slugOrId: string): boolean {
   return NON_PUBLISHABLE_SET.has(notebookSlugFromId(slugOrId));
+}
+
+export function isHiddenSystemNotebook(slugOrId: string): boolean {
+  return HIDDEN_SYSTEM_SET.has(notebookSlugFromId(slugOrId));
 }
 /** Where a notebook comes from. 'feed' = delivered by a feed (the feed that
  *  delivers it is named by `feedEntryId`); 'user' = the user owns it;
@@ -115,6 +121,22 @@ function isUserLocalJournalOrPlayground(note: NoteOwnershipInput): boolean {
   );
 }
 
+function inferSystemNotebookForNoteType(type?: string | null): NotebookId | undefined {
+  switch (type) {
+    case 'guide':
+      return 'notebook/guides';
+    case 'effort':
+      return 'notebook/efforts';
+    case 'equipment':
+      return 'notebook/equipment';
+    case 'tag':
+    case 'tag-type':
+      return 'notebook/defaults';
+    default:
+      return undefined;
+  }
+}
+
 function inferSourceNotebookId(
   note: NoteOwnershipInput,
   resolvedNotebookId?: string,
@@ -166,6 +188,10 @@ function inferSourceNotebookId(
       .map((id) => toNotebookId(id))
       .find((id) => id !== 'notebook/journal' && id !== 'notebook/playground');
     return nonDefault ?? toNotebookId(note.notebookIds[0]!);
+  }
+  if (note.seedOrigin !== 'user') {
+    const systemNbForType = inferSystemNotebookForNoteType(note.type);
+    if (systemNbForType) return systemNbForType;
   }
   return undefined;
 }
@@ -290,7 +316,11 @@ export function isNoteEditable(
     note.feedSourceId?.trim() ||
     note.provenance?.feedSourceId?.trim() ||
     undefined;
-  const targetNb = resolvedNotebookId ?? note.notebookId ?? undefined;
+  const inferredTypeNb =
+    !note.notebookIds?.length && note.seedOrigin !== 'user'
+      ? inferSystemNotebookForNoteType(note.type)
+      : undefined;
+  const targetNb = resolvedNotebookId ?? note.notebookId ?? inferredTypeNb;
   if (
     note.type === 'dashboard' &&
     !hasExplicitSystemOrFeedStamp(note, feedSourceId, isRemotePreview) &&
@@ -312,6 +342,7 @@ export interface BuiltinNotebookSpec {
   href: string;
   readOnly?: boolean;
   publishable?: boolean;
+  hidden?: boolean;
   feedEntryId?: FeedId;
   seedChunkId?: string;
 }
@@ -347,6 +378,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     href: '/notebook/defaults',
     readOnly: true,
     publishable: false,
+    hidden: true,
   },
   {
     slug: 'custom',
@@ -357,6 +389,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     href: '/notebook/custom',
     readOnly: false,
     publishable: false,
+    hidden: true,
   },
   {
     slug: 'guides',
@@ -367,6 +400,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     href: '/notebook/guides',
     readOnly: true,
     publishable: false,
+    hidden: true,
     feedEntryId: 'core',
     seedChunkId: 'canvas',
   },
@@ -377,6 +411,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     description: 'The effort library — every effort the parser and analytics resolve, across the canonical disciplines.',
     icon: '🏋️',
     href: '/efforts',
+    hidden: true,
     feedEntryId: 'core',
     seedChunkId: 'efforts',
   },
@@ -387,6 +422,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     description: 'The equipment library — gear definitions the language resolves.',
     icon: '🔧',
     href: '/equipment',
+    hidden: true,
     feedEntryId: 'core',
     seedChunkId: 'equipment',
   },
@@ -397,6 +433,7 @@ export const BUILTIN_NOTEBOOKS: readonly BuiltinNotebookSpec[] = [
     description: 'Prebuilt WQL dashboards — query compositions ready to open.',
     icon: '📊',
     href: '/dashboards',
+    hidden: true,
     feedEntryId: 'core',
     seedChunkId: 'dashboards',
   },

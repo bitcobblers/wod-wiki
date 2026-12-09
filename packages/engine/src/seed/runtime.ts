@@ -5,7 +5,7 @@ import type { IEffort, IEquipment } from '@bitcobblers/wod-wiki-lang';
 import { parseEffortFile, parseEquipmentFile } from '@bitcobblers/wod-wiki-lang';
 import { hasLegacyIdentity, migrateLegacyChunkId, migrateLegacyRow, WQL_TYPED_TAG_KEYS } from '@bitcobblers/wod-wiki-wql';
 import { extractTypedTags, readFrontmatterMeta } from '../exchange';
-import { DASHBOARDS_CHUNK_ID, EFFORTS_CHUNK_ID, EQUIPMENT_CHUNK_ID, SEED_NAMESPACE, SEED_REGISTERED_WIDGETS, SEED_SCHEMA, feedIdOfMetaKey, notebookSlugForChunkId, seedNoteSourceId, seedPrecedenceRank, type SeedManifest, type SeedMetaRecord, type SeedRow } from './contract';
+import { DASHBOARDS_CHUNK_ID, EFFORTS_CHUNK_ID, EQUIPMENT_CHUNK_ID, SEED_NAMESPACE, SEED_REGISTERED_WIDGETS, feedIdOfMetaKey, isSupportedSeedSchema, notebookSlugForChunkId, seedNoteSourceId, seedPrecedenceRank, type SeedManifest, type SeedMetaRecord, type SeedRow } from './contract';
 import { assertSeedManifest, assertSeedRows } from './validation';
 import { makeScopedOverrideId } from '../notebook/propertyInheritance';
 export async function seedNoteId(path: string): Promise<string> {
@@ -280,7 +280,7 @@ async function applyPreparedSeedChunkInTx(
     }
     const actualMeta = await metaStore.get(write.meta.key);
     if (!equal(actualMeta, write.expectedMeta)) throw new Error('Seed checkpoint changed during import');
-    if (write.meta.schema !== SEED_SCHEMA || (write.manifest.schema !== SEED_SCHEMA && !Array.isArray(write.manifest.notebooks))) {
+    if (!isSupportedSeedSchema(write.meta.schema) || (!isSupportedSeedSchema(write.manifest.schema) && !Array.isArray(write.manifest.notebooks))) {
       throw new Error('Incompatible seed schema; recreate artifacts');
     }
     const noteStore = tx.readwrite('notes');

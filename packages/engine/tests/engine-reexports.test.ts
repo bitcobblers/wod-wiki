@@ -73,4 +73,20 @@ describe('@bitcobblers/wod-wiki-engine re-exports', () => {
     expect(engine.buildStatementTree).toBeDefined();
   });
 
+  it('re-exports NoteKind predicates, hidden system notebook helper, and SEED_SCHEMA 10 validators headlessly', () => {
+    expect(engine.PROPERTY_NOTE_KINDS).toBeDefined();
+    expect(engine.SYSTEM_CONTENT_NOTE_KINDS).toBeDefined();
+    expect(engine.isPropertyNoteKind).toBeDefined();
+    expect(engine.isSystemNoteKind).toBeDefined();
+    expect(engine.isUserStreamNoteKind).toBeDefined();
+    expect(engine.isHiddenSystemNotebook).toBeDefined();
+    expect(engine.SEED_SCHEMA).toBe(10);
+    expect(engine.isSupportedSeedSchema).toBeDefined();
+    expect(engine.assertSeedRecordRef).toBeDefined();
+    expect(engine.assertFeedHeadManifest).toBeDefined();
+    expect(engine.assertNotebookIndexMeta).toBeDefined();
+    expect(engine.assertNotebookIndexPage).toBeDefined();
+    expect(engine.assertNotebookIndexDelta).toBeDefined();
+  });
+
 });

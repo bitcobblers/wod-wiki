@@ -4,12 +4,19 @@ import type {
   BlockIndexRow,
   EventRecord,
   NoteBlock,
+  NoteKind,
   OverridePropertyKind,
   Session,
 } from '@bitcobblers/wod-wiki-core';
 import { KNOWN_SECTION_WIDGETS } from '@bitcobblers/wod-wiki-core';
 
-export const SEED_SCHEMA = 9;
+export const SEED_SCHEMA = 10;
+export const SUPPORTED_SEED_SCHEMAS = [9, SEED_SCHEMA] as const;
+
+/** Returns true when a manifest or checkpoint schema version is supported (v9 or v10). */
+export function isSupportedSeedSchema(schema: unknown): schema is 9 | typeof SEED_SCHEMA {
+  return typeof schema === 'number' && (schema === 9 || schema === SEED_SCHEMA);
+}
 export const SEED_REGISTERED_WIDGETS = KNOWN_SECTION_WIDGETS;
 export const SEED_NAMESPACE = '1b671a64-40d5-491e-99b0-da01ff1f3341';
 
@@ -29,6 +36,29 @@ export interface SeedRow {
 
 export type FeedOfflinePolicy = 'index-only' | 'offline-full';
 
+export interface SeedMetricValue {
+  type: string;
+  value: number | string;
+  unit?: string;
+}
+
+export interface SeedStatementSummary {
+  blockId: string;
+  effort?: string;
+  equipment?: string[];
+  metrics?: SeedMetricValue[];
+  rounds?: number;
+  timer?: string;
+}
+
+export interface SeedRecordVersionRef {
+  version: number;
+  commit?: string;
+  sha256: string;
+  recordPath: string;
+  savedAt?: number;
+}
+
 export interface SeedRecordRef {
   uuid: string;
   path: string;
@@ -40,6 +70,73 @@ export interface SeedRecordRef {
   sha256: string;
   title?: string;
   date?: number;
+  type?: NoteKind;
+  tags?: string[];
+  efforts?: string[];
+  equipment?: string[];
+  statements?: SeedStatementSummary[];
+  versions?: SeedRecordVersionRef[];
+}
+
+export type FeedHeadCapability = 'dynamic-delta';
+
+export interface FeedHeadNotebookDigest {
+  slug: string;
+  notebookId: string;
+  version: number;
+  indexSha256: string;
+  overridesSha256?: string;
+  count: number;
+  pages?: number;
+  latestDelta?: string;
+  deltaFloor?: number;
+  updatedAt?: string;
+}
+
+export interface FeedHeadManifest {
+  schema: number;
+  feedVersion: number;
+  manifestSha256?: string;
+  builtAt: string;
+  capabilities?: Array<'dynamic-delta'>;
+  notebooks: Record<string, FeedHeadNotebookDigest>;
+}
+
+export interface NotebookIndexPageRef {
+  page: number;
+  path: string;
+  sha256: string;
+  count: number;
+  bytes?: number;
+}
+
+export interface NotebookIndexMeta {
+  notebookId: string;
+  slug: string;
+  version: number;
+  indexSha256: string;
+  overridesSha256?: string;
+  count: number;
+  pages: NotebookIndexPageRef[];
+  overrides?: NotebookOverrideEntry[];
+  updatedAt?: string;
+}
+
+export interface NotebookIndexPage {
+  notebookId: string;
+  page: number;
+  sha256?: string;
+  records: SeedRecordRef[];
+}
+
+export interface NotebookIndexDelta {
+  notebookId: string;
+  fromVersion: number;
+  toVersion: number;
+  builtAt: string;
+  upsert: SeedRecordRef[];
+  remove: string[];
+  overrides?: NotebookOverrideEntry[];
 }
 
 export interface NotebookOverrideEntry {

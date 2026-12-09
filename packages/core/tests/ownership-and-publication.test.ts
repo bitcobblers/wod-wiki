@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILTIN_NOTEBOOKS,
+  PROPERTY_NOTE_KINDS,
+  SYSTEM_CONTENT_NOTE_KINDS,
   derivePublicationStatusLabel,
   derivePublicationVisibility,
+  isHiddenSystemNotebook,
+  isNonPublishableNotebook,
   isNoteEditable,
+  isPropertyNoteKind,
   isPublishableNotebookLanding,
+  isSystemNoteKind,
+  isSystemReadOnlyNotebook,
+  isUserStreamNoteKind,
   resolveNoteOwnership,
   type Note,
+  type NoteKind,
 } from '../src/index';
 
 describe('Note authorship, retention & publication helpers', () => {
@@ -219,5 +229,128 @@ describe('Note authorship, retention & publication helpers', () => {
         feedOrigin: 'feed',
       }),
     ).toBe(false);
+  });
+
+  it('exposes plain NoteKind predicates, Note.bodyVersion, and hidden system notebook helpers', () => {
+    expect(PROPERTY_NOTE_KINDS).toEqual(['effort', 'equipment', 'tag', 'tag-type']);
+    expect(SYSTEM_CONTENT_NOTE_KINDS).toEqual(['guide', 'dashboard']);
+
+    const kinds: NoteKind[] = [
+      'note',
+      'journal',
+      'playground',
+      'page',
+      'effort',
+      'equipment',
+      'tag',
+      'tag-type',
+      'guide',
+      'dashboard',
+    ];
+    for (const kind of kinds) {
+      expect(kind.startsWith('note-')).toBe(false);
+    }
+
+    expect(isPropertyNoteKind('effort')).toBe(true);
+    expect(isPropertyNoteKind('equipment')).toBe(true);
+    expect(isPropertyNoteKind('tag')).toBe(true);
+    expect(isPropertyNoteKind('tag-type')).toBe(true);
+    expect(isPropertyNoteKind('guide')).toBe(false);
+    expect(isPropertyNoteKind(undefined)).toBe(false);
+
+    expect(isSystemNoteKind('effort')).toBe(true);
+    expect(isSystemNoteKind('equipment')).toBe(true);
+    expect(isSystemNoteKind('tag')).toBe(true);
+    expect(isSystemNoteKind('tag-type')).toBe(true);
+    expect(isSystemNoteKind('guide')).toBe(true);
+    expect(isSystemNoteKind('dashboard')).toBe(true);
+    expect(isSystemNoteKind('note')).toBe(false);
+    expect(isSystemNoteKind(null)).toBe(false);
+
+    expect(isUserStreamNoteKind('note')).toBe(true);
+    expect(isUserStreamNoteKind('journal')).toBe(true);
+    expect(isUserStreamNoteKind('playground')).toBe(true);
+    expect(isUserStreamNoteKind('page')).toBe(true);
+    expect(isUserStreamNoteKind(undefined)).toBe(true);
+    expect(isUserStreamNoteKind('')).toBe(false);
+    expect(isUserStreamNoteKind('effort')).toBe(false);
+    expect(isUserStreamNoteKind('guide')).toBe(false);
+    expect(isUserStreamNoteKind('dashboard')).toBe(false);
+
+    const lazyCachedNote: Partial<Note> = {
+      id: 'lazy-1',
+      sourceRevision: 2,
+      bodyVersion: 1,
+      retention: 'cached',
+    };
+    expect(lazyCachedNote.bodyVersion).toBe(1);
+
+    for (const slug of ['defaults', 'custom', 'guides', 'efforts', 'equipment', 'dashboards']) {
+      expect(isHiddenSystemNotebook(slug)).toBe(true);
+      expect(isHiddenSystemNotebook(`notebook/${slug}`)).toBe(true);
+      expect(BUILTIN_NOTEBOOKS.find((b) => b.slug === slug)?.hidden).toBe(true);
+    }
+    for (const slug of ['journal', 'playground', 'my-training']) {
+      expect(isHiddenSystemNotebook(slug)).toBe(false);
+      expect(isHiddenSystemNotebook(`notebook/${slug}`)).toBe(false);
+    }
+    expect(BUILTIN_NOTEBOOKS.find((b) => b.slug === 'journal')?.hidden).toBeUndefined();
+    expect(BUILTIN_NOTEBOOKS.find((b) => b.slug === 'playground')?.hidden).toBeUndefined();
+
+    // Backward compatibility: custom stays editable & publishable check stays unaffected
+    expect(isSystemReadOnlyNotebook('notebook/custom')).toBe(false);
+    expect(isNonPublishableNotebook('notebook/custom')).toBe(false);
+  });
+
+  it('recognizes explicit Note.type for guide, effort, equipment, tag, and tag-type in resolveNoteOwnership', () => {
+    const expectedNotebooks: Array<[NoteKind, string]> = [
+      ['guide', 'notebook/guides'],
+      ['effort', 'notebook/efforts'],
+      ['equipment', 'notebook/equipment'],
+      ['tag', 'notebook/defaults'],
+      ['tag-type', 'notebook/defaults'],
+    ];
+
+    for (const [type, expectedNb] of expectedNotebooks) {
+      const systemNote: Partial<Note> = { id: `sys-${type}`, type };
+      expect(resolveNoteOwnership(systemNote)).toEqual({
+        kind: 'system',
+        editable: false,
+        canPublish: false,
+        sourceNotebookId: expectedNb,
+      });
+      expect(isNoteEditable(systemNote)).toBe(false);
+
+      const feedNote: Partial<Note> = {
+        id: `feed-${type}`,
+        type,
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        feedSourceId: 'coach-kb',
+      };
+      expect(resolveNoteOwnership(feedNote)).toEqual({
+        kind: 'feed',
+        editable: false,
+        canPublish: false,
+        feedSourceId: 'coach-kb',
+        sourceNotebookId: expectedNb,
+        upstreamStatus: 'live',
+      });
+      expect(isNoteEditable(feedNote)).toBe(false);
+
+      const userOverride: Partial<Note> = {
+        id: `override/custom/${type}/demo`,
+        type,
+        notebookId: 'notebook/custom',
+        seedOrigin: 'user',
+      };
+      expect(resolveNoteOwnership(userOverride)).toEqual({
+        kind: 'user',
+        editable: true,
+        canPublish: true,
+        sourceNotebookId: 'notebook/custom',
+      });
+      expect(isNoteEditable(userOverride)).toBe(true);
+    }
   });
 });
