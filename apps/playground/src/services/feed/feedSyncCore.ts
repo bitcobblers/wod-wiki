@@ -12,13 +12,25 @@
  */
 import {
   FEED_SUBSCRIPTIONS_META_KEY,
+  assertFeedHeadManifest,
   assertNotebookIndex,
+  assertNotebookIndexDelta,
+  assertNotebookIndexMeta,
+  assertNotebookIndexPage,
   feedIndexMetaKey,
+  notebookSlugForChunkId,
+  type FeedHeadManifest,
+  type FeedHeadNotebookDigest,
   type FeedOfflinePolicy,
   type FeedSubscriptionsMetaRecord,
   type NotebookIndex,
+  type NotebookIndexDelta,
+  type NotebookIndexMeta,
+  type NotebookIndexSummary,
+  type SeedRecordRef,
 } from '@bitcobblers/wod-wiki-engine';
-import { assertManifest, type IFeedSource } from './IFeedSource';
+import { FeedSourceError, assertManifest, type IFeedSource } from './IFeedSource';
+import { HttpFeedSource } from './HttpFeedSource';
 import { FeedImporter, type FeedImportProgress } from './FeedImporter';
 import type { FeedImportStorage } from './FeedImportStorage';
 import { decideFeedImport, storedFeedIsCurrent } from './feedVersion';
@@ -42,6 +54,10 @@ export interface SourceSyncCoreInput {
   id: string;
   label: string;
   source: IFeedSource;
+  /** Feed directory base URL for T0 `head.json` ETag checks. */
+  url?: string;
+  /** Optional fetch override for T0 `head.json` ETag checks in tests. */
+  fetchImpl?: typeof fetch;
   /** `__FEED_VERSIONS__[id]` — this bundle's own build of the source's manifest. */
   embeddedVersion: number;
   /** Persisted auto-sync choice — computed by the driver (localStorage is main-thread-only). */
@@ -122,6 +138,187 @@ interface StoredNotebookIndexMeta {
   updatedAt: number;
 }
 
+interface StoredFeedHeadMeta {
+  key: string;
+  feedId: string;
+  etag?: string;
+  head: FeedHeadManifest;
+  updatedAt: number;
+}
+
+interface FeedHeadHookSource {
+  fetchHead?(etag?: string): Promise<
+    | { notModified: true; etag?: string }
+    | { notModified?: false; head: unknown; etag?: string }
+  >;
+}
+
+const FEED_HEAD_META_PREFIX = 'feed:head:';
+const METADATA_MICRO_BATCH_SIZE = 40;
+
+export function feedHeadMetaKey(feedId: string): string {
+  return `${FEED_HEAD_META_PREFIX}${feedId}`;
+}
+
+function isNotFoundError(err: unknown): boolean {
+  if (err instanceof FeedSourceError && err.status === 404) return true;
+  if (typeof err === 'object' && err !== null && 'status' in err && (err as { status?: unknown }).status === 404) {
+    return true;
+  }
+  if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === 'not-found') {
+    return true;
+  }
+  return false;
+}
+
+function normalizeNotebookChunkId(digestOrId: string, slug?: string): string {
+  if (digestOrId.startsWith('notebook.')) return digestOrId;
+  if (digestOrId.startsWith('notebook/')) return `notebook.${digestOrId.slice('notebook/'.length)}`;
+  return slug ? `notebook.${slug}` : `notebook.${digestOrId}`;
+}
+
+async function tryFetchFeedHead(
+  input: SourceSyncCoreInput,
+  prevEtag: string | undefined,
+  force: boolean,
+): Promise<{ notModified: boolean; head?: FeedHeadManifest; etag?: string } | null> {
+  const hookSource = input.source as IFeedSource & FeedHeadHookSource;
+  if (typeof hookSource.fetchHead === 'function') {
+    try {
+      const res = await hookSource.fetchHead(force ? undefined : prevEtag);
+      if (res.notModified || !('head' in res)) {
+        return { notModified: true, etag: res.etag ?? prevEtag };
+      }
+      return {
+        notModified: false,
+        head: assertFeedHeadManifest(res.head),
+        etag: res.etag,
+      };
+    } catch (err) {
+      if (isNotFoundError(err)) return null;
+      throw err;
+    }
+  }
+
+  const httpInternal = input.source as unknown as { baseUrl?: string; fetchImpl?: typeof fetch };
+  const isHttp = input.source instanceof HttpFeedSource || Boolean(input.fetchImpl);
+  const baseUrl = input.url ?? httpInternal.baseUrl;
+  if (!isHttp || !baseUrl) return null;
+
+  const doFetch = input.fetchImpl ?? httpInternal.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const headUrl = `${baseUrl.replace(/\/?$/, '/')}head.json`;
+  const headers: Record<string, string> = {};
+  if (prevEtag && !force) {
+    headers['If-None-Match'] = prevEtag;
+  }
+  const res = await doFetch(headUrl, {
+    cache: 'no-cache',
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+  });
+  if (res.status === 304) {
+    return { notModified: true, etag: res.headers.get('etag') ?? prevEtag };
+  }
+  if (res.status === 404) {
+    return null;
+  }
+  if (!res.ok) {
+    throw new FeedSourceError(`feed head fetch failed: HTTP ${res.status}`, res.status);
+  }
+  const head = assertFeedHeadManifest(await res.json());
+  const etag = res.headers.get('etag') ?? undefined;
+  return { notModified: false, head, etag };
+}
+
+function synthesizeManifestFromHead(head: FeedHeadManifest): SeedManifest {
+  const notebooks: NotebookIndexSummary[] = Object.values(head.notebooks).map((d) => ({
+    notebookId: normalizeNotebookChunkId(d.notebookId, d.slug),
+    label: d.slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    indexPath: `indexes/${d.slug}/meta.json`,
+    version: d.version,
+    commit: '',
+    updatedAt: d.updatedAt,
+    builtAt: d.updatedAt ?? head.builtAt,
+    sha256: d.indexSha256,
+    bytes: 0,
+    count: d.count,
+  }));
+  return {
+    schema: head.schema,
+    version: head.feedVersion,
+    builtAt: head.builtAt,
+    chunks: [],
+    notebooks,
+  };
+}
+
+function notebookSlugFromTarget(notebookId: string, digest?: FeedHeadNotebookDigest): string {
+  if (digest?.slug) return digest.slug;
+  return notebookSlugForChunkId(notebookId) ?? notebookId.replace(/^notebook[./]/, '');
+}
+
+async function ingestMetadataInMicroBatches(
+  storage: FeedImportStorage,
+  input: {
+    feedId: string;
+    notebookId: string;
+    slug: string;
+    records: readonly SeedRecordRef[];
+    importedAt: number;
+  },
+): Promise<{ added: number; updated: number }> {
+  if (!storage.ingestNotebookMetadataBatch || input.records.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+  let added = 0;
+  let updated = 0;
+  for (let i = 0; i < input.records.length; i += METADATA_MICRO_BATCH_SIZE) {
+    const batch = input.records.slice(i, i + METADATA_MICRO_BATCH_SIZE);
+    const res = await storage.ingestNotebookMetadataBatch({
+      feedId: input.feedId,
+      notebookId: input.notebookId,
+      slug: input.slug,
+      records: batch,
+      importedAt: input.importedAt,
+    });
+    added += res.added;
+    updated += res.updated;
+  }
+  return { added, updated };
+}
+
+function mergeDeltaRecords(
+  prior: readonly SeedRecordRef[],
+  deltas: readonly NotebookIndexDelta[],
+): SeedRecordRef[] {
+  const byUuid = new Map<string, SeedRecordRef>();
+  for (const rec of prior) {
+    byUuid.set(rec.uuid, rec);
+  }
+  for (const delta of deltas) {
+    for (const removedId of delta.remove) {
+      byUuid.delete(removedId);
+    }
+    for (const rec of delta.upsert) {
+      byUuid.set(rec.uuid, rec);
+    }
+  }
+  return [...byUuid.values()];
+}
+
+interface IndexTargetNotebook {
+  notebookId: string;
+  slug: string;
+  label: string;
+  version: number;
+  indexSha256: string;
+  indexPath: string;
+  commit: string;
+  builtAt: string;
+  bytes: number;
+  count: number;
+  digest?: FeedHeadNotebookDigest;
+}
+
 async function resolveEffectiveOfflinePolicy(
   input: SourceSyncCoreInput,
   storage: FeedImportStorage,
@@ -170,40 +367,137 @@ export async function runSourceSyncCore(
       return result;
     }
 
-    const manifest = assertManifest(await input.source.fetchManifest());
-    result.manifestChecked = true;
-    result.manifest = manifest;
-    if (storage.putMeta) {
-      const catalogKey = `catalog:${input.id}`;
-      const existingCatalog = await storage.getMeta<{ manifest?: SeedManifest }>(catalogKey).catch(() => undefined);
-      const prev = existingCatalog?.manifest;
-      const manifestChanged =
-        !prev ||
-        prev.version !== manifest.version ||
-        prev.builtAt !== manifest.builtAt ||
-        prev.commit !== manifest.commit ||
-        prev.schema !== manifest.schema ||
-        (prev.notebooks?.length ?? 0) !== (manifest.notebooks?.length ?? 0) ||
-        prev.chunks.length !== manifest.chunks.length;
-      if (manifestChanged) {
-        await storage.putMeta({
-          key: catalogKey,
+    const prevHeadRecord = await storage.getMeta?.<StoredFeedHeadMeta>(feedHeadMetaKey(input.id)).catch(() => undefined);
+    const catalogKey = `catalog:${input.id}`;
+    const existingCatalog = await storage.getMeta<{ manifest?: SeedManifest }>(catalogKey).catch(() => undefined);
+
+    const headFetch = await tryFetchFeedHead(input, prevHeadRecord?.etag, deps.force === true);
+    let head: FeedHeadManifest | undefined;
+    let headNotModified = false;
+
+    if (headFetch) {
+      result.manifestChecked = true;
+      if (headFetch.notModified && prevHeadRecord?.head) {
+        head = prevHeadRecord.head;
+        headNotModified = true;
+        result.manifest = existingCatalog?.manifest;
+      } else if (headFetch.head) {
+        head = headFetch.head;
+        await storage.putMeta?.({
+          key: feedHeadMetaKey(input.id),
           feedId: input.id,
-          manifest,
+          ...(headFetch.etag ? { etag: headFetch.etag } : {}),
+          head,
           updatedAt: now(),
         }).catch(() => undefined);
       }
     }
 
-    const hasNotebookIndexes = Array.isArray(manifest.notebooks) && manifest.notebooks.length > 0;
-    if (effectivePolicy === 'index-only' && hasNotebookIndexes) {
-      const targetNotebooks = manifest.notebooks!.filter((nb) => {
-        if (input.notebookIds !== undefined && input.notebookIds !== null) {
-          if (input.notebookIds.length === 0) return false;
-          return input.notebookIds.includes(nb.notebookId);
+    let manifest: SeedManifest | undefined = existingCatalog?.manifest;
+    const needsFullManifest =
+      !head ||
+      effectivePolicy === 'offline-full' ||
+      !manifest ||
+      manifest.version !== head.feedVersion ||
+      Boolean(head.manifestSha256 && head.manifestSha256 !== prevHeadRecord?.head?.manifestSha256);
+
+    if (!headNotModified && needsFullManifest) {
+      try {
+        manifest = assertManifest(await input.source.fetchManifest());
+      } catch (err) {
+        if (head && isNotFoundError(err)) {
+          manifest = synthesizeManifestFromHead(head);
+        } else {
+          throw err;
         }
-        return true;
-      });
+      }
+      result.manifestChecked = true;
+      result.manifest = manifest;
+      if (storage.putMeta) {
+        const prev = existingCatalog?.manifest;
+        const manifestChanged =
+          !prev ||
+          prev.version !== manifest.version ||
+          prev.builtAt !== manifest.builtAt ||
+          prev.commit !== manifest.commit ||
+          prev.schema !== manifest.schema ||
+          (prev.notebooks?.length ?? 0) !== (manifest.notebooks?.length ?? 0) ||
+          prev.chunks.length !== manifest.chunks.length;
+        if (manifestChanged) {
+          await storage.putMeta({
+            key: catalogKey,
+            feedId: input.id,
+            manifest,
+            updatedAt: now(),
+          }).catch(() => undefined);
+        }
+      }
+    } else if (!manifest && head) {
+      manifest = synthesizeManifestFromHead(head);
+      result.manifest = manifest;
+    }
+
+    if (!manifest) {
+      manifest = assertManifest(await input.source.fetchManifest());
+      result.manifestChecked = true;
+      result.manifest = manifest;
+    }
+
+    const headDigestsByNbId = new Map<string, FeedHeadNotebookDigest>();
+    if (head) {
+      for (const d of Object.values(head.notebooks)) {
+        headDigestsByNbId.set(normalizeNotebookChunkId(d.notebookId, d.slug), d);
+      }
+    }
+
+    const manifestNbsById = new Map<string, NotebookIndexSummary>();
+    for (const nb of manifest.notebooks ?? []) {
+      manifestNbsById.set(normalizeNotebookChunkId(nb.notebookId), nb);
+    }
+
+    const targetNotebooks: IndexTargetNotebook[] = [];
+    if (headDigestsByNbId.size > 0) {
+      for (const [nbId, digest] of headDigestsByNbId) {
+        if (input.notebookIds !== undefined && input.notebookIds !== null) {
+          if (input.notebookIds.length === 0 || !input.notebookIds.includes(nbId)) continue;
+        }
+        const summary = manifestNbsById.get(nbId);
+        targetNotebooks.push({
+          notebookId: nbId,
+          slug: digest.slug,
+          label: summary?.label ?? digest.slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          version: digest.version,
+          indexSha256: digest.indexSha256,
+          indexPath: summary?.indexPath ?? `indexes/${digest.slug}/meta.json`,
+          commit: summary?.commit ?? '',
+          builtAt: digest.updatedAt ?? summary?.builtAt ?? head!.builtAt,
+          bytes: summary?.bytes ?? 0,
+          count: digest.count,
+          digest,
+        });
+      }
+    } else if (Array.isArray(manifest.notebooks) && manifest.notebooks.length > 0) {
+      for (const nb of manifest.notebooks) {
+        if (input.notebookIds !== undefined && input.notebookIds !== null) {
+          if (input.notebookIds.length === 0 || !input.notebookIds.includes(nb.notebookId)) continue;
+        }
+        const slug = notebookSlugFromTarget(nb.notebookId);
+        targetNotebooks.push({
+          notebookId: nb.notebookId,
+          slug,
+          label: nb.label,
+          version: nb.version,
+          indexSha256: nb.sha256,
+          indexPath: nb.indexPath,
+          commit: nb.commit,
+          builtAt: nb.builtAt,
+          bytes: nb.bytes,
+          count: nb.count,
+        });
+      }
+    }
+
+    if (effectivePolicy === 'index-only' && targetNotebooks.length > 0) {
       const existingIndexes = await Promise.all(
         targetNotebooks.map((nb) =>
           storage.getMeta?.<StoredNotebookIndexMeta>(feedIndexMetaKey(input.id, nb.notebookId))
@@ -215,25 +509,31 @@ export async function runSourceSyncCore(
           const cached = existingIndexes[i];
           if (!cached?.index) return true;
           if (nb.version > (cached.index.version ?? 0)) return true;
-          return Boolean(nb.sha256 && cached.index.sha256 !== nb.sha256);
+          return Boolean(nb.indexSha256 && cached.index.sha256 !== nb.indexSha256);
         });
         result.outcome = hasPending ? 'update-pending' : 'current';
         return result;
       }
 
-      const staleNotebooks = targetNotebooks.filter((nb, i) => {
-        const cached = existingIndexes[i];
-        return (
+      const staleEntries = targetNotebooks
+        .map((nb, i) => ({ nb, cached: existingIndexes[i]?.index }))
+        .filter(({ nb, cached }) => (
           deps.force === true ||
-          !cached?.index ||
-          nb.version > (cached.index.version ?? 0) ||
-          Boolean(nb.sha256 && cached.index.sha256 !== nb.sha256)
-        );
-      });
+          !cached ||
+          nb.version > (cached.version ?? 0) ||
+          Boolean(nb.indexSha256 && cached.sha256 !== nb.indexSha256)
+        ));
+
+      if (staleEntries.length === 0 && headNotModified && (!Array.isArray(input.offlineNotebookIds) || input.offlineNotebookIds.length === 0)) {
+        result.outcome = 'current';
+        return result;
+      }
 
       let anyFetched = false;
       let anyMissingOverrides = false;
       let preservedPinned = 0;
+      let addedNotes = 0;
+      let updatedNotes = 0;
       const emitIndexProgress = (
         phase: FeedImportProgress['phase'],
         chunkId: string | null,
@@ -243,7 +543,7 @@ export async function runSourceSyncCore(
           phase,
           chunkId,
           completedChunks,
-          totalChunks: staleNotebooks.length,
+          totalChunks: staleEntries.length,
           totalNotes: 0,
           totalEfforts: 0,
           totalEquipment: 0,
@@ -251,35 +551,237 @@ export async function runSourceSyncCore(
           skippedUserOwned: 0,
           deleted: 0,
           preservedPinned,
-          addedNotes: 0,
-          updatedNotes: 0,
+          addedNotes,
+          updatedNotes,
         });
       };
 
-      for (const [idx, nb] of staleNotebooks.entries()) {
+      const isHttpSource = input.source instanceof HttpFeedSource || Boolean(input.fetchImpl);
+      const supportsDynamicDelta = Boolean(head?.capabilities?.includes('dynamic-delta'));
+
+      for (const [idx, { nb, cached }] of staleEntries.entries()) {
         emitIndexProgress('fetching', nb.notebookId, idx);
-        const nbIndex = assertNotebookIndex(await input.source.fetchChunk(nb.indexPath));
-        emitIndexProgress('applying', nb.notebookId, idx);
-        await storage.putMeta?.({
-          key: feedIndexMetaKey(input.id, nb.notebookId),
-          feedId: input.id,
-          notebookId: nb.notebookId,
-          index: nbIndex,
-          updatedAt: now(),
-        });
-        if (nbIndex.overrides && nbIndex.overrides.length > 0) {
-          await storage.applyNotebookIndexOverrides?.(
-            input.id,
-            nb.notebookId,
-            nbIndex.overrides,
-            now(),
-          );
-        } else {
-          anyMissingOverrides = true;
+        const localVersion = cached?.version ?? 0;
+        const canTryDelta = Boolean(
+          cached &&
+          !deps.force &&
+          nb.digest &&
+          nb.digest.deltaFloor !== undefined &&
+          localVersion >= nb.digest.deltaFloor &&
+          nb.version > localVersion,
+        );
+
+        let appliedViaDelta = false;
+        if (canTryDelta && nb.digest) {
+          try {
+            const deltas: NotebookIndexDelta[] = [];
+            if (supportsDynamicDelta) {
+              const rawDelta = await input.source.fetchChunk(`deltas/${nb.slug}?since=${localVersion}`);
+              deltas.push(assertNotebookIndexDelta(rawDelta));
+            } else if (localVersion + 1 === nb.version && nb.digest.latestDelta) {
+              const rawDelta = await input.source.fetchChunk(nb.digest.latestDelta);
+              deltas.push(assertNotebookIndexDelta(rawDelta));
+            } else {
+              for (let v = localVersion + 1; v <= nb.version; v++) {
+                const rawDelta = await input.source.fetchChunk(`deltas/${nb.slug}/v${v}.json`);
+                deltas.push(assertNotebookIndexDelta(rawDelta));
+              }
+            }
+
+            emitIndexProgress('applying', nb.notebookId, idx);
+            let latestOverrides = cached!.overrides;
+            for (const delta of deltas) {
+              if (delta.overrides !== undefined) {
+                await storage.applyNotebookIndexOverrides?.(
+                  input.id,
+                  nb.notebookId,
+                  delta.overrides,
+                  now(),
+                );
+                latestOverrides = delta.overrides;
+              }
+              if (delta.remove.length > 0) {
+                const rmRes = await storage.removeFeedRecordsByUuids?.(
+                  input.id,
+                  nb.notebookId,
+                  delta.remove,
+                );
+                preservedPinned += rmRes?.preservedPinned ?? 0;
+              }
+              if (delta.upsert.length > 0) {
+                const batchRes = await ingestMetadataInMicroBatches(storage, {
+                  feedId: input.id,
+                  notebookId: nb.notebookId,
+                  slug: nb.slug,
+                  records: delta.upsert,
+                  importedAt: now(),
+                });
+                addedNotes += batchRes.added;
+                updatedNotes += batchRes.updated;
+              }
+            }
+
+            const mergedRecords = mergeDeltaRecords(cached!.records, deltas);
+            const nextIndex: NotebookIndex = {
+              ...cached!,
+              version: nb.version,
+              sha256: nb.indexSha256,
+              count: nb.count,
+              builtAt: nb.builtAt,
+              ...(nb.commit ? { commit: nb.commit } : {}),
+              records: mergedRecords,
+              ...(latestOverrides !== undefined ? { overrides: latestOverrides } : {}),
+            };
+            await storage.putMeta?.({
+              key: feedIndexMetaKey(input.id, nb.notebookId),
+              feedId: input.id,
+              notebookId: nb.notebookId,
+              index: nextIndex,
+              updatedAt: now(),
+            });
+            if (!latestOverrides?.length) {
+              anyMissingOverrides = true;
+            }
+            appliedViaDelta = true;
+          } catch (deltaErr) {
+            if (!isNotFoundError(deltaErr)) throw deltaErr;
+            // Below deltaFloor or missing delta file — fall back to T2 sharded pages.
+          }
         }
-        const liveUuids = new Set(nbIndex.records.map((r) => r.uuid));
-        const sweep = await storage.reconcileRemovedRecords?.(input.id, nb.notebookId, liveUuids);
-        preservedPinned += sweep?.preservedPinned ?? 0;
+
+        if (!appliedViaDelta) {
+          const shardedMetaPath = `indexes/${nb.slug}/meta.json`;
+          const shouldTryShardedMeta = Boolean(
+            nb.digest ||
+            nb.indexPath === shardedMetaPath ||
+            nb.indexPath.endsWith('/meta.json') ||
+            isHttpSource,
+          );
+          let shardedMeta: NotebookIndexMeta | null = null;
+          if (shouldTryShardedMeta) {
+            try {
+              shardedMeta = assertNotebookIndexMeta(await input.source.fetchChunk(shardedMetaPath));
+            } catch (metaErr) {
+              if (!isNotFoundError(metaErr)) throw metaErr;
+            }
+          }
+
+          if (shardedMeta) {
+            const sortedPages = [...shardedMeta.pages].sort((a, b) => a.page - b.page);
+            const allRecords: SeedRecordRef[] = [];
+
+            if (sortedPages.length > 0) {
+              const p0 = assertNotebookIndexPage(await input.source.fetchChunk(sortedPages[0]!.path));
+              emitIndexProgress('applying', nb.notebookId, idx);
+              if (shardedMeta.overrides !== undefined) {
+                await storage.applyNotebookIndexOverrides?.(
+                  input.id,
+                  nb.notebookId,
+                  shardedMeta.overrides,
+                  now(),
+                );
+                if (shardedMeta.overrides.length === 0) anyMissingOverrides = true;
+              } else {
+                anyMissingOverrides = true;
+              }
+              allRecords.push(...p0.records);
+              const p0Res = await ingestMetadataInMicroBatches(storage, {
+                feedId: input.id,
+                notebookId: nb.notebookId,
+                slug: nb.slug,
+                records: p0.records,
+                importedAt: now(),
+              });
+              addedNotes += p0Res.added;
+              updatedNotes += p0Res.updated;
+
+              for (let pIdx = 1; pIdx < sortedPages.length; pIdx++) {
+                const page = assertNotebookIndexPage(await input.source.fetchChunk(sortedPages[pIdx]!.path));
+                allRecords.push(...page.records);
+                const pageRes = await ingestMetadataInMicroBatches(storage, {
+                  feedId: input.id,
+                  notebookId: nb.notebookId,
+                  slug: nb.slug,
+                  records: page.records,
+                  importedAt: now(),
+                });
+                addedNotes += pageRes.added;
+                updatedNotes += pageRes.updated;
+              }
+            } else {
+              emitIndexProgress('applying', nb.notebookId, idx);
+              if (shardedMeta.overrides !== undefined) {
+                await storage.applyNotebookIndexOverrides?.(
+                  input.id,
+                  nb.notebookId,
+                  shardedMeta.overrides,
+                  now(),
+                );
+                if (shardedMeta.overrides.length === 0) anyMissingOverrides = true;
+              } else {
+                anyMissingOverrides = true;
+              }
+            }
+
+            const consolidatedIndex: NotebookIndex = {
+              notebookId: nb.notebookId,
+              label: nb.label,
+              indexPath: nb.indexPath,
+              version: shardedMeta.version,
+              commit: nb.commit,
+              builtAt: shardedMeta.updatedAt ?? nb.builtAt,
+              sha256: shardedMeta.indexSha256,
+              bytes: nb.bytes,
+              count: shardedMeta.count,
+              records: allRecords,
+              ...(shardedMeta.overrides ? { overrides: shardedMeta.overrides } : {}),
+            };
+            await storage.putMeta?.({
+              key: feedIndexMetaKey(input.id, nb.notebookId),
+              feedId: input.id,
+              notebookId: nb.notebookId,
+              index: consolidatedIndex,
+              updatedAt: now(),
+            });
+            const liveUuids = new Set(allRecords.map((r) => r.uuid));
+            const sweep = await storage.reconcileRemovedRecords?.(input.id, nb.notebookId, liveUuids);
+            preservedPinned += sweep?.preservedPinned ?? 0;
+          } else {
+            // Legacy v9 fallback: indexes/notebooks/notebook.<slug>.json
+            const nbIndex = assertNotebookIndex(await input.source.fetchChunk(nb.indexPath));
+            emitIndexProgress('applying', nb.notebookId, idx);
+            await storage.putMeta?.({
+              key: feedIndexMetaKey(input.id, nb.notebookId),
+              feedId: input.id,
+              notebookId: nb.notebookId,
+              index: nbIndex,
+              updatedAt: now(),
+            });
+            if (nbIndex.overrides && nbIndex.overrides.length > 0) {
+              await storage.applyNotebookIndexOverrides?.(
+                input.id,
+                nb.notebookId,
+                nbIndex.overrides,
+                now(),
+              );
+            } else {
+              anyMissingOverrides = true;
+            }
+            const legacyRes = await ingestMetadataInMicroBatches(storage, {
+              feedId: input.id,
+              notebookId: nb.notebookId,
+              slug: nb.slug,
+              records: nbIndex.records,
+              importedAt: now(),
+            });
+            addedNotes += legacyRes.added;
+            updatedNotes += legacyRes.updated;
+            const liveUuids = new Set(nbIndex.records.map((r) => r.uuid));
+            const sweep = await storage.reconcileRemovedRecords?.(input.id, nb.notebookId, liveUuids);
+            preservedPinned += sweep?.preservedPinned ?? 0;
+          }
+        }
+
         anyFetched = true;
         emitIndexProgress('committed', nb.notebookId, idx + 1);
       }
@@ -345,17 +847,17 @@ export async function runSourceSyncCore(
         });
         if (appliedOffline.status === 'imported') {
           anyFetched = true;
-          result.added = (result.added ?? 0) + appliedOffline.addedNotes;
-          result.updated = (result.updated ?? 0) + appliedOffline.updatedNotes;
+          addedNotes += appliedOffline.addedNotes;
+          updatedNotes += appliedOffline.updatedNotes;
         }
       }
 
       result.outcome = anyFetched ? 'imported' : 'current';
       if (anyFetched) {
         result.applied = true;
-        result.importedVersion = manifest.version;
-        result.added = result.added ?? 0;
-        result.updated = result.updated ?? 0;
+        result.importedVersion = head?.feedVersion ?? manifest.version;
+        result.added = addedNotes;
+        result.updated = updatedNotes;
       }
       if (preservedPinned > 0) result.preservedPinned = preservedPinned;
       return result;

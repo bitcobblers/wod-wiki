@@ -14,12 +14,14 @@
 
 import {
   countNotesByNotebook,
+  isHiddenSystemNotebook,
   toNotebookId,
   type NotebookLink,
 } from '@bitcobblers/wod-wiki-core';
 import { notebooksOfItem } from '@bitcobblers/wod-wiki-wql';
 import {
   FEED_INDEX_META_PREFIX,
+  FeedTreeError,
   HttpFeedTree,
   assertSeedManifest,
   cloneRemoteRecord,
@@ -38,7 +40,9 @@ import {
   type SeedManifest,
   type SeedMetaRecord,
   type SeedRecordRef,
+  type SeedRecordVersionRef,
   type SeedRow,
+  type SeedStatementSummary,
 } from '@bitcobblers/wod-wiki-engine';
 import type { Note } from '@/types/storage';
 import type { IStorage } from '@/services/storage/IStorage';
@@ -127,7 +131,46 @@ export interface ResolveRemoteWorkoutOptions {
 type RetentionNote = Note & {
   retention?: 'indexed' | 'cached' | 'schedule-pinned' | 'session-pinned';
   upstreamStatus?: 'live' | 'unsubscribed' | 'removed';
+  bodyVersion?: number;
 };
+
+export interface OfflineIndexedOutlineContext {
+  noteId: string;
+  feedId?: string;
+  notebookSlug?: string;
+  title: string;
+  version: number;
+  tags: string[];
+  efforts: string[];
+  equipment: string[];
+  statements: SeedStatementSummary[];
+  note?: RetentionNote;
+  record?: SeedRecordRef;
+  cause: unknown;
+}
+
+export class OfflineIndexedRecordError extends Error {
+  readonly offlineIndexed = true as const;
+  readonly outline: OfflineIndexedOutlineContext;
+
+  constructor(outline: OfflineIndexedOutlineContext) {
+    const causeMsg = outline.cause instanceof Error ? outline.cause.message : String(outline.cause);
+    super(`Offline: indexed summary available for "${outline.title}" (${causeMsg})`);
+    this.name = 'OfflineIndexedRecordError';
+    this.outline = outline;
+  }
+}
+
+export function isOfflineIndexedRecordError(err: unknown): err is OfflineIndexedRecordError {
+  return (
+    err instanceof OfflineIndexedRecordError ||
+    (typeof err === 'object' &&
+      err !== null &&
+      'offlineIndexed' in err &&
+      (err as { offlineIndexed?: unknown }).offlineIndexed === true &&
+      'outline' in err)
+  );
+}
 
 export interface ResolvedRemoteWorkout {
   note: RetentionNote;
@@ -449,22 +492,21 @@ async function resolveRemoteEntryFromStorageOrLocator(
   const locator: RemoteWorkoutLocator =
     typeof locatorOrNoteId === 'string' ? { noteId: locatorOrNoteId } : locatorOrNoteId;
 
+  const db = await resolveTargetStorage(options?.storage);
   const lookupKey = locator.noteId ?? locator.uuid;
-  if (lookupKey) {
-    const inMem = lookupRemoteRecord(lookupKey);
-    if (inMem) {
-      return { entry: inMem, canonicalUuid: inMem.record.uuid, requestedFeedId: inMem.feedId };
-    }
+  const inMem = lookupKey ? lookupRemoteRecord(lookupKey) : undefined;
+  if (inMem && !db) {
+    return { entry: inMem, canonicalUuid: inMem.record.uuid, requestedFeedId: inMem.feedId };
   }
 
   const parsed = locator.noteId
     ? parseRemoteSyntheticId(locator.noteId)
     : { feedId: locator.feedId, uuid: locator.uuid };
-  const canonicalUuid = locator.uuid ?? parsed.uuid;
-  const feedId = locator.feedId ?? parsed.feedId;
+  const canonicalUuid = locator.uuid ?? inMem?.record.uuid ?? parsed.uuid;
+  const feedId = locator.feedId ?? parsed.feedId ?? inMem?.feedId;
 
   const feedUrl =
-    locator.feedUrl ?? (feedId ? feedSourceById(feedId)?.url : undefined);
+    locator.feedUrl ?? (feedId ? feedSourceById(feedId)?.url : undefined) ?? inMem?.feedUrl;
 
   if (
     locator.record ||
@@ -501,9 +543,10 @@ async function resolveRemoteEntryFromStorageOrLocator(
     }
   }
 
-  const db = await resolveTargetStorage(options?.storage);
+  let storedNote: RetentionNote | undefined;
   if (db && canonicalUuid) {
     try {
+      storedNote = (await db.readonly('notes').get(canonicalUuid)) as RetentionNote | undefined;
       const allMeta = await db.readonly('meta').getAll();
       for (const row of allMeta) {
         if (!isNotebookIndexMeta(row)) continue;
@@ -521,8 +564,50 @@ async function resolveRemoteEntryFromStorageOrLocator(
         return { entry, canonicalUuid: found.uuid, requestedFeedId: row.feedId };
       }
     } catch {
-      // Ignore meta scan failure; fall through to network fallback if available.
+      // Ignore meta scan failure; fall through to stored note / network fallback.
     }
+
+    if (storedNote && (storedNote.feedSourceId || feedId)) {
+      const resolvedFeedId = feedId ?? storedNote.feedSourceId!;
+      const srcUrl = feedUrl ?? feedSourceById(resolvedFeedId)?.url ?? '';
+      const notebookSlug =
+        locator.notebookSlug ??
+        resolveSlugForNotebook(storedNote.seedChunkId ?? storedNote.notebookId, storedNote.sourcePath);
+      const targetVersion =
+        locator.version ??
+        storedNote.seedVersion ??
+        storedNote.sourceRevision ??
+        1;
+      if (inMem && inMem.record.version >= targetVersion) {
+        return { entry: inMem, canonicalUuid: inMem.record.uuid, requestedFeedId: inMem.feedId };
+      }
+      if (srcUrl || options?.source) {
+        const ref: SeedRecordRef = {
+          uuid: canonicalUuid,
+          path: storedNote.sourcePath ?? `markdown/notebooks/${notebookSlug}/${canonicalUuid}.md`,
+          recordPath: `records/${canonicalUuid}@v${targetVersion}.json`,
+          commit: storedNote.seedCommit ?? '',
+          version: targetVersion,
+          sha256: '',
+          title: storedNote.title,
+          ...(storedNote.date !== undefined ? { date: storedNote.date } : {}),
+          ...(storedNote.type ? { type: storedNote.type } : {}),
+          ...(storedNote.tags ? { tags: [...storedNote.tags] } : {}),
+        };
+        const entry: RemoteRecordEntry = {
+          feedId: resolvedFeedId,
+          feedUrl: srcUrl,
+          notebookSlug,
+          record: ref,
+        };
+        registerRemoteRecordEntry(entry);
+        return { entry, canonicalUuid, requestedFeedId: resolvedFeedId };
+      }
+    }
+  }
+
+  if (inMem) {
+    return { entry: inMem, canonicalUuid: inMem.record.uuid, requestedFeedId: inMem.feedId };
   }
 
   if (feedId && (feedUrl || options?.source) && canonicalUuid) {
@@ -579,10 +664,201 @@ function seedRowFromExistingNote(note: RetentionNote): SeedRow {
   };
 }
 
+function resolveVersionedRecordRef(record: SeedRecordRef, requestedVersion?: number): SeedRecordRef {
+  const targetVersion = requestedVersion ?? record.version ?? 1;
+  const versionRef = record.versions?.find((v) => v.version === targetVersion);
+  if (versionRef?.recordPath) {
+    return {
+      ...record,
+      version: versionRef.version,
+      recordPath: versionRef.recordPath,
+      ...(versionRef.commit ? { commit: versionRef.commit } : {}),
+      ...(versionRef.sha256 ? { sha256: versionRef.sha256 } : {}),
+    };
+  }
+  if (
+    requestedVersion !== undefined &&
+    requestedVersion !== record.version &&
+    record.uuid
+  ) {
+    return {
+      ...record,
+      version: targetVersion,
+      recordPath: `records/${record.uuid}@v${targetVersion}.json`,
+    };
+  }
+  if (!record.recordPath && !record.rawUrl && record.uuid) {
+    return {
+      ...record,
+      version: targetVersion,
+      recordPath: `records/${record.uuid}@v${targetVersion}.json`,
+    };
+  }
+  return record;
+}
+
+function isRecordNotFoundError(err: unknown): boolean {
+  if (err instanceof FeedTreeError && err.code === 'not-found') return true;
+  if (typeof err === 'object' && err !== null && 'status' in err && (err as { status?: unknown }).status === 404) {
+    return true;
+  }
+  return false;
+}
+
+async function fetchVersionedSeedRow(
+  reader: FeedTreeReader,
+  record: SeedRecordRef,
+  requestedVersion?: number,
+  fetchImpl?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): Promise<SeedRow> {
+  const versioned = resolveVersionedRecordRef(record, requestedVersion);
+  try {
+    return await previewRemoteRecord(reader, versioned, { fetchImpl });
+  } catch (err) {
+    if (
+      isRecordNotFoundError(err) &&
+      versioned.recordPath &&
+      versioned.recordPath !== record.recordPath &&
+      (record.recordPath || record.rawUrl || /\.md$/i.test(record.path))
+    ) {
+      return await previewRemoteRecord(reader, record, { fetchImpl });
+    }
+    throw err;
+  }
+}
+
+async function buildOfflineIndexedOutline(
+  db: IStorage | undefined,
+  entry: RemoteRecordEntry,
+  existingNote: RetentionNote | undefined,
+  cause: unknown,
+): Promise<OfflineIndexedOutlineContext> {
+  const noteId = entry.record.uuid || existingNote?.id || '';
+  const efforts = new Set<string>(entry.record.efforts ?? []);
+  const equipment = new Set<string>(entry.record.equipment ?? []);
+  if (db && noteId) {
+    try {
+      const effRows = await db.readonly('block_efforts').getAllFromIndex('by-note', noteId);
+      for (const r of effRows) {
+        if (r.effortSlug) efforts.add(r.effortSlug);
+      }
+    } catch {
+      // Optional index
+    }
+    try {
+      const eqRows = await db.readonly('block_equipment').getAllFromIndex('by-note', noteId);
+      for (const r of eqRows) {
+        if (r.equipmentSlug) equipment.add(r.equipmentSlug);
+      }
+    } catch {
+      // Optional index
+    }
+  }
+  return {
+    noteId,
+    feedId: entry.feedId,
+    notebookSlug: entry.notebookSlug,
+    title: entry.record.title || existingNote?.title || titleFromRecordRef(entry.record),
+    version: entry.record.version ?? existingNote?.sourceRevision ?? existingNote?.seedVersion ?? 1,
+    tags: [...(entry.record.tags ?? existingNote?.tags ?? [])],
+    efforts: [...efforts],
+    equipment: [...equipment],
+    statements: entry.record.statements ? [...entry.record.statements] : [],
+    ...(existingNote ? { note: existingNote } : {}),
+    record: entry.record,
+    cause,
+  };
+}
+
+async function finalizeCachedBodyMetadata(
+  db: IStorage,
+  cachedNote: RetentionNote,
+  record: SeedRecordRef,
+  hydratedVersion: number,
+  upgradeSourceRevisionIfBehind: boolean,
+  normalizeInitialBlockVersion = false,
+): Promise<RetentionNote> {
+  const nextType = record.type ?? cachedNote.type;
+  const nextTags = record.tags?.length ? [...record.tags] : cachedNote.tags;
+  const hasVersionOneMismatch =
+    normalizeInitialBlockVersion &&
+    Object.values(cachedNote.blocks).some((b) => b.version !== 1);
+  const nextSourceRev = hasVersionOneMismatch
+    ? Math.max(cachedNote.sourceRevision + 1, hydratedVersion, 1)
+    : upgradeSourceRevisionIfBehind
+      ? Math.max(cachedNote.sourceRevision, hydratedVersion, 1)
+      : cachedNote.sourceRevision;
+
+  let updatedBlocks = cachedNote.blocks;
+  const needBlockUpdate = nextSourceRev !== cachedNote.sourceRevision || hasVersionOneMismatch;
+  if (needBlockUpdate) {
+    updatedBlocks = {};
+    for (const [k, blk] of Object.entries(cachedNote.blocks)) {
+      updatedBlocks[k] = {
+        ...blk,
+        ...(normalizeInitialBlockVersion ? { version: 1 } : {}),
+        sourceRevision: nextSourceRev,
+      };
+    }
+  }
+
+  const upgraded: RetentionNote = {
+    ...cachedNote,
+    sourceRevision: nextSourceRev,
+    blocks: updatedBlocks,
+    bodyVersion: hydratedVersion,
+    ...(nextType ? { type: nextType } : {}),
+    ...(nextTags ? { tags: nextTags } : {}),
+  };
+
+  await db.transaction(['notes', 'block_revisions', 'block_index'], 'readwrite', async (tx) => {
+    if (normalizeInitialBlockVersion) {
+      const revStore = tx.readwrite('block_revisions');
+      const now = Date.now();
+      for (const blk of Object.values(updatedBlocks)) {
+        const existingRev = await revStore.get([upgraded.id, blk.id, 1]).catch(() => undefined);
+        if (!existingRev) {
+          await revStore.put({
+            noteId: upgraded.id,
+            blockId: blk.id,
+            version: 1,
+            kind: blk.kind,
+            rawContent: upgraded.rawContent.slice(blk.from, blk.to),
+            savedAt: now,
+            ...(blk.dialect ? { dialect: blk.dialect } : {}),
+            ...(blk.sport ? { sport: blk.sport } : {}),
+          });
+        }
+      }
+    }
+    await tx.readwrite('notes').put(upgraded);
+    if (needBlockUpdate) {
+      const biStore = tx.readwrite('block_index');
+      let rows: Awaited<ReturnType<typeof biStore.getAll>>;
+      try {
+        rows = await biStore.getAllFromIndex('by-note', upgraded.id);
+      } catch {
+        rows = (await biStore.getAll()).filter((r) => r.noteId === upgraded.id);
+      }
+      if (rows.length > 0) {
+        await biStore.putMany(
+          rows.map((r) => ({
+            ...r,
+            ...(normalizeInitialBlockVersion ? { blockVersion: 1 } : {}),
+            sourceRevision: nextSourceRev,
+          })),
+        );
+      }
+    }
+  });
+  return upgraded;
+}
+
 /**
  * Fetch and lazily compile a single indexed or remote workout (from either
- * `records/*.json` or raw `.md`/`rawUrl`), optionally caching the resulting note
- * in `IStorage` under its canonical UUID (`retention: 'cached'`).
+ * `records/<uuid>@v<n>.json` or raw `.md`/`rawUrl`), optionally caching the
+ * resulting note in `IStorage` under its canonical UUID (`retention: 'cached'`,
+ * `bodyVersion: version`).
  */
 export async function resolveRemoteWorkout(
   locatorOrNoteId: string | RemoteWorkoutLocator,
@@ -593,61 +869,104 @@ export async function resolveRemoteWorkout(
     options,
   );
   const db = await resolveTargetStorage(options.storage);
+  const requestedLocatorVersion =
+    typeof locatorOrNoteId === 'object' ? locatorOrNoteId.version : undefined;
 
-  if (db && canonicalUuid && !options.forceRefresh) {
+  let existingNote: RetentionNote | undefined;
+  if (db && canonicalUuid) {
     try {
-      const existing = (await db.readonly('notes').get(canonicalUuid)) as RetentionNote | undefined;
-      if (existing) {
-        const isUserOwned =
-          existing.seedOrigin !== 'seed' &&
-          existing.feedOrigin !== 'feed' &&
-          !existing.retention;
-        const requestedVer = entry?.record.version ?? 0;
-        const currentVer = existing.seedVersion ?? 0;
-        const cachedFresh =
-          existing.retention === 'cached' &&
-          existing.rawContent.length > 0 &&
-          (requestedVer === 0 || currentVer >= requestedVer);
-        if (
-          isUserOwned ||
-          existing.retention === 'session-pinned' ||
-          existing.retention === 'schedule-pinned' ||
-          cachedFresh
-        ) {
-          const fallbackRow = seedRowFromExistingNote(existing);
-          const resolvedFeed = existing.feedSourceId ?? requestedFeedId;
-          return {
-            note: existing,
-            seedRow: fallbackRow,
-            row: fallbackRow,
-            feedId: resolvedFeed,
-            ...(entry ? { notebookSlug: entry.notebookSlug, record: entry.record } : {}),
-            ...(resolvedFeed ? { remoteNoteId: `remote:${resolvedFeed}:${existing.id}` } : {}),
-            canonicalNoteId: existing.id,
-            fromCache: true,
-          };
-        }
-      }
+      existingNote = (await db.readonly('notes').get(canonicalUuid)) as RetentionNote | undefined;
     } catch {
-      // Fall through to remote fetch.
+      existingNote = undefined;
+    }
+  }
+
+  if (existingNote && !options.forceRefresh) {
+    const isUserOwned =
+      existingNote.seedOrigin !== 'seed' &&
+      existingNote.feedOrigin !== 'feed' &&
+      !existingNote.retention;
+    const requestedVer =
+      requestedLocatorVersion ?? Math.max(entry?.record.version ?? 0, existingNote.seedVersion ?? 0);
+    const currentBodyVer = existingNote.bodyVersion ?? existingNote.seedVersion ?? 0;
+    const bodyOutOfPhase =
+      existingNote.bodyVersion !== undefined &&
+      existingNote.seedVersion !== undefined &&
+      existingNote.bodyVersion < existingNote.seedVersion;
+    const cachedFresh =
+      existingNote.retention === 'cached' &&
+      existingNote.rawContent.length > 0 &&
+      !bodyOutOfPhase &&
+      (requestedVer === 0 || currentBodyVer >= requestedVer);
+    if (
+      isUserOwned ||
+      existingNote.retention === 'session-pinned' ||
+      existingNote.retention === 'schedule-pinned' ||
+      cachedFresh
+    ) {
+      const fallbackRow = seedRowFromExistingNote(existingNote);
+      const resolvedFeed = existingNote.feedSourceId ?? requestedFeedId;
+      return {
+        note: existingNote,
+        seedRow: fallbackRow,
+        row: fallbackRow,
+        feedId: resolvedFeed,
+        ...(entry ? { notebookSlug: entry.notebookSlug, record: entry.record } : {}),
+        ...(resolvedFeed ? { remoteNoteId: `remote:${resolvedFeed}:${existingNote.id}` } : {}),
+        canonicalNoteId: existingNote.id,
+        fromCache: true,
+      };
     }
   }
 
   if (!entry) return undefined;
+  const targetVersion = requestedLocatorVersion ?? entry.record.version ?? 1;
   const reader = createFeedTreeReader(entry, options.source);
-  const seedRow = await previewRemoteRecord(reader, entry.record, {
-    fetchImpl: options.fetchImpl,
-  });
+  let seedRow: SeedRow;
+  try {
+    seedRow = await fetchVersionedSeedRow(
+      reader,
+      entry.record,
+      requestedLocatorVersion,
+      options.fetchImpl,
+    );
+  } catch (err) {
+    if (existingNote?.retention === 'indexed' || entry.record) {
+      const outline = await buildOfflineIndexedOutline(db, entry, existingNote, err);
+      throw new OfflineIndexedRecordError(outline);
+    }
+    throw err;
+  }
+
+  const hydratedVersion = seedRow.version ?? targetVersion;
 
   if (db && options.cache !== false) {
-    const cachedNote = await materializeCachedRemoteRecord(db, {
+    const rawCachedNote = await materializeCachedRemoteRecord(db, {
       feedId: entry.feedId,
       notebookSlug: entry.notebookSlug,
-      record: entry.record,
+      record: { ...entry.record, version: hydratedVersion },
       seedRow,
       retention: 'cached',
       upstreamStatus: 'live',
     });
+    const wasFirstBodyHydration = Boolean(
+      existingNote &&
+      existingNote.retention === 'indexed' &&
+      Object.keys(existingNote.blocks).length === 0,
+    );
+    const wasIndexedOrOutOfPhase = Boolean(
+      existingNote &&
+      (existingNote.retention === 'indexed' ||
+        (existingNote.bodyVersion !== undefined && existingNote.bodyVersion < existingNote.sourceRevision)),
+    );
+    const cachedNote = await finalizeCachedBodyMetadata(
+      db,
+      rawCachedNote as RetentionNote,
+      entry.record,
+      hydratedVersion,
+      wasIndexedOrOutOfPhase,
+      wasFirstBodyHydration,
+    );
     return {
       note: cachedNote,
       seedRow,
@@ -666,8 +985,10 @@ export async function resolveRemoteWorkout(
     id: canonicalId,
     title: entry.record.title || seedRow.blockIndex[0]?.noteTitle || titleFromRecordRef(entry.record),
     rawContent: seedRow.content,
-    sourceRevision: 1,
+    sourceRevision: hydratedVersion,
     blocks: seedRow.blocks,
+    ...(entry.record.type ? { type: entry.record.type } : {}),
+    ...(entry.record.tags ? { tags: [...entry.record.tags] } : {}),
     ...(entry.record.date !== undefined ? { date: entry.record.date } : {}),
     createdAt: entry.record.date ?? 0,
     notebookId: `notebook/${entry.notebookSlug}`,
@@ -675,7 +996,8 @@ export async function resolveRemoteWorkout(
     feedSourceId: entry.feedId,
     seedOrigin: 'seed',
     seedChunkId: `notebook.${entry.notebookSlug}`,
-    seedVersion: entry.record.version ?? seedRow.version ?? 1,
+    seedVersion: hydratedVersion,
+    bodyVersion: hydratedVersion,
     sourcePath: seedRow.path,
     retention: 'cached',
     upstreamStatus: 'live',
@@ -697,24 +1019,54 @@ export async function loadRemoteRecordDetail(
   noteId: string,
   options: ResolveRemoteWorkoutOptions = {},
 ): Promise<SeedRow | undefined> {
-  const { entry } = await resolveRemoteEntryFromStorageOrLocator(noteId, options);
+  const { entry, canonicalUuid } = await resolveRemoteEntryFromStorageOrLocator(noteId, options);
   if (!entry) return undefined;
+  const db = await resolveTargetStorage(options.storage);
+  let existingNote: RetentionNote | undefined;
+  if (db && canonicalUuid) {
+    existingNote = (await db.readonly('notes').get(canonicalUuid).catch(() => undefined)) as RetentionNote | undefined;
+  }
   const reader = createFeedTreeReader(entry, options.source);
-  const seedRow = await previewRemoteRecord(reader, entry.record, {
-    fetchImpl: options.fetchImpl,
-  });
+  let seedRow: SeedRow;
+  try {
+    seedRow = await fetchVersionedSeedRow(reader, entry.record, undefined, options.fetchImpl);
+  } catch (err) {
+    if (existingNote?.retention === 'indexed' || entry.record) {
+      const outline = await buildOfflineIndexedOutline(db, entry, existingNote, err);
+      throw new OfflineIndexedRecordError(outline);
+    }
+    throw err;
+  }
+  const hydratedVersion = seedRow.version ?? entry.record.version ?? 1;
   if (options.cache !== false) {
     try {
-      const db = await resolveTargetStorage(options.storage);
       if (db) {
-        await materializeCachedRemoteRecord(db, {
+        const rawCached = await materializeCachedRemoteRecord(db, {
           feedId: entry.feedId,
           notebookSlug: entry.notebookSlug,
-          record: entry.record,
+          record: { ...entry.record, version: hydratedVersion },
           seedRow,
           retention: 'cached',
           upstreamStatus: 'live',
         });
+        const wasFirstBodyHydration = Boolean(
+          existingNote &&
+          existingNote.retention === 'indexed' &&
+          Object.keys(existingNote.blocks).length === 0,
+        );
+        const wasIndexedOrOutOfPhase = Boolean(
+          existingNote &&
+          (existingNote.retention === 'indexed' ||
+            (existingNote.bodyVersion !== undefined && existingNote.bodyVersion < existingNote.sourceRevision)),
+        );
+        await finalizeCachedBodyMetadata(
+          db,
+          rawCached as RetentionNote,
+          entry.record,
+          hydratedVersion,
+          wasIndexedOrOutOfPhase,
+          wasFirstBodyHydration,
+        );
       }
     } catch {
       // Caching is best-effort for pure preview callers without open IStorage.
@@ -855,6 +1207,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
 
   for (const nb of localNotebooks) {
     if (nb.origin !== 'user' && nb.origin !== 'default') continue;
+    if (isHiddenSystemNotebook(nb.slug)) continue;
     const landing = notesById.get(`notebook/${nb.slug}`);
     const key = `${nb.origin === 'default' ? 'core' : 'local'}#${nb.slug}`;
     seenKeys.add(key);
@@ -885,6 +1238,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
       for (const nbSummary of manifest.notebooks) {
         const slug =
           notebookSlugForChunkId(nbSummary.notebookId) ?? canonicalNotebookSlug(nbSummary.notebookId);
+        if (isHiddenSystemNotebook(slug)) continue;
         const key = `${src.id}#${slug}`;
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
@@ -928,6 +1282,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
       for (const chunk of manifest.chunks) {
         if (!chunk.id.startsWith('notebook.')) continue;
         const slug = notebookSlugForChunkId(chunk.id) ?? chunk.id.slice('notebook.'.length);
+        if (isHiddenSystemNotebook(slug)) continue;
         const key = `${src.id}#${slug}`;
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
@@ -960,6 +1315,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
       const fallbackDefs = notebooksOfFeed(src.id);
       for (const def of fallbackDefs) {
         const slug = canonicalNotebookSlug(def.chunkId || def.id);
+        if (isHiddenSystemNotebook(slug)) continue;
         const key = `${src.id}#${slug}`;
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
@@ -1186,12 +1542,18 @@ export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
       const itemRel = rec.path
         .replace(/^markdown\/notebooks\/[^/]+\//, '')
         .replace(/\.md$/i, '');
-      return {
+      const remoteNote: RetentionNote & {
+        efforts?: string[];
+        equipment?: string[];
+        statements?: SeedStatementSummary[];
+        versions?: SeedRecordVersionRef[];
+      } = {
         id: syntheticId,
         title: titleFromRecordRef(rec),
         rawContent: '',
-        sourceRevision: 1,
+        sourceRevision: rec.version || 1,
         blocks: {},
+        type: rec.type ?? 'note',
         ...(rec.date !== undefined ? { date: rec.date } : {}),
         createdAt: rec.date ?? 0,
         notebookId: `notebook/${cleanSlug}`,
@@ -1202,8 +1564,15 @@ export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
         seedOrigin: 'seed',
         seedChunkId: chunkId,
         seedVersion: rec.version,
-        tags: ['preview:remote'],
+        retention: 'indexed',
+        upstreamStatus: 'live',
+        tags: rec.tags ? [...rec.tags] : [],
+        ...(rec.efforts ? { efforts: [...rec.efforts] } : {}),
+        ...(rec.equipment ? { equipment: [...rec.equipment] } : {}),
+        ...(rec.statements ? { statements: rec.statements } : {}),
+        ...(rec.versions ? { versions: rec.versions } : {}),
       };
+      return remoteNote;
     });
   },
 };

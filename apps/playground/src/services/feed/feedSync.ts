@@ -235,6 +235,8 @@ export interface FeedSyncDeps {
   offlinePolicy?: FeedOfflinePolicy;
   /** Override per-notebook offline chunk list for this run. */
   offlineNotebookIds?: string[] | null;
+  /** Optional fetch override for T0 `head.json` ETag checks. */
+  fetchImpl?: typeof fetch;
   /** When true on readFeedStatus(), actively probe remote manifests over HTTP. */
   probe?: boolean;
 }
@@ -603,6 +605,8 @@ async function runSourceSync(
         id: spec.id,
         label: spec.label,
         source: spec.source,
+        url: spec.url,
+        ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
         embeddedVersion: spec.embeddedVersion,
         autoSyncOn: isFeedAutoSync(spec.id),
         ...(spec.tier ? { tier: spec.tier } : {}),

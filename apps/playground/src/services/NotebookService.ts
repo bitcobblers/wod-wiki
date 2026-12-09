@@ -16,6 +16,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { Note, NotebookId } from '@bitcobblers/wod-wiki-core';
 import {
     BUILTIN_NOTEBOOKS,
+    isHiddenSystemNotebook,
     isNotebookLanding,
     isSystemReadOnlyNotebook,
     reconcileNoteBlocks,
@@ -83,11 +84,13 @@ export class NotebookService {
     }
 
     /** All notebooks the feeds publish (registry + custom feed entries). */
-    getFeedNotebooks(): Notebook[] {
+    getFeedNotebooks(options?: { includeHidden?: boolean }): Notebook[] {
         const out: Notebook[] = [];
+        const includeHidden = options?.includeHidden === true;
         for (const notebook of listNotebooks()) {
             if (notebook.category === 'dashboards') continue;
             const slug = notebook.chunkId.replace(/^notebook\./, '');
+            if (!includeHidden && isHiddenSystemNotebook(slug)) continue;
             out.push({
                 id: toNotebookId(slug),
                 slug,
@@ -105,32 +108,46 @@ export class NotebookService {
     }
 
     /**
-     * The always-present notebooks: journal, playground, `defaults` (user-
-     * owned and writable), the feed-delivered `guides`, and the app-owned
-     * core references (efforts, equipment, dashboards) delivered by the core
-     * seed.
+     * Visible default notebooks (`journal`, `playground`), excluding hidden
+     * system notebooks (`defaults`, `custom`, `guides`, `efforts`, `equipment`,
+     * `dashboards`) unless `includeHidden: true` is passed.
      */
-    getDefaultNotebooks(): Notebook[] {
-        return BUILTIN_NOTEBOOKS.map((spec) => ({
-            id: spec.notebookId,
-            slug: spec.slug,
-            notebookId: spec.notebookId,
-            name: spec.name,
-            description: spec.description,
-            icon: spec.icon,
-            origin: 'default',
-            ...(spec.feedEntryId ? { feedEntryId: spec.feedEntryId } : {}),
-            ...(spec.seedChunkId ? { seedChunkId: spec.seedChunkId } : {}),
-            createdAt: 0,
-        }));
+    getDefaultNotebooks(options?: { includeHidden?: boolean }): Notebook[] {
+        const includeHidden = options?.includeHidden === true;
+        return BUILTIN_NOTEBOOKS
+            .filter((spec) => includeHidden || !isHiddenSystemNotebook(spec.slug))
+            .map((spec) => ({
+                id: spec.notebookId,
+                slug: spec.slug,
+                notebookId: spec.notebookId,
+                name: spec.name,
+                description: spec.description,
+                icon: spec.icon,
+                origin: 'default',
+                ...(spec.feedEntryId ? { feedEntryId: spec.feedEntryId } : {}),
+                ...(spec.seedChunkId ? { seedChunkId: spec.seedChunkId } : {}),
+                createdAt: 0,
+            }));
     }
-    /** All notebooks across defaults, user-created, and feed-delivered sources. */
-    async getAllNotebooks(): Promise<Notebook[]> {
+    /** All visible notebooks across defaults, user-created, and feed-delivered sources. */
+    async getAllNotebooks(options?: { includeHidden?: boolean }): Promise<Notebook[]> {
+        const includeHidden = options?.includeHidden === true;
         const byNotebookId = new Map<string, Notebook>();
-        for (const nb of [...this.getDefaultNotebooks(), ...this.getFeedNotebooks(), ...(await this.getAll())]) {
+        const userList = (await this.getAll()).filter(
+            (nb) => includeHidden || !isHiddenSystemNotebook(nb.slug),
+        );
+        for (const nb of [...this.getDefaultNotebooks(options), ...this.getFeedNotebooks(options), ...userList]) {
             byNotebookId.set(nb.notebookId, nb);
         }
         return [...byNotebookId.values()];
+    }
+
+    /** Resolve any notebook by slug or id, including hidden system notebooks (`defaults`, `custom`, `guides`). */
+    async getNotebookBySlug(slug: string): Promise<Notebook | null> {
+        const cleanSlug = notebookSlugFromId(slug);
+        if (!cleanSlug) return null;
+        const all = await this.getAllNotebooks({ includeHidden: true });
+        return all.find((nb) => nb.slug === cleanSlug) ?? (await this.getById(cleanSlug));
     }
 
     /** The user's own notebooks — one landing note each, registry order = creation. */

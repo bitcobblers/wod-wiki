@@ -259,7 +259,7 @@ export interface QueryServiceStores {
   };
   /** Optional notebook subscription checker for feed-owned notes/notebooks. */
   isNotebookSubscribed?: (feedId: string, chunkId: string) => boolean;
-  /** Distributed feed & notebook catalog seam for `:feed{}`, `:notebook{type:notebook}`, and zero-import remote previews. */
+  /** Distributed feed & notebook catalog seam for `:feed{}`, `:notebook{type:notebook}`, and unsubscribed zero-import remote previews. */
   feedCatalogStore?: FeedCatalogQueryStore;
   /** Optional schedule store backing M:N schedule_items date windows (V35). */
   scheduleStore?: {

@@ -37,7 +37,12 @@ import {
 export { isStructuralContainerEffort, isStructuralContainerBlockType };
 import {
   DEFAULT_NOTEBOOK_SLUGS,
+  PROPERTY_NOTE_KINDS,
+  SYSTEM_CONTENT_NOTE_KINDS,
+  isHiddenSystemNotebook,
   isNoteEditable,
+  isPropertyNoteKind,
+  isSystemNoteKind,
   notebookSlugFromId,
   toNotebookId,
   type DefaultNotebookSlug,
@@ -551,7 +556,7 @@ interface CompiledContentRead {
 const ENTITY_CATALOG_SOURCE_IDS = new Set(['efforts', 'equipment', 'dashboards', 'guides', 'tags']);
 const ENTITY_CATALOG_CHUNK_IDS = new Set(['efforts', 'equipment', 'dashboards', 'canvas', 'tags']);
 const ENTITY_CATALOG_PATH_RE = /^markdown\/(efforts|equipment|dashboards|canvas|tags)\//;
-const ENTITY_CATALOG_TYPES = new Set(['dashboard', 'effort', 'equipment', 'tag']);
+const SYSTEM_NOTE_KIND_VALUES: readonly string[] = [...PROPERTY_NOTE_KINDS, ...SYSTEM_CONTENT_NOTE_KINDS];
 const MIN_VALID_NOTE_TIMESTAMP = Date.UTC(2000, 0, 1);
 
 /**
@@ -620,7 +625,7 @@ export function isPropertyReferenceNote(note: {
   type?: string;
   seedChunkId?: string;
 }): boolean {
-  if (note.type === 'effort' || note.type === 'equipment' || note.type === 'tag') return true;
+  if (isPropertyNoteKind(note.type)) return true;
   const id = note.id ?? '';
   if (
     id.startsWith('effort/') ||
@@ -656,7 +661,7 @@ export function isEntityCatalogNote(note: {
   notebookId?: string;
 }): boolean {
   if (isPropertyReferenceNote(note)) return true;
-  if (note.type && ENTITY_CATALOG_TYPES.has(note.type)) return true;
+  if (isSystemNoteKind(note.type)) return true;
   if (note.notebookId?.trim()) return false;
   const sid = note.sourceId ?? '';
   if (ENTITY_CATALOG_SOURCE_IDS.has(sid) || sid.startsWith('guides:')) return true;
@@ -765,7 +770,7 @@ function compileContentRead(
   }
   if (plane === 'note' && excludeCatalog) {
     selection.push({ field: 'source', values: ['efforts', 'equipment', 'dashboards', 'guides'], negate: true });
-    selection.push({ field: 'type', values: ['dashboard'], negate: true });
+    selection.push({ field: 'type', values: [...SYSTEM_NOTE_KIND_VALUES], negate: true });
   }
   // The block plane keeps its historical fence: candidates come from the WQL source domain.
   if (plane === 'block') {
@@ -2986,8 +2991,10 @@ export class QueryService {
     }
 
     notes = applyNotebookFilter(notes, parsed.filters, !parsed.raw.startsWith(':notebook'));
-    // Zero-import remote preview fallback: after `applyNotebookFilter` narrows local notes,
-    // if the requested `notebook:<slug>` has zero local rows, fetch its lightweight index records.
+    const isSubscribedFn = options.isNotebookSubscribed ?? this.isNotebookSubscribed;
+    // Unsubscribed zero-import remote preview fallback: only runs when explicitly
+    // scoped to `notebook:<slug>` AND that notebook is not already subscribed
+    // (subscribed notebooks ingest metadata stubs directly into IStorage).
     if (notes.length === 0 && this.feedCatalogStore?.getRemoteNotebookNotes) {
       const posNbFilter = parsed.filters.find((f) => f.key === 'notebook' && !f.negate && f.values.length === 1 && !f.values[0]!.wildcard);
       const subFilter = parsed.filters.find((f) => f.key === 'subscribed' && !f.negate);
@@ -2998,25 +3005,58 @@ export class QueryService {
       if (posNbFilter && !explicitlySubscribedOnly) {
         const wantedSlug = notebookSlugFromId(posNbFilter.values[0]!.value);
         const posFeedFilter = parsed.filters.find((f) => f.key === 'feed' && !f.negate && f.values.length === 1 && !f.values[0]!.wildcard);
-        let remoteNotes = await this.feedCatalogStore.getRemoteNotebookNotes(
-          wantedSlug,
-          posFeedFilter?.values[0]?.value,
+        const requestedFeedId = posFeedFilter?.values[0]?.value;
+        let skipRemotePreview = Boolean(
+          requestedFeedId && isSubscribedFn?.(requestedFeedId, `notebook.${wantedSlug}`),
         );
-        for (const filter of parsed.filters) {
-          if (filter.key === 'text') {
-            const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
-            remoteNotes = remoteNotes.filter((n) => {
-              const hit = n.title.toLowerCase().includes(search);
-              return filter.negate ? !hit : hit;
-            });
+        if (!skipRemotePreview) {
+          const catalogNotebooks = await this.feedCatalogStore.getAllNotebooks().catch(() => []);
+          const matchingCatalog = catalogNotebooks.find(
+            (nb) =>
+              nb.slug === wantedSlug &&
+              (!requestedFeedId || nb.feedId === requestedFeedId),
+          );
+          if (
+            matchingCatalog &&
+            (matchingCatalog.origin === 'user' ||
+              matchingCatalog.origin === 'default' ||
+              matchingCatalog.subscribed ||
+              Boolean(isSubscribedFn?.(matchingCatalog.feedId, matchingCatalog.chunkId)))
+          ) {
+            skipRemotePreview = true;
           }
         }
-        if (remoteNotes.length > 0) {
-          notes = remoteNotes;
+        if (!skipRemotePreview) {
+          let remoteNotes = await this.feedCatalogStore.getRemoteNotebookNotes(
+            wantedSlug,
+            requestedFeedId,
+          );
+          for (const filter of parsed.filters) {
+            if (filter.key === 'text') {
+              const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+              remoteNotes = remoteNotes.filter((n) => {
+                const hit = n.title.toLowerCase().includes(search);
+                return filter.negate ? !hit : hit;
+              });
+            } else if (filter.key === 'type' && !filter.negate) {
+              const wanted = new Set(filter.values.map((v) => v.value));
+              remoteNotes = remoteNotes.filter((n) => Boolean(n.type && wanted.has(n.type)));
+            } else if (isTagLabelKey(filter.key)) {
+              const wanted = new Set(filter.values.map((v) => v.value.toLowerCase()));
+              remoteNotes = remoteNotes.filter((n) => {
+                const tags = (n.tags ?? []).map((t) => t.toLowerCase());
+                const hit = tags.some((t) => wanted.has(t) || wanted.has(t.split(':').pop() ?? ''));
+                return filter.negate ? !hit : hit;
+              });
+            }
+          }
+          if (remoteNotes.length > 0) {
+            notes = remoteNotes;
+          }
         }
       }
     }
-    const isSubscribedFn = options.isNotebookSubscribed ?? this.isNotebookSubscribed ?? (() => true);
+    const effectiveSubscribedFn = isSubscribedFn ?? (() => true);
 
     // feed: filter
     for (const filter of parsed.filters) {
@@ -3048,20 +3088,20 @@ export class QueryService {
       const wantsFalse = wantedValues.has('false');
       notes = notes.filter(n => {
         const isFeed = ownerOfNote(n) === 'feed';
-        const isSub = isFeed && isItemSubscribed(n, isSubscribedFn);
+        const isSub = isFeed && isItemSubscribed(n, effectiveSubscribedFn);
         let match = false;
         if (wantsTrue && wantsFalse) {
           match = true;
         } else if (wantsTrue) {
           match = isSub;
         } else if (wantsFalse) {
-          match = isFeed && !isItemSubscribed(n, isSubscribedFn);
+          match = isFeed && !isItemSubscribed(n, effectiveSubscribedFn);
         }
         return subscribedFilter.negate ? !match : match;
       });
     } else if (parsed.target === 'notebook' || parsed.raw.startsWith(':notebook')) {
       // Default visibility predicate on :notebook{} (notes plane): origin === 'user' || origin === 'default' || subscribed === true
-      notes = notes.filter(n => isItemSubscribed(n, isSubscribedFn));
+      notes = notes.filter(n => isItemSubscribed(n, effectiveSubscribedFn));
     }
 
     // has:session filter — notes with at least one associated recorded session
@@ -3267,6 +3307,13 @@ export class QueryService {
     const parents = new Map<string, Note>();
     for (const note of notes) {
       if (!Number.isSafeInteger(note.sourceRevision) || note.sourceRevision < 1) continue;
+      if (
+        note.retention === 'indexed' ||
+        (note.bodyVersion !== undefined && note.bodyVersion < note.sourceRevision)
+      ) {
+        parents.set(note.id, note);
+        continue;
+      }
       try {
         validateNoteBlocks(note.rawContent, note.blocks, note.sourceRevision);
         parents.set(note.id, note);
@@ -3276,8 +3323,20 @@ export class QueryService {
     }
     return rows.flatMap(row => {
       const note = parents.get(row.noteId);
-      const block = note?.blocks[row.blockId];
-      if (!note || !block || row.id !== `${note.id}:${block.id}` || block.id !== row.blockId || block.kind !== row.dataType
+      if (!note) return [];
+      if (note.retention === 'indexed') {
+        if (row.id !== `${note.id}:${row.blockId}` || row.sourceRevision !== note.sourceRevision) {
+          return [];
+        }
+        return [row];
+      }
+      if (note.bodyVersion !== undefined && note.bodyVersion < note.sourceRevision) {
+        if (row.id === `${note.id}:${row.blockId}` && row.sourceRevision === note.sourceRevision) {
+          return [row];
+        }
+      }
+      const block = note.blocks[row.blockId];
+      if (!block || row.id !== `${note.id}:${block.id}` || block.id !== row.blockId || block.kind !== row.dataType
         || block.version !== row.blockVersion || block.sourceRevision !== row.sourceRevision
         || note.sourceRevision !== row.sourceRevision || block.from !== row.from || block.to !== row.to) return [];
       return [{ ...row, rawContent: note.rawContent.slice(block.from, block.to) }];
@@ -4691,8 +4750,14 @@ export class QueryService {
    */
   private async runFindNotebookContainers(parsed: ParsedFindQuery): Promise<FindQueryResult> {
     const allNotebooks = this.feedCatalogStore ? await this.feedCatalogStore.getAllNotebooks() : [];
-    const selected = allNotebooks.length;
-    let matched = allNotebooks;
+    const hasExplicitNotebookFilter = parsed.filters.some(
+      (f) => f.key === 'notebook' && !f.negate && f.values.some((v) => Boolean(notebookSlugFromId(v.value))),
+    );
+    const visibleNotebooks = hasExplicitNotebookFilter
+      ? allNotebooks
+      : allNotebooks.filter((nb) => !isHiddenSystemNotebook(nb.slug));
+    const selected = visibleNotebooks.length;
+    let matched = visibleNotebooks;
 
     for (const filter of parsed.filters) {
       if (filter.key === 'feed') {

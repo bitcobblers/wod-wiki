@@ -148,7 +148,7 @@ describe('feed provenance on imported notes', () => {
     // The sync URL is untouched, and the seed artifact format (its schema
     // version) is unchanged.
     expect(spec('community').url).toBe('https://seed.test/community/');
-    expect(SEED_SCHEMA).toBe(9);
+    expect(SEED_SCHEMA).toBe(10);
   });
 });
 
