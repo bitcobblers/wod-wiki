@@ -278,6 +278,8 @@ function userAuthoredFilters(
 
 const TARGET_NOUNS: Record<string, { singular: string; plural: string }> = {
   note: { singular: 'note', plural: 'notes' },
+  journal: { singular: 'note', plural: 'notes' },
+  playground: { singular: 'playground', plural: 'playgrounds' },
   block: { singular: 'block', plural: 'blocks' },
   effort: { singular: 'effort', plural: 'efforts' },
   session: { singular: 'session', plural: 'sessions' },
@@ -289,6 +291,8 @@ const TARGET_NOUNS: Record<string, { singular: string; plural: string }> = {
   equipment: { singular: 'equipment item', plural: 'equipment items' },
   feed: { singular: 'feed', plural: 'feeds' },
 }
+
+const UNDATED_CATALOG_TARGETS = new Set(['equipment', 'tag', 'feed'])
 
 /** Compact query status strip beneath the composer (desktop) / top of the
  *  stream (mobile): calm athlete counts at rest, escalating to full query
@@ -305,6 +309,8 @@ function StreamQueryStatus({
   countsPending,
   applied,
   ignored,
+  appliedKeys,
+  ignoredKeys,
   advisories,
   groupDims,
   groupingSource,
@@ -323,6 +329,8 @@ function StreamQueryStatus({
   countsPending: boolean
   applied: number
   ignored: number
+  appliedKeys?: readonly string[]
+  ignoredKeys?: readonly string[]
   advisories: readonly string[]
   groupDims: string[]
   groupingSource: string
@@ -389,6 +397,29 @@ function StreamQueryStatus({
     )
   }
 
+  const filterSummaryText =
+    applied > 0
+      ? `${applied} ${applied === 1 ? 'filter' : 'filters'} applied${ignored > 0 ? `, ${ignored} ignored` : ''}`
+      : ignored > 0
+        ? `${ignored} ${ignored === 1 ? 'filter' : 'filters'} ignored`
+        : ''
+  const filterTitleParts: string[] = []
+  if (applied > 0) {
+    filterTitleParts.push(
+      appliedKeys?.length
+        ? `Active query filters: ${appliedKeys.join(', ')}`
+        : `${applied} active query ${applied === 1 ? 'filter' : 'filters'}`,
+    )
+  }
+  if (ignored > 0) {
+    filterTitleParts.push(
+      ignoredKeys?.length
+        ? `Ignored for :${target ?? 'note'}: ${ignoredKeys.join(', ')}`
+        : `${ignored} ignored query ${ignored === 1 ? 'filter' : 'filters'}`,
+    )
+  }
+  const filterTitle = filterTitleParts.join('; ') || undefined
+
   return (
     <div
       role="status"
@@ -412,10 +443,19 @@ function StreamQueryStatus({
       <span data-testid="stream-query-counts" className="tabular-nums">
         {countsPending ? 'Searching…' : `${matched} of ${total}`}
       </span>
-      <span aria-hidden="true">·</span>
-      <span data-testid="stream-query-filters" className="tabular-nums">
-        {applied} applied{ignored > 0 ? `, ${ignored} ignored` : ''}
-      </span>
+      {(applied > 0 || ignored > 0) && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span
+            data-testid="stream-query-filters"
+            className="tabular-nums"
+            title={filterTitle}
+            aria-label={filterTitle}
+          >
+            {filterSummaryText}
+          </span>
+        </>
+      )}
       {groupDims.length > 0 && (
         <>
           <span aria-hidden="true">·</span>
@@ -1772,14 +1812,17 @@ export function QueriableStreamView({
   const groupDims = useMemo<string[]>(() => {
     if (queryRunDims?.length) return queryRunDims
     if (settings.groupBy) return [settings.groupBy]
-    const target = parsed.error || !isFindQuery(parsed) ? (profile.level === 'effort' ? 'effort' : 'note') : parsed.target
+    const target = parsed.error || !isFindQuery(parsed) ? (profile.level === 'effort' ? 'effort' : profile.target) : parsed.target
+    if (layout !== 'feed' && !profile.groupByOptions?.length && UNDATED_CATALOG_TARGETS.has(target)) {
+      return []
+    }
     const supported = wqlGroupingDimensions(target, 'find')
     return [resolveFallbackGroupDimension(
       profile.groupByOptions,
       supported,
       profile.level === 'effort' ? 'discipline' : 'date',
     )]
-  }, [queryRunDims, settings.groupBy, profile.level, profile.groupByOptions, parsed])
+  }, [queryRunDims, settings.groupBy, layout, profile.level, profile.target, profile.groupByOptions, parsed])
   const groupingSource: 'query' | 'view' | 'favorite' | 'level' = queryRunDims?.length
     ? 'query'
     : settings.groupBy
@@ -1903,12 +1946,35 @@ export function QueriableStreamView({
   // Filter truth vs the target's own vocabulary: the executor IGNORES
   // unsupported keys (advisory) — the strip says applied vs ignored instead
   // of implying every requested filter ran.
+  const authoredHead = useMemo(() => {
+    const match = /^:([a-z0-9_-]+)/i.exec(effectiveQuery.trim())
+    return match?.[1]?.toLowerCase() ?? null
+  }, [effectiveQuery])
+
+  const headImpliedFilters = useMemo(() => {
+    if (!authoredHead) return []
+    const bareHead = parseQuery(`:${authoredHead}{}`)
+    return !bareHead.error && isFindQuery(bareHead) ? bareHead.filters : []
+  }, [authoredHead])
+
   const supportedFilterKeys = useMemo(
     () => new Set(parsed.error || !isFindQuery(parsed) ? [] : wqlFilterKeys(parsed.target, 'find')),
     [parsed],
   )
-  const appliedFilters = parsed.error || isPipelineQuery(parsed) ? 0 : parsed.filters.filter(f => supportedFilterKeys.has(f.key)).length
-  const ignoredFilters = (parsed.error || isPipelineQuery(parsed) ? 0 : parsed.filters.length) - appliedFilters
+  const appliedFilterKeys = useMemo(() => {
+    if (parsed.error || isPipelineQuery(parsed)) return []
+    return userAuthoredFilters(parsed.filters, headImpliedFilters)
+      .filter(f => supportedFilterKeys.has(f.key))
+      .map(f => f.key)
+  }, [parsed, headImpliedFilters, supportedFilterKeys])
+  const ignoredFilterKeys = useMemo(() => {
+    if (parsed.error || isPipelineQuery(parsed)) return []
+    return parsed.filters
+      .filter(f => !supportedFilterKeys.has(f.key))
+      .map(f => f.key)
+  }, [parsed, supportedFilterKeys])
+  const appliedFilters = appliedFilterKeys.length
+  const ignoredFilters = ignoredFilterKeys.length
 
   const handleToggleBatchSelect = useCallback((entry: Entry) => {
     setSelectedBatchNoteIds((prev) => {
@@ -1948,7 +2014,7 @@ export function QueriableStreamView({
   // Full dataset grouped by dimension
   const shelfVisible = profile.shelfVisible && !isPlaygroundScope
   const allGroups = useMemo(
-    () => groupEntriesByDimension(enrichedEntries, groupDims, { shelfVisible }),
+    () => (groupDims.length > 0 ? groupEntriesByDimension(enrichedEntries, groupDims, { shelfVisible }) : []),
     [enrichedEntries, groupDims, shelfVisible],
   )
 
@@ -1957,7 +2023,7 @@ export function QueriableStreamView({
   const entriesBatch = useBatchedItems(enrichedEntries)
   const { visible: batchedVisible, growTo: growBatchTo } = entriesBatch
   const visibleGroups = useMemo(
-    () => groupEntriesByDimension(batchedVisible, groupDims, { shelfVisible }),
+    () => (groupDims.length > 0 ? groupEntriesByDimension(batchedVisible, groupDims, { shelfVisible }) : []),
     [batchedVisible, groupDims, shelfVisible],
   )
   const groupCountMap = useMemo(() => new Map(allGroups.map(g => [g.id, g.entries.length])), [allGroups])
@@ -2039,7 +2105,11 @@ export function QueriableStreamView({
   }, [parsed, defaultImpliedFilters])
   const hasAppliedFilters = authoredFilters.length > 0
   const isCustomQuery = hasAppliedFilters || effectiveQuery.trim() !== profile.defaultWql.trim()
-  const statusTarget = parsed.error ? null : isFindQuery(parsed) ? parsed.target : parsed.family
+  const statusTarget = parsed.error
+    ? null
+    : isFindQuery(parsed)
+      ? (authoredHead === 'playground' || authoredHead === 'journal' ? authoredHead : parsed.target)
+      : parsed.family
   const statusNoun = TARGET_NOUNS[statusTarget ?? profile.target] ?? { singular: 'item', plural: 'items' }
 
   const canCreateOnRoute = routeSupportsCreation(profile.route) && !notebookNotFound
@@ -2657,6 +2727,8 @@ export function QueriableStreamView({
           countsPending={!parsed.error && (!hasSettledRun || (loading && !stages) || awaitingFeedEntries)}
           applied={appliedFilters}
           ignored={ignoredFilters}
+          appliedKeys={appliedFilterKeys}
+          ignoredKeys={ignoredFilterKeys}
           advisories={parsed.error ? [] : parsed.advisories ?? []}
           groupDims={groupDims}
           groupingSource={groupingSource}
@@ -2954,8 +3026,18 @@ export function QueriableStreamView({
       ) : (
         <div className={stale ? 'flex-1 divide-y divide-border/60 opacity-50 transition-opacity' : 'flex-1 divide-y divide-border/60'}>
           {/* Undated Shelf (Sessions or Curated Workouts) */}
-          {/* Grouped Progressive Stream */}
-          {visibleGroups.length > 0 ? (
+          {/* Grouped Progressive Stream (or flat list for inherently undated catalog routes) */}
+          {groupDims.length === 0 && batchedVisible.length > 0 ? (
+            <div className="divide-y divide-border/30" data-testid={TEST_IDS.STREAM_FLAT_CONTENT}>
+              {batchedVisible.map(entry =>
+                renderStreamLibraryRow(entry, {
+                  tone: 'secondary',
+                  batchSelectable: true,
+                }),
+              )}
+              <BatchingSentinel batch={entriesBatch} />
+            </div>
+          ) : visibleGroups.length > 0 ? (
             <div className="divide-y divide-border/40" data-testid="stream-dated-content">
               {visibleGroups.map(group => {
                 const totalInGroup = groupCountMap.get(group.id) ?? group.entries.length

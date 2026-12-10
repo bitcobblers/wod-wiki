@@ -55,6 +55,7 @@ import {
   ChangedSinceRunBanner,
   NoteContextNav,
   OfflineIndexedSummaryCard,
+  isLazyBodyStale,
   loadIndexedSummaryMetadata,
   needsLazyBodyHydration,
   noteOwnership,
@@ -247,10 +248,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
               : feedIdForStub
                 ? `remote:${feedIdForStub}:${lookupKey}`
                 : lookupKey
-            const isStaleCachedBody =
-              typeof candidateForLazy.bodyVersion === 'number' &&
-              typeof candidateForLazy.sourceRevision === 'number' &&
-              candidateForLazy.bodyVersion < candidateForLazy.sourceRevision
+            const isStaleCachedBody = isLazyBodyStale(candidateForLazy)
             try {
               const resolved = await resolveRemoteWorkout(locator, {
                 storage: storageService.storage,

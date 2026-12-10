@@ -12,6 +12,7 @@ import { WqlTable } from '../src/widgets/WqlTable';
 import {
   WqlTimeseries,
   formatTimeseriesTick,
+  formatTimeseriesTooltipItem,
   formatTimeseriesTooltipValue,
 } from '../src/widgets/WqlTimeseries';
 import {
@@ -292,6 +293,17 @@ describe('WW-030 consistent chart tick unit spacing across kg, pts, and ratio', 
       expect(tick).toMatch(/^\d+(?:\.\d)? ratio$/);
       expect(tick).not.toMatch(/\dratio$/);
     }
+  });
+
+  it('WW-219: formats WqlTimeseries tooltip item with non-empty series name instead of empty string', () => {
+    expect(formatTimeseriesTooltipItem(7348.2, 'Total volume', 'totalVolume', 'kg')).toEqual([
+      '7,348.2 kg',
+      'Total volume',
+    ]);
+    expect(formatTimeseriesTooltipItem(7348.2, '', 'totalVolume', 'kg')).toEqual([
+      '7,348.2 kg',
+      'totalVolume',
+    ]);
   });
 
   it('renders WqlTimeseries and StackedBar kg ticks with uniform space across 0 and thousands', () => {

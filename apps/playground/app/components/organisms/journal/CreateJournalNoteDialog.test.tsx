@@ -446,4 +446,86 @@ describe('CreateJournalNoteDialog unified wizard', () => {
       notebookIds: [],
     })
   })
+
+  it('WW-239: preserves multiline fenced content across prop updates while open and DOM-only textarea values', async () => {
+    const fencedBody = [
+      '## AMRAP 20 Clock Test',
+      '',
+      '```time',
+      '20:00 AMRAP',
+      '10 Burpees',
+      '15 Kettlebell Swings (24kg)',
+      '200m Run',
+      '```',
+      '',
+      '```wod',
+      '5 Rounds of:',
+      '10 Thrusters (42.5kg)',
+      '15 Pull-ups',
+      '```',
+    ].join('\n')
+
+    const { rerender, unmount } = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-03"
+        />
+      </MemoryRouter>,
+    )
+
+    const titleInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT) as HTMLInputElement
+    const bodyInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+
+    // Simulate a parent prop update while open — must not wipe typed title/body.
+    fireEvent.change(titleInput, { target: { value: 'AMRAP 20 Clock Test' } })
+    fireEvent.change(bodyInput, { target: { value: fencedBody } })
+    rerender(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-04"
+        />
+      </MemoryRouter>,
+    )
+    expect(bodyInput.value).toBe(fencedBody)
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => {
+      expect(createNoteMock).toHaveBeenCalledTimes(1)
+    })
+    expect(createNoteMock.mock.calls[0]?.[0]).toMatchObject({
+      title: 'AMRAP 20 Clock Test',
+      rawContent: fencedBody,
+    })
+    unmount()
+
+    // Also verify DOM-only .value assignment (without React state commit) falls back cleanly.
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-03"
+        />
+      </MemoryRouter>,
+    )
+    const domTitle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT) as HTMLInputElement
+    const domBody = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    domTitle.value = 'Direct DOM Title'
+    domBody.value = fencedBody
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createNoteMock).toHaveBeenCalledTimes(2)
+    })
+    expect(createNoteMock.mock.calls[1]?.[0]).toMatchObject({
+      title: 'Direct DOM Title',
+      rawContent: fencedBody,
+    })
+  })
 })

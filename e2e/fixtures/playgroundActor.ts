@@ -181,10 +181,22 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     let pageErrorsAllowed = false;
+    const allowSpa404 = process.env.E2E_ALLOW_SPA_404 === '1';
 
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      if (msg.type() !== 'error') return;
+      if (allowSpa404 && msg.text() === 'Failed to load resource: the server responded with a status of 404 ()') {
+        const locUrl = msg.location()?.url ?? '';
+        try {
+          const pathname = new URL(locUrl).pathname;
+          const looksLikeStaticAsset = /\.(?:js|mjs|cjs|css|json|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|wasm|md|map)$/i.test(pathname);
+          if (!looksLikeStaticAsset) return;
+        } catch {
+          // If URL isn't parseable, fall through and record console error
+        }
+      }
+      consoleErrors.push(msg.text());
     });
 
     const isColdBoot =

@@ -1386,7 +1386,8 @@ describe('QueriableStreamView — query truth and retained state', () => {
     })
     const diagnosticStatus = screen.getByTestId('stream-query-status').textContent ?? ''
     expect(diagnosticStatus).toContain(':note')
-    expect(diagnosticStatus).toContain('2 applied')
+    expect(diagnosticStatus).toContain('2 filters applied')
+    expect(screen.getByTestId('stream-query-filters').getAttribute('title')).toContain('tags')
   })
 
   it('keeps previous results, their grouping, and their counts under an invalid draft', async () => {
@@ -1600,9 +1601,11 @@ describe('QueriableStreamView — query truth and retained state', () => {
 
   it('omits raw enum tokens from the status strip; grouping source rides data-grouping-source (WW-004/#5)', async () => {
     for (const [route, profile, expectedCount, expectedDim] of [
-      ['/feeds', FEEDS_STREAM_PROFILE, '0 feeds', 'by date'],
+      ['/journal', JOURNAL_STREAM_PROFILE, '0 notes', 'by date'],
       ['/efforts', EFFORTS_STREAM_PROFILE, '0 efforts', 'by discipline'],
-      ['/tags', TAGS_STREAM_PROFILE, '0 tags', 'by date'],
+      ['/feeds', FEEDS_STREAM_PROFILE, '0 feeds', null],
+      ['/tags', TAGS_STREAM_PROFILE, '0 tags', null],
+      ['/equipment', EQUIPMENT_STREAM_PROFILE, '0 equipment items', null],
     ] as const) {
       cleanup()
       const { engine } = stubEngine(() => [])
@@ -1615,7 +1618,11 @@ describe('QueriableStreamView — query truth and retained state', () => {
         expect(screen.getByTestId('stream-query-counts').textContent).toBe(expectedCount)
       })
       const statusText = screen.getByTestId('stream-query-status').textContent ?? ''
-      expect(statusText).toContain(expectedDim)
+      if (expectedDim) {
+        expect(statusText).toContain(expectedDim)
+      } else {
+        expect(statusText).not.toContain('by date')
+      }
       expect(statusText).not.toContain('(level)')
     }
 
@@ -2973,7 +2980,8 @@ describe('QueriableStreamView — query truth and retained state', () => {
       expect(observedQueries).toContain(':session{text:kettlebell}')
     })
     const filtersStrip = await waitFor(() => screen.getByTestId('stream-query-filters'))
-    expect(filtersStrip.textContent).toBe('1 applied')
+    expect(filtersStrip.textContent).toBe('1 filter applied')
+    expect(filtersStrip.getAttribute('title')).toContain('text')
     expect(screen.getByTestId('stream-query-counts').textContent).toBe('1 of 161')
     expect(screen.getByTestId('stream-query-status').textContent).not.toContain('ignores')
 
@@ -3074,5 +3082,75 @@ describe('QueriableStreamView — query truth and retained state', () => {
     } finally {
       resetStorageForTesting()
     }
+  })
+
+  it('WW-238 & WW-218: preserves :playground/:journal target heads and omits phantom "1 applied" for shorthand heads', async () => {
+    const { engine: pgEngine } = stubEngine((_q, onStages) => {
+      onStages?.({ selected: 0, matched: 0 })
+      return []
+    })
+    render(
+      <MemoryRouter initialEntries={['/journal?q=%3Aplayground%7B%7D']}>
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={pgEngine} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-query-counts').textContent).toBe('0 of 0')
+    })
+    const pgStatus = screen.getByTestId('stream-query-status').textContent ?? ''
+    expect(pgStatus).toContain(':playground')
+    expect(pgStatus).not.toContain(':note')
+    expect(screen.queryByTestId('stream-query-filters')).toBeNull()
+
+    cleanup()
+    const { engine: jrnEngine } = stubEngine((_q, onStages) => {
+      onStages?.({ selected: 1, matched: 1 })
+      return DATED_NOTE_ENTRIES.slice(0, 1)
+    })
+    render(
+      <MemoryRouter initialEntries={['/journal?q=%3Ajournal+last+2w']}>
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={jrnEngine} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-query-counts').textContent).toBe('1 of 1')
+    })
+    const jrnStatus = screen.getByTestId('stream-query-status').textContent ?? ''
+    expect(jrnStatus).toContain(':journal')
+    expect(screen.queryByTestId('stream-query-filters')).toBeNull()
+  })
+
+  it('WW-225: renders /equipment flat without "by date" or "Undated" bucket unless explicitly grouped', async () => {
+    const equipEntries: Entry[] = [
+      {
+        id: 'equipment/kettlebell',
+        kind: 'equipment',
+        sourceNotebook: 'equipment',
+        sourceNote: 'kettlebell',
+        title: 'Kettlebell',
+        date: null,
+      },
+    ]
+    const { engine } = stubEngine(() => equipEntries)
+    render(
+      <MemoryRouter initialEntries={['/equipment']}>
+        <QueriableStreamView profile={EQUIPMENT_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-query-counts').textContent).toBe('1 equipment item')
+    })
+    expect(screen.getByTestId('stream-query-status').textContent).not.toContain('by date')
+    expect(screen.queryByTestId('date-group-undated')).toBeNull()
+    expect(screen.getByTestId(TEST_IDS.STREAM_FLAT_CONTENT)).toBeDefined()
+    expect(screen.getByText('Kettlebell')).toBeDefined()
+
+    // Explicit grouping still groups cleanly
+    act(() => {
+      getActiveStreamBridge()?.setQuery(':equipment{} by {tag}')
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-query-status').textContent).toContain('by tag')
+    })
   })
 })

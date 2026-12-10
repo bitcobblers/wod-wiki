@@ -105,4 +105,16 @@ describe('lossless targeted WQL edits', () => {
     expect(resolveQueryDraft(query, 'last 7d').ast).toMatchObject({ window: { kind: 'relative', size: 7, unit: 'd' }, groupBy: ['effort'], displayUnit: 'lb', pipes: { limit: 5 } });
     expect(resolveQueryDraft(query, 'effort:clean').ast.filters).toEqual([{ key: 'effort', negate: false, values: [{ value: 'clean', wildcard: false }] }]);
   });
+
+  it('WW-240: keeps literal asterisks (Ket***) in Contains text filters and preserves pill mode', () => {
+    const draft = editQueryClause(':equipment{}', { id: 'inline-text', type: 'text', label: 'Contains', value: '' }, 'Ket***');
+    expect(draft.valid).toBe(true);
+    expect(draft.wql).toBe(':equipment{text:"Ket***"}');
+    expect(draft.ast.filters).toEqual([
+      { key: 'text', negate: false, values: [{ value: 'Ket***', wildcard: false }] },
+    ]);
+    const roundTripped = astToPills(draft.ast);
+    expect(roundTripped).not.toBeNull();
+    expect(roundTripped?.find((pill) => pill.type === 'text')?.value).toBe('Ket***');
+  });
 });

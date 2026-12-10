@@ -16,7 +16,7 @@ Running a workout delivered by an index-first read-only Feed must never mutate t
 Given a peer Feed delivering one read-only workout Seed Note ('Hero WOD', a 0:03 AMRAP in 'notebook/peer-run-source') and the 25× fast clock installed:
 
 1. Athlete opens '/subscribe?source=<peer-feed-url>' and accepts the intake banner with default index-first Subscribe.
-- expect: the Feed registers under its manifest name ('E2E Readonly Run Feed') without eagerly downloading chunk rows (`upstreamId` is not yet stored in `notes`).
+- expect: the Feed registers under its manifest name ('E2E Readonly Run Feed') without eagerly downloading chunk rows (`upstreamId` lands in `notes` as an `indexed` stub with empty `rawContent` `''`).
 2. Athlete opens '/notebook/peer-run-source', sees the 'Hero WOD' index preview, opens its row overflow actions, and triggers Start workout (`library-action-run`).
 - expect: the run pins ONE immutable archival copy under `upstreamId` (`retention: 'session-pinned'`, zero duplicate Journal Note clone) and opens '/day/:date' with the session timer mounted.
 3. Athlete advances through the Ready-to-Start gate and lets the 0:03 AMRAP complete under the fast clock.

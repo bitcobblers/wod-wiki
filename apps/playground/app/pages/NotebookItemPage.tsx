@@ -56,6 +56,7 @@ import {
   ChangedSinceRunBanner,
   NoteContextNav,
   OfflineIndexedSummaryCard,
+  isLazyBodyStale,
   loadIndexedSummaryMetadata,
   needsLazyBodyHydration,
   noteOwnership,
@@ -163,10 +164,7 @@ export function NotebookItemPage({
             const locator = feedIdForStub
               ? `remote:${feedIdForStub}:${found.id}`
               : found.id;
-            const isStaleCachedBody =
-              typeof found.bodyVersion === 'number' &&
-              typeof found.sourceRevision === 'number' &&
-              found.bodyVersion < found.sourceRevision;
+            const isStaleCachedBody = isLazyBodyStale(found);
             try {
               const res = await resolveRemoteWorkout(locator, {
                 storage: storageService.storage,

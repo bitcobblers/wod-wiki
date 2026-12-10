@@ -819,7 +819,7 @@ function WebMcpToolsDebugCard() {
             Registered WebMCP Tools ({tools.length})
           </h3>
           <p className="text-xs text-muted-foreground">
-            Live tools exposed on <code className="font-mono">navigator.modelContext</code> for browser AI agents
+            Live tools exposed on <code className="font-mono">document.modelContext</code> for browser AI agents
           </p>
         </div>
         {logs.length > 0 && (

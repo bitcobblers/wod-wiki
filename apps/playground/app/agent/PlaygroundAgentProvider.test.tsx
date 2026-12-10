@@ -5,7 +5,7 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requireDestructiveConfirmation, wodNoteDeleteTool, wodNotebookDeleteTool, wodNotebookSaveTool } from '@bitcobblers/wod-wiki-engine/agent';
+import { exportAgentCapabilitiesManifest, requireDestructiveConfirmation, wodNoteDeleteTool, wodNotebookDeleteTool, wodNotebookSaveTool } from '@bitcobblers/wod-wiki-engine/agent';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
 import { useClockController, type ClockCommand, type ClockSnapshot } from '@/clock/clockCommands';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
@@ -16,6 +16,7 @@ import {
   installModelContextExecuteToolAdapter,
   uiSdkAgent,
 } from './PlaygroundAgentProvider';
+import { exportPlaygroundUiToolsManifest } from './uiToolSpecs';
 
 interface FakeRegisteredTool {
   name: string;
@@ -492,6 +493,40 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
       });
     } finally {
       await host?.cleanup();
+    }
+  });
+
+  it('WW-241: exposes plain-object JSON inputSchemas for every domain + UI WebMCP tool and documents document.modelContext in Settings', async () => {
+    const manifest = exportAgentCapabilitiesManifest({
+      uiTools: exportPlaygroundUiToolsManifest(),
+    });
+    const allTools = [...manifest.domainTools, ...(manifest.uiTools ?? [])];
+    expect(allTools.length).toBeGreaterThanOrEqual(36);
+    for (const tool of allTools) {
+      const roundTripped = JSON.parse(JSON.stringify(tool.inputSchema)) as Record<string, unknown>;
+      expect(typeof roundTripped).toBe('object');
+      expect(roundTripped).not.toBeNull();
+      expect(Array.isArray(roundTripped)).toBe(false);
+      expect(roundTripped['type']).toBe('object');
+    }
+
+    const host = await renderWithPlaygroundHost(
+      <>
+        <PlaygroundAgentProvider />
+        <SettingsPage />
+      </>,
+      { route: '/settings/system' },
+    );
+    try {
+      const debugToggle = screen.getByTestId('debug-mode-toggle');
+      if (debugToggle.getAttribute('aria-checked') !== 'true') {
+        fireEvent.click(debugToggle);
+      }
+      const inspector = await screen.findByTestId('webmcp-debug-inspector');
+      expect(inspector.textContent).toContain('document.modelContext');
+      expect(inspector.textContent).not.toContain('navigator.modelContext');
+    } finally {
+      await host.cleanup();
     }
   });
 });
