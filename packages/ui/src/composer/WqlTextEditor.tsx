@@ -1,6 +1,4 @@
-import { createElement, useEffect, useRef } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { ChartNoAxesCombined, ListFilter, Search, Tag } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, keymap, placeholder as cmPlaceholder, tooltips, Decoration, type KeyBinding, type DecorationSet } from '@codemirror/view';
 import { cursorDocEnd, cursorDocStart, cursorPageDown, cursorPageUp, history, historyKeymap } from '@codemirror/commands';
@@ -16,10 +14,10 @@ import { loadSuggestions } from './suggestionSources';
 import type { QueryClause } from './queryClauses';
 
 const completionIcons = {
-  search: renderToStaticMarkup(createElement(Search, { size: 16 })),
-  metric: renderToStaticMarkup(createElement(ChartNoAxesCombined, { size: 16 })),
-  filter: renderToStaticMarkup(createElement(ListFilter, { size: 16 })),
-  value: renderToStaticMarkup(createElement(Tag, { size: 16 })),
+  search: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>',
+  metric: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-combined" aria-hidden="true"><path d="M12 16v5"></path><path d="M16 14.639V21"></path><path d="M20 10.656V21"></path><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"></path><path d="M4 18.463V21"></path><path d="M8 14.656V21"></path></svg>',
+  filter: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-filter" aria-hidden="true"><path d="M2 5h20"></path><path d="M6 12h12"></path><path d="M9 19h6"></path></svg>',
+  value: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-tag" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"></path><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"></circle></svg>',
 };
 
 /** Slot starts Tab/Shift-Tab hops between: head, each filter key, each filter

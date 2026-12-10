@@ -569,9 +569,11 @@ describe('PlaygroundTestHost', () => {
       {
         name: 'feed',
         path: '/feed/core',
-        assertEntity: () => {
-          expect(screen.getByRole('heading', { level: 1, name: 'Core' })).toBeTruthy();
-          expect(screen.queryByText(/Feed not found/)).toBeNull();
+        assertEntity: async () => {
+          await waitFor(() => {
+            expect(screen.getByRole('heading', { level: 1, name: 'Core' })).toBeTruthy();
+            expect(screen.queryByText(/Feed not found/)).toBeNull();
+          });
         },
       },
       {

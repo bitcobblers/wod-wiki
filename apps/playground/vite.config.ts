@@ -152,16 +152,7 @@ const castPreloadPlugin: Plugin = {
             {
                 tag: 'script',
                 injectTo: 'head',
-                children: `(function(){window.__onGCastApiAvailable=function(isAvailable,error){window.__wodCastApiAvailableResult={isAvailable:Boolean(isAvailable),error:error};if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(Boolean(isAvailable),error);}};})();`,
-            },
-            {
-                tag: 'script',
-                injectTo: 'head',
-                attrs: {
-                    async: true,
-                    src: 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1',
-                    onerror: "window.__wodCastScriptError=true;if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(false,'Failed to load cast_sender.js');}",
-                },
+                children: `(function(){window.__onGCastApiAvailable=function(isAvailable,error){window.__wodCastApiAvailableResult={isAvailable:Boolean(isAvailable),error:error};if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(Boolean(isAvailable),error);}};var src='https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';function loadCast(){if(document.querySelector('script[src*="cast_sender.js"]'))return;var s=document.createElement('script');s.async=true;s.src=src;s.onerror=function(){window.__wodCastScriptError=true;if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(false,'Failed to load cast_sender.js');}};document.head.appendChild(s);}function scheduleCast(){if(typeof requestIdleCallback==='function'){requestIdleCallback(loadCast,{timeout:2000});}else{setTimeout(loadCast,1500);}}if(document.readyState==='complete'){scheduleCast();}else{window.addEventListener('load',scheduleCast,{once:true});}})();`,
             },
         ];
     },
@@ -252,10 +243,20 @@ export default defineConfig({
                     if (id.includes('@codemirror') || id.includes('@lezer') || id.includes('codemirror')) {
                         return 'vendor-codemirror';
                     }
-                    // Everything else (React, router, recharts, zustand…) in one
-                    // stable vendor chunk. Keeping them together avoids the circular
-                    // dependency Rollup emits when React's scheduler is split out.
-                    return 'vendor';
+                    // Keep core React + router together so lazy route chunks share one
+                    // stable runtime without pulling heavy route-specific deps (recharts,
+                    // jszip, @libsql) into the initial landing bundle.
+                    if (
+                        /\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|clsx|tailwind-merge|use-sync-external-store|react-is)\//.test(id)
+                    ) {
+                        return 'vendor-react';
+                    }
+                    if (
+                        /\/node_modules\/(recharts|d3-[^/]+|@reduxjs\/toolkit|react-redux|reselect|redux|decimal\.js-light|es-toolkit|immer|victory-vendor)\//.test(id)
+                    ) {
+                        return 'vendor-recharts';
+                    }
+                    return undefined;
                 },
             },
         },

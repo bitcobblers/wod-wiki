@@ -1,7 +1,11 @@
 /** Recovery for local database open/migration failures and API bootstrap errors. */
 
+import { lazy, Suspense } from 'react';
 import { readDataSettings, switchToIndexedDb, storageBackend } from '@/services/storage';
-import { TursoConnectForm } from './pages/DataSection';
+
+const TursoConnectForm = lazy(() =>
+  import('./pages/DataSection').then((m) => ({ default: m.TursoConnectForm })),
+);
 
 export function BootRecovery({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const message = error instanceof Error ? error.message : String(error);
@@ -47,9 +51,11 @@ export function BootRecovery({ error, onRetry }: { error: unknown; onRetry: () =
         <details className="w-full max-w-md rounded-xl border border-border bg-card p-4 text-left">
           <summary className="cursor-pointer text-xs font-medium">Fix Turso credentials</summary>
           <div className="pt-3">
-            <TursoConnectForm
-              saved={saved.state === 'turso' ? { url: saved.url, authToken: saved.authToken } : undefined}
-            />
+            <Suspense fallback={<p className="text-xs text-muted-foreground">Loading…</p>}>
+              <TursoConnectForm
+                saved={saved.state === 'turso' ? { url: saved.url, authToken: saved.authToken } : undefined}
+              />
+            </Suspense>
           </div>
         </details>
       )}

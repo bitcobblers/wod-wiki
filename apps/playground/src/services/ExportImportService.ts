@@ -8,7 +8,7 @@
  *   - `.zip`  : ZipFeedTree archive for multi-Note bundles and `wod-wiki-feed-repository` exports
  */
 
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 import {
   DirectoryHandleFeedTree,
   FeedTreeError,
@@ -97,27 +97,37 @@ export type ParsedNoteEntry = Omit<HistoryRecord, 'id' | 'createdAt' | 'updatedA
  * Browser `JSZip` adapter implementing `FeedTree`.
  */
 export class ZipFeedTree implements FeedTree {
-  private readonly zip: JSZip;
+  private zipPromise: Promise<JSZip> | null;
 
   constructor(zip?: JSZip) {
-    this.zip = zip ?? new JSZip();
+    this.zipPromise = zip ? Promise.resolve(zip) : null;
+  }
+
+  private getZip(): Promise<JSZip> {
+    if (!this.zipPromise) {
+      this.zipPromise = import('jszip').then(({ default: JSZip }) => new JSZip());
+    }
+    return this.zipPromise;
   }
 
   static async fromBlob(file: Blob | ArrayBuffer | Uint8Array): Promise<ZipFeedTree> {
+    const { default: JSZip } = await import('jszip');
     const loaded = await JSZip.loadAsync(file);
     return new ZipFeedTree(loaded);
   }
 
   async read(path: FeedPath): Promise<Uint8Array> {
+    const zip = await this.getZip();
     const clean = normalizeFeedTreePath(path);
-    const entry = this.zip.file(clean);
+    const entry = zip.file(clean);
     if (!entry) throw new FeedTreeError('not-found', `Zip entry not found: ${clean}`);
     return entry.async('uint8array');
   }
 
   async stat(path: FeedPath): Promise<FeedFileStat | undefined> {
+    const zip = await this.getZip();
     const clean = normalizeFeedTreePath(path);
-    const entry = this.zip.file(clean);
+    const entry = zip.file(clean);
     if (!entry) return undefined;
     const bytes = await entry.async('uint8array');
     return {
@@ -127,8 +137,9 @@ export class ZipFeedTree implements FeedTree {
   }
 
   async write(path: FeedPath, bytes: Uint8Array): Promise<void> {
+    const zip = await this.getZip();
     const clean = normalizeFeedTreePath(path);
-    this.zip.file(clean, bytes);
+    zip.file(clean, bytes);
   }
 
   async writeText(path: FeedPath, text: string): Promise<void> {
@@ -136,23 +147,27 @@ export class ZipFeedTree implements FeedTree {
   }
 
   async delete(path: FeedPath): Promise<void> {
+    const zip = await this.getZip();
     const clean = normalizeFeedTreePath(path);
-    this.zip.remove(clean);
+    zip.remove(clean);
   }
 
   async list(prefix = ''): Promise<FeedPath[]> {
+    const zip = await this.getZip();
     const clean = prefix ? normalizeFeedTreePath(prefix) + '/' : '';
-    return Object.keys(this.zip.files)
-      .filter((k) => !this.zip.files[k]?.dir && (!clean || k.startsWith(clean)))
+    return Object.keys(zip.files)
+      .filter((k) => !zip.files[k]?.dir && (!clean || k.startsWith(clean)))
       .sort();
   }
 
-  toBlob(): Promise<Blob> {
-    return this.zip.generateAsync({ type: 'blob' });
+  async toBlob(): Promise<Blob> {
+    const zip = await this.getZip();
+    return zip.generateAsync({ type: 'blob' });
   }
 
-  toUint8Array(): Promise<Uint8Array> {
-    return this.zip.generateAsync({ type: 'uint8array' });
+  async toUint8Array(): Promise<Uint8Array> {
+    const zip = await this.getZip();
+    return zip.generateAsync({ type: 'uint8array' });
   }
 }
 
@@ -504,6 +519,7 @@ export async function importFromZip(file: File, provider: IContentProvider): Pro
   const clock = wallClockNow;
   let zip: JSZip;
   try {
+    const { default: JSZip } = await import('jszip');
     zip = await JSZip.loadAsync(await file.arrayBuffer());
   } catch {
     throw new InvalidBundleError();

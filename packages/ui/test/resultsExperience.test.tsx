@@ -279,7 +279,9 @@ describe('Results Experience Phase 2 UI components', () => {
       matched: [],
     };
     const { container: tsContainer } = render(<WidgetChart type="timeseries" result={ordinalRes} />);
-    expect(tsContainer).toBeDefined();
+    await waitFor(() => {
+      expect(tsContainer.querySelector('.recharts-wrapper') ?? tsContainer.textContent).toBeTruthy();
+    });
   });
 
   it('promotes :session find queries directly onto fact filters in promoteFindToChartObject', () => {

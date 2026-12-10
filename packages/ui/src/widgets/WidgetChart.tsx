@@ -1,21 +1,20 @@
-import React, { type ReactNode } from 'react';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
+import React, { lazy, Suspense, type ReactNode } from 'react';
 import type { NoteContainer, QueryResult } from '@bitcobblers/wod-wiki-wql';
 import { isDashboardWidgetType, PLANNED_WIDGET_TYPES, resolveWidgetType, unknownWidgetTypeMessage } from '@bitcobblers/wod-wiki-wql';
-import { SERIES_COLORS } from './chartPalette';
-import { compactNumber, type WidgetRunResult } from './chartData';
+import type { WidgetRunResult } from './chartData';
 import { QueryValue } from './QueryValue';
-import { WqlTimeseries } from './WqlTimeseries';
-import { WqlBars } from './WqlBars';
 import { WqlTable } from './WqlTable';
 import { TopList } from './TopList';
-import { StackedBar } from './StackedBar';
 import { GoalRings } from './GoalRings';
 import { ZoneDistribution } from './ZoneDistribution';
 import { WqlEmptyState } from './WqlEmptyState';
 import { ResultsSpreadsheetGrid } from './ResultsSpreadsheetGrid';
-import { resolveWidgetDisplayUnit } from './unitIntegrity';
 import { SessionSummaryCard, type SessionActionContext } from '../blocks/SessionSummaryCard';
+
+const LazyWqlTimeseries = lazy(() => import('./WqlTimeseries').then((m) => ({ default: m.WqlTimeseries })));
+const LazyWqlBars = lazy(() => import('./WqlBars').then((m) => ({ default: m.WqlBars })));
+const LazyStackedBar = lazy(() => import('./StackedBar').then((m) => ({ default: m.StackedBar })));
+const LazyWqlDonut = lazy(() => import('./WqlDonut').then((m) => ({ default: m.WqlDonut })));
 
 export interface WidgetChartProps {
   /** Raw widget type from the fence suffix; '' picks the dashboard default (table). */
@@ -145,7 +144,9 @@ export function WidgetChart({
 
   return (
     <div className="w-full h-full min-h-[160px]">
-      {renderChart(resolved, result, label, unit, params, attributes)}
+      <Suspense fallback={<div className="flex h-full min-h-[160px] items-center justify-center text-xs text-muted-foreground">Loading chart…</div>}>
+        {renderChart(resolved, result, label, unit, params, attributes)}
+      </Suspense>
     </div>
   );
 }
@@ -162,18 +163,18 @@ function renderChart(
     case 'value':
       return <QueryValue result={result} label={label ?? ''} unit={unit} />;
     case 'donut':
-      return <WqlDonut result={result} unit={unit} label={label} />;
+      return <LazyWqlDonut result={result} unit={unit} label={label} />;
     case 'timeseries':
-      return <WqlTimeseries result={result} unit={unit} />;
+      return <LazyWqlTimeseries result={result} unit={unit} />;
     case 'bar':
     case 'bars':
-      return <WqlBars result={result} unit={unit} />;
+      return <LazyWqlBars result={result} unit={unit} />;
     case 'top':
     case 'toplist':
       return <TopList result={result} unit={unit} />;
     case 'stacked':
     case 'stacked-bar':
-      return <StackedBar result={result} unit={unit} />;
+      return <LazyStackedBar result={result} unit={unit} />;
     case 'goal-rings':
       return <GoalRings result={result} attributes={attributes} params={params} label={label} unit={unit} />;
     case 'zone-distribution':
@@ -217,76 +218,6 @@ function PlannedWidgetPlaceholder({ type }: { type: string }) {
     <div className="flex items-center justify-center h-full text-xs text-muted-foreground font-mono bg-muted/20 rounded p-4 text-center">
       widget:{type} renderer in progress
     </div>
-  );
-}
-
-/** Donut (`:donut` sink / dashboard `donut` widget): one slice per series —
- *  the series' point total. Recharts Pie with an inner radius; an
- *  accessible text summary rides alongside for screen readers. */
-function WqlDonut({ result, unit, label }: { result: QueryResult; unit?: string; label?: string }) {
-  const data = result.series.map((s, i) => ({
-    name: s.label,
-    value: s.points.reduce((sum, p) => sum + (p.missing ? 0 : p.value), 0),
-    fill: SERIES_COLORS[i % SERIES_COLORS.length],
-  }));
-  const slices = data.filter((d) => d.value > 0);
-  const summaryUnit = resolveWidgetDisplayUnit(result, unit);
-  const summary = slices.length > 0
-    ? `${label ?? 'distribution'}: ${slices.map((d) => `${d.name} ${compactNumber(d.value)}${summaryUnit}`).join(', ')}`
-    : 'no data';
-
-  return (
-    <div
-      className="w-full h-full flex flex-col items-center justify-center"
-      role="img"
-      aria-label={summary}
-      data-testid="wql-donut"
-    >
-      {slices.length === 0 ? (
-        <span className="text-xs text-muted-foreground">No data</span>
-      ) : (
-        <>
-          <div className="w-full h-[220px] min-h-[160px] shrink-0">
-            <ResponsiveDonut data={slices} unit={summaryUnit} />
-          </div>
-          <ul className="shrink-0 text-[10px] font-mono text-muted-foreground space-y-0.5" aria-hidden="true">
-            {slices.map((d) => (
-              <li key={d.name} className="flex items-center gap-1.5">
-                <span className="inline-block size-2 rounded-sm" style={{ background: d.fill }} />
-                <span>{`${d.name} ${compactNumber(d.value)}${summaryUnit}`}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
-function ResponsiveDonut({ data, unit }: { data: Array<{ name: string; value: number; fill: string }>; unit: string }) {
-  return (
-    <ResponsiveContainer width="100%" height="100%">
-      <PieChart margin={{ top: 4, right: 8, bottom: 4, left: 8 }}>
-        <Pie
-          data={data}
-          dataKey="value"
-          nameKey="name"
-          cx="50%"
-          cy="50%"
-          innerRadius="55%"
-          outerRadius="85%"
-          paddingAngle={2}
-          stroke="hsl(var(--background))"
-          isAnimationActive={false}
-        >
-          {data.map((d) => (
-            // eslint-disable-next-line @typescript-eslint/no-deprecated -- Recharts Pie per-slice fill still uses Cell
-            <Cell key={d.name} fill={d.fill} />
-          ))}
-        </Pie>
-        <Tooltip formatter={(value) => `${compactNumber(Number(value))}${unit}`} />
-      </PieChart>
-    </ResponsiveContainer>
   );
 }
 

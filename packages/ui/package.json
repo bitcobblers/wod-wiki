@@ -3,6 +3,9 @@
   "version": "0.11.0",
   "description": "Interactive presentation, CodeMirror editor extensions, and WQL diagram widgets",
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

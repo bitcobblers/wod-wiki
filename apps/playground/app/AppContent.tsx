@@ -4,7 +4,7 @@
  * and wraps it in the canvas shell when the view calls for one. All routing
  * classification stays in lib/routeView (see docs/adr/app-route-view.md).
  */
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import type { RefObject, ReactNode } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { SidebarLayout } from '@/templates/SidebarLayout'
@@ -16,56 +16,24 @@ import { NavbarActions, ResponsiveActions } from './nav/ResponsiveActions'
 import { SyncActivityIndicators, SyncActivityNotifier } from './nav/SyncActivityUi'
 import type { PageKind } from './lib/routeView'
 import { usePaletteStore } from '@/components/organisms/command-palette/palette-store'
-import { PaletteShell } from '@/components/organisms/command-palette/PaletteShell'
-import { canvasRouteSource, constructSource } from './services/paletteDataSources'
-import { CreateJournalNoteDialog, type ResourceKind } from './components/organisms/journal/CreateJournalNoteDialog'
+import type { ResourceKind } from './components/organisms/journal/CreateJournalNoteDialog'
 import { CreateReferenceFromLabelHost } from './components/organisms/references/CreateReferenceFromLabelDialog'
-import {
-  wqlSearchSource,
-  withWqlText,
-  searchPaletteQuery,
-  palettePreferredChoices,
-  paletteExecute,
-  navigatePaletteResult,
-} from './services/wqlSearchSource'
-import {
-  formatHumanQuerySummary,
-} from '@bitcobblers/wod-wiki-ui'
+import { formatHumanQuerySummary } from '@bitcobblers/wod-wiki-ui'
 import { usePageScrollSync } from './hooks/usePageScrollSync'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useNav } from './nav/NavContext'
 import { registerActivePeekBridge } from '@/agent/surfaceBridges'
-import { EntityPeekDrawer } from './components/organisms/EntityPeekDrawer'
 import { useTheme } from '@/contexts/ThemeProvider'
 import { useCanvasRoutes } from './canvas/canvasRoutes'
-import { MarkdownCanvasPage } from './canvas/MarkdownCanvasPage'
-import { ScrollCanvasPage } from './canvas/ScrollCanvasPage'
-import { FeedDetailPage } from './pages/FeedDetailPage'
-import { NotebookItemPage } from './pages/NotebookItemPage'
 import { TextFilterStrip } from './views/queriable-list/TextFilterStrip'
 import { HomeView } from './views/HomeView'
-import { QueriableStreamView } from './views/stream/QueriableStreamView'
 import { resolveStreamProfile } from './views/stream/streamProfile'
 import { applyRouteWqlConfig, useAppliedRouteWqlConfig } from './lib/routeWqlConfig'
-import { PaletteQuerySettings } from './components/organisms/wql/PaletteQuerySettings'
 import { CastButtonRpc } from '@/components/organisms/cast/CastButtonRpc'
 import { GlobalHaltedRunBar } from './components/organisms/GlobalHaltedRunBar'
 import { CanvasPage } from '@/panels/page-shells'
 import { ChallengeHeaderBadge } from './components/molecules/ChallengeHeaderBadge'
 import { getChallengeSectionMap } from './canvas/parseCanvasMarkdown'
-import { JournalDatePage } from './pages/JournalDatePage'
-import { PlaygroundNotePage } from './pages/PlaygroundNotePage'
-import { WorkoutEditorPage } from './pages/WorkoutEditorPage'
-import { EffortDetailPage } from './pages/EffortDetailPage'
-import { EquipmentDetailPage } from './pages/EquipmentDetailPage'
-import { TagsPage } from './pages/TagsPage'
-import { NoteByIdPage } from './pages/NoteByIdPage'
-import { NamedPagePage } from './pages/NamedPagePage'
-import { NotebookDatePage } from './pages/NotebookDatePage'
-import { AnalyticsExplorerPage } from './views/analytics/AnalyticsExplorerPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { DashboardViewPage } from './views/dashboards/DashboardViewPage'
-import { SessionResultsPage } from './pages/SessionResultsPage'
 import { PageActions } from './pages/shared/PageActions'
 import { MobileNewEntryCombo, resolveNewEntryRoute, routeSupportsCreation } from './pages/shared/NewEntryCombo'
 import { PageDownloadAction } from './pages/shared/PageToolbar'
@@ -76,6 +44,31 @@ import { createPlaygroundPage } from './services/createPlaygroundPage'
 import { playgroundPath } from './lib/routes'
 import { appendTimerBlock } from './pages/shared/pageUtils'
 import { useSeedContent } from '@/services/content/seedContent'
+
+const EntityPeekDrawer = lazy(() => import('./components/organisms/EntityPeekDrawer').then((m) => ({ default: m.EntityPeekDrawer })))
+const PaletteShell = lazy(() => import('@/components/organisms/command-palette/PaletteShell').then((m) => ({ default: m.PaletteShell })))
+const CreateJournalNoteDialog = lazy(() => import('./components/organisms/journal/CreateJournalNoteDialog').then((m) => ({ default: m.CreateJournalNoteDialog })))
+
+const FeedDetailPage = lazy(() => import('./pages/FeedDetailPage').then((m) => ({ default: m.FeedDetailPage })))
+const NotebookItemPage = lazy(() => import('./pages/NotebookItemPage').then((m) => ({ default: m.NotebookItemPage })))
+const EffortDetailPage = lazy(() => import('./pages/EffortDetailPage').then((m) => ({ default: m.EffortDetailPage })))
+const EquipmentDetailPage = lazy(() => import('./pages/EquipmentDetailPage').then((m) => ({ default: m.EquipmentDetailPage })))
+const TagsPage = lazy(() => import('./pages/TagsPage').then((m) => ({ default: m.TagsPage })))
+const AnalyticsExplorerPage = lazy(() => import('./views/analytics/AnalyticsExplorerPage').then((m) => ({ default: m.AnalyticsExplorerPage })))
+const DashboardViewPage = lazy(() => import('./views/dashboards/DashboardViewPage').then((m) => ({ default: m.DashboardViewPage })))
+const SessionResultsPage = lazy(() => import('./pages/SessionResultsPage').then((m) => ({ default: m.SessionResultsPage })))
+const ScrollCanvasPage = lazy(() => import('./canvas/ScrollCanvasPage').then((m) => ({ default: m.ScrollCanvasPage })))
+const MarkdownCanvasPage = lazy(() => import('./canvas/MarkdownCanvasPage').then((m) => ({ default: m.MarkdownCanvasPage })))
+const PlaygroundNotePage = lazy(() => import('./pages/PlaygroundNotePage').then((m) => ({ default: m.PlaygroundNotePage })))
+const JournalDatePage = lazy(() => import('./pages/JournalDatePage').then((m) => ({ default: m.JournalDatePage })))
+const NamedPagePage = lazy(() => import('./pages/NamedPagePage').then((m) => ({ default: m.NamedPagePage })))
+const NoteByIdPage = lazy(() => import('./pages/NoteByIdPage').then((m) => ({ default: m.NoteByIdPage })))
+const NotebookDatePage = lazy(() => import('./pages/NotebookDatePage').then((m) => ({ default: m.NotebookDatePage })))
+const WorkoutEditorPage = lazy(() => import('./pages/WorkoutEditorPage').then((m) => ({ default: m.WorkoutEditorPage })))
+const QueriableStreamView = lazy(() => import('./views/stream/QueriableStreamView').then((m) => ({ default: m.QueriableStreamView })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+
+const PAGE_FALLBACK = <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Loading…</div>
 
 export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<() => void> }) {
   const navigate = useNavigate()
@@ -241,30 +234,37 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
   const openSearchPalette = useCallback(() => {
     const streamDraft = streamDraftRef.current()
     const applyDraft = streamApplyRef.current
-    void usePaletteStore.getState().open({
-      wql: {
-        initialQuery: streamDraft ?? searchPaletteQuery(),
-        defaultMode: 'find',
-        execute: paletteExecute,
-        preferredChoices: palettePreferredChoices(),
-        scopeLabel: streamDraft ? formatHumanQuerySummary(streamDraft) : undefined,
-        onApply: applyDraft ?? undefined,
-        // The palette's own surface settings, rendered inside the palette.
-        settings: {
-          panel: <PaletteQuerySettings />,
+    void (async () => {
+      const [wqlMod, dataSourcesMod, settingsMod] = await Promise.all([
+        import('./services/wqlSearchSource'),
+        import('./services/paletteDataSources'),
+        import('./components/organisms/wql/PaletteQuerySettings'),
+      ])
+      const PaletteSettingsPanel = settingsMod.PaletteQuerySettings
+      const result = await usePaletteStore.getState().open({
+        wql: {
+          initialQuery: streamDraft ?? wqlMod.searchPaletteQuery(),
+          defaultMode: 'find',
+          execute: wqlMod.paletteExecute,
+          preferredChoices: wqlMod.palettePreferredChoices(),
+          scopeLabel: streamDraft ? formatHumanQuerySummary(streamDraft) : undefined,
+          onApply: applyDraft ?? undefined,
+          // The palette's own surface settings, rendered inside the palette.
+          settings: {
+            panel: <PaletteSettingsPanel />,
+          },
         },
-      },
-      sources: [
-        wqlSearchSource(),
-        withWqlText(canvasRouteSource(canvasRouteList)),
-        withWqlText(constructSource()),
-      ],
-    }).then(result => {
+        sources: [
+          wqlMod.wqlSearchSource(),
+          wqlMod.withWqlText(dataSourcesMod.canvasRouteSource(canvasRouteList)),
+          wqlMod.withWqlText(dataSourcesMod.constructSource()),
+        ],
+      })
       if (result.dismissed) return
-      navigatePaletteResult(result.item, (to) => {
+      wqlMod.navigatePaletteResult(result.item, (to) => {
         void navigate(to)
       })
-    })
+    })()
   }, [navigate, canvasRouteList])
 
   // Keep the parent's searchHandlerRef up-to-date so the nav tree CallAction always
@@ -435,6 +435,23 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     )
     : undefined
 
+  const paletteOpen = usePaletteStore((s) => s.isOpen)
+  const [peekMounted, setPeekMounted] = useState(Boolean(peekTarget))
+  const [paletteMounted, setPaletteMounted] = useState(paletteOpen)
+  const [journalCreateMounted, setJournalCreateMounted] = useState(false)
+
+  useEffect(() => {
+    if (peekTarget) setPeekMounted(true)
+  }, [peekTarget])
+
+  useEffect(() => {
+    if (paletteOpen) setPaletteMounted(true)
+  }, [paletteOpen])
+
+  useEffect(() => {
+    if (journalCreateOpen) setJournalCreateMounted(true)
+  }, [journalCreateOpen])
+
   const renderShell = (inner: ReactNode): ReactNode => {
     if (view.shell.wrap === 'bare') return inner
     const subheader =
@@ -513,30 +530,42 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       secondary={secondarySpec}
       pageAction={currentWorkout.content !== '' ? <PageDownloadAction currentWorkout={currentWorkout} /> : undefined}
       peekSlot={
-        <EntityPeekDrawer
-          target={peekTarget ?? null}
-          onClose={handleClosePeek}
-          layout="slot"
-        />
+        peekMounted || peekTarget ? (
+          <Suspense fallback={null}>
+            <EntityPeekDrawer
+              target={peekTarget ?? null}
+              onClose={handleClosePeek}
+              layout="slot"
+            />
+          </Suspense>
+        ) : null
       }
       onSearch={openSearchPalette}
     >
-      <CreateJournalNoteDialog
-        open={journalCreateOpen}
-        onOpenChange={setJournalCreateOpen}
-        defaultKind={journalCreateKind}
-        defaultDate={journalCreateDate}
-        defaultNotebookSlug={journalCreateNotebookSlug ?? routeCreateContext.notebookSlug}
-        defaultMode={journalCreateMode}
-      />
+      {(journalCreateMounted || journalCreateOpen) && (
+        <Suspense fallback={null}>
+          <CreateJournalNoteDialog
+            open={journalCreateOpen}
+            onOpenChange={setJournalCreateOpen}
+            defaultKind={journalCreateKind}
+            defaultDate={journalCreateDate}
+            defaultNotebookSlug={journalCreateNotebookSlug ?? routeCreateContext.notebookSlug}
+            defaultMode={journalCreateMode}
+          />
+        </Suspense>
+      )}
       <div className="flex flex-col h-full min-h-[calc(100vh-theme(spacing.20))]">
         <div className="flex-1 flex flex-col min-h-0">
           <GlobalHaltedRunBar />
-          {renderShell(renderInner[view.page]())}
+          {renderShell(<Suspense fallback={PAGE_FALLBACK}>{renderInner[view.page]()}</Suspense>)}
         </div>
       </div>
 
-      <PaletteShell />
+      {(paletteMounted || paletteOpen) && (
+        <Suspense fallback={null}>
+          <PaletteShell />
+        </Suspense>
+      )}
       <CreateReferenceFromLabelHost />
       <SyncActivityNotifier />
     </SidebarLayout>
