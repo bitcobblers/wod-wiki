@@ -426,6 +426,7 @@ export function FeedInspectCard({
     <section
       className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4"
       data-testid={testId}
+      aria-busy={probing || busy}
     >
       <div className="space-y-1">
         <h2 className="text-base font-bold text-foreground">
@@ -446,12 +447,17 @@ export function FeedInspectCard({
       {/* Concise catalog & size preview */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
         {probing ? (
-          <span className="inline-flex items-center gap-1.5">
+          <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
             <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
             Checking published notebooks…
           </span>
         ) : (
           <>
+            <span role="status" aria-live="polite" className="sr-only">
+              {offlineFallbackNote
+                ? `Offline fallback: loaded ${checklist.length} notebooks for ${displayName}.`
+                : `Loaded ${checklist.length} ${checklist.length === 1 ? 'notebook' : 'notebooks'} for ${displayName}.`}
+            </span>
             {checklist.length > 0 && (
               <span className="tabular-nums text-foreground font-medium">
                 {checklist.length} {checklist.length === 1 ? 'notebook' : 'notebooks'}

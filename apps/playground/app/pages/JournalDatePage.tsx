@@ -263,6 +263,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
   const pendingRunRef = useRef<PendingRuntime | null>(null);
   const capturedRunRef = useRef<CapturedRun | null>(null);
   const noteRunStarts = useRef(new Map<string, (block: ScriptBlock, resultId: string) => Promise<CapturedRun>>());
+  const noteMutatorsRef = useRef(new Map<string, (nextContent: string) => Promise<void>>());
   const [runError, setRunError] = useState<string | null>(null);
   const prepareRun = useCallback(async () => {
     // A re-bound run is already live and already captured — nothing to
@@ -361,6 +362,15 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
       ? { ...n, rawContent: newContent, blocks: reconcileNoteBlocks(newContent, { sourceRevision: Math.max(1, n.sourceRevision ?? 1), blocks: n.blocks, registeredWidgets: KNOWN_SECTION_WIDGETS }) }
       : n)) ?? prev);
   }, []);
+
+  const handleNoteActionMutate = useCallback((noteId: string, nextContent: string) => {
+    const mutate = noteMutatorsRef.current.get(noteId);
+    if (mutate) {
+      void mutate(nextContent);
+      return;
+    }
+    handleNoteContentChange(noteId, nextContent);
+  }, [handleNoteContentChange]);
 
   const handleCompleteWorkout = useCallback((_blockId: string, results: ScriptBlock['results'], editorResultId?: string, _editorRunBlock?: Pick<ScriptBlock, 'id' | 'contentId'>, _targetNoteId?: string): Promise<unknown> => {
     if (!results) return Promise.reject(new Error('This run produced no results to save.'));
@@ -476,7 +486,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
     isReadOnly: false,
     deleteRedirectTo: dayPath(journalDate),
     provider: contentProvider,
-    onMutateContent: (note, nextContent) => handleNoteContentChange(note.id, nextContent),
+    onMutateContent: (note, nextContent) => handleNoteActionMutate(note.id, nextContent),
     onUpdated: () => {
       journalNotes.listByDate(journalDate).then(setNotes).catch(() => {});
     },
@@ -494,7 +504,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
         isReadOnly: false,
         copied: noteActions.copied && activeActionNote?.id === note.id,
         deletingNote: noteActions.deletingNote && activeActionNote?.id === note.id,
-        onMutateContent: (target, nextContent) => handleNoteContentChange(target.id, nextContent),
+        onMutateContent: (target, nextContent) => handleNoteActionMutate(target.id, nextContent),
         onRequestRename: (target) => {
           setActionTargetNote(target);
           noteActions.openRename(target);
@@ -520,7 +530,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
     [
       activeActionNote?.id,
       contentProvider,
-      handleNoteContentChange,
+      handleNoteActionMutate,
       noteActions,
     ],
   );
@@ -632,7 +642,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
         id: 'helpful-add-timer',
         label: 'Add timer',
         group: 'author',
-        onRun: () => handleNoteContentChange(multiNoteFirst.id, appendTimerBlock(multiNoteFirst.rawContent)),
+        onRun: () => handleNoteActionMutate(multiNoteFirst.id, appendTimerBlock(multiNoteFirst.rawContent)),
       },
     ];
     setL3Actions?.(multiActions);
@@ -643,7 +653,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
         setL3Actions?.([]);
       }
     };
-  }, [groupedL3, multiNoteFirst, handleNoteContentChange, openCreateDialog, setL3Items, setL3Actions]);
+  }, [groupedL3, multiNoteFirst, handleNoteActionMutate, openCreateDialog, setL3Items, setL3Actions]);
 
   // Always publish L1 journal zone and L2 calendar context on /day/:date (even when empty).
   useNoteL1Zone('notebooks');
@@ -1010,6 +1020,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
                 key={notes[0].id}
                 entry={notes[0]}
                 registerRun={start => { if (start) noteRunStarts.current.set(notes[0].id, start); else noteRunStarts.current.delete(notes[0].id); }}
+                registerMutate={mutate => { if (mutate) noteMutatorsRef.current.set(notes[0].id, mutate); else noteMutatorsRef.current.delete(notes[0].id); }}
                 onChange={(val) => handleNoteContentChange(notes[0].id, val)}
                 readonly={false}
                 theme={theme}
@@ -1059,6 +1070,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
                   <SavedNoteEditor
                     entry={note}
                     registerRun={start => { if (start) noteRunStarts.current.set(note.id, start); else noteRunStarts.current.delete(note.id); }}
+                    registerMutate={mutate => { if (mutate) noteMutatorsRef.current.set(note.id, mutate); else noteMutatorsRef.current.delete(note.id); }}
                     onChange={(val) => handleNoteContentChange(note.id, val)}
                     readonly={false}
                     theme={theme}

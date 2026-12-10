@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  renderWithPlaygroundHost,
+  setupPlaygroundTestHost,
+  type PlaygroundRenderResult,
+} from '@/testing/host';
 import { TEST_IDS } from '@/lib/testIds';
 import { ResponsiveActionsProvider } from '../nav/ResponsiveActions';
 import { useNav, type L3ActionItem } from '../nav/NavContext';
@@ -69,5 +73,48 @@ describe('JournalDatePage empty day L3 Page options (WW-059)', () => {
     expect(within(panel).getByRole('button', { name: 'Add note' })).toBeTruthy();
     const deleteBtn = within(panel).getByTestId('l3-delete-note') as HTMLButtonElement;
     expect(deleteBtn.disabled).toBe(true);
+  });
+
+  it('WW-239: clicking Add timer on a /day/:date note card mutates the live editor and persists to storage', async () => {
+    const setup = await setupPlaygroundTestHost();
+    const noteId = '01950000-0000-7000-8000-000000000239';
+    const created = await setup.notePersistence.createNote({
+      id: noteId,
+      targetDate: Date.parse('2099-05-02T12:00:00Z'),
+      journalDate: '2099-05-02',
+      title: 'Morning Mobility Seed',
+      rawContent: '# Morning Mobility Seed\n\nLight warmup.\n',
+      type: 'note',
+    });
+
+    const host = await renderWithPlaygroundHost(
+      <ResponsiveActionsProvider>
+        <JournalDatePage journalDate="2099-05-02" theme="light" />
+        <SecondaryNav />
+      </ResponsiveActionsProvider>,
+      { route: '/day/2099-05-02', storage: setup.storage },
+    );
+    activeHosts.push(host);
+
+    const optionsBtn = await waitFor(() =>
+      screen.getByTestId(`note-card-options-${created.id}`),
+    );
+    fireEvent.click(optionsBtn);
+
+    const addTimerItem = await waitFor(() =>
+      screen.getByRole('menuitem', { name: 'Add timer' }),
+    );
+    fireEvent.click(addTimerItem);
+
+    await waitFor(async () => {
+      const updated = await setup.storage.readonly('notes').get(created.id);
+      expect(updated?.rawContent).toContain('```time\n10:00\n```');
+      expect((updated?.sourceRevision ?? 0)).toBeGreaterThanOrEqual(2);
+    });
+
+    await waitFor(() => {
+      const editors = screen.getAllByRole('textbox', { name: 'Note editor' });
+      expect(editors.some((el) => el.textContent?.includes('10:00'))).toBe(true);
+    });
   });
 });

@@ -348,26 +348,28 @@ function StreamQueryStatus({
   const catalogNote = !countsPending && excludedCatalog > 0 ? (
     <>
       <span aria-hidden="true">·</span>
-      <span
+      <Link
+        to={ROUTE_PATTERNS.efforts}
         data-testid={TEST_IDS.STREAM_EXCLUDED_CATALOG}
         title="Reference catalog records (efforts, equipment, guides, dashboards) are excluded from :note{} by default. Browse Efforts, Equipment, Guides, or Dashboards to view them."
-        className="text-muted-foreground tabular-nums"
+        className="text-muted-foreground hover:text-foreground underline-offset-2 hover:underline tabular-nums transition-colors"
       >
         {excludedCatalog.toLocaleString()} catalog {excludedCatalog === 1 ? 'item' : 'items'} excluded
-      </span>
+      </Link>
     </>
   ) : null
 
   const playgroundNote = !countsPending && excludedPlayground > 0 ? (
     <>
       <span aria-hidden="true">·</span>
-      <span
+      <Link
+        to={`${ROUTE_PATTERNS.journal}?q=%3Aplayground%7B%7D`}
         data-testid={TEST_IDS.STREAM_EXCLUDED_PLAYGROUND}
         title="Playground and sample notes are excluded from :note{} by default. Use :playground{} or source:playground to view them."
-        className="text-muted-foreground tabular-nums"
+        className="text-muted-foreground hover:text-foreground underline-offset-2 hover:underline tabular-nums transition-colors"
       >
         {excludedPlayground.toLocaleString()} playground/sample {excludedPlayground === 1 ? 'note' : 'notes'} excluded
-      </span>
+      </Link>
     </>
   ) : null
 
@@ -1331,21 +1333,25 @@ export function QueriableStreamView({
 
   const publishingFeedRef = useRef(false)
   const [publishingFeed, setPublishingFeed] = useState(false)
+  const [publishStatusText, setPublishStatusText] = useState('')
 
   const handlePublishOutboundFeed = useCallback(async () => {
     if (publishingFeedRef.current) return
     publishingFeedRef.current = true
     setPublishingFeed(true)
+    setPublishStatusText('Exporting feed repository…')
     setActionError(null)
     try {
       if (storageBackend === 'api') {
         const res = await publishSelfHostedFeed()
+        setPublishStatusText(`Published Feed v${res.report.manifest.version}.`)
         toast({
           title: `Published Feed v${res.report.manifest.version}`,
           description: `${res.report.totalNotes} note(s) live at ${res.feedUrl}`,
         })
       } else {
         const report = await exportFeedRepositoryZip()
+        setPublishStatusText('Feed export complete.')
         toast({
           title: 'Exported wod-wiki-feed-repository.zip',
           description: `${report.totalNotes} note(s) and ${report.totalPublicSessions} public session(s) exported.`,
@@ -1354,6 +1360,7 @@ export function QueriableStreamView({
       setSavedTick(t => t + 1)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
+      setPublishStatusText(`Publish / Export failed: ${msg}`)
       toast({
         title: 'Publish / Export failed',
         description: msg,
@@ -2716,6 +2723,9 @@ export function QueriableStreamView({
       {/* Query status strip — one instance under the header: calm athlete
           counts at rest, full query diagnostics when custom/advisory/error. */}
       <div className="px-4 pt-2 sm:px-6 lg:px-8" data-testid="stream-query-status-row">
+        <div role="status" aria-live="polite" className="sr-only">
+          {publishStatusText}
+        </div>
         <StreamQueryStatus
           error={queryError}
           syntaxHint={queryError ? suggestWqlSyntaxHint(query, profile.target) : null}

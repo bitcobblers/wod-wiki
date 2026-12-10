@@ -1,3 +1,4 @@
+import './agent/patchNativeModelContext';
 import '@mcp-b/global';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';

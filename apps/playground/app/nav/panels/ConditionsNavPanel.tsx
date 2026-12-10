@@ -614,9 +614,9 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                     return next
                   })
                 }}
-                aria-label={manageMode ? 'Done editing saved views' : 'Edit views'}
+                aria-label={manageMode ? 'Done editing saved views' : 'Edit saved views'}
                 aria-pressed={manageMode}
-                title={manageMode ? 'Done editing saved views' : 'Edit views'}
+                title={manageMode ? 'Done editing saved views' : 'Reorder or remove saved views'}
                 data-testid="conditions-nav-edit-toggle"
                 className={`inline-flex h-7 max-lg:min-h-11 items-center gap-1 rounded-md px-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   manageMode
@@ -629,7 +629,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 ) : (
                   <Pencil className="size-3 shrink-0" aria-hidden="true" />
                 )}
-                <span>{manageMode ? 'Done' : 'Edit views'}</span>
+                <span>{manageMode ? 'Done' : 'Edit saved views'}</span>
               </button>
             </div>
           </div>
