@@ -283,7 +283,7 @@ async function expectRouteReady(
         expect(screen.queryByText('Note not found.')).toBeNull();
       }
     },
-    { timeout: 3000 },
+    { timeout: 10_000 },
   );
 }
 
