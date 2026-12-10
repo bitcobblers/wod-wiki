@@ -16,6 +16,7 @@ import '@fontsource/jetbrains-mono/latin-500.css';
 import '../src/index.css';
 import { remotePrefsMode, hydrateMetaPrefs } from '@/services/storage/metaStore';
 import { storageService, whenStorageReady, startBackgroundStorageSync } from '@/services/storage';
+import { replayStagedNoteSaves } from '@/services/persistence/pendingNoteSaves';
 import { flushPendingUnloadResults } from '@/services/resultRecorder';
 import { hydrateFeedStateFromStorage } from '@/services/feed/feedRegistryStore';
 import { notebookService } from '@/services/NotebookService';
@@ -67,8 +68,14 @@ function BootGate() {
       // block the app; surfaces retry on next boot.
       .then(() => notebookService.ensureNotebooks().catch((err: unknown) => appWarn('NotebookService', 'ensureNotebooks failed', err)))
       // Commit any partial workout sessions staged synchronously on hard unload
-      // (WW-120 / WW-051) after IndexedDB is open and before routes read sessions.
-      .then(() => flushPendingUnloadResults().catch((err: unknown) => appWarn('resultRecorder', 'boot unload flush failed', err)))
+      // (WW-120 / WW-051) and any pending pagehide note drafts after IndexedDB
+      // is open and before routes read notes/sessions.
+      .then(() =>
+        Promise.all([
+          replayStagedNoteSaves().catch((err: unknown) => appWarn('noteDraft', 'boot staged note replay failed', err)),
+          flushPendingUnloadResults().catch((err: unknown) => appWarn('resultRecorder', 'boot unload flush failed', err)),
+        ]),
+      )
       .then(() => {
         if (!cancelled) {
           cleanupSync = startBackgroundStorageSync();

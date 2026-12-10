@@ -22,7 +22,7 @@ import { formatHumanQuerySummary } from '@bitcobblers/wod-wiki-ui'
 import { usePageScrollSync } from './hooks/usePageScrollSync'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useNav } from './nav/NavContext'
-import { registerActivePeekBridge } from '@/agent/surfaceBridges'
+import { registerActivePeekBridge, setSurfaceBusy } from '@/agent/surfaceBridges'
 import { useTheme } from '@/contexts/ThemeProvider'
 import { useCanvasRoutes } from './canvas/canvasRoutes'
 import { TextFilterStrip } from './views/queriable-list/TextFilterStrip'
@@ -68,7 +68,10 @@ const WorkoutEditorPage = lazy(() => import('./pages/WorkoutEditorPage').then((m
 const QueriableStreamView = lazy(() => import('./views/stream/QueriableStreamView').then((m) => ({ default: m.QueriableStreamView })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
-const PAGE_FALLBACK = <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Loading…</div>
+function RouteLoadingFallback() {
+  useEffect(() => setSurfaceBusy(true), [])
+  return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Loading…</div>
+}
 
 export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<() => void> }) {
   const navigate = useNavigate()
@@ -557,7 +560,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       <div className="flex flex-col h-full min-h-[calc(100vh-theme(spacing.20))]">
         <div className="flex-1 flex flex-col min-h-0">
           <GlobalHaltedRunBar />
-          {renderShell(<Suspense fallback={PAGE_FALLBACK}>{renderInner[view.page]()}</Suspense>)}
+          {renderShell(<Suspense fallback={<RouteLoadingFallback />}>{renderInner[view.page]()}</Suspense>)}
         </div>
       </div>
 

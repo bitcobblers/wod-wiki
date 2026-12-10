@@ -635,6 +635,9 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     const yogaRequested = Promise.withResolvers<void>();
     const releaseYoga = Promise.withResolvers<void>();
 
+    await page.context().route(`${hyroxBase}**`, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+    await page.context().route(`${yogaBase}**`, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+
     await page.context().route(`${hyroxBase}manifest.json`, async (route) => {
       if (holdSync) {
         hyroxRequested.resolve();
@@ -754,6 +757,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     });
 
     await app.goto('/subscribe');
+    await expect(page.locator('html')).not.toHaveAttribute('data-feed-import-pending', { timeout: 15_000 });
 
     // Clear non-core checkpoints/catalogs after boot settles, then navigate client-side to /feeds
     await page.evaluate(() =>
