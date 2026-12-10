@@ -72,9 +72,22 @@ ${notes}
     </section>`;
 }
 
+function brandMarkSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" class="brand-mark">
+  <rect x="0" y="0" width="32" height="32" rx="8" fill="#49698d" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="#fcfbf8" stroke-opacity="0.16" stroke-width="1" />
+  <g transform="translate(3.2 3.2) scale(0.8)">
+    <path d="M10.5 6.5H7a1.5 1.5 0 0 0-1.5 1.5v16A1.5 1.5 0 0 0 7 25.5h3.5" fill="none" stroke="#fcfbf8" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M21.5 6.5H25a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-3.5" fill="none" stroke="#fcfbf8" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M12.5 10.6a1.1 1.1 0 0 1 1.66-.95l7.9 4.86a1.15 1.15 0 0 1 0 1.98l-7.9 4.86a1.1 1.1 0 0 1-1.66-.95V10.6Z" fill="#d6e4f0" />
+  </g>
+</svg>`;
+}
+
 export function renderFeedLandingHtml(data: FeedLandingData): string {
   const { manifest, totalMs, passMs, fileCount, notebooks, appOrigin = APP_ORIGIN } = data;
-  const fallbackHref = `${appOrigin.replace(/\/+$/, '')}/feed`;
+  const safeAppOrigin = appOrigin.replace(/\/+$/, '');
+  const fallbackHref = `${safeAppOrigin}/feed`;
   const totalBytes = manifest.chunks.reduce((s, c) => s + c.bytes, 0);
   const totalNotes = notebooks.reduce((s, n) => s + n.notes.length, 0);
   const updatedDate = isoDate(Date.parse(manifest.builtAt));
@@ -84,9 +97,13 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
     updatedDate ? `Updated ${updatedDate}` : '',
   ].filter(Boolean).join(' · ');
   const dirtyBadge = manifest.dirty
-    ? ' <strong style="color:#b45309">(dirty working tree — not reproducible from <code>' + escapeHtml(manifest.commit ?? '') + '</code>)</strong>'
+    ? ' <strong class="warn">(dirty working tree — not reproducible from <code>' + escapeHtml(manifest.commit ?? '') + '</code>)</strong>'
     : '';
-  const title = manifest.name ? `${manifest.name} — feed` : 'Feed';
+  const feedTitle = manifest.name?.trim() || 'Published Feed';
+  const title = manifest.name ? `${manifest.name} — WOD Wiki Feed` : 'WOD Wiki Feed';
+  const metaDesc =
+    manifest.description?.trim() ||
+    `Subscribe to ${feedTitle} in WOD Wiki — ${notebooks.length} notebook${notebooks.length === 1 ? '' : 's'} and ${totalNotes} plain-text Markdown note${totalNotes === 1 ? '' : 's'}.`;
   const description = manifest.description ? `<p class="desc">${escapeHtml(manifest.description)}</p>` : '';
   const repoLink = manifest.repositoryUrl
     ? `<p class="meta"><a href="${escapeHtml(manifest.repositoryUrl)}">${escapeHtml(manifest.repositoryUrl)}</a></p>`
@@ -99,58 +116,191 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
 <title>${escapeHtml(title)}</title>
+<meta name="description" content="${escapeHtml(metaDesc)}" />
+<meta property="og:title" content="${escapeHtml(title)}" />
+<meta property="og:description" content="${escapeHtml(metaDesc)}" />
+<meta property="og:type" content="website" />
 <style>
+  :root {
+    --bg: hsl(40 20% 96%);
+    --fg: hsl(30 16% 15%);
+    --card: hsl(40 38% 98%);
+    --muted: hsl(38 18% 90%);
+    --muted-fg: hsl(30 13% 37%);
+    --primary: hsl(212 32% 42%);
+    --primary-fg: hsl(40 38% 98%);
+    --primary-hover: hsl(212 32% 35%);
+    --border: hsl(36 14% 76%);
+    --field-border: hsl(30 12% 50%);
+    --warning: hsl(46 52% 37%);
+    --ring: hsl(212 32% 42%);
+    --font-sans: "Geist Sans", "SF Pro Display", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: hsl(222 16% 21%);
+      --fg: hsl(218 22% 76%);
+      --card: hsl(222 17% 28%);
+      --muted: hsl(222 18% 18%);
+      --muted-fg: hsl(219 14% 72%);
+      --primary: hsl(210 35% 64%);
+      --primary-fg: hsl(222 16% 18%);
+      --primary-hover: hsl(210 35% 70%);
+      --border: hsl(218 17% 30%);
+      --field-border: hsl(218 17% 46%);
+      --warning: hsl(38 92% 62%);
+      --ring: hsl(210 35% 64%);
+    }
+  }
   *, *::before, *::after { box-sizing: border-box; }
-  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; line-height: 1.5; }
-  h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
-  h2 { font-size: 1.1rem; margin-top: 2rem; }
-  h3 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
-  .table-scroll { overflow-x: auto; max-width: 100%; }
-  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+  ::selection { background: var(--primary); color: var(--primary-fg); }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1.25rem 1rem 3rem;
+    line-height: 1.5;
+  }
+  a { color: var(--primary); text-underline-offset: 3px; }
+  a:hover { color: var(--primary-hover); }
+  h1 {
+    font-size: clamp(1.75rem, 3.5vw, 2.25rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    margin: 0 0 .5rem;
+    color: var(--fg);
+  }
+  h2 {
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    margin: 2.25rem 0 .75rem;
+  }
+  h3 { font-size: 1rem; font-weight: 600; line-height: 1.35; margin: 1.25rem 0 .25rem; }
+  code, pre { font-family: var(--font-mono); }
   code { font-size: 0.85em; overflow-wrap: anywhere; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; font-size: 0.95rem; }
-  dt { font-weight: 600; }
+  .site-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding-bottom: 1rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .625rem;
+    color: var(--fg);
+    text-decoration: none;
+  }
+  .brand-link:hover { color: var(--primary); }
+  .brand-mark { display: block; flex-shrink: 0; }
+  .wordmark { font-size: 1.05rem; letter-spacing: -0.02em; }
+  .wordmark-dot { font-family: var(--font-mono); font-weight: 500; color: var(--muted-fg); }
+  .header-badge {
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--muted-fg);
+    background: var(--muted);
+    padding: .25rem .625rem;
+    border-radius: 9999px;
+  }
+  .table-scroll { overflow-x: auto; max-width: 100%; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-fg); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  dt { font-weight: 600; color: var(--muted-fg); }
+  dd { margin: 0; }
   ul { list-style: none; padding-left: 0; margin: .5rem 0 0; }
-  li { padding: .45rem 0; border-bottom: 1px solid #e5e7eb; }
+  li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
   li .title { font-weight: 600; }
-  .meta { color: #6b7280; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-  .desc { font-size: 1rem; margin: .25rem 0 .75rem; max-width: 65ch; }
-  pre { overflow-x: auto; background: #f3f4f6; padding: 0.6rem; border-radius: 0.25rem; font-size: 0.8rem; }
-  summary { cursor: pointer; color: #6b7280; font-size: 0.85rem; }
-  small { font-weight: 400; color: #6b7280; }
-  .hero-card { border: 1px solid #e5e7eb; border-radius: 1rem; padding: 1.25rem; margin: 1rem 0 1.5rem; background: #fff; }
+  .meta { color: var(--muted-fg); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .desc { font-size: 1rem; margin: .25rem 0 .75rem; max-width: 65ch; color: var(--fg); }
+  .warn { color: var(--warning); }
+  pre { overflow-x: auto; background: var(--muted); color: var(--fg); padding: 0.75rem; border-radius: 0.5rem; font-size: 0.8rem; border: 1px solid var(--border); }
+  summary { cursor: pointer; color: var(--muted-fg); font-size: 0.85rem; }
+  small { font-weight: 400; color: var(--muted-fg); }
+  .hero-card {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1.5rem;
+    margin: 0 0 1.75rem;
+    background: var(--card);
+  }
   .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: center; }
-  @media (min-width: 640px) { .hero-grid { grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem; } }
+  @media (min-width: 640px) { .hero-grid { grid-template-columns: minmax(0, 1fr) auto; gap: 1.75rem; } }
   .hero-computer { min-width: 0; }
   .hero-phone { display: flex; flex-direction: column; align-items: center; gap: .5rem; }
-  .action-row { display: flex; flex-wrap: wrap; gap: .625rem; margin: .85rem 0 .65rem; }
-  .notebook-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; margin: .5rem 0; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1rem; border-radius: .5rem; font-size: .875rem; font-weight: 600; font-family: inherit; text-decoration: none; cursor: pointer; border: 1px solid #1f2937; background: transparent; color: #1f2937; line-height: 1.2; }
-  .btn-primary { background: #1f2937; color: #fff; }
-  .btn-outline { background: transparent; color: #1f2937; border-color: #9ca3af; }
-  .btn-ghost { border-color: transparent; color: #4b5563; }
-  @media (min-width: 768px) { .btn { min-height: 40px; } .btn-sm { min-height: 36px; padding: .4rem .8rem; font-size: .825rem; } }
+  .action-row { display: flex; flex-wrap: wrap; gap: .625rem; margin: 1rem 0 .75rem; }
+  .notebook-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; margin: .65rem 0; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: .5rem 1rem;
+    border-radius: .5rem;
+    font-size: .875rem;
+    font-weight: 600;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid var(--field-border);
+    background: var(--card);
+    color: var(--fg);
+    line-height: 1.2;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .btn:hover { background: var(--muted); color: var(--fg); }
+  .btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+  .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-fg); }
+  .btn-outline { background: var(--card); color: var(--fg); border-color: var(--field-border); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--muted-fg); }
+  @media (min-width: 768px) { .btn { min-height: 40px; } .btn-sm { min-height: 36px; padding: .4rem .85rem; font-size: .825rem; } }
   .qr-disclosure > summary { list-style: none; }
   .qr-disclosure > summary::-webkit-details-marker { display: none; }
   .qr-disclosure-body { padding-top: .5rem; }
-  .qr-plate { background: #ffffff; padding: .75rem; border-radius: .75rem; border: 1px solid #e5e7eb; display: inline-block; }
+  .qr-plate { background: #ffffff; padding: .75rem; border-radius: .75rem; border: 1px solid var(--border); display: inline-block; }
   .qr-plate-sm { padding: .5rem; }
   .qr-svg { width: 192px; height: 192px; display: block; }
   .qr-plate-sm .qr-svg { width: 176px; height: 176px; }
-  .qr-caption { margin: 0; font-size: .8rem; color: #6b7280; text-align: center; }
-  .feed-url-line { margin: .35rem 0; font-size: .825rem; color: #6b7280; overflow-wrap: anywhere; }
+  .qr-caption { margin: 0; font-size: .8rem; color: var(--muted-fg); text-align: center; }
+  .feed-url-line { margin: .35rem 0; font-size: .825rem; color: var(--muted-fg); overflow-wrap: anywhere; }
+  .page-footer { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+  .footer-note { margin-top: 1rem; font-size: .8rem; color: var(--muted-fg); }
   @media print {
-    body { margin: 0 auto; max-width: 100%; color: #000; }
+    body { margin: 0 auto; max-width: 100%; background: #ffffff; color: #000000; padding: 0; }
     .no-print, [data-copy-feed-url], .qr-disclosure, details > pre, summary { display: none !important; }
-    .hero-card { border-color: #000; break-inside: avoid; }
+    .hero-card { border-color: #000000; background: #ffffff; break-inside: avoid; }
     .hero-grid { grid-template-columns: 1fr auto; }
     .qr-svg { width: 220px; height: 220px; }
+    .site-header { border-bottom-color: #000000; }
   }
 </style>
 </head>
 <body>
+<header class="site-header">
+  <a class="brand-link" href="${escapeHtml(safeAppOrigin)}/">
+    ${brandMarkSvg()}
+    <span class="wordmark"><strong>WOD</strong><span class="wordmark-dot">.wiki</span></span>
+  </a>
+  <span class="header-badge">Published Feed</span>
+</header>
+<main class="page-main">
 <section class="hero-card">
   <div class="hero-grid">
     <div class="hero-computer">
@@ -177,6 +327,8 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
 <h2>Contents</h2>
 <p class="meta">${notebooks.length} notebook${notebooks.length === 1 ? '' : 's'} · ${totalNotes} note${totalNotes === 1 ? '' : 's'}</p>
 ${contents}
+</main>
+<footer class="page-footer">
 <h2>Version</h2>
 <dl>
   <dt>version</dt><dd>${manifest.version} <code>${escapeHtml(manifest.versionLabel ?? '')}</code>${dirtyBadge}</dd>
@@ -202,6 +354,8 @@ ${manifest.chunks.map(chunkRowHtml).join('\n')}
 </tbody>
 </table>
 </div>
+<p class="footer-note">Powered by <a href="${escapeHtml(safeAppOrigin)}/">WOD Wiki</a> — plain-text Markdown workouts, local-first in your browser.</p>
+</footer>
 <script id="${QR_SCRIPT_ID}">
 ${qrInlineScript(appOrigin)}
 </script>
