@@ -134,10 +134,13 @@ export function SubscribePage() {
         aria-label="Subscribe navigation"
         className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"
       >
-        <div className="flex items-center gap-2 text-sm font-semibold">
+        <Link
+          to={ROUTE_PATTERNS.home}
+          className="flex items-center gap-2 text-sm font-semibold text-foreground no-underline hover:text-primary transition-colors"
+        >
           <Rss className="size-4 text-primary" aria-hidden="true" />
-          <span>WOD Wiki Feeds</span>
-        </div>
+          <span>WOD Wiki</span>
+        </Link>
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <Link
             to={ROUTE_PATTERNS.feeds}
@@ -173,37 +176,6 @@ export function SubscribePage() {
           </p>
         </div>
 
-        <section className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-foreground">Inspect a Feed URL</h2>
-          <form onSubmit={handleUrlSubmit} className="flex flex-col sm:flex-row gap-2">
-            <Input
-              type="url"
-              value={urlInput}
-              onValueChange={setUrlInput}
-              placeholder="https://example.com/seed/"
-              aria-label="Feed directory URL"
-              disabled={isPageBusy}
-              className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-11 lg:min-h-10 h-11 lg:h-10 text-base lg:text-sm"
-            />
-            <Button
-              type="submit"
-              className="min-h-11 lg:min-h-10 h-11 lg:h-10 shrink-0 gap-2"
-              disabled={!urlInput.trim() || isPageBusy}
-              aria-busy={probing}
-              data-testid={TEST_IDS.SUBSCRIBE_INSPECT_BUTTON}
-            >
-              {probing ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  <span>Inspecting…</span>
-                </>
-              ) : (
-                <span>Inspect Feed</span>
-              )}
-            </Button>
-          </form>
-        </section>
-
         {probingParam && registeredMatch ? (
           <FeedInspectCard
             registeredFeed={registeredMatch}
@@ -234,6 +206,37 @@ export function SubscribePage() {
             probeNonce={probeNonce}
           />
         ) : null}
+
+        <section className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-foreground">Inspect a Feed URL</h2>
+          <form onSubmit={handleUrlSubmit} className="flex flex-col sm:flex-row gap-2">
+            <Input
+              type="url"
+              value={urlInput}
+              onValueChange={setUrlInput}
+              placeholder="https://example.com/seed/"
+              aria-label="Feed directory URL"
+              disabled={isPageBusy}
+              className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-11 lg:min-h-10 h-11 lg:h-10 text-base lg:text-sm"
+            />
+            <Button
+              type="submit"
+              className="min-h-11 lg:min-h-10 h-11 lg:h-10 shrink-0 gap-2"
+              disabled={!urlInput.trim() || isPageBusy}
+              aria-busy={probing}
+              data-testid={TEST_IDS.SUBSCRIBE_INSPECT_BUTTON}
+            >
+              {probing ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  <span>Inspecting…</span>
+                </>
+              ) : (
+                <span>Inspect Feed</span>
+              )}
+            </Button>
+          </form>
+        </section>
 
         {!probingParam && catalogFeeds.length > 0 && (
           <section className="space-y-3">

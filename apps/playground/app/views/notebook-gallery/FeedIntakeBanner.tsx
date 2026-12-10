@@ -273,7 +273,7 @@ export function FeedInspectCard({
     if (registeredFeed) {
       return resolveFeedDisplayDescription(registeredFeed, probed?.manifest);
     }
-    return probed?.description ?? 'Published whiteboard workouts and notebooks.';
+    return probed?.description ?? 'Published WOD Wiki workout feed.';
   }, [probed?.description, probed?.manifest, registeredFeed]);
 
   const allSelected = checklist.length > 0 && selectedIds.length === checklist.length;
@@ -455,7 +455,7 @@ export function FeedInspectCard({
             {checklist.length > 0 && (
               <span className="tabular-nums text-foreground font-medium">
                 {checklist.length} {checklist.length === 1 ? 'notebook' : 'notebooks'}
-                {totalItems > 0 ? ` · ${totalItems.toLocaleString()} ${totalItems === 1 ? 'item' : 'items'}` : ''}
+                {totalItems > 0 ? ` · ${totalItems.toLocaleString()} ${totalItems === 1 ? 'note' : 'notes'}` : ''}
               </span>
             )}
             <span className="tabular-nums">
@@ -519,7 +519,7 @@ export function FeedInspectCard({
                       )}
                       {nb.count !== null && (
                         <span className="text-xs tabular-nums text-muted-foreground">
-                          {nb.count.toLocaleString()} {nb.count === 1 ? 'item' : 'items'}
+                          {nb.count.toLocaleString()} {nb.count === 1 ? 'note' : 'notes'}
                         </span>
                       )}
                     </span>
@@ -547,7 +547,7 @@ export function FeedInspectCard({
               {hasOfflineChunks && chunkBytes > 0 ? ` (${formatFeedBytes(chunkBytes)})` : ''}
             </span>
             <span className="block text-muted-foreground text-pretty">
-              Save all workouts locally for offline sessions. Leave unchecked to keep the lightweight index and fetch workouts when opened.
+              Save every note locally for garage gyms and low-signal spaces. Leave unchecked to keep the lightweight index and fetch notes when opened.
             </span>
           </span>
         </label>
@@ -578,7 +578,7 @@ export function FeedInspectCard({
               to={previewHref}
               className="no-underline hover:underline inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              <span>Preview feed</span>
+              <span>Review feed README &amp; notebooks</span>
               <ExternalLink className="size-3" aria-hidden="true" />
             </Link>
           )}
