@@ -513,9 +513,9 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('feed-detail-readme')).toBeTruthy();
+      expect(screen.getByTestId(TEST_IDS.FEED_DETAIL_README)).toBeTruthy();
     });
-    const readmeSection = screen.getByTestId('feed-detail-readme');
+    const readmeSection = screen.getByTestId(TEST_IDS.FEED_DETAIL_README);
     expect(readmeSection.textContent).toContain('Program notes for athletes.');
     expect(readmeSection.textContent).toContain('Monday squats, Wednesday intervals.');
     // Leading duplicate H1 matching feed title was stripped
@@ -525,7 +525,7 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
     await waitFor(() => {
       expect(screen.getByTestId('feed-notebook-preview-panel-strength').textContent).toContain('Back Squat 5x5');
     });
-    expect(screen.getByTestId('feed-detail-subscribe-notebook-button').textContent).toContain('Subscribe to Strength only');
+    expect(screen.getByTestId(TEST_IDS.FEED_DETAIL_SUBSCRIBE_NOTEBOOK_BUTTON).textContent).toContain('Subscribe to Strength only');
 
     // Can also preview a second notebook manually
     fireEvent.click(screen.getByTestId('feed-notebook-preview-engine'));

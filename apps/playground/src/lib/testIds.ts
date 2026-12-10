@@ -293,6 +293,8 @@ export const TEST_IDS = {
   REGISTERED_FEED_INTAKE_CARD: 'registered-feed-intake-card',
   REGISTERED_FEED_SUBSCRIBE_BTN: 'registered-feed-subscribe-btn',
   FEED_DETAIL_SUBSCRIBE_BUTTON: 'feed-detail-subscribe-button',
+  FEED_DETAIL_SUBSCRIBE_NOTEBOOK_BUTTON: 'feed-detail-subscribe-notebook-button',
+  FEED_DETAIL_README: 'feed-detail-readme',
   HALTED_RUN_NOTICE: 'halted-run-notice',
   NOTEBOOK_NOT_FOUND: 'notebook-not-found',
   NOTEBOOK_LANDING_HEADER: 'notebook-landing-header',

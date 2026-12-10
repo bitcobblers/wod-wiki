@@ -924,7 +924,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                         variant="outline"
                         disabled={pendingAction !== null}
                         aria-busy={pendingAction === 'subscribing'}
-                        data-testid="feed-detail-subscribe-notebook-button"
+                        data-testid={TEST_IDS.FEED_DETAIL_SUBSCRIBE_NOTEBOOK_BUTTON}
                         onClick={runSubscribeRequestedNotebookAction}
                         className="min-h-11 lg:min-h-9 gap-1.5 text-xs"
                       >
@@ -1027,7 +1027,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
         {displayReadme && (
           <section
             id="feed-readme"
-            data-testid="feed-detail-readme"
+            data-testid={TEST_IDS.FEED_DETAIL_README}
             className="rounded-xl border border-border bg-card p-5"
           >
             <CanvasProse prose={displayReadme} />
