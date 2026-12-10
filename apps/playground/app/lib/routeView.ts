@@ -17,6 +17,7 @@ import type { WorkoutItem } from './workoutIndex'
 import type { ParsedCanvasPage } from '../canvas/parseCanvasMarkdown'
 import type { MenuSpec } from '../nav/menuModel'
 import {
+  isFeedInspectPath,
   isPlaygroundNotePath,
   matchFeedDetail,
   matchNotebookItem,
@@ -116,6 +117,7 @@ export interface RouteFlags {
   /** /notebook/:slug/:itemDate/:item — one dated notebook item. */
   notebookItemMatch: [string, string, string] | null
   feedDetailMatch: string | null
+  isFeedInspectRoute: boolean
 }
 
 export interface RouteView extends RouteFlags {
@@ -139,6 +141,7 @@ function detectFlags(pathname: string, params: RouteViewParams): RouteFlags {
   const day = dayRoute.kind === 'date' ? dayRoute.date : undefined
   const notebookItemMatch = matchNotebookItem(pathname)
   const feedDetailMatch = matchFeedDetail(pathname)
+  const isFeedInspectRoute = isFeedInspectPath(pathname)
 
   const noteMatch = pathname.match(/^\/note\/([^/]+)$/)
   const isNoteRoute = noteMatch != null
@@ -154,7 +157,7 @@ function detectFlags(pathname: string, params: RouteViewParams): RouteFlags {
     const target = decodeURIComponent(notebookMatch[2]!)
     if (isNoteUuid(target)) {
       if (!isNoteRoute) {
-        return { isPlaygroundRoute: isPlaygroundNotePath(pathname), effectivePlaygroundId: params.id, isDayRoute, day, isNoteRoute: true, note: target, namedPageSlug: undefined, notebookDate: null, notebookItemMatch, feedDetailMatch }
+        return { isPlaygroundRoute: isPlaygroundNotePath(pathname), effectivePlaygroundId: params.id, isDayRoute, day, isNoteRoute: true, note: target, namedPageSlug: undefined, notebookDate: null, notebookItemMatch, feedDetailMatch, isFeedInspectRoute }
       }
     } else {
       const parsed = parseJournalDate(target)
@@ -175,6 +178,7 @@ function detectFlags(pathname: string, params: RouteViewParams): RouteFlags {
     notebookDate,
     notebookItemMatch,
     feedDetailMatch,
+    isFeedInspectRoute,
   }
 }
 
@@ -224,6 +228,9 @@ function deriveWorkout(
       content: '',
       category: 'feed',
     }
+  }
+  if (flags.isFeedInspectRoute) {
+    return { name: 'Feed', content: '', category: 'feed' }
   }
   if (pathname.startsWith('/t/')) {
     const parts = pathname.slice('/t/'.length).split('/').filter(Boolean)
@@ -305,7 +312,7 @@ function derivePage(flags: RouteFlags, pathname: string, canvasPage: ParsedCanva
   if (isStreamRoute(clean)) {
     return 'library'
   }
-  if (flags.feedDetailMatch) return 'feedDetail'
+  if (flags.feedDetailMatch || flags.isFeedInspectRoute) return 'feedDetail'
   if (flags.notebookItemMatch) return 'notebookItem'
   if (pathname.startsWith('/effort/') || /^\/t\/effort\/[^/]+/.test(pathname)) return 'effortDetail'
   if (pathname.startsWith('/equipment/') || /^\/t\/equipment\/[^/]+/.test(pathname)) return 'equipmentDetail'

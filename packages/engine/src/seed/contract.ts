@@ -190,6 +190,8 @@ export interface SeedManifest {
   name?: string;
   description?: string;
   repositoryUrl?: string;
+  /** Optional relative path to a subscriber-facing feed README.md inside the published directory. */
+  readmePath?: string;
   schema: number;
   version: number;
   versionLabel?: string;

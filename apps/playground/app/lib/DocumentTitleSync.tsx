@@ -49,7 +49,7 @@ export function DocumentTitleSync() {
       }
       else if (pathname.startsWith('/tags')) title = 'Wod.Wiki - Tags'
       else if (pathname === '/feeds') title = 'Wod.Wiki - Feeds'
-      else if (pathname.startsWith('/feed/')) title = 'Wod.Wiki - Feed'
+      else if (pathname === '/feed' || pathname.startsWith('/feed/')) title = 'Wod.Wiki - Feed'
       else if (pathname.startsWith('/efforts')) title = 'Wod.Wiki - Efforts'
       else if (pathname.startsWith('/equipment')) title = 'Wod.Wiki - Equipment'
       else if (pathname.startsWith('/sessions') || pathname.startsWith('/session/')) title = 'Wod.Wiki - Sessions'

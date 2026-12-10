@@ -417,6 +417,51 @@ export async function probeFeedManifest(
   };
 }
 
+function isSafeFeedSubpath(subpath: string): boolean {
+  const trimmed = subpath.trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.includes('\0') || trimmed.includes('\\')) {
+    return false;
+  }
+  return !trimmed.split('/').some((seg) => !seg || seg === '.' || seg === '..');
+}
+
+/**
+ * Fetch a subscriber-facing Markdown README from a published feed directory.
+ * Returns `null` on missing file, invalid relative path, or network error.
+ */
+export async function fetchFeedReadme(
+  feedUrl: string,
+  readmePath = 'README.md',
+): Promise<string | null> {
+  const normalizedUrl =
+    normalizeFeedUrl(feedUrl) ?? (feedUrl.startsWith('/') ? toAbsoluteFeedUrl(feedUrl) : null);
+  if (!normalizedUrl || !isSafeFeedSubpath(readmePath)) {
+    return null;
+  }
+  try {
+    const text = await new HttpFeedTree(normalizedUrl).readText(readmePath);
+    const trimmed = text.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch and validate a remote notebook index for pre-subscription review.
+ */
+export async function previewFeedNotebook(
+  feedUrl: string,
+  indexPath: string,
+): Promise<NotebookIndex> {
+  const normalizedUrl =
+    normalizeFeedUrl(feedUrl) ?? (feedUrl.startsWith('/') ? toAbsoluteFeedUrl(feedUrl) : null);
+  if (!normalizedUrl) {
+    throw new Error('Enter an absolute http(s) URL of a feed directory.');
+  }
+  return previewRemoteNotebook(new HttpFeedTree(normalizedUrl), indexPath);
+}
+
 interface RemoteRecordEntry {
   feedId: string;
   feedUrl: string;

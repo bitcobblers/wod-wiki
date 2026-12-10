@@ -333,8 +333,13 @@ function isFeedAssetSubpathAllowed(sub: string): boolean {
   );
 }
 
-function isPublishedFeedAssetPath(pathname: string): string | null {
-  if (pathname === '/feed' || pathname === '/feed/') return 'index.html';
+function isPublishedFeedAssetPath(pathname: string, searchParams?: URLSearchParams): string | null {
+  if (pathname === '/feed' || pathname === '/feed/') {
+    if (searchParams && (searchParams.has('source') || searchParams.has('url') || searchParams.has('feed'))) {
+      return null;
+    }
+    return 'index.html';
+  }
   if (!pathname.startsWith('/feed/')) return null;
   const sub = pathname.slice('/feed/'.length);
   return isFeedAssetSubpathAllowed(sub) ? sub : null;
@@ -750,7 +755,7 @@ export function createHandler(
             return notFound();
           }
         }
-        const feedAsset = isPublishedFeedAssetPath(path);
+        const feedAsset = isPublishedFeedAssetPath(path, url.searchParams);
         if (feedAsset !== null) {
           return await servePublishedFeed(
             feedTree,

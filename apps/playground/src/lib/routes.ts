@@ -258,3 +258,7 @@ export function matchFeedDetail(pathname: string): string | null {
   const m = pathname.match(/^\/feed\/([^/]+)$/);
   return m ? m[1]! : null;
 }
+
+export function isFeedInspectPath(pathname: string): boolean {
+  return pathname === '/feed' || pathname === '/feed/';
+}

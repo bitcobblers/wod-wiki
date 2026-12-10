@@ -11,6 +11,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { VERSION } from '../version';
+import { buildSubscriberFeedReadme } from '@bitcobblers/wod-wiki-engine';
 
 export interface ScaffoldFeedResult {
   /** Absolute path of the created feed root. */
@@ -210,7 +211,17 @@ export function scaffoldFeed(name: string, opts: { cwd?: string } = {}): Scaffol
     ['.github/workflows/publish-feed.yml', publishWorkflow()],
     ['markdown/notebooks/example/README.md', feedReadme(name)],
     [`markdown/notebooks/example/morning-session.md`, exampleWorkout(date)],
-    ['README.md', repoReadme(name)],
+    [
+      'README.md',
+      buildSubscriberFeedReadme({
+        name,
+        description: `A WOD Wiki workout feed compiled from plain-text Markdown notebooks.`,
+        notebooks: [{ slug: 'example', label: 'Example', count: 1 }],
+        totalNotes: 1,
+        includePublishingNote: true,
+      }),
+    ],
+    ['PUBLISHING.md', repoReadme(name)],
   ];
 
   try {
