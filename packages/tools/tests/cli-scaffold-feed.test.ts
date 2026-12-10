@@ -33,10 +33,16 @@ describe('wod init-feed', () => {
 
       const pkg = JSON.parse(readFileSync(join('my-feed', 'package.json'), 'utf8'));
       expect(pkg.name).toBe('my-feed');
+      expect(existsSync(join('my-feed', 'README.md'))).toBe(true);
+      expect(existsSync(join('my-feed', 'PUBLISHING.md'))).toBe(true);
+      expect(readFileSync(join('my-feed', 'README.md'), 'utf8')).toContain('PUBLISHING.md');
+      expect(readFileSync(join('my-feed', 'PUBLISHING.md'), 'utf8')).toContain('wod build');
 
       // The scaffold must pass the real seed compiler gates (parity + syntax).
       const result = generateSeed({ corpusRoot: join(process.cwd(), 'my-feed'), outDir: join(process.cwd(), 'dist-test') });
       expect(result.totalFiles).toBe(2);
+      expect(result.manifest.readmePath).toBe('README.md');
+      expect(existsSync(join(process.cwd(), 'dist-test', 'README.md'))).toBe(true);
       expect(result.manifest.chunks.map((c) => c.id)).toContain('notebook.example');
     });
   });

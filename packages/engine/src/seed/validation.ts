@@ -125,6 +125,9 @@ export function assertSeedManifest(value: unknown): SeedManifest {
   if (value.repositoryUrl !== undefined && (typeof value.repositoryUrl !== 'string' || !/^https:\/\//.test(value.repositoryUrl) || new URL(value.repositoryUrl).username || new URL(value.repositoryUrl).password)) {
     throw new Error('invalid seed repository URL');
   }
+  if (value.readmePath !== undefined && !isSafeRelativePath(value.readmePath)) {
+    throw new Error('invalid seed manifest metadata');
+  }
   if (value.dirty !== undefined && typeof value.dirty !== 'boolean') throw new Error('invalid seed manifest metadata');
   for (const key of ['indexBytes', 'chunkBytes']) {
     if (value[key] !== undefined && !nonnegative(value[key])) throw new Error('invalid seed manifest metadata');

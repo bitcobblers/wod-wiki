@@ -429,8 +429,12 @@ const SCRIPT = `(function () {
     return { size: best.matrix.size, modules: best.matrix.modules };
   }
 
+  function escapeAttr(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
   /** Render text as an inline SVG QR code (no external assets). */
-  function qrSvg(text) {
+  function qrSvg(text, ariaLabel) {
     var qr = qrMatrix(text);
     var margin = 4;
     var size = qr.size;
@@ -449,8 +453,9 @@ const SCRIPT = `(function () {
       }
     }
     var dim = size + margin * 2;
+    var label = escapeAttr(ariaLabel || 'Subscription QR code');
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (-margin) + ' ' + (-margin) + ' ' + dim + ' ' + dim +
-      '" shape-rendering="crispEdges" role="img" aria-label="Subscription QR code" class="qr-svg">' +
+      '" shape-rendering="crispEdges" role="img" aria-label="' + label + '" class="qr-svg">' +
       '<rect x="' + (-margin) + '" y="' + (-margin) + '" width="' + dim + '" height="' + dim + '" fill="#ffffff"/>' +
       '<path d="' + parts.join('') + '" fill="#000000"/></svg>';
   }
@@ -460,6 +465,18 @@ const SCRIPT = `(function () {
   /** The feed's own directory URL, as served. */
   function feedUrl() {
     return new URL('.', window.location.href).href;
+  }
+
+  /**
+   * Feed README & notebook review URL in WOD Wiki for computer visitors,
+   * optionally highlighting one notebook (?source=...&notebook=<slug>).
+   */
+  function feedReviewUrl(notebookId) {
+    var url = APP_ORIGIN + '/feed?source=' + encodeURIComponent(feedUrl());
+    if (notebookId) {
+      url += '&notebook=' + encodeURIComponent(String(notebookId).replace(/^notebook\\./, ''));
+    }
+    return url;
   }
 
   /**
@@ -480,18 +497,53 @@ const SCRIPT = `(function () {
   }
 
   function render(root) {
-    var feed = subscribeUrl(null);
-    each(root, '[data-subscribe-feed]', function (el) { el.setAttribute('href', feed); });
+    var currentFeedUrl = feedUrl();
+    var reviewFeed = feedReviewUrl(null);
+    each(root, '[data-feed-url]', function (el) { el.textContent = currentFeedUrl; });
+    each(root, '[data-subscribe-feed]', function (el) { el.setAttribute('href', reviewFeed); });
     each(root, '[data-subscribe-notebook]', function (el) {
-      el.setAttribute('href', subscribeUrl(el.getAttribute('data-subscribe-notebook')));
+      el.setAttribute('href', feedReviewUrl(el.getAttribute('data-subscribe-notebook')));
     });
-    each(root, '[data-qr-feed]', function (el) { el.innerHTML = qrSvg(feed); });
+    each(root, '[data-copy-feed-url]', function (el) {
+      if (el.getAttribute('data-copy-bound')) return;
+      el.setAttribute('data-copy-bound', '1');
+      var origLabel = el.textContent || 'Copy Feed URL';
+      el.addEventListener('click', function () {
+        var url = feedUrl();
+        function showCopied() {
+          el.textContent = 'Copied URL';
+          setTimeout(function () { el.textContent = origLabel; }, 1800);
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(url).then(showCopied, function () {
+            if (typeof window !== 'undefined' && typeof window.prompt === 'function') window.prompt('Copy feed URL:', url);
+          });
+        } else if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          window.prompt('Copy feed URL:', url);
+        }
+      });
+    });
+    var feedSub = subscribeUrl(null);
+    each(root, '[data-qr-feed]', function (el) {
+      try {
+        el.innerHTML = qrSvg(feedSub, el.getAttribute('data-qr-label') || 'Subscription QR code');
+      } catch (err) {
+        el.textContent = 'QR unavailable — copy feed URL to subscribe.';
+      }
+    });
     each(root, '[data-qr-notebook]', function (el) {
-      el.innerHTML = qrSvg(subscribeUrl(el.getAttribute('data-qr-notebook')));
+      try {
+        el.innerHTML = qrSvg(
+          subscribeUrl(el.getAttribute('data-qr-notebook')),
+          el.getAttribute('data-qr-label') || 'Subscription QR code'
+        );
+      } catch (err) {
+        el.textContent = 'QR unavailable — copy feed URL to subscribe.';
+      }
     });
   }
 
-  var api = { feedUrl: feedUrl, subscribeUrl: subscribeUrl, qrSvg: qrSvg, qrMatrix: qrMatrix, render: render };
+  var api = { feedUrl: feedUrl, feedReviewUrl: feedReviewUrl, subscribeUrl: subscribeUrl, qrSvg: qrSvg, qrMatrix: qrMatrix, render: render };
   window.wodFeedLanding = api;
 
   if (typeof document !== 'undefined') {

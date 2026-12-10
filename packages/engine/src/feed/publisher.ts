@@ -125,6 +125,8 @@ export interface PublishFeedOptions {
   name?: string;
   description?: string;
   repositoryUrl?: string;
+  /** Optional subscriber-facing Markdown README emitted at `README.md` (and `dist/README.md`). */
+  readme?: string;
   /** Include all user-owned notebooks even when `public` is not set (explicit CLI single-notebook publish). */
   includePrivateWhenFiltered?: boolean;
   /** Copy referenced Global Overrides (`notebook/custom`) into each published Notebook before emitting. */
@@ -235,9 +237,63 @@ export interface FeedRepositoryReadmeOptions {
   name: string;
   description?: string;
   repositoryUrl?: string;
-  notebooks?: ReadonlyArray<{ slug: string; label: string; count: number }>;
+  notebooks?: ReadonlyArray<{ slug: string; label: string; description?: string; count: number }>;
   totalNotes?: number;
   totalPublicSessions?: number;
+}
+
+/**
+ * Build a subscriber-facing feed README (`README.md` inside `dist/` and the
+ * repository root) describing what the feed publishes without coach setup steps.
+ */
+export function buildSubscriberFeedReadme(
+  options: FeedRepositoryReadmeOptions & { includePublishingNote?: boolean },
+): string {
+  const {
+    name,
+    description,
+    repositoryUrl,
+    notebooks = [],
+    totalNotes,
+    totalPublicSessions,
+    includePublishingNote = false,
+  } = options;
+
+  const summaryParts: string[] = [];
+  if (notebooks.length > 0 || totalNotes !== undefined) {
+    summaryParts.push(`${notebooks.length} ${notebooks.length === 1 ? 'notebook' : 'notebooks'}`);
+  }
+  if (totalNotes !== undefined) {
+    summaryParts.push(`${totalNotes} ${totalNotes === 1 ? 'note' : 'notes'}`);
+  }
+  if (totalPublicSessions) {
+    summaryParts.push(`${totalPublicSessions} public ${totalPublicSessions === 1 ? 'session' : 'sessions'}`);
+  }
+  const summaryLine = summaryParts.length > 0 ? `\n${summaryParts.join(' · ')}\n` : '';
+
+  const notebookLines =
+    notebooks.length > 0
+      ? notebooks
+          .map(
+            (nb) =>
+              `- **${nb.label}** — ${nb.count} ${nb.count === 1 ? 'note' : 'notes'}${nb.description ? `: ${nb.description}` : ''}`,
+          )
+          .join('\n')
+      : '- No public notebooks published yet.';
+
+  const repoLine = repositoryUrl ? `\nSource repository: [${repositoryUrl}](${repositoryUrl})\n` : '';
+  const publishingFooter = includePublishingNote
+    ? `\n---\n\n*Publishing or updating this feed? See [PUBLISHING.md](./PUBLISHING.md).*\n`
+    : '';
+
+  return `# ${name}
+
+${description ?? 'A WOD Wiki workout feed published as plain-text Markdown notebooks.'}
+${summaryLine}${repoLine}
+## Notebooks
+
+${notebookLines}
+${publishingFooter}`;
 }
 
 function parseGitHubRepoCoords(repositoryUrl?: string): { owner: string; repo: string } | null {
@@ -306,7 +362,7 @@ git push -u origin main
 **Option B — Upload in the GitHub Web UI:**
 
 1. On your new empty repository page, click **uploading an existing file**.
-2. Drag and drop the contents of this folder (including \`markdown/\`, \`dist/\`, \`package.json\`, \`README.md\`, and \`.github/\`).
+2. Drag and drop the contents of this folder (including \`markdown/\`, \`dist/\`, \`package.json\`, \`README.md\`, \`PUBLISHING.md\`, and \`.github/\`).
 3. Commit directly to the \`main\` branch.
 
 ### 3. Enable GitHub Pages
@@ -361,11 +417,13 @@ ${notebookLines}
 `;
 }
 
+export const buildFeedPublishingGuide = buildFeedRepositoryReadme;
+
 function repoReadmeMarkdown(
   name: string,
   description?: string,
   repositoryUrl?: string,
-  notebooks?: ReadonlyArray<{ slug: string; label: string; count: number }>,
+  notebooks?: ReadonlyArray<{ slug: string; label: string; description?: string; count: number }>,
   totalNotes?: number,
   totalPublicSessions?: number,
 ): string {
@@ -1455,6 +1513,7 @@ export async function publishFeedFromStorage(
     landingNotebooks.push({
       id: chunkId,
       label: group.label,
+      ...(group.description ? { description: group.description } : {}),
       notes: landingNotes,
     });
   }
@@ -1556,10 +1615,28 @@ export async function publishFeedFromStorage(
       : undefined;
 
   const feedName = options.name ?? 'My Published Feed';
+  const readmeNotebooks = manifestNotebooks.map((nb) => ({
+    slug: notebookSlugForChunkId(nb.notebookId) ?? nb.notebookId,
+    label: nb.label,
+    ...(nb.description ? { description: nb.description } : {}),
+    count: nb.count,
+  }));
+  const subscriberReadme = options.readme?.trim()
+    ? options.readme
+    : buildSubscriberFeedReadme({
+        name: feedName,
+        description: options.description,
+        repositoryUrl: safeRepoUrl,
+        notebooks: readmeNotebooks,
+        totalNotes,
+        totalPublicSessions,
+      });
+
   const manifest: SeedManifest = {
     name: feedName,
     ...(options.description ? { description: options.description } : {}),
     ...(safeRepoUrl ? { repositoryUrl: safeRepoUrl } : {}),
+    readmePath: 'README.md',
     schema: SEED_SCHEMA,
     version: nextVersion,
     versionLabel: `v${nextVersion}`,
@@ -1569,6 +1646,8 @@ export async function publishFeedFromStorage(
     notebooks: manifestNotebooks,
   };
   assertSeedManifest(manifest);
+
+  await tree.write(`${artifactPrefix}README.md`, encodeUtf8(subscriberReadme));
 
   const totalMs = Math.max(1, Date.now() - t0);
   const landingHtml = renderFeedLandingHtml({
@@ -1587,14 +1666,9 @@ export async function publishFeedFromStorage(
     if (!(await tree.stat('.github/workflows/publish-feed.yml'))) {
       await tree.write('.github/workflows/publish-feed.yml', encodeUtf8(repoWorkflowYaml()));
     }
-    if (!(await tree.stat('README.md'))) {
-      const readmeNotebooks = manifestNotebooks.map((nb) => ({
-        slug: notebookSlugForChunkId(nb.notebookId) ?? nb.notebookId,
-        label: nb.label,
-        count: nb.count,
-      }));
+    if (!(await tree.stat('PUBLISHING.md'))) {
       await tree.write(
-        'README.md',
+        'PUBLISHING.md',
         encodeUtf8(
           repoReadmeMarkdown(
             feedName,
@@ -1606,6 +1680,20 @@ export async function publishFeedFromStorage(
           ),
         ),
       );
+    }
+    if (!(await tree.stat('README.md'))) {
+      const rootSubscriberReadme = options.readme?.trim()
+        ? options.readme
+        : buildSubscriberFeedReadme({
+            name: feedName,
+            description: options.description,
+            repositoryUrl: safeRepoUrl,
+            notebooks: readmeNotebooks,
+            totalNotes,
+            totalPublicSessions,
+            includePublishingNote: true,
+          });
+      await tree.write('README.md', encodeUtf8(rootSubscriberReadme));
     }
   }
 

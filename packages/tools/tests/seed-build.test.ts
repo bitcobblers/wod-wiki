@@ -125,8 +125,10 @@ describe('generateSeed', () => {
         }
       }
 
-      // The HTML build report ships alongside the artifacts.
+      // The HTML build report, subscriber README, and feed landing page ship alongside the artifacts.
       expect(existsSync(join(outDir, 'report.html'))).toBe(true);
+      expect(existsSync(join(outDir, 'README.md'))).toBe(true);
+      expect(existsSync(join(outDir, 'index.html'))).toBe(true);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

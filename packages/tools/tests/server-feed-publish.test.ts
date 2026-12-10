@@ -118,12 +118,26 @@ describe('wod server live Feed publishing & /feed/* serving', () => {
       expect(manifest.version).toBe(1);
       expect(manifest.notebooks[0]?.notebookId).toBe('notebook.kettlebell');
 
-      // 6. GET /feed/ serves landing HTML with QR script
+      // 6. GET /feed/ serves landing HTML with QR script; GET /feed/README.md serves subscriber README
       const landingRes = await handler(new Request('http://localhost:3000/feed/'));
       expect(landingRes.status).toBe(200);
       const landingHtml = await landingRes.text();
       expect(landingHtml).toContain('Coach KB Feed');
-      expect(landingHtml).toContain('Subscribe to Whole Feed');
+      expect(landingHtml).toContain('Open Feed in WOD Wiki');
+      expect(landingHtml).toContain('Review Notebook in WOD Wiki');
+
+      const readmeRes = await handler(new Request('http://localhost:3000/feed/README.md'));
+      expect(readmeRes.status).toBe(200);
+      const readmeText = await readmeRes.text();
+      expect(readmeText).toContain('# Coach KB Feed');
+      expect(readmeText).toContain('## Notebooks');
+
+      // 6b. GET /feed?source=... falls through to SPA shell so WOD Wiki renders the Feed README review page
+      const inspectSpaRes = await handler(
+        new Request('http://localhost:3000/feed?source=https%3A%2F%2Fexample.com%2Ffeed%2F'),
+      );
+      expect(inspectSpaRes.status).toBe(200);
+      expect(await inspectSpaRes.text()).toContain('<title>SPA</title>');
 
       // 7. SPA route /feed/sport-crossfit still falls through to SPA shell without collision!
       const spaRes = await handler(new Request('http://localhost:3000/feed/sport-crossfit'));

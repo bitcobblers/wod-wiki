@@ -601,7 +601,8 @@ export function PublishFeedDialog({
             <div>
               <h4 className="text-sm font-semibold text-foreground">GitHub Pages Repository (.zip / Folder)</h4>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Export a complete repository directory with a step-by-step <code className="font-mono">README.md</code>,{' '}
+                Export a complete repository directory with a subscriber <code className="font-mono">README.md</code>, a
+                step-by-step <code className="font-mono">PUBLISHING.md</code> guide,{' '}
                 <code className="font-mono">.github/workflows/publish-feed.yml</code>, and pre-compiled{' '}
                 <code className="font-mono">dist/</code> incremental feed artifacts (<code className="font-mono">head.json</code>,
                 sharded <code className="font-mono">indexes/</code>, rolling <code className="font-mono">deltas/</code>, and
@@ -663,7 +664,7 @@ export function PublishFeedDialog({
             <ol className="list-decimal list-inside space-y-1 rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground">
               <li>Create a public GitHub repository and push or upload the unzipped directory.</li>
               <li>Enable <strong>Settings → Pages → GitHub Actions</strong> (or serve <code className="font-mono">dist/</code> directly).</li>
-              <li>Share your live URL (<code className="font-mono">https://&lt;user&gt;.github.io/&lt;repo&gt;/</code>) or open the included <code className="font-mono">README.md</code> for full commands.</li>
+              <li>Share your live URL (<code className="font-mono">https://&lt;user&gt;.github.io/&lt;repo&gt;/</code>) or open the included <code className="font-mono">PUBLISHING.md</code> for full commands.</li>
             </ol>
           </div>
         )}

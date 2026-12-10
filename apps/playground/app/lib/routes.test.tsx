@@ -51,6 +51,7 @@ import {
   feedPath,
   matchNotebookItem,
   matchFeedDetail,
+  isFeedInspectPath,
   isPlaygroundNotePath,
   isDayPath,
   isTrackerPath,
@@ -182,6 +183,13 @@ describe('path builders', () => {
 
   it('feedPath encodes slug', () => {
     expect(feedPath('my feed')).toBe('/feed/my%20feed')
+  })
+
+  it('isFeedInspectPath matches /feed and /feed/ only', () => {
+    expect(isFeedInspectPath('/feed')).toBe(true)
+    expect(isFeedInspectPath('/feed/')).toBe(true)
+    expect(isFeedInspectPath('/feed/core')).toBe(false)
+    expect(isFeedInspectPath('/feeds')).toBe(false)
   })
 
   it('notebookItemPath encodes all segments, keeping a dated item split', () => {

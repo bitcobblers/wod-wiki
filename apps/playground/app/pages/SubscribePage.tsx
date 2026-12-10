@@ -43,7 +43,8 @@ export function SubscribePage() {
   const navigate = useNavigate();
 
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const initialTarget = params.get('source') ?? params.get('feed');
+  const initialTarget = params.get('source') ?? params.get('url') ?? params.get('feed');
+  const initialNotebook = params.get('notebook')?.trim().replace(/^notebook\./, '') || null;
   const [urlInput, setUrlInput] = useState(() => initialTarget ?? '');
   const [probingParam, setProbingParam] = useState<string | null>(() => initialTarget);
   const [probing, setProbing] = useState<boolean>(() => isProbableTarget(initialTarget));
@@ -133,10 +134,13 @@ export function SubscribePage() {
         aria-label="Subscribe navigation"
         className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6"
       >
-        <div className="flex items-center gap-2 text-sm font-semibold">
+        <Link
+          to={ROUTE_PATTERNS.home}
+          className="flex items-center gap-2 text-sm font-semibold text-foreground no-underline hover:text-primary transition-colors"
+        >
           <Rss className="size-4 text-primary" aria-hidden="true" />
-          <span>WOD Wiki Feeds</span>
-        </div>
+          <span>WOD Wiki</span>
+        </Link>
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <Link
             to={ROUTE_PATTERNS.feeds}
@@ -172,6 +176,37 @@ export function SubscribePage() {
           </p>
         </div>
 
+        {probingParam && registeredMatch ? (
+          <FeedInspectCard
+            registeredFeed={registeredMatch}
+            initialNotebookSlug={initialNotebook}
+            testId={TEST_IDS.REGISTERED_FEED_INTAKE_CARD}
+            subscribeButtonTestId={TEST_IDS.REGISTERED_FEED_SUBSCRIBE_BTN}
+            previewHref={feedPath(registeredMatch.id)}
+            cancelLabel="Decline"
+            onCancel={() => navigate(ROUTE_PATTERNS.feeds)}
+            onSubscribed={(feedId) =>
+              navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
+            }
+            onProbingChange={handleProbingChange}
+            onBusyChange={setCardBusy}
+            probeNonce={probeNonce}
+          />
+        ) : probingParam ? (
+          <FeedIntakeBanner
+            feedParam={probingParam}
+            initialNotebookSlug={initialNotebook}
+            showUrlInputWhenInvalid={false}
+            onDismiss={() => navigate(ROUTE_PATTERNS.feeds)}
+            onSubscribed={(feedId) =>
+              navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
+            }
+            onProbingChange={handleProbingChange}
+            onBusyChange={setCardBusy}
+            probeNonce={probeNonce}
+          />
+        ) : null}
+
         <section className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h2 className="text-sm font-semibold text-foreground">Inspect a Feed URL</h2>
           <form onSubmit={handleUrlSubmit} className="flex flex-col sm:flex-row gap-2">
@@ -202,35 +237,6 @@ export function SubscribePage() {
             </Button>
           </form>
         </section>
-
-        {probingParam && registeredMatch ? (
-          <FeedInspectCard
-            registeredFeed={registeredMatch}
-            testId={TEST_IDS.REGISTERED_FEED_INTAKE_CARD}
-            subscribeButtonTestId={TEST_IDS.REGISTERED_FEED_SUBSCRIBE_BTN}
-            previewHref={feedPath(registeredMatch.id)}
-            cancelLabel="Decline"
-            onCancel={() => navigate(ROUTE_PATTERNS.feeds)}
-            onSubscribed={(feedId) =>
-              navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
-            }
-            onProbingChange={handleProbingChange}
-            onBusyChange={setCardBusy}
-            probeNonce={probeNonce}
-          />
-        ) : probingParam ? (
-          <FeedIntakeBanner
-            feedParam={probingParam}
-            showUrlInputWhenInvalid={false}
-            onDismiss={() => navigate(ROUTE_PATTERNS.feeds)}
-            onSubscribed={(feedId) =>
-              navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
-            }
-            onProbingChange={handleProbingChange}
-            onBusyChange={setCardBusy}
-            probeNonce={probeNonce}
-          />
-        ) : null}
 
         {!probingParam && catalogFeeds.length > 0 && (
           <section className="space-y-3">
