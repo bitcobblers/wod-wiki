@@ -675,5 +675,12 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
     expect(html).toContain('href="https://wod.wiki/feed"');
     expect(html).toContain('data-qr-label="QR code to subscribe to Garage &amp; Gym"');
     expect(html).toContain('data-qr-label="QR code to subscribe to Strength"');
+    expect(html).toContain('data-copy-feed-url');
+    expect(html).toContain('<div class="table-scroll">');
+    expect(html).toContain('@media print');
+    expect(html).not.toContain('<p class="subscribe-row">');
+    // Whole-feed QR renders directly inside .qr-plate (not hidden inside <details class="qr">)
+    expect(html).not.toContain('<details class="qr">');
+    expect(html).toMatch(/<div class="qr-plate">\s*<div class="qr-slot" data-qr-feed/);
   });
 });
