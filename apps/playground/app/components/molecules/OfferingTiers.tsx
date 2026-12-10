@@ -301,7 +301,7 @@ export function OfferingTiers({ index = '04' }: { index?: string } = {}) {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
             {/* Box 1: Sandbox (soft Mineral Slate header band) */}
             <article className="flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card">
-              <div className="border-b border-border/50 bg-primary/15 px-5 py-4 text-foreground">
+              <div className="border-b border-border/50 bg-primary/15 dark:bg-muted px-5 py-4 text-foreground">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <HardDrive className="size-5 shrink-0 text-primary" aria-hidden />

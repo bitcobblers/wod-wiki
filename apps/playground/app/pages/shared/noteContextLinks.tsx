@@ -1190,14 +1190,39 @@ export interface LazyBodyCandidate {
   retention?: string;
   bodyVersion?: number;
   sourceRevision?: number;
+  seedVersion?: number;
+  upstreamStatus?: string;
   feedOrigin?: string;
   seedOrigin?: string;
   tags?: readonly string[];
 }
 
 /**
+ * True when a cached/pinned feed note body version lags behind the synced
+ * upstream `seedVersion` (falling back to `sourceRevision` when `seedVersion`
+ * is unset). Preserved bodies on unsubscribed/removed feeds are never treated
+ * as stale so their immutable local copy remains readable offline.
+ */
+export function isLazyBodyStale(note: LazyBodyCandidate | null | undefined): boolean {
+  if (!note) return false
+  if (
+    (note.upstreamStatus === 'unsubscribed' || note.upstreamStatus === 'removed') &&
+    (note.rawContent ?? '').trim().length > 0
+  ) {
+    return false
+  }
+  const targetVersion =
+    typeof note.seedVersion === 'number' ? note.seedVersion : note.sourceRevision
+  return (
+    typeof note.bodyVersion === 'number' &&
+    typeof targetVersion === 'number' &&
+    note.bodyVersion < targetVersion
+  )
+}
+
+/**
  * True when a feed/seed note needs lazy body hydration on open:
- * either `retention === 'indexed'` with empty body, or `bodyVersion < sourceRevision`.
+ * either `retention === 'indexed'` with empty body, or stale cached body.
  */
 export function needsLazyBodyHydration(note: LazyBodyCandidate | null | undefined): boolean {
   if (!note) return false
@@ -1207,15 +1232,14 @@ export function needsLazyBodyHydration(note: LazyBodyCandidate | null | undefine
     note.retention === 'indexed' ||
     note.retention === 'cached'
   if (!isExternal) return false
-  if (note.retention === 'indexed' && !(note.rawContent ?? '').trim()) return true
   if (
-    typeof note.bodyVersion === 'number' &&
-    typeof note.sourceRevision === 'number' &&
-    note.bodyVersion < note.sourceRevision
+    (note.upstreamStatus === 'unsubscribed' || note.upstreamStatus === 'removed') &&
+    (note.rawContent ?? '').trim().length > 0
   ) {
-    return true
+    return false
   }
-  return false
+  if (note.retention === 'indexed' && !(note.rawContent ?? '').trim()) return true
+  return isLazyBodyStale(note)
 }
 
 export interface IndexedSummaryMetricLine {

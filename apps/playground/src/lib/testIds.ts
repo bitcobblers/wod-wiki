@@ -530,6 +530,7 @@ export const TEST_IDS = {
   EXPLORER_EXCLUDED_CATALOG: 'explorer-excluded-catalog',
   STREAM_EXCLUDED_CATALOG: 'stream-excluded-catalog',
   STREAM_EXCLUDED_PLAYGROUND: 'stream-excluded-playground',
+  STREAM_FLAT_CONTENT: 'stream-flat-content',
   SESSION_DELETE_CONFIRM: 'session-delete-confirm',
   PIPELINE_EXCLUDED_UNDATED: 'pipeline-excluded-undated',
   PIPELINE_EXCLUDED_CATALOG: 'pipeline-excluded-catalog',

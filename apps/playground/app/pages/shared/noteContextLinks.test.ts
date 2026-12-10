@@ -26,7 +26,9 @@ import {
   effortUsageLinks,
   EMPTY_NOTE_CONTEXT,
   equipmentLinks,
+  isLazyBodyStale,
   MAX_RELATED,
+  needsLazyBodyHydration,
   noteLinkPath,
   noteOwnership,
   notesFacetFilterPath,
@@ -627,5 +629,79 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
         'Fran · v1:Pinned',
       ])
     }
+  })
+
+  it('needsLazyBodyHydration and isLazyBodyStale respect seedVersion and preserved unsubscribed bodies', () => {
+    expect(
+      needsLazyBodyHydration({
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        retention: 'session-pinned',
+        sourceRevision: 2,
+        seedVersion: 1,
+        bodyVersion: 1,
+        rawContent: '# Hero',
+      }),
+    ).toBe(false)
+
+    expect(
+      isLazyBodyStale({
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        retention: 'session-pinned',
+        sourceRevision: 2,
+        seedVersion: 1,
+        bodyVersion: 1,
+        rawContent: '# Hero',
+      }),
+    ).toBe(false)
+
+    expect(
+      needsLazyBodyHydration({
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        retention: 'cached',
+        sourceRevision: 2,
+        seedVersion: 2,
+        bodyVersion: 1,
+        rawContent: '# V1',
+      }),
+    ).toBe(true)
+
+    expect(
+      needsLazyBodyHydration({
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        retention: 'session-pinned',
+        upstreamStatus: 'unsubscribed',
+        sourceRevision: 2,
+        seedVersion: 2,
+        bodyVersion: 1,
+        rawContent: '# Hero',
+      }),
+    ).toBe(false)
+
+    expect(
+      isLazyBodyStale({
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        retention: 'session-pinned',
+        upstreamStatus: 'unsubscribed',
+        sourceRevision: 2,
+        seedVersion: 2,
+        bodyVersion: 1,
+        rawContent: '# Hero',
+      }),
+    ).toBe(false)
+
+    expect(
+      needsLazyBodyHydration({
+        feedOrigin: 'feed',
+        retention: 'cached',
+        sourceRevision: 2,
+        bodyVersion: 1,
+        rawContent: '# V1',
+      }),
+    ).toBe(true)
   })
 })

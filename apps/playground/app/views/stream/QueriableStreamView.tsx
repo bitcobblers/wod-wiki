@@ -3028,7 +3028,7 @@ export function QueriableStreamView({
           {/* Undated Shelf (Sessions or Curated Workouts) */}
           {/* Grouped Progressive Stream (or flat list for inherently undated catalog routes) */}
           {groupDims.length === 0 && batchedVisible.length > 0 ? (
-            <div className="divide-y divide-border/30" data-testid="stream-flat-content">
+            <div className="divide-y divide-border/30" data-testid={TEST_IDS.STREAM_FLAT_CONTENT}>
               {batchedVisible.map(entry =>
                 renderStreamLibraryRow(entry, {
                   tone: 'secondary',

@@ -179,13 +179,14 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     await expect(page).toHaveURL(/\/notebooks\?q=(:|%3A)notebook\{feed(:|%3A)peer-kettlebell-feed/i);
     await app.feeds.waitForReady();
 
-    // Zero bulk import: upstream note is not yet stored in IndexedDB
-    expect(await getNoteContentByRouteId(page, peer.noteIds[0]!)).toBeNull();
+    // Zero bulk import: upstream note is stored only as an indexed metadata stub with empty rawContent
+    expect(await getNoteContentByRouteId(page, peer.noteIds[0]!)).toBe('');
 
-    // Open remote Notebook preview, clone via Clone to My Notes dialog, then verify on-demand single-workout viewing
+    // Open subscribed Feed Notebook stream (WQL Ready · Lazy Body) and verify lazy-body row + Clone to My Notes dialog
     await app.goto('/notebook/kettlebell-club?feed=peer-kettlebell-feed');
-    await expect(page.getByTestId(TEST_IDS.REMOTE_NOTEBOOK_PREVIEW_BANNER)).toBeVisible();
+    await expect(page.getByText('WQL Ready · Lazy Body')).toBeVisible();
     const stream = page.getByTestId(TEST_IDS.STREAM_VIEW);
+    await expect(stream.getByTestId(TEST_IDS.LAZY_BODY_PILL).first()).toContainText('Lazy Body');
     await expect(stream.getByText('KB Day 1').first()).toBeVisible();
 
     const cloneBtn = stream.locator('[data-testid^="row-clone-remote-"]').first();
@@ -203,7 +204,7 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     const remotePeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
     await expect(remotePeek).toBeVisible({ timeout: 15_000 });
     await remotePeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
-    await expect(page).toHaveURL(/\/notebook\/kettlebell-club\/day-1\?feed=peer-kettlebell-feed/);
+    await expect(page).toHaveURL(/\/notebook\/kettlebell-club\/day-1(?:\?feed=peer-kettlebell-feed)?$/);
     await expect(page.locator('.cm-content').first()).toContainText('100 Kettlebell Swings', { timeout: 15_000 });
     await expect(page.getByText(/Feed · Read-only/i).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start / Log Workout', exact: true })).toBeVisible();

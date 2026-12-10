@@ -3142,7 +3142,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
     })
     expect(screen.getByTestId('stream-query-status').textContent).not.toContain('by date')
     expect(screen.queryByTestId('date-group-undated')).toBeNull()
-    expect(screen.getByTestId('stream-flat-content')).toBeDefined()
+    expect(screen.getByTestId(TEST_IDS.STREAM_FLAT_CONTENT)).toBeDefined()
     expect(screen.getByText('Kettlebell')).toBeDefined()
 
     // Explicit grouping still groups cleanly

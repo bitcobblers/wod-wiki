@@ -40,5 +40,5 @@ Given a peer Feed ('Peer Kettlebell Feed') publishing Notebook 'Kettlebell Club'
 
 1. Athlete opens '/subscribe?source=<peer-feed-url>' and clicks default index-first 'Subscribe' without checking 'Download for offline'.
 2. Athlete opens '/notebook/kettlebell-club?feed=peer-kettlebell-feed', clicks the row clone button (`row-clone-remote-*`) and confirms the `Clone to My Notes` dialog (`#clone-target-notebook` -> `Clone to Notebook`), then clicks 'KB Day 1' to view it on demand.
-- expect: Step 1 redirects to `/notebooks?q=:notebook{feed:peer-kettlebell-feed}` without bulk-importing chunks (`notes` store has no local `KB Day 1` copy).
-- expect: Step 2 displays `remote-notebook-preview-banner`, confirms `Clone to My Notes` (`Cloned "KB Day 1"`), loads `/notebook/kettlebell-club/day-1?feed=peer-kettlebell-feed` on demand showing `'100 Kettlebell Swings'`, `'Feed · Read-only'`, `'Start / Log Workout'`, and `'Fork to My Notes'`, and keeps the browser console clean.
+- expect: Step 1 redirects to `/notebooks?q=:notebook{feed:peer-kettlebell-feed}` without bulk-importing chunks (`notes` store holds `KB Day 1` only as an `indexed` stub with empty `rawContent` `''`).
+- expect: Step 2 displays `WQL Ready · Lazy Body` and `Lazy Body`, confirms `Clone to My Notes` (`Cloned "KB Day 1"`), loads `/notebook/kettlebell-club/day-1` on demand showing `'100 Kettlebell Swings'`, `'Feed · Read-only'`, `'Start / Log Workout'`, and `'Fork to My Notes'`, and keeps the browser console clean.

@@ -187,7 +187,7 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     await banner.getByTestId(TEST_IDS.FEED_INTAKE_SUBSCRIBE).click();
     await expect(page).toHaveURL(/\/notebooks\?q=(:|%3A)notebook\{feed(:|%3A)e2e-readonly-run-feed\}$/i);
     await app.feeds.waitForReady();
-    expect(await getNoteContentByRouteId(page, upstreamId)).toBeNull();
+    expect(await getNoteContentByRouteId(page, upstreamId)).toBe('');
 
     // 2. Open the subscribed Feed Notebook stream (on-demand index preview) and trigger Start workout from row overflow.
     await app.notebooks.openNotebook('peer-run-source');
@@ -304,9 +304,10 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     const banner = page.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER);
     await expect(banner).toBeVisible();
     await banner.getByTestId(TEST_IDS.FEED_INTAKE_SUBSCRIBE).click();
+    await expect(page).toHaveURL(/\/notebooks\?q=(:|%3A)notebook\{feed(:|%3A)cloud-wod-feed\}$/i);
     await app.feeds.waitForReady();
-    expect(await getNoteContentByRouteId(page, cindyId)).toBeNull();
-    expect(await getNoteContentByRouteId(page, annieId)).toBeNull();
+    expect(await getNoteContentByRouteId(page, cindyId)).toBe('');
+    expect(await getNoteContentByRouteId(page, annieId)).toBe('');
 
     // 1. Open virtual cloud note in WorkoutEditorPage via remote notebook preview.
     await app.goto('/notebook/cloud-wod-source?feed=cloud-wod-feed');
