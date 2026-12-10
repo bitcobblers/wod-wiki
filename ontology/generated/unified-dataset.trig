@@ -9837,7 +9837,7 @@ wod:widgetType a owl:DatatypeProperty ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-01/beat/Enter> .
 
 <https://wod.wiki/qa/journey/JRN-01/beat/Enter> a qa:Step ;
-    rdfs:label "Enter: /, /page/guide-start, /legacy" ;
+    rdfs:label "Enter: /, /page/guide-start, /page/guide-turso-sync, /page/guide-github-feeds, /legacy" ;
     qa:hasBeat qa:Enter ;
     qa:beatOrder 2 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-01/beat/Sense> .
@@ -90153,6 +90153,14 @@ code:linksToStory a owl:ObjectProperty ;
     rdfs:label "/page/guide-start" ;
     code:routePath "/page/guide-start" .
 
+<https://wod.wiki/code/route/page_guide-turso-sync> a code:Route ;
+    rdfs:label "/page/guide-turso-sync" ;
+    code:routePath "/page/guide-turso-sync" .
+
+<https://wod.wiki/code/route/page_guide-github-feeds> a code:Route ;
+    rdfs:label "/page/guide-github-feeds" ;
+    code:routePath "/page/guide-github-feeds" .
+
 <https://wod.wiki/code/route/legacy> a code:Route ;
     rdfs:label "/legacy" ;
     code:routePath "/legacy" .
@@ -92482,6 +92490,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/components-analytics-wql-wql
 <https://wod.wiki/qa/journey/JRN-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/root> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/page_guide-start> .
+<https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/page_guide-turso-sync> .
+<https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/page_guide-github-feeds> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/legacy> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:testId <https://wod.wiki/code/testid/jump-filters-toggle> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:testId <https://wod.wiki/code/testid/landing-collapse-stage> .

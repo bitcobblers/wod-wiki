@@ -1,7 +1,7 @@
 ---
 domain: journal
 specFile: e2e/live-app/cold-boot-and-home-tour.e2e.ts
-routes: [/, /page/guide-start, /legacy]
+routes: [/, /page/guide-start, /page/guide-turso-sync, /page/guide-github-feeds, /legacy]
 personas: [Visitor, Athlete]
 viewports: [desktop, mobile-375]
 priority: P0-gate
@@ -22,14 +22,14 @@ Given a Visitor arriving at '/' on both 1280×900 desktop and 375×812 mobile:
 - expect: Step 2 opens and navigates the desktop peeking carousel cleanly, collapses back to the 3-slice triptych, and streams emitted records into `landing-data-record-count` with zero console errors.
 - expect: Step 3 places `landing-mobile-runtime-bar` below `landing-mobile-carousel` (thumb-reachable on load), passes 44×44px touch-target verification on `landing-mobile-runtime-primary`, and streams records cleanly on tap.
 
-### Scenario 2: Wod Wiki University outline scrolls to the 9 alternating guide cards, opens `/page/guide-start`, and preserves `/legacy` ADR-0010 boundary
+### Scenario 2: Wod Wiki University outline scrolls to the 11 alternating guide cards, opens `/page/guide-start`, `/page/guide-turso-sync`, `/page/guide-github-feeds`, and preserves `/legacy` ADR-0010 boundary
 
 Given a Visitor on '/' at desktop viewport:
 
 1. Visitor clicks 'Wod Wiki University' in the right-rail page outline and opens the walkthrough lightbox from the first guide card thumbnail (`guide-watch`), then closes it.
-2. Visitor opens '/page/guide-start' directly, then visits '/legacy'.
-- expect: Step 1 scrolls `tour-section-university` into view listing 9 alternating-side guide chapters starting with 'First Workout' and toggles `youtube-lightbox`.
-- expect: Step 2 renders the corpus-backed 'First Workout' heading on `/page/guide-start` and renders `/legacy` ('Build and preview widget-driven workout pages.') without Home Tour onboarding banners (`Step 1 of N` or 'Getting started') or console errors.
+2. Visitor opens '/page/guide-start', '/page/guide-turso-sync', and '/page/guide-github-feeds', then visits '/legacy'.
+- expect: Step 1 scrolls `tour-section-university` into view listing 11 alternating-side guide chapters starting with 'First Workout', exposes links to `/page/guide-turso-sync` and `/page/guide-github-feeds`, and toggles `youtube-lightbox`.
+- expect: Step 2 renders the corpus-backed headings on `/page/guide-start` ('First Workout'), `/page/guide-turso-sync` ('Turso Backup & Sync'), and `/page/guide-github-feeds` ('Publish Feeds on GitHub'), and renders `/legacy` ('Build and preview widget-driven workout pages.') without Home Tour onboarding banners (`Step 1 of N` or 'Getting started') or console errors.
 
 ### Scenario 3: Home Tour meets WCAG 2.0 / 2.1 Level A and AA accessibility rules on desktop and 375×812 mobile
 

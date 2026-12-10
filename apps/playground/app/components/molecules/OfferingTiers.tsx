@@ -457,7 +457,7 @@ export function OfferingTiers({ index = '04' }: { index?: string } = {}) {
                     {activeMode === 'api' ? 'Active' : 'Docker · CLI'}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs opacity-85">
+                <p className="mt-1.5 text-xs">
                   Run via Docker or local CLI with your own database, LLM tools, and public notes.
                 </p>
               </div>

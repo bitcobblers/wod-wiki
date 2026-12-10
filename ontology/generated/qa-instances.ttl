@@ -7336,7 +7336,7 @@
     qa:nextStep <https://wod.wiki/qa/journey/JRN-01/beat/Enter> .
 
 <https://wod.wiki/qa/journey/JRN-01/beat/Enter> a qa:Step ;
-    rdfs:label "Enter: /, /page/guide-start, /legacy" ;
+    rdfs:label "Enter: /, /page/guide-start, /page/guide-turso-sync, /page/guide-github-feeds, /legacy" ;
     qa:hasBeat qa:Enter ;
     qa:beatOrder 2 ;
     qa:nextStep <https://wod.wiki/qa/journey/JRN-01/beat/Sense> .

@@ -68107,6 +68107,14 @@
     rdfs:label "/page/guide-start" ;
     code:routePath "/page/guide-start" .
 
+<https://wod.wiki/code/route/page_guide-turso-sync> a code:Route ;
+    rdfs:label "/page/guide-turso-sync" ;
+    code:routePath "/page/guide-turso-sync" .
+
+<https://wod.wiki/code/route/page_guide-github-feeds> a code:Route ;
+    rdfs:label "/page/guide-github-feeds" ;
+    code:routePath "/page/guide-github-feeds" .
+
 <https://wod.wiki/code/route/legacy> a code:Route ;
     rdfs:label "/legacy" ;
     code:routePath "/legacy" .

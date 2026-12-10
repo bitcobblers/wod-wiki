@@ -2150,6 +2150,8 @@ wod:Query bridge:story <https://wod.wiki/code/story/components-analytics-wql-wql
 <https://wod.wiki/qa/journey/JRN-01> bridge:webMcpTool <https://wod.wiki/code/tool/act> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/root> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/page_guide-start> .
+<https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/page_guide-turso-sync> .
+<https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/page_guide-github-feeds> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:route <https://wod.wiki/code/route/legacy> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:testId <https://wod.wiki/code/testid/jump-filters-toggle> .
 <https://wod.wiki/qa/journey/JRN-01> bridge:testId <https://wod.wiki/code/testid/landing-collapse-stage> .

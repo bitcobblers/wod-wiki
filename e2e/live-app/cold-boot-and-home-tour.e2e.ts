@@ -116,7 +116,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     });
   }
 
-  test('Wod Wiki University outline scrolls to the 9 alternating guide cards, /page/guide-start renders, and /legacy preserves ADR-0010 boundary', async ({
+  test('Wod Wiki University outline scrolls to the 11 alternating guide cards, guide routes render, and /legacy preserves ADR-0010 boundary', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -135,8 +135,10 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       .toBeLessThan(250);
 
     const cards = section.locator('ul > li');
-    await expect(cards).toHaveCount(9);
+    await expect(cards).toHaveCount(11);
     await expect(cards.first().getByRole('link', { name: 'First Workout' })).toBeVisible();
+    await expect(page.locator('a[href="/page/guide-turso-sync"]').first()).toBeVisible();
+    await expect(page.locator('a[href="/page/guide-github-feeds"]').first()).toBeVisible();
 
     const thumbLeftOfText = async (idx: number): Promise<boolean> => {
       const card = cards.nth(idx);
@@ -154,6 +156,12 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
 
     await app.goto('/page/guide-start');
     await expect(page.getByRole('heading', { name: 'First Workout', exact: true }).first()).toBeVisible();
+
+    await app.goto('/page/guide-turso-sync');
+    await expect(page.getByRole('heading', { name: 'Turso Backup & Sync', exact: true }).first()).toBeVisible();
+
+    await app.goto('/page/guide-github-feeds');
+    await expect(page.getByRole('heading', { name: 'Publish Feeds on GitHub', exact: true }).first()).toBeVisible();
 
     // ADR-0010 boundary: /legacy renders the classic playground landing without Home Tour onboarding UI
     await app.goto('/legacy');
