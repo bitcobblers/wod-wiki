@@ -24,6 +24,31 @@ import { getStorageUpdate, subscribeStorageUpdate } from '@/services/storage/sto
 
 const root = createRoot(document.getElementById('root')!);
 
+/** Ensure the deferred app stylesheet finishes applying before mounting full React routes. */
+function whenStylesheetReady(): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  const link = document.querySelector<HTMLLinkElement>('link[data-app-css="1"]');
+  if (!link || link.dataset.loaded === '1' || link.media === 'all') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      link.removeEventListener('load', finish);
+      link.removeEventListener('error', finish);
+      link.media = 'all';
+      link.dataset.loaded = '1';
+      resolve();
+    };
+    const timer = window.setTimeout(finish, 4000);
+    link.addEventListener('load', finish, { once: true });
+    link.addEventListener('error', finish, { once: true });
+  });
+}
+
 /** Open the local data plane before starting optional background sync. */
 function BootGate() {
   const [ready, setReady] = useState(false);
@@ -35,7 +60,7 @@ function BootGate() {
   useEffect(() => {
     let cancelled = false;
     let cleanupSync: (() => void) | undefined;
-    whenStorageReady()
+    Promise.all([whenStorageReady(), whenStylesheetReady()])
       .then(() => hydrateFeedStateFromStorage(storageService.storage))
       .then(() => (remotePrefsMode ? hydrateMetaPrefs() : undefined))
       // Notebook plane setup is optional at boot — a failure here must not
@@ -77,6 +102,48 @@ function BootGate() {
     return <StorageUpdateScreen />;
   }
   if (!ready) {
+    if (typeof window !== 'undefined' && window.location.pathname === '/') {
+      return (
+        <div
+          role="status"
+          style={{
+            minHeight: '100svh',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.75rem',
+            padding: '1.5rem 1.25rem',
+            textAlign: 'center',
+            fontFamily: 'system-ui,-apple-system,sans-serif',
+          }}
+        >
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 'clamp(24px,3.1vw,40px)',
+              fontWeight: 700,
+              lineHeight: 1.08,
+              letterSpacing: '-0.03em',
+              color: 'inherit',
+            }}
+          >
+            Write it. Time it. Track it. Own it.
+          </h1>
+          <p
+            style={{
+              margin: 0,
+              maxWidth: '42rem',
+              fontSize: '15px',
+              lineHeight: 1.375,
+              opacity: 0.7,
+            }}
+          >
+            Markdown workouts that run on a live clock and log queryable splits.
+          </p>
+        </div>
+      );
+    }
     return (
       <div role="status" className="flex min-h-dvh items-center justify-center text-muted-foreground">
         Opening local library…

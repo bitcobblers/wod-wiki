@@ -21,6 +21,14 @@
       } catch (e) { /* storage blocked — ThemeProvider still applies post-mount */ }
     })();
   </script>
+  <style>
+    html, body { margin: 0; background-color: #ffffff; color: #18181b; }
+    html.dark, html.dark body { background-color: #18181b; color: #f4f4f5; }
+    @media (min-width: 1024px) {
+      html { background-color: #f4f4f5; }
+      html.dark { background-color: #09090b; }
+    }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual" />
   <title>Wod.Wiki</title>
   <meta name="description" content="Wod.Wiki — write, run, and analyze your workouts. Query and explore your training data." />

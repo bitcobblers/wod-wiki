@@ -158,6 +158,32 @@ const castPreloadPlugin: Plugin = {
     },
 };
 
+const nonBlockingCssPlugin: Plugin = {
+    name: 'non-blocking-app-css',
+    apply: 'build',
+    transformIndexHtml: {
+        order: 'post',
+        handler(html, ctx) {
+            if (ctx.path.includes('receiver')) {
+                return html;
+            }
+            const styleTags: string[] = [];
+            const stripped = html.replace(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>\s*/gi, (_match, href: string) => {
+                styleTags.push(
+                    `<link rel="preload" as="style" crossorigin href="${href}">`,
+                    `<link rel="stylesheet" crossorigin href="${href}" media="print" data-app-css="1" onload="this.media='all';this.dataset.loaded='1'" onerror="this.media='all';this.dataset.loaded='1'">`,
+                    `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`,
+                );
+                return '';
+            });
+            if (styleTags.length === 0) {
+                return html;
+            }
+            return stripped.replace(/(<script\b[^>]*type="module")/i, `${styleTags.join('\n  ')}\n  $1`);
+        },
+    },
+};
+
 export default defineConfig({
     root: import.meta.dirname,
     envDir: projectRoot,
@@ -178,7 +204,7 @@ export default defineConfig({
         // runtime then always consults their manifest.
         __FEED_VERSIONS__: JSON.stringify(seedManifestVersions()),
     },
-    plugins: [react(), receiverRedirectPlugin, seedFilesPlugin, versionManifestPlugin, castPreloadPlugin],
+    plugins: [react(), receiverRedirectPlugin, seedFilesPlugin, versionManifestPlugin, castPreloadPlugin, nonBlockingCssPlugin],
     resolve: {
         dedupe: ['react', 'react-dom', ...CODEMIRROR_SINGLETON_DEPS],
         alias: [
@@ -227,6 +253,7 @@ export default defineConfig({
         outDir: 'dist',
         emptyOutDir: true,
         sourcemap: true,
+        modulePreload: false,
         rollupOptions: {
             input: {
                 main: resolve(import.meta.dirname, 'index.html'),
@@ -259,6 +286,9 @@ export default defineConfig({
                         /\/node_modules\/(recharts|d3-[^/]+|@reduxjs\/toolkit|react-redux|reselect|redux|decimal\.js-light|es-toolkit|immer|victory-vendor)\//.test(id)
                     ) {
                         return 'vendor-recharts';
+                    }
+                    if (/\/node_modules\/(@ui-sdk|@radix-ui|@floating-ui|nuqs)\//.test(id)) {
+                        return 'vendor-ui';
                     }
                     return undefined;
                 },

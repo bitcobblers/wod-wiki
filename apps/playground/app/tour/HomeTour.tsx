@@ -38,9 +38,20 @@ function LandingShowcaseFallback() {
     <div
       role="status"
       aria-label="Loading interactive workout showcase"
-      className="flex h-[min(49dvh,412px)] min-h-[348px] w-full items-center justify-center rounded-2xl border border-border/60 bg-card/40 text-xs text-muted-foreground lg:h-[520px]"
+      className="flex w-full flex-col gap-2"
     >
-      Loading interactive workout…
+      <div className="flex h-[min(49dvh,412px)] min-h-[348px] w-full items-center justify-center rounded-2xl border border-border/60 bg-card/40 text-xs text-muted-foreground lg:h-[520px]">
+        Loading interactive workout…
+      </div>
+      <div className="flex items-center justify-center gap-1.5 pt-1 lg:hidden" aria-hidden="true">
+        <span className="h-1.5 w-6 rounded-full bg-border" />
+        <span className="h-1.5 w-2 rounded-full bg-border" />
+        <span className="h-1.5 w-2 rounded-full bg-border" />
+      </div>
+      <div
+        aria-hidden="true"
+        className="h-[62px] w-full rounded-xl border border-border/60 bg-card/40 lg:hidden"
+      />
     </div>
   )
 }
