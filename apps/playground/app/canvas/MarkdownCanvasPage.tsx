@@ -85,12 +85,14 @@ export function MarkdownCanvasPage({
   const isGuide = page.type === 'guide' || route.startsWith('/page/guide-')
   useScrollTelemetry(isGuide ? route : undefined)
 
+  const viewDef = sections.find((s) => s.view)?.view ?? null
   const isCollection = route.startsWith('/notebook/')
-  // Live syntax guides render their content sections as grouped parallax
-  // runways (GuideRunwayGroups over the shared RunwayShell). Collections and
-  // every other canvas page keep the original flowing layout.
+  // Live syntax guides with an interactive editor panel render their content
+  // sections as grouped parallax runways (GuideRunwayGroups over the shared
+  // RunwayShell). Prose-only guides (no ```view block), collections, and every
+  // other canvas page keep the clean flowing layout.
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const isGuideRunway = isGuide && !isCollection && !reducedMotion
+  const isGuideRunway = isGuide && !isCollection && !reducedMotion && !!viewDef
   const notebookSlug = isCollection ? (route.split('/').pop() ?? null) : null
 
   const handleSelectWorkout = useCallback(
@@ -110,7 +112,6 @@ export function MarkdownCanvasPage({
   const heroSection = sections[0] ?? null
   const heroHasContent = !!heroSection && (heroSection.proseChunks.some(c => c.kind === 'prose' && c.text.trim() !== '') || heroSection.buttons.length > 0)
 
-  const viewDef = sections.find((s) => s.view)?.view ?? null
   const stickyAlign = viewDef?.align ?? 'right'
   const editorWidth = viewDef?.width ?? '50%'
   const initialActiveSection = contentSections[0] ?? sections[0] ?? null

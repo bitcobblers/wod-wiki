@@ -26,8 +26,8 @@ import { TOUR_ACCENTS } from '../../tour/tourConstants'
 const REPO_URL = 'https://github.com/bitcobblers/wod-wiki'
 const FORM_URL = 'https://forms.gle/6YHpxwAJh6PAsyAQ6'
 const TURSO_SIGNUP_URL = 'https://app.turso.tech/signup'
-const TURSO_GUIDE_PATH = '/guide/turso-sync'
-const GITHUB_GUIDE_PATH = '/guide/github-feeds'
+const TURSO_GUIDE_PATH = '/page/guide-turso-sync'
+const GITHUB_GUIDE_PATH = '/page/guide-github-feeds'
 
 /** Turso brand mark (simple-icons, CC0). */
 const TURSO_ICON_PATH =

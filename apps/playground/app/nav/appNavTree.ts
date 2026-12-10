@@ -47,7 +47,7 @@ import { isGuidePinned, setGuidePinned } from '../lib/pinnedGuidesStorage'
 
 // ─── Guide chapters (Guides L1 + GuideIndexFooter) ────────────────────────────
 
-// Sidebar order for the consolidated learning guide (one pillar, nine chapters).
+// Sidebar order for the consolidated learning guide.
 const guideOrder: Record<string, number> = {
   '/page/guide-start': 0,
   '/page/guide-protocols': 1,
@@ -58,6 +58,8 @@ const guideOrder: Record<string, number> = {
   '/page/guide-dashboards': 6,
   '/page/guide-sessions': 7,
   '/page/guide-metrics-summaries': 8,
+  '/page/guide-turso-sync': 9,
+  '/page/guide-github-feeds': 10,
 }
 
 /** Guide chapters as NavItems — Guides L2 and GuideIndexFooter both consume this. */

@@ -24,6 +24,8 @@ const EXPECTED_ROUTES = [
   '/page/guide-dashboards',
   '/page/guide-sessions',
   '/page/guide-metrics-summaries',
+  '/page/guide-turso-sync',
+  '/page/guide-github-feeds',
 ] as const
 
 /** The retired routed learning pages (deleted in the 2026-10 cutover). */
@@ -61,8 +63,8 @@ function loadGuidePages(): Array<{ file: string; page: ParsedCanvasPage }> {
 describe('guide route governance', () => {
   const pages = loadGuidePages()
 
-  it('ships the consolidated guide chapters including metrics summaries', () => {
-    expect(pages.length).toBe(9)
+  it('ships the consolidated guide chapters including setup and publishing guides', () => {
+    expect(pages.length).toBe(11)
     expect(pages.map((p) => p.page?.route).sort()).toEqual([...EXPECTED_ROUTES].sort())
   })
 
@@ -76,7 +78,12 @@ describe('guide route governance', () => {
   })
 
   it('wires every editor chapter into the shared gameplay policy (chapter + run quest)', () => {
-    const dataChapter: Record<string, true> = { wql: true, dashboards: true } // reading chapters — no editor, no quests
+    const dataChapter: Record<string, true> = {
+      wql: true,
+      dashboards: true,
+      'turso-sync': true,
+      'github-feeds': true,
+    } // reading chapters — no editor, no quests
     for (const { file, page } of pages) {
       const slug = file.replace(/\.md$/, '')
       if (dataChapter[slug]) {

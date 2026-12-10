@@ -61,6 +61,14 @@ const SEMANTIC_GROUPS: Record<string, string[][]> = {
     ['frontmatter-metrics', 'tag-summaries', 'stacking-overrides'],
     ['querying-summaries', 'dependency-diagnostics', 'try-it'],
   ],
+  'turso-sync': [
+    ['how-it-works', 'create-database', 'cli-provisioning'],
+    ['connect-browser', 'manage-sync', 'try-it'],
+  ],
+  'github-feeds': [
+    ['how-feeds-work', 'export-sandbox', 'scaffold-cli'],
+    ['deploy-pages', 'share-subscribe', 'try-it'],
+  ],
 }
 
 export interface GuideGrouping {
