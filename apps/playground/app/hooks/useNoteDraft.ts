@@ -212,6 +212,19 @@ export function useNoteDraft({
     onExternalChangeRef.current?.(nextContent);
   }, [onIdentityChange]);
 
+  /** Applies an external/action-driven content mutation (e.g. "Add timer")
+   *  through the controlled editor value and flushes persistence immediately. */
+  const applyExternalContent = useCallback(async (nextContent: string): Promise<void> => {
+    const rev = Math.max(1, committedRevisionRef.current);
+    const blocks = draftRef.current.rawContent === nextContent
+      ? draftRef.current.blocks
+      : reconcileNoteBlocks(nextContent, { sourceRevision: rev, blocks: draftRef.current.blocks, registeredWidgets: KNOWN_SECTION_WIDGETS });
+    onIdentityChange({ rawContent: nextContent, blocks, sourceRevision: committedRevisionRef.current });
+    setRestoredContent(nextContent);
+    onExternalChangeRef.current?.(nextContent);
+    await saves.flush();
+  }, [onIdentityChange, saves.flush]);
+
   const restoreRevision = useCallback(async (revision: Parameters<typeof revertBlock>[1]) => {
     await saves.flush();
     const current = draftRef.current;
@@ -321,6 +334,7 @@ export function useNoteDraft({
     onBlur: saves.onBlur,
     onIdentityChange,
     onSourceMutate,
+    applyExternalContent,
     restoreRevision,
     captureForRun,
     renameTitle,

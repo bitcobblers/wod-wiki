@@ -181,6 +181,9 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
       expect(btn.disabled).toBe(true);
       expect(btn.getAttribute('aria-busy')).toBe('true');
       expect(btn.textContent).toContain('Exporting…');
+      expect(
+        screen.getAllByRole('status').some((el) => el.textContent?.includes('Exporting feed repository')),
+      ).toBe(true);
 
       await act(async () => {
         firstExport.reject(new Error('Zip stream interrupted'));
@@ -234,6 +237,9 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
           title: 'Exported wod-wiki-feed-repository.zip',
         }),
       );
+      expect(
+        screen.getAllByRole('status').some((el) => el.textContent?.includes('Feed export complete')),
+      ).toBe(true);
     } finally {
       await host.cleanup();
     }

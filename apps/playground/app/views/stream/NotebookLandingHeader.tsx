@@ -159,7 +159,11 @@ export function NotebookLandingHeader({
             >
               {title}
             </h1>
-            <Badge variant={visibilityVariant} className="gap-1 font-mono text-[11px] uppercase tracking-wider">
+            <Badge
+              variant={visibilityVariant}
+              title={caps.isBuiltIn ? 'Built-in notebook — name and slug are fixed and cannot be renamed or deleted.' : undefined}
+              className="gap-1 font-mono text-[11px] uppercase tracking-wider"
+            >
               {isPublic ? (
                 <Globe className="size-3" aria-hidden="true" />
               ) : (
@@ -170,6 +174,14 @@ export function NotebookLandingHeader({
             <span className="font-mono text-xs text-muted-foreground">
               notebook/{slug}
             </span>
+            {caps.isBuiltIn && (
+              <span
+                className="text-xs text-muted-foreground/80"
+                title="Built-in notebooks keep a fixed name and cannot be renamed or deleted."
+              >
+                · Fixed name
+              </span>
+            )}
           </div>
 
           {description && (

@@ -384,4 +384,39 @@ describe('SubscribePage (WW-013)', () => {
     const previewLink = screen.getByRole('link', { name: /Review feed README & notebooks/i });
     expect(previewLink.getAttribute('href')).toBe(`/feed?source=${encodeURIComponent(customUrl)}`);
   });
+
+  it('WW-207: exposes aria-busy and live role=status announcements when clicking Inspect & Save offline', async () => {
+    const deferred = Promise.withResolvers<ProbedFeedManifest>();
+    vi.spyOn(feedCatalogModule, 'probeFeedManifest').mockReturnValue(deferred.promise);
+
+    const host = await renderWithPlaygroundHost(<SubscribePage />, { route: '/subscribe' });
+    try {
+      const main = document.querySelector('main') as HTMLElement;
+      const inspectOfflineBtn = screen
+        .getAllByRole('button', { name: /Inspect & Save offline/i })[0] as HTMLButtonElement;
+
+      await act(async () => {
+        fireEvent.click(inspectOfflineBtn);
+      });
+
+      expect(main.getAttribute('aria-busy')).toBe('true');
+      const card = screen.getByTestId(TEST_IDS.REGISTERED_FEED_INTAKE_CARD);
+      expect(card.getAttribute('aria-busy')).toBe('true');
+      const liveRegions = screen.getAllByRole('status');
+      expect(liveRegions.some((el) => /Inspecting feed manifest|Checking published notebooks/i.test(el.textContent ?? ''))).toBe(true);
+
+      await act(async () => {
+        deferred.resolve(makeProbedManifest({ name: 'CrossFit' }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(card.getAttribute('aria-busy')).toBe('false');
+      });
+      const settledStatuses = screen.getAllByRole('status');
+      expect(settledStatuses.some((el) => /Loaded \d+ notebooks/i.test(el.textContent ?? ''))).toBe(true);
+    } finally {
+      await host.cleanup();
+    }
+  });
 });

@@ -10,13 +10,14 @@ export interface SavedNoteEditorProps extends Omit<NoteEditorProps, 'value' | 'o
   entry: HistoryRecord;
   onChange: (rawContent: string) => void;
   registerRun?: (start: ((block: ScriptBlock, resultId: string) => Promise<CapturedRun>) | null) => void;
+  registerMutate?: (mutate: ((nextContent: string) => Promise<void>) | null) => void;
 }
 
 export function SavedNoteEditor(props: SavedNoteEditorProps) {
   return <SavedNoteEditorInstance key={props.entry.id} {...props} />;
 }
 
-function SavedNoteEditorInstance({ entry, onChange, registerRun, ...props }: SavedNoteEditorProps) {
+function SavedNoteEditorInstance({ entry, onChange, registerRun, registerMutate, ...props }: SavedNoteEditorProps) {
   const draft = useNoteDraft({
     noteId: entry.id,
     initialContent: entry.rawContent,
@@ -31,6 +32,11 @@ function SavedNoteEditorInstance({ entry, onChange, registerRun, ...props }: Sav
     });
     return () => registerRun?.(null);
   }, [registerRun, draft.captureForRun]);
+
+  useEffect(() => {
+    registerMutate?.(draft.applyExternalContent);
+    return () => registerMutate?.(null);
+  }, [registerMutate, draft.applyExternalContent]);
 
   return (
     <>

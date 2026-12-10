@@ -2548,6 +2548,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
       expect(journalToggle.textContent).toContain('Make Public')
       expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeNull()
       expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+      expect(screen.getByText(/Fixed name/i)).toBeDefined()
       await act(async () => {
         fireEvent.click(journalToggle)
       })
@@ -3016,8 +3017,10 @@ describe('QueriableStreamView — query truth and retained state', () => {
     )
     const catalog = await waitFor(() => screen.getByTestId('stream-excluded-catalog'))
     expect(catalog.textContent).toContain('279 catalog items excluded')
+    expect(catalog.getAttribute('href')).toBe('/efforts')
     const playground = await waitFor(() => screen.getByTestId(TEST_IDS.STREAM_EXCLUDED_PLAYGROUND))
     expect(playground.textContent).toContain('56 playground/sample notes excluded')
+    expect(playground.getAttribute('href')).toBe('/journal?q=%3Aplayground%7B%7D')
   })
 
   it('renders Lazy Body pill on subscribed indexed notes without preview banner and prefetches on hover/focus when online', async () => {

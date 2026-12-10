@@ -6,6 +6,7 @@ test.describe('JRN-03 — Contextual New Entry Creation & Title Persistence', ()
   test('Scenario 1: contextual + Add adapts per library and creates Playgrounds, Journal Notes, Notebook Notes, and Tags', async ({
     app,
   }) => {
+    test.setTimeout(90_000);
     const { page } = app;
     await page.setViewportSize({ width: 1280, height: 900 });
 

@@ -38,6 +38,11 @@ function isProbableTarget(raw: string | null): boolean {
   return Boolean(resolveRegisteredFeed(raw) || normalizeFeedUrl(raw));
 }
 
+function probedLabel(probingParam: string | null, registeredLabel?: string): string {
+  if (!probingParam) return '';
+  return `Ready to inspect ${registeredLabel ?? probingParam}.`;
+}
+
 export function SubscribePage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -169,6 +174,13 @@ export function SubscribePage() {
         data-testid={TEST_IDS.FEED_SUBSCRIPTION_INTAKE}
         className="w-full max-w-2xl min-w-0 mx-auto flex-1 px-4 py-8 sm:px-6 space-y-6"
       >
+        <div role="status" aria-live="polite" className="sr-only">
+          {busyId
+            ? 'Subscribing to feed…'
+            : probing
+              ? 'Inspecting feed manifest…'
+              : probedLabel(probingParam, registeredMatch?.label)}
+        </div>
         <div className="space-y-1.5">
           <h1 className="text-xl font-bold tracking-tight">Subscribe to a Feed</h1>
           <p className="text-sm text-muted-foreground text-pretty max-w-prose">
