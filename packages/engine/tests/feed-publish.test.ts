@@ -682,5 +682,14 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
     // Whole-feed QR renders directly inside .qr-plate (not hidden inside <details class="qr">)
     expect(html).not.toContain('<details class="qr">');
     expect(html).toMatch(/<div class="qr-plate">\s*<div class="qr-slot" data-qr-feed/);
+    // Mineral/Arctic Frost theme, landmarks, OG metadata, and Executable Fence brand mark
+    expect(html).toContain('prefers-color-scheme: dark');
+    expect(html).toContain('<meta name="color-scheme" content="light dark"');
+    expect(html).toContain('<header class="site-header">');
+    expect(html).toContain('<main class="page-main">');
+    expect(html).toContain('<footer class="page-footer">');
+    expect(html).toContain('property="og:title"');
+    expect(html).toContain('property="og:description"');
+    expect(html).toContain('#49698d');
   });
 });
