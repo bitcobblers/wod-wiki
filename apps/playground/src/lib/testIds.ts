@@ -264,6 +264,7 @@ export const TEST_IDS = {
   NOTEBOOK_OFFLINE_BADGE: 'notebook-offline-badge',
   FEED_NOTEBOOK_AVAILABILITY_BADGE: 'feed-notebook-availability-badge',
   FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX: 'feed-notebook-offline-toggle-',
+  LAZY_BODY_CACHE_SECTION: 'lazy-body-cache-section',
   CLEAR_LAZY_CACHE_BTN: 'clear-lazy-cache-btn',
   CLEAR_LAZY_CACHE_CONFIRM_BTN: 'clear-lazy-cache-confirm-btn',
   CLEAR_LAZY_CACHE_CANCEL_BTN: 'clear-lazy-cache-cancel-btn',

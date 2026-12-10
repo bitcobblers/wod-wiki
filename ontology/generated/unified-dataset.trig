@@ -50595,7 +50595,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/canvas/guideGroups.ts#GuideGrouping" ;
     code:symbolKind "interface" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/canvas/guideGroups.ts> ;
-    code:lineHint 66 .
+    code:lineHint 74 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/canvas/guideGroups.ts#groupGuideSections> a code:Symbol ;
     rdfs:label "groupGuideSections" ;
@@ -50603,7 +50603,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/canvas/guideGroups.ts#groupGuideSections" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/canvas/guideGroups.ts> ;
-    code:lineHint 73 .
+    code:lineHint 81 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/canvas/guideGroups.ts#guideStages> a code:Symbol ;
     rdfs:label "guideStages" ;
@@ -50611,7 +50611,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/canvas/guideGroups.ts#guideStages" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/canvas/guideGroups.ts> ;
-    code:lineHint 118 .
+    code:lineHint 126 .
 
 <https://wod.wiki/code/file/apps/playground/app/canvas/GuideIndexFooter.tsx> a code:File ;
     rdfs:label "GuideIndexFooter.tsx" ;
@@ -55964,7 +55964,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/nav/appNavTree.ts#guideChildrenFrom" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/nav/appNavTree.ts> ;
-    code:lineHint 64 .
+    code:lineHint 66 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/nav/appNavTree.ts#startsWithAny> a code:Symbol ;
     rdfs:label "startsWithAny" ;
@@ -55972,7 +55972,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/nav/appNavTree.ts#startsWithAny" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/nav/appNavTree.ts> ;
-    code:lineHint 135 .
+    code:lineHint 137 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/nav/appNavTree.ts#buildAppNavTree> a code:Symbol ;
     rdfs:label "buildAppNavTree" ;
@@ -55980,7 +55980,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/nav/appNavTree.ts#buildAppNavTree" ;
     code:symbolKind "function" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/nav/appNavTree.ts> ;
-    code:lineHint 150 .
+    code:lineHint 152 .
 
 <https://wod.wiki/code/symbol/apps/playground/app/nav/appNavTree.ts#appNavTree> a code:Symbol ;
     rdfs:label "appNavTree" ;
@@ -55988,7 +55988,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/app/nav/appNavTree.ts#appNavTree" ;
     code:symbolKind "const" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/nav/appNavTree.ts> ;
-    code:lineHint 359 .
+    code:lineHint 361 .
 
 <https://wod.wiki/code/file/apps/playground/app/nav/AppRail.tsx> a code:File ;
     rdfs:label "AppRail.tsx" ;
@@ -57237,6 +57237,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/app/pages/DataSection.tsx> ;
     code:lineHint 873 .
 
+<https://wod.wiki/code/file/apps/playground/app/pages/DataSection.tsx> code:usesTestId <https://wod.wiki/code/testid/lazy-body-cache-section> .
 <https://wod.wiki/code/file/apps/playground/app/pages/DataSection.tsx> code:usesTestId <https://wod.wiki/code/testid/clear-lazy-cache-status> .
 <https://wod.wiki/code/file/apps/playground/app/pages/DataSection.tsx> code:usesTestId <https://wod.wiki/code/testid/clear-lazy-cache-btn> .
 <https://wod.wiki/code/file/apps/playground/app/pages/DataSection.tsx> code:usesTestId <https://wod.wiki/code/testid/clear-lazy-cache-confirm-btn> .
@@ -70417,7 +70418,7 @@ code:linksToStory a owl:ObjectProperty ;
     code:scipId "apps/playground/src/lib/testIds.ts#TestId" ;
     code:symbolKind "type" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> ;
-    code:lineHint 635 .
+    code:lineHint 636 .
 
 <https://wod.wiki/code/file/apps/playground/src/lib/timeUtils.test.ts> a code:File ;
     rdfs:label "timeUtils.test.ts" ;
@@ -86124,6 +86125,12 @@ code:linksToStory a owl:ObjectProperty ;
     rdfs:label "feed-notebook-offline-toggle-" ;
     code:testIdKey "FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX" ;
     code:testIdValue "feed-notebook-offline-toggle-" ;
+    code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
+
+<https://wod.wiki/code/testid/lazy-body-cache-section> a code:TestId ;
+    rdfs:label "lazy-body-cache-section" ;
+    code:testIdKey "LAZY_BODY_CACHE_SECTION" ;
+    code:testIdValue "lazy-body-cache-section" ;
     code:definedIn <https://wod.wiki/code/file/apps/playground/src/lib/testIds.ts> .
 
 <https://wod.wiki/code/testid/clear-lazy-cache-btn> a code:TestId ;

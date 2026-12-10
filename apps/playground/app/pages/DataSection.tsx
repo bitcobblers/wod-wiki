@@ -603,7 +603,7 @@ function LazyBodyCacheSection() {
   return (
     <div
       className="rounded-xl border border-border bg-card p-5 space-y-3"
-      data-testid="lazy-body-cache-section"
+      data-testid={TEST_IDS.LAZY_BODY_CACHE_SECTION}
       aria-busy={busy}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
