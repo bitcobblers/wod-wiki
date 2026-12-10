@@ -313,7 +313,11 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
   // wraps it in the CanvasPage shell when `view.shell` calls for it. Both close over
   // AppContent state, so no callback plumbing is needed. See docs/adr/app-route-view.md.
   const renderInner: Record<PageKind, () => ReactNode> = {
-    feedDetail: () => <FeedDetailPage feedSlug={decodeURIComponent(view.feedDetailMatch!)} />,
+    feedDetail: () => (
+      <FeedDetailPage
+        feedSlug={view.feedDetailMatch ? decodeURIComponent(view.feedDetailMatch) : undefined}
+      />
+    ),
     notebookItem: () => (
       <NotebookItemPage
         slug={decodeURIComponent(view.notebookItemMatch![0])}

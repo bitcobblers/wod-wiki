@@ -44,7 +44,11 @@ describe('DocumentTitleSync', () => {
     expect(document.title).toBe('Wod.Wiki - Day')
   })
 
-  it('sets the base title for /feed deep detail routes — the title names the Feed concept', () => {
+  it('sets the base title for /feed and /feed/:slug routes — the title names the Feed concept', () => {
+    renderAt('/feed?source=https%3A%2F%2Fexample.org%2Ffeed%2F')
+    expect(document.title).toBe('Wod.Wiki - Feed')
+
+    cleanup()
     renderAt('/feed/daily-wod')
     expect(document.title).toBe('Wod.Wiki - Feed')
   })

@@ -65,6 +65,7 @@ export function AppRoutes({ searchHandlerRef, canvasRouteList = [], rootUnavaila
       <Route path="/syntax" element={<SyntaxView />} />
       <Route path={ROUTE_PATTERNS.plan} element={<PlanRedirect />} />
       <Route path={ROUTE_PATTERNS.feeds} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
+      <Route path="/feed" element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.feed} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.notebooks} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
       <Route path={ROUTE_PATTERNS.notebook} element={<AppContent searchHandlerRef={searchHandlerRef} />} />

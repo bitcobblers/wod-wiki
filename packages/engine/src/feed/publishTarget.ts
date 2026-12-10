@@ -155,6 +155,7 @@ export function isAllowedFeedAssetSubpath(sub: string): boolean {
   return (
     sub === 'index.html' ||
     sub === 'manifest.json' ||
+    sub === 'README.md' ||
     sub === 'report.html' ||
     sub.startsWith('chunks/') ||
     sub.startsWith('indexes/') ||

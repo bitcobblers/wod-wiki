@@ -200,8 +200,13 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
       name: 'Self-Hosted Test Feed',
     });
     expect(published.manifest.version).toBe(1);
+    expect(published.manifest.readmePath).toBe('README.md');
     expect(published.totalNotes).toBe(1);
     expect(published.totalPublicSessions).toBe(1);
+    const serverFiles = await serverTree.list();
+    expect(serverFiles).toContain('README.md');
+    const serverReadme = decodeUtf8(await serverTree.read('README.md'));
+    expect(serverReadme).toContain('# Self-Hosted Test Feed');
 
     // 6. Immediately after publish, dirty === false
     const cleanStatus = await checkUnpublishedFeedChanges(storage, serverTree);
@@ -435,24 +440,38 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
 
     const files = await repoTree.list();
     expect(files).toContain('README.md');
+    expect(files).toContain('PUBLISHING.md');
     expect(files).toContain('package.json');
     expect(files).toContain('.github/workflows/publish-feed.yml');
     expect(files).toContain('dist/manifest.json');
+    expect(files).toContain('dist/README.md');
     expect(files).toContain('dist/index.html');
+    expect(report.manifest.readmePath).toBe('README.md');
     expect(files.some((f) => f.startsWith('markdown/notebooks/benchmarks/') && f.endsWith('.md'))).toBe(true);
     expect(files.some((f) => f.startsWith('dist/chunks/notebook.benchmarks.'))).toBe(true);
 
-    const readme = decodeUtf8(await repoTree.read('README.md'));
-    expect(readme).toContain('# Coach Benchmarks');
-    expect(readme).toContain('Weekly benchmark WODs for the gym.');
-    expect(readme).toContain('https://github.com/new');
-    expect(readme).toContain('git remote add origin https://github.com/coachalex/wod-benchmarks.git');
-    expect(readme).toContain('.github/workflows/publish-feed.yml');
-    expect(readme).toContain('dist/');
-    expect(readme).toContain('https://coachalex.github.io/wod-benchmarks/');
-    expect(readme).toContain('/subscribe?url=');
-    expect(readme).toContain('Updating Your Feed Later');
-    expect(readme).toContain('markdown/notebooks/benchmarks/');
+    const distReadme = decodeUtf8(await repoTree.read('dist/README.md'));
+    expect(distReadme).toContain('# Coach Benchmarks');
+    expect(distReadme).toContain('Weekly benchmark WODs for the gym.');
+    expect(distReadme).toContain('## Notebooks');
+    expect(distReadme).not.toContain('https://github.com/new');
+    expect(distReadme).not.toContain('git remote add origin');
+
+    const rootReadme = decodeUtf8(await repoTree.read('README.md'));
+    expect(rootReadme).toContain('# Coach Benchmarks');
+    expect(rootReadme).toContain('PUBLISHING.md');
+
+    const publishingGuide = decodeUtf8(await repoTree.read('PUBLISHING.md'));
+    expect(publishingGuide).toContain('# Coach Benchmarks');
+    expect(publishingGuide).toContain('Weekly benchmark WODs for the gym.');
+    expect(publishingGuide).toContain('https://github.com/new');
+    expect(publishingGuide).toContain('git remote add origin https://github.com/coachalex/wod-benchmarks.git');
+    expect(publishingGuide).toContain('.github/workflows/publish-feed.yml');
+    expect(publishingGuide).toContain('dist/');
+    expect(publishingGuide).toContain('https://coachalex.github.io/wod-benchmarks/');
+    expect(publishingGuide).toContain('/subscribe?url=');
+    expect(publishingGuide).toContain('Updating Your Feed Later');
+    expect(publishingGuide).toContain('markdown/notebooks/benchmarks/');
 
     // Record local export checkpoint and confirm dirty-check tracks lastExportedAt + manifestSha256
     const exportedAt = '2026-12-04T15:30:00.000Z';

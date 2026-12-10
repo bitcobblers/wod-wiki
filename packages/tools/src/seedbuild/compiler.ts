@@ -31,6 +31,7 @@ import {
   assertSeedManifest,
   assertSeedRecordRef,
   assertSeedRows,
+  buildSubscriberFeedReadme,
   canvasRouteSlug,
   extractStatementSummaries,
   extractTagsForSeedRecord,
@@ -1155,10 +1156,31 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
 
   passMs.write = Date.now() - tWrite;
 
+  const feedName = 'name' in metadata && typeof metadata.name === 'string' ? metadata.name : undefined;
+  const feedDescription = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : undefined;
+  const feedRepoUrl = repositoryLink?.protocol === 'https:' && !repositoryLink.username && !repositoryLink.password ? repositoryLink.href : undefined;
+  const isDedicatedFeedRepo = existsSync(join(corpusRoot, 'PUBLISHING.md')) && existsSync(join(corpusRoot, 'README.md'));
+  const feedReadmeText = isDedicatedFeedRepo
+    ? readFileSync(join(corpusRoot, 'README.md'), 'utf8')
+    : buildSubscriberFeedReadme({
+        name: feedName ?? 'WOD Wiki Feed',
+        description: feedDescription,
+        repositoryUrl: feedRepoUrl,
+        notebooks: manifestNotebooks.map((nb) => ({
+          slug: notebookSlugForChunkId(nb.notebookId) ?? nb.notebookId,
+          label: nb.label,
+          ...(nb.description ? { description: nb.description } : {}),
+          count: nb.count,
+        })),
+        totalNotes: totalFiles,
+      });
+  writeFileSync(join(outDir, 'README.md'), feedReadmeText, 'utf8');
+
   const manifest: SeedManifest = {
-    name: 'name' in metadata && typeof metadata.name === 'string' ? metadata.name : undefined,
-    description: 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : undefined,
-    repositoryUrl: repositoryLink?.protocol === 'https:' && !repositoryLink.username && !repositoryLink.password ? repositoryLink.href : undefined,
+    name: feedName,
+    description: feedDescription,
+    repositoryUrl: feedRepoUrl,
+    readmePath: 'README.md',
     schema: SEED_SCHEMA,
     version: gitVersion.version,
     versionLabel: gitVersion.versionLabel,

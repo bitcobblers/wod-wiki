@@ -420,4 +420,138 @@ describe('FeedDetailPage Subscribe/Unsubscribe, Manifest Notebooks & Offline Dow
     expect(screen.queryByTestId(TEST_IDS.L3_FEED_UNSUBSCRIBE)).toBeNull();
     expect(latestL3.some((a) => a.label === 'Unsubscribe')).toBe(false);
   });
+
+  it('renders external feed README.md on /feed?source=...&notebook=..., previews notes, and subscribes', async () => {
+    const externalUrl = 'https://coach-external.example.org/feed/';
+    const manifest: SeedManifest = {
+      name: 'Garage Gym Feed',
+      description: 'Weekly conditioning tracks.',
+      readmePath: 'README.md',
+      schema: 10,
+      version: 2,
+      builtAt: '2026-12-08T00:00:00.000Z',
+      chunks: [
+        { id: 'notebook.strength', path: 'chunks/notebook.strength.json', sha256: 'a'.repeat(64), bytes: 2048, count: 2 },
+        { id: 'notebook.engine', path: 'chunks/notebook.engine.json', sha256: 'b'.repeat(64), bytes: 2048, count: 1 },
+      ],
+      notebooks: [
+        {
+          notebookId: 'notebook.strength',
+          label: 'Strength',
+          indexPath: 'indexes/notebooks/notebook.strength.json',
+          version: 2,
+          commit: 'c2',
+          builtAt: '2026-12-08T00:00:00.000Z',
+          sha256: 'a'.repeat(64),
+          bytes: 512,
+          count: 2,
+        },
+        {
+          notebookId: 'notebook.engine',
+          label: 'Engine',
+          indexPath: 'indexes/notebooks/notebook.engine.json',
+          version: 2,
+          commit: 'c2',
+          builtAt: '2026-12-08T00:00:00.000Z',
+          sha256: 'b'.repeat(64),
+          bytes: 512,
+          count: 1,
+        },
+      ],
+    };
+
+    const probeSpy = vi.fn(async (url: string) => ({
+      url,
+      manifest,
+      name: 'Garage Gym Feed',
+      description: 'Weekly conditioning tracks.',
+      version: 2,
+      schema: 10,
+      builtAt: '2026-12-08T00:00:00.000Z',
+      notebooks: manifest.notebooks!,
+      notebookCount: 2,
+      itemCount: 3,
+      indexBytes: 1024,
+      chunkBytes: 4096,
+      hasOfflineChunks: true,
+    }));
+    const readmeSpy = vi.fn(async () => '# Garage Gym Feed\n\nProgram notes for athletes.\n\n## Track Focus\n\nMonday squats, Wednesday intervals.\n');
+    const previewSpy = vi.fn(async (_url: string, indexPath: string) => ({
+      ...manifest.notebooks![0]!,
+      indexPath,
+      records: [
+        {
+          uuid: 'note-1',
+          path: 'markdown/notebooks/strength/squat-day.md',
+          commit: 'c2',
+          version: 1,
+          sha256: 'c'.repeat(64),
+          title: 'Back Squat 5x5',
+          date: Date.parse('2026-12-07T00:00:00Z'),
+          efforts: ['back-squat'],
+        },
+      ],
+    }));
+    const subscribeSpy = vi.fn(async (id: string) => {
+      setFeedSubscribed(id, true);
+      return 'imported' as const;
+    });
+
+    await act(async () => {
+      render(
+        <PlaygroundProviderTree route={`/feed?source=${encodeURIComponent(externalUrl)}&notebook=strength`}>
+          <FeedDetailPage
+            deps={{
+              probeFeedManifest: probeSpy as never,
+              fetchFeedReadme: readmeSpy,
+              previewFeedNotebook: previewSpy,
+              subscribeFeed: subscribeSpy,
+            }}
+          />
+        </PlaygroundProviderTree>,
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('feed-detail-readme')).toBeTruthy();
+    });
+    const readmeSection = screen.getByTestId('feed-detail-readme');
+    expect(readmeSection.textContent).toContain('Program notes for athletes.');
+    expect(readmeSection.textContent).toContain('Monday squats, Wednesday intervals.');
+    // Leading duplicate H1 matching feed title was stripped
+    expect(within(readmeSection).queryByRole('heading', { level: 1, name: 'Garage Gym Feed' })).toBeNull();
+
+    // Requested notebook was highlighted and auto-expanded with previewed notes
+    await waitFor(() => {
+      expect(screen.getByTestId('feed-notebook-preview-panel-strength').textContent).toContain('Back Squat 5x5');
+    });
+    expect(screen.getByTestId('feed-detail-subscribe-notebook-button').textContent).toContain('Subscribe to Strength only');
+
+    // Can also preview a second notebook manually
+    fireEvent.click(screen.getByTestId('feed-notebook-preview-engine'));
+    await waitFor(() => {
+      expect(previewSpy).toHaveBeenCalledWith(externalUrl, 'indexes/notebooks/notebook.engine.json');
+    });
+
+    // Subscribing registers and subscribes the external feed
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(TEST_IDS.FEED_DETAIL_SUBSCRIBE_BUTTON));
+    });
+    expect(subscribeSpy).toHaveBeenCalledTimes(1);
+    expect(subscribeSpy.mock.calls[0]?.[0]).toBe('garage-gym-feed');
+  });
+
+  it('shows recovery navigation when a feed slug is not found', async () => {
+    await act(async () => {
+      render(
+        <PlaygroundProviderTree route="/feed/nonexistent-feed">
+          <FeedDetailPage feedSlug="nonexistent-feed" />
+        </PlaygroundProviderTree>,
+      );
+    });
+
+    expect(screen.getByText(/Feed not found: nonexistent-feed/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Browse Feeds/i }).getAttribute('href')).toBe('/feeds');
+    expect(screen.getByRole('link', { name: /Subscribe by URL/i }).getAttribute('href')).toBe('/subscribe');
+  });
 });
