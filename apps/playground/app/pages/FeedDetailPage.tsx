@@ -365,19 +365,19 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
   const resolvedFeedUrl = feed?.url ?? externalProbed?.url ?? externalUrl ?? null;
 
   useEffect(() => {
-    if (!resolvedFeedUrl || (isCoreFeed && !manifest?.readmePath)) {
+    if (!resolvedFeedUrl || !manifest?.readmePath) {
       setReadmeMarkdown(null);
       return;
     }
     let active = true;
     const fetchFn = depsRef.current?.fetchFeedReadme ?? fetchFeedReadme;
-    void fetchFn(resolvedFeedUrl, manifest?.readmePath ?? 'README.md').then((text) => {
+    void fetchFn(resolvedFeedUrl, manifest.readmePath).then((text) => {
       if (active) setReadmeMarkdown(text);
     });
     return () => {
       active = false;
     };
-  }, [resolvedFeedUrl, isCoreFeed, manifest?.readmePath]);
+  }, [resolvedFeedUrl, manifest?.readmePath]);
 
   const notebooks: FeedNotebookEntry[] = useMemo(() => {
     if (!feed && !externalProbed) return [];
