@@ -22,8 +22,10 @@ import {
   previewRemoteNotebook,
   previewRemoteRecord,
   publishFeedFromStorage,
+  qrInlineScript,
   reconcileNoteBlocks,
   recordPublishedFeedCheckpoint,
+  renderFeedLandingHtml,
   resolveCloudFeedUrl,
   resolveCloudNotebookUrl,
   resolvePublishTargets,
@@ -572,5 +574,106 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
     expect(localOrdered[0]?.available).toBe(true);
     expect(localOrdered[1]?.available).toBe(false);
     expect(localOrdered[2]?.available).toBe(false);
+  });
+
+  it('hardens QR inline script: resolves feedReviewUrl, escapes aria-label, and degrades gracefully on oversized URLs', () => {
+    const script = qrInlineScript('https://wod.wiki');
+    const makeEl = (attrs: Record<string, string> = {}) => {
+      const attrMap = new Map(Object.entries(attrs));
+      return {
+        innerHTML: '',
+        textContent: '',
+        getAttribute: (k: string) => attrMap.get(k) ?? null,
+        setAttribute: (k: string, v: string) => {
+          attrMap.set(k, v);
+        },
+      };
+    };
+
+    const feedLink = makeEl();
+    const nbLink = makeEl({ 'data-subscribe-notebook': 'notebook.strength' });
+    const feedQr = makeEl({ 'data-qr-label': 'QR for "Garage & Gym"' });
+    const okNbQr = makeEl({
+      'data-qr-notebook': 'notebook.strength',
+      'data-qr-label': 'QR for Strength',
+    });
+    const tooLongNbQr = makeEl({
+      'data-qr-notebook': `notebook.${'x'.repeat(2600)}`,
+      'data-qr-label': 'Too Long',
+    });
+
+    const selectors: Record<string, Array<ReturnType<typeof makeEl>>> = {
+      '[data-subscribe-feed]': [feedLink],
+      '[data-subscribe-notebook]': [nbLink],
+      '[data-qr-feed]': [feedQr],
+      '[data-qr-notebook]': [tooLongNbQr, okNbQr],
+    };
+
+    const mockWindow: {
+      location: { href: string };
+      wodFeedLanding?: {
+        feedUrl: () => string;
+        feedReviewUrl: (nb?: string | null) => string;
+        subscribeUrl: (nb?: string | null) => string;
+        qrSvg: (text: string, ariaLabel?: string) => string;
+        render: (root: unknown) => void;
+      };
+    } = {
+      location: { href: 'https://coach.example.org/gym-feed/index.html' },
+    };
+    const mockDocument = {
+      readyState: 'loading',
+      addEventListener: () => {},
+    };
+
+    const runner = new Function('window', 'document', script);
+    runner(mockWindow, mockDocument);
+
+    const api = mockWindow.wodFeedLanding!;
+    expect(api.feedUrl()).toBe('https://coach.example.org/gym-feed/');
+    expect(api.feedReviewUrl(null)).toBe(
+      'https://wod.wiki/feed?source=https%3A%2F%2Fcoach.example.org%2Fgym-feed%2F',
+    );
+    expect(api.feedReviewUrl('notebook.strength')).toBe(
+      'https://wod.wiki/feed?source=https%3A%2F%2Fcoach.example.org%2Fgym-feed%2F&notebook=strength',
+    );
+    expect(api.subscribeUrl('notebook.strength')).toBe(
+      'https://wod.wiki/subscribe?source=https%3A%2F%2Fcoach.example.org%2Fgym-feed%2F&notebook=strength',
+    );
+
+    const escapedSvg = api.qrSvg('https://wod.wiki/feed', 'QR "A & B" <test>');
+    expect(escapedSvg).toContain('aria-label="QR &quot;A &amp; B&quot; &lt;test&gt;"');
+
+    api.render({
+      querySelectorAll: (sel: string) => selectors[sel] ?? [],
+    });
+
+    expect(feedLink.getAttribute('href')).toBe(
+      'https://wod.wiki/feed?source=https%3A%2F%2Fcoach.example.org%2Fgym-feed%2F',
+    );
+    expect(nbLink.getAttribute('href')).toBe(
+      'https://wod.wiki/feed?source=https%3A%2F%2Fcoach.example.org%2Fgym-feed%2F&notebook=strength',
+    );
+    expect(feedQr.innerHTML).toContain('aria-label="QR for &quot;Garage &amp; Gym&quot;"');
+    expect(tooLongNbQr.textContent).toContain('QR unavailable');
+    expect(okNbQr.innerHTML).toContain('aria-label="QR for Strength"');
+
+    const html = renderFeedLandingHtml({
+      manifest: {
+        name: 'Garage & Gym',
+        schema: 10,
+        version: 1,
+        builtAt: '2026-12-09T00:00:00.000Z',
+        chunks: [],
+      },
+      totalMs: 10,
+      passMs: { scan: 0, blockIndex: 0, parseGate: 0, blockEfforts: 0, write: 10 },
+      fileCount: 0,
+      notebooks: [{ id: 'notebook.strength', label: 'Strength', notes: [] }],
+      appOrigin: 'https://wod.wiki',
+    });
+    expect(html).toContain('href="https://wod.wiki/feed"');
+    expect(html).toContain('data-qr-label="QR code to subscribe to Garage &amp; Gym"');
+    expect(html).toContain('data-qr-label="QR code to subscribe to Strength"');
   });
 });

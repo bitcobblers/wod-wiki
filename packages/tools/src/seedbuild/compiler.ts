@@ -55,6 +55,7 @@ import {
 import { fileToDisplayName } from './filename';
 import { createReferenceIndex, extractStatementRefs, parseEffortFile, parseEquipmentFile, slugifyRefLabel, type IEffort, type IEquipment } from '@bitcobblers/wod-wiki-lang';
 import { resolveGitVersion } from './git-version';
+import { writeFeedLanding, type LandingNotebook } from './landing';
 import { writeBuildReport } from './report';
 import { getScalar, parseFrontmatter } from './frontmatter';
 import { createHash } from 'node:crypto';
@@ -109,6 +110,7 @@ export interface GenerateSeedResult {
   outDir: string;
   totalFiles: number;
   reportPath: string;
+  landingPath?: string;
   /** ms timings per pass (mirrored into report.html). */
   passMs: { scan: number; blockIndex: number; parseGate: number; blockEfforts: number; write: number };
 }
@@ -897,6 +899,7 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
   let totalFiles = 0;
   const manifestNotebooks: NotebookIndexSummary[] = [];
   const headNotebooks: Record<string, FeedHeadNotebookDigest> = {};
+  const landingNotebooks: LandingNotebook[] = [];
   const manifestBuiltAt = new Date().toISOString();
 
   const tWrite = Date.now();
@@ -907,6 +910,7 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
     const priorRecords = priorSnapshot.recordsBySlug.get(slug);
     const priorDeltas = priorSnapshot.deltasBySlug.get(slug);
     const records: SeedRecordRef[] = [];
+    const landingNotes: LandingNotebook['notes'] = [];
     const rows: SeedRow[] = files.map((p) => {
       const raw = readFileSync(join(corpusRoot, p), 'utf8');
       const content = raw;
@@ -983,6 +987,16 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
         ...(statements.length > 0 ? { statements } : {}),
         versions,
       }));
+
+      if (id.startsWith('notebook.') && id !== 'notebook._root') {
+        landingNotes.push({
+          title,
+          path: p,
+          ...(dateMs !== undefined ? { date: dateMs } : {}),
+          recordPath: versionedRecordRelPath,
+          content,
+        });
+      }
 
       return compiled;
     });
@@ -1152,6 +1166,13 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
     mkdirSync(dirname(indexOutFile), { recursive: true });
     writeFileSync(indexOutFile, JSON.stringify(notebookIndex, null, 2) + '\n');
     manifestNotebooks.push(summary);
+    if (id.startsWith('notebook.') && id !== 'notebook._root') {
+      landingNotebooks.push({
+        id,
+        label: summary.label,
+        notes: landingNotes,
+      });
+    }
   }
 
   passMs.write = Date.now() - tWrite;
@@ -1205,13 +1226,22 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
   assertFeedHeadManifest(head);
   writeFileSync(join(outDir, 'head.json'), JSON.stringify(head, null, 2) + '\n');
 
+  const totalBuildMs = Date.now() - t0;
   const reportPath = writeBuildReport(outDir, {
     manifest,
-    totalMs: Date.now() - t0,
+    totalMs: totalBuildMs,
     passMs,
     fileCount: paths.length,
     outDir,
   });
 
-  return { manifest, outDir, totalFiles, reportPath, passMs };
+  const landingPath = writeFeedLanding(outDir, {
+    manifest,
+    totalMs: totalBuildMs,
+    passMs,
+    fileCount: paths.length,
+    notebooks: landingNotebooks,
+  });
+
+  return { manifest, outDir, totalFiles, reportPath, landingPath, passMs };
 }
