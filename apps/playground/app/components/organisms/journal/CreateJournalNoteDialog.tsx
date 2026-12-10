@@ -286,6 +286,9 @@ export function CreateJournalNoteDialog({
   const [date, setDate] = useState(() => getTodayDateKey())
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const titleRef = useRef<HTMLInputElement | null>(null)
+  const bodyRef = useRef<HTMLTextAreaElement | null>(null)
+  const wasOpenRef = useRef(false)
   const [description, setDescription] = useState('')
   const [notebookIcon, setNotebookIcon] = useState('📓')
   const [creating, setCreating] = useState(false)
@@ -324,9 +327,14 @@ export function CreateJournalNoteDialog({
   const [targetNotebooksError, setTargetNotebooksError] = useState<string | null>(null)
   const targetsReq = useRef(0)
 
-  // Fresh form on every open.
+  // Fresh form on open transition only — prop updates while open must never wipe user input (WW-239).
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      wasOpenRef.current = false
+      return
+    }
+    if (wasOpenRef.current) return
+    wasOpenRef.current = true
     templatesReq.current++
     targetsReq.current++
     setKind(toComposerKind(defaultKind))
@@ -564,8 +572,11 @@ export function CreateJournalNoteDialog({
     setCreating(true)
     setSubmitError(null)
     try {
+      const effectiveTitle = title || titleRef.current?.value || ''
+      const effectiveBody = body || bodyRef.current?.value || ''
+
       if (kind === 'notebook') {
-        const created = await notebookService.create(title.trim(), description.trim(), notebookIcon)
+        const created = await notebookService.create(effectiveTitle.trim(), description.trim(), notebookIcon)
         onOpenChange(false)
         void navigate(notebookPath(created.slug))
         return
@@ -577,8 +588,8 @@ export function CreateJournalNoteDialog({
           content = selectedTemplate.note.rawContent
         } else if (selectedTemplate?.kind === 'source') {
           content = selectedTemplate.item.content
-        } else if (title.trim()) {
-          content = `# ${title.trim()}\n`
+        } else if (effectiveTitle.trim()) {
+          content = `# ${effectiveTitle.trim()}\n`
         }
         const pageId = await createPlaygroundPage(content)
         onOpenChange(false)
@@ -587,7 +598,7 @@ export function CreateJournalNoteDialog({
       }
 
       if (kind === 'tag') {
-        const slug = slugifyRoute(title)
+        const slug = slugifyRoute(effectiveTitle)
         const tag: Tag = {
           id: `tag-user-${crypto.randomUUID()}`,
           label: slug,
@@ -607,13 +618,13 @@ export function CreateJournalNoteDialog({
       }
 
       if (kind === 'effort') {
-        const slug = slugifyRoute(title)
+        const slug = slugifyRoute(effectiveTitle)
         if (!slug) {
           onOpenChange(false)
           void navigate(effortPath('new', undefined, { mode: 'create' }))
           return
         }
-        const label = title.trim()
+        const label = effectiveTitle.trim()
         const rawContent = effortToDocument({
           id: `effort-user-${crypto.randomUUID()}`,
           slug,
@@ -638,13 +649,13 @@ export function CreateJournalNoteDialog({
       }
 
       if (kind === 'equipment') {
-        const slug = slugifyRoute(title)
+        const slug = slugifyRoute(effectiveTitle)
         if (!slug) {
           onOpenChange(false)
           void navigate(`${equipmentPath('new')}?mode=create`)
           return
         }
-        const label = title.trim()
+        const label = effectiveTitle.trim()
         const rawContent = blankEquipmentDocument(slug, label)
         await commitReferenceNote({
           kind: 'equipment',
@@ -666,17 +677,17 @@ export function CreateJournalNoteDialog({
       const slugForNote = enablePageRoute && resolvedPageSlug ? resolvedPageSlug : undefined
       const explicitNotebookIds = targetNotebookId ? [targetNotebookId] : []
 
-      const trimmedBody = body.trim()
+      const trimmedBody = effectiveBody.trim()
       const withOptionalBody = (base: string): string => {
         if (!trimmedBody) return base
-        return base.trimEnd() ? `${base.trimEnd()}\n\n${body}` : body
+        return base.trimEnd() ? `${base.trimEnd()}\n\n${effectiveBody}` : effectiveBody
       }
 
       let input: CreateJournalNoteInput
       if (selectedTemplate?.kind === 'notebook') {
         input = {
           journalDate: parsed?.dateKey,
-          title: title.trim() || selectedTemplate.note.title || fallbackTitle,
+          title: effectiveTitle.trim() || selectedTemplate.note.title || fallbackTitle,
           rawContent: withOptionalBody(selectedTemplate.note.rawContent),
           tags: selectedTemplate.note.tags,
           sourceId: selectedTemplate.note.id,
@@ -691,7 +702,7 @@ export function CreateJournalNoteDialog({
         }
         input = {
           journalDate: parsed?.dateKey,
-          title: title.trim() || selectedTemplate.item.name,
+          title: effectiveTitle.trim() || selectedTemplate.item.name,
           rawContent: withOptionalBody(selectedTemplate.item.content),
           tags: [],
           sourceId: selectedTemplate.sourceId,
@@ -700,13 +711,13 @@ export function CreateJournalNoteDialog({
           notebookIds: explicitNotebookIds,
         }
       } else {
-        const resolvedTitle = title.trim() || fallbackTitle
+        const resolvedTitle = effectiveTitle.trim() || fallbackTitle
         const needsHeading = isNotebookTarget || enablePageRoute
         const trimmedWql = wqlScope.trim()
         const wqlFence = trimmedWql ? `\n\`\`\`query\n${trimmedWql}\n\`\`\`\n` : ''
         const heading = needsHeading ? `# ${resolvedTitle}${trimmedBody ? '\n\n' : '\n'}` : ''
         const bodyAndWql = trimmedBody
-          ? `${body}${wqlFence ? `\n${wqlFence}` : ''}`
+          ? `${effectiveBody}${wqlFence ? `\n${wqlFence}` : ''}`
           : wqlFence
         input = {
           journalDate: parsed?.dateKey,
@@ -1186,6 +1197,7 @@ export function CreateJournalNoteDialog({
               )}
             </label>
             <input
+              ref={titleRef}
               id="journal-create-title"
               type="text"
               data-autofocus
@@ -1204,6 +1216,7 @@ export function CreateJournalNoteDialog({
                 Content <span className="font-normal text-muted-foreground/80">(optional)</span>
               </label>
               <textarea
+                ref={bodyRef}
                 id="journal-create-body"
                 data-testid={TEST_IDS.ENTRY_CREATE_BODY_INPUT}
                 value={body}

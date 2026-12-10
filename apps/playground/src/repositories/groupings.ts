@@ -115,15 +115,24 @@ export function parseReadmePresentation(readme: string): Pick<Grouping, 'descrip
 
 // ── Display-name helpers ───────────────────────────────────────────────────
 
+const DISPLAY_NAME_ACRONYMS = new Set([
+  'qa', 'wod', 'amrap', 'emom', 'rpe', 'pr', 'pb', 'kb', 'db', 'hr',
+  'rx', 'ui', 'api', 'wql', 'id', 'url', 'hiit', 'ftp', 'vo2',
+]);
+
 /**
- * Parse a directory name into a display name.
- * "crossfit-girls" -> "Crossfit Girls"
+ * Parse a directory name into a display name while preserving common domain acronyms.
+ * "crossfit-girls" -> "Crossfit Girls", "does-not-exist-qa" -> "Does Not Exist QA"
  */
 export function toDisplayName(slug: string): string {
   return slug
     .split(/[-_\s]+/)
     .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .map(word => {
+      const lower = word.toLowerCase();
+      if (DISPLAY_NAME_ACRONYMS.has(lower)) return word.toUpperCase();
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
     .join(' ');
 }
 

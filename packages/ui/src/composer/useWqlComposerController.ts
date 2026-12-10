@@ -384,26 +384,26 @@ export function useWqlComposerController({
     return true;
   };
 
-  const updateClause = (clause: QueryClause, value: string | null) => {
+  const updateClause = (clause: QueryClause, value: string | null): boolean => {
     if (clause.type === 'kind' || clause.type === 'target') {
       const next = pivotQuery(currentRef.current.wql, clause.type, value ?? '');
       if (!next.draft.valid) {
         setError(next.draft.error);
-        return;
+        return false;
       }
       if (next.removed.length) {
         setPivot(next);
-        return;
+        return true;
       }
       commit(next.draft);
       if (active.kind === 'value' && active.closeSurfaceOnCommit && !expandedByDefault) closeScope(true);
       else closeInspector(true);
-      return;
+      return true;
     }
     const next = editQueryClause(currentRef.current.wql, clause, value);
     if (!next.valid) {
       setError(next.error);
-      return;
+      return false;
     }
     commit(next);
     if (clause.type === 'time') {
@@ -420,6 +420,7 @@ export function useWqlComposerController({
         closeSurfaceOnCommit: active.closeSurfaceOnCommit,
       });
     }
+    return true;
   };
 
   const removeClause = (clause: QueryClause) => {

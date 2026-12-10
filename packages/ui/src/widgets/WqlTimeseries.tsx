@@ -46,6 +46,24 @@ export const formatTimeseriesTick = formatAxisTick;
  */
 export const formatTimeseriesTooltipValue = formatMetricValue;
 
+/**
+ * Shared Tooltip [value, seriesName] tuple formatter: never emits an empty series
+ * name (`""`), preventing broken `": 7,348.2 kg"` Recharts tooltip rows (WW-219).
+ */
+export function formatTimeseriesTooltipItem(
+  value: number | string,
+  name?: string | number,
+  fallbackMetric?: string,
+  unit?: string,
+): [string, string] {
+  const formatted = formatTimeseriesTooltipValue(value, unit);
+  const resolvedName =
+    name !== undefined && name !== null && String(name).trim() !== ''
+      ? String(name)
+      : (fallbackMetric?.trim() || '');
+  return [formatted, resolvedName];
+}
+
 const INTRINSIC_METRIC_UNITS: Record<string, string> = {
   'calc.hrv': 'ms',
   hrv: 'ms',
@@ -128,7 +146,9 @@ export function WqlTimeseries({ result, unit: unitProp }: WqlTimeseriesProps) {
             color: 'hsl(var(--popover-foreground))',
           }}
           labelFormatter={isOrdinal ? (v) => String(v) : (v) => tooltipTimestamp(v as number)}
-          formatter={(v) => [formatTimeseriesTooltipValue(v as number | string, unit), '']}
+          formatter={(v, name) =>
+            formatTimeseriesTooltipItem(v as number | string, name, result.parsed?.metric, unit)
+          }
         />
         {result.series.length > 1 && (
           <Legend wrapperStyle={{ fontSize: 11 }} />

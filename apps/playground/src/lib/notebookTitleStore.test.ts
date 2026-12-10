@@ -9,6 +9,7 @@ import {
   resolveNotebookDisplayTitle,
   subscribeNotebookTitles,
 } from './notebookTitleStore';
+import { toDisplayName } from '@/repositories/groupings';
 import type { Note } from '@bitcobblers/wod-wiki-core';
 
 describe('notebookTitleStore (WW-101)', () => {
@@ -38,11 +39,13 @@ describe('notebookTitleStore (WW-101)', () => {
     expect(notifications).toBe(2);
     expect(resolveNotebookDisplayTitle('qa-strength')).toBe('QA Strength — Phase 2');
 
-    // Clearing removes registration and falls back to humanized slug
+    // Clearing removes registration and falls back to acronym-aware humanized slug
     registerNotebookTitle('qa-strength', null);
     expect(notifications).toBe(3);
     expect(hasRegisteredNotebookTitle('qa-strength')).toBe(false);
-    expect(resolveNotebookDisplayTitle('qa-strength')).toBe('Qa Strength');
+    expect(resolveNotebookDisplayTitle('qa-strength')).toBe('QA Strength');
+    expect(toDisplayName('does-not-exist-qa')).toBe('Does Not Exist QA');
+    expect(resolveNotebookDisplayTitle('does-not-exist-qa')).toBe('Does Not Exist QA');
 
     unsub();
   });

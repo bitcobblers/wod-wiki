@@ -99,7 +99,7 @@ export function astToPills(ast: AnyParsedQuery): QueryClause[] | null {
   // Pipelines keep their raw text editable in the composer; structured pills
   // cannot represent stage order without flattening it away.
   if (isPipelineQuery(ast) || ast.error || !isLosslessQuery(ast)) return null;
-  if (ast.filters.some((filter) => filter.values.some((value) => value.value.includes('|') || (!value.wildcard && value.value.endsWith('*'))))) return null;
+  if (ast.filters.some((filter) => filter.values.some((value) => value.value.includes('|') || (filter.key !== 'text' && !value.wildcard && value.value.endsWith('*'))))) return null;
   const pills = [clause('kind', ast.family)];
   if (ast.family === 'find') pills.push(clause('target', ast.target));
   else pills.push(clause('agg', ast.agg), clause('metric', ast.metricParam ? `$${ast.metricParam}` : ast.metric));
@@ -156,7 +156,11 @@ function parsedFilter(type: string, value: string, negate: boolean): TagFilter |
     return parsed.error || !isFindQuery(parsed) ? undefined : parsed.filters[0];
   }
   const key = TYPE_KEY[type] ?? type;
+  const isLiteralOnly = key === 'text';
   const values = value.split('|').map((part) => {
+    if (isLiteralOnly) {
+      return { value: part, wildcard: false };
+    }
     const wildcard = part.endsWith('*');
     const cleanPart = wildcard ? part.slice(0, -1) : part;
     const paramMatch = !wildcard && /^\$([A-Za-z_][\w-]*)$/.exec(cleanPart);
@@ -179,7 +183,15 @@ export function editQueryClause(query: string, edited: QueryClause, value: strin
   if (edited.type === 'kind' || edited.type === 'target') return pivotQuery(query, edited.type, clean).draft;
   if (edited.filterIndex !== undefined || !['time', 'agg', 'metric', 'groupby', 'rollup', 'unit', 'where', 'pipes'].includes(edited.type)) {
     const filter = clean && !(edited.type === 'source' && clean === 'all') ? parsedFilter(edited.type, clean, edited.negate ?? false) : undefined;
-    if (clean && !filter && !(edited.type === 'source' && clean === 'all')) return snapshot(query, `Invalid ${getClauseMeta(edited.type).label} value`);
+    if (clean && !filter && !(edited.type === 'source' && clean === 'all')) {
+      const label = getClauseMeta(edited.type).label;
+      const hint = edited.type === 'text' && clean.includes('"')
+        ? `Invalid ${label} value — double quotes (") are not allowed inside text filters.`
+        : clean.includes('*')
+          ? `Invalid ${label} value — wildcards only support plain trailing * prefixes (remove extra * characters).`
+          : `Invalid ${label} value`;
+      return snapshot(query, hint);
+    }
     const filters = [...ast.filters];
     if (edited.filterIndex !== undefined) {
       if (!filters[edited.filterIndex]) return current;

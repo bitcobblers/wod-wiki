@@ -412,8 +412,11 @@ export const PlaygroundAgentProvider: React.FC = () => {
   useEffect(() => {
     if (typeof navigator !== 'undefined' && typeof document !== 'undefined') {
       const docWithMc = document as Document & { modelContext?: unknown };
-      const navWithMc = navigator as Navigator & { modelContext?: unknown };
-      if (docWithMc.modelContext && !navWithMc.modelContext) {
+      const navDescriptor = Object.getOwnPropertyDescriptor(navigator, 'modelContext');
+      const hasOwnNavMc = Boolean(navDescriptor);
+      // Avoid touching Navigator.prototype.modelContext directly on mount (Chrome deprecates
+      // reading navigator.modelContext in favor of document.modelContext).
+      if (docWithMc.modelContext && !('modelContext' in navigator)) {
         try {
           Object.defineProperty(navigator, 'modelContext', {
             configurable: true,
@@ -424,13 +427,12 @@ export const PlaygroundAgentProvider: React.FC = () => {
           // Ignore non-configurable navigator realms
         }
       }
-      // WW-025: normalize executeTool call shapes on both contexts (the
-      // mirrored navigator getter resolves to the same object, so at most
-      // one install per backing object; the install is StrictMode-idempotent).
+      // WW-025: normalize executeTool call shapes on document.modelContext (and any
+      // explicitly provided own-property navigator.modelContext in test/host realms).
       const docMc = docWithMc.modelContext;
-      const navMc = navWithMc.modelContext;
+      const navMc = hasOwnNavMc ? (navigator as Navigator & { modelContext?: unknown }).modelContext : undefined;
       installModelContextExecuteToolAdapter(docMc);
-      if (navMc !== docMc) installModelContextExecuteToolAdapter(navMc);
+      if (navMc && navMc !== docMc) installModelContextExecuteToolAdapter(navMc);
 
       // WW-112: expose navigator.modelContextTesting bridge delegating to live navigator.modelContext.
       const navTestingHolder = navigator as Navigator & {

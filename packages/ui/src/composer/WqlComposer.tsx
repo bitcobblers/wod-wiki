@@ -120,11 +120,13 @@ export function WqlComposer({
     const trimmed = raw.trim();
     if (!trimmed) return;
     const existing = ctrl.visiblePills.find((pill) => pill.type === 'text');
-    ctrl.updateClause(
+    const ok = ctrl.updateClause(
       existing ?? { id: 'inline-text', type: 'text', label: 'text', value: '' },
       trimmed,
     );
-    setQuickText('');
+    if (ok) {
+      setQuickText('');
+    }
   };
   const commitQuickTextRef = useRef(commitQuickText);
   commitQuickTextRef.current = commitQuickText;
@@ -414,6 +416,7 @@ export function WqlComposer({
             }
 
             setQuickText(next);
+            ctrl.setError(undefined);
           }}
           onBlur={() => {
             if (suppressNextBlurCommitRef.current) {

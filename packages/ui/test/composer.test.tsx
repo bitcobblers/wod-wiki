@@ -574,4 +574,22 @@ describe('WQL text editor keyboard and lint', () => {
       vi.useRealTimers();
     }
   });
+
+  it('WW-240: commits Ket*** as literal text filter and retains typed input on invalid filter submission', () => {
+    const onQueryChange = vi.fn();
+    render(<WqlComposer query=":equipment{}" compact onQueryChange={onQueryChange} />);
+
+    const input = screen.getByTestId('wql-inline-text-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Ket***' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onQueryChange).toHaveBeenCalledWith(':equipment{text:"Ket***"}');
+    expect(input.value).toBe('');
+
+    // Invalid Contains input (double quotes) surfaces inline guidance and retains the user's text
+    fireEvent.change(input, { target: { value: 'bad"quote' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByRole('alert').textContent).toContain('double quotes');
+    expect((screen.getByTestId('wql-inline-text-input') as HTMLInputElement).value).toBe('bad"quote');
+  });
 });
