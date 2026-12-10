@@ -314,3 +314,33 @@ export function subscribeSurfaceBusy(listener: () => void): () => void {
 export function useSurfaceBusy(): boolean {
   return useSyncExternalStore(subscribeSurfaceBusy, getSurfaceBusy, () => false);
 }
+
+let agentBridgeReady = false;
+const agentBridgeReadyListeners = new Set<() => void>();
+
+export function markAgentBridgeReady(): void {
+  if (agentBridgeReady) return;
+  agentBridgeReady = true;
+  for (const l of agentBridgeReadyListeners) l();
+}
+
+export function resetAgentBridgeReady(): void {
+  if (!agentBridgeReady) return;
+  agentBridgeReady = false;
+  for (const l of agentBridgeReadyListeners) l();
+}
+
+export function getAgentBridgeReady(): boolean {
+  return agentBridgeReady;
+}
+
+export function subscribeAgentBridgeReady(listener: () => void): () => void {
+  agentBridgeReadyListeners.add(listener);
+  return () => {
+    agentBridgeReadyListeners.delete(listener);
+  };
+}
+
+export function useAgentBridgeReady(): boolean {
+  return useSyncExternalStore(subscribeAgentBridgeReady, getAgentBridgeReady, () => false);
+}

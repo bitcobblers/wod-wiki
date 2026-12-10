@@ -239,8 +239,12 @@ export default defineConfig({
             output: {
                 manualChunks(id) {
                     if (!id.includes('node_modules')) return undefined;
-                    // CodeMirror + Lezer — large, stable, zero React deps; cache separately
-                    if (id.includes('@codemirror') || id.includes('@lezer') || id.includes('codemirror')) {
+                    // Lezer parser runtime — tiny, shared with headless lang/wql
+                    if (id.includes('@lezer')) {
+                        return 'vendor-lezer';
+                    }
+                    // CodeMirror editor UI — large, stable, zero React deps; cache separately
+                    if (id.includes('@codemirror') || id.includes('codemirror')) {
                         return 'vendor-codemirror';
                     }
                     // Keep core React + router together so lazy route chunks share one

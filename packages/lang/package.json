@@ -3,6 +3,7 @@
   "version": "0.11.0",
   "description": "Whiteboard Language parser, JIT compiler, runtime, and dialect execution",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

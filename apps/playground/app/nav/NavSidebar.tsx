@@ -12,6 +12,7 @@
  * mobile drawer.
  */
 
+import { Suspense } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import type { Location } from 'react-router-dom'
 import { PinOff } from 'lucide-react'
@@ -216,7 +217,9 @@ export function NavSidebar({ navSpec }: { navSpec?: MenuSpec }) {
       const Panel = activeL1.panel
       return (
         <div className="border-b border-border/40 pb-2 mb-2">
-          <Panel item={activeL1} navState={navState} dispatch={dispatch} />
+          <Suspense fallback={null}>
+            <Panel item={activeL1} navState={navState} dispatch={dispatch} />
+          </Suspense>
         </div>
       )
     }
