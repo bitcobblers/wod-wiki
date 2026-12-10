@@ -497,10 +497,31 @@ const SCRIPT = `(function () {
   }
 
   function render(root) {
+    var currentFeedUrl = feedUrl();
     var reviewFeed = feedReviewUrl(null);
+    each(root, '[data-feed-url]', function (el) { el.textContent = currentFeedUrl; });
     each(root, '[data-subscribe-feed]', function (el) { el.setAttribute('href', reviewFeed); });
     each(root, '[data-subscribe-notebook]', function (el) {
       el.setAttribute('href', feedReviewUrl(el.getAttribute('data-subscribe-notebook')));
+    });
+    each(root, '[data-copy-feed-url]', function (el) {
+      if (el.getAttribute('data-copy-bound')) return;
+      el.setAttribute('data-copy-bound', '1');
+      var origLabel = el.textContent || 'Copy Feed URL';
+      el.addEventListener('click', function () {
+        var url = feedUrl();
+        function showCopied() {
+          el.textContent = 'Copied URL';
+          setTimeout(function () { el.textContent = origLabel; }, 1800);
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(url).then(showCopied, function () {
+            if (typeof window !== 'undefined' && typeof window.prompt === 'function') window.prompt('Copy feed URL:', url);
+          });
+        } else if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          window.prompt('Copy feed URL:', url);
+        }
+      });
     });
     var feedSub = subscribeUrl(null);
     each(root, '[data-qr-feed]', function (el) {
