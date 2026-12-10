@@ -3,7 +3,7 @@
  * rendering lives in AppContent; per-route classification in
  * lib/routeView (see docs/adr/app-route-view.md).
  */
-import { useMemo, useRef, useEffect, useLayoutEffect } from 'react'
+import { lazy, Suspense, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import { BrowserRouter, useLocation } from 'react-router-dom'
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v7'
 import { ThemeProvider } from '@/contexts/ThemeProvider'
@@ -14,7 +14,7 @@ import { EquipmentRegistryProvider } from './contexts/EquipmentRegistryContext'
 import { Button, WodOverlayHost } from '@bitcobblers/wod-wiki-ui/primitives'
 import { NavProvider, useNav } from './nav/NavContext'
 import { buildAppNavTree } from './nav/appNavTree'
-import { recordRecentVisit } from './nav/panels/ConditionsNavPanel'
+import { recordRecentVisit } from './nav/panels/recentVisits'
 import { useCanvasRoutes } from './canvas/canvasRoutes'
 import { AppRoutes } from './AppRoutes'
 import { DocumentTitleSync } from './lib/DocumentTitleSync'
@@ -31,8 +31,11 @@ import { startFieldCatalogBackfill } from './services/fieldCatalog'
 import type { WorkoutItem } from './lib/workoutIndex'
 import { AgentConfirmHost } from './agent/AgentConfirmHost'
 import { AgentStateScript } from './agent/AgentStateScript'
-import { PlaygroundAgentProvider } from './agent/PlaygroundAgentProvider'
 import { LibraryCastBridge } from '@/components/organisms/cast/LibraryCastBridge'
+
+const LazyPlaygroundAgentBootstrap = lazy(() =>
+  import('./agent/PlaygroundAgentBootstrap').then((m) => ({ default: m.PlaygroundAgentBootstrap })),
+)
 
 export type { WorkoutItem }
 
@@ -158,7 +161,9 @@ export function App() {
               <WodOverlayHost />
               <NavProvider tree={navTree}>
                 <ScrollToTop />
-                <PlaygroundAgentProvider />
+                <Suspense fallback={null}>
+                  <LazyPlaygroundAgentBootstrap />
+                </Suspense>
                 <LibraryCastBridge />
                 <AgentConfirmHost />
                 <AgentStateScript />

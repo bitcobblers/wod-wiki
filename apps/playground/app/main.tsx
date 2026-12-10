@@ -1,10 +1,9 @@
-import './agent/patchNativeModelContext';
-import '@mcp-b/global';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { BootRecovery } from './BootRecovery';
 import { StorageUpdateScreen } from './StorageUpdateScreen';
+import { useAgentBridgeReady } from '@/agent/surfaceBridges';
 import './lib/telemetry-gtag';
 // Self-hosted fonts (fontsource): no external stylesheet requests, font-display: swap,
 // family names match the stacks in src/index.css. Shell renders on system fallbacks.
@@ -31,6 +30,7 @@ function BootGate() {
   const [failed, setFailed] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const update = useSyncExternalStore(subscribeStorageUpdate, getStorageUpdate);
+  const agentReady = useAgentBridgeReady();
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +60,7 @@ function BootGate() {
   }, [attempt]);
 
   useEffect(() => {
-    if (!ready) {
+    if (!ready || !agentReady) {
       delete document.body.dataset.appHydrated;
       return;
     }
@@ -68,7 +68,7 @@ function BootGate() {
     return () => {
       delete document.body.dataset.appHydrated;
     };
-  }, [ready]);
+  }, [ready, agentReady]);
 
   if (failed) {
     return <BootRecovery error={failed} onRetry={() => { setFailed(null); setAttempt((n) => n + 1); }} />;

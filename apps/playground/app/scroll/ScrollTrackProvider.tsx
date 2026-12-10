@@ -162,13 +162,13 @@ export function ScrollTrackProvider({ children }: { children: ReactNode }) {
     // matching the per-section drivers this service replaces.
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     window.addEventListener('resize', onScroll)
-    measure()
+    onScroll()
     return () => {
       window.removeEventListener('scroll', onScroll, { capture: true })
       window.removeEventListener('resize', onScroll)
       if (rafRef.current) cancelAnimationFrame(rafRef.current)
     }
-  }, [onScroll, measure])
+  }, [onScroll])
 
   const registerAnchor = useCallback((id: string, getEl: () => HTMLElement | null) => {
     anchorsRef.current.set(id, getEl)
