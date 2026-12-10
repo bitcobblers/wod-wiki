@@ -88,7 +88,7 @@ fields:
   autoImport:      { type: boolean, default: true, note: "false = never imported at boot (split feeds, custom libraries)" }
 depends_on: [CustomFeedSource, SeedManifest]
 lifecycle:
-  resolved_by: defaultFeedSources() in order: core (Http, autoImport, build-stamped) → FEED_SOURCES in feedSources.ts, the 14 built-in split feeds (Http, embeddedVersion 0, tier 'community', none auto-import at boot) → custom feeds (Http, embeddedVersion 0, no tier)
+  resolved_by: defaultFeedSources() in order: core (Http, autoImport, build-stamped) → FEED_SOURCES in feedSources.ts, the 8 built-in split feeds (Http, embeddedVersion 0, tier 'community', none auto-import at boot) → custom feeds (Http, embeddedVersion 0, no tier)
   consumed_by: [startFeedBootstrap, runBootFeedSync, runFeedSync, SubscribePage intake]
 notes: >
   NOTEBOOKS in feedSources.ts is the per-chunk registry (ids unchanged from

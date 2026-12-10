@@ -252,7 +252,7 @@ describe('index-first distributed feeds, lazy workout resolution, unified IStora
     localStorage.setItem('wodwiki.seedSources.hidden', JSON.stringify(['sport-yoga']));
     localStorage.setItem('wodwiki.seedSubscriptions', JSON.stringify({
       'coach-jane': true,
-      'samples-movement': false,
+      'sport-hyrox': false,
     }));
     localStorage.setItem('wodwiki.seedAutoSync', JSON.stringify({ 'coach-jane': true }));
     localStorage.setItem('wodwiki.seedChecks', JSON.stringify({ 'coach-jane': 4242 }));
@@ -263,7 +263,7 @@ describe('index-first distributed feeds, lazy workout resolution, unified IStora
     expect(customFeedSources().map((f) => f.id)).toEqual(['coach-jane']);
     expect(hiddenFeedSourceIds()).toEqual(['sport-yoga']);
     expect(isFeedSubscribed('coach-jane')).toBe(true);
-    expect(isFeedSubscribed('samples-movement')).toBe(false);
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false);
     expect(isFeedAutoSync('coach-jane')).toBe(true);
 
     // Non-destructive: legacy localStorage stays intact
@@ -274,7 +274,7 @@ describe('index-first distributed feeds, lazy workout resolution, unified IStora
     const unsub = subscribeFeedSubscriptions(onChange);
     setFeedOfflinePolicy('coach-jane', 'offline-full');
     const added = addCustomFeedSource('New Gym', 'https://gym.example/feed');
-    hideFeedSourceRow('sport-hyrox');
+    hideFeedSourceRow('sport-track');
     setFeedSubscribed(added.id, true);
     setFeedAutoSync(added.id, true);
     unsub();
@@ -291,20 +291,20 @@ describe('index-first distributed feeds, lazy workout resolution, unified IStora
     resetFeedSubscriptionsForTest();
     await hydrateFeedStateFromStorage(storage.storageInstance);
 
-    // IStorage still restores everything — including explicit opt-out on samples-movement!
+    // IStorage still restores everything — including explicit opt-out on sport-hyrox!
     expect(customFeedSources().map((f) => f.id)).toEqual(['coach-jane', added.id]);
-    expect(hiddenFeedSourceIds().sort()).toEqual(['sport-hyrox', 'sport-yoga']);
+    expect(hiddenFeedSourceIds().sort()).toEqual(['sport-track', 'sport-yoga']);
     expect(isFeedSubscribed('coach-jane')).toBe(true);
     expect(getFeedOfflinePolicy('coach-jane')).toBe('offline-full');
-    expect(isFeedSubscribed('samples-movement')).toBe(false);
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false);
 
-    // Bootstrap respects IStorage opt-out for samples-movement and leaves non-default feeds untouched
+    // Bootstrap respects IStorage opt-out for sport-hyrox and leaves non-default feeds untouched
     const seeded = ensurePlaygroundDefaultSubscriptions([
-      { id: 'samples-movement' },
+      { id: 'sport-hyrox' },
       { id: 'sport-yoga' },
-    ]);
+    ], ['sport-hyrox']);
     expect(seeded).toEqual([]);
-    expect(isFeedSubscribed('samples-movement')).toBe(false);
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false);
     expect(isFeedSubscribed('sport-yoga')).toBe(false);
   });
 

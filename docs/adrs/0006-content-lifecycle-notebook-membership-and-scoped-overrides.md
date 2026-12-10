@@ -28,7 +28,7 @@ Five architectural gaps caused friction across read-only workout execution, Note
 3. **Notebook Tiers & Scoped Property Override Inheritance (`property_overrides`)**:
    - `notebook/defaults` is strictly read-only and exposes base primitives (Tags, Tag Categories, Efforts, Equipment).
    - `notebook/custom` is the user's private override Notebook, storing overrides on the exact canonical `slug` without `-custom` suffixing.
-   - Playground's guide and sample Feeds (`core`, `samples-movement`) pre-subscribe and auto-sync on first load while respecting subsequent user choices.
+   - Playground's guide Feed (`core`) pre-subscribes and auto-syncs on first load while respecting subsequent user choices.
    - Additive V33 store `property_overrides` keys overrides by `${notebookId}:${kind}:${slug}`. `resolveScopedPropertyCatalog` resolves `notebook/defaults` -> subscribed Feed or shared user Notebook overrides -> `notebook/custom` overrides, supporting explicit choice between `'source-first'` (subscribed/shared Notebook semantics) and `'custom-runtime'` (personal runtime override).
    - Publishing a user Notebook automatically promotes any referenced `notebook/custom` overrides into that Notebook and emits them into the outbound Feed.
 

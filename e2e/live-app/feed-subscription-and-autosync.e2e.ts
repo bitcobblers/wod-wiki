@@ -1,6 +1,6 @@
 // spec: e2e/specs/feeds/feed-subscription-and-autosync.md
 import { createHash } from 'node:crypto';
-import { test, expect, TEST_IDS, openL3Action } from '../fixtures/playgroundActor';
+import { test, expect, TEST_IDS } from '../fixtures/playgroundActor';
 import { compileSeedRow, seedNoteIdSync } from '../../packages/tools/src/seedbuild/compiler';
 import { getNoteContentByRouteId } from '../helpers/wodwikiDb';
 
@@ -490,8 +490,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     const subBtn = page
       .getByTestId(TEST_IDS.FEED_DETAIL_SUBSCRIBE_BUTTON)
       .or(page.getByRole('button', { name: /^Subscribe$/i }));
-    await openL3Action(page, subBtn.first());
-    await expect(subBtn.first()).toBeVisible();
+    await expect(subBtn.first()).toBeVisible({ timeout: 10_000 });
     await subBtn.first().click();
 
     const readHyroxSubscribed = async (): Promise<boolean> =>
@@ -628,31 +627,31 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(page.getByTestId('feed-library-notice')).toHaveCount(0);
 
     // 3. WW-145: 2-source Sync now keeps pending state & progress until BOTH sources settle
-    const movementBase = 'https://bitcobblers.github.io/wod-wiki-samples-movement/';
+    const hyroxBase = 'https://bitcobblers.github.io/wod-wiki-sport-hyrox/';
     const yogaBase = 'https://bitcobblers.github.io/wod-wiki-sport-yoga/';
     let holdSync = false;
-    const movementRequested = Promise.withResolvers<void>();
-    const releaseMovement = Promise.withResolvers<void>();
+    const hyroxRequested = Promise.withResolvers<void>();
+    const releaseHyrox = Promise.withResolvers<void>();
     const yogaRequested = Promise.withResolvers<void>();
     const releaseYoga = Promise.withResolvers<void>();
 
-    await page.context().route(`${movementBase}manifest.json`, async (route) => {
+    await page.context().route(`${hyroxBase}manifest.json`, async (route) => {
       if (holdSync) {
-        movementRequested.resolve();
-        await releaseMovement.promise;
+        hyroxRequested.resolve();
+        await releaseHyrox.promise;
       }
       await route.fulfill({
         json: {
           schema: 10,
           version: 5,
           builtAt: '2026-11-12T00:00:00.000Z',
-          name: 'Movement Examples',
+          name: 'HYROX',
           chunks: [],
           notebooks: [
             {
-              notebookId: 'notebook.movement',
-              label: 'Movement',
-              indexPath: 'indexes/notebooks/notebook.movement.json',
+              notebookId: 'notebook.hyrox',
+              label: 'HYROX',
+              indexPath: 'indexes/notebooks/notebook.hyrox.json',
               version: 5,
               commit: 'v5',
               builtAt: '2026-11-12T00:00:00.000Z',
@@ -664,12 +663,12 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
         },
       });
     });
-    await page.context().route(`${movementBase}indexes/notebooks/notebook.movement.json`, (route) =>
+    await page.context().route(`${hyroxBase}indexes/notebooks/notebook.hyrox.json`, (route) =>
       route.fulfill({
         json: {
-          notebookId: 'notebook.movement',
-          label: 'Movement',
-          indexPath: 'indexes/notebooks/notebook.movement.json',
+          notebookId: 'notebook.hyrox',
+          label: 'HYROX',
+          indexPath: 'indexes/notebooks/notebook.hyrox.json',
           version: 5,
           commit: 'v5',
           builtAt: '2026-11-12T00:00:00.000Z',
@@ -738,7 +737,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
           store.put({
             key: 'feed:subscriptions',
             entries: {
-              'samples-movement': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
+              'sport-hyrox': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
               'sport-yoga': { subscribed: true, autoSync: false, offlinePolicy: 'index-only' },
             },
             updatedAt: Date.now(),
@@ -750,8 +749,8 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     );
     await page.evaluate(() => {
       localStorage.removeItem('wodwiki.seedSources');
-      localStorage.setItem('wodwiki.seedSubscriptions', JSON.stringify({ 'samples-movement': true, 'sport-yoga': true }));
-      localStorage.setItem('wodwiki.seedAutoSync', JSON.stringify({ 'samples-movement': false, 'sport-yoga': false }));
+      localStorage.setItem('wodwiki.seedSubscriptions', JSON.stringify({ 'sport-hyrox': true, 'sport-yoga': true }));
+      localStorage.setItem('wodwiki.seedAutoSync', JSON.stringify({ 'sport-hyrox': false, 'sport-yoga': false }));
     });
 
     await app.goto('/subscribe');
@@ -793,7 +792,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(syncBtn).toContainText('Sync now');
 
     await syncBtn.click();
-    await movementRequested.promise;
+    await hyroxRequested.promise;
 
     await expect(syncBtn).toBeDisabled();
     await expect(syncBtn).toHaveAttribute('aria-busy', 'true');
@@ -801,7 +800,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     await expect(page.getByTestId('feed-library-notice-progress')).toBeVisible();
 
     // Resolve Source 1 -> banner and pending progress MUST remain mounted for Source 2
-    releaseMovement.resolve();
+    releaseHyrox.resolve();
     await yogaRequested.promise;
     await expect(page.getByTestId('feed-library-notice')).toBeVisible();
     await expect(syncBtn).toBeDisabled();

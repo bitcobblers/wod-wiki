@@ -214,11 +214,11 @@ describe('feedReadiness', () => {
         return sampleSrc.fetchChunk(path);
       },
     };
-    setFeedSubscribed('samples-movement', true);
-    setFeedAutoSync('samples-movement', true);
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedAutoSync('sport-hyrox', true);
     const sources: FeedSourceSpec[] = [
       { source: coreSrc, id: 'core', label: 'Core', url: 'https://feed.test/core/', embeddedVersion: 1 },
-      { source: heldSampleSource, id: 'samples-movement', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
+      { source: heldSampleSource, id: 'sport-hyrox', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
     ];
 
     const samplePayload = await sampleSrc.fetchChunk('chunks/notebook.samples.json');
@@ -306,11 +306,11 @@ describe('feedReadiness', () => {
         return sampleSrc.fetchChunk(path);
       },
     };
-    setFeedSubscribed('samples-movement', true);
-    setFeedAutoSync('samples-movement', true);
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedAutoSync('sport-hyrox', true);
     const sources: FeedSourceSpec[] = [
       { source: coreSrc, id: 'core', label: 'Core', url: 'https://feed.test/core/', embeddedVersion: 1 },
-      { source: heldSampleSource, id: 'samples-movement', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 1, autoImport: false },
+      { source: heldSampleSource, id: 'sport-hyrox', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 1, autoImport: false },
     ];
 
     const samplePayload = await sampleSrc.fetchChunk('chunks/notebook.samples.json');
@@ -341,11 +341,11 @@ describe('feedReadiness', () => {
       fetchManifest: () => Promise.reject(new Error('offline')),
       fetchChunk: () => Promise.reject(new Error('offline')),
     };
-    setFeedSubscribed('samples-movement', true);
-    setFeedAutoSync('samples-movement', true);
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedAutoSync('sport-hyrox', true);
     const sources: FeedSourceSpec[] = [
       { source: coreSrc, id: 'core', label: 'Core', url: 'https://feed.test/core/', embeddedVersion: 1 },
-      { source: failingSource, id: 'samples-movement', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
+      { source: failingSource, id: 'sport-hyrox', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
     ];
 
     await startFeedBootstrap({ sources, storage, isEnabled: () => true });
@@ -381,14 +381,14 @@ describe('feedReadiness', () => {
     await storage.putSeedMeta({ ...emptySeedMeta(seedMetaKey('core')), seedVersion: 1, builtAt: new Date(1).toISOString() });
     // Simulate prior index-only sync: catalog:<id> exists, seed:<id> does NOT.
     await storage.putMeta({
-      key: 'catalog:samples-movement',
-      feedId: 'samples-movement',
+      key: 'catalog:sport-hyrox',
+      feedId: 'sport-hyrox',
       manifest: { schema: 9, version: 1, builtAt: new Date(1).toISOString(), chunks: [] },
       updatedAt: Date.now(),
     });
-    setFeedSubscribed('samples-movement', true);
-    setFeedAutoSync('samples-movement', true);
-    setFeedOfflinePolicy('samples-movement', 'index-only');
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedAutoSync('sport-hyrox', true);
+    setFeedOfflinePolicy('sport-hyrox', 'index-only');
 
     const heldManifest = Promise.withResolvers<never>();
     const manifestRequested = Promise.withResolvers<void>();
@@ -402,7 +402,7 @@ describe('feedReadiness', () => {
     const coreSrc = fixture([compileSeedRow('markdown/canvas/a.md', '# A')], 1, 'canvas');
     const sources: FeedSourceSpec[] = [
       { source: coreSrc, id: 'core', label: 'Core', url: 'https://feed.test/core/', embeddedVersion: 1 },
-      { source: slowSampleSource, id: 'samples-movement', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 1, autoImport: false },
+      { source: slowSampleSource, id: 'sport-hyrox', label: 'Samples', url: 'https://feed.test/samples/', embeddedVersion: 1, autoImport: false },
     ];
 
     const boot = startFeedBootstrap({ sources, storage, isEnabled: () => true });
@@ -498,15 +498,15 @@ describe('feedReadiness', () => {
 
         await rawStorage.transaction(['meta'], 'readwrite', async (tx) => {
           await tx.readwrite('meta').put({
-            key: 'catalog:samples-movement',
-            feedId: 'samples-movement',
+            key: 'catalog:sport-hyrox',
+            feedId: 'sport-hyrox',
             manifest: { schema: SEED_SCHEMA, version: 2, builtAt: new Date(2).toISOString(), chunks: [] },
             updatedAt: Date.now(),
           });
         });
         act(() => {
-          setFeedOfflinePolicy('samples-movement', 'index-only');
-          setFeedSubscribed('samples-movement', true);
+          setFeedOfflinePolicy('sport-hyrox', 'index-only');
+          setFeedSubscribed('sport-hyrox', true);
         });
 
         await waitFor(() => {

@@ -358,7 +358,7 @@ describe('find: retirement and feed scope', () => {
   });
 
   it('ignores empty pipe segments in multi-value filters (trailing, leading, or doubled)', () => {
-    const trailing = _parseQuery(':note{notebook:sport-crossfit|samples-movement|}');
+    const trailing = _parseQuery(':note{notebook:sport-crossfit|sport-yoga|}');
     expect(trailing.error).toBeUndefined();
     if (!isFindQuery(trailing)) throw new Error('expected find query');
     expect(trailing.filters).toEqual([
@@ -367,12 +367,12 @@ describe('find: retirement and feed scope', () => {
         negate: false,
         values: [
           { value: 'sport-crossfit', wildcard: false },
-          { value: 'samples-movement', wildcard: false },
+          { value: 'sport-yoga', wildcard: false },
         ],
       },
     ]);
 
-    const mixed = _parseQuery(':note{notebook:|sport-crossfit||samples-movement|}');
+    const mixed = _parseQuery(':note{notebook:|sport-crossfit||sport-yoga|}');
     expect(mixed.error).toBeUndefined();
     if (!isFindQuery(mixed)) throw new Error('expected find query');
     expect(mixed.filters).toEqual(trailing.filters);

@@ -240,6 +240,6 @@ export const CommunityFeedCards: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('feed-card-sport-crossfit')).toBeVisible();
-    await expect(canvas.getByTestId('feed-card-legends-of-kettlebell')).toBeVisible();
+    await expect(canvas.getByTestId('feed-card-sport-hyrox')).toBeVisible();
   },
 };

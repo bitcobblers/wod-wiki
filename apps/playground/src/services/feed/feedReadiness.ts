@@ -346,10 +346,9 @@ async function hasUnimportedAutoSyncFeed(
   for (const s of sources) {
     if (s.id === 'core' || !isFeedSubscribed(s.id) || !isFeedAutoSync(s.id)) continue;
     try {
-      // Index-only feeds (e.g. default samples-movement)
-      // write `catalog:<id>` + `feed:index:<id>:<nb>` instead of `seed:<id>`
-      // (feedSyncCore.ts). Checking only `seed:<id>` permanently tripped
-      // `freshBootImporting` on every returning cold load (WW-036).
+      // Index-only feeds write `catalog:<id>` + `feed:index:<id>:<nb>` instead
+      // of `seed:<id>` (feedSyncCore.ts). Checking only `seed:<id>` permanently
+      // tripped `freshBootImporting` on every returning cold load (WW-036).
       if (await isFeedSourceSynced(s, storage)) continue;
       // If an earlier boot in this same browser session already attempted
       // remote index-only feeds and they were unreachable (offline / blocked),

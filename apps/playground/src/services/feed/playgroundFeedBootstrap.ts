@@ -19,9 +19,7 @@ import {
   getSubsEntriesCache,
 } from './feedRegistryStore';
 
-export const PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS = [
-  'samples-movement',
-] as const;
+export const PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS: readonly string[] = [];
 
 const SUBSCRIPTIONS_STORAGE_KEY = 'wodwiki.seedSubscriptions';
 const AUTO_SYNC_STORAGE_KEY = 'wodwiki.seedAutoSync';
@@ -45,6 +43,7 @@ function readPersistedKeys(storageKey: string): ReadonlySet<string> {
  */
 export function ensurePlaygroundDefaultSubscriptions(
   sources: ReadonlyArray<{ id: string }>,
+  defaultFeedIds: readonly string[] = PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS,
 ): string[] {
   const available = new Set(sources.map((s) => s.id));
   const hydratedEntries = getSubsEntriesCache() ?? {};
@@ -62,7 +61,7 @@ export function ensurePlaygroundDefaultSubscriptions(
   const explicitPolicies = getOfflinePolicyCache() ?? {};
   const seeded: string[] = [];
 
-  for (const id of PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS) {
+  for (const id of defaultFeedIds) {
     if (!available.has(id)) continue;
     if (!persistedSubs.has(id)) {
       setFeedSubscribed(id, true);

@@ -8,7 +8,7 @@ import type { SeedChunkPayload } from './IFeedSource';
 import { InMemoryFeedSource } from './InMemoryFeedSource';
 import { runSourceSyncCore } from './feedSyncCore';
 import { resetFeedReadinessForTest, startFeedBootstrap } from './feedReadiness';
-import { resetFeedSubscriptionsForTest } from './feedSubscriptions';
+import { resetFeedSubscriptionsForTest, setFeedAutoSync, setFeedSubscribed } from './feedSubscriptions';
 import type { FeedSourceSpec } from './feedSync';
 import { seedMetaKey } from '@/types/seed';
 import { StorageService } from '@/services/storage/StorageService';
@@ -206,8 +206,10 @@ describe('Cold boot seed sync & user data survival (WW-019, WW-020)', () => {
 
     const sourcesV1: FeedSourceSpec[] = [
       { id: 'core', label: 'Core', source: new InMemoryFeedSource(coreV1, coreChunksV1), url: 'https://feed.test/core/', embeddedVersion: 1 },
-      { id: 'samples-movement', label: 'Samples', source: new InMemoryFeedSource(sampleV1, sampleChunksV1), url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
+      { id: 'sport-hyrox', label: 'Samples', source: new InMemoryFeedSource(sampleV1, sampleChunksV1), url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
     ];
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedAutoSync('sport-hyrox', true);
 
     try {
       // 1. Initial cold boot
@@ -254,7 +256,7 @@ describe('Cold boot seed sync & user data survival (WW-019, WW-020)', () => {
       ]);
       const sourcesV2: FeedSourceSpec[] = [
         { id: 'core', label: 'Core', source: new InMemoryFeedSource(coreV2, coreChunksV2), url: 'https://feed.test/core/', embeddedVersion: 2 },
-        { id: 'samples-movement', label: 'Samples', source: new InMemoryFeedSource(sampleV2, sampleChunksV2), url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
+        { id: 'sport-hyrox', label: 'Samples', source: new InMemoryFeedSource(sampleV2, sampleChunksV2), url: 'https://feed.test/samples/', embeddedVersion: 0, autoImport: false },
       ];
 
       await startFeedBootstrap({ sources: sourcesV2, storage: feedStorage, isEnabled: () => true });

@@ -1500,11 +1500,11 @@ describe('QueriableStreamView — query truth and retained state', () => {
     expect(state.request?.wql?.initialQuery).toBe(authored)
   })
   it('renders with the notebook stream profile and default cards layout', async () => {
-    const profile = createNotebookProfile('dan-john')
+    const profile = createNotebookProfile('crossfit-programming')
     const { engine } = stubEngine(() => DATED_NOTE_ENTRIES)
 
     render(
-      <MemoryRouter initialEntries={['/notebook/dan-john']}>
+      <MemoryRouter initialEntries={['/notebook/crossfit-programming']}>
         <QueriableStreamView profile={profile} queryEngine={engine} />
       </MemoryRouter>,
     )

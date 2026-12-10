@@ -186,8 +186,8 @@ describe('TourJumpSection', () => {
     const cardPresent = (testId: string) => screen.queryAllByTestId(testId).length > 0
 
     // A notebook label matches through its seed card.
-    fireEvent.change(searchInput, { target: { value: 'Dan John' } })
-    expect(cardPresent('feed-card-legends-of-kettlebell')).toBe(true)
+    fireEvent.change(searchInput, { target: { value: 'Masters' } })
+    expect(cardPresent('feed-card-sport-swimming')).toBe(true)
     expect(cardPresent('feed-card-sport-crossfit')).toBe(false)
 
     // A notebook description matches too (Murph lives in CrossFit Heroes).
@@ -241,21 +241,21 @@ describe('TourJumpSection', () => {
 
   it('never subscribes on server-stale, busy, or error outcomes — the card reports the error', async () => {
     outcomes['sport-crossfit'] = 'server-stale'
-    outcomes['legends-of-kettlebell'] = 'error'
+    outcomes['sport-hyrox'] = 'error'
     renderSection()
 
     fireEvent.click(screen.getByTestId('feed-card-sport-crossfit-import'))
     await waitFor(() => {
       expect(screen.getByTestId('feed-card-sport-crossfit-status').getAttribute('role')).toBe('alert')
     })
-    fireEvent.click(screen.getByTestId('feed-card-legends-of-kettlebell-import'))
+    fireEvent.click(screen.getByTestId('feed-card-sport-hyrox-import'))
     await waitFor(() => {
-      expect(screen.getByTestId('feed-card-legends-of-kettlebell-status').getAttribute('role')).toBe('alert')
+      expect(screen.getByTestId('feed-card-sport-hyrox-status').getAttribute('role')).toBe('alert')
     })
     expect(subscribed.size).toBe(0)
     // Both cards still offer import — no forced state.
     expect(screen.getByTestId('feed-card-sport-crossfit-import')).toBeTruthy()
-    expect(screen.getByTestId('feed-card-legends-of-kettlebell-import')).toBeTruthy()
+    expect(screen.getByTestId('feed-card-sport-hyrox-import')).toBeTruthy()
   })
 
   it('guards concurrent imports: one feed in flight disables the other cards', async () => {
@@ -266,7 +266,7 @@ describe('TourJumpSection', () => {
     await waitFor(() => {
       expect(screen.getByText('Importing')).toBeTruthy()
     })
-    screen.getByTestId('feed-card-legends-of-kettlebell-import')
+    screen.getByTestId('feed-card-sport-hyrox-import')
   })
 
   it('mobile renders the same cards in one alternating row', () => {

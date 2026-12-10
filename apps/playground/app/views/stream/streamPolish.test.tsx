@@ -299,7 +299,7 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
   it('keeps Syncing…, disabled, aria-busy, and progress bar visible until all sources settle and blocks double-click re-entry', async () => {
     localStorage.clear();
     resetFeedSubscriptionsForTest();
-    setFeedSubscribed('samples-movement', true);
+    setFeedSubscribed('sport-hyrox', true);
     setFeedSubscribed('sport-yoga', true);
 
     let libraryMissingState: boolean | null = true;
@@ -317,9 +317,9 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
     });
 
     const sourceA = {
-      id: 'samples-movement',
-      label: 'Movement Samples',
-      url: 'https://feed.test/movement/',
+      id: 'sport-hyrox',
+      label: 'HYROX',
+      url: 'https://feed.test/hyrox/',
       embeddedVersion: 0,
       autoImport: false,
       source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
@@ -340,15 +340,15 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
       deps?.onProgress?.({
         phase: 'checking',
         sourceId: id,
-        sourceLabel: id === 'samples-movement' ? 'Movement Samples' : 'Yoga Examples',
+        sourceLabel: id === 'sport-hyrox' ? 'HYROX' : 'Yoga Examples',
         sourceIndex: 1,
         totalSources: 1,
       });
-      if (id === 'samples-movement') {
+      if (id === 'sport-hyrox') {
         const outcome = await deferredA.promise;
         deps?.onProgress?.({
           phase: 'fetching',
-          chunkId: 'notebook.movement',
+          chunkId: 'notebook.hyrox',
           completedChunks: 0,
           totalChunks: 1,
           totalNotes: 0,
@@ -361,7 +361,7 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
           addedNotes: 0,
           updatedNotes: 0,
           sourceId: id,
-          sourceLabel: 'Movement Samples',
+          sourceLabel: 'HYROX',
           sourceIndex: 1,
           totalSources: 1,
         });
@@ -390,7 +390,7 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
       });
 
       expect(syncSpy).toHaveBeenCalledTimes(1);
-      expect(syncSpy).toHaveBeenCalledWith('samples-movement', expect.anything());
+      expect(syncSpy).toHaveBeenCalledWith('sport-hyrox', expect.anything());
       expect(syncBtn.disabled).toBe(true);
       expect(syncBtn.getAttribute('aria-busy')).toBe('true');
       expect(syncBtn.textContent).toContain('Syncing…');
