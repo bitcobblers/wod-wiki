@@ -53,11 +53,11 @@ function noteHtml(note: LandingNote): string {
   return `      <li><span class="title">${escapeHtml(note.title)}</span> <span class="meta">${meta}${record}${dataTag}</span>${source}</li>`;
 }
 
-function notebookHtml(notebook: LandingNotebook): string {
+function notebookHtml(notebook: LandingNotebook, fallbackHref: string): string {
   const notes = notebook.notes.map(noteHtml).join('\n');
   return `    <section class="notebook">
       <h3>${escapeHtml(notebook.label)} <small>${escapeHtml(notebook.id)} · ${notebook.notes.length} note${notebook.notes.length === 1 ? '' : 's'}</small></h3>
-      <p class="subscribe-row"><a class="subscribe" data-subscribe-notebook="${escapeHtml(notebook.id)}">Subscribe to Notebook</a> <details class="qr"><summary>QR</summary><div class="qr-body" data-qr-notebook="${escapeHtml(notebook.id)}"></div></details></p>
+      <p class="subscribe-row"><a class="subscribe" href="${escapeHtml(fallbackHref)}" data-subscribe-notebook="${escapeHtml(notebook.id)}">Subscribe to Notebook</a> <details class="qr"><summary>QR</summary><div class="qr-body" data-qr-notebook="${escapeHtml(notebook.id)}" data-qr-label="QR code to subscribe to ${escapeHtml(notebook.label)}"></div></details></p>
       <ul>
 ${notes}
       </ul>
@@ -66,6 +66,7 @@ ${notes}
 
 export function renderFeedLandingHtml(data: FeedLandingData): string {
   const { manifest, totalMs, passMs, fileCount, notebooks, appOrigin = APP_ORIGIN } = data;
+  const fallbackHref = `${appOrigin.replace(/\/+$/, '')}/feed`;
   const totalBytes = manifest.chunks.reduce((s, c) => s + c.bytes, 0);
   const totalNotes = notebooks.reduce((s, n) => s + n.notes.length, 0);
   const dirtyBadge = manifest.dirty
@@ -77,7 +78,7 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
     ? `<p class="meta"><a href="${escapeHtml(manifest.repositoryUrl)}">${escapeHtml(manifest.repositoryUrl)}</a></p>`
     : '';
   const contents = notebooks.length
-    ? notebooks.map(notebookHtml).join('\n')
+    ? notebooks.map((nb) => notebookHtml(nb, fallbackHref)).join('\n')
     : '    <p class="meta">This feed publishes no notebooks yet.</p>';
   return `<!doctype html>
 <html lang="en">
@@ -116,8 +117,8 @@ ${description}
 ${repoLink}
 <p class="meta"><a href="manifest.json">manifest.json</a> — the artifact subscribers import.</p>
   <section class="subscribe">
-    <a class="subscribe primary" data-subscribe-feed>Subscribe to Whole Feed</a>
-    <details class="qr"><summary>QR</summary><div class="qr-body" data-qr-feed></div></details>
+    <a class="subscribe primary" href="${escapeHtml(fallbackHref)}" data-subscribe-feed>Subscribe to Whole Feed</a>
+    <details class="qr"><summary>QR</summary><div class="qr-body" data-qr-feed data-qr-label="QR code to subscribe to ${escapeHtml(manifest.name ?? 'Feed')}"></div></details>
     <p class="meta">Opens Wod.Wiki and subscribes to every notebook this feed publishes. <noscript>JavaScript is off — subscribe from Wod.Wiki with this feed's URL.</noscript></p>
   </section>
 <h2>Contents</h2>

@@ -43,7 +43,8 @@ export function SubscribePage() {
   const navigate = useNavigate();
 
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const initialTarget = params.get('source') ?? params.get('feed');
+  const initialTarget = params.get('source') ?? params.get('url') ?? params.get('feed');
+  const initialNotebook = params.get('notebook')?.trim().replace(/^notebook\./, '') || null;
   const [urlInput, setUrlInput] = useState(() => initialTarget ?? '');
   const [probingParam, setProbingParam] = useState<string | null>(() => initialTarget);
   const [probing, setProbing] = useState<boolean>(() => isProbableTarget(initialTarget));
@@ -206,6 +207,7 @@ export function SubscribePage() {
         {probingParam && registeredMatch ? (
           <FeedInspectCard
             registeredFeed={registeredMatch}
+            initialNotebookSlug={initialNotebook}
             testId={TEST_IDS.REGISTERED_FEED_INTAKE_CARD}
             subscribeButtonTestId={TEST_IDS.REGISTERED_FEED_SUBSCRIBE_BTN}
             previewHref={feedPath(registeredMatch.id)}
@@ -221,6 +223,7 @@ export function SubscribePage() {
         ) : probingParam ? (
           <FeedIntakeBanner
             feedParam={probingParam}
+            initialNotebookSlug={initialNotebook}
             showUrlInputWhenInvalid={false}
             onDismiss={() => navigate(ROUTE_PATTERNS.feeds)}
             onSubscribed={(feedId) =>

@@ -360,4 +360,28 @@ describe('SubscribePage (WW-013)', () => {
       await host.cleanup();
     }
   });
+
+  it('accepts ?url= links, pre-selects only &notebook= when provided, and exposes a /feed?source= preview link', async () => {
+    const customUrl = 'https://coach.example.org/benchmarks/';
+    vi.spyOn(feedCatalogModule, 'probeFeedManifest').mockResolvedValue(
+      makeProbedManifest({
+        url: customUrl,
+        name: 'Coach Benchmarks',
+      }),
+    );
+
+    renderSubscribe(`/subscribe?url=${encodeURIComponent(customUrl)}&notebook=hyrox-sims`);
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER).textContent).toContain('Coach Benchmarks');
+    });
+
+    const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    // Checkbox 0: HYROX Workouts (notebook.hyrox), Checkbox 1: HYROX Simulations (notebook.hyrox-sims)
+    expect(checkboxes[0]?.checked).toBe(false);
+    expect(checkboxes[1]?.checked).toBe(true);
+
+    const previewLink = screen.getByRole('link', { name: /Preview feed/i });
+    expect(previewLink.getAttribute('href')).toBe(`/feed?source=${encodeURIComponent(customUrl)}`);
+  });
 });

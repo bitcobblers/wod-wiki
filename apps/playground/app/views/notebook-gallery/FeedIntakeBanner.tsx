@@ -70,6 +70,8 @@ export interface FeedInspectCardProps {
   preProbed?: ProbedFeedManifest | null;
   /** Optional custom display label supplied by the user before confirming. */
   initialLabel?: string;
+  /** Optional notebook slug from `&notebook=` to pre-select only that notebook. */
+  initialNotebookSlug?: string | null;
   previewHref?: string;
   testId?: string;
   subscribeButtonTestId?: string;
@@ -98,11 +100,26 @@ function notebooksFromProbed(probed: ProbedFeedManifest): NotebookChecklistItem[
   }));
 }
 
+function initialSelectedNotebookIds(
+  notebooks: ReadonlyArray<{ notebookId: string }>,
+  requestedSlug?: string | null,
+): string[] {
+  const clean = requestedSlug?.trim().replace(/^notebook\./, '');
+  if (clean) {
+    const matched = notebooks.find(
+      (nb) => nb.notebookId === clean || nb.notebookId.replace(/^notebook\./, '') === clean,
+    );
+    if (matched) return [matched.notebookId];
+  }
+  return notebooks.map((nb) => nb.notebookId);
+}
+
 export function FeedInspectCard({
   registeredFeed,
   url,
   preProbed = null,
   initialLabel,
+  initialNotebookSlug,
   previewHref,
   testId = TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER,
   subscribeButtonTestId = TEST_IDS.FEED_INTAKE_SUBSCRIBE,
@@ -155,7 +172,7 @@ export function FeedInspectCard({
       setProbing(false);
       setProbeError(null);
       setOfflineFallbackNote(false);
-      setSelectedIds(preProbed.notebooks.map((nb) => nb.notebookId));
+      setSelectedIds(initialSelectedNotebookIds(preProbed.notebooks, initialNotebookSlug));
       return;
     }
     if (!targetUrl) {
@@ -194,7 +211,7 @@ export function FeedInspectCard({
             chunkBytes: cached.chunkBytes ?? cached.chunks.reduce((acc, c) => acc + (c.bytes ?? 0), 0),
             hasOfflineChunks: cached.chunks.length > 0 || (cached.chunkBytes ?? 0) > 0,
           });
-          setSelectedIds(cachedNotebooks.map((nb) => nb.notebookId));
+          setSelectedIds(initialSelectedNotebookIds(cachedNotebooks, initialNotebookSlug));
         }
       }
 
@@ -202,7 +219,7 @@ export function FeedInspectCard({
         const fresh = await probeFn(normalizedTargetUrl, registeredFeed ? { feedId: registeredFeed.id } : undefined);
         if (!active) return;
         setProbed(fresh);
-        setSelectedIds(fresh.notebooks.map((nb) => nb.notebookId));
+        setSelectedIds(initialSelectedNotebookIds(fresh.notebooks, initialNotebookSlug));
         setOfflineFallbackNote(false);
         setProbing(false);
       } catch (err) {
@@ -211,7 +228,12 @@ export function FeedInspectCard({
           // Built-in or already-registered feeds stay inspectable even when offline.
           setOfflineFallbackNote(true);
           setSelectedIds((prev) =>
-            prev.length > 0 ? prev : notebooksOfFeed(registeredFeed.id).map((nb) => nb.chunkId),
+            prev.length > 0
+              ? prev
+              : initialSelectedNotebookIds(
+                  notebooksOfFeed(registeredFeed.id).map((nb) => ({ notebookId: nb.chunkId })),
+                  initialNotebookSlug,
+                ),
           );
           setProbing(false);
         } else {
@@ -225,7 +247,7 @@ export function FeedInspectCard({
     return () => {
       active = false;
     };
-  }, [normalizedTargetUrl, preProbed, probeFn, probeNonce, readCachedFn, registeredFeed, targetUrl]);
+  }, [initialNotebookSlug, normalizedTargetUrl, preProbed, probeFn, probeNonce, readCachedFn, registeredFeed, targetUrl]);
 
   const checklist: NotebookChecklistItem[] = useMemo(() => {
     if (probed && probed.notebooks.length > 0) {
@@ -604,6 +626,7 @@ export function FeedInspectCard({
 
 export interface FeedIntakeBannerProps {
   feedParam: string;
+  initialNotebookSlug?: string | null;
   onDismiss: () => void;
   onRegistered?: (feedId: string) => void;
   onSubscribed: (feedId: string) => void;
@@ -616,6 +639,7 @@ export interface FeedIntakeBannerProps {
 
 export function FeedIntakeBanner({
   feedParam,
+  initialNotebookSlug,
   onDismiss,
   onSubscribed,
   onProbingChange,
@@ -657,6 +681,8 @@ export function FeedIntakeBanner({
     return (
       <FeedInspectCard
         url={activeUrl}
+        initialNotebookSlug={initialNotebookSlug}
+        previewHref={`/feed?source=${encodeURIComponent(activeUrl)}`}
         testId={TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER}
         subscribeButtonTestId={TEST_IDS.FEED_INTAKE_SUBSCRIBE}
         cancelLabel="Decline"
