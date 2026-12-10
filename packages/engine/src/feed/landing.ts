@@ -293,10 +293,11 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
   .note-meta { display: inline-flex; align-items: center; gap: .5rem; font-size: .825rem; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
   .note-date { font-family: var(--font-mono); font-size: .8rem; }
   .note-badge { font-size: .75rem; font-weight: 600; padding: .1rem .45rem; border-radius: 9999px; background: var(--muted); color: var(--fg); }
-  .more-notes { margin-top: .5rem; }
-  .more-notes > summary { font-weight: 600; color: var(--primary); padding: .35rem 0; }
-  .tech-drawer { border: 1px solid var(--border); border-radius: .75rem; padding: .75rem 1rem; background: var(--card); }
-  .tech-drawer > summary { font-weight: 600; color: var(--fg); }
+  .more-notes { margin-top: .25rem; }
+  .more-notes > summary { font-weight: 600; color: var(--primary); padding: .65rem 0; min-height: 44px; line-height: 1.4; }
+  .tech-drawer { border: 1px solid var(--border); border-radius: .75rem; padding: .25rem 1rem; background: var(--card); }
+  .tech-drawer[open] { padding-bottom: 1rem; }
+  .tech-drawer > summary { font-weight: 600; color: var(--fg); padding: .65rem 0; min-height: 44px; line-height: 1.4; }
   .tech-drawer-body { margin-top: 1rem; }
   .tech-drawer-body h3 { margin: 1.25rem 0 .5rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-fg); }
   .tech-links { margin: 0 0 .75rem; font-size: .85rem; color: var(--muted-fg); }
