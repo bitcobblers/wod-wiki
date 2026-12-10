@@ -145,7 +145,7 @@ describe('SubscribePage (WW-013)', () => {
 
     await waitFor(() => {
       expect(card.textContent).toContain('HYROX Workouts');
-      expect(card.textContent).toContain('14 items');
+      expect(card.textContent).toContain('14 notes');
       expect(card.textContent).toContain('3.0 KB index');
       expect(card.textContent).toContain('48.0 KB optional offline bundle');
     });
@@ -381,7 +381,7 @@ describe('SubscribePage (WW-013)', () => {
     expect(checkboxes[0]?.checked).toBe(false);
     expect(checkboxes[1]?.checked).toBe(true);
 
-    const previewLink = screen.getByRole('link', { name: /Preview feed/i });
+    const previewLink = screen.getByRole('link', { name: /Review feed README & notebooks/i });
     expect(previewLink.getAttribute('href')).toBe(`/feed?source=${encodeURIComponent(customUrl)}`);
   });
 });

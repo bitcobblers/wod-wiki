@@ -123,7 +123,8 @@ describe('wod server live Feed publishing & /feed/* serving', () => {
       expect(landingRes.status).toBe(200);
       const landingHtml = await landingRes.text();
       expect(landingHtml).toContain('Coach KB Feed');
-      expect(landingHtml).toContain('Subscribe to Whole Feed');
+      expect(landingHtml).toContain('Open Feed in WOD Wiki');
+      expect(landingHtml).toContain('Review Notebook in WOD Wiki');
 
       const readmeRes = await handler(new Request('http://localhost:3000/feed/README.md'));
       expect(readmeRes.status).toBe(200);

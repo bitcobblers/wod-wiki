@@ -83,11 +83,12 @@ ${restNotes.map(noteHtml).join('\n')}
       </div>
       ${desc}
       <div class="notebook-actions">
-        <a class="btn btn-outline btn-sm" href="${escapeHtml(fallbackHref)}" data-subscribe-notebook="${escapeHtml(notebook.id)}">Subscribe to Notebook</a>
+        <a class="btn btn-outline btn-sm" href="${escapeHtml(fallbackHref)}" data-subscribe-notebook="${escapeHtml(notebook.id)}">Review Notebook in WOD Wiki</a>
         <details class="qr-disclosure no-print">
-          <summary class="btn btn-ghost btn-sm">Phone QR</summary>
+          <summary class="btn btn-ghost btn-sm">Scan QR on phone</summary>
           <div class="qr-disclosure-body">
             <div class="qr-plate qr-plate-sm" data-qr-notebook="${escapeHtml(notebook.id)}" data-qr-label="QR code to subscribe to ${escapeHtml(notebook.label)}"></div>
+            <p class="qr-caption">Scan to subscribe to ${escapeHtml(notebook.label)}</p>
           </div>
         </details>
       </div>
@@ -379,17 +380,17 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
       ${description}
       <p class="meta">${escapeHtml(summaryMeta)}</p>
       <div class="action-row">
-        <a class="btn btn-primary" href="${escapeHtml(fallbackHref)}" data-subscribe-feed>Subscribe to Whole Feed</a>
+        <a class="btn btn-primary" href="${escapeHtml(fallbackHref)}" data-subscribe-feed>Open Feed in WOD Wiki</a>
         <button type="button" class="btn btn-outline" data-copy-feed-url>Copy Feed URL</button>
       </div>
       <p class="feed-url-line">Feed URL: <code data-feed-url></code></p>
-      <p class="meta">Opens WOD Wiki in your browser to review notebooks and subscribe — no account required. <noscript>JavaScript is off — copy this page's URL into WOD Wiki.</noscript></p>
+      <p class="meta">Review the feed README and notebooks in WOD Wiki before subscribing — runs locally in your browser with no account required. <noscript>JavaScript is off — copy this page's URL into WOD Wiki.</noscript></p>
     </div>
     <div class="hero-phone">
       <div class="qr-plate">
         <div class="qr-slot" data-qr-feed data-qr-label="QR code to subscribe to ${escapeHtml(manifest.name ?? 'Feed')}"></div>
       </div>
-      <p class="qr-caption">Scan on your phone to subscribe</p>
+      <p class="qr-caption">Scan with your phone camera to subscribe</p>
     </div>
   </div>
 </section>
