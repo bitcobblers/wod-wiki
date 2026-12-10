@@ -1170,6 +1170,7 @@ export function generateSeed(options: GenerateSeedOptions = {}): GenerateSeedRes
       landingNotebooks.push({
         id,
         label: summary.label,
+        ...(summary.description ? { description: summary.description } : {}),
         notes: landingNotes,
       });
     }

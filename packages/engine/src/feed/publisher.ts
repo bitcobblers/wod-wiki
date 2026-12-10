@@ -1513,6 +1513,7 @@ export async function publishFeedFromStorage(
     landingNotebooks.push({
       id: chunkId,
       label: group.label,
+      ...(group.description ? { description: group.description } : {}),
       notes: landingNotes,
     });
   }
