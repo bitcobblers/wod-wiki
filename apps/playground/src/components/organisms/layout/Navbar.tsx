@@ -1,8 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import React, { forwardRef, useId } from 'react';
+import React, { forwardRef } from 'react';
 import { Link } from '@/components/atoms/primitives/link';
 
 export function Navbar({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
@@ -14,12 +13,8 @@ export function NavbarDivider({ className, ...props }: React.ComponentPropsWitho
 }
 
 export function NavbarSection({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
-  const id = useId();
-
   return (
-    <LayoutGroup id={id}>
-      <div {...props} className={clsx(className, 'flex items-center gap-1 sm:gap-3 shrink-0')} />
-    </LayoutGroup>
+    <div {...props} className={clsx(className, 'flex items-center gap-1 sm:gap-3 shrink-0')} />
   );
 }
 
@@ -40,7 +35,6 @@ export const NavbarItem = forwardRef(function NavbarItem(
   { current, className, children, ...props }: NavbarItemProps,
   ref: React.ForwardedRef<HTMLAnchorElement | HTMLButtonElement>,
 ) {
-  const prefersReducedMotion = useReducedMotion();
   const classes = clsx(
     'group relative flex min-w-0 min-h-11 min-w-11 items-center justify-center gap-3 rounded-lg p-2 text-left text-base/6 font-medium text-foreground sm:text-sm/5 sm:justify-start transition-colors motion-reduce:transition-none',
     '[&>[data-slot=icon]]:size-6 [&>[data-slot=icon]]:shrink-0 [&>[data-slot=icon]]:fill-muted-foreground sm:[&>[data-slot=icon]]:size-5',
@@ -56,10 +50,9 @@ export const NavbarItem = forwardRef(function NavbarItem(
   return (
     <span className={clsx(className, 'relative')}>
       {current && (
-        <motion.span
-          layoutId={prefersReducedMotion ? undefined : 'current-indicator'}
-          transition={prefersReducedMotion ? { duration: 0 } : undefined}
-          className="absolute inset-x-2 -bottom-2.5 h-0.5 rounded-full bg-foreground motion-reduce:transition-none"
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-2 -bottom-2.5 h-0.5 rounded-full bg-foreground"
         />
       )}
       {typeof props.href === 'string' ? (

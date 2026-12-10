@@ -114,7 +114,7 @@ describe('appNavTree - Journal & Library L2 panels', () => {
     cleanup()
   })
 
-  it('renders the journal view panel on /journal and /playground/:id with saved shortcuts', () => {
+  it('renders the journal view panel on /journal and /playground/:id with saved shortcuts', async () => {
     render(
       <MemoryRouter initialEntries={['/journal']}>
         <NavProvider tree={appNavTree}>
@@ -123,7 +123,7 @@ describe('appNavTree - Journal & Library L2 panels', () => {
       </MemoryRouter>,
     )
     expect(screen.getAllByText('Journal').length).toBeGreaterThan(0)
-    expect(screen.getByText('My Notes')).toBeDefined()
+    expect(await screen.findByText('My Notes')).toBeDefined()
     expect(screen.getByText('All Notes')).toBeDefined()
     expect(screen.getByText('Playgrounds')).toBeDefined()
     expect(screen.getByText('Completed')).toBeDefined()
@@ -137,7 +137,7 @@ describe('appNavTree - Journal & Library L2 panels', () => {
         </NavProvider>
       </MemoryRouter>,
     )
-    expect(screen.getByText('My Notes')).toBeDefined()
+    expect(await screen.findByText('My Notes')).toBeDefined()
     expect(screen.getByText('Playgrounds')).toBeDefined()
   })
 
@@ -153,14 +153,14 @@ describe('appNavTree - Journal & Library L2 panels', () => {
           </NavProvider>
         </MemoryRouter>,
       )
-      expect(screen.getByText('Everything')).toBeDefined()
+      expect(await screen.findByText('Everything')).toBeDefined()
       expect(screen.queryByText('My Notes')).toBeNull()
     } finally {
       await resetRouteShortcuts(ROUTE_PATTERNS.journal)
     }
   })
 
-  it('renders Library L2 with All Notes, Notebooks, Pages, and Feeds & Sources (without guide chapters flooding it)', () => {
+  it('renders Library L2 with All Notes, Notebooks, Pages, and Feeds & Sources (without guide chapters flooding it)', async () => {
     const dummyRoutes = [
       {
         route: '/page/guide-start',
@@ -180,7 +180,7 @@ describe('appNavTree - Journal & Library L2 panels', () => {
         </NavProvider>
       </MemoryRouter>,
     )
-    expect(screen.getByTestId('library-place-notes').getAttribute('aria-current')).toBe('page')
+    expect((await screen.findByTestId('library-place-notes')).getAttribute('aria-current')).toBe('page')
     expect(screen.getByTestId('library-place-notebooks')).toBeDefined()
     expect(screen.getByTestId('library-place-pages')).toBeDefined()
     expect(screen.getByTestId('library-place-feeds')).toBeDefined()
@@ -198,7 +198,7 @@ describe('appNavTree - Journal & Library L2 panels', () => {
         </NavProvider>
       </MemoryRouter>,
     )
-    expect(screen.getByTestId('library-place-notebooks').getAttribute('aria-current')).toBe('page')
+    expect((await screen.findByTestId('library-place-notebooks')).getAttribute('aria-current')).toBe('page')
     expect(screen.getByText('Personal')).toBeDefined()
     expect(screen.getByText('Published')).toBeDefined()
     expect(screen.getByText('Subscribed')).toBeDefined()
@@ -213,7 +213,7 @@ describe('appNavTree - Journal & Library L2 panels', () => {
         </NavProvider>
       </MemoryRouter>,
     )
-    const orphanItem = screen.getByText('Orphaned notes').closest('[aria-current]')
+    const orphanItem = (await screen.findByText('Orphaned notes')).closest('[aria-current]')
     expect(orphanItem?.getAttribute('aria-current')).toBe('page')
     expect(orphanView.container.querySelectorAll('[aria-current="page"]').length).toBe(1)
   })
@@ -224,7 +224,7 @@ describe('appNavTree - Analyze, Catalog & Guides L2 panels', () => {
     cleanup()
   })
 
-  it('renders Analyze L2 with Sessions, Metric Explorer, and custom query row on /sessions', () => {
+  it('renders Analyze L2 with Sessions, Metric Explorer, and custom query row on /sessions', async () => {
     const query = ':session{effort:thruster}'
     render(
       <MemoryRouter initialEntries={[`/sessions?q=${encodeURIComponent(query)}`]}>
@@ -234,7 +234,7 @@ describe('appNavTree - Analyze, Catalog & Guides L2 panels', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByTestId('analyze-place-sessions')).toBeDefined()
+    expect(await screen.findByTestId('analyze-place-sessions')).toBeDefined()
     expect(screen.getByTestId('analyze-place-explorer')).toBeDefined()
     expect(screen.getByTestId('conditions-nav-custom')).toBeDefined()
     expect(screen.getByLabelText(`Custom query: ${query}`)).toBeDefined()
@@ -252,7 +252,7 @@ describe('appNavTree - Analyze, Catalog & Guides L2 panels', () => {
         </MemoryRouter>,
       )
 
-      expect(screen.getByTestId('catalog-place-efforts')).toBeDefined()
+      expect(await screen.findByTestId('catalog-place-efforts')).toBeDefined()
       expect(screen.getByTestId('catalog-place-equipment')).toBeDefined()
       expect(screen.getByTestId('catalog-place-tags').getAttribute('aria-current')).toBe('page')
       expect(await screen.findByText('Navigation Test')).toBeDefined()

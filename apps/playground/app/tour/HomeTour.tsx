@@ -4,7 +4,7 @@
  * Feeds, offerings, Wod Wiki University guides, and the footer.
  */
 
-import { useEffect, useMemo, useRef, type ComponentProps, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, type ComponentProps, type ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { GuideIndexFooter } from '../canvas/GuideIndexFooter'
 import type { Quest } from '../hooks/usePageQuests'
@@ -18,10 +18,9 @@ import type { NavItemL3 } from '../nav/navTypes'
 import { useSectionScrollSpy } from '../hooks/useSectionScrollSpy'
 import { RingTargetsProvider } from './TourRing'
 import { TourHeroHeading } from './TourHero'
-import { LandingShowcase } from '../pages/landing-proto/LandingShowcase'
 import { TourFooter } from './TourFooter'
 import { OfferingTiers } from '../components/molecules/OfferingTiers'
-import { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
+import type { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
 import { TourJumpSection, type TourJumpSectionFeedDeps } from './TourJumpSection'
 import { ScrollTrackProvider, useTrackAnchor } from '../scroll/ScrollTrackProvider'
 import { useScrollTelemetry } from '@/services/telemetry'
@@ -29,6 +28,33 @@ import { toast } from '@/hooks/use-toast'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { TEST_IDS } from '@/lib/testIds'
 import type { NoteEditorProps } from '@/components/organisms/editor/NoteEditor'
+
+const LazyLandingShowcase = lazy(() =>
+  import('../pages/landing-proto/LandingShowcase').then((m) => ({ default: m.LandingShowcase })),
+)
+
+function LandingShowcaseFallback() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading interactive workout showcase"
+      className="flex w-full flex-col gap-2"
+    >
+      <div className="flex h-[min(49dvh,412px)] min-h-[348px] w-full items-center justify-center rounded-2xl border border-border/60 bg-card/40 text-xs text-muted-foreground lg:h-[520px]">
+        Loading interactive workout…
+      </div>
+      <div className="flex items-center justify-center gap-1.5 pt-1 lg:hidden" aria-hidden="true">
+        <span className="h-1.5 w-6 rounded-full bg-border" />
+        <span className="h-1.5 w-2 rounded-full bg-border" />
+        <span className="h-1.5 w-2 rounded-full bg-border" />
+      </div>
+      <div
+        aria-hidden="true"
+        className="h-[62px] w-full rounded-xl border border-border/60 bg-card/40 lg:hidden"
+      />
+    </div>
+  )
+}
 
 // ── Props ───────────────────────────────────────────────────────────────────
 
@@ -112,12 +138,14 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
       data-testid={TEST_IDS.tour.LANDING_SHOWCASE}
       className="w-full max-w-7xl text-left"
     >
-      <LandingShowcase
-        showWalkthrough={false}
-        theme={theme === 'dark' ? 'dark' : 'vs'}
-        editorSlot={editorSlot}
-        mobileBleedClassName="-mx-5 px-5 lg:mx-0 lg:px-0"
-      />
+      <Suspense fallback={<LandingShowcaseFallback />}>
+        <LazyLandingShowcase
+          showWalkthrough={false}
+          theme={theme === 'dark' ? 'dark' : 'vs'}
+          editorSlot={editorSlot}
+          mobileBleedClassName="-mx-5 px-5 lg:mx-0 lg:px-0"
+        />
+      </Suspense>
     </div>
   )
 

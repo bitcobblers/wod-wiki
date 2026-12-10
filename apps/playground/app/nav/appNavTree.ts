@@ -17,6 +17,7 @@
  *     Preferences, Data & Sync, System.
  */
 
+import { lazy } from 'react'
 import { HomeIcon, CodeBracketIcon } from '@heroicons/react/20/solid'
 import {
   BookOpen,
@@ -38,10 +39,18 @@ import type { NavItem } from './navTypes'
 import type { Location } from 'react-router-dom'
 import { ROUTE_PATTERNS, isEffortsPath, isEquipmentPath } from '../lib/routes'
 
-import { JournalViewConditionsPanel } from './panels/NotebookZonePanel'
-import { LibraryZonePanel } from './panels/LibraryZonePanel'
-import { AnalyzeZonePanel } from './panels/AnalyzeZonePanel'
-import { CatalogZonePanel } from './panels/CatalogZonePanel'
+const JournalViewConditionsPanel = lazy(() =>
+  import('./panels/NotebookZonePanel').then((m) => ({ default: m.JournalViewConditionsPanel })),
+)
+const LibraryZonePanel = lazy(() =>
+  import('./panels/LibraryZonePanel').then((m) => ({ default: m.LibraryZonePanel })),
+)
+const AnalyzeZonePanel = lazy(() =>
+  import('./panels/AnalyzeZonePanel').then((m) => ({ default: m.AnalyzeZonePanel })),
+)
+const CatalogZonePanel = lazy(() =>
+  import('./panels/CatalogZonePanel').then((m) => ({ default: m.CatalogZonePanel })),
+)
 import type { CanvasRoute } from '../canvas/canvasRoutes'
 import { isGuidePinned, setGuidePinned } from '../lib/pinnedGuidesStorage'
 

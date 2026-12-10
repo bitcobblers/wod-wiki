@@ -58,12 +58,10 @@ export async function gotoFeedSurface(
 const LEGACY_FEED_IDS: Record<string, string> = {
   'seed-crossfit': 'sport-crossfit',
   'seed-hyrox': 'sport-hyrox',
-  'seed-kettlebell': 'legends-of-kettlebell',
   'seed-swimming': 'sport-swimming',
   'seed-track': 'sport-track',
   'seed-zombie-fit': 'wayback-zombie-fit',
   'seed-golos-method': 'sport-golos-method',
-  'example-movement': 'samples-movement',
   'example-yoga': 'sport-yoga',
 };
 

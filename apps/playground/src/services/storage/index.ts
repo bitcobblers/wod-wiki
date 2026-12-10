@@ -14,7 +14,7 @@ import type { DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-stora
 import type { SyncMutation } from '@bitcobblers/wod-wiki-storage/sql';
 import { createProfileService } from '../profile';
 import { reportSyncError } from '../syncActivity';
-import { TursoSyncEngine } from './syncEngine';
+import type { TursoSyncEngine } from './syncEngine';
 import { beginStorageUpgrade, markStorageChecking, markStorageIdle, failStorageUpdate, getStorageUpdate } from './storageUpdate';
 
 import { LocalStore, InMemoryBackend, browserLocalStorageBackend, type StorageBackend } from './LocalStore';
@@ -188,6 +188,8 @@ let syncCleanup: (() => void) | undefined;
 /** Live engine reference so a restore/export can await the full stop
  *  (in-flight chain drained, remote closed) before reading the outbox. */
 let syncEngine: TursoSyncEngine | undefined;
+let syncInitPromise: Promise<void> | undefined;
+let isTursoSyncActive = false;
 
 export function startBackgroundStorageSync(): () => void {
   if (!syncSession) {
@@ -201,13 +203,28 @@ export function startBackgroundStorageSync(): () => void {
         failStorageUpdate(message);
         syncSession = { stop: () => { syncSession = undefined; } };
       } else if (settings.state === 'turso') {
-        const engine = new TursoSyncEngine(currentStorage, settings);
-        syncEngine = engine;
-        const stop = engine.start();
+        const idbStorage = currentStorage;
+        let stopped = false;
+        let stopEngine: (() => void) | undefined;
+        isTursoSyncActive = true;
+        syncInitPromise = import('./syncEngine')
+          .then(({ TursoSyncEngine }) => {
+            if (stopped) return;
+            const engine = new TursoSyncEngine(idbStorage, settings);
+            syncEngine = engine;
+            stopEngine = engine.start();
+          })
+          .catch((err) => {
+            if (!stopped) {
+              reportSyncError(err instanceof Error ? err.message : String(err));
+            }
+          });
         syncSession = {
           stop: () => {
-            stop();
-            if (syncEngine === engine) syncEngine = undefined;
+            stopped = true;
+            isTursoSyncActive = false;
+            stopEngine?.();
+            if (syncEngine) syncEngine = undefined;
             syncSession = undefined;
           },
         };
@@ -225,10 +242,14 @@ export function startBackgroundStorageSync(): () => void {
  *  running, so a failed restore can restart exactly what it stopped. */
 export async function stopBackgroundStorageSync(): Promise<boolean> {
   if (!syncSession) return false;
+  const wasTurso = isTursoSyncActive;
   const engine = syncEngine;
+  const init = syncInitPromise;
+  syncInitPromise = undefined;
   syncSession.stop();
+  if (init) await init;
   if (engine) await engine.stop();
-  return engine !== undefined;
+  return wasTurso || engine !== undefined;
 }
 
 /** All unsent (unacked) local edit groups in commit order — the

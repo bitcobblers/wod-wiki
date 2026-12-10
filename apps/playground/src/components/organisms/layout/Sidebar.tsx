@@ -1,8 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import React, { forwardRef, useId } from 'react';
+import React, { forwardRef } from 'react';
 import { Link } from '@/components/atoms/primitives/link';
 import { useCloseNavigationDrawer } from '../../../../app/nav/NavigationDrawerContext';
 
@@ -47,12 +46,8 @@ export function SidebarFooter({ className, ...props }: React.ComponentPropsWitho
 }
 
 export function SidebarSection({ className, ...props }: React.ComponentPropsWithoutRef<'div'>) {
-  const id = useId();
-
   return (
-    <LayoutGroup id={id}>
-      <div {...props} data-slot="section" className={clsx(className, 'flex flex-col gap-0.5')} />
-    </LayoutGroup>
+    <div {...props} data-slot="section" className={clsx(className, 'flex flex-col gap-0.5')} />
   );
 }
 
@@ -84,7 +79,6 @@ export const SidebarItem = forwardRef(function SidebarItem(
   ref: React.ForwardedRef<HTMLAnchorElement | HTMLButtonElement>,
 ) {
   const closeDrawer = useCloseNavigationDrawer();
-  const prefersReducedMotion = useReducedMotion();
   const classes = clsx(
     'group flex min-h-11 lg:min-h-9 w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base/6 font-medium text-foreground lg:py-2 lg:text-sm/5 transition-all duration-200 motion-reduce:transition-none',
     '[&>[data-slot=icon]]:size-6 [&>[data-slot=icon]]:shrink-0 [&>[data-slot=icon]]:text-muted-foreground lg:[&>[data-slot=icon]]:size-5 [&>[data-slot=icon]]:transition-colors motion-reduce:[&>[data-slot=icon]]:transition-none',
@@ -101,10 +95,9 @@ export const SidebarItem = forwardRef(function SidebarItem(
   return (
     <span className={clsx(className, 'relative block min-w-0')}>
       {current && (
-        <motion.span
-          layoutId={prefersReducedMotion ? undefined : 'current-indicator'}
-          transition={prefersReducedMotion ? { duration: 0 } : undefined}
-          className="absolute inset-y-2 -left-4 w-1 rounded-full bg-primary motion-reduce:transition-none"
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-2 -left-4 w-1 rounded-full bg-primary"
         />
       )}
       {typeof props.href === 'string' ? (

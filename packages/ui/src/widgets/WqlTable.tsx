@@ -4,7 +4,7 @@ import { useChartShape } from './useChartShape';
 import { WqlEmptyState } from './WqlEmptyState';
 import { formatTimestamp } from './chartData';
 import { resolveWidgetDisplayUnit } from './unitIntegrity';
-import { formatTimeseriesTooltipValue } from './WqlTimeseries';
+import { formatMetricValue } from './chartFormat';
 
 export interface WqlTableProps {
   result: QueryResult;
@@ -21,14 +21,14 @@ export function WqlTable({ result, unit: unitProp }: WqlTableProps) {
     if (shape.kind === 'scalar') {
       return {
         head: ['Metric', 'Value'],
-        body: [[result.series[0]?.label ?? 'scalar', formatTimeseriesTooltipValue(shape.value, unit)]],
+        body: [[result.series[0]?.label ?? 'scalar', formatMetricValue(shape.value, unit)]],
         more: 0,
       };
     }
     if (shape.kind === 'bars') {
       const all = result.series.map((s) => [
         s.label,
-        formatTimeseriesTooltipValue(s.points[0]?.value ?? 0, unit),
+        formatMetricValue(s.points[0]?.value ?? 0, unit),
       ]);
       return {
         head: ['Series', 'Value'],
@@ -61,7 +61,7 @@ export function WqlTable({ result, unit: unitProp }: WqlTableProps) {
           labelByX.get(x) ?? String(x),
           ...result.series.map((s) => {
             const v = seriesMap.get(s.label)?.get(x);
-            return v !== undefined ? formatTimeseriesTooltipValue(v, unit) : '—';
+            return v !== undefined ? formatMetricValue(v, unit) : '—';
           }),
         ]);
         return { head, body, more: Math.max(0, xs.length - MAX_ROWS) };
@@ -81,7 +81,7 @@ export function WqlTable({ result, unit: unitProp }: WqlTableProps) {
         formatTimestamp(ts),
         ...result.series.map((s) => {
           const v = seriesMap.get(s.label)?.get(ts);
-          return v !== undefined ? formatTimeseriesTooltipValue(v, unit) : '—';
+          return v !== undefined ? formatMetricValue(v, unit) : '—';
         }),
       ]);
       return { head, body, more: Math.max(0, timestamps.length - MAX_ROWS) };

@@ -27,8 +27,6 @@
  *  - Other tabs reload through a `storage` event guard, so writes can never
  *    land on the wrong target after a cross-tab switch.
  */
-import { createClient } from '@libsql/client/web';
-import { libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { IDB_DB_NAME } from '@bitcobblers/wod-wiki-storage/idb';
 
 export type DataSettings =
@@ -168,6 +166,10 @@ export function readDataSettings(): DataSettingsRead {
  *  connectable — the sync engine imports them. One real write into a probe
  *  table inside a transaction that is then rolled back — zero rows committed. */
 async function verifyTursoTarget(settings: { url: string; authToken: string }): Promise<void> {
+  const [{ createClient }, { libsqlDatabase }] = await Promise.all([
+    import('@libsql/client/web'),
+    import('@bitcobblers/wod-wiki-storage/sql'),
+  ]);
   const db = libsqlDatabase(createClient({ url: settings.url.trim(), authToken: settings.authToken }));
   try {
     await db.query('SELECT 1');

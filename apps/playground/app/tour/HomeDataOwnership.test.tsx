@@ -75,12 +75,12 @@ describe('HomeCommunityFeeds', () => {
     const feeds = screen.getByTestId('home-community-feeds')
     expect(feeds.children).toHaveLength(2)
     expect(screen.getByTestId('home-feed-sport-crossfit').textContent).toContain('Demo')
-    expect(screen.getByTestId('home-feed-legends-of-kettlebell').textContent).toContain('Demo')
+    expect(screen.getByTestId('home-feed-sport-hyrox').textContent).toContain('Demo')
     // Each demo feed links to the repo that publishes it (split corpus).
     const crossfitRepo = screen.getByTestId('home-feed-sport-crossfit').textContent as string
-    const kettlebellRepo = screen.getByTestId('home-feed-legends-of-kettlebell').textContent as string
+    const hyroxRepo = screen.getByTestId('home-feed-sport-hyrox').textContent as string
     expect(crossfitRepo).toContain('https://github.com/bitcobblers/wod-wiki-sport-crossfit')
-    expect(kettlebellRepo).toContain('https://github.com/bitcobblers/wod-wiki-legends-of-kettlebell')
+    expect(hyroxRepo).toContain('https://github.com/bitcobblers/wod-wiki-sport-hyrox')
     const repos = screen.getAllByText('https://github.com/bitcobblers/wod-wiki-sport-crossfit') as HTMLAnchorElement[]
     expect(repos[0].getAttribute('href')).toBe('https://github.com/bitcobblers/wod-wiki-sport-crossfit')
     expect(screen.getAllByText(/bun run generate:seed/).length).toBeGreaterThan(0)
@@ -88,39 +88,39 @@ describe('HomeCommunityFeeds', () => {
 
   it('subscribes only after a successful sync commit', async () => {
     renderFeeds()
-    fireEvent.click(screen.getByTestId('home-feed-sync-legends-of-kettlebell'))
+    fireEvent.click(screen.getByTestId('home-feed-sync-sport-hyrox'))
     await waitFor(() => {
-      expect(screen.getByTestId('home-feed-status-legends-of-kettlebell').textContent).toContain('Synced')
+      expect(screen.getByTestId('home-feed-status-sport-hyrox').textContent).toContain('Synced')
     })
-    expect(isFeedSubscribed('legends-of-kettlebell')).toBe(true)
-    expect(screen.getByTestId('home-feed-subscribe-legends-of-kettlebell').textContent).toBe('Unsubscribe')
+    expect(isFeedSubscribed('sport-hyrox')).toBe(true)
+    expect(screen.getByTestId('home-feed-subscribe-sport-hyrox').textContent).toBe('Unsubscribe')
   })
 
   it('does not subscribe when the sync fails', async () => {
     nextOutcome = 'error'
     renderFeeds()
-    fireEvent.click(screen.getByTestId('home-feed-sync-legends-of-kettlebell'))
+    fireEvent.click(screen.getByTestId('home-feed-sync-sport-hyrox'))
     await waitFor(() => {
-      expect(screen.getByTestId('home-feed-status-legends-of-kettlebell').textContent).toContain('Sync failed')
+      expect(screen.getByTestId('home-feed-status-sport-hyrox').textContent).toContain('Sync failed')
     })
-    expect(isFeedSubscribed('legends-of-kettlebell')).toBe(false)
-    expect(screen.getByTestId('home-feed-subscribe-legends-of-kettlebell').textContent).toBe('Subscribe')
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false)
+    expect(screen.getByTestId('home-feed-subscribe-sport-hyrox').textContent).toBe('Subscribe')
   })
 
   it('unsubscribe is explicit and persistent — nothing re-subscribes automatically', async () => {
     renderFeeds()
-    fireEvent.click(screen.getByTestId('home-feed-sync-legends-of-kettlebell'))
-    await waitFor(() => expect(isFeedSubscribed('legends-of-kettlebell')).toBe(true))
+    fireEvent.click(screen.getByTestId('home-feed-sync-sport-hyrox'))
+    await waitFor(() => expect(isFeedSubscribed('sport-hyrox')).toBe(true))
 
-    fireEvent.click(screen.getByTestId('home-feed-subscribe-legends-of-kettlebell'))
-    expect(isFeedSubscribed('legends-of-kettlebell')).toBe(false)
-    expect(screen.getByTestId('home-feed-subscribe-legends-of-kettlebell').textContent).toBe('Subscribe')
+    fireEvent.click(screen.getByTestId('home-feed-subscribe-sport-hyrox'))
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false)
+    expect(screen.getByTestId('home-feed-subscribe-sport-hyrox').textContent).toBe('Subscribe')
 
     // Re-render (fresh mount) — the flag stays off with no sync involved.
     cleanup()
     renderFeeds()
-    expect(isFeedSubscribed('legends-of-kettlebell')).toBe(false)
-    expect(screen.getByTestId('home-feed-subscribe-legends-of-kettlebell').textContent).toBe('Subscribe')
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false)
+    expect(screen.getByTestId('home-feed-subscribe-sport-hyrox').textContent).toBe('Subscribe')
   })
 
   it('core is always subscribed and cannot be unsubscribed', () => {

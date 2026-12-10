@@ -35,7 +35,7 @@ describe('streamProfile', () => {
       TAGS_STREAM_PROFILE,
       SESSIONS_STREAM_PROFILE,
       PLAYGROUNDS_STREAM_PROFILE,
-      createNotebookProfile('dan-john'),
+      createNotebookProfile('crossfit-girls'),
       createSessionDateProfile('2026-09-17'),
       createResultDetailProfile('res-42'),
     ]) {
@@ -102,8 +102,8 @@ describe('streamProfile', () => {
     // dynamic stream routes
     expect(isStreamRoute('/results/res-42')).toBe(true)
     expect(isStreamRoute('/session/2026-09-17')).toBe(true)
-    expect(isStreamRoute('/notebook/dan-john')).toBe(true)
-    expect(isStreamRoute('/notebook/dan-john/fran')).toBe(false)
+    expect(isStreamRoute('/notebook/crossfit-girls')).toBe(true)
+    expect(isStreamRoute('/notebook/crossfit-girls/fran')).toBe(false)
     // retired bare results paths are not streams — the router 404s them
     expect(isStreamRoute('/results')).toBe(false)
     // /sessions/:id is retired — only the bare list remains
@@ -133,12 +133,12 @@ describe('streamProfile', () => {
     expect(resolveStreamProfile('/unknown')).toBe(JOURNAL_STREAM_PROFILE)
   })
   it('dynamically resolves the notebook stream profile for /notebook/:slug', () => {
-    const profile = getStreamProfile('/notebook/dan-john')
+    const profile = getStreamProfile('/notebook/crossfit-girls')
     expect(profile).toBeDefined()
-    expect(profile?.route).toBe('/notebook/dan-john')
-    expect(profile?.title).toBe('Dan John Kettlebell')
-    expect(profile?.defaultWql).toBe(':note{notebook:dan-john}')
-    expect(profile?.notebookSlug).toBe('dan-john')
+    expect(profile?.route).toBe('/notebook/crossfit-girls')
+    expect(profile?.title).toBe('CrossFit Girls')
+    expect(profile?.defaultWql).toBe(':note{notebook:crossfit-girls}')
+    expect(profile?.notebookSlug).toBe('crossfit-girls')
     expect(profile?.defaultLayout).toBe('cards')
     expect(profile?.availableLayouts).toEqual(['cards', 'rows', 'feed', 'agenda', 'planner'])
     expect(profile?.level).toBe('note')

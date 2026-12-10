@@ -137,7 +137,7 @@ describe('HomeTour', () => {
     expect(screen.queryByTestId('tour-section-insights')).toBeNull()
 
     const showcase = screen.getByTestId('tour-landing-showcase')
-    const carousel = within(showcase).getByTestId('landing-mobile-carousel')
+    const carousel = await within(showcase).findByTestId('landing-mobile-carousel')
     const runtimeBar = within(showcase).getByTestId('landing-mobile-runtime-bar')
     expect(within(showcase).getByTestId('landing-mobile-stage')).toBeTruthy()
     expect(
@@ -148,7 +148,7 @@ describe('HomeTour', () => {
   it('renders the desktop 3-slice showcase and opens the peeking carousel on pill click', async () => {
     await renderHomeTour(true)
     const showcase = screen.getByTestId('tour-landing-showcase')
-    expect(within(showcase).getByTestId('landing-desktop-stage')).toBeTruthy()
+    expect(await within(showcase).findByTestId('landing-desktop-stage')).toBeTruthy()
 
     fireEvent.click(within(showcase).getByTestId('landing-pill-markdown'))
     expect(within(showcase).getByTestId('landing-desktop-carousel')).toBeTruthy()

@@ -117,8 +117,8 @@ describe('feeds and their notebooks', () => {
       expect(feedIds.has(notebook.feedId)).toBe(true);
       expect(notebooksOfFeed(notebook.feedId)).toContainEqual(notebook);
     }
-    // The split corpus: 14 feeds, one checkpoint and one Subscribe each.
-    expect(FEED_SOURCES).toHaveLength(14);
+    // The split corpus: 8 feeds, one checkpoint and one Subscribe each.
+    expect(FEED_SOURCES).toHaveLength(8);
     expect(listFeedSources().map((s) => s.id)).toEqual([...feedIds]);
   });
 
@@ -183,7 +183,7 @@ describe('feed identity in the registry', () => {
 
   it('resolves the registered source by its id — built-in, core, and custom', () => {
     const custom = addCustomFeedSource('My Library', 'https://example.com/feed/lib');
-    for (const id of ['core', 'sport-crossfit', 'yt-dan-john', custom.id]) {
+    for (const id of ['core', 'sport-crossfit', 'sport-hyrox', custom.id]) {
       const source = feedSourceById(id);
       expect(source, id).toBeDefined();
       expect(source!.id, id).toBe(id);

@@ -235,6 +235,7 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
       async goto(path: string): Promise<void> {
         await gotoFeedSurface(page, path);
+        await expect(page.locator('body')).toHaveAttribute('data-app-hydrated', 'true', { timeout: 20_000 });
       },
 
       assertCleanConsole(): void {

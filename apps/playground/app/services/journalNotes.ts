@@ -2,6 +2,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import type { INotePersistence } from '@/services/persistence';
 import { notePersistence } from '@/services/persistence';
+import { waitForAllPendingNoteSaves } from '@/services/persistence/pendingNoteSaves';
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider';
 import type { HistoryRecord } from '@/types/history';
 import type { NoteBlock } from '@/types/storage';
@@ -190,6 +191,7 @@ export const journalNotes = createJournalNotes({
     await journalSchedule.scheduleNote({ noteId, date: journalDate });
   },
   listOverlayNotes: async (journalDate) => {
+    await waitForAllPendingNoteSaves();
     const [overlay, placedNotes] = await Promise.all([
       journalSchedule.getDayOverlay(journalDate).catch(() => undefined),
       notePersistence.listNotes({ journalDate, projection: 'summary' }).catch(() => []),

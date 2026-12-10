@@ -16,7 +16,10 @@ import {
   setFeedAutoSync,
   setFeedSubscribed,
 } from './feedSubscriptions';
-import { PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS } from './playgroundFeedBootstrap';
+import {
+  ensurePlaygroundDefaultSubscriptions,
+  PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS,
+} from './playgroundFeedBootstrap';
 
 function makeSpec(
   source: FeedSourceSpec['source'],
@@ -41,16 +44,16 @@ describe('Candidate 04 — Read-only defaults primitives & pre-subscribed Playgr
     resetFeedReadinessForTest();
   });
 
-  it('pre-subscribes and auto-syncs Playground guides and sample Feeds on first load while keeping optional community Feeds opt-in', async () => {
+  it('keeps default sample feeds empty on first load while keeping optional community Feeds opt-in', async () => {
     const storage = new InMemoryFeedStorage();
     const coreSource = new CountingFeedSource(
       fixture([compileSeedRow('markdown/canvas/guide/start.md', '# Guide Start')], 1, 'canvas'),
     );
-    const moveSamples = new CountingFeedSource(
+    const yogaSamples = new CountingFeedSource(
       fixture(
-        [compileSeedRow('markdown/notebooks/unconventional/mace.md', '# Mace Flow\n\n```time\n5:00 Club Swings\n```')],
+        [compileSeedRow('markdown/notebooks/yoga/flow.md', '# Morning Flow\n\n```time\n5:00 Mobility\n```')],
         1,
-        'notebook.unconventional',
+        'notebook.yoga',
       ),
     );
     const optionalCrossfit = new CountingFeedSource(
@@ -63,35 +66,36 @@ describe('Candidate 04 — Read-only defaults primitives & pre-subscribed Playgr
 
     const sources: FeedSourceSpec[] = [
       makeSpec(coreSource, 'core', 1, true),
-      makeSpec(moveSamples, 'samples-movement', 0, false),
+      makeSpec(yogaSamples, 'sport-yoga', 0, false),
       makeSpec(optionalCrossfit, 'sport-crossfit', 0, false),
     ];
 
-    expect(PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS).toEqual(['samples-movement']);
+    expect(PLAYGROUND_DEFAULT_SAMPLE_FEED_IDS).toEqual([]);
 
     await startFeedBootstrap({ sources, storage, isEnabled: () => true });
 
-    // Core + sample feeds are pre-subscribed, autoSync ON, and auto-imported on first boot
+    // Core is pre-subscribed and auto-imported on first boot; optional community feeds remain unsubscribed and untouched
     expect(isFeedSubscribed('core')).toBe(true);
-    expect(isFeedSubscribed('samples-movement')).toBe(true);
-    expect(isFeedAutoSync('samples-movement')).toBe(true);
-    expect(getFeedOfflinePolicy('samples-movement')).toBe('index-only');
-
     expect((await storage.getSeedMeta(seedMetaKey('core')))?.seedVersion).toBe(1);
-    expect((await storage.getSeedMeta(seedMetaKey('samples-movement')))?.seedVersion).toBe(1);
-
-    // Optional community feed remains unsubscribed and untouched
+    expect(isFeedSubscribed('sport-yoga')).toBe(false);
     expect(isFeedSubscribed('sport-crossfit')).toBe(false);
+    expect(await storage.getSeedMeta(seedMetaKey('sport-yoga'))).toBeUndefined();
     expect(await storage.getSeedMeta(seedMetaKey('sport-crossfit'))).toBeUndefined();
 
-    // User explicitly unsubscribes samples-movement and disables autoSync -> respected on next boot
-    setFeedSubscribed('samples-movement', false);
-    setFeedAutoSync('samples-movement', false);
-    resetFeedReadinessForTest();
+    // Explicit defaultFeedIds seeds subscribed + autoSync + index-only on first call
+    const seeded = ensurePlaygroundDefaultSubscriptions(sources, ['sport-yoga']);
+    expect(seeded).toEqual(['sport-yoga']);
+    expect(isFeedSubscribed('sport-yoga')).toBe(true);
+    expect(isFeedAutoSync('sport-yoga')).toBe(true);
+    expect(getFeedOfflinePolicy('sport-yoga')).toBe('index-only');
 
-    await startFeedBootstrap({ sources, storage, isEnabled: () => true });
-    expect(isFeedSubscribed('samples-movement')).toBe(false);
-    expect(isFeedAutoSync('samples-movement')).toBe(false);
+    // User explicitly unsubscribes sport-yoga and disables autoSync -> respected on subsequent calls
+    setFeedSubscribed('sport-yoga', false);
+    setFeedAutoSync('sport-yoga', false);
+
+    expect(ensurePlaygroundDefaultSubscriptions(sources, ['sport-yoga'])).toEqual([]);
+    expect(isFeedSubscribed('sport-yoga')).toBe(false);
+    expect(isFeedAutoSync('sport-yoga')).toBe(false);
   });
 
   it('exposes bundled core Effort and Equipment primitives inside read-only notebook/defaults', () => {

@@ -124,9 +124,9 @@ describe('noteOwnership — source-aware zone / up / stamps', () => {
   it('dated notebook item: notebooks zone, notebook landing up, id-level stamp', () => {
     // The date-scoped item identity lives in the row's sourceId, not the
     // composite id — the ownership stamps stay empty for these rows.
-    const own = noteOwnership({ id: 'notebook/dan-john/2026-01-12/day-01', type: 'note' })
+    const own = noteOwnership({ id: 'notebook/crossfit-programming/2026-01-12/day-01', type: 'note' })
     expect(own.zone).toBe('notebooks')
-    expect(own.up).toMatchObject({ title: 'Dan John Kettlebell', to: '/notebook/dan-john' })
+    expect(own.up).toMatchObject({ title: 'CrossFit Programming', to: '/notebook/crossfit-programming' })
     expect(own.stamps).toEqual([])
   })
 

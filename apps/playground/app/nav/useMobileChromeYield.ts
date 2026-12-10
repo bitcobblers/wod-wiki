@@ -3,7 +3,7 @@
  * mobile editor deck, results bar, or virtual keyboard occupies the mobile
  * viewport so bottom navigation and mobile footer bars yield cleanly.
  */
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { TEST_IDS } from '@/lib/testIds'
 import { useIsMobile } from '../hooks/useIsMobile'
 
@@ -26,6 +26,7 @@ export function useMobileChromeYield(options?: {
   const forceYield = Boolean(options?.forceYield)
   const ignoreContainerRef = options?.ignoreContainerRef
   const [yielded, setYielded] = useState(false)
+  const rafRef = useRef<number | null>(null)
 
   const evaluate = useCallback(() => {
     if (typeof document === 'undefined' || !isMobile) {
@@ -86,13 +87,24 @@ export function useMobileChromeYield(options?: {
     setYielded((prev) => (prev ? false : prev))
   }, [isMobile, forceYield, ignoreContainerRef])
 
-  useLayoutEffect(() => {
-    evaluate()
+  const scheduleEvaluate = useCallback(() => {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      evaluate()
+      return
+    }
+    if (rafRef.current !== null) return
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null
+      evaluate()
+    })
   }, [evaluate])
 
   useEffect(() => {
-    if (!isMobile || typeof document === 'undefined' || !document.body) return
-    evaluate()
+    if (!isMobile || typeof document === 'undefined' || !document.body) {
+      setYielded((prev) => (prev ? false : prev))
+      return
+    }
+    scheduleEvaluate()
     const observer = new MutationObserver((mutations) => {
       if (
         ignoreContainerRef?.current &&
@@ -100,7 +112,7 @@ export function useMobileChromeYield(options?: {
       ) {
         return
       }
-      evaluate()
+      scheduleEvaluate()
     })
     observer.observe(document.body, {
       childList: true,
@@ -108,19 +120,23 @@ export function useMobileChromeYield(options?: {
       attributes: true,
       attributeFilter: ['hidden', 'style', 'class'],
     })
-    window.addEventListener('scroll', evaluate, { passive: true, capture: true })
-    window.addEventListener('resize', evaluate, { passive: true })
+    window.addEventListener('scroll', scheduleEvaluate, { passive: true, capture: true })
+    window.addEventListener('resize', scheduleEvaluate, { passive: true })
     const vv = window.visualViewport
-    vv?.addEventListener('resize', evaluate)
-    vv?.addEventListener('scroll', evaluate)
+    vv?.addEventListener('resize', scheduleEvaluate)
+    vv?.addEventListener('scroll', scheduleEvaluate)
     return () => {
+      if (rafRef.current !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
       observer.disconnect()
-      window.removeEventListener('scroll', evaluate, { capture: true })
-      window.removeEventListener('resize', evaluate)
-      vv?.removeEventListener('resize', evaluate)
-      vv?.removeEventListener('scroll', evaluate)
+      window.removeEventListener('scroll', scheduleEvaluate, { capture: true })
+      window.removeEventListener('resize', scheduleEvaluate)
+      vv?.removeEventListener('resize', scheduleEvaluate)
+      vv?.removeEventListener('scroll', scheduleEvaluate)
     }
-  }, [isMobile, evaluate, ignoreContainerRef])
+  }, [isMobile, scheduleEvaluate, ignoreContainerRef])
 
   return yielded
 }

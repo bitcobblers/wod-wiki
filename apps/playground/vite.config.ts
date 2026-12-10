@@ -152,18 +152,35 @@ const castPreloadPlugin: Plugin = {
             {
                 tag: 'script',
                 injectTo: 'head',
-                children: `(function(){window.__onGCastApiAvailable=function(isAvailable,error){window.__wodCastApiAvailableResult={isAvailable:Boolean(isAvailable),error:error};if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(Boolean(isAvailable),error);}};})();`,
-            },
-            {
-                tag: 'script',
-                injectTo: 'head',
-                attrs: {
-                    async: true,
-                    src: 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1',
-                    onerror: "window.__wodCastScriptError=true;if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(false,'Failed to load cast_sender.js');}",
-                },
+                children: `(function(){window.__onGCastApiAvailable=function(isAvailable,error){window.__wodCastApiAvailableResult={isAvailable:Boolean(isAvailable),error:error};if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(Boolean(isAvailable),error);}};var src='https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';function loadCast(){if(document.querySelector('script[src*="cast_sender.js"]'))return;var s=document.createElement('script');s.async=true;s.src=src;s.onerror=function(){window.__wodCastScriptError=true;if(typeof window.__wodCastApiAvailableListener==='function'){window.__wodCastApiAvailableListener(false,'Failed to load cast_sender.js');}};document.head.appendChild(s);}function scheduleCast(){if(typeof requestIdleCallback==='function'){requestIdleCallback(loadCast,{timeout:2000});}else{setTimeout(loadCast,1500);}}if(document.readyState==='complete'){scheduleCast();}else{window.addEventListener('load',scheduleCast,{once:true});}})();`,
             },
         ];
+    },
+};
+
+const nonBlockingCssPlugin: Plugin = {
+    name: 'non-blocking-app-css',
+    apply: 'build',
+    transformIndexHtml: {
+        order: 'post',
+        handler(html, ctx) {
+            if (ctx.path.includes('receiver')) {
+                return html;
+            }
+            const styleTags: string[] = [];
+            const stripped = html.replace(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>\s*/gi, (_match, href: string) => {
+                styleTags.push(
+                    `<link rel="preload" as="style" crossorigin href="${href}">`,
+                    `<link rel="stylesheet" crossorigin href="${href}" media="print" data-app-css="1" onload="this.media='all';this.dataset.loaded='1'" onerror="this.media='all';this.dataset.loaded='1'">`,
+                    `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`,
+                );
+                return '';
+            });
+            if (styleTags.length === 0) {
+                return html;
+            }
+            return stripped.replace(/(<script\b[^>]*type="module")/i, `${styleTags.join('\n  ')}\n  $1`);
+        },
     },
 };
 
@@ -187,7 +204,7 @@ export default defineConfig({
         // runtime then always consults their manifest.
         __FEED_VERSIONS__: JSON.stringify(seedManifestVersions()),
     },
-    plugins: [react(), receiverRedirectPlugin, seedFilesPlugin, versionManifestPlugin, castPreloadPlugin],
+    plugins: [react(), receiverRedirectPlugin, seedFilesPlugin, versionManifestPlugin, castPreloadPlugin, nonBlockingCssPlugin],
     resolve: {
         dedupe: ['react', 'react-dom', ...CODEMIRROR_SINGLETON_DEPS],
         alias: [
@@ -236,6 +253,7 @@ export default defineConfig({
         outDir: 'dist',
         emptyOutDir: true,
         sourcemap: true,
+        modulePreload: false,
         rollupOptions: {
             input: {
                 main: resolve(import.meta.dirname, 'index.html'),
@@ -248,14 +266,31 @@ export default defineConfig({
             output: {
                 manualChunks(id) {
                     if (!id.includes('node_modules')) return undefined;
-                    // CodeMirror + Lezer — large, stable, zero React deps; cache separately
-                    if (id.includes('@codemirror') || id.includes('@lezer') || id.includes('codemirror')) {
+                    // Lezer parser runtime — tiny, shared with headless lang/wql
+                    if (id.includes('@lezer')) {
+                        return 'vendor-lezer';
+                    }
+                    // CodeMirror editor UI — large, stable, zero React deps; cache separately
+                    if (id.includes('@codemirror') || id.includes('codemirror')) {
                         return 'vendor-codemirror';
                     }
-                    // Everything else (React, router, recharts, zustand…) in one
-                    // stable vendor chunk. Keeping them together avoids the circular
-                    // dependency Rollup emits when React's scheduler is split out.
-                    return 'vendor';
+                    // Keep core React + router together so lazy route chunks share one
+                    // stable runtime without pulling heavy route-specific deps (recharts,
+                    // jszip, @libsql) into the initial landing bundle.
+                    if (
+                        /\/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|clsx|tailwind-merge|use-sync-external-store|react-is)\//.test(id)
+                    ) {
+                        return 'vendor-react';
+                    }
+                    if (
+                        /\/node_modules\/(recharts|d3-[^/]+|@reduxjs\/toolkit|react-redux|reselect|redux|decimal\.js-light|es-toolkit|immer|victory-vendor)\//.test(id)
+                    ) {
+                        return 'vendor-recharts';
+                    }
+                    if (/\/node_modules\/(@ui-sdk|@radix-ui|@floating-ui|nuqs)\//.test(id)) {
+                        return 'vendor-ui';
+                    }
+                    return undefined;
                 },
             },
         },

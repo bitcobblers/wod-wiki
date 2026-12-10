@@ -374,7 +374,7 @@ describe('WW-177 / WW-145: index-only coverage & progress emission', () => {
 
     const coreSpec = spec(source(), 'core', 1);
     const libSpec: FeedSourceSpec = {
-      ...spec(source(), 'samples-movement', 0),
+      ...spec(source(), 'sport-hyrox', 0),
       autoImport: false,
     };
     const sources = [coreSpec, libSpec];
@@ -388,8 +388,8 @@ describe('WW-177 / WW-145: index-only coverage & progress emission', () => {
 
     // Cached catalog:<id> while unsubscribed (e.g. probed & declined or unsubscribed) -> libraryImported: false
     await storage.putMeta({
-      key: 'catalog:samples-movement',
-      feedId: 'samples-movement',
+      key: 'catalog:sport-hyrox',
+      feedId: 'sport-hyrox',
       manifest: { schema: SEED_SCHEMA, version: 3, builtAt: new Date(3).toISOString(), chunks: [] },
       updatedAt: Date.now(),
     });
@@ -400,8 +400,8 @@ describe('WW-177 / WW-145: index-only coverage & progress emission', () => {
     });
 
     // Subscribed index-only with valid catalog:<id> -> libraryImported: true
-    setFeedSubscribed('samples-movement', true);
-    setFeedOfflinePolicy('samples-movement', 'index-only');
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedOfflinePolicy('sport-hyrox', 'index-only');
     expect(await isFeedSourceSynced(libSpec, storage)).toBe(true);
     expect(await readFeedCoverage({ storage, sources })).toEqual({
       coreImported: true,
@@ -409,7 +409,7 @@ describe('WW-177 / WW-145: index-only coverage & progress emission', () => {
     });
 
     // offline-full requires seed:<id>, not merely catalog:<id>
-    setFeedOfflinePolicy('samples-movement', 'offline-full');
+    setFeedOfflinePolicy('sport-hyrox', 'offline-full');
     expect(await isFeedSourceSynced(libSpec, storage)).toBe(false);
     expect(await readFeedCoverage({ storage, sources })).toEqual({
       coreImported: true,

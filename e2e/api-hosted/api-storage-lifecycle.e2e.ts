@@ -90,16 +90,6 @@ test.describe('Hosted VITE_STORAGE=api + wod server SQLite lifecycle', () => {
       }
       unexpectedConsoleErrors.push(text);
     });
-
-    // Keep the hosted SQLite E2E suite 100% hermetic: disable optional remote
-    // GitHub Pages sample feeds while letting `/seed/core/manifest.json` sync
-    // from the local `wod server` into SQLite.
-    await app.page.addInitScript(() => {
-      window.localStorage.setItem(
-        'wodwiki.seedSubscriptions',
-        JSON.stringify({ 'samples-movement': false }),
-      );
-    });
   });
 
   function assertCleanHostedSession(): void {
