@@ -13,6 +13,7 @@ export interface LandingNote {
 export interface LandingNotebook {
   id: string;
   label: string;
+  description?: string;
   notes: LandingNote[];
 }
 
@@ -40,23 +41,47 @@ function chunkRowHtml(c: SeedManifest['chunks'][number]): string {
   return `<tr><td>${escapeHtml(c.id)}</td><td>${kind}</td><td>${c.count}</td><td>${(c.bytes / 1024).toFixed(1)} KB</td><td><code>${c.sha256.slice(0, 8)}</code></td></tr>`;
 }
 
+const PREVIEW_NOTE_LIMIT = 5;
+
 function noteHtml(note: LandingNote): string {
   const date = isoDate(note.date);
-  const dataTag = note.publicSessions && note.publicSessions > 0
-    ? ` · <strong>+${note.publicSessions} session${note.publicSessions === 1 ? '' : 's'}</strong>`
-    : '';
-  const meta = [date, `<code>${escapeHtml(note.path)}</code>`].filter(Boolean).join(' · ');
-  const source = note.content
-    ? `<details><summary>source</summary><pre>${escapeHtml(note.content)}</pre></details>`
-    : '';
-  const record = note.recordPath ? ` · <a href="${escapeHtml(note.recordPath)}">record</a>` : '';
-  return `      <li><span class="title">${escapeHtml(note.title)}</span> <span class="meta">${meta}${record}${dataTag}</span>${source}</li>`;
+  const sessionsTag =
+    note.publicSessions && note.publicSessions > 0
+      ? `<span class="note-badge">+${note.publicSessions} session${note.publicSessions === 1 ? '' : 's'}</span>`
+      : '';
+  const datePart = date ? `<span class="note-date">${escapeHtml(date)}</span>` : '';
+  const rightMeta = [sessionsTag, datePart].filter(Boolean).join('');
+  return `      <li class="note-row"><span class="title">${escapeHtml(note.title)}</span>${rightMeta ? `<span class="note-meta">${rightMeta}</span>` : ''}</li>`;
 }
 
 function notebookHtml(notebook: LandingNotebook, fallbackHref: string): string {
-  const notes = notebook.notes.map(noteHtml).join('\n');
-  return `    <section class="notebook">
-      <h3>${escapeHtml(notebook.label)} <small>${escapeHtml(notebook.id)} · ${notebook.notes.length} note${notebook.notes.length === 1 ? '' : 's'}</small></h3>
+  const headNotes = notebook.notes.slice(0, PREVIEW_NOTE_LIMIT).map(noteHtml).join('\n');
+  const restNotes = notebook.notes.slice(PREVIEW_NOTE_LIMIT);
+  const desc = notebook.description
+    ? `<p class="notebook-desc">${escapeHtml(notebook.description)}</p>`
+    : '';
+  const notesBody =
+    notebook.notes.length === 0
+      ? '<p class="meta">No notes in this notebook yet.</p>'
+      : `<ul class="note-list">
+${headNotes}
+      </ul>${
+        restNotes.length > 0
+          ? `
+      <details class="more-notes no-print">
+        <summary>Show all ${notebook.notes.length} notes (${restNotes.length} more)</summary>
+        <ul class="note-list note-list-more">
+${restNotes.map(noteHtml).join('\n')}
+        </ul>
+      </details>`
+          : ''
+      }`;
+  return `    <article class="notebook-card">
+      <div class="notebook-head">
+        <h3>${escapeHtml(notebook.label)}</h3>
+        <span class="notebook-count">${notebook.notes.length} note${notebook.notes.length === 1 ? '' : 's'}</span>
+      </div>
+      ${desc}
       <div class="notebook-actions">
         <a class="btn btn-outline btn-sm" href="${escapeHtml(fallbackHref)}" data-subscribe-notebook="${escapeHtml(notebook.id)}">Subscribe to Notebook</a>
         <details class="qr-disclosure no-print">
@@ -66,10 +91,8 @@ function notebookHtml(notebook: LandingNotebook, fallbackHref: string): string {
           </div>
         </details>
       </div>
-      <ul>
-${notes}
-      </ul>
-    </section>`;
+${notesBody}
+    </article>`;
 }
 
 function brandMarkSvg(): string {
@@ -105,11 +128,36 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
     manifest.description?.trim() ||
     `Subscribe to ${feedTitle} in WOD Wiki — ${notebooks.length} notebook${notebooks.length === 1 ? '' : 's'} and ${totalNotes} plain-text Markdown note${totalNotes === 1 ? '' : 's'}.`;
   const description = manifest.description ? `<p class="desc">${escapeHtml(manifest.description)}</p>` : '';
-  const repoLink = manifest.repositoryUrl
-    ? `<p class="meta"><a href="${escapeHtml(manifest.repositoryUrl)}">${escapeHtml(manifest.repositoryUrl)}</a></p>`
+  const versionLabel = manifest.versionLabel?.trim();
+  const versionDisplay =
+    versionLabel && versionLabel !== `v${manifest.version}`
+      ? `v${manifest.version} <code>${escapeHtml(versionLabel)}</code>`
+      : `v${manifest.version}`;
+  const commitStr = manifest.commit?.trim();
+  const commitRow = commitStr ? `\n  <dt>commit</dt><dd><code>${escapeHtml(commitStr)}</code></dd>` : '';
+  const hasPassTimings =
+    passMs.scan > 0 || passMs.blockIndex > 0 || passMs.parseGate > 0 || passMs.blockEfforts > 0;
+  const buildReportHtml = hasPassTimings
+    ? `
+<h3>Build report</h3>
+<dl>
+  <dt>total</dt><dd>${totalMs} ms</dd>
+  <dt>corpus scan + partition</dt><dd>${passMs.scan} ms (${fileCount} files)</dd>
+  <dt>block-index derivation</dt><dd>${passMs.blockIndex} ms</dd>
+  <dt>block syntax gate</dt><dd>${passMs.parseGate} ms</dd>
+  <dt>block-efforts derivation</dt><dd>${passMs.blockEfforts} ms</dd>
+  <dt>chunk writes</dt><dd>${passMs.write} ms</dd>
+</dl>`
     : '';
+  const techLinks = [
+    '<a href="manifest.json">manifest.json</a>',
+    manifest.readmePath ? `<a href="${escapeHtml(manifest.readmePath)}">${escapeHtml(manifest.readmePath)}</a>` : '',
+    manifest.repositoryUrl ? `<a href="${escapeHtml(manifest.repositoryUrl)}">Repository</a>` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const contents = notebooks.length
-    ? notebooks.map((nb) => notebookHtml(nb, fallbackHref)).join('\n')
+    ? `<div class="notebooks-grid">\n${notebooks.map((nb) => notebookHtml(nb, fallbackHref)).join('\n')}\n</div>`
     : '    <p class="meta">This feed publishes no notebooks yet.</p>';
   return `<!doctype html>
 <html lang="en">
@@ -225,9 +273,32 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
   dt { font-weight: 600; color: var(--muted-fg); }
   dd { margin: 0; }
-  ul { list-style: none; padding-left: 0; margin: .5rem 0 0; }
-  li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
-  li .title { font-weight: 600; }
+  .notebooks-grid { display: flex; flex-direction: column; gap: 1rem; }
+  .notebook-card {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1.25rem;
+    background: var(--card);
+  }
+  .notebook-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
+  .notebook-head h3 { margin: 0; }
+  .notebook-count { font-size: .8rem; font-weight: 600; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+  .notebook-desc { margin: .35rem 0 0; font-size: .9rem; color: var(--muted-fg); max-width: 65ch; }
+  .note-list { list-style: none; padding-left: 0; margin: .75rem 0 0; }
+  .note-list-more { margin-top: .25rem; }
+  .note-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .note-row:last-child { border-bottom: none; }
+  .note-row .title { font-weight: 600; }
+  .note-meta { display: inline-flex; align-items: center; gap: .5rem; font-size: .825rem; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+  .note-date { font-family: var(--font-mono); font-size: .8rem; }
+  .note-badge { font-size: .75rem; font-weight: 600; padding: .1rem .45rem; border-radius: 9999px; background: var(--muted); color: var(--fg); }
+  .more-notes { margin-top: .5rem; }
+  .more-notes > summary { font-weight: 600; color: var(--primary); padding: .35rem 0; }
+  .tech-drawer { border: 1px solid var(--border); border-radius: .75rem; padding: .75rem 1rem; background: var(--card); }
+  .tech-drawer > summary { font-weight: 600; color: var(--fg); }
+  .tech-drawer-body { margin-top: 1rem; }
+  .tech-drawer-body h3 { margin: 1.25rem 0 .5rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-fg); }
+  .tech-links { margin: 0 0 .75rem; font-size: .85rem; color: var(--muted-fg); }
   .meta { color: var(--muted-fg); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
   .desc { font-size: 1rem; margin: .25rem 0 .75rem; max-width: 65ch; color: var(--fg); }
   .warn { color: var(--warning); }
@@ -307,7 +378,6 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
       <h1>${escapeHtml(manifest.name ?? 'Feed')}</h1>
       ${description}
       <p class="meta">${escapeHtml(summaryMeta)}</p>
-      ${repoLink}
       <div class="action-row">
         <a class="btn btn-primary" href="${escapeHtml(fallbackHref)}" data-subscribe-feed>Subscribe to Whole Feed</a>
         <button type="button" class="btn btn-outline" data-copy-feed-url>Copy Feed URL</button>
@@ -323,37 +393,32 @@ export function renderFeedLandingHtml(data: FeedLandingData): string {
     </div>
   </div>
 </section>
-<p class="meta no-print"><a href="manifest.json">manifest.json</a> — the artifact subscribers import.</p>
-<h2>Contents</h2>
+<h2>Notebooks</h2>
 <p class="meta">${notebooks.length} notebook${notebooks.length === 1 ? '' : 's'} · ${totalNotes} note${totalNotes === 1 ? '' : 's'}</p>
 ${contents}
 </main>
 <footer class="page-footer">
-<h2>Version</h2>
-<dl>
-  <dt>version</dt><dd>${manifest.version} <code>${escapeHtml(manifest.versionLabel ?? '')}</code>${dirtyBadge}</dd>
-  <dt>commit</dt><dd><code>${escapeHtml(manifest.commit ?? 'unknown')}</code></dd>
-  <dt>built at</dt><dd>${escapeHtml(manifest.builtAt)}</dd>
-  <dt>schema</dt><dd>v${manifest.schema}</dd>
-</dl>
-<h2>Build report</h2>
-<dl>
-  <dt>total</dt><dd>${totalMs} ms</dd>
-  <dt>corpus scan + partition</dt><dd>${passMs.scan} ms (${fileCount} files)</dd>
-  <dt>block-index derivation</dt><dd>${passMs.blockIndex} ms</dd>
-  <dt>block syntax gate</dt><dd>${passMs.parseGate} ms</dd>
-  <dt>block-efforts derivation</dt><dd>${passMs.blockEfforts} ms</dd>
-  <dt>chunk writes</dt><dd>${passMs.write} ms</dd>
-</dl>
-<h2>Chunks (${manifest.chunks.length}, ${(totalBytes / 1024).toFixed(0)} KB total)</h2>
-<div class="table-scroll">
-<table>
-<thead><tr><th>id</th><th>kind</th><th>rows</th><th>size</th><th>sha256</th></tr></thead>
-<tbody>
-${manifest.chunks.map(chunkRowHtml).join('\n')}
-</tbody>
-</table>
-</div>
+<details class="tech-drawer no-print">
+  <summary>Technical &amp; Build Details</summary>
+  <div class="tech-drawer-body">
+    <p class="tech-links">${techLinks}</p>
+    <h3>Version</h3>
+    <dl>
+      <dt>version</dt><dd>${versionDisplay}${dirtyBadge}</dd>${commitRow}
+      <dt>built at</dt><dd>${escapeHtml(manifest.builtAt)}</dd>
+      <dt>schema</dt><dd>v${manifest.schema}</dd>
+    </dl>${buildReportHtml}
+    <h3>Chunks (${manifest.chunks.length}, ${(totalBytes / 1024).toFixed(0)} KB total)</h3>
+    <div class="table-scroll">
+    <table>
+    <thead><tr><th>id</th><th>kind</th><th>rows</th><th>size</th><th>sha256</th></tr></thead>
+    <tbody>
+    ${manifest.chunks.map(chunkRowHtml).join('\n')}
+    </tbody>
+    </table>
+    </div>
+  </div>
+</details>
 <p class="footer-note">Powered by <a href="${escapeHtml(safeAppOrigin)}/">WOD Wiki</a> — plain-text Markdown workouts, local-first in your browser.</p>
 </footer>
 <script id="${QR_SCRIPT_ID}">

@@ -691,5 +691,54 @@ describe('Engine FeedPublisher, VaultIngestor, Visibility & Distributed WQL Plan
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:description"');
     expect(html).toContain('#49698d');
+
+    // Distilled scannable previews & collapsed technical drawer
+    const manyNotes = Array.from({ length: 7 }, (_, i) => ({
+      title: `Workout ${i + 1}`,
+      path: `markdown/notebooks/strength/w${i + 1}.md`,
+      date: Date.parse('2026-12-09'),
+      recordPath: `records/w${i + 1}@v1.json`,
+      content: '# Workout\n```time\n10 Burpees\n```',
+    }));
+    const distilledHtml = renderFeedLandingHtml({
+      manifest: {
+        name: 'Distilled Feed',
+        readmePath: 'README.md',
+        schema: 10,
+        version: 1,
+        versionLabel: 'v1',
+        commit: '',
+        builtAt: '2026-12-09T00:00:00.000Z',
+        chunks: [
+          {
+            id: 'notebook.strength',
+            path: 'chunks/notebook.strength.json',
+            sha256: 'a'.repeat(64),
+            bytes: 1024,
+            count: 7,
+          },
+        ],
+      },
+      totalMs: 12,
+      passMs: { scan: 0, blockIndex: 0, parseGate: 0, blockEfforts: 0, write: 12 },
+      fileCount: 7,
+      notebooks: [
+        {
+          id: 'notebook.strength',
+          label: 'Strength',
+          description: 'Barbell fundamentals.',
+          notes: manyNotes,
+        },
+      ],
+    });
+    expect(distilledHtml).toContain('Barbell fundamentals.');
+    expect(distilledHtml).toContain('<details class="more-notes');
+    expect(distilledHtml).toContain('Show all 7 notes (2 more)');
+    expect(distilledHtml).not.toContain('markdown/notebooks/strength/w1.md');
+    expect(distilledHtml).not.toContain('<pre>');
+    expect(distilledHtml).toContain('<details class="tech-drawer no-print">');
+    expect(distilledHtml).not.toContain('1 <code>v1</code>');
+    expect(distilledHtml).not.toContain('<dt>commit</dt>');
+    expect(distilledHtml).not.toContain('Build report');
   });
 });
