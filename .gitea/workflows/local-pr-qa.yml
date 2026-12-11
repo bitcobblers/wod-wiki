@@ -1,0 +1,221 @@
+name: Local PR Verify & QA Agent
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: Run fast smoke pass for dogfooding
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: gitea-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PATH: /opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+jobs:
+  fast-verify:
+    name: Fast Lint, Typecheck & Unit Tests
+    runs-on: ubuntu-latest
+    container:
+      image: git.golos.casa/tools/wod-wiki-qa:latest
+      credentials:
+        username: serge
+        password: ${{ secrets.REGISTRY_TOKEN }}
+      options: --user 0:0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint & typechecks
+        run: |
+          bun run lint
+          bun run typecheck:package
+          bun run typecheck:e2e
+
+      - name: Package & validation script tests
+        run: |
+          bun run test:package
+          bun run test:validation-scripts
+
+      - name: Report fast-verify status to GitHub proxy
+        if: always() && secrets.WEBHOOK_PROXY_SECRET != ''
+        env:
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_PROXY_SECRET }}
+          PR_NUM: ${{ github.event.pull_request.number || 0 }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          RUN_STATUS: ${{ job.status }}
+        run: |
+          PAYLOAD=$(python3 - <<'PYEOF'
+          import json, os
+          st = "success" if os.environ["RUN_STATUS"] == "success" else "failure"
+          print(json.dumps({
+              "giteaRepo": os.environ["GITHUB_REPOSITORY"],
+              "sha": os.environ["GITHUB_SHA"],
+              "branch": os.environ["BRANCH_NAME"],
+              "prNumber": int(os.environ.get("PR_NUM") or 0),
+              "context": "ci/gitea-fast-verify",
+              "status": st,
+              "description": f"Local Gitea fast-verify {st}",
+              "targetUrl": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              "addLabels": [],
+              "removeLabels": [],
+          }))
+          PYEOF
+          )
+          curl -fsS -X POST https://n8n.golos.casa/webhook/gitea-actions-result \
+            -H "Authorization: Bearer ${WEBHOOK_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" || echo "Proxy webhook not active yet; skipping report."
+
+  pr-qa-agent:
+    name: PR E2E & QA Agent (Local Preview)
+    runs-on: ubuntu-latest
+    container:
+      image: git.golos.casa/tools/wod-wiki-qa:latest
+      credentials:
+        username: serge
+        password: ${{ secrets.REGISTRY_TOKEN }}
+      options: --shm-size=2g --user 0:0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build runtime packages & local Playground preview
+        run: |
+          bun install --frozen-lockfile
+          bun run build:packages:runtime
+          bun run build:app
+
+      - name: Run wod-qa-agent (--mode pr) against local preview
+        id: qa
+        env:
+          ROUTE9_API_KEY: ${{ secrets.ROUTE9_API_KEY }}
+          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+          S3_RESOLVE_HOST_IP: ""
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          PR_NUM: ${{ github.event.pull_request.number || '' }}
+          SMOKE_INPUT: ${{ inputs.smoke || 'false' }}
+        run: |
+          set -euo pipefail
+          VITE_NO_HTTPS=1 bun run --filter '@bitcobblers/wod-wiki-playground' preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/preview.log 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
+              echo "Local preview live at http://127.0.0.1:4173"
+              break
+            fi
+            sleep 1
+          done
+
+          EXTRA_ARGS=()
+          if [ -n "${BASE_SHA}" ]; then
+            EXTRA_ARGS+=(--base-sha "${BASE_SHA}")
+          fi
+          if [ -n "${PR_NUM}" ]; then
+            EXTRA_ARGS+=(--pr "${PR_NUM}")
+          fi
+          if [ -z "${ROUTE9_API_KEY}" ]; then
+            echo "ROUTE9_API_KEY not configured; running E2E + synthesis without LLM dogfooding."
+            EXTRA_ARGS+=(--skip-dogfood)
+          fi
+          if [ -z "${S3_ACCESS_KEY}" ] || [ -z "${S3_SECRET_KEY}" ]; then
+            echo "S3 credentials not configured; skipping S3 upload."
+            EXTRA_ARGS+=(--skip-upload)
+          fi
+          if [ "${SMOKE_INPUT}" = "true" ]; then
+            EXTRA_ARGS+=(--smoke)
+          fi
+
+          /opt/venv/bin/wod-qa-agent \
+            --mode pr \
+            --repo-dir "${GITHUB_WORKSPACE}" \
+            --skip-install \
+            --app-url http://127.0.0.1:4173 \
+            --sha "${GITHUB_SHA}" \
+            --gh-run-id "${GITHUB_RUN_ID}" \
+            --s3-endpoint https://s3.golos.casa \
+            --qa-status-url https://qa-status.golos.casa \
+            --route9-url https://9router.forest-adhara.ts.net/v1 \
+            --out-dir /tmp/qa-out \
+            --verbose \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Proxy QA verdict, PR comment, labels & Lab LED to GitHub
+        if: always() && secrets.WEBHOOK_PROXY_SECRET != ''
+        env:
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_PROXY_SECRET }}
+          PR_NUM: ${{ github.event.pull_request.number || 0 }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          PAYLOAD=$(python3 - <<'PYEOF'
+          import json, os, pathlib
+          verdict_path = pathlib.Path("/tmp/qa-out/final-verdict.json")
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          if verdict_path.is_file():
+              v = json.loads(verdict_path.read_text(encoding="utf-8"))
+              passed = v.get("e2e_verdict") != "failed" and not v.get("has_open_critical")
+              st = "success" if passed else "failure"
+              add_labels = ["qa:passed"] if passed else ["qa:failed"]
+              rm_labels = ["qa:failed"] if passed else ["qa:passed"]
+              if v.get("has_open_critical"):
+                  add_labels.append("qa:critical")
+              urls = v.get("qa_status_urls") or {}
+              target = urls.get("readiness") or urls.get("dogfood") or urls.get("dashboard") or run_url
+              desc = f"PR QA {st}: e2e={v.get('e2e_verdict')}, dogfood={v.get('dogfood_status')}, findings={v.get('findings_count', 0)}"
+              payload = {
+                  "giteaRepo": os.environ["GITHUB_REPOSITORY"],
+                  "sha": v.get("sha") or os.environ["GITHUB_SHA"],
+                  "branch": os.environ["BRANCH_NAME"],
+                  "prNumber": int(os.environ.get("PR_NUM") or 0),
+                  "context": "qa/wod-wiki-pr",
+                  "status": st,
+                  "description": desc[:140],
+                  "targetUrl": target,
+                  "comment": v.get("pr_comment_markdown") or "",
+                  "addLabels": add_labels,
+                  "removeLabels": rm_labels,
+                  "ledStatus": v.get("led_status") or ("passed" if passed else "failed"),
+                  "ledTitle": v.get("led_title") or desc,
+              }
+          else:
+              st = "success" if os.environ["JOB_STATUS"] == "success" else "failure"
+              payload = {
+                  "giteaRepo": os.environ["GITHUB_REPOSITORY"],
+                  "sha": os.environ["GITHUB_SHA"],
+                  "branch": os.environ["BRANCH_NAME"],
+                  "prNumber": int(os.environ.get("PR_NUM") or 0),
+                  "context": "qa/wod-wiki-pr",
+                  "status": st,
+                  "description": f"Local Gitea QA job finished with {os.environ['JOB_STATUS']}",
+                  "targetUrl": run_url,
+                  "comment": f"## Gitea QA Run ({st})\n\n[View Gitea Actions Run]({run_url})",
+                  "addLabels": ["qa:passed"] if st == "success" else ["qa:failed"],
+                  "removeLabels": ["qa:failed"] if st == "success" else ["qa:passed"],
+                  "ledStatus": "passed" if st == "success" else "failed",
+                  "ledTitle": f"PR QA {st} ({os.environ['GITHUB_SHA'][:7]})",
+              }
+          print(json.dumps(payload))
+          PYEOF
+          )
+          curl -fsS -X POST https://n8n.golos.casa/webhook/gitea-actions-result \
+            -H "Authorization: Bearer ${WEBHOOK_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" || echo "Proxy webhook not active yet; skipping report."

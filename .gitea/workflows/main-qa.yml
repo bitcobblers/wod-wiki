@@ -1,0 +1,141 @@
+name: Main Full QA & Readiness
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: Target Playground URL
+        required: false
+        default: https://main.preview.wod.wiki
+      story_url:
+        description: Target Storybook URL
+        required: false
+        default: https://main.story.wod.wiki
+      smoke:
+        description: Run smoke dogfooding pass
+        required: false
+        type: boolean
+        default: false
+      promote_prod:
+        description: Move GitHub refs/tags/prod on pass
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: gitea-main-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PATH: /opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+jobs:
+  main-qa-agent:
+    name: Full Main E2E, Dogfood & QA Synthesis
+    runs-on: ubuntu-latest
+    container:
+      image: git.golos.casa/tools/wod-wiki-qa:latest
+      credentials:
+        username: serge
+        password: ${{ secrets.REGISTRY_TOKEN }}
+      options: --shm-size=2g --user 0:0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run wod-qa-agent (--mode main)
+        env:
+          ROUTE9_API_KEY: ${{ secrets.ROUTE9_API_KEY }}
+          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+          S3_RESOLVE_HOST_IP: ""
+          APP_URL: ${{ inputs.app_url || 'https://main.preview.wod.wiki' }}
+          STORY_URL: ${{ inputs.story_url || 'https://main.story.wod.wiki' }}
+          SMOKE_INPUT: ${{ inputs.smoke || 'false' }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -z "${ROUTE9_API_KEY}" ]; then
+            echo "ROUTE9_API_KEY not configured; running full E2E + synthesis without LLM dogfooding."
+            EXTRA_ARGS+=(--skip-dogfood)
+          fi
+          if [ -z "${S3_ACCESS_KEY}" ] || [ -z "${S3_SECRET_KEY}" ]; then
+            echo "S3 credentials not configured; skipping S3 upload."
+            EXTRA_ARGS+=(--skip-upload)
+          fi
+          if [ "${SMOKE_INPUT}" = "true" ]; then
+            EXTRA_ARGS+=(--smoke)
+          fi
+
+          /opt/venv/bin/wod-qa-agent \
+            --mode main \
+            --repo-dir "${GITHUB_WORKSPACE}" \
+            --app-url "${APP_URL}" \
+            --story-url "${STORY_URL}" \
+            --sha "${GITHUB_SHA}" \
+            --gh-run-id "${GITHUB_RUN_ID}" \
+            --s3-endpoint https://s3.golos.casa \
+            --qa-status-url https://qa-status.golos.casa \
+            --route9-url https://9router.forest-adhara.ts.net/v1 \
+            --out-dir /tmp/qa-out \
+            --verbose \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Report Main QA verdict & Lab LED to GitHub proxy
+        if: always() && secrets.WEBHOOK_PROXY_SECRET != ''
+        env:
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_PROXY_SECRET }}
+          PROMOTE_PROD: ${{ inputs.promote_prod || 'false' }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          PAYLOAD=$(python3 - <<'PYEOF'
+          import json, os, pathlib
+          verdict_path = pathlib.Path("/tmp/qa-out/final-verdict.json")
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          promote_req = os.environ.get("PROMOTE_PROD", "false").lower() == "true"
+          if verdict_path.is_file():
+              v = json.loads(verdict_path.read_text(encoding="utf-8"))
+              passed = v.get("e2e_verdict") != "failed" and not v.get("has_open_critical")
+              st = "success" if passed else "failure"
+              urls = v.get("qa_status_urls") or {}
+              target = urls.get("readiness") or urls.get("dogfood") or urls.get("dashboard") or run_url
+              desc = f"Main QA {st}: e2e={v.get('e2e_verdict')}, dogfood={v.get('dogfood_status')}, findings={v.get('findings_count', 0)}"
+              payload = {
+                  "giteaRepo": os.environ["GITHUB_REPOSITORY"],
+                  "sha": v.get("sha") or os.environ["GITHUB_SHA"],
+                  "branch": "main",
+                  "prNumber": 0,
+                  "context": "qa/wod-wiki-main",
+                  "status": st,
+                  "description": desc[:140],
+                  "targetUrl": target,
+                  "ledStatus": v.get("led_status") or ("passed" if passed else "failed"),
+                  "ledTitle": v.get("led_title") or desc,
+                  "tag": "prod" if (promote_req and v.get("promote_eligible")) else "",
+              }
+          else:
+              st = "success" if os.environ["JOB_STATUS"] == "success" else "failure"
+              payload = {
+                  "giteaRepo": os.environ["GITHUB_REPOSITORY"],
+                  "sha": os.environ["GITHUB_SHA"],
+                  "branch": "main",
+                  "prNumber": 0,
+                  "context": "qa/wod-wiki-main",
+                  "status": st,
+                  "description": f"Main QA finished with {os.environ['JOB_STATUS']}",
+                  "targetUrl": run_url,
+                  "ledStatus": "passed" if st == "success" else "failed",
+                  "ledTitle": f"Main QA {st} ({os.environ['GITHUB_SHA'][:7]})",
+                  "tag": "",
+              }
+          print(json.dumps(payload))
+          PYEOF
+          )
+          curl -fsS -X POST https://n8n.golos.casa/webhook/gitea-actions-result \
+            -H "Authorization: Bearer ${WEBHOOK_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" || echo "Proxy webhook not active yet; skipping report."
