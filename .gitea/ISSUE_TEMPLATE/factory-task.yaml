@@ -1,0 +1,37 @@
+name: Feature / Bug / Refactor (dev-pocock-factory)
+description: Start a Matt Pocock grill -> spec -> TDD workflow grounded in serge/wod-wiki-ontology.
+title: "[dev] "
+labels:
+  - "factory:run"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit a feature idea, bug report, or architectural refactoring.
+        `factory/dev-pocock-factory` will fast-track `grill-me` + `to-spec` against `serge/wod-wiki` and `serge/wod-wiki-ontology`, then pause for `/approve` (or `/slice` / `/grill`) before Red-Green-Refactor TDD implementation.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem / Desired Outcome
+      description: What user or developer capability should exist or change? Include reproduction steps for bugs.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Work Kind
+      options:
+        - "Feature (deep-module spec -> TDD PR)"
+        - "Bug / QA Failure (diagnosing-bugs -> regression test -> fix PR)"
+        - "Architecture / Refactor (codebase-design -> TDD PR)"
+        - "Epic (spec -> /slice into vertical tracer bullets)"
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Ontology / Acceptance Notes
+      description: Any affected domains, packages, GLOSSARY terms, or non-goals.
+      value: |
+        - Consult `serge/wod-wiki-ontology` (`ontology/core/`, `ontology/lang/`, `ontology/generated/chains.md`)
+        - Follow Red-Green-Refactor TDD at the lowest sufficient Tier 0-3 seam
