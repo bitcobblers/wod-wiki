@@ -147,7 +147,6 @@ module.exports = [
       '**/coverage/**',
       '**/storybook-static/**',
       '**/.github/**',
-      'ontology/generated/**',
       '**/*.cjs',
       '**/*.mjs',
       '**/*.js',

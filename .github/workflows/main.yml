@@ -1,7 +1,9 @@
 name: Build & Stage – Main
 
 # Merge To Main pipeline (step 1 of 2):
-#   Slug (main + version) → [ Build Verify | Build Deploy Playground -> s3 | Build Deploy Storybook -> s3 | Build Deploy Ontology -> s3 ]
+#   Slug (main + version) → [ Build Verify | Build Deploy Playground -> s3 | Build Deploy Storybook -> s3 ]
+#
+# Ontology hosting & indexing moved to standalone sibling repo `serge/wod-wiki-ontology`.
 #
 # Upon completion, GitHub's native `workflow_run` webhook notifies external n8n QA
 # readiness, which runs parallel staging E2E suites against S3 staging
@@ -111,19 +113,11 @@ jobs:
       slug: ${{ needs.slug.outputs.slug }}
       version: ${{ needs.slug.outputs.version }}
 
-  deploy-ontology:
-    name: Build Deploy Ontology -> s3
-    needs: [slug]
-    uses: ./.github/workflows/_ontology.yml
-    secrets: inherit
-    with:
-      slug: ${{ needs.slug.outputs.slug }}
-
   summary:
     name: Staging Summary
     if: always()
     runs-on: ubuntu-22.04
-    needs: [slug, build-verify, deploy-playground, deploy-storybook, deploy-ontology]
+    needs: [slug, build-verify, deploy-playground, deploy-storybook]
     steps:
       - name: Write staging summary
         env:
@@ -131,14 +125,12 @@ jobs:
           BUILD_VERIFY_RESULT: ${{ needs.build-verify.result }}
           DEPLOY_PLAYGROUND_RESULT: ${{ needs.deploy-playground.result }}
           DEPLOY_STORYBOOK_RESULT: ${{ needs.deploy-storybook.result }}
-          DEPLOY_ONTOLOGY_RESULT: ${{ needs.deploy-ontology.result }}
         run: |
           OVERALL_STATUS="failed"
           if [ "$SLUG_RESULT" = "success" ] && \
              [ "$BUILD_VERIFY_RESULT" = "success" ] && \
              [ "$DEPLOY_PLAYGROUND_RESULT" = "success" ] && \
-             [ "$DEPLOY_STORYBOOK_RESULT" = "success" ] && \
-             [ "$DEPLOY_ONTOLOGY_RESULT" = "success" ]; then
+             [ "$DEPLOY_STORYBOOK_RESULT" = "success" ]; then
             OVERALL_STATUS="passed"
           fi
 
@@ -157,7 +149,6 @@ jobs:
           - \`build-verify\`: \`${{ needs.build-verify.result }}\` (packages=\`${{ needs.build-verify.outputs.packages-status }}\`, playground=\`${{ needs.build-verify.outputs.playground-status }}\`, storybook=\`${{ needs.build-verify.outputs.storybook-status }}\`, databases=\`${{ needs.build-verify.outputs.databases-status }}\`)
           - \`deploy-playground\`: \`${{ needs.deploy-playground.result }}\`
           - \`deploy-storybook\`: \`${{ needs.deploy-storybook.result }}\`
-          - \`deploy-ontology\`: \`${{ needs.deploy-ontology.result }}\`
 
           > External E2E testing can now run against the S3 staging URLs.
           > Tag this commit \`prod\` when E2E passes to trigger \`deploy-prod.yml\` (GitHub Pages + npm + release).
