@@ -27,9 +27,14 @@ bun run docs:check       # Validate documentation links (<1 second)
 
 `bun run build:cli` builds packages and bundles both hosting apps into the engine distribution. Use it before packaging or running `wod server`/`wod playground` from a checkout. Hosting never builds assets at startup. The shared HTTP handler lives in `packages/engine/src/server/app.ts`; `apps/api` consumes the engine's `/server` export. After building, `bun packages/tools/tests/cli-extension-check.ts` checks relocated hosting and database persistence outside the checkout.
 
+## Sibling Repositories
+
+- **Canonical Ontology (`serge/wod-wiki-ontology`)**: Owns the **4-kind `sys:` System Meta-Ontology** (`ontology/system/registry.ttl`), SHACL validation, cross-repo code/QA alignment indexing, and interactive Explorer (`https://pages.golos.casa/serge/wod-wiki-ontology/`), managed by `factory/ontologist-factory`. Locally resolved at `../wod-wiki-ontology` or `https://git.golos.casa/serge/wod-wiki-ontology`.
+- **QA & Dogfooding (`serge/wod-wiki-qa`)**: Owns exploratory Playwright + DevTools dogfooding, canonical QA vocabulary alignment (`assets/qa_canonical.py`), and `qa-status` reporting, managed by `factory/qualify-assistance`. Locally resolved at `../wod-wiki-qa` or `https://git.golos.casa/serge/wod-wiki-qa`.
+
 ## Validation & Testing Architecture
 
-- **Validation commands & merge/preview gates**: [`docs/development/validation.md`](docs/development/validation.md) is the single source of truth (`bun run test`, `bun run lint`, `bun run check:playground-types`, `bun run docs:check`, `bun run check:skills`, `bun run ontology:validate`, `bun run ontology:query -- --pyramid`, `bun scripts/check-e2e-specs.ts`, and `bun run test:e2e:preview`).
+- **Validation commands & merge/preview gates**: [`docs/development/validation.md`](docs/development/validation.md) is the single source of truth (`bun run test`, `bun run lint`, `bun run check:playground-types`, `bun run docs:check`, `bun run check:skills`, `bun run check:test-ids`, `bun scripts/check-e2e-specs.ts`, and `bun run test:e2e:preview`; cross-repo ontology checks run in `../wod-wiki-ontology` via `bun run ontology:validate` and `bun run ontology:scan`).
 
 ### Pre-Push MR Gate (REQUIRED before every `git push` or PR update)
 
@@ -52,7 +57,7 @@ bun run test                      # test:packages + test:validation-scripts + ch
 - When UI, routes, or E2E specs change: also run `bun run build:app` and targeted `E2E_TARGET=preview bun x playwright test --config playwright.journal.config.ts <affected-specs>` (or `bun run test:e2e:preview`).
 - **Authoring, recording, or updating tests**: Load [`skills/wod-wiki-testing/SKILL.md`](skills/wod-wiki-testing/SKILL.md) (mirrored in `.agents/skills/wod-wiki-testing/SKILL.md`), [`skills/wod-wiki-testing/references/catalog.md`](skills/wod-wiki-testing/references/catalog.md), and [`skills/wod-wiki-testing/references/markdown-to-playwright.md`](skills/wod-wiki-testing/references/markdown-to-playwright.md); when recording live or collaborative human+agent browser flows into Markdown specs, load [`skills/wod-playwright-recorder/SKILL.md`](skills/wod-playwright-recorder/SKILL.md) and [`skills/wod-playwright-recorder/references/ui-ontology.md`](skills/wod-playwright-recorder/references/ui-ontology.md).
 - **Nested Tier 0–3 Architecture & Seam Selection Matrix**:
-  1. **Tier 0 — Static & Ontology Contracts** (`ontology:validate`, `check:*`, `< 2s`): SHACL validation, `TEST_IDS` registry, WebMCP/CLI agent parity, E2E spec crosswalk, and zero-orphan tests gate (`scripts/check-orphan-tests.test.ts`). Upper seams trust all referenced IDs, routes, tool schemas, and test registrations are valid.
+  1. **Tier 0 — Static Contracts** (`check:*`, `< 2s`): `TEST_IDS` registry, WebMCP/CLI agent parity, E2E spec crosswalk, and zero-orphan tests gate (`scripts/check-orphan-tests.test.ts`); ontology SHACL contracts are enforced against `serge/wod-wiki` from sibling repo `serge/wod-wiki-ontology`. Upper seams trust all referenced IDs, routes, tool schemas, and test registrations are valid.
   2. **Tier 1 — Headless Pure Compute, Storage & Domain Scenarios** (`bun run test:package`):
      - **Tier 1a (Pure Compute)**: `Text / AST / MockClock -> Output` in `packages/core`, `packages/lang`, `packages/wql`, and `packages/engine/src/runtime` (0 storage, 0 React). Grammar dialects, unit fusion, `Metric Shake-Out Queue`, WQL AST/planner, and `RuntimeStack` block strategies.
      - **Tier 1b (Storage & Codec Conformance)**: Parameterized `IStorage` suite (`packages/storage/tests/storage-conformance.test.ts`) across `InMemoryStorage`, `SqlStorage(':memory:')`, `IndexedDBStorage`, and `ApiStorage`, plus `.zip`/`.jsonl` codecs. Upper seams trust all storage adapters behave identically.

@@ -1,6 +1,6 @@
 # ADR 0008: System Meta-Ontology (`sys:`) and 4-Kind Sub-Ontology Governance
 
-**Status:** Accepted
+**Status:** Accepted (Ontology & validation tooling extracted to sibling repo `serge/wod-wiki-ontology`, keeping [`docs/adrs/0007-python-uv-ontology-validation.md`](./0007-python-uv-ontology-validation.md) as background)
 **Date:** 2026-11-18
 
 ## Context

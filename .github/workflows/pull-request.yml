@@ -2,7 +2,7 @@ name: CI – Pull Request
 
 # Merge Request pipeline (parallelized):
 #   Slug (fast API metadata + DB path filter)
-#     → [ Build Verify (parallel lanes) | Deploy Playground (no receiver) | Deploy Receiver (parallel) | Deploy Storybook | Deploy Ontology | Qodana (advisory) ]
+#     → [ Build Verify (parallel lanes) | Deploy Playground (no receiver) | Deploy Receiver (parallel) | Deploy Storybook | Qodana (advisory) ]
 #     → Playground E2E + WebKit smoke (starts as soon as Deploy Playground finishes)
 #     → Storybook E2E (starts independently as soon as Deploy Storybook finishes)
 #     → Report (or Destroy Preview on close)
@@ -167,15 +167,6 @@ jobs:
     with:
       slug: ${{ needs.slug.outputs.slug }}
       version: ${{ needs.slug.outputs.preview-version }}
-
-  deploy-ontology:
-    name: Build Deploy Ontology -> s3
-    if: github.event.action != 'closed'
-    needs: [slug]
-    uses: ./.github/workflows/_ontology.yml
-    secrets: inherit
-    with:
-      slug: ${{ needs.slug.outputs.slug }}
 
   e2e:
     name: E2E (S3 branch)

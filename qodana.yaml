@@ -9,7 +9,6 @@ exclude:
     paths:
       - docs
       - .agents/skills
-      - ontology/generated
       - apps/playground/public
       - apps/storybook/public
       - apps/playground/prototypes
