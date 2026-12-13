@@ -60,15 +60,19 @@ slug: strength-overview
 # Strength Overview
 `;
 
+import { buildWorkoutDashboardScaffold, appendWidget, type WidgetSpec } from '@bitcobblers/wod-wiki-wql';
+
 describe('AddToDashboardSheet', () => {
-  let updatedCalls: Array<{ id: string; rawContent: string }> = [];
-  let createdCalls: Array<{ title: string; rawContent: string }> = [];
-  let clonedSlugs: string[] = [];
+  let appendedCalls: Array<{ target: string; spec: WidgetSpec }> = [];
+  let createdWorkoutCalls: Array<{ title: string; rawContent: string; extraWidgets?: WidgetSpec[] }> = [];
+  let clonedCalls: Array<{ slug: string; extraWidgets?: WidgetSpec[] }> = [];
+  let updateCalls = 0;
 
   beforeEach(() => {
-    updatedCalls = [];
-    createdCalls = [];
-    clonedSlugs = [];
+    appendedCalls = [];
+    createdWorkoutCalls = [];
+    clonedCalls = [];
+    updateCalls = 0;
 
     spyOn(seedContentModule, 'useSeedContent').mockReturnValue({
       'markdown/dashboards/strength-overview.md': PREBUILT_SEED,
@@ -95,21 +99,26 @@ describe('AddToDashboardSheet', () => {
       stages: { selected: 0, matched: 0 },
     } as never);
 
-    spyOn(journalNotes, 'resolve').mockResolvedValue({
-      id: 'dash-existing',
-      rawContent: '---\ndashboard: true\ntitle: My Training\nslug: my-training\n---\n\n# My Training\n',
-    } as never);
     spyOn(journalNotes, 'update').mockImplementation((async (note, rawContent) => {
-      updatedCalls.push({ id: note.id, rawContent });
+      updateCalls += 1;
       return { ...note, rawContent };
     }) as never);
-    spyOn(journalNotes, 'create').mockImplementation((async (input) => {
-      createdCalls.push({ title: input.title, rawContent: input.rawContent });
-      return { id: 'dash-new-1', ...input };
+    spyOn(dashboardNotes, 'appendWidgetToDashboard').mockImplementation((async (target, spec) => {
+      appendedCalls.push({ target, spec });
+      return { id: 'dash-existing', slug: target, rawContent: appendWidget('---\ndashboard: true\n---\n', spec) };
     }) as never);
-    spyOn(dashboardNotes, 'cloneDashboard').mockImplementation((async (slug, rawContent) => {
-      clonedSlugs.push(slug);
-      return { id: `cloned-${slug}`, rawContent };
+    spyOn(dashboardNotes, 'cloneDashboard').mockImplementation((async (slug, rawContent, titleOrOptions) => {
+      const extraWidgets = typeof titleOrOptions === 'object' ? titleOrOptions?.extraWidgets : undefined;
+      clonedCalls.push({ slug, extraWidgets });
+      return { id: `cloned-${slug}`, slug, rawContent };
+    }) as never);
+    spyOn(dashboardNotes, 'createWorkoutDashboard').mockImplementation((async (options) => {
+      let rawContent = buildWorkoutDashboardScaffold(options);
+      for (const extra of options.extraWidgets ?? []) {
+        rawContent = appendWidget(rawContent, extra);
+      }
+      createdWorkoutCalls.push({ title: options.title, rawContent, extraWidgets: options.extraWidgets });
+      return { id: 'dash-new-1', slug: 'fran-block-tracker', title: options.title, rawContent };
     }) as never);
   });
 
@@ -138,12 +147,14 @@ describe('AddToDashboardSheet', () => {
     fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     fireEvent.click(await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_COMMIT));
 
-    await waitFor(() => expect(updatedCalls).toHaveLength(1));
-    expect(updatedCalls[0]!.rawContent).toContain('```query');
+    await waitFor(() => expect(appendedCalls).toHaveLength(1));
+    expect(appendedCalls[0]!.target).toBe('my-training');
+    expect(appendedCalls[0]!.spec.wql).toContain('sum:totalVolume');
+    expect(updateCalls).toBe(0);
     expect(onNav).toHaveBeenCalledWith('my-training');
   });
 
-  it('supports Clone Prebuilt & Add destination mode', async () => {
+  it('supports Clone Prebuilt & Add destination mode in one atomic write', async () => {
     const onOpenChange = mock(() => {});
     const onNav = mock(() => {});
 
@@ -157,13 +168,14 @@ describe('AddToDashboardSheet', () => {
     fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_MODE_CLONE));
     fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_COMMIT));
 
-    await waitFor(() => expect(clonedSlugs).toEqual(['strength-overview']));
-    expect(updatedCalls).toHaveLength(1);
-    expect(updatedCalls[0]!.rawContent).toContain('```query');
+    await waitFor(() => expect(clonedCalls).toHaveLength(1));
+    expect(clonedCalls[0]!.slug).toBe('strength-overview');
+    expect(clonedCalls[0]!.extraWidgets).toHaveLength(1);
+    expect(updateCalls).toBe(0);
     expect(onNav).toHaveBeenCalledWith('strength-overview');
   });
 
-  it('scaffolds a linked 4-panel workout dashboard in New Workout Dashboard mode', async () => {
+  it('scaffolds a linked 4-panel workout dashboard via dashboardNotes.createWorkoutDashboard', async () => {
     const onOpenChange = mock(() => {});
     const onNav = mock(() => {});
 
@@ -180,11 +192,12 @@ describe('AddToDashboardSheet', () => {
     });
     fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_COMMIT));
 
-    await waitFor(() => expect(createdCalls).toHaveLength(1));
-    expect(createdCalls[0]!.title).toBe('Fran Block Tracker');
-    expect(createdCalls[0]!.rawContent).toContain('view: summary');
-    expect(createdCalls[0]!.rawContent).toContain(':session{block:$block}');
-    expect(createdCalls[0]!.rawContent).toContain('dashboard.block: bc-fran');
+    await waitFor(() => expect(createdWorkoutCalls).toHaveLength(1));
+    expect(createdWorkoutCalls[0]!.title).toBe('Fran Block Tracker');
+    expect(createdWorkoutCalls[0]!.extraWidgets).toHaveLength(1);
+    expect(createdWorkoutCalls[0]!.rawContent).toContain('view: summary');
+    expect(createdWorkoutCalls[0]!.rawContent).toContain(':session{block:$block}');
+    expect(createdWorkoutCalls[0]!.rawContent).toContain('dashboard.block: bc-fran');
     expect(onNav).toHaveBeenCalledWith('fran-block-tracker');
   });
 });

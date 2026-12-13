@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { useEffect, useState } from 'react';
 import type { QueryResult } from '@bitcobblers/wod-wiki-engine';
-import { parseDocument } from '@bitcobblers/wod-wiki-wql';
+import { dashboardSlug, parseDocument, renameDashboardContent } from '@bitcobblers/wod-wiki-wql';
 
 // EditorDialog focuses via requestAnimationFrame on open — polyfill where
 // the test env lacks it.
@@ -63,8 +63,10 @@ sum:tis{}
 // a concurrent writer (another tab, another surface).
 let storedRaw = DASH_RAW;
 let updateCalls: string[] = [];
-// dashboardNotes.deleteDashboard spy ledger (late finding #7).
+// dashboardNotes.deleteDashboard / renameDashboard spy ledgers.
 let deleteDashboardCalls: string[] = [];
+let renameDashboardCalls: Array<{ noteId: string; nextTitle: string }> = [];
+let renameDashboardImpl: ((noteId: string, nextTitle: string) => Promise<{ record: { id: string; rawContent: string }; title: string; slug: string }>) | null = null;
 
 function resultOf(raw: string): QueryResult {
   return {
@@ -123,6 +125,16 @@ function installSpies(): void {
   deleteDashboardCalls = [];
   spyOn(dashboardNotes, 'deleteDashboard').mockImplementation((async (noteId: string) => {
     deleteDashboardCalls.push(noteId);
+  }) as never);
+  renameDashboardCalls = [];
+  renameDashboardImpl = null;
+  spyOn(dashboardNotes, 'renameDashboard').mockImplementation((async (noteId: string, nextTitle: string) => {
+    renameDashboardCalls.push({ noteId, nextTitle });
+    if (renameDashboardImpl) return renameDashboardImpl(noteId, nextTitle);
+    const nextSlug = dashboardSlug(nextTitle);
+    const renamed = renameDashboardContent(storedRaw, nextTitle, nextSlug);
+    storedRaw = renamed.rawContent;
+    return { record: { id: noteId, rawContent: storedRaw }, title: renamed.title, slug: renamed.slug };
   }) as never);
   spyOn(queryService, 'runQuery').mockImplementation((async (raw: string) => resultOf(raw)) as never);
   spyOn(queryService, 'runFind').mockImplementation((async () => ({})) as never);
@@ -347,10 +359,11 @@ describe('DashboardViewPage L3 3-slot contract', () => {
     // Slot 1 (Modifiers): Range + Units via AnalyticsControlsNav.
     expect(capturedAnalytics).toEqual({ showRange: true, showUnits: true });
 
-    // Slot 3 ("Actions"): grouped Edit (primary), Add widget (author), Copy link (share), Delete dashboard (danger).
+    // Slot 3 ("Actions"): grouped Edit (primary), Add widget + Rename dashboard (author), Copy link (share), Delete dashboard (danger).
     expect(capturedActions.map((a) => [a.id, a.group])).toEqual([
       ['helpful-edit', 'primary'],
       ['helpful-add-widget', 'author'],
+      ['helpful-rename-dashboard', 'author'],
       ['helpful-copy-link', 'share'],
       ['helpful-delete-dashboard', 'danger'],
     ]);
@@ -477,3 +490,93 @@ describe('DashboardViewPage live reactivity (WW-056)', () => {
     await waitFor(() => expect(screen.getByText('84')).toBeDefined());
   });
 });
+
+function LocationProbe() {
+  const loc = useLocation();
+  return <div data-testid="location-probe">{loc.pathname}</div>;
+}
+
+describe('DashboardViewPage rename dashboard (WW-254)', () => {
+  it('exposes header, L3, and edit-mode rename triggers on editable dashboards and persists rename + slug navigation', async () => {
+    render(
+      <NuqsTestingAdapter>
+        <MemoryRouter initialEntries={['/dashboard/stale-board']} initialIndex={0}>
+          <NavProvider tree={[]}>
+            <LocationProbe />
+            <Routes>
+              <Route path="/dashboard/:slug" element={<DashboardViewPage />} />
+              <Route path="/dashboards" element={<div data-testid="dashboards-landing" />} />
+            </Routes>
+            <SecondaryNav />
+          </NavProvider>
+        </MemoryRouter>
+      </NuqsTestingAdapter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
+
+    // Header Pencil button + L3 PAGE OPTIONS button are both present.
+    const headerRenameBtn = screen.getByTestId(TEST_IDS.DASHBOARD_HEADER_RENAME_BTN);
+    expect(await screen.findByTestId(TEST_IDS.L3_DASHBOARD_RENAME)).toBeDefined();
+
+    // Edit-mode toolbar also exposes Rename dashboard (mobile-accessible).
+    fireEvent.click(screen.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE));
+    expect(screen.getByTestId(TEST_IDS.RENAME_DASHBOARD_BUTTON)).toBeDefined();
+
+    // Open rename dialog via header Pencil button.
+    fireEvent.click(headerRenameBtn);
+    const dialog = await screen.findByTestId(TEST_IDS.DASHBOARD_RENAME_DIALOG);
+    const input = within(dialog).getByTestId(TEST_IDS.DASHBOARD_RENAME_INPUT) as HTMLInputElement;
+    expect(input.value).toBe('Stale Board');
+
+    // Blank / whitespace input disables submit and shows inline validation if submitted.
+    fireEvent.change(input, { target: { value: '   ' } });
+    const submitBtn = within(dialog).getByTestId(TEST_IDS.DASHBOARD_RENAME_SUBMIT) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    fireEvent.submit(input.closest('form')!);
+    expect(within(dialog).getByRole('alert').textContent).toContain('empty');
+    expect(renameDashboardCalls).toHaveLength(0);
+
+    // Valid title submits, persists, navigates to the new slug, and updates h1 + document.title.
+    fireEvent.change(input, { target: { value: 'Spring Volume Board' } });
+    expect(submitBtn.disabled).toBe(false);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => expect(renameDashboardCalls).toEqual([{ noteId: 'n1', nextTitle: 'Spring Volume Board' }]));
+    await waitFor(() => expect(screen.getByTestId('location-probe').textContent).toBe('/dashboard/spring-volume-board'));
+    await waitFor(() => {
+      const h1 = globalThis.document.querySelector('h1');
+      expect(h1?.textContent).toContain('Spring Volume Board');
+    });
+    expect(globalThis.document.title).toContain('Spring Volume Board');
+    expect(screen.queryByTestId(TEST_IDS.DASHBOARD_RENAME_DIALOG)).toBeNull();
+  });
+
+  it('hides all rename controls on read-only prebuilt dashboards', async () => {
+    spyOn(useDashboardsModule, 'useDashboardSource').mockImplementation(((slug: string | undefined, refreshKey?: number) => {
+      const base = useFakeDashboardSource(slug, refreshKey);
+      return { ...base, source: base.source ? { ...base.source, editable: false } : null };
+    }) as never);
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
+
+    expect(screen.queryByTestId(TEST_IDS.DASHBOARD_HEADER_RENAME_BTN)).toBeNull();
+    expect(screen.queryByTestId(TEST_IDS.L3_DASHBOARD_RENAME)).toBeNull();
+    expect(screen.queryByTestId(TEST_IDS.RENAME_DASHBOARD_BUTTON)).toBeNull();
+  });
+
+  it('shows an inline empty-state CTA with Add widget and Explore metrics when an editable dashboard has zero widgets', async () => {
+    storedRaw = `---\ndashboard: true\ntitle: Blank Board\nslug: blank-board\n---\n`;
+
+    renderPage('blank-board');
+    const emptyState = await screen.findByTestId(TEST_IDS.DASHBOARD_EMPTY_STATE);
+    expect(within(emptyState).getByRole('button', { name: /Add widget/i })).toBeDefined();
+    expect(within(emptyState).getByRole('link', { name: /Explore metrics/i }).getAttribute('href')).toBe('/dashboards');
+
+    // Clicking Add widget opens the WidgetComposerDialog directly.
+    fireEvent.click(within(emptyState).getByRole('button', { name: /Add widget/i }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
+  });
+});
+

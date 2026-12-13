@@ -46,3 +46,13 @@ export {
   type UseActiveScrollSectionOptions,
 } from './useActiveScrollSection';
 
+export {
+  useAsyncAction,
+  useKeyedAsyncAction,
+  type AsyncActionAriaProps,
+  type UseAsyncActionResult,
+  type UseKeyedAsyncActionOptions,
+  type UseKeyedAsyncActionResult,
+} from './useAsyncAction';
+
+

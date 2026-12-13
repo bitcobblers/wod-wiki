@@ -48,8 +48,11 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
       )
       .toBeLessThan(3);
 
-    // Prebuilt dashboard must not expose Delete dashboard button
+    // Prebuilt dashboard must not expose Delete or Rename controls
     await expect(page.getByTestId(TEST_IDS.DELETE_DASHBOARD_BUTTON)).toHaveCount(0);
+    await expect(page.getByTestId(TEST_IDS.DASHBOARD_HEADER_RENAME_BTN)).toHaveCount(0);
+    await expect(page.getByTestId(TEST_IDS.L3_DASHBOARD_RENAME)).toHaveCount(0);
+    await expect(page.getByTestId(TEST_IDS.RENAME_DASHBOARD_BUTTON)).toHaveCount(0);
     if (isMobile) {
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -65,7 +68,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: user-created dashboard exposes confirmed Delete dashboard and /notes has no stuck Loading more', async ({
+  test('Scenario 2: user-created dashboard saves only requested widget (WW-243), renames across reload (WW-254), deletes cleanly, and /notes has no stuck Loading more', async ({
     app,
   }) => {
     const { page } = app;
@@ -84,11 +87,46 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
 
     await expect(page).toHaveURL(/\/dashboard\//, { timeout: 15_000 });
 
-    // Enter Edit mode and delete user-created dashboard (analytics finding #7)
-    const editBtn = page.getByTestId('dashboard-edit-toggle');
+    // WW-243: only the saved widget is rendered — zero unrequested Weekly Trend
+    await expect(page.getByText('QA Disposable Volume Widget').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Weekly Trend')).toHaveCount(0);
+
+    // WW-254: enter Edit mode, rename dashboard, and verify persistence across reload
+    const editBtn = page.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE);
     await openL3Action(page, editBtn);
     await expect(editBtn).toBeVisible({ timeout: 10_000 });
     await editBtn.click();
+    if (isMobile) {
+      await page.keyboard.press('Escape');
+    }
+
+    const renameBtn = page.getByTestId(TEST_IDS.RENAME_DASHBOARD_BUTTON);
+    await expect(renameBtn).toBeVisible();
+    await renameBtn.click();
+
+    const renameInput = page.getByTestId(TEST_IDS.DASHBOARD_RENAME_INPUT);
+    await expect(renameInput).toBeVisible();
+    await renameInput.fill('QA Renamed Volume Board');
+    await page.getByTestId(TEST_IDS.DASHBOARD_RENAME_SUBMIT).click();
+
+    await expect(page).toHaveURL(/\/dashboard\/qa-renamed-volume-board/, { timeout: 15_000 });
+
+    await page.reload();
+    if (isMobile) {
+      await expect(page.getByLabel('Breadcrumb')).toContainText('qa-renamed-volume-board', { timeout: 15_000 });
+    } else {
+      await expect(page.getByRole('heading', { level: 1, name: /QA Renamed Volume Board/i }).first()).toBeVisible({
+        timeout: 15_000,
+      });
+    }
+    await expect(page.getByText('QA Disposable Volume Widget').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Weekly Trend')).toHaveCount(0);
+
+    // Re-enter Edit mode after reload and delete user-created dashboard (analytics finding #7)
+    const editBtnAfterReload = page.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE);
+    await openL3Action(page, editBtnAfterReload);
+    await expect(editBtnAfterReload).toBeVisible({ timeout: 10_000 });
+    await editBtnAfterReload.click();
     if (isMobile) {
       await page.keyboard.press('Escape');
     }

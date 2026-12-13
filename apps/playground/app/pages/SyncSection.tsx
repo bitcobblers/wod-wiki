@@ -4,7 +4,7 @@
  * feed, built-in community catalogs, and user-registered feeds.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Cloud,
@@ -35,6 +35,7 @@ import {
   readFeedStatus,
   removeNotebookOffline,
   runFeedSync,
+  runFeedSyncDetailed,
   subscribeFeed,
   subscribeFeedUpdates,
   syncFeedSource,
@@ -45,6 +46,7 @@ import {
   type FeedSyncOutcome,
   type FeedSyncProgress,
 } from '@/services/feed/feedSync'
+import { formatFeedSyncToast } from '@/services/feed/feedSyncSummary'
 import type { FeedImportProgress } from '@/services/feed/FeedImporter'
 import {
   flushFeedStatePersistence,
@@ -58,6 +60,7 @@ import {
 import type { ProbedFeedManifest } from '@/services/feed/feedCatalog'
 import { ProgressBar } from '../components/atoms/ProgressBar'
 import { toast } from '@/hooks/use-toast'
+import { useAsyncAction, useKeyedAsyncAction } from '@/hooks/useAsyncAction'
 import { TEST_IDS } from '@/lib/testIds'
 import { formatDateTimeMediumShort } from '@/lib/dateFormat'
 import { feedPath } from '../lib/routes'
@@ -620,6 +623,7 @@ export interface SyncSectionDeps {
   removeNotebookOffline?: typeof removeNotebookOffline
   toggleNotebookSubscription?: typeof toggleNotebookSubscription
   runFeedSync?: typeof runFeedSync
+  runFeedSyncDetailed?: typeof runFeedSyncDetailed
   probeFeedManifest?: typeof probeFeedManifest
   unsubscribeFeedSource?: typeof unsubscribeFeedSource
   deleteFeedSource?: typeof deleteFeedSource
@@ -641,6 +645,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     removeNotebookOffline: removeNbOfflineFn = removeNotebookOffline,
     toggleNotebookSubscription: toggleNotebookFn = toggleNotebookSubscription,
     runFeedSync: runAllSync = runFeedSync,
+    runFeedSyncDetailed: runAllSyncDetailed = runFeedSyncDetailed,
     probeFeedManifest: probeFn = probeFeedManifest,
     unsubscribeFeedSource: unsubscribeFn = unsubscribeFeedSource,
     deleteFeedSource: deleteFn = deleteFeedSource,
@@ -648,17 +653,14 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
 
   const [status, setStatus] = useState<FeedStatus | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [probingUpdates, setProbingUpdates] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [updateCheckNotice, setUpdateCheckNotice] = useState<UpdateCheckNotice | null>(null)
-  const [busyId, setBusyId] = useState<null | 'all' | string>(null)
   const [subscribingId, setSubscribingId] = useState<string | null>(null)
   const [notebookOfflineBusyKey, setNotebookOfflineBusyKey] = useState<string | null>(null)
   const [progress, setProgress] = useState<SourceProgress[]>([])
 
   const [newLabel, setNewLabel] = useState('')
   const [newUrl, setNewUrl] = useState('')
-  const [probingCustom, setProbingCustom] = useState(false)
   const [probedCustom, setProbedCustom] = useState<ProbedFeedManifest | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
 
@@ -666,59 +668,69 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   const [feedFilter, setFeedFilter] = useState<string | undefined>()
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null)
-  const [confirmBusy, setConfirmBusy] = useState(false)
-  const busyRef = useRef(false)
-  const probingCustomRef = useRef(false)
-  const probingUpdatesRef = useRef(false)
-  const confirmBusyRef = useRef(false)
+
+  const sourceAction = useKeyedAsyncAction<string>({ exclusive: true })
+  const { run: runSourceAction, isInFlight: isSourceActionInFlight } = sourceAction
+  const updateProbeAction = useAsyncAction()
+  const { run: runUpdateProbe, isInFlight: isUpdateProbeInFlight } = updateProbeAction
+  const customProbeAction = useAsyncAction()
+  const { run: runCustomProbe } = customProbeAction
+  const confirmAction = useAsyncAction()
+  const { run: runConfirmAction } = confirmAction
+
+  const probingUpdates = updateProbeAction.pending
+  const probingCustom = customProbeAction.pending
+  const confirmBusy = confirmAction.pending
 
   const refresh = useCallback(async (probe = false) => {
-    if (probe && (probingUpdatesRef.current || busyRef.current)) return
-    setLoadError(null)
+    const loadStatus = async () => {
+      setLoadError(null)
+      if (probe) {
+        setUpdateCheckNotice(null)
+      }
+      try {
+        const nextStatus = await readStatus(probe ? { probe: true } : undefined)
+        setStatus(nextStatus)
+        if (probe) {
+          const summary = summarizeUpdateCheck(nextStatus)
+          setUpdateCheckNotice({
+            kind: summary.kind,
+            message: summary.message,
+            detail: summary.detail,
+          })
+          toast({
+            title: summary.message,
+            description: summary.detail,
+            ...(summary.destructive ? { variant: 'destructive' as const } : {}),
+          })
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        setLoadError(msg)
+        if (probe) {
+          setUpdateCheckNotice({
+            kind: 'error',
+            message: 'Update check failed',
+            detail: msg,
+          })
+          toast({
+            title: 'Update check failed',
+            description: msg,
+            variant: 'destructive',
+          })
+        }
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
     if (probe) {
-      probingUpdatesRef.current = true
-      setProbingUpdates(true)
-      setUpdateCheckNotice(null)
+      if (isUpdateProbeInFlight() || isSourceActionInFlight()) return
+      await runUpdateProbe(loadStatus)
+      return
     }
-    try {
-      const nextStatus = await readStatus(probe ? { probe: true } : undefined)
-      setStatus(nextStatus)
-      if (probe) {
-        const summary = summarizeUpdateCheck(nextStatus)
-        setUpdateCheckNotice({
-          kind: summary.kind,
-          message: summary.message,
-          detail: summary.detail,
-        })
-        toast({
-          title: summary.message,
-          description: summary.detail,
-          ...(summary.destructive ? { variant: 'destructive' as const } : {}),
-        })
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setLoadError(msg)
-      if (probe) {
-        setUpdateCheckNotice({
-          kind: 'error',
-          message: 'Update check failed',
-          detail: msg,
-        })
-        toast({
-          title: 'Update check failed',
-          description: msg,
-          variant: 'destructive',
-        })
-      }
-    } finally {
-      setIsLoading(false)
-      if (probe) {
-        probingUpdatesRef.current = false
-        setProbingUpdates(false)
-      }
-    }
-  }, [readStatus])
+    await loadStatus()
+  }, [isSourceActionInFlight, isUpdateProbeInFlight, readStatus, runUpdateProbe])
 
   useEffect(() => {
     void refresh(false)
@@ -745,68 +757,60 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [])
 
   const handleSync = useCallback(async (id: null | string) => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusyId(id ?? 'all')
-    setUpdateCheckNotice(null)
-    setProgress([])
-    const onProgress = makeProgressHandler()
-    try {
-      const outcome = id
-        ? await syncSource(id, { force: true, onProgress })
-        : await runAllSync({ force: true, onProgress })
-      const label = id ? (status?.sources.find(s => s.id === id)?.label ?? id) : 'All sources'
-      announceOutcome(outcome, label)
+    await runSourceAction(id ?? 'all', async () => {
+      setUpdateCheckNotice(null)
+      setProgress([])
+      const onProgress = makeProgressHandler()
+      if (id) {
+        const outcome = await syncSource(id, { force: true, onProgress })
+        const label = status?.sources.find(s => s.id === id)?.label ?? id
+        announceOutcome(outcome, label)
+      } else if (deps.runFeedSync && !deps.runFeedSyncDetailed) {
+        const outcome = await runAllSync({ force: true, subscribeSucceeded: true, onProgress })
+        announceOutcome(outcome, 'All sources')
+      } else {
+        const summary = await runAllSyncDetailed({ force: true, subscribeSucceeded: true, onProgress })
+        const descriptor = formatFeedSyncToast(summary)
+        if (descriptor) toast(descriptor)
+      }
       await refresh(false)
-    } finally {
-      busyRef.current = false
-      setBusyId(null)
-    }
-  }, [makeProgressHandler, refresh, runAllSync, status, syncSource])
+    })
+  }, [deps.runFeedSync, deps.runFeedSyncDetailed, makeProgressHandler, refresh, runAllSync, runAllSyncDetailed, runSourceAction, status, syncSource])
 
   const handleSubscribe = useCallback(async (id: string) => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusyId(id)
-    setSubscribingId(id)
-    setProgress([])
-    const onProgress = makeProgressHandler()
-    try {
-      let outcome: FeedSyncOutcome
-      if (deps.subscribeFeed) {
-        outcome = await subscribeFn(id, { offlinePolicy: 'index-only', onProgress })
-      } else {
-        setFeedSubscribed(id, true)
-        setFeedOfflinePolicy(id, 'index-only')
-        await flushFeedStatePersistence()
-        outcome = await syncSource(id, { offlinePolicy: 'index-only', subscribe: true, onProgress })
+    await runSourceAction(id, async () => {
+      setSubscribingId(id)
+      setProgress([])
+      const onProgress = makeProgressHandler()
+      try {
+        let outcome: FeedSyncOutcome
+        if (deps.subscribeFeed) {
+          outcome = await subscribeFn(id, { offlinePolicy: 'index-only', onProgress })
+        } else {
+          setFeedSubscribed(id, true)
+          setFeedOfflinePolicy(id, 'index-only')
+          await flushFeedStatePersistence()
+          outcome = await syncSource(id, { offlinePolicy: 'index-only', subscribe: true, onProgress })
+        }
+        const label = status?.sources.find(s => s.id === id)?.label ?? id
+        announceOutcome(outcome, label)
+        await refresh(false)
+      } finally {
+        setSubscribingId(null)
       }
-      const label = status?.sources.find(s => s.id === id)?.label ?? id
-      announceOutcome(outcome, label)
-      await refresh(false)
-    } finally {
-      busyRef.current = false
-      setSubscribingId(null)
-      setBusyId(null)
-    }
-  }, [deps.subscribeFeed, makeProgressHandler, refresh, status, subscribeFn, syncSource])
+    })
+  }, [deps.subscribeFeed, makeProgressHandler, refresh, runSourceAction, status, subscribeFn, syncSource])
 
   const handleDownloadOffline = useCallback(async (id: string) => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusyId(id)
-    setProgress([])
-    const onProgress = makeProgressHandler()
-    try {
+    await runSourceAction(id, async () => {
+      setProgress([])
+      const onProgress = makeProgressHandler()
       const outcome = await downloadOfflineFn(id, undefined, { onProgress })
       const label = status?.sources.find(s => s.id === id)?.label ?? id
       announceOutcome(outcome, label)
       await refresh(false)
-    } finally {
-      busyRef.current = false
-      setBusyId(null)
-    }
-  }, [downloadOfflineFn, makeProgressHandler, refresh, status])
+    })
+  }, [downloadOfflineFn, makeProgressHandler, refresh, runSourceAction, status])
 
   const handleSwitchIndexOnly = useCallback((id: string) => {
     setFeedOfflinePolicy(id, 'index-only')
@@ -817,10 +821,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [refresh, status])
 
   const handleToggleNotebook = useCallback(async (feedId: string, chunkId: string, sub: boolean) => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusyId(feedId)
-    try {
+    await runSourceAction(feedId, async () => {
       const result = await toggleNotebookFn(feedId, chunkId, sub)
       if (!sub && (result.preservedPinned ?? 0) > 0) {
         toast({
@@ -829,51 +830,42 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
         })
       }
       await refresh(false)
-    } finally {
-      busyRef.current = false
-      setBusyId(null)
-    }
-  }, [refresh, toggleNotebookFn])
+    })
+  }, [refresh, runSourceAction, toggleNotebookFn])
 
   const handleToggleNotebookOffline = useCallback(async (feedId: string, chunkId: string, download: boolean) => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusyId(feedId)
-    setNotebookOfflineBusyKey(`${feedId}:${chunkId}`)
-    try {
-      if (download) {
-        const outcome = await downloadNbOfflineFn(feedId, chunkId)
-        const label = status?.sources.find(s => s.id === feedId)?.label ?? feedId
-        announceOutcome(outcome, label)
-      } else {
-        await removeNbOfflineFn(feedId, chunkId)
-        toast({ title: 'Removed offline copy', description: 'Notebook switched back to Online index mode.' })
+    await runSourceAction(feedId, async () => {
+      setNotebookOfflineBusyKey(`${feedId}:${chunkId}`)
+      try {
+        if (download) {
+          const outcome = await downloadNbOfflineFn(feedId, chunkId)
+          const label = status?.sources.find(s => s.id === feedId)?.label ?? feedId
+          announceOutcome(outcome, label)
+        } else {
+          await removeNbOfflineFn(feedId, chunkId)
+          toast({ title: 'Removed offline copy', description: 'Notebook switched back to Online index mode.' })
+        }
+        await refresh(false)
+      } finally {
+        setNotebookOfflineBusyKey(null)
       }
-      await refresh(false)
-    } finally {
-      busyRef.current = false
-      setBusyId(null)
-      setNotebookOfflineBusyKey(null)
-    }
-  }, [downloadNbOfflineFn, refresh, removeNbOfflineFn, status])
+    })
+  }, [downloadNbOfflineFn, refresh, removeNbOfflineFn, runSourceAction, status])
 
   const handleInspectCustomUrl = useCallback(async (event?: SyntheticEvent) => {
     event?.preventDefault()
-    if (!newUrl.trim() || probingCustomRef.current || probingCustom) return
-    probingCustomRef.current = true
-    setAddError(null)
-    setProbedCustom(null)
-    setProbingCustom(true)
-    try {
-      const probed = await probeFn(newUrl.trim())
-      setProbedCustom(probed)
-    } catch (err) {
-      setAddError(formatFeedProbeError(err))
-    } finally {
-      probingCustomRef.current = false
-      setProbingCustom(false)
-    }
-  }, [newUrl, probeFn, probingCustom])
+    if (!newUrl.trim()) return
+    await runCustomProbe(async () => {
+      setAddError(null)
+      setProbedCustom(null)
+      try {
+        const probed = await probeFn(newUrl.trim())
+        setProbedCustom(probed)
+      } catch (err) {
+        setAddError(formatFeedProbeError(err))
+      }
+    })
+  }, [newUrl, probeFn, runCustomProbe])
 
   const handleAutoSync = useCallback((id: string, enabled: boolean) => {
     if (!setFeedAutoSync(id, enabled)) {
@@ -899,45 +891,42 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [status])
 
   const handleConfirmAction = useCallback(async () => {
-    if (!pendingConfirm || confirmBusyRef.current || confirmBusy) return
-    confirmBusyRef.current = true
-    setConfirmBusy(true)
+    if (!pendingConfirm) return
     const { kind, id, label } = pendingConfirm
-    try {
-      if (kind === 'unsubscribe') {
-        const { deleted, preservedPinned } = await unsubscribeFn(id)
-        const pinnedCount = preservedPinned ?? 0
+    await runConfirmAction(async () => {
+      try {
+        if (kind === 'unsubscribe') {
+          const { deleted, preservedPinned } = await unsubscribeFn(id)
+          const pinnedCount = preservedPinned ?? 0
+          toast({
+            title: `${label} unsubscribed`,
+            description:
+              pinnedCount > 0
+                ? `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed. ${pinnedCount.toLocaleString()} logged ${pinnedCount === 1 ? 'workout' : 'workouts'} kept pinned locally.`
+                : `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed. Any logged workouts and your own notes remain intact.`,
+          })
+        } else {
+          const { deleted, preservedPinned } = await deleteFn(id)
+          const pinnedCount = preservedPinned ?? 0
+          toast({
+            title: `${label} deleted`,
+            description:
+              pinnedCount > 0
+                ? `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed and source unregistered. ${pinnedCount.toLocaleString()} logged ${pinnedCount === 1 ? 'workout' : 'workouts'} kept pinned locally.`
+                : `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed and source unregistered.`,
+          })
+        }
+        setPendingConfirm(null)
+        await refresh(false)
+      } catch (err) {
         toast({
-          title: `${label} unsubscribed`,
-          description:
-            pinnedCount > 0
-              ? `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed. ${pinnedCount.toLocaleString()} logged ${pinnedCount === 1 ? 'workout' : 'workouts'} kept pinned locally.`
-              : `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed. Any logged workouts and your own notes remain intact.`,
-        })
-      } else {
-        const { deleted, preservedPinned } = await deleteFn(id)
-        const pinnedCount = preservedPinned ?? 0
-        toast({
-          title: `${label} deleted`,
-          description:
-            pinnedCount > 0
-              ? `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed and source unregistered. ${pinnedCount.toLocaleString()} logged ${pinnedCount === 1 ? 'workout' : 'workouts'} kept pinned locally.`
-              : `${deleted.toLocaleString()} cached ${deleted === 1 ? 'item' : 'items'} removed and source unregistered.`,
+          title: `${label} ${kind} failed`,
+          description: err instanceof Error ? err.message : String(err),
+          variant: 'destructive',
         })
       }
-      setPendingConfirm(null)
-      await refresh(false)
-    } catch (err) {
-      toast({
-        title: `${label} ${kind} failed`,
-        description: err instanceof Error ? err.message : String(err),
-        variant: 'destructive',
-      })
-    } finally {
-      confirmBusyRef.current = false
-      setConfirmBusy(false)
-    }
-  }, [confirmBusy, deleteFn, pendingConfirm, refresh, unsubscribeFn])
+    })
+  }, [deleteFn, pendingConfirm, refresh, runConfirmAction, unsubscribeFn])
 
   const current = progress.at(-1)?.event
 
@@ -959,7 +948,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             variant="outline"
             size="sm"
             onClick={() => void refresh(true)}
-            disabled={probingUpdates || busyId !== null}
+            disabled={probingUpdates || sourceAction.anyPending}
             aria-busy={probingUpdates}
             data-testid={TEST_IDS.SYNC_CHECK_UPDATES_BUTTON}
             className="gap-2 shrink-0"
@@ -1016,7 +1005,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
         {current && (
           <div className="space-y-3 rounded-xl border border-border bg-card p-4" data-testid="feed-sync-progress">
             <div className="flex items-center justify-between gap-4 text-sm font-medium">
-              <span>{busyId !== null ? 'Syncing…' : progress.some(source => source.event.phase === 'finished' && source.event.outcome === 'error') ? 'Sync finished with errors' : 'Sync finished'}</span>
+              <span>{sourceAction.anyPending ? 'Syncing…' : progress.some(source => source.event.phase === 'finished' && source.event.outcome === 'error') ? 'Sync finished with errors' : 'Sync finished'}</span>
               <span className="text-xs tabular-nums text-muted-foreground">
                 Source {current.sourceIndex} of {current.totalSources}
               </span>
@@ -1099,9 +1088,9 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
               <SourceCard
                 key={source.id}
                 source={source}
-                running={busyId === source.id || busyId === 'all'}
+                running={sourceAction.isPending(source.id) || sourceAction.isPending('all')}
                 subscribing={subscribingId === source.id}
-                disabled={busyId !== null}
+                disabled={sourceAction.anyPending}
                 notebookOfflineBusyKey={notebookOfflineBusyKey}
                 onSync={(id) => { void handleSync(id) }}
                 onSubscribe={(id) => { void handleSubscribe(id) }}
@@ -1123,19 +1112,19 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/50">
           <span className="text-xs text-muted-foreground text-pretty max-w-prose">
-            Syncing refreshes subscribed sources. Your own notes, workout results, and logged sessions are never overwritten.
+            Sync All subscribes and refreshes all catalog sources. Your own notes, workout results, and logged sessions are never overwritten.
           </span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => { void handleSync(null) }}
-            disabled={busyId !== null || isLoading}
-            aria-busy={busyId === 'all'}
+            disabled={sourceAction.anyPending || isLoading}
+            aria-busy={sourceAction.isPending('all')}
             data-testid="feed-resync-button"
             className="gap-2"
           >
-            <RefreshCw className={`size-3.5 ${busyId === 'all' ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>{busyId === 'all' ? 'Syncing all…' : 'Sync All Sources'}</span>
+            <RefreshCw className={`size-3.5 ${sourceAction.isPending('all') ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>{sourceAction.isPending('all') ? 'Syncing all…' : 'Sync All Sources'}</span>
           </Button>
         </div>
       </section>
@@ -1167,7 +1156,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
                 onValueChange={setNewLabel}
                 placeholder="Defaults to manifest name"
                 className="min-h-11 lg:min-h-10 h-11 lg:h-10 text-base lg:text-sm"
-                disabled={busyId !== null || probingCustom}
+                disabled={sourceAction.anyPending || probingCustom}
               />
             </div>
             <div>
@@ -1187,7 +1176,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
                 }}
                 placeholder="https://example.com/feed/library/"
                 className="min-h-11 lg:min-h-10 h-11 lg:h-10 font-mono text-base lg:text-sm"
-                disabled={busyId !== null || probingCustom}
+                disabled={sourceAction.anyPending || probingCustom}
               />
             </div>
           </div>
@@ -1201,7 +1190,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             <Button
               type="submit"
               size="default"
-              disabled={busyId !== null || probingCustom || !newUrl.trim()}
+              disabled={sourceAction.anyPending || probingCustom || !newUrl.trim()}
               aria-busy={probingCustom}
               data-testid="feed-add-button"
               className="h-10 gap-2"
@@ -1264,8 +1253,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
               type="button"
               variant="destructive"
               size="sm"
-              disabled={confirmBusy}
-              aria-busy={confirmBusy}
+              {...confirmAction.ariaProps}
               onClick={() => void handleConfirmAction()}
             >
               {confirmBusy

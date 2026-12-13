@@ -19,6 +19,8 @@
 
 import { parseDashboardNote, type DashboardParsedSection } from './parser';
 import { DASHBOARD_GRID_MAX_COLS } from './model';
+import { parseFrontmatter, serializeFrontmatter, type ParsedFrontmatter } from './frontmatter';
+import { dashboardSlug, normalizeDashboardTitle } from './scaffold';
 import {
   isYamlQueryBlockBody,
   parseQueryBlock,
@@ -420,3 +422,101 @@ export function migrateLegacyDashboardBodies(raw: string): string {
   });
   return out;
 }
+
+// ── Frontmatter & rename operations ────────────────────────────────────────
+
+export type DashboardFrontmatterPatch = Record<
+  string,
+  string | number | boolean | readonly string[] | undefined
+>;
+
+export interface RenameDashboardContentResult {
+  rawContent: string;
+  title: string;
+  slug: string;
+}
+
+function serializeDashboardMeta(meta: ParsedFrontmatter['meta']): string {
+  const lines: string[] = [];
+  for (const [key, value] of Object.entries(meta)) {
+    if ((key === 'dashboard' || key === 'dashboard.active') && (value === 'true' || value === 'false')) {
+      lines.push(`${key}: ${value}`);
+      continue;
+    }
+    const serialized = serializeFrontmatter({ [key]: value });
+    if (serialized) lines.push(serialized);
+  }
+  return lines.join('\n');
+}
+
+function replaceLeadingH1(body: string, nextTitle: string): string {
+  const lines = body.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i]!.trim();
+    if (trimmed === '') continue;
+    if (/^#\s+/.test(trimmed)) {
+      const indent = lines[i]!.match(/^\s*/)?.[0] ?? '';
+      lines[i] = `${indent}# ${nextTitle}`;
+    }
+    break;
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Patch flat frontmatter keys on a dashboard note while preserving its body
+ * (headings, prose, and ```query fences) verbatim. Setting a key to `undefined`
+ * deletes it.
+ */
+export function updateDashboardFrontmatter(
+  raw: string,
+  patch: DashboardFrontmatterPatch,
+): string {
+  const hasFrontmatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.test(raw);
+  const { meta, body } = parseFrontmatter(raw);
+  const nextMeta: ParsedFrontmatter['meta'] = { ...meta };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) {
+      delete nextMeta[key];
+    } else if (typeof value === 'boolean') {
+      nextMeta[key] = value ? 'true' : 'false';
+    } else if (Array.isArray(value)) {
+      nextMeta[key] = [...value];
+    } else {
+      nextMeta[key] = value as string | number;
+    }
+  }
+  const fm = serializeDashboardMeta(nextMeta);
+  if (!hasFrontmatter) {
+    const separatedBody = body.length > 0 ? `\n${body}` : '';
+    return `---\n${fm}\n---\n${separatedBody}`;
+  }
+  return `---\n${fm}\n---\n${body}`;
+}
+
+/**
+ * Rename a dashboard note's markdown content: updates `title:` and `slug:` in
+ * frontmatter and syncs an existing leading `# H1` heading in the body without
+ * injecting one if absent. Rejects empty/whitespace titles.
+ */
+export function renameDashboardContent(
+  raw: string,
+  nextTitle: string,
+  explicitSlug?: string,
+): RenameDashboardContentResult {
+  const title = normalizeDashboardTitle(nextTitle);
+  if (!title) {
+    throw new Error('Dashboard title cannot be empty.');
+  }
+  const slug = explicitSlug?.trim() ? dashboardSlug(explicitSlug) : dashboardSlug(title);
+  const withFrontmatter = updateDashboardFrontmatter(raw, { title, slug });
+  const { meta, body } = parseFrontmatter(withFrontmatter);
+  const nextBody = replaceLeadingH1(body, title);
+  const fm = serializeDashboardMeta(meta);
+  return {
+    rawContent: `---\n${fm}\n---\n${nextBody}`,
+    title,
+    slug,
+  };
+}
+

@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 
 import type { INotePersistence } from '@/services/persistence';
+import { IndexedDBNotePersistence, notePersistence } from '@/services/persistence';
+import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider';
+import { InMemoryStorage } from '@/services/storage/InMemoryStorage';
+import { StorageService } from '@/services/storage/StorageService';
+import { storageService } from '@/services/storage';
+import { KNOWN_SECTION_WIDGETS, reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
 import type { HistoryRecord } from '@/types/history';
 import type {
   CreateNoteInput,
@@ -11,8 +17,8 @@ import type {
 } from '@/services/persistence';
 import { parseFrontmatter } from '@/lib/frontmatter';
 
-import { createJournalNotes } from './journalNotes';
-import { createDashboardNotes } from './dashboardNotes';
+import { createJournalNotes, journalNotes } from './journalNotes';
+import { createDashboardNotes, dashboardNotes, loadPrebuiltDashboardSlugs } from './dashboardNotes';
 import { subscribeDashboardsChanged } from './dashboardEvents';
 
 class MemoryNotePersistence implements Pick<INotePersistence, 'createNote' | 'getNote' | 'listNotes' | 'mutateNote' | 'deleteNote'> {
@@ -60,6 +66,7 @@ class MemoryNotePersistence implements Pick<INotePersistence, 'createNote' | 'ge
       ...current,
       rawContent: mutation.rawContent ?? current.rawContent,
       title: mutation.metadata?.title ?? current.title,
+      slug: mutation.metadata?.slug ?? current.slug,
       journalDate: mutation.metadata?.journalDate ?? current.journalDate,
     };
     this.notes.set(next.id, next);
@@ -84,7 +91,7 @@ function setup() {
 }
 
 describe('createDashboardNotes.createDashboard', () => {
-  it('creates a dashboard note in the locked format, marked active', async () => {
+  it('creates a blank dashboard note (zero Weekly Trend, frontmatter slug) marked active', async () => {
     const { persistence, dashboards } = setup();
 
     const note = await dashboards.createDashboard('Road to Regionals');
@@ -94,8 +101,39 @@ describe('createDashboardNotes.createDashboard', () => {
     expect(meta['dashboard']).toBe('true');
     expect(meta['dashboard.active']).toBe('true');
     expect(meta['title']).toBe('Road to Regionals');
-    expect(stored.rawContent).toContain('```query\ntitle: Weekly Trend');
-    expect(stored.rawContent).toContain('query: sum:$metric{} by {week}');
+    expect(meta['slug']).toBe('road-to-regionals');
+    expect(stored.slug).toBeUndefined();
+    expect(stored.rawContent).not.toContain('Weekly Trend');
+    expect(meta['dashboard.metric']).toBeUndefined();
+  });
+
+  it('creates a dashboard with explicit widgets in a single write and zero Weekly Trend', async () => {
+    const { persistence, dashboards } = setup();
+    let mutateCalls = 0;
+    const origMutate = persistence.mutateNote.bind(persistence);
+    persistence.mutateNote = async (locator, mutation) => {
+      mutateCalls += 1;
+      return origMutate(locator, mutation);
+    };
+
+    const note = await dashboards.createDashboard('PR Board', {
+      widgets: [
+        {
+          title: 'PR Tonnage',
+          question: 'Weekly PR volume',
+          type: 'timeseries',
+          wql: 'sum:totalVolume{tags:pr} by {week}',
+        },
+      ],
+    });
+
+    const stored = await persistence.getNote(note.id);
+    expect(mutateCalls).toBe(0);
+    expect(parseFrontmatter(stored.rawContent).meta['slug']).toBe('pr-board');
+    expect(stored.slug).toBeUndefined();
+    expect(stored.rawContent).toContain('title: PR Tonnage');
+    expect(stored.rawContent).toContain('sum:totalVolume{tags:pr} by {week}');
+    expect(stored.rawContent).not.toContain('Weekly Trend');
   });
 
   it('defaults the title', async () => {
@@ -112,17 +150,35 @@ describe('createDashboardNotes.createDashboard', () => {
     expect(note.sourceId).toBe('dashboards');
   });
 
-  it('deactivates the previously active dashboard', async () => {
+  it('deactivates the previously active dashboard without mutating prebuilt seed notes', async () => {
     const { persistence, dashboards } = setup();
-    const first = await dashboards.createDashboard('First');
+    const seedNote: HistoryRecord = {
+      id: 'seed-recovery',
+      title: 'Recovery & Readiness',
+      rawContent: '---\ndashboard: true\ndashboard.active: true\ntitle: Recovery & Readiness\nslug: recovery-readiness\n---\n',
+      blocks: {},
+      sourceRevision: 1,
+      tags: [],
+      createdAt: 1,
+      updatedAt: 1,
+      targetDate: 1,
+      type: 'dashboard',
+      slug: 'recovery-readiness',
+      seedOrigin: 'seed',
+      schemaVersion: 1,
+    };
+    persistence.notes.set(seedNote.id, seedNote);
 
+    const first = await dashboards.createDashboard('First');
     const second = await dashboards.createDashboard('Second');
 
     const firstMeta = parseFrontmatter((await persistence.getNote(first.id)).rawContent).meta;
     const secondMeta = parseFrontmatter((await persistence.getNote(second.id)).rawContent).meta;
+    const seedMeta = parseFrontmatter((await persistence.getNote(seedNote.id)).rawContent).meta;
     expect(firstMeta['dashboard']).toBe('true');
     expect(firstMeta['dashboard.active']).toBeUndefined();
     expect(secondMeta['dashboard.active']).toBe('true');
+    expect(seedMeta['dashboard.active']).toBe('true');
   });
 
   it('leaves non-dashboard and already-inactive notes untouched', async () => {
@@ -160,3 +216,359 @@ describe('createDashboardNotes.createDashboard', () => {
     }
   });
 });
+
+describe('createDashboardNotes.renameDashboard', () => {
+  it('updates frontmatter, record metadata (title + slug), and notifies listeners', async () => {
+    const { persistence, dashboards } = setup();
+    const created = await dashboards.createDashboard('Draft Board', {
+      widgets: [{ title: 'Volume', type: 'value', wql: 'sum:totalVolume{}' }],
+    });
+    let notifications = 0;
+    const unsub = subscribeDashboardsChanged(() => {
+      notifications += 1;
+    });
+
+    try {
+      const renamed = await dashboards.renameDashboard(created.id, '  Spring   Strength  ');
+      const stored = await persistence.getNote(created.id);
+      const { meta } = parseFrontmatter(stored.rawContent);
+
+      expect(renamed.title).toBe('Spring Strength');
+      expect(renamed.slug).toBe('spring-strength');
+      expect(stored.title).toBe('Spring Strength');
+      expect(stored.slug).toBeUndefined();
+      expect(meta['title']).toBe('Spring Strength');
+      expect(meta['slug']).toBe('spring-strength');
+      expect(stored.rawContent).toContain('sum:totalVolume{}');
+      expect(notifications).toBe(1);
+    } finally {
+      unsub();
+    }
+  });
+
+  it('keeps the same slug on case/punctuation-only rename without appending -2', async () => {
+    const { dashboards } = setup();
+    const created = await dashboards.createDashboard('Spring Strength');
+
+    const renamed = await dashboards.renameDashboard(created.id, 'SPRING — Strength!');
+    expect(renamed.title).toBe('SPRING — Strength!');
+    expect(renamed.slug).toBe('spring-strength');
+  });
+
+  it('deduplicates slug against other vault and prebuilt seed dashboards', async () => {
+    const { persistence, dashboards } = setup();
+    persistence.notes.set('seed-1', {
+      id: 'seed-1',
+      title: 'Recovery & Readiness',
+      rawContent: '---\ndashboard: true\ntitle: Recovery & Readiness\nslug: recovery-readiness\n---\n',
+      blocks: {},
+      sourceRevision: 1,
+      tags: [],
+      createdAt: 1,
+      updatedAt: 1,
+      targetDate: 1,
+      type: 'dashboard',
+      slug: 'recovery-readiness',
+      seedOrigin: 'seed',
+      schemaVersion: 1,
+    });
+    await dashboards.createDashboard('Strength');
+    const second = await dashboards.createDashboard('Cardio');
+
+    const vsVault = await dashboards.renameDashboard(second.id, 'Strength');
+    expect(vsVault.slug).toBe('strength-2');
+
+    const vsSeed = await dashboards.renameDashboard(second.id, 'Recovery Readiness');
+    expect(vsSeed.slug).toBe('recovery-readiness-2');
+  });
+
+  it('rejects blank titles, non-dashboard notes, and prebuilt seeds', async () => {
+    const { persistence, journal, dashboards } = setup();
+    const board = await dashboards.createDashboard('Valid');
+    const plain = await journal.create({ title: 'Journal Note', rawContent: '# Journal Note' });
+    persistence.notes.set('seed-ro', {
+      id: 'seed-ro',
+      title: 'Prebuilt',
+      rawContent: '---\ndashboard: true\ntitle: Prebuilt\nslug: prebuilt\n---\n',
+      blocks: {},
+      sourceRevision: 1,
+      tags: [],
+      createdAt: 1,
+      updatedAt: 1,
+      targetDate: 1,
+      type: 'dashboard',
+      slug: 'prebuilt',
+      seedOrigin: 'seed',
+      schemaVersion: 1,
+    });
+
+    await expect(dashboards.renameDashboard(board.id, '   ')).rejects.toThrow(/empty/i);
+    await expect(dashboards.renameDashboard(plain.id, 'Renamed')).rejects.toThrow(/dashboard/i);
+    await expect(dashboards.renameDashboard('seed-ro', 'Renamed')).rejects.toThrow(/read-only|prebuilt|seed/i);
+  });
+});
+
+describe('createDashboardNotes workout, clone, and append helpers', () => {
+  it('createWorkoutDashboard deactivates others, deduplicates slug, and appends extra widgets in one create', async () => {
+    const { persistence, dashboards } = setup();
+    const first = await dashboards.createDashboard('Existing');
+    const workout = await dashboards.createWorkoutDashboard({
+      title: 'Fran Tracker',
+      blockContentId: 'bc-fran',
+      notebookSlug: 'benchmarks',
+      extraWidgets: [{ title: 'Extra Metric', type: 'value', wql: 'count:session{}' }],
+    });
+
+    const stored = await persistence.getNote(workout.id);
+    expect(parseFrontmatter(stored.rawContent).meta['slug']).toBe('fran-tracker');
+    expect(stored.slug).toBeUndefined();
+    expect(stored.rawContent).toContain('title: Latest Session Summary');
+    expect(stored.rawContent).toContain('title: Extra Metric');
+    expect(parseFrontmatter((await persistence.getNote(first.id)).rawContent).meta['dashboard.active']).toBeUndefined();
+  });
+
+  it('cloneDashboard supports atomic extraWidgets and stamps frontmatter slug', async () => {
+    const { persistence, dashboards } = setup();
+    const seedRaw = '---\ndashboard: true\ntitle: Recovery & Readiness\nslug: recovery-readiness\n---\n\n```query\ntitle: Base\nview: value\nquery: count:session{}\n```\n';
+    const cloned = await dashboards.cloneDashboard('recovery-readiness', seedRaw, {
+      title: 'Recovery & Readiness',
+      extraWidgets: [{ title: 'Added Panel', type: 'timeseries', wql: 'sum:totalVolume{} by {week}' }],
+    });
+
+    const stored = await persistence.getNote(cloned.id);
+    expect(parseFrontmatter(stored.rawContent).meta['slug']).toBe('recovery-readiness');
+    expect(stored.slug).toBeUndefined();
+    expect(stored.rawContent).toContain('title: Base');
+    expect(stored.rawContent).toContain('title: Added Panel');
+  });
+
+  it('appendWidgetToDashboard appends to an existing vault dashboard and notifies listeners', async () => {
+    const { persistence, dashboards } = setup();
+    const board = await dashboards.createDashboard('Append Target');
+    let notifications = 0;
+    const unsub = subscribeDashboardsChanged(() => {
+      notifications += 1;
+    });
+
+    try {
+      await dashboards.appendWidgetToDashboard(board.id, {
+        title: 'Appended Panel',
+        type: 'bar',
+        wql: 'sum:totalReps{} by {effort}',
+      });
+      const stored = await persistence.getNote(board.id);
+      expect(stored.rawContent).toContain('title: Appended Panel');
+      expect(notifications).toBe(1);
+    } finally {
+      unsub();
+    }
+  });
+});
+
+describe('dashboardNotes real IndexedDBNotePersistence integration (prebuilt slug protection & slug reuse)', () => {
+  const REALISTIC_RECOVERY_SEED = [
+    '---',
+    'dashboard: true',
+    'title: Recovery & Readiness',
+    'quality:',
+    '  - recovery',
+    '---',
+    '',
+    '# Recovery & Readiness',
+    '',
+    '```query',
+    'title: Readiness today',
+    'view: value',
+    'query: avg:calc.readiness{}',
+    '```',
+    '',
+  ].join('\n');
+
+  function setupIndexedDb() {
+    const storage = new StorageService(new InMemoryStorage());
+    const persistence = new IndexedDBNotePersistence(storage, new IndexedDBContentProvider(storage));
+    let sequence = 0;
+    const journal = createJournalNotes({
+      persistence,
+      uuid: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`,
+    });
+    const dashboards = createDashboardNotes({
+      persistence,
+      journal,
+      reservedSlugs: () =>
+        loadPrebuiltDashboardSlugs({
+          getSeedFiles: async () => {
+            const entries = await storage.getSeedContent();
+            const files: Record<string, string> = {};
+            for (const { path, raw } of entries) files[path] = raw;
+            return files;
+          },
+          getDashboardNotes: () => storage.getNotesByType('dashboard'),
+        }),
+    });
+    return { storage, persistence, journal, dashboards };
+  }
+
+  it('prevents new and renamed vault dashboards from colliding with prebuilt seeds whose frontmatter omits slug', async () => {
+    const { storage, persistence, dashboards } = setupIndexedDb();
+
+    // Realistic seed note: no `slug:` in frontmatter; slug comes from sourcePath filename.
+    await storage.saveNote({
+      id: 'seed-recovery-readiness',
+      title: 'Recovery & Readiness',
+      rawContent: REALISTIC_RECOVERY_SEED,
+      sourceRevision: 1,
+      blocks: reconcileNoteBlocks(REALISTIC_RECOVERY_SEED, {
+        sourceRevision: 1,
+        registeredWidgets: KNOWN_SECTION_WIDGETS,
+      }),
+      createdAt: 1,
+      type: 'dashboard',
+      sourceId: 'dashboards',
+      sourcePath: 'markdown/dashboards/recovery-readiness.md',
+      seedOrigin: 'seed',
+    });
+
+    // Confirm realistic persistence behavior: listNotes does not populate slug on the seed record.
+    const listed = await persistence.listNotes({ kind: 'dashboard' });
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.slug).toBeUndefined();
+
+    const created = await dashboards.createDashboard('Recovery & Readiness');
+    const createdMeta = parseFrontmatter((await persistence.getNote(created.id)).rawContent).meta;
+    expect(createdMeta['slug']).toBe('recovery-readiness-2');
+
+    const other = await dashboards.createDashboard('Temp Board');
+    const renamed = await dashboards.renameDashboard(other.id, 'Recovery & Readiness');
+    expect(renamed.slug).toBe('recovery-readiness-3');
+  });
+
+  it('production dashboardNotes singleton wires prebuilt seed slugs into reservedSlugs', async () => {
+    const listSpy = spyOn(notePersistence, 'listNotes').mockResolvedValue([]);
+    const seedContentSpy = spyOn(storageService, 'getSeedContent').mockResolvedValue([]);
+    const notesByTypeSpy = spyOn(storageService, 'getNotesByType').mockResolvedValue([
+      {
+        id: 'seed-recovery-readiness',
+        title: 'Recovery & Readiness',
+        rawContent: REALISTIC_RECOVERY_SEED,
+        sourceRevision: 1,
+        blocks: {},
+        createdAt: 1,
+        type: 'dashboard',
+        sourceId: 'dashboards',
+        sourcePath: 'markdown/dashboards/recovery-readiness.md',
+        seedOrigin: 'seed',
+      },
+    ]);
+    let capturedRaw = '';
+    const createSpy = spyOn(journalNotes, 'create').mockImplementation(async (input) => {
+      capturedRaw = input.rawContent;
+      return {
+        id: 'created-1',
+        title: input.title,
+        rawContent: input.rawContent,
+        blocks: {},
+        sourceRevision: 1,
+        tags: [],
+        createdAt: 1,
+        updatedAt: 1,
+        targetDate: 1,
+        type: 'dashboard',
+        sourceId: 'dashboards',
+        schemaVersion: 1,
+      };
+    });
+
+    try {
+      await dashboardNotes.createDashboard('Recovery & Readiness');
+      expect(parseFrontmatter(capturedRaw).meta['slug']).toBe('recovery-readiness-2');
+    } finally {
+      listSpy.mockRestore();
+      seedContentSpy.mockRestore();
+      notesByTypeSpy.mockRestore();
+      createSpy.mockRestore();
+    }
+  });
+
+  it('renaming Dashboard A and reusing its slug on Dashboard B lets appendWidgetToDashboard mutate Dashboard B cleanly without stale Page links', async () => {
+    const { storage, persistence, journal, dashboards } = setupIndexedDb();
+
+    const boardA = await dashboards.createDashboard('My Dashboard');
+    expect(parseFrontmatter((await persistence.getNote(boardA.id)).rawContent).meta['slug']).toBe('my-dashboard');
+    expect(await storage.getPageBySlug('my-dashboard')).toBeUndefined();
+
+    const renamedA = await dashboards.renameDashboard(boardA.id, 'Strength Progress');
+    expect(renamedA.slug).toBe('strength-progress');
+    expect(await storage.getPageBySlug('my-dashboard')).toBeUndefined();
+    expect(await storage.getPageBySlug('strength-progress')).toBeUndefined();
+
+    const boardB = await dashboards.createDashboard('My Dashboard');
+    expect(parseFrontmatter((await persistence.getNote(boardB.id)).rawContent).meta['slug']).toBe('my-dashboard');
+
+    await dashboards.appendWidgetToDashboard('my-dashboard', {
+      title: 'Bench PR',
+      type: 'value',
+      wql: 'max:weight{}',
+    });
+
+    const latestA = await persistence.getNote(boardA.id);
+    const latestB = await persistence.getNote(boardB.id);
+    expect(latestA.title).toBe('Strength Progress');
+    expect(latestA.rawContent).not.toContain('title: Bench PR');
+    expect(latestB.rawContent).toContain('title: Bench PR');
+
+    // Frontmatter-only vault dashboards created without a Page link also resolve by slug.
+    const frontmatterOnly = await journal.create({
+      title: 'Frontmatter Only',
+      rawContent: '---\ndashboard: true\ntitle: Frontmatter Only\nslug: fm-only-board\n---\n',
+      type: 'dashboard',
+      sourceId: 'dashboards',
+    });
+    await dashboards.appendWidgetToDashboard('fm-only-board', {
+      title: 'Frontmatter Widget',
+      type: 'value',
+      wql: 'count:session{}',
+    });
+    expect((await persistence.getNote(frontmatterOnly.id)).rawContent).toContain('title: Frontmatter Widget');
+  });
+
+  it('appendWidgetToDashboard rejects uncloned prebuilt seeds and mutates the vault clone when shadowed', async () => {
+    const { storage, persistence, dashboards } = setupIndexedDb();
+
+    await storage.saveNote({
+      id: 'seed-recovery-readiness',
+      title: 'Recovery & Readiness',
+      rawContent: REALISTIC_RECOVERY_SEED,
+      sourceRevision: 1,
+      blocks: reconcileNoteBlocks(REALISTIC_RECOVERY_SEED, {
+        sourceRevision: 1,
+        registeredWidgets: KNOWN_SECTION_WIDGETS,
+      }),
+      createdAt: 1,
+      type: 'dashboard',
+      sourceId: 'dashboards',
+      sourcePath: 'markdown/dashboards/recovery-readiness.md',
+      seedOrigin: 'seed',
+    });
+
+    await expect(
+      dashboards.appendWidgetToDashboard('seed-recovery-readiness', {
+        title: 'Blocked Widget',
+        type: 'value',
+        wql: 'count:session{}',
+      }),
+    ).rejects.toThrow(/cloned|read-only|prebuilt/i);
+
+    const cloned = await dashboards.cloneDashboard('recovery-readiness', REALISTIC_RECOVERY_SEED);
+    await dashboards.appendWidgetToDashboard('recovery-readiness', {
+      title: 'Cloned Extra Widget',
+      type: 'value',
+      wql: 'count:session{}',
+    });
+
+    expect((await persistence.getNote(cloned.id)).rawContent).toContain('title: Cloned Extra Widget');
+    expect((await persistence.getNote('seed-recovery-readiness')).rawContent).not.toContain('title: Cloned Extra Widget');
+  });
+});
+
+

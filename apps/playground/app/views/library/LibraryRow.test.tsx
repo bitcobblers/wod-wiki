@@ -443,4 +443,71 @@ describe('LibraryRow — field projection adaptation', () => {
     expect(deleted).toHaveLength(1)
     expect(deleted[0]!.id).toBe('sess-ww166')
   })
+
+  it('WW-132: blocks synchronous re-entrant Publish / Export click inside onPublishFeed, handles rejection, and unmounts cleanly', async () => {
+    const { act } = await import('@testing-library/react')
+    const localFeed: Entry = {
+      id: 'feed-local',
+      kind: 'feed',
+      feedId: 'local',
+      sourceNotebook: 'feeds',
+      sourceNote: 'local',
+      title: 'My Published Feed',
+      date: null,
+    }
+
+    let calls = 0
+    let btn!: HTMLButtonElement
+    const firstDeferred = Promise.withResolvers<void>()
+    const secondDeferred = Promise.withResolvers<void>()
+    const onPublishFeed = () => {
+      calls += 1
+      if (calls === 1) {
+        // Synchronous re-entrant click before onPublishFeed returns a Promise
+        fireEvent.click(btn)
+        return firstDeferred.promise
+      }
+      return secondDeferred.promise
+    }
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <LibraryRow entry={localFeed} onPublishFeed={onPublishFeed} />
+      </MemoryRouter>,
+    )
+
+    btn = screen.getByTestId(TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED) as HTMLButtonElement
+    await act(async () => {
+      fireEvent.click(btn)
+    })
+
+    expect(calls).toBe(1)
+    expect(btn.disabled).toBe(true)
+    expect(btn.getAttribute('aria-busy')).toBe('true')
+    expect(btn.textContent).toContain('Exporting…')
+
+    // Rejection resets state and allows retry without unhandled rejection
+    await act(async () => {
+      firstDeferred.reject(new Error('Export failed'))
+      await Promise.resolve()
+    })
+
+    expect(btn.disabled).toBe(false)
+    expect(btn.getAttribute('aria-busy')).toBe('false')
+    expect(btn.textContent).toContain('Publish / Export')
+
+    // Retry and unmount while in-flight
+    await act(async () => {
+      fireEvent.click(btn)
+    })
+    expect(calls).toBe(2)
+    expect(btn.disabled).toBe(true)
+
+    unmount()
+    await act(async () => {
+      secondDeferred.resolve()
+      await Promise.resolve()
+    })
+  })
 })
+

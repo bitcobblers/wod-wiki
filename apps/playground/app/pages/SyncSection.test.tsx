@@ -453,4 +453,176 @@ describe('WW-231: SyncSection Check updates pending guard and completion feedbac
       }),
     );
   });
+
+  it('WW-246 & WW-247: Sync All reports partial-failure toast (never All sources sync failed) and passes subscribeSucceeded: true', async () => {
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+    const runDetailedSpy = vi.fn().mockResolvedValue({
+      status: 'partial',
+      legacyOutcome: 'error',
+      total: 3,
+      imported: 1,
+      current: 1,
+      failed: 1,
+      busy: 0,
+      succeeded: 2,
+      entries: [
+        { id: 'core', label: 'Core Guides', outcome: 'current', tier: 'core' },
+        { id: 'sport-crossfit', label: 'CrossFit', outcome: 'imported', tier: 'community' },
+        { id: 'sport-broken', label: 'Broken Feed', outcome: 'error', error: 'HTTP 404', tier: 'community' },
+      ],
+      failedEntries: [
+        { id: 'sport-broken', label: 'Broken Feed', outcome: 'error', error: 'HTTP 404', tier: 'community' },
+      ],
+    });
+
+    await renderSync({ runFeedSyncDetailed: runDetailedSpy });
+    const syncAllBtn = await screen.findByTestId('feed-resync-button');
+    expect(screen.getByText(/Sync All subscribes and refreshes all catalog sources/i)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(syncAllBtn);
+    });
+
+    expect(runDetailedSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        force: true,
+        subscribeSucceeded: true,
+        onProgress: expect.any(Function),
+      }),
+    );
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Synced 2 of 3 sources (1 failed)',
+        description: expect.stringContaining('Broken Feed'),
+        variant: 'destructive',
+      }),
+    );
+    expect(toastSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'All sources sync failed' }),
+    );
+  });
+
+  it('WW-246: Sync All reports All sources sync failed only when every source fails', async () => {
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+    const runDetailedSpy = vi.fn().mockResolvedValue({
+      status: 'all-failed',
+      legacyOutcome: 'error',
+      total: 2,
+      imported: 0,
+      current: 0,
+      failed: 2,
+      busy: 0,
+      succeeded: 0,
+      entries: [
+        { id: 'core', label: 'Core Guides', outcome: 'error', error: 'offline', tier: 'core' },
+        { id: 'sport-crossfit', label: 'CrossFit', outcome: 'error', error: 'offline', tier: 'community' },
+      ],
+      failedEntries: [
+        { id: 'core', label: 'Core Guides', outcome: 'error', error: 'offline', tier: 'core' },
+        { id: 'sport-crossfit', label: 'CrossFit', outcome: 'error', error: 'offline', tier: 'community' },
+      ],
+    });
+
+    await renderSync({ runFeedSyncDetailed: runDetailedSpy });
+    const syncAllBtn = await screen.findByTestId('feed-resync-button');
+
+    await act(async () => {
+      fireEvent.click(syncAllBtn);
+    });
+
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'All sources sync failed',
+        variant: 'destructive',
+      }),
+    );
+  });
+
+  it('guards rapid same-tick double-clicks on Sync All and blocks Check updates while source sync is in flight', async () => {
+    const syncDeferred = Promise.withResolvers<{
+      status: 'all-imported';
+      legacyOutcome: 'imported';
+      total: number;
+      imported: number;
+      current: number;
+      failed: number;
+      busy: number;
+      succeeded: number;
+      entries: never[];
+      failedEntries: never[];
+    }>();
+    const runDetailedSpy = vi.fn(() => syncDeferred.promise);
+    const readStatusSpy = vi.fn(async () => mockStatus);
+
+    await renderSync({
+      readFeedStatus: readStatusSpy,
+      runFeedSyncDetailed: runDetailedSpy,
+    });
+    const initialReads = readStatusSpy.mock.calls.length;
+
+    const syncAllBtn = await screen.findByTestId('feed-resync-button') as HTMLButtonElement;
+    const checkUpdatesBtn = screen.getByTestId(TEST_IDS.SYNC_CHECK_UPDATES_BUTTON) as HTMLButtonElement;
+
+    await act(async () => {
+      fireEvent.click(syncAllBtn);
+      fireEvent.click(syncAllBtn);
+      fireEvent.click(checkUpdatesBtn);
+    });
+
+    expect(runDetailedSpy).toHaveBeenCalledTimes(1);
+    expect(readStatusSpy.mock.calls.length).toBe(initialReads);
+    expect(syncAllBtn.disabled).toBe(true);
+    expect(syncAllBtn.getAttribute('aria-busy')).toBe('true');
+    expect(checkUpdatesBtn.disabled).toBe(true);
+
+    // Unmount mid-flight and resolve without errors
+    cleanup();
+    await act(async () => {
+      syncDeferred.resolve({
+        status: 'all-imported',
+        legacyOutcome: 'imported',
+        total: 0,
+        imported: 0,
+        current: 0,
+        failed: 0,
+        busy: 0,
+        succeeded: 0,
+        entries: [],
+        failedEntries: [],
+      });
+      await Promise.resolve();
+    });
+  });
+
+  it('guards rapid same-tick submits on custom feed URL Inspect and settles cleanly on error', async () => {
+    const probeDeferred = Promise.withResolvers<never>();
+    const probeSpy = vi.fn(() => probeDeferred.promise);
+
+    await renderSync({ probeFeedManifest: probeSpy });
+
+    const urlInput = screen.getByLabelText(/Feed directory URL/i);
+    fireEvent.change(urlInput, { target: { value: 'https://feeds.example.com/custom/' } });
+
+    const form = screen.getByTestId('feed-add-source-form');
+    const inspectBtn = screen.getByTestId('feed-add-button') as HTMLButtonElement;
+
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+    expect(inspectBtn.disabled).toBe(true);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('true');
+
+    await act(async () => {
+      probeDeferred.reject(new Error('Network error'));
+      await Promise.resolve();
+    });
+
+    expect(inspectBtn.disabled).toBe(false);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('false');
+  });
 });
+
+

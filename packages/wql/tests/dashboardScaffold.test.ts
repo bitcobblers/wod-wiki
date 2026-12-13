@@ -1,54 +1,83 @@
 import { describe, expect, it } from 'vitest';
-import { buildDashboardScaffold } from '../src/dashboard/scaffold';
-import { parseQuery } from '../src/wql';
-import { defaultTokenValues, substituteTokens } from '../src/dashboard/model';
+import {
+  buildDashboardScaffold,
+  buildWorkoutDashboardScaffold,
+  normalizeDashboardTitle,
+} from '../src/dashboard/scaffold';
 import { parseFrontmatter } from '../src/dashboard/frontmatter';
 import { parseDashboardNote } from '../src/dashboard/parser';
 import { buildDashboardDocument } from '../src/dashboard/model';
+import type { WidgetSpec } from '../src/dashboard/noteOps';
 
-describe('buildDashboardScaffold', () => {
-  it('produces a dashboard note (dashboard: true) marked active', () => {
-    const { meta } = parseFrontmatter(buildDashboardScaffold());
-    expect(meta['dashboard']).toBe('true');
-    expect(meta['dashboard.active']).toBe('true');
-  });
-
-  it('carries the requested title in frontmatter', () => {
-    const { meta } = parseFrontmatter(buildDashboardScaffold('Road to Regionals'));
-    expect(meta['title']).toBe('Road to Regionals');
-  });
-
-  it('defaults the title', () => {
-    const { meta } = parseFrontmatter(buildDashboardScaffold());
-    expect(meta['title']).toBe('New Dashboard');
-  });
-
-  it('ships a starter token set', () => {
-    const { meta } = parseFrontmatter(buildDashboardScaffold());
-    const tokenKeys = Object.keys(meta).filter((k) => k.startsWith('dashboard.') && k !== 'dashboard.active');
-    expect(tokenKeys.length).toBeGreaterThan(0);
-  });
-
-  it('round-trips into a one-widget dashboard document', () => {
-    const raw = buildDashboardScaffold();
-    const { meta, sections } = parseDashboardNote(raw);
-    const doc = buildDashboardDocument(sections, meta);
-    expect(doc.isDashboard).toBe(true);
-    expect(doc.widgets.length).toBe(1);
-    expect(doc.widgets[0].title).toBeDefined();
-    expect(doc.widgets[0]!.body).toContain('$');
-    expect(doc.tokens.some((t) => doc.widgets[0]!.body.includes(`$${t.name}`))).toBe(true);
-  });
-
-  it('emits a body that parses after token substitution', () => {
-    const raw = buildDashboardScaffold();
-    const { meta, sections } = parseDashboardNote(raw);
-    const doc = buildDashboardDocument(sections, meta);
-    expect(doc.widgets.length).toBeGreaterThan(0);
-    const values = defaultTokenValues(doc.tokens);
-    for (const widget of doc.widgets) {
-      const { query } = substituteTokens(widget.body, values);
-      expect(parseQuery(query).error).toBeUndefined();
-    }
+describe('normalizeDashboardTitle', () => {
+  it('trims leading/trailing whitespace and collapses internal runs', () => {
+    expect(normalizeDashboardTitle('  Spring   Strength\tBlock \n ')).toBe('Spring Strength Block');
+    expect(normalizeDashboardTitle('   ')).toBe('');
   });
 });
+
+describe('buildDashboardScaffold', () => {
+  it('produces a blank dashboard note (dashboard: true, active) with zero widgets and zero metric tokens by default', () => {
+    const raw = buildDashboardScaffold('My Board');
+    const { meta, sections } = parseDashboardNote(raw);
+    const doc = buildDashboardDocument(sections, meta);
+
+    expect(meta['dashboard']).toBe('true');
+    expect(meta['dashboard.active']).toBe('true');
+    expect(meta['title']).toBe('My Board');
+    expect(meta['slug']).toBe('my-board');
+    expect(meta['dashboard.metric']).toBeUndefined();
+    expect(doc.isDashboard).toBe(true);
+    expect(doc.widgets).toHaveLength(0);
+    expect(doc.tokens.filter((t) => t.name !== 'active')).toHaveLength(0);
+    expect(raw).not.toContain('Weekly Trend');
+  });
+
+  it('defaults the title when omitted or blank', () => {
+    expect(parseFrontmatter(buildDashboardScaffold()).meta['title']).toBe('New Dashboard');
+    expect(parseFrontmatter(buildDashboardScaffold('   ')).meta['title']).toBe('New Dashboard');
+  });
+
+  it('emits only explicitly requested widgets and tokens', () => {
+    const spec: WidgetSpec = {
+      title: 'PR Volume',
+      question: 'Weekly PR tonnage',
+      type: 'timeseries',
+      wql: 'sum:totalVolume{tags:pr} by {week}',
+    };
+    const raw = buildDashboardScaffold('PR Tracker', {
+      slug: 'pr-custom',
+      widgets: [spec],
+      tokens: { range: ['12w', '24w'] },
+      active: false,
+    });
+    const { meta, sections } = parseDashboardNote(raw);
+    const doc = buildDashboardDocument(sections, meta);
+
+    expect(meta['slug']).toBe('pr-custom');
+    expect(meta['dashboard.active']).toBeUndefined();
+    expect(meta['dashboard.range']).toEqual(['12w', '24w']);
+    expect(doc.widgets).toHaveLength(1);
+    expect(doc.widgets[0]!.title).toBe('PR Volume');
+    expect(doc.widgets[0]!.body).toBe('sum:totalVolume{tags:pr} by {week}');
+    expect(raw).not.toContain('Weekly Trend');
+  });
+});
+
+describe('buildWorkoutDashboardScaffold', () => {
+  it('retains its 4 explicit workout panels', () => {
+    const raw = buildWorkoutDashboardScaffold({
+      title: 'Fran Tracker',
+      blockContentId: 'bc-fran',
+      notebookSlug: 'benchmarks',
+    });
+    const { meta, sections } = parseDashboardNote(raw);
+    const doc = buildDashboardDocument(sections, meta);
+
+    expect(doc.isDashboard).toBe(true);
+    expect(doc.widgets).toHaveLength(4);
+    expect(meta['dashboard.block']).toBe('bc-fran');
+    expect(meta['dashboard.notebook']).toBe('benchmarks');
+  });
+});
+
