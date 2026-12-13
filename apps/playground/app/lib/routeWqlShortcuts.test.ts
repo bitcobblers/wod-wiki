@@ -29,6 +29,7 @@ import {
   shortcutMatchesQuery,
   subscribeRouteShortcuts,
   routeShortcutsVersion,
+  buildTagTypeShortcuts,
   tagTypeShortcuts,
   defaultLandingShortcut,
   type WqlShortcut,
@@ -126,6 +127,41 @@ describe('routeWqlShortcuts — built-in library-group links', () => {
     ])).toEqual([
       { id: 'tag-type-domain', label: 'Domain', icon: 'tag', wql: ':tag{type:domain}' },
       { id: 'tag-type-movement', label: 'Movement', icon: 'tag', wql: ':tag{type:movement}' },
+    ])
+  })
+
+  it('WW-253: buildTagTypeShortcuts omits empty seeded defaults like Category, prepends General when untyped tags exist, and keeps custom types', () => {
+    const shortcuts = buildTagTypeShortcuts(
+      [
+        { id: 'type-category', name: 'category', label: 'Category', createdAt: 0 },
+        { id: 'type-domain', name: 'domain', label: 'Domain', createdAt: 0 },
+        { id: 'type-coach', name: 'coach', label: 'Coach', createdAt: 0 },
+      ],
+      [
+        { type: undefined },
+        { type: 'domain' },
+      ],
+    )
+    expect(shortcuts).toEqual([
+      { id: 'tag-type-general', label: 'General', icon: 'tag', wql: ':tag{type:general}' },
+      { id: 'tag-type-domain', label: 'Domain', icon: 'tag', wql: ':tag{type:domain}' },
+      { id: 'tag-type-coach', label: 'Coach', icon: 'tag', wql: ':tag{type:coach}' },
+    ])
+
+    // Once a category-typed tag exists, Category appears automatically
+    const withCategory = buildTagTypeShortcuts(
+      [
+        { id: 'type-category', name: 'category', label: 'Category', createdAt: 0 },
+        { id: 'type-domain', name: 'domain', label: 'Domain', createdAt: 0 },
+      ],
+      [
+        { type: 'category' },
+        { type: 'domain' },
+      ],
+    )
+    expect(withCategory).toEqual([
+      { id: 'tag-type-category', label: 'Category', icon: 'tag', wql: ':tag{type:category}' },
+      { id: 'tag-type-domain', label: 'Domain', icon: 'tag', wql: ':tag{type:domain}' },
     ])
   })
 

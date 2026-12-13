@@ -88,6 +88,36 @@ export function hydrateNotebookTitlesFromNotes(notes: readonly Note[]): void {
   }
 }
 
+/**
+ * Reconcile cached notebook titles against the authoritative list of stored
+ * notes: adds/updates current notebook landing notes and removes deleted slugs
+ * with at most one change notification (WW-250).
+ */
+export function reconcileNotebookTitlesFromNotes(notes: readonly Note[]): void {
+  const next = new Map<string, string>();
+  for (const note of notes) {
+    if (!isNotebookLanding(note)) continue;
+    const slug = canonicalNotebookSlug(notebookSlugFromId(note.id) ?? '');
+    const title = note.title?.trim();
+    if (slug && title) {
+      next.set(slug, title);
+    }
+  }
+  let changed = false;
+  for (const slug of [...resolvedNotebookTitles.keys()]) {
+    if (!next.has(slug)) {
+      resolvedNotebookTitles.delete(slug);
+      changed = true;
+    }
+  }
+  for (const [slug, title] of next) {
+    if (applyNotebookTitle(slug, title)) {
+      changed = true;
+    }
+  }
+  if (changed) emit();
+}
+
 export function clearResolvedNotebookTitles(): void {
   if (resolvedNotebookTitles.size === 0) return;
   resolvedNotebookTitles.clear();

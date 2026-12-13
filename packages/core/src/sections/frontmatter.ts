@@ -463,7 +463,7 @@ export function extractTypedFrontmatterTags(
 
   const metaKeys = Object.keys(meta);
   for (const typeName of knownTypeNames) {
-    if (typeName === 'tags' || typeName === 'category') continue;
+    if (typeName === 'tags') continue;
     const matchedKey = metaKeys.find((k) => k.toLowerCase() === typeName.toLowerCase());
     if (!matchedKey) continue;
     const val = meta[matchedKey];

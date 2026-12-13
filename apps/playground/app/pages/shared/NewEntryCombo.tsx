@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils'
 
 import { useNav } from '../../nav/NavContext'
 import { useIsMobile } from '../../hooks/useIsMobile'
-import { notebookPath } from '../../lib/routes'
+import { notebookPath, parseNotebookSubroute } from '../../lib/routes'
 
 export type NewEntryKind = 'journal' | 'playground' | 'notebook' | 'note' | 'effort' | 'equipment' | 'tag' | 'page'
 
@@ -53,7 +53,7 @@ export function routeSupportsCreation(pathname: string): boolean {
   // ponytail: literal '/' match; upgrade to normalized path regex if home gains subpath aliases.
   return pathname === '/'
     || /^\/(?:journal|notebooks|pages|efforts|equipment|tags)\/?$/.test(pathname)
-    || /^\/notebook\/[^/]+\/?$/.test(pathname)
+    || parseNotebookSubroute(pathname)?.kind === 'notebook'
 }
 
 /** ResponsiveActions primaries render inline on desktop too; stream pages

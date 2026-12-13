@@ -244,4 +244,39 @@ describe('StreamQueryBar', () => {
     expect(summary.textContent).toBe('Pages')
     expect(summary.textContent).not.toContain('user')
   })
+
+  it('WW-249: hides route-implied notebook chip on /notebook/:slug and omits raw slug from compact summary', () => {
+    const defaultQuery = ':note{notebook:week-4-heavy-day}'
+    render(<Bar query={defaultQuery} defaultQuery={defaultQuery} />)
+    expect(screen.queryByTestId('token-slot-notebook')).toBeNull()
+    expect(screen.getByTestId('stream-query-bar').textContent).not.toContain('week-4-heavy-day')
+
+    cleanup()
+    render(<Bar compact query=":note{notebook:week-4-heavy-day,tags:strength}" defaultQuery={defaultQuery} />)
+    const summary = screen.getByTestId('stream-query-summary')
+    expect(summary.textContent).not.toContain('week-4-heavy-day')
+    expect(summary.textContent).toContain('strength')
+  })
+
+  it('WW-249: renders live notebook display title when notebook filter is visible and updates after rename', async () => {
+    const { clearResolvedNotebookTitles, registerNotebookTitle } = await import('@/lib/notebookTitleStore')
+    clearResolvedNotebookTitles()
+    try {
+      registerNotebookTitle('week-4-heavy-day', 'Week 4 Heavy Day')
+      render(<Bar query=":note{notebook:week-4-heavy-day}" defaultQuery=":note{}" />)
+      expect(screen.getByTestId('token-slot-value-notebook').textContent).toBe('Week 4 Heavy Day')
+
+      act(() => {
+        registerNotebookTitle('week-4-heavy-day', 'Week 4 Heavy Day (Renamed)')
+      })
+      expect(screen.getByTestId('token-slot-value-notebook').textContent).toBe('Week 4 Heavy Day (Renamed)')
+
+      cleanup()
+      render(<Bar compact query=":note{notebook:week-4-heavy-day}" defaultQuery=":note{}" />)
+      expect(screen.getByTestId('stream-query-summary').textContent).toBe('Week 4 Heavy Day (Renamed)')
+    } finally {
+      cleanup()
+      clearResolvedNotebookTitles()
+    }
+  })
 })

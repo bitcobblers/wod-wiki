@@ -63,6 +63,7 @@ import { createUserNotebookLanding } from '@bitcobblers/wod-wiki-engine'
 import { FolderPlus, Loader2 } from 'lucide-react'
 import { queryService } from '@/services/queryService'
 import { notePath } from '@/lib/routes'
+import { parseNotebookSubroute } from '../../lib/routes'
 import { onResultSaved } from '@/services/resultRecorder'
 import { useFeedImportPending, useFeedLibraryMissing, useFeedReadiness } from '@/services/feed/feedReadiness'
 import { subscribeAppEffortRegistry } from '@/services/effortRegistry'
@@ -235,9 +236,6 @@ const STREAM_EXECUTE_DEBOUNCE_MS = 150
 /** Trailing debounce for coalescing bursty `syncActivity.result` commits into
  *  a single stream re-query (WW-036). */
 const SYNC_ACTIVITY_DEBOUNCE_MS = 300
-
-/** `/notebook/:slug` — the single-notebook landing route (WW-032). */
-const NOTEBOOK_PATH_RE = /^\/notebook\/([^/]+)\/?$/
 
 /** Reserved slugs that always resolve, even before any notebook record is
  *  registered or the landing note exists (seed corpus may not have landed). */
@@ -778,13 +776,8 @@ export function QueriableStreamView({
   const [loading, setLoading] = useState(false)
   const [queryPending, setQueryPending] = useState(false)
   const notebookSlugParam = useMemo(() => {
-    const match = NOTEBOOK_PATH_RE.exec(location.pathname)
-    if (!match?.[1]) return null
-    try {
-      return decodeURIComponent(match[1])
-    } catch {
-      return match[1]
-    }
+    const subroute = parseNotebookSubroute(location.pathname)
+    return subroute?.kind === 'notebook' ? subroute.slug : null
   }, [location.pathname])
   const [notebookProbeState, setNotebookProbeState] = useState<'idle' | 'probing' | 'found' | 'not-found'>('idle')
   const [resolvedNotebookTitle, setResolvedNotebookTitle] = useState<string | null>(null)

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { autocompletion, completionStatus, selectedCompletionIndex, startCompletion } from '@codemirror/autocomplete';
@@ -591,5 +591,29 @@ describe('WQL text editor keyboard and lint', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByRole('alert').textContent).toContain('double quotes');
     expect((screen.getByTestId('wql-inline-text-input') as HTMLInputElement).value).toBe('bad"quote');
+  });
+
+  it('WW-249: formats pill values via formatClauseValue in collapsed strip and ScopeMap without mutating WQL', () => {
+    const formatClauseValue = (type: string, value: string) =>
+      type === 'notebook' && value === 'week-4-heavy-day' ? 'Week 4 Heavy Day (Renamed)' : value;
+    render(
+      <WqlComposer
+        compact
+        surface="popover"
+        initialQuery=":note{notebook:week-4-heavy-day}"
+        formatClauseValue={formatClauseValue}
+      />,
+    );
+
+    const collapsedValue = screen.getByTestId('token-slot-value-notebook');
+    expect(collapsedValue.textContent).toBe('Week 4 Heavy Day (Renamed)');
+    expect(collapsedValue.closest('span[title]')?.getAttribute('title')).toContain('Week 4 Heavy Day (Renamed)');
+
+    // Expanding into ScopeMap formats both the WHERE pill and Selected chip while WQL keeps canonical slug
+    fireEvent.click(screen.getByTestId('token-slot-notebook'));
+    const scopeMap = screen.getByTestId('wql-scope-map');
+    expect(within(scopeMap).getByTestId('token-slot-value-notebook').textContent).toBe('Week 4 Heavy Day (Renamed)');
+    expect(within(scopeMap).getByRole('button', { name: 'Remove Week 4 Heavy Day (Renamed)' })).toBeTruthy();
+    expect(scopeMap.textContent).toContain('notebook:week-4-heavy-day');
   });
 });

@@ -24,7 +24,7 @@
  * Settings update live, no reload).
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { TagTypeRecord } from '@bitcobblers/wod-wiki-core'
+import type { Tag as TagRecord, TagTypeRecord } from '@bitcobblers/wod-wiki-core'
 import {
   Activity,
   Bookmark,
@@ -203,6 +203,8 @@ export function builtinShortcuts(routeId: string): WqlShortcut[] {
   return [defaultLandingShortcut(LANDING_LABELS[id] ?? 'Landing link', LANDING_ICONS[id] ?? 'bookmark')]
 }
 
+const DEFAULT_TAG_TYPE_NAMES = new Set(DEFAULT_TAG_TYPES.map((t) => t.name.toLowerCase()))
+
 export function tagTypeShortcuts(types: readonly TagTypeRecord[]): WqlShortcut[] {
   return types.map(type => ({
     id: `tag-type-${type.name}`,
@@ -212,21 +214,77 @@ export function tagTypeShortcuts(types: readonly TagTypeRecord[]): WqlShortcut[]
   }))
 }
 
+/**
+ * Derive `/tags` sidebar saved views from registered tag types and actual tag
+ * metadata (WW-253):
+ * - When `tags` is provided, omit unused built-in defaults (e.g. `Category`
+ *   when 0 tags have `type: 'category'`) so sidebar views never default to
+ *   dead 0-of-N filters.
+ * - Prepend `General` (`:tag{type:general}`) when untyped/`general` tags exist.
+ * - Always keep user-created (non-default) tag types even before tags are added.
+ */
+export function buildTagTypeShortcuts(
+  types: readonly TagTypeRecord[],
+  tags?: readonly Pick<TagRecord, 'type'>[],
+): WqlShortcut[] {
+  if (!tags) return tagTypeShortcuts(types)
+
+  const presentTypes = new Set<string>()
+  for (const tag of tags) {
+    const effective = typeof tag.type === 'string' && tag.type.trim()
+      ? tag.type.trim().toLowerCase()
+      : 'general'
+    presentTypes.add(effective)
+  }
+
+  const shortcuts: WqlShortcut[] = []
+  const hasRegisteredGeneral = types.some((t) => t.name.trim().toLowerCase() === 'general')
+  if (presentTypes.has('general') && !hasRegisteredGeneral) {
+    shortcuts.push({
+      id: 'tag-type-general',
+      label: 'General',
+      icon: 'tag',
+      wql: ':tag{type:general}',
+    })
+  }
+
+  for (const type of types) {
+    const normalized = type.name.trim().toLowerCase()
+    if (!presentTypes.has(normalized) && DEFAULT_TAG_TYPE_NAMES.has(normalized)) continue
+    shortcuts.push({
+      id: `tag-type-${type.name}`,
+      label: type.label,
+      icon: 'tag',
+      wql: `:tag{type:${type.name}}`,
+    })
+  }
+
+  return shortcuts
+}
+
 /** Built-ins plus the registered tag-type filters on the Tags route. Stored
  *  shortcut lists remain authoritative, matching every other library route. */
 export function useBuiltinRouteShortcuts(routeId: string): WqlShortcut[] {
   const staticShortcuts = useMemo(() => builtinShortcuts(routeId), [routeId])
   const [tagTypes, setTagTypes] = useState<TagTypeRecord[]>([])
+  const [tags, setTags] = useState<TagRecord[] | undefined>(undefined)
 
   useEffect(() => {
     if (normalizeRouteId(routeId) !== '/tags') return
     let current = true
-    void storageService.getAllTagTypes()
-      .then(types => {
-        if (current) setTagTypes(types)
+    void Promise.all([
+      storageService.getAllTagTypes(),
+      storageService.getAllTags().catch(() => undefined),
+    ])
+      .then(([types, loadedTags]) => {
+        if (!current) return
+        setTagTypes(types)
+        setTags(loadedTags)
       })
       .catch(() => {
-        if (current) setTagTypes([])
+        if (!current) return
+        setTagTypes([])
+        setTags(undefined)
       })
     return () => {
       current = false
@@ -235,9 +293,9 @@ export function useBuiltinRouteShortcuts(routeId: string): WqlShortcut[] {
 
   return useMemo(
     () => normalizeRouteId(routeId) === '/tags'
-      ? [...staticShortcuts, ...tagTypeShortcuts(tagTypes)]
+      ? [...staticShortcuts, ...buildTagTypeShortcuts(tagTypes, tags)]
       : staticShortcuts,
-    [routeId, staticShortcuts, tagTypes],
+    [routeId, staticShortcuts, tagTypes, tags],
   )
 }
 

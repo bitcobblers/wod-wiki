@@ -4,6 +4,7 @@ import {
   getNotebookTitlesVersion,
   hasRegisteredNotebookTitle,
   hydrateNotebookTitlesFromNotes,
+  reconcileNotebookTitlesFromNotes,
   registerNotebookTitle,
   registerNotebookTitlesBatch,
   resolveNotebookDisplayTitle,
@@ -78,6 +79,47 @@ describe('notebookTitleStore (WW-101)', () => {
     ]);
     expect(notifications).toBe(2);
     expect(resolveNotebookDisplayTitle('emom-club')).toBe('EMOM Club');
+
+    unsub();
+  });
+
+  it('WW-250: reconciles notebook landing titles on add, rename, and delete with at most one emission', () => {
+    const landing = (slug: string, title: string): Note => ({
+      id: `notebook/${slug}`,
+      title,
+      rawContent: `# ${title}\n`,
+      blocks: {},
+      createdAt: 1,
+      sourceRevision: 1,
+      type: 'note',
+      notebookId: `notebook/${slug}`,
+    });
+
+    registerNotebookTitlesBatch([
+      ['alpha', 'Alpha'],
+      ['stale-notebook', 'Stale Notebook'],
+    ]);
+
+    let notifications = 0;
+    const unsub = subscribeNotebookTitles(() => {
+      notifications += 1;
+    });
+
+    reconcileNotebookTitlesFromNotes([
+      landing('alpha', 'Alpha Renamed'),
+      landing('beta', 'Beta Lab'),
+    ]);
+    expect(notifications).toBe(1);
+    expect(resolveNotebookDisplayTitle('alpha')).toBe('Alpha Renamed');
+    expect(resolveNotebookDisplayTitle('beta')).toBe('Beta Lab');
+    expect(hasRegisteredNotebookTitle('stale-notebook')).toBe(false);
+
+    // Reconciling identical state is a no-op
+    reconcileNotebookTitlesFromNotes([
+      landing('alpha', 'Alpha Renamed'),
+      landing('beta', 'Beta Lab'),
+    ]);
+    expect(notifications).toBe(1);
 
     unsub();
   });
