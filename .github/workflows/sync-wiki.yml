@@ -8,6 +8,7 @@ on:
 
 jobs:
   publish-wiki:
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     
     steps:

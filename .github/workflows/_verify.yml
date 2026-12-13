@@ -1,16 +1,15 @@
 name: Build Verify
 
-# Parallelized non-deploy verification leg:
+# Parallelized verification leg (Chromium Storybook & PostgreSQL/libSQL DB conformance
+# run in serge/wod-wiki-qa on Gitea prior to GitHub promotion):
 #   t=0s fan-out:
 #     - static-gates:    lint, typed-lint on changed PR files, package/E2E typechecks, skills/test-ids/e2e-specs/docs/scripts
 #     - packages-tests:  headless vitest workspace (packages/*)
 #     - playground-node: pure-Node playground unit tests (zero JSDOM)
 #     - playground-dom:  JSDOM playground host/component tests (2 parallel shards)
-#     - storybook-tests: stateless Storybook visual + a11y + play() tests
 #     - build-packages:  single ESM+CJS+DTS build shared via packages-dist artifact
 #   after build-packages (~45s):
 #     - api-and-types:   server typecheck, agent parity, playground type gate, CLI web assets smoke, SQLite server + hosted API E2E
-#     - databases:       PostgreSQL 16 + libsql-server (path-filtered on PRs, always-on on main)
 
 on:
   workflow_call:
@@ -25,11 +24,6 @@ on:
         required: false
         type: boolean
         default: false
-      run-databases:
-        description: Run PostgreSQL 16 + libSQL container conformance job (path-filtered on PRs, true on main)
-        required: false
-        type: boolean
-        default: true
       pr-base-sha:
         description: Base commit SHA on pull requests for scoped type-aware ESLint (lint:typed)
         required: false
@@ -40,10 +34,6 @@ on:
         value: ${{ jobs.verify-summary.outputs.packages-status }}
       playground-status:
         value: ${{ jobs.verify-summary.outputs.playground-status }}
-      storybook-status:
-        value: ${{ jobs.verify-summary.outputs.storybook-status }}
-      databases-status:
-        value: ${{ jobs.verify-summary.outputs.databases-status }}
 
 permissions:
   contents: read
@@ -149,29 +139,6 @@ jobs:
       - name: Run Playground DOM shard ${{ matrix.shard }}/2
         run: bun run --filter '@bitcobblers/wod-wiki-playground' test -- --project playground-dom --shard=${{ matrix.shard }}/2
 
-  storybook-tests:
-    name: Storybook visual & interaction tests
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up environment (Bun + caches + chromium)
-        uses: ./.github/actions/setup-env
-
-      - name: Storybook interaction tests (attempt 1)
-        id: sb-attempt-1
-        continue-on-error: true
-        run: bun run --filter '@bitcobblers/wod-wiki-storybook' test
-
-      - name: Storybook interaction tests (attempt 2)
-        id: sb-attempt-2
-        if: steps.sb-attempt-1.outcome == 'failure'
-        run: bun run --filter '@bitcobblers/wod-wiki-storybook' test
-
-      - name: Enforce Storybook test outcome
-        if: steps.sb-attempt-1.outcome != 'success' && steps.sb-attempt-2.outcome != 'success'
-        run: exit 1
-
   build-packages:
     name: Build workspace packages
     runs-on: ubuntu-22.04
@@ -246,81 +213,6 @@ jobs:
       - name: Build API-mode Playground & run hosted SQLite browser E2E
         run: bun run --filter '@bitcobblers/wod-wiki-playground' build:api && bun x playwright test --config playwright.api.config.ts
 
-  databases:
-    name: Verify PostgreSQL & libSQL
-    runs-on: ubuntu-22.04
-    needs: [build-packages]
-    if: inputs.run-databases
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: wodwiki
-          POSTGRES_PASSWORD: wodwiki_test_password
-          POSTGRES_DB: wodwiki
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U wodwiki -d wodwiki"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
-      libsql:
-        image: ghcr.io/tursodatabase/libsql-server:latest
-        env:
-          SQLD_NODE: primary
-        ports:
-          - 8080:8080
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up environment (Bun + caches, no browsers)
-        uses: ./.github/actions/setup-env
-        with:
-          browsers: ''
-
-      - name: Download built packages-dist
-        uses: actions/download-artifact@v7
-        with:
-          name: packages-dist
-          path: packages/
-
-      - name: Wait for libsql-server health endpoint
-        run: |
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:8080/health >/dev/null; then
-              echo "libsql-server ready"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "::error::libsql-server failed to become ready on 127.0.0.1:8080"
-          exit 1
-
-      - name: Verify PostgreSQL (SqlStorage conformance + API server check)
-        env:
-          DB_DRIVER: postgres
-          DATABASE_URL: postgres://wodwiki:wodwiki_test_password@127.0.0.1:5432/wodwiki
-          WOD_CHECK_ALLOW_REMOTE: '1'
-        run: |
-          bun packages/storage/tests/sql-conformance-check.ts
-          bun apps/api/check.ts
-
-      - name: Verify remote libSQL / sqld (SqlStorage conformance + API server check)
-        env:
-          DB_DRIVER: turso
-          DATABASE_URL: http://127.0.0.1:8080
-          WOD_CHECK_ALLOW_REMOTE: '1'
-        run: |
-          bun packages/storage/tests/sql-conformance-check.ts
-          bun apps/api/check.ts
-
-      - name: Verify CLI database persistence (PostgreSQL + libSQL)
-        env:
-          WOD_CLI_CHECK_POSTGRES_URL: postgres://wodwiki:wodwiki_test_password@127.0.0.1:5432/wodwiki
-          WOD_CLI_CHECK_TURSO_URL: http://127.0.0.1:8080
-        run: bun packages/tools/tests/cli-extension-check.ts
-
   verify-summary:
     name: Verify summary
     runs-on: ubuntu-22.04
@@ -330,15 +222,11 @@ jobs:
       - packages-tests
       - playground-node
       - playground-dom
-      - storybook-tests
       - build-packages
       - api-and-types
-      - databases
     outputs:
       packages-status: ${{ steps.agg.outputs.packages-status }}
       playground-status: ${{ steps.agg.outputs.playground-status }}
-      storybook-status: ${{ steps.agg.outputs.storybook-status }}
-      databases-status: ${{ steps.agg.outputs.databases-status }}
     steps:
       - name: Aggregate verification statuses
         id: agg
@@ -349,8 +237,6 @@ jobs:
           API_RES: ${{ needs.api-and-types.result }}
           PG_NODE_RES: ${{ needs.playground-node.result }}
           PG_DOM_RES: ${{ needs.playground-dom.result }}
-          SB_RES: ${{ needs.storybook-tests.result }}
-          DB_RES: ${{ needs.databases.result }}
         run: |
           set -euo pipefail
           if [ "$STATIC_RES" = "success" ] && [ "$PKG_TESTS_RES" = "success" ] && [ "$BUILD_RES" = "success" ] && [ "$API_RES" = "success" ]; then
@@ -365,16 +251,11 @@ jobs:
             echo "playground-status=failure" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "storybook-status=$SB_RES" >> "$GITHUB_OUTPUT"
-          echo "databases-status=$DB_RES" >> "$GITHUB_OUTPUT"
-
           if [ "$STATIC_RES" != "success" ] || \
              [ "$PKG_TESTS_RES" != "success" ] || \
              [ "$BUILD_RES" != "success" ] || \
              [ "$API_RES" != "success" ] || \
              [ "$PG_NODE_RES" != "success" ] || \
-             [ "$PG_DOM_RES" != "success" ] || \
-             [ "$SB_RES" != "success" ] || \
-             { [ "$DB_RES" != "success" ] && [ "$DB_RES" != "skipped" ]; }; then
+             [ "$PG_DOM_RES" != "success" ]; then
             exit 1
           fi
