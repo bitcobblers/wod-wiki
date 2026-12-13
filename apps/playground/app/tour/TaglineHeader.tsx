@@ -1,9 +1,10 @@
 /**
- * TaglineHeader.tsx — static half-viewport header introducing a tagged
- * section (index + accented title + blurb). Leaf module: shared by the
- * home data sections and the chapter runway without importing the
- * HomeTour barrel (no circular imports).
+ * TaglineHeader.tsx — section header introducing a numbered home section
+ * (index + accented title + blurb + optional trailing action slot). Leaf
+ * module: shared by the home sections without circular imports.
  */
+import type { ReactNode } from 'react'
+
 export function TaglineHeader({
   index,
   before,
@@ -11,6 +12,7 @@ export function TaglineHeader({
   after,
   accent: _accent,
   blurb,
+  action,
 }: {
   index: string
   before: string
@@ -18,17 +20,27 @@ export function TaglineHeader({
   after: string
   accent: string
   blurb: string
+  action?: ReactNode
 }) {
   return (
-    <header className="flex items-center px-6 py-14 lg:px-12 xl:py-20 2xl:py-24 xl:px-16">
-      <div className="mx-auto w-full max-w-[1500px] 2xl:max-w-[1720px]">
-        <h2 className="flex items-baseline gap-4 xl:gap-6 text-balance text-[clamp(26px,3.6vw,52px)] font-extrabold leading-[1.1] tracking-[-0.03em]">
-          <span className="font-mono text-xs font-normal tracking-normal text-muted-foreground">{index}</span>
-          <span>{before}{accentText}{after}</span>
-        </h2>
-        <p className="mt-3 xl:mt-4 max-w-xl xl:max-w-2xl 2xl:max-w-3xl text-pretty text-[clamp(14px,1.2vw,18px)] leading-[1.65] text-muted-foreground">
-          {blurb}
-        </p>
+    <header className="flex items-center px-5 py-12 lg:px-10 xl:py-16 2xl:px-16">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="flex items-baseline gap-3.5 xl:gap-5 text-balance text-[clamp(24px,3.2vw,44px)] font-extrabold leading-[1.12] tracking-[-0.03em]">
+            <span className="font-mono text-xs font-normal tracking-normal text-muted-foreground">
+              {index}
+            </span>
+            <span>
+              {before}
+              {accentText}
+              {after}
+            </span>
+          </h2>
+          <p className="mt-2.5 xl:mt-3.5 max-w-2xl text-pretty text-[clamp(14px,1.15vw,17px)] leading-[1.6] text-muted-foreground">
+            {blurb}
+          </p>
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
       </div>
     </header>
   )

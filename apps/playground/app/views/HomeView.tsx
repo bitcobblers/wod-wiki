@@ -1,11 +1,7 @@
 /**
- * HomeView — the homepage: a scroll-driven product walkthrough.
- *
- * The redesigned home page renders the heading hero, the "Why Wod Wiki?"
- * video placeholder, the live editor preview, the session-analytics
- * sections, the Library & Community Feeds strip, and the data-ownership
- * sections. See playground/src/tour/HomeTour.tsx for the section-level
- * implementation.
+ * HomeView — the homepage: heading hero + interactive 3-phase showcase
+ * followed by 01 Start & Community Feeds, 02 Own Your Data, and 03 Guides &
+ * Reference. See `apps/playground/app/tour/HomeTour.tsx`.
  *
  * The bundle-owned home slice supplies the quests and arrival document before
  * the seed corpus is available. Quest identity stays compatible with the old

@@ -1,32 +1,31 @@
 /**
  * HomeTour.tsx — the home page: heading hero with the interactive 3-phase
- * showcase (Plan It · Time It · Drill Down), followed by Library & Community
- * Feeds, offerings, Wod Wiki University guides, and the footer.
+ * showcase (Plan It · Time It · Drill Down), followed by three sequential
+ * numbered sections (01 Start & Community Feeds, 02 Own Your Data, 03 Guides &
+ * Reference) and the footer.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, type ComponentProps, type ComponentType } from 'react'
-import { Link } from 'react-router-dom'
-import { GuideIndexFooter } from '../canvas/GuideIndexFooter'
+import { lazy, Suspense, useEffect, useMemo, type ComponentProps, type ComponentType } from 'react'
 import type { Quest } from '../hooks/usePageQuests'
 import { useQuickStartAutoComplete } from '../hooks/useQuickStartAutoComplete'
-import { useCompletionChallenge } from '../hooks/useCompletionChallenge'
-import { useRunStartedChallenge } from '../hooks/useRunStartedChallenge'
-import { useTourScrollQuests } from '../hooks/useTourScrollQuests'
-import { usePlaygroundRun } from '../hooks/usePlaygroundRun'
+import type { useCompletionChallenge } from '../hooks/useCompletionChallenge'
+import type { useRunStartedChallenge } from '../hooks/useRunStartedChallenge'
+import type { useTourScrollQuests } from '../hooks/useTourScrollQuests'
+import type { usePlaygroundRun } from '../hooks/usePlaygroundRun'
 import { useNav } from '../nav/NavContext'
-import type { NavItemL3 } from '../nav/navTypes'
 import { useSectionScrollSpy } from '../hooks/useSectionScrollSpy'
-import { RingTargetsProvider } from './TourRing'
 import { TourHeroHeading } from './TourHero'
 import { TourFooter } from './TourFooter'
-import { OfferingTiers } from '../components/molecules/OfferingTiers'
-import type { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
 import { TourJumpSection, type TourJumpSectionFeedDeps } from './TourJumpSection'
-import { ScrollTrackProvider, useTrackAnchor } from '../scroll/ScrollTrackProvider'
+import { HomeOwnershipSection } from './HomeOwnershipSection'
+import { HomeGuidesSection } from './HomeGuidesSection'
+import { buildHomeOutline } from './homePageModel'
+import type { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
 import { useScrollTelemetry } from '@/services/telemetry'
-import { toast } from '@/hooks/use-toast'
+import type { toast } from '@/hooks/use-toast'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { TEST_IDS } from '@/lib/testIds'
+import { cn } from '@/lib/utils'
 import type { NoteEditorProps } from '@/components/organisms/editor/NoteEditor'
 
 const LazyLandingShowcase = lazy(() =>
@@ -59,12 +58,16 @@ function LandingShowcaseFallback() {
 // ── Props ───────────────────────────────────────────────────────────────────
 
 export interface HomeTourDeps {
-  /** Test seam: controlled run lifecycle (defaults to the real hook). */
+  /** Kept for caller compatibility; unused after hero simplification. */
   usePlaygroundRun?: typeof usePlaygroundRun
   useQuickStartAutoComplete?: typeof useQuickStartAutoComplete
+  /** Kept for caller compatibility; unused after hero simplification. */
   useCompletionChallenge?: typeof useCompletionChallenge
+  /** Kept for caller compatibility; unused after hero simplification. */
   useRunStartedChallenge?: typeof useRunStartedChallenge
+  /** Kept for caller compatibility; unused after hero simplification. */
   useTourScrollQuests?: typeof useTourScrollQuests
+  /** Kept for caller compatibility; unused after hero simplification. */
   toast?: (props: Parameters<typeof toast>[0]) => unknown
 }
 
@@ -83,14 +86,10 @@ export interface HomeTourProps {
   jumpFeedDeps?: Partial<TourJumpSectionFeedDeps>
 }
 
-function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTourProps) {
+export function HomeTour({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTourProps) {
   const qsAutoComplete = deps?.useQuickStartAutoComplete ?? useQuickStartAutoComplete
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   useScrollTelemetry('/')
-
-  const heroRef = useRef<HTMLDivElement | null>(null)
-  const heroSectionRef = useRef<HTMLElement | null>(null)
-  useTrackAnchor('hero', heroSectionRef)
 
   // Arrival quest (`qs-arrive`) marks complete on mount.
   qsAutoComplete({
@@ -102,100 +101,50 @@ function HomeTourInner({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTo
 
   // ── L3 outline (right rail + ⋯ menu): links to the active home sections. ──
   const { setL3Items } = useNav()
-  const outline = useMemo<NavItemL3[]>(() => [
-    { id: 'tour-hero', label: 'Welcome', level: 3, action: { type: 'scroll', sectionId: 'tour-hero' } },
-    { id: 'offerings', label: 'Who owns the Data?', level: 3, action: { type: 'scroll', sectionId: 'tour-section-offerings' } },
-    { id: 'community-feeds', label: 'Library & Community Feeds', level: 3, action: { type: 'scroll', sectionId: 'tour-section-community-feeds' } },
-    { id: 'university', label: 'Wod Wiki University', level: 3, action: { type: 'scroll', sectionId: 'tour-section-university' } },
-  ], [])
+  const outline = useMemo(() => buildHomeOutline(), [])
   useEffect(() => {
     setL3Items(outline)
     return () => setL3Items([])
   }, [setL3Items, outline])
 
   const spyIds = useMemo(
-    () => outline.map(item => (item.action.type === 'scroll' ? item.action.sectionId : item.id)),
+    () => outline.map((item) => (item.action.type === 'scroll' ? item.action.sectionId : item.id)),
     [outline],
   )
   useSectionScrollSpy(spyIds)
 
-  const offeringsBlock = (
-    <>
-      <OfferingTiers index="03" />
-      <p className="-mt-4 px-4 pb-8 text-center font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground xl:text-[11px]">
-        — or learn the language with examples{' '}
-        <Link to="/syntax" className="inline-flex min-h-11 items-center text-foreground underline underline-offset-4 transition-colors hover:text-primary">
-          on the syntax page →
-        </Link>
-      </p>
-    </>
-  )
-
-  // Interactive 3-phase showcase (Plan It · Time It · Drill Down)
-  const showcaseBlock = (
-    <div
-      id="tour-landing-showcase"
-      data-testid={TEST_IDS.tour.LANDING_SHOWCASE}
-      className="w-full max-w-7xl text-left"
-    >
-      <Suspense fallback={<LandingShowcaseFallback />}>
-        <LazyLandingShowcase
-          showWalkthrough={false}
-          theme={theme === 'dark' ? 'dark' : 'vs'}
-          editorSlot={editorSlot}
-          mobileBleedClassName="-mx-5 px-5 lg:mx-0 lg:px-0"
-        />
-      </Suspense>
-    </div>
-  )
-
-  if (prefersReducedMotion) {
-    return (
-      <div data-testid={TEST_IDS.tour.HOME_TOUR} className="overflow-x-clip">
-        <section id="tour-hero" data-testid={TEST_IDS.tour.HERO} className="flex flex-col items-center gap-3 px-5 pt-2.5 pb-4 text-center lg:gap-4 lg:px-10 lg:py-5">
-          <TourHeroHeading />
-          {showcaseBlock}
-        </section>
-        {offeringsBlock}
-        <TourJumpSection feedDeps={jumpFeedDeps} index="04" />
-        <GuideIndexFooter variant="university" />
-        <TourFooter />
-      </div>
-    )
-  }
-
   return (
     <div data-testid={TEST_IDS.tour.HOME_TOUR} className="overflow-x-clip">
-      <div ref={heroRef} aria-hidden className="h-px" />
-
       <section
-        ref={heroSectionRef}
         id="tour-hero"
         data-testid={TEST_IDS.tour.HERO}
-        className="relative flex min-h-[calc(100svh-129px)] flex-col items-center justify-center gap-3 px-5 pt-2.5 pb-4 text-center lg:min-h-[calc(100svh-104px)] lg:gap-4 lg:px-10 lg:py-5 xl:gap-5 xl:py-6 2xl:px-16"
+        className={cn(
+          'flex flex-col items-center gap-3 px-5 pt-2.5 pb-4 text-center lg:gap-4 lg:px-10 lg:py-5',
+          !prefersReducedMotion &&
+            'relative min-h-[calc(100svh-129px)] justify-center lg:min-h-[calc(100svh-104px)] xl:gap-5 xl:py-6 2xl:px-16',
+        )}
       >
         <TourHeroHeading />
-        {showcaseBlock}
+        <div
+          id="tour-landing-showcase"
+          data-testid={TEST_IDS.tour.LANDING_SHOWCASE}
+          className="w-full max-w-7xl text-left"
+        >
+          <Suspense fallback={<LandingShowcaseFallback />}>
+            <LazyLandingShowcase
+              showWalkthrough={false}
+              theme={theme === 'dark' ? 'dark' : 'vs'}
+              editorSlot={editorSlot}
+              mobileBleedClassName="-mx-5 px-5 lg:mx-0 lg:px-0"
+            />
+          </Suspense>
+        </div>
       </section>
 
-      {offeringsBlock}
-
-      <TourJumpSection feedDeps={jumpFeedDeps} index="04" />
-
-      <GuideIndexFooter variant="university" />
+      <TourJumpSection feedDeps={jumpFeedDeps} index="01" />
+      <HomeOwnershipSection index="02" />
+      <HomeGuidesSection index="03" />
       <TourFooter />
     </div>
-  )
-}
-
-// ── Public component ───────────────────────────────────────────────────────
-
-export function HomeTour(props: HomeTourProps) {
-  return (
-    <RingTargetsProvider>
-      <ScrollTrackProvider>
-        <HomeTourInner {...props} />
-      </ScrollTrackProvider>
-    </RingTargetsProvider>
   )
 }

@@ -3,6 +3,7 @@ import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom'
 import { TourJumpSection, type TourJumpSectionFeedDeps } from './TourJumpSection'
 import { NOTEBOOKS, FEED_SOURCES } from '@/services/feed/feedSources'
+import { TEST_IDS } from '@/lib/testIds'
 import { parseNotebookChunkId } from '../views/notebook-gallery/notebookGalleryModel'
 
 /** Notebooks a card can carry — effort/equipment/dashboard registries are not. */
@@ -15,34 +16,6 @@ const feedCardIds = (seeds = SEEDS) =>
   seeds.map(seed => ({ id: seed.id, label: seed.label }))
     .sort((a, b) => a.label.localeCompare(b.label))
     .map(card => `feed-card-${card.id}`)
-
-// jsdom has neither ResizeObserver nor layout; the marquee falls back to
-// one set per half (two copies) and tests scope queries to the first copy.
-class ResizeObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-Object.defineProperty(globalThis, 'ResizeObserver', { writable: true, value: ResizeObserverStub })
-
-let mediaMatches = false
-
-function mockMedia(matches: boolean) {
-  mediaMatches = matches
-  Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    value: (query: string) => ({
-      matches: mediaMatches,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-      onchange: null,
-    }),
-  })
-}
 
 let subscribed = new Set<string>()
 let notebookSubscribed = new Set<string>()
@@ -93,18 +66,11 @@ const feedDeps: TourJumpSectionFeedDeps = {
 function renderSection() {
   return render(
     <MemoryRouter>
-      <TourJumpSection feedDeps={feedDeps} />
+      <TourJumpSection feedDeps={feedDeps} index="01" />
     </MemoryRouter>,
   )
 }
 
-/** The marquee loops by duplicating the card set — scope queries to copy 0. */
-function copyEl(rowTestId: string): HTMLElement {
-  const copy = screen.getByTestId(rowTestId).querySelector('[data-marquee-copy="0"]')
-  expect(copy).toBeTruthy()
-  return copy as HTMLElement
-}
-/** Card test ids inside a copy (the cards themselves, not their chips). */
 function cardIds(el: HTMLElement) {
   return Array.from(el.querySelectorAll('article[data-testid^="feed-card-"]')).map(node => node.getAttribute('data-testid'))
 }
@@ -118,29 +84,40 @@ describe('TourJumpSection', () => {
     pending.clear()
     synced.length = 0
     subscriptionListeners.clear()
-    mockMedia(true) // default: desktop, two rows
   })
   afterEach(() => {
     cleanup()
   })
 
-  it('renders the library exit first, the journal exit next, and no playground exit', () => {
+  it('renders section 01 with journal primary CTA, notebooks & feeds secondary exits, and no dangling scroll bridge', () => {
     renderSection()
-    expect(screen.getByTestId('tour-jump-section')).toBeTruthy()
+    const section = screen.getByTestId(TEST_IDS.tour.JUMP_SECTION)
+    expect(section.textContent).toContain('01')
+    expect(section.textContent).not.toContain('or keep scrolling')
 
-    const exits = screen.getByTestId('jump-grid').children[0]
-    expect(exits.children[0].getAttribute('data-testid')).toBe('jump-library')
-    expect(exits.children[1].getAttribute('data-testid')).toBe('jump-new-note')
+    const exits = screen.getByTestId(TEST_IDS.tour.JUMP_GRID)
+    expect(within(exits).getByTestId(TEST_IDS.tour.JUMP_NEW_NOTE)).toBeTruthy()
+    expect(within(exits).getByTestId(TEST_IDS.tour.JUMP_LIBRARY)).toBeTruthy()
+    expect(within(exits).getByTestId(TEST_IDS.tour.JUMP_ALL_FEEDS).getAttribute('href')).toBe('/feeds')
     expect(screen.queryByTestId('jump-playgrounds')).toBeNull()
   })
 
-  it('renders one card per feed across two rows, split in half', () => {
+  it('renders a static responsive grid capped at 6 cards initially with a Show all feeds toggle and zero marquees', () => {
     renderSection()
+    expect(screen.queryByTestId('jump-row-a')).toBeNull()
+    expect(screen.queryByTestId('jump-row-b')).toBeNull()
     expect(screen.queryByTestId('jump-row-mobile')).toBeNull()
+
     const expected = feedCardIds()
-    const half = Math.ceil(expected.length / 2)
-    expect(cardIds(copyEl('jump-row-a'))).toEqual(expected.slice(0, half))
-    expect(cardIds(copyEl('jump-row-b'))).toEqual(expected.slice(half))
+    const grid = screen.getByTestId(TEST_IDS.tour.JUMP_FEED_GRID)
+    expect(cardIds(grid)).toEqual(expected.slice(0, 6))
+
+    const showAll = screen.getByTestId(TEST_IDS.tour.JUMP_SHOW_ALL)
+    expect(showAll.textContent).toContain(`Show all ${expected.length} feeds`)
+
+    fireEvent.click(showAll)
+    expect(cardIds(grid)).toEqual(expected)
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_SHOW_ALL)).toBeNull()
   })
 
   it('cards are feeds: each lists the notebooks that one import brings', () => {
@@ -159,30 +136,28 @@ describe('TourJumpSection', () => {
   it('summarises a feed with more notebooks than chips', () => {
     renderSection()
     const swimming = SEEDS.find(seed => seed.id === 'sport-swimming')!
-    // Six swimming notebooks ship; the card lists six chips (under the cap).
     expect(CARDS.filter(n => n.feedId === swimming.id).length).toBe(7)
     expect(screen.getByTestId('feed-card-sport-swimming')).toBeTruthy()
   })
 
-  it('disables the library card until a feed is imported', async () => {
+  it('disables the library link until a feed is imported', async () => {
     renderSection()
 
     await waitFor(() => {
-      expect(screen.getByTestId('jump-library').getAttribute('aria-disabled')).toBe('true')
+      expect(screen.getByTestId(TEST_IDS.tour.JUMP_LIBRARY).getAttribute('aria-disabled')).toBe('true')
     })
     expect(screen.getByText('0 feeds synchronized')).toBeTruthy()
 
-    // Import any seed → the card becomes a live /notebooks link again.
+    // Import any seed → the library exit becomes a live /notebooks link again.
     fireEvent.click(screen.getByTestId(`feed-card-${SEEDS[0].id}-import`))
     await waitFor(() => {
-      expect(screen.getByTestId('jump-library').getAttribute('href')).toBe('/notebooks')
+      expect(screen.getByTestId(TEST_IDS.tour.JUMP_LIBRARY).getAttribute('href')).toBe('/notebooks')
     })
   })
 
-  it('filters feeds via search box (label, description, and their notebooks)', () => {
+  it('filters feeds via search box across all feeds regardless of initial 6-card cap', () => {
     renderSection()
-    const searchInput = screen.getByTestId('package-search-input')
-    // Cards render in both marquee copies — presence, not uniqueness.
+    const searchInput = screen.getByTestId(TEST_IDS.tour.JUMP_SEARCH_INPUT)
     const cardPresent = (testId: string) => screen.queryAllByTestId(testId).length > 0
 
     // A notebook label matches through its seed card.
@@ -195,14 +170,14 @@ describe('TourJumpSection', () => {
     expect(cardPresent('feed-card-sport-crossfit')).toBe(true)
     expect(cardPresent('feed-card-sport-swimming')).toBe(false)
 
-    // Feed copy matches directly.
+    // Feed copy matches directly — even feeds past the initial 6-card cap.
     fireEvent.change(searchInput, { target: { value: 'parkour archive' } })
     expect(cardPresent('feed-card-wayback-zombie-fit')).toBe(true)
 
     // No matches → empty state with a clear-filters escape hatch
     fireEvent.change(searchInput, { target: { value: 'nonexistent-query-xyz' } })
     expect(screen.getByText(/No feeds match/i)).toBeTruthy()
-    fireEvent.click(screen.getByTestId('jump-clear-filters'))
+    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_CLEAR_FILTERS))
     expect(cardPresent('feed-card-sport-crossfit')).toBe(true)
   })
 
@@ -214,15 +189,13 @@ describe('TourJumpSection', () => {
     expect(screen.queryByTestId('feed-card-local-notebook-core-dashboards')).toBeNull()
   })
 
-  it('name sort reorders the cards inside both rows', () => {
+  it('name sort reorders the cards inside the static grid', () => {
     renderSection()
 
-    fireEvent.click(screen.getByTestId('jump-filters-toggle'))
+    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_SHOW_ALL))
+    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE))
     fireEvent.click(screen.getByTestId('package-sort-name'))
-    const expected = feedCardIds()
-    const half = Math.ceil(expected.length / 2)
-    expect(cardIds(copyEl('jump-row-a'))).toEqual(expected.slice(0, half))
-    expect(cardIds(copyEl('jump-row-b'))).toEqual(expected.slice(half))
+    expect(cardIds(screen.getByTestId(TEST_IDS.tour.JUMP_FEED_GRID))).toEqual(feedCardIds())
   })
 
   it('imports a SEED: syncs it, subscribes it, and reports the outcome on the card', async () => {
@@ -248,6 +221,7 @@ describe('TourJumpSection', () => {
     await waitFor(() => {
       expect(screen.getByTestId('feed-card-sport-crossfit-status').getAttribute('role')).toBe('alert')
     })
+
     fireEvent.click(screen.getByTestId('feed-card-sport-hyrox-import'))
     await waitFor(() => {
       expect(screen.getByTestId('feed-card-sport-hyrox-status').getAttribute('role')).toBe('alert')
@@ -266,26 +240,18 @@ describe('TourJumpSection', () => {
     await waitFor(() => {
       expect(screen.getByText('Importing')).toBeTruthy()
     })
-    screen.getByTestId('feed-card-sport-hyrox-import')
-  })
-
-  it('mobile renders the same cards in one alternating row', () => {
-    mockMedia(false)
-    renderSection()
-    expect(screen.queryByTestId('jump-row-a')).toBeNull()
-    expect(screen.queryByTestId('jump-row-b')).toBeNull()
-    expect(cardIds(copyEl('jump-row-mobile'))).toEqual(feedCardIds())
+    expect((screen.getByTestId('feed-card-sport-hyrox-import') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('filters by subscribed only and by feed', () => {
     renderSection()
-    fireEvent.click(screen.getByTestId('jump-filters-toggle'))
-    // Default: subscribedOnly is false, all seeds shown
+    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE))
+    // Default: subscribedOnly is false, initial feeds shown
     expect(screen.getByTestId('feed-card-sport-crossfit')).toBeTruthy()
     expect(screen.getByTestId('feed-card-sport-swimming')).toBeTruthy()
 
     // Filter by seed source: only CrossFit should appear
-    const seedSelect = screen.getByTestId('filter-feed-source')
+    const seedSelect = screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)
     fireEvent.change(seedSelect, { target: { value: 'sport-crossfit' } })
     expect(screen.getByTestId('feed-card-sport-crossfit')).toBeTruthy()
     expect(screen.queryByTestId('feed-card-sport-swimming')).toBeNull()
@@ -295,12 +261,12 @@ describe('TourJumpSection', () => {
     expect(screen.getByTestId('feed-card-sport-swimming')).toBeTruthy()
 
     // Enable subscribed only when nothing is subscribed -> shows empty state
-    const subCheckbox = screen.getByTestId('filter-subscribed-only')
+    const subCheckbox = screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)
     fireEvent.click(subCheckbox)
-    expect(screen.getByTestId('jump-empty')).toBeTruthy()
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_EMPTY)).toBeTruthy()
     expect(screen.queryAllByTestId('feed-card-sport-crossfit')).toHaveLength(0)
 
-    // Uncheck subscribed only -> all feeds visible again
+    // Uncheck subscribed only -> feeds visible again
     fireEvent.click(subCheckbox)
     expect(screen.queryAllByTestId('feed-card-sport-crossfit').length).toBeGreaterThan(0)
   })
@@ -309,26 +275,26 @@ describe('TourJumpSection', () => {
     renderSection()
 
     // Collapsed by default: search visible, advanced controls absent.
-    const toggle = screen.getByTestId('jump-filters-toggle')
+    const toggle = screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(toggle.getAttribute('aria-controls')).toBe('jump-filters-panel')
-    expect(screen.getByTestId('package-search-input')).toBeTruthy()
-    expect(screen.queryByTestId('filter-subscribed-only')).toBeNull()
-    expect(screen.queryByTestId('filter-feed-source')).toBeNull()
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_SEARCH_INPUT)).toBeTruthy()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeNull()
     expect(screen.queryByTestId('package-sort-updated')).toBeNull()
 
     // Expanding reveals the advanced controls and updates the announcement.
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByTestId('jump-filters-panel')).toBeTruthy()
-    expect(screen.getByTestId('filter-subscribed-only')).toBeTruthy()
-    expect(screen.getByTestId('filter-feed-source')).toBeTruthy()
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_PANEL)).toBeTruthy()
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)).toBeTruthy()
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeTruthy()
     expect(screen.getByTestId('package-sort-updated')).toBeTruthy()
 
     // Collapsing again hides them.
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByTestId('filter-feed-source')).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeNull()
   })
 
   it('toggles individual notebook subscription and updates chip state', () => {
@@ -344,16 +310,16 @@ describe('TourJumpSection', () => {
 
   it('offers Clear filters when subscribed-only and feed filter yield an empty feed list', () => {
     renderSection()
-    fireEvent.click(screen.getByTestId('jump-filters-toggle'))
-    fireEvent.change(screen.getByTestId('filter-feed-source'), { target: { value: 'sport-crossfit' } })
-    fireEvent.click(screen.getByTestId('filter-subscribed-only'))
+    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE))
+    fireEvent.change(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE), { target: { value: 'sport-crossfit' } })
+    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED))
 
-    expect(screen.getByTestId('jump-empty')).toBeTruthy()
-    const clearBtn = screen.getByTestId('jump-clear-filters')
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_EMPTY)).toBeTruthy()
+    const clearBtn = screen.getByTestId(TEST_IDS.tour.JUMP_CLEAR_FILTERS)
     expect(clearBtn).toBeTruthy()
 
     fireEvent.click(clearBtn)
-    expect(screen.queryByTestId('jump-empty')).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_EMPTY)).toBeNull()
     expect(screen.getByTestId('feed-card-sport-crossfit')).toBeTruthy()
   })
 })
