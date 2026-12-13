@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { EditorView } from '@codemirror/view';
 import { NoteEditor } from '@/components/organisms/editor/NoteEditor';
+import { EditorErrorBoundary } from '@/components/organisms/editor/EditorErrorBoundary';
+import { useNoteDraft } from '../hooks/useNoteDraft';
+import { notePersistence } from '@/services/persistence';
 import { setupPlaygroundTestHost, type PlaygroundHostHandle } from '@/testing/host';
 
 let host: PlaygroundHostHandle;
@@ -198,5 +202,169 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
     expect(viewRef.state.doc.toString()).toBe(content);
     expect(screen.queryByDisplayValue('stale_draft')).toBeNull();
     expect(screen.queryByLabelText('New property key')).toBeNull();
+  });
+
+  it('WW-258: survives rapid multi-line typing bursts inside a time block with useNoteDraft without React #185 loop or lost lines', async () => {
+    const initialDoc = '# Daily Session\n\n```time\nTimer: 10:00\n```\n';
+    const savedContents: string[] = [];
+    let rev = 1;
+    const saveSpy = vi.spyOn(notePersistence, 'saveNote').mockImplementation(async (input) => {
+      savedContents.push(input.rawContent);
+      rev += 1;
+      return {
+        id: input.noteId,
+        title: input.metadata?.title ?? 'Daily Session',
+        rawContent: input.rawContent,
+        blocks: input.blocks ?? {},
+        sourceRevision: rev,
+        createdAt: 1,
+        updatedAt: Date.now(),
+        targetDate: 1,
+        tags: [],
+        schemaVersion: 1,
+      };
+    });
+
+    const consoleErrors: string[] = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      consoleErrors.push(args.map(String).join(' '));
+      origError(...args);
+    };
+
+    let editorView: EditorView | undefined;
+    let flushRef: (() => Promise<void>) | undefined;
+    let renderCount = 0;
+
+    function WiredNotePage() {
+      renderCount += 1;
+      const [entry, setEntry] = useState<{
+        id: string;
+        rawContent: string;
+        blocks: Record<string, any>;
+        sourceRevision: number;
+      }>({
+        id: 'ww-258-note',
+        rawContent: initialDoc,
+        blocks: {},
+        sourceRevision: 0,
+      });
+
+      const draft = useNoteDraft({
+        noteId: entry.id,
+        initialContent: entry.rawContent,
+        initialBlocks: entry.blocks,
+        initialRevision: entry.sourceRevision,
+        onExternalChange: (nextContent) => {
+          setEntry((prev) => ({ ...prev, rawContent: nextContent }));
+        },
+        onSavedRecord: (saved) => {
+          setEntry((prev) => ({
+            ...prev,
+            rawContent: saved.rawContent,
+            blocks: saved.blocks,
+            sourceRevision: saved.sourceRevision,
+          }));
+        },
+      });
+      flushRef = draft.flush;
+
+      return (
+        <NoteEditor
+          value={draft.content}
+          onChange={draft.onSourceMutate}
+          onBlur={draft.onBlur}
+          onIdentityChange={draft.onIdentityChange}
+          onSaved={draft.accept}
+          onSaveRequest={draft.flush}
+          onCommitChange={draft.flush}
+          onCursorPositionChange={draft.onLineChange}
+          noteId={entry.id}
+          noteBlocks={draft.committedBlocks}
+          sourceRevision={draft.committedRevision}
+          enablePreview
+          enableLinting
+          onViewCreated={(v) => {
+            editorView = v;
+          }}
+        />
+      );
+    }
+
+    try {
+      const { container } = render(<WiredNotePage />);
+      expect(editorView).toBeTruthy();
+
+      const insertAt = initialDoc.indexOf('Timer: 10:00') + 'Timer: 10:00'.length;
+      act(() => {
+        editorView!.dispatch({ selection: { anchor: insertAt } });
+        editorView!.focus();
+      });
+
+      const burst = '\n15 Kettlebell Swings (24kg)\n400m Run\nCooldown: easy spin 5min';
+      for (const ch of burst) {
+        act(() => {
+          const head = editorView!.state.selection.main.head;
+          editorView!.dispatch({
+            changes: { from: head, to: head, insert: ch },
+            selection: { anchor: head + 1 },
+            userEvent: 'input.type',
+          });
+          // Simulate browser scroll/layout events interleaved with typing
+          window.dispatchEvent(new Event('scroll'));
+        });
+      }
+
+      await act(async () => {
+        await flushRef?.();
+      });
+
+      expect(container.querySelector('.cm-editor')).toBeTruthy();
+      const doc = editorView!.state.doc.toString();
+      expect(doc).toContain('15 Kettlebell Swings (24kg)');
+      expect(doc).toContain('400m Run');
+      expect(doc).toContain('Cooldown: easy spin 5min');
+      expect(savedContents.at(-1)).toContain('Cooldown: easy spin 5min');
+      expect(saveSpy).toHaveBeenCalled();
+      expect(renderCount).toBeLessThan(200);
+      expect(
+        consoleErrors.filter((e) =>
+          /Maximum update depth exceeded|Minified React error #185|Too many re-renders/i.test(e),
+        ),
+      ).toEqual([]);
+    } finally {
+      console.error = origError;
+    }
+  });
+
+  it('EditorErrorBoundary isolates render errors with recovery UI and allows retry', () => {
+    let shouldThrow = true;
+    const onError = vi.fn();
+    const origError = console.error;
+    console.error = () => {};
+
+    function ExplodingEditor() {
+      if (shouldThrow) {
+        throw new Error('Simulated editor crash');
+      }
+      return <div data-testid="editor-recovered">Editor OK</div>;
+    }
+
+    try {
+      render(
+        <EditorErrorBoundary onError={onError}>
+          <ExplodingEditor />
+        </EditorErrorBoundary>,
+      );
+
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(onError).toHaveBeenCalledTimes(1);
+
+      shouldThrow = false;
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+      expect(screen.getByTestId('editor-recovered')).toBeTruthy();
+    } finally {
+      console.error = origError;
+    }
   });
 });
