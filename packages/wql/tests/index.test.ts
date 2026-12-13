@@ -90,7 +90,7 @@ describe('@bitcobblers/wod-wiki-wql public surface', () => {
     const doc: DashboardDocument = buildDashboardDocument(sections, meta);
     expect(doc.isDashboard).toBe(true);
     expect(doc.title).toBe('My Dashboard');
-    expect(doc.widgets.length).toBeGreaterThanOrEqual(1);
+    expect(doc.widgets).toHaveLength(0);
   });
 
   it('exports QueryService with injectable stores and zero default DB imports', async () => {

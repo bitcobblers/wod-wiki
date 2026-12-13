@@ -33,13 +33,19 @@ slug: conditioning-trends
 # Conditioning Trends
 `;
 
-describe('QueryToDashboardDialog — prebuilt Clone & add', () => {
-  let clonedSlugs: string[] = [];
-  let updatedContent = '';
+import { buildDashboardScaffold, type DashboardScaffoldOptions, type WidgetSpec } from '@bitcobblers/wod-wiki-wql';
+
+describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
+  let createdCalls: Array<{ title?: string; options?: DashboardScaffoldOptions }> = [];
+  let clonedCalls: Array<{ slug: string; rawContent: string; extraWidgets?: WidgetSpec[] }> = [];
+  let appendedCalls: Array<{ target: string; spec: WidgetSpec }> = [];
+  let updateCalls = 0;
 
   beforeEach(() => {
-    clonedSlugs = [];
-    updatedContent = '';
+    createdCalls = [];
+    clonedCalls = [];
+    appendedCalls = [];
+    updateCalls = 0;
 
     spyOn(seedContentModule, 'useSeedContent').mockReturnValue({
       'markdown/dashboards/conditioning-trends.md': PREBUILT_RAW,
@@ -54,12 +60,22 @@ describe('QueryToDashboardDialog — prebuilt Clone & add', () => {
       stages: { selected: 1, buckets: 1, aggregated: 1, groups: 1 },
       matched: [],
     } as unknown as QueryResult);
-    spyOn(dashboardNotes, 'cloneDashboard').mockImplementation((async (slug, rawContent) => {
-      clonedSlugs.push(slug);
-      return { id: `clone-${slug}`, rawContent };
+    spyOn(dashboardNotes, 'createDashboard').mockImplementation((async (title?: string, options?: DashboardScaffoldOptions) => {
+      createdCalls.push({ title, options });
+      const rawContent = buildDashboardScaffold(title ?? 'My Dashboard', options);
+      return { id: 'dash-new', slug: 'my-board', rawContent };
+    }) as never);
+    spyOn(dashboardNotes, 'cloneDashboard').mockImplementation((async (slug, rawContent, titleOrOptions) => {
+      const extraWidgets = typeof titleOrOptions === 'object' ? titleOrOptions?.extraWidgets : undefined;
+      clonedCalls.push({ slug, rawContent, extraWidgets });
+      return { id: `clone-${slug}`, slug, rawContent };
+    }) as never);
+    spyOn(dashboardNotes, 'appendWidgetToDashboard').mockImplementation((async (target, spec) => {
+      appendedCalls.push({ target, spec });
+      return { id: 'dash-existing', slug: target, rawContent: '' };
     }) as never);
     spyOn(journalNotes, 'update').mockImplementation((async (note, rawContent) => {
-      updatedContent = rawContent;
+      updateCalls += 1;
       return { ...note, rawContent };
     }) as never);
   });
@@ -69,7 +85,34 @@ describe('QueryToDashboardDialog — prebuilt Clone & add', () => {
     mock.restore();
   });
 
-  it('clones a prebuilt seed dashboard and appends the composed widget', async () => {
+  it('creates a new dashboard in one atomic write containing only the saved widget (no Weekly Trend)', async () => {
+    const onOpenChange = mock(() => {});
+    render(
+      <MemoryRouter>
+        <QueryToDashboardDialog
+          open
+          onOpenChange={onOpenChange}
+          initialQuery="sum:totalVolume{} by {week}"
+          subsetQuery={null}
+        />
+      </MemoryRouter>,
+    );
+
+    const newTitleInput = await screen.findByTestId('dashboard-new-title');
+    fireEvent.change(newTitleInput, { target: { value: 'Volume Focus' } });
+    fireEvent.change(screen.getByTestId('widget-composer-title'), { target: { value: 'Saved Volume' } });
+    fireEvent.click(screen.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY));
+
+    await waitFor(() => expect(createdCalls).toHaveLength(1));
+    expect(createdCalls[0]?.title).toBe('Volume Focus');
+    expect(createdCalls[0]?.options?.widgets).toHaveLength(1);
+    expect(createdCalls[0]?.options?.widgets?.[0]?.title).toBe('Saved Volume');
+    expect(createdCalls[0]?.options?.widgets?.[0]?.wql).toBe('sum:totalVolume{} by {week}');
+    expect(updateCalls).toBe(0);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('clones a prebuilt seed dashboard with the composed widget in one atomic write', async () => {
     const onOpenChange = mock(() => {});
     render(
       <MemoryRouter>
@@ -87,9 +130,11 @@ describe('QueryToDashboardDialog — prebuilt Clone & add', () => {
 
     fireEvent.click(screen.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY));
 
-    await waitFor(() => expect(clonedSlugs).toEqual(['conditioning-trends']));
-    expect(updatedContent).toContain('```query');
-    expect(updatedContent).toContain('sum:totalVolume{} by {week}');
+    await waitFor(() => expect(clonedCalls).toHaveLength(1));
+    expect(clonedCalls[0]?.slug).toBe('conditioning-trends');
+    expect(clonedCalls[0]?.extraWidgets).toHaveLength(1);
+    expect(clonedCalls[0]?.extraWidgets?.[0]?.wql).toBe('sum:totalVolume{} by {week}');
+    expect(updateCalls).toBe(0);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

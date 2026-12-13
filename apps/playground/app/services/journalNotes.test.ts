@@ -56,6 +56,7 @@ class MemoryNotePersistence implements Pick<INotePersistence, 'createNote' | 'ge
       sourceRevision: (current.sourceRevision ?? 1) + (mutation.rawContent !== undefined && mutation.rawContent !== current.rawContent ? 1 : 0),
       blocks: mutation.blocks ?? current.blocks,
       title: mutation.metadata?.title ?? current.title,
+      slug: mutation.metadata?.slug ?? current.slug,
       journalDate: mutation.metadata?.journalDate ?? current.journalDate,
     };
     this.notes.set(next.id, next);
@@ -138,6 +139,26 @@ describe('Journal Notes', () => {
     await journalNotes.update(note, '# Changed heading\n\nSome text');
 
     expect(persistence.notes.get(note.id)?.title).toBe('Changed heading');
+  });
+
+  it('forwards explicit title metadata override even when rawContent has no H1', async () => {
+    const persistence = new MemoryNotePersistence();
+    const journalNotes = createJournalNotes({ persistence });
+
+    const note = await journalNotes.create({
+      title: 'Draft Board',
+      type: 'dashboard',
+      rawContent: '---\ndashboard: true\ntitle: Draft Board\nslug: draft-board\n---\n',
+    });
+    const updated = await journalNotes.update(
+      note,
+      '---\ndashboard: true\ntitle: Spring Strength\nslug: spring-strength\n---\n',
+      undefined,
+      { title: 'Spring Strength' },
+    );
+
+    expect(updated.title).toBe('Spring Strength');
+    expect(persistence.notes.get(note.id)?.title).toBe('Spring Strength');
   });
 
   it('rejects an older queued baseline and recovers after a failed write without losing the draft', async () => {

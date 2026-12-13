@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid';
 
-import type { INotePersistence } from '@/services/persistence';
+import type { INotePersistence, NoteMutation } from '@/services/persistence';
 import { notePersistence } from '@/services/persistence';
 import { waitForAllPendingNoteSaves } from '@/services/persistence/pendingNoteSaves';
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider';
@@ -26,12 +26,21 @@ export interface CreateJournalNoteInput {
   notebookIds?: string[];
 }
 
+export type UpdateJournalNoteMetadata = Partial<
+  Pick<NonNullable<NoteMutation['metadata']>, 'title'>
+>;
+
 export interface JournalNotes {
   create(input: CreateJournalNoteInput): Promise<HistoryRecord>;
   getById(noteId: string): Promise<HistoryRecord>;
   resolve(idOrSlug: string): Promise<HistoryRecord>;
   listByDate(journalDate: string): Promise<HistoryRecord[]>;
-  update(note: Pick<HistoryRecord, 'id' | 'rawContent' | 'blocks' | 'sourceRevision'>, rawContent: string, lineage?: Pick<Extract<WidgetOpResult, { ok: true }>, 'changes' | 'retainedBlocks'>): Promise<HistoryRecord>;
+  update(
+    note: Pick<HistoryRecord, 'id' | 'rawContent' | 'blocks' | 'sourceRevision'>,
+    rawContent: string,
+    lineage?: Pick<Extract<WidgetOpResult, { ok: true }>, 'changes' | 'retainedBlocks'>,
+    metadata?: UpdateJournalNoteMetadata,
+  ): Promise<HistoryRecord>;
   moveToDate(noteId: string, journalDate: string): Promise<HistoryRecord>;
   delete(noteId: string): Promise<void>;
 }
@@ -118,9 +127,11 @@ export function createJournalNotes({
       return notes.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
     },
 
-    update(note, rawContent, lineage) {
+    update(note, rawContent, lineage, metadata) {
       const noteId = note.id;
       const heading = normalizeNoteTitle(rawContent.match(/^#\s+(.+)$/m)?.[1]?.trim());
+      const effectiveTitle = metadata?.title !== undefined ? normalizeNoteTitle(metadata.title) : heading;
+      const nextMetadata = effectiveTitle ? { title: effectiveTitle } : undefined;
       const revision = note.sourceRevision;
       if (revision === undefined) return Promise.reject(new Error('Loaded Note source revision is required'));
       let from = 0;
@@ -136,7 +147,7 @@ export function createJournalNotes({
       const blocks = reconcileNoteBlocks(rawContent, { sourceRevision: revision, registeredWidgets: KNOWN_SECTION_WIDGETS, blocks: mapped });
       const write = async () => persistence.mutateNote({ id: noteId }, {
         rawContent, blocks, expectedSourceRevision: revision,
-        metadata: heading ? { title: heading } : undefined,
+        metadata: nextMetadata,
       });
       // Chain onto this note's pending write so a rejection never wedges it.
       const prev = updateQueue.get(noteId) ?? Promise.resolve();

@@ -17,9 +17,9 @@
  *
  * The bare /dashboard route (no slug) is the WQL explorer — a separate page.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
@@ -29,8 +29,15 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   Badge,
+  Button,
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogTitle,
+  Input,
 } from '@bitcobblers/wod-wiki-ui/primitives';
 import { queryService } from '@/services/queryService';
 import { TEST_IDS } from '@/lib/testIds';
@@ -69,6 +76,7 @@ import {
   type WidgetOpResult,
   buildDashboardDocument,
   defaultTokenValues,
+  normalizeDashboardTitle,
   setDashboardTokenValue,
   extractNoteWqlOverride,
   type DashboardWidget as ModelWidget,
@@ -80,7 +88,7 @@ import {
   updateWidget,
 } from '@bitcobblers/wod-wiki-wql';
 import { useDashboardSource } from '../../hooks/useDashboards';
-import { analyticsExplorerPath, dashboardsPath, sessionDetailPath } from '../../lib/routes';
+import { analyticsExplorerPath, dashboardsPath, dashboardViewPath, sessionDetailPath } from '../../lib/routes';
 import { clearContextualPageSources, setContextualPageSources } from '@/services/queryService';
 import { useNav, type L3ActionItem } from '../../nav/NavContext';
 import type { NavItemL3 } from '../../nav/navTypes';
@@ -229,10 +237,61 @@ export function DashboardViewPage() {
   const handleDeleteDashboard = useCallback(async () => {
     if (!source?.editable || !source.noteId) return;
     await dashboardNotes.deleteDashboard(source.noteId);
-    notifyDashboardsChanged();
     setConfirmDeleteOpen(false);
     void navigate(dashboardsPath());
   }, [source, navigate]);
+
+  // WW-254: accessible rename dialog for user-created dashboards.
+  const resolvedTitle = document?.title || source?.title || '';
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const openRenameDialog = useCallback(() => {
+    if (!source?.editable) return;
+    setRenameValue(resolvedTitle);
+    setRenameError(null);
+    setRenameOpen(true);
+  }, [source?.editable, resolvedTitle]);
+
+  const handleConfirmRename = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!source?.editable || !source.noteId || renaming) return;
+      const normalized = normalizeDashboardTitle(renameValue);
+      if (!normalized) {
+        setRenameError('Dashboard title cannot be empty.');
+        return;
+      }
+      setRenaming(true);
+      setRenameError(null);
+      try {
+        const renamed = await dashboardNotes.renameDashboard(source.noteId, normalized);
+        setRenameOpen(false);
+        if (renamed.slug !== source.slug) {
+          void navigate(dashboardViewPath(renamed.slug), { replace: true });
+        } else {
+          setRefreshKey((k) => k + 1);
+        }
+      } catch (err) {
+        setRenameError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setRenaming(false);
+      }
+    },
+    [source, renaming, renameValue, navigate],
+  );
+
+  // Keep browser tab title synced with the resolved dashboard title.
+  useEffect(() => {
+    if (!resolvedTitle) return;
+    const prevTitle = globalThis.document.title;
+    globalThis.document.title = `Wod.Wiki - ${resolvedTitle}`;
+    return () => {
+      globalThis.document.title = prevTitle;
+    };
+  }, [resolvedTitle]);
+
   const [cloning, setCloning] = useState(false);
   const cloningRef = useRef(false);
   const handleClone = useCallback(async () => {
@@ -241,7 +300,6 @@ export function DashboardViewPage() {
     setCloning(true);
     try {
       await dashboardNotes.cloneDashboard(source.slug, source.rawContent, source.title);
-      notifyDashboardsChanged();
       setRefreshKey((k) => k + 1); // re-resolve → vault clone shadows the seed
       setEditMode(true);
       toast({
@@ -277,8 +335,8 @@ export function DashboardViewPage() {
   }, [outline.items, setL3Items]);
 
   // L3 Slot 3 ("Actions"): grouped Edit/Done (editable vault boards ONLY — never
-  // shown on read-only prebuilt boards), Add widget, Clone to vault (prebuilt),
-  // Copy link, and separated red Danger Delete dashboard.
+  // shown on read-only prebuilt boards), Add widget, Rename dashboard,
+  // Clone to vault (prebuilt), Copy link, and separated red Danger Delete dashboard.
   useEffect(() => {
     const actions: GroupedL3ActionItem[] = [
       ...(source?.editable
@@ -300,6 +358,14 @@ export function DashboardViewPage() {
                 setEditMode(true);
                 setComposer({ mode: 'add', expectedRaw: source.rawContent });
               },
+            },
+            {
+              id: 'helpful-rename-dashboard',
+              label: 'Rename dashboard',
+              icon: Pencil,
+              testId: TEST_IDS.L3_DASHBOARD_RENAME,
+              group: 'author' as const,
+              onRun: openRenameDialog,
             },
             {
               id: 'helpful-copy-link',
@@ -340,7 +406,7 @@ export function DashboardViewPage() {
     ];
     setL3Actions?.(actions as L3ActionItem[]);
     return () => setL3Actions?.([]);
-  }, [editMode, cloning, source, handleClone, handleCopyLink, setL3Actions]);
+  }, [editMode, cloning, source, openRenameDialog, handleClone, handleCopyLink, setL3Actions]);
 
   // Outline clicks scroll and flash. The component `document` (parsed
   // DashboardDocument) shadows the DOM global here — hence globalThis.
@@ -605,8 +671,25 @@ export function DashboardViewPage() {
         <StickyPageHeader
           id={TITLE_ANCHOR}
           parent={{ label: 'Dashboards', to: dashboardsPath() }}
-          title={document?.title || source.title}
-          titleAccessory={!editable ? <Badge variant="secondary">Prebuilt</Badge> : undefined}
+          title={resolvedTitle}
+          titleAccessory={
+            editable ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={openRenameDialog}
+                aria-label="Rename dashboard"
+                title="Rename dashboard"
+                data-testid={TEST_IDS.DASHBOARD_HEADER_RENAME_BTN}
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Badge variant="secondary">Prebuilt</Badge>
+            )
+          }
           queryBar={
             !isMobile ? (
               <div className="flex min-w-0 flex-1 items-center gap-2 text-xs" data-testid="dashboard-scope-query-bar">
@@ -672,6 +755,14 @@ export function DashboardViewPage() {
             </button>
             <button
               type="button"
+              data-testid={TEST_IDS.RENAME_DASHBOARD_BUTTON}
+              onClick={openRenameDialog}
+              className="flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+            >
+              <Pencil size={13} /> Rename dashboard
+            </button>
+            <button
+              type="button"
               data-testid="delete-dashboard-button"
               onClick={() => setConfirmDeleteOpen(true)}
               className="flex items-center gap-1.5 rounded-lg border border-destructive/40 px-4 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
@@ -694,6 +785,39 @@ export function DashboardViewPage() {
               refreshKey={refreshKey + dataRefreshKey}
               onChanged={() => setDataRefreshKey((k) => k + 1)}
             />
+          </div>
+        )}
+
+        {editable && document && document.widgets.length === 0 && (
+          <div
+            data-testid={TEST_IDS.DASHBOARD_EMPTY_STATE}
+            className="mb-6 flex flex-col items-start gap-3 rounded-xl border border-dashed border-border bg-muted/20 p-6"
+          >
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-foreground">This dashboard has no widgets yet</h2>
+              <p className="text-xs text-muted-foreground">
+                Add a query widget directly or explore metrics to build one from your workout history.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setEditMode(true);
+                  setComposer({ mode: 'add', expectedRaw: source.rawContent });
+                }}
+              >
+                <Plus className="size-3.5 mr-1.5" aria-hidden="true" />
+                Add widget
+              </Button>
+              <Link
+                to={analyticsExplorerPath()}
+                className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors no-underline"
+              >
+                Explore metrics
+              </Link>
+            </div>
           </div>
         )}
 
@@ -731,6 +855,74 @@ export function DashboardViewPage() {
 
         </div>
       </div>
+      {editable && (
+        <Dialog
+          open={renameOpen}
+          onOpenChange={(open) => {
+            if (!renaming) {
+              setRenameOpen(open);
+              if (!open) setRenameError(null);
+            }
+          }}
+        >
+          <DialogBackdrop />
+          <DialogContent
+            data-testid={TEST_IDS.DASHBOARD_RENAME_DIALOG}
+            className="max-w-md bg-popover text-popover-foreground border border-border"
+          >
+            <form onSubmit={(e) => void handleConfirmRename(e)} className="space-y-4">
+              <DialogHeader>
+                <DialogTitle>Rename dashboard</DialogTitle>
+                <DialogDescription>
+                  Update the display title for &ldquo;{resolvedTitle || 'Untitled dashboard'}&rdquo;.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-1.5">
+                <label htmlFor="dashboard-rename-title-input" className="block text-xs font-medium text-foreground">
+                  Title
+                </label>
+                <Input
+                  id="dashboard-rename-title-input"
+                  type="text"
+                  value={renameValue}
+                  onValueChange={setRenameValue}
+                  disabled={renaming}
+                  autoFocus
+                  placeholder="Enter dashboard title…"
+                  aria-label="Dashboard title"
+                  data-testid={TEST_IDS.DASHBOARD_RENAME_INPUT}
+                />
+              </div>
+              {renameError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {renameError}
+                </p>
+              )}
+              <DialogFooter className="gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={renaming}
+                  onClick={() => {
+                    setRenameOpen(false);
+                    setRenameError(null);
+                  }}
+                  data-testid={TEST_IDS.DASHBOARD_RENAME_CANCEL}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={renaming || !normalizeDashboardTitle(renameValue)}
+                  data-testid={TEST_IDS.DASHBOARD_RENAME_SUBMIT}
+                >
+                  {renaming ? 'Saving…' : 'Save title'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
       <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
         <AlertDialogBackdrop />
         <AlertDialogContent className="max-w-sm">

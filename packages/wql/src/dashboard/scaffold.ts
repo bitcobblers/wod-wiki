@@ -3,30 +3,64 @@
  * (#907 creation flow, format locked in #899).
  */
 
+import { serializeFrontmatter, type ParsedFrontmatter } from './frontmatter';
+import { renderWidgetGroup, type WidgetSpec } from './noteOps';
+
 export const DEFAULT_DASHBOARD_TITLE = 'New Dashboard';
+
+/** Trim and collapse whitespace runs in a dashboard title. */
+export function normalizeDashboardTitle(title: string): string {
+  return title.trim().replace(/\s+/g, ' ');
+}
+
+/** Resolve an optional dashboard title, falling back to DEFAULT_DASHBOARD_TITLE when blank. */
+export function resolveDashboardTitle(title?: string): string {
+  const normalized = title ? normalizeDashboardTitle(title) : '';
+  return normalized || DEFAULT_DASHBOARD_TITLE;
+}
 
 /** Slugify a dashboard title for route addressing (/dashboard/:slug). */
 export function dashboardSlug(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'dashboard';
 }
 
-export function buildDashboardScaffold(title: string = DEFAULT_DASHBOARD_TITLE): string {
-  return `---
-dashboard: true
-dashboard.active: true
-title: ${title}
-slug: ${dashboardSlug(title)}
-dashboard.metric:
-  - totalVolume
----
+export interface DashboardScaffoldOptions {
+  /** Explicit route slug override (defaults to `dashboardSlug(title)`). */
+  slug?: string;
+  /** Initial widgets to emit in the scaffold body (defaults to empty — no unrequested widgets). */
+  widgets?: readonly WidgetSpec[];
+  /** Explicit `dashboard.<name>` frontmatter tokens (defaults to none). */
+  tokens?: Record<string, string | number | readonly string[]>;
+  /** Whether to stamp `dashboard.active: true` (defaults to `true`). */
+  active?: boolean;
+}
 
-\`\`\`query
-title: Weekly Trend
-description: Weekly volume trend across recorded sessions
-view: timeseries
-query: sum:$metric{} by {week}
-\`\`\`
-`;
+export function buildDashboardScaffold(
+  title: string = DEFAULT_DASHBOARD_TITLE,
+  options?: DashboardScaffoldOptions,
+): string {
+  const resolvedTitle = resolveDashboardTitle(title);
+  const slug = options?.slug?.trim() ? dashboardSlug(options.slug) : dashboardSlug(resolvedTitle);
+  const meta: ParsedFrontmatter['meta'] = {
+    title: resolvedTitle,
+    slug,
+  };
+  if (options?.tokens) {
+    for (const [rawKey, value] of Object.entries(options.tokens)) {
+      const key = rawKey.startsWith('dashboard.') ? rawKey : `dashboard.${rawKey}`;
+      meta[key] = Array.isArray(value) ? [...value] : (value as string | number);
+    }
+  }
+
+  const headerLines = [
+    'dashboard: true',
+    ...(options?.active === false ? [] : ['dashboard.active: true']),
+    ...serializeFrontmatter(meta).split('\n').filter(Boolean),
+  ];
+
+  const widgetBlocks = (options?.widgets ?? []).map((spec) => renderWidgetGroup(spec).join('\n'));
+  const body = widgetBlocks.length > 0 ? `\n${widgetBlocks.join('\n\n')}\n` : '';
+  return `---\n${headerLines.join('\n')}\n---\n${body}`;
 }
 
 export interface WorkoutDashboardScaffoldOptions {

@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { buildDashboardDocument } from '../src/dashboard/model';
 import { parseDashboardNote } from '../src/dashboard/parser';
+import { parseFrontmatter } from '../src/dashboard/frontmatter';
 import {
   appendWidget,
   duplicateWidget,
   moveWidget,
   removeWidget,
+  renameDashboardContent,
   resizeWidget,
+  updateDashboardFrontmatter,
   updateWidget,
   migrateLegacyDashboardBodies,
   widgetBodyLine,
@@ -245,3 +248,66 @@ describe('authored widget occurrence lineage', () => {
     expect(result.note.slice(original.nextFrom, original.nextTo)).toBe('```query:value\r\nsum:tis{}\r\n```');
   });
 });
+
+describe('updateDashboardFrontmatter', () => {
+  it('merges and deletes frontmatter keys while preserving query fences verbatim', () => {
+    const next = updateDashboardFrontmatter(RAW, {
+      slug: 'training-log',
+      'dashboard.active': undefined,
+      'dashboard.range': ['4w', '12w'],
+    });
+    const { meta, body } = parseFrontmatter(next);
+    expect(meta.dashboard).toBe('true');
+    expect(meta.title).toBe('Training');
+    expect(meta.slug).toBe('training-log');
+    expect(meta['dashboard.active']).toBeUndefined();
+    expect(meta['dashboard.range']).toEqual(['4w', '12w']);
+    expect(body).toContain('sum:totalVolume{} rollup:1w');
+    expect(body).toContain('Some prose between widgets stays put.');
+  });
+});
+
+describe('renameDashboardContent', () => {
+  it('updates frontmatter title and slug without injecting a body H1 when absent', () => {
+    const result = renameDashboardContent(RAW, '  Spring   Strength  ');
+    expect(result.title).toBe('Spring Strength');
+    expect(result.slug).toBe('spring-strength');
+    const { meta, body } = parseFrontmatter(result.rawContent);
+    expect(meta.title).toBe('Spring Strength');
+    expect(meta.slug).toBe('spring-strength');
+    expect(body).not.toMatch(/^# /m);
+    expect(body).toContain('## Weekly Volume');
+    expect(body).toContain('sum:totalVolume{} rollup:1w');
+  });
+
+  it('updates an existing leading H1 heading in the body and honors an explicit slug override', () => {
+    const withH1 = `---
+dashboard: true
+title: Old Board
+slug: old-board
+---
+
+# Old Board
+
+## Weekly Volume
+
+\`\`\`query:value
+sum:totalVolume{}
+\`\`\`
+`;
+    const result = renameDashboardContent(withH1, 'New Board', 'new-board-2');
+    expect(result.title).toBe('New Board');
+    expect(result.slug).toBe('new-board-2');
+    const { meta, body } = parseFrontmatter(result.rawContent);
+    expect(meta.title).toBe('New Board');
+    expect(meta.slug).toBe('new-board-2');
+    expect(body).toContain('# New Board');
+    expect(body).not.toContain('# Old Board');
+    expect(body).toContain('## Weekly Volume');
+  });
+
+  it('rejects empty or whitespace-only titles', () => {
+    expect(() => renameDashboardContent(RAW, '   \t\n  ')).toThrow(/empty/i);
+  });
+});
+
