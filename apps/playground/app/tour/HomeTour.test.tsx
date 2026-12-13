@@ -3,8 +3,8 @@
  *
  * Verifies the streamlined home page: heading hero with the 3-phase showcase
  * (Plan It · Time It · Drill Down), desktop peeking carousel and mobile
- * thumb-zone runtime bar below the 3 swipe slides, Library & Community Feeds
- * jump section, offerings + syntax link, and Wod Wiki University footer —
+ * thumb-zone runtime bar below the 3 swipe slides, and 3 sequential sections
+ * (01 Start & Community Feeds, 02 Own Your Data, 03 Guides & Reference) —
  * with the legacy editor preview and Session Insights sections removed.
  */
 
@@ -44,11 +44,15 @@ const homeQuests: Quest[] = [
   { id: 'qs-arrive', label: 'Welcome to WOD Wiki' },
 ]
 
-function installMatchMedia(desktop: boolean) {
+function installMatchMedia(desktop: boolean, reducedMotion = false) {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: (query: string) => ({
-      matches: query.includes('min-width: 1024px') ? desktop : false,
+      matches: query.includes('prefers-reduced-motion')
+        ? reducedMotion
+        : query.includes('min-width: 1024px')
+          ? desktop
+          : false,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -60,8 +64,8 @@ function installMatchMedia(desktop: boolean) {
   })
 }
 
-async function renderHomeTour(desktop = false) {
-  installMatchMedia(desktop)
+async function renderHomeTour(desktop = false, reducedMotion = false) {
+  installMatchMedia(desktop, reducedMotion)
   const result = render(
     <MemoryRouter>
       <NuqsAdapter>
@@ -114,6 +118,38 @@ describe('HomeTour', () => {
     expect(screen.queryByTestId('tour-section-editor')).toBeNull()
     expect(screen.queryByTestId('tour-section-insights')).toBeNull()
     expect(screen.queryByTestId('tour-why-video')).toBeNull()
+  })
+
+  it('renders 3 sequential sections (01, 02, 03) below the hero without dangling bridges or YouTube placeholders', async () => {
+    await renderHomeTour(true)
+    const hero = screen.getByTestId('tour-hero')
+    const section01 = screen.getByTestId('tour-jump-section')
+    const section02 = screen.getByTestId('tour-section-offerings')
+    const section03 = screen.getByTestId('tour-section-university')
+
+    expect(hero.compareDocumentPosition(section01) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(section01.compareDocumentPosition(section02) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(section02.compareDocumentPosition(section03) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    expect(section01.textContent).toContain('01')
+    expect(section02.textContent).toContain('02')
+    expect(section03.textContent).toContain('03')
+    expect(screen.queryByText(/on the syntax page/i)).toBeNull()
+    expect(screen.queryByText(/or keep scrolling/i)).toBeNull()
+    expect(screen.queryByTestId('guide-watch')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Clear my data/i })).toBeNull()
+  })
+
+  it('renders identical section structure when prefers-reduced-motion is enabled', async () => {
+    await renderHomeTour(true, true)
+    const hero = screen.getByTestId('tour-hero')
+    const section01 = screen.getByTestId('tour-jump-section')
+    const section02 = screen.getByTestId('tour-section-offerings')
+    const section03 = screen.getByTestId('tour-section-university')
+
+    expect(hero.compareDocumentPosition(section01) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(section01.compareDocumentPosition(section02) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(section02.compareDocumentPosition(section03) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders the jump section with library and journal exits, no playground exit', async () => {
