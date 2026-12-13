@@ -625,4 +625,156 @@ describe('WW-231: SyncSection Check updates pending guard and completion feedbac
   });
 });
 
+describe('WW-145: SyncSection per-row Sync pending state, progress banner, toast, and Last check refresh', () => {
+  const makeTwoPendingSources = (crossfitCheckedAt: number | null, crossfitUpToDate = false): FeedStatus => ({
+    sources: [
+      {
+        ...mockStatus.sources[1]!,
+        id: 'seed-crossfit',
+        label: 'CrossFit',
+        subscribed: true,
+        offlinePolicy: 'index-only',
+        stored: { version: 1, schema: 10, builtAt: '2026-10-20', importedAt: 1000 },
+        remote: { version: 2, schema: 10, builtAt: '2026-10-21' },
+        upToDate: crossfitUpToDate,
+        checkedAt: crossfitCheckedAt,
+        hasOfflineChunks: true,
+        notebooks: [
+          {
+            id: 'games',
+            label: 'CrossFit Games',
+            chunkId: 'notebook.crossfit-games',
+            count: 10,
+            bytes: 1000,
+            indexBytes: 256,
+            chunkBytes: 4096,
+            imported: false,
+            offlineReady: false,
+            subscribed: true,
+          },
+        ],
+      },
+      {
+        ...mockStatus.sources[1]!,
+        id: 'seed-hyrox',
+        label: 'HYROX',
+        url: 'https://seed.test/hyrox/',
+        subscribed: true,
+        offlinePolicy: 'index-only',
+        stored: { version: 1, schema: 10, builtAt: '2026-10-20', importedAt: 1000 },
+        remote: { version: 2, schema: 10, builtAt: '2026-10-21' },
+        upToDate: false,
+        checkedAt: null,
+        hasOfflineChunks: false,
+        notebooks: [],
+      },
+    ],
+  });
+
+  it('binds explicit aria-busy on row action buttons, shows immediate pending progress without onProgress events, emits toast, and refreshes Last check', async () => {
+    const syncDeferred = Promise.withResolvers<'current'>();
+    const syncSourceSpy = vi.fn(() => syncDeferred.promise);
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(makeTwoPendingSources(null, false))
+      .mockResolvedValueOnce(makeTwoPendingSources(1_760_000_000_000, true));
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+
+    await renderSync({
+      readFeedStatus: readStatusSpy,
+      syncFeedSource: syncSourceSpy as unknown as SyncSectionDeps['syncFeedSource'],
+    });
+
+    const crossfitCard = await screen.findByTestId('feed-source-seed-crossfit');
+    const crossfitSyncBtn = screen.getByTestId('feed-sync-seed-crossfit') as HTMLButtonElement;
+    const hyroxSyncBtn = screen.getByTestId('feed-sync-seed-hyrox') as HTMLButtonElement;
+    const downloadOfflineBtn = screen.getByTestId('feed-download-offline-seed-crossfit') as HTMLButtonElement;
+    const nbOfflineToggleBtn = screen.getByTestId(
+      `${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}notebook.crossfit-games`,
+    ) as HTMLButtonElement;
+
+    // Explicit boolean aria-busy ("false") at rest — never null
+    expect(crossfitSyncBtn.disabled).toBe(false);
+    expect(crossfitSyncBtn.getAttribute('aria-busy')).toBe('false');
+    expect(hyroxSyncBtn.getAttribute('aria-busy')).toBe('false');
+    expect(downloadOfflineBtn.getAttribute('aria-busy')).toBe('false');
+    expect(nbOfflineToggleBtn.getAttribute('aria-busy')).toBe('false');
+    expect(within(crossfitCard).getByTestId('feed-last-check').textContent).toBe('Not checked');
+
+    // Synchronous double-click runs once and locks both rows exclusively
+    await act(async () => {
+      fireEvent.click(crossfitSyncBtn);
+      fireEvent.click(crossfitSyncBtn);
+    });
+
+    expect(syncSourceSpy).toHaveBeenCalledTimes(1);
+    expect(syncSourceSpy).toHaveBeenCalledWith(
+      'seed-crossfit',
+      expect.objectContaining({ force: true, onProgress: expect.any(Function) }),
+    );
+    expect(crossfitSyncBtn.disabled).toBe(true);
+    expect(crossfitSyncBtn.getAttribute('aria-busy')).toBe('true');
+    expect(crossfitSyncBtn.textContent).toContain('Syncing…');
+    expect(hyroxSyncBtn.disabled).toBe(true);
+    expect(hyroxSyncBtn.getAttribute('aria-busy')).toBe('false');
+
+    // Pending progress banner is visible even before any onProgress callback fires
+    const progressBanner = screen.getByTestId('feed-sync-progress');
+    expect(progressBanner.textContent).toContain('Syncing…');
+    expect(screen.getByTestId('feed-sync-live-status').textContent).toContain('Syncing…');
+
+    await act(async () => {
+      syncDeferred.resolve('current');
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(within(screen.getByTestId('feed-source-seed-crossfit')).getByTestId('feed-last-check').textContent).not.toBe('Not checked');
+    });
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'CrossFit is up to date',
+      }),
+    );
+    expect(hyroxSyncBtn.disabled).toBe(false);
+    expect(hyroxSyncBtn.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('catches thrown sync errors, announces destructive toast, refreshes Last check in finally, and restores idle aria state', async () => {
+    const syncSourceSpy = vi.fn().mockRejectedValue(new Error('Manifest 503'));
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(makeTwoPendingSources(null, false))
+      .mockResolvedValueOnce(makeTwoPendingSources(1_760_000_123_000, false));
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+
+    await renderSync({
+      readFeedStatus: readStatusSpy,
+      syncFeedSource: syncSourceSpy as unknown as SyncSectionDeps['syncFeedSource'],
+    });
+
+    const crossfitSyncBtn = await screen.findByTestId('feed-sync-seed-crossfit') as HTMLButtonElement;
+
+    await act(async () => {
+      fireEvent.click(crossfitSyncBtn);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(crossfitSyncBtn.disabled).toBe(false);
+    });
+    expect(crossfitSyncBtn.getAttribute('aria-busy')).toBe('false');
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'CrossFit sync failed',
+        description: 'Manifest 503',
+        variant: 'destructive',
+      }),
+    );
+    expect(readStatusSpy).toHaveBeenCalledTimes(2);
+    expect(within(screen.getByTestId('feed-source-seed-crossfit')).getByTestId('feed-last-check').textContent).not.toBe('Not checked');
+  });
+});
+
+
 

@@ -35,6 +35,7 @@ export {
   WodOverlayHost,
   createToaster,
   notifyToast,
+  resetToastDedupeForTests,
   toast,
   useToast,
   type OverlayHostProps,

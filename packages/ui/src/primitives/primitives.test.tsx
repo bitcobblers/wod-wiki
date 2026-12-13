@@ -179,4 +179,94 @@ describe('@bitcobblers/wod-wiki-ui/primitives', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
+
+  test('WW-132: WodOverlayHost separates toast title and description in textContent and keeps title-only toasts clean', async () => {
+    const { act, cleanup } = await import('@testing-library/react');
+    const { toast } = await import('./index');
+    try {
+      render(<WodOverlayHost />);
+
+      act(() => {
+        notifyToast({
+          title: 'Publish / Export failed',
+          description: 'No public notebooks found to publish',
+          variant: 'destructive',
+          dedupeWindowMs: 0,
+        });
+      });
+
+      const titleEl = await screen.findByText('Publish / Export failed');
+      const toastItem = titleEl.closest('li');
+      expect(toastItem).not.toBeNull();
+      expect(toastItem!.textContent).not.toContain('failedNo');
+      expect(toastItem!.textContent).toContain('Publish / Export failed: No public notebooks found to publish');
+
+      act(() => {
+        toast.dismiss();
+      });
+
+      act(() => {
+        notifyToast({
+          title: 'CrossFit is up to date',
+          dedupeWindowMs: 0,
+        });
+      });
+
+      const titleOnly = await screen.findByText('CrossFit is up to date');
+      const titleOnlyItem = titleOnly.closest('li');
+      expect(titleOnlyItem!.textContent).not.toContain('CrossFit is up to date:');
+    } finally {
+      toast.dismiss();
+      cleanup();
+    }
+  });
+
+  test('WW-132: notifyToast deduplicates identical burst toasts within window while allowing distinct messages or dedupeWindowMs: 0', async () => {
+    const { act, cleanup } = await import('@testing-library/react');
+    const { resetToastDedupeForTests, toast } = await import('./index');
+    resetToastDedupeForTests();
+    try {
+      render(<WodOverlayHost />);
+
+      let first!: { id: string; dismiss: () => void };
+      let second!: { id: string; dismiss: () => void };
+      let distinct!: { id: string; dismiss: () => void };
+      let bypassed!: { id: string; dismiss: () => void };
+
+      act(() => {
+        first = notifyToast({
+          title: 'Publish / Export failed',
+          description: 'No public notebooks found to publish',
+          variant: 'destructive',
+          dedupeKey: 'publish-local-feed-error',
+        });
+        second = notifyToast({
+          title: 'Publish / Export failed',
+          description: 'No public notebooks found to publish',
+          variant: 'destructive',
+          dedupeKey: 'publish-local-feed-error',
+        });
+        distinct = notifyToast({
+          title: 'Different notice',
+          description: 'Separate event',
+        });
+        bypassed = notifyToast({
+          title: 'Publish / Export failed',
+          description: 'No public notebooks found to publish',
+          variant: 'destructive',
+          dedupeKey: 'publish-local-feed-error',
+          dedupeWindowMs: 0,
+        });
+      });
+
+      expect(second.id).toBe(first.id);
+      expect(distinct.id).not.toBe(first.id);
+      expect(bypassed.id).not.toBe(first.id);
+      expect(screen.getAllByText('Publish / Export failed')).toHaveLength(2);
+    } finally {
+      toast.dismiss();
+      resetToastDedupeForTests();
+      cleanup();
+    }
+  });
 });

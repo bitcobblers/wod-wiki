@@ -1254,7 +1254,7 @@ export function QueriableStreamView({
     }
   }, [activeNotebookMeta, togglingActiveNotebookPublic])
 
-  const publishFeedAction = useAsyncAction()
+  const publishFeedAction = useAsyncAction({ minPendingMs: 120 })
   const { run: runPublishFeed } = publishFeedAction
   const publishingFeed = publishFeedAction.pending
   const [publishStatusText, setPublishStatusText] = useState('')
@@ -1282,11 +1282,14 @@ export function QueriableStreamView({
         setSavedTick(t => t + 1)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        setPublishStatusText(`Publish / Export failed: ${msg}`)
+        // Destructive toast already announces the error via role="alert" — keep
+        // the polite sr-only status strip clear so failure copy is never emitted twice.
+        setPublishStatusText('')
         toast({
           title: 'Publish / Export failed',
           description: msg,
           variant: 'destructive',
+          dedupeKey: 'publish-local-feed-error',
         })
       }
     })
