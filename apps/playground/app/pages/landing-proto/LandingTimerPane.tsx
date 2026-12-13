@@ -22,7 +22,7 @@ import { VisualStatePanel } from '@/panels/visual-state-panel';
 import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
 
-export interface LandingTimerPaneProps {
+interface LandingTimerPaneProps {
   readonly runtime: IScriptRuntime | null;
   readonly executionStatus: LandingExecutionStatus;
   readonly elapsedTime: number;

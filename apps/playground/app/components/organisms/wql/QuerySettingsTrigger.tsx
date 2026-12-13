@@ -2,7 +2,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
 import { useCloseNavigationDrawer } from '../../../nav/NavigationDrawerContext';
 
-export interface QuerySettingsTriggerProps {
+interface QuerySettingsTriggerProps {
   onOpen: () => void;
 }
 

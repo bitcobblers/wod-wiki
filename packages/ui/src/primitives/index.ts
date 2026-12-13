@@ -78,6 +78,12 @@ export {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control';
+export {
+  RadioCardGroup,
+  type RadioCardGroupProps,
+  type RadioCardOption,
+  type RadioCardOptionRenderState,
+} from './RadioCardGroup';
 export { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 export { DialogFooter, DialogHeader } from './dialog';
 export {

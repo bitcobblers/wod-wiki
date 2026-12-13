@@ -39,7 +39,7 @@ import type { LandingExecutionStatus } from './useLandingRuntime';
 import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
 
-export interface LandingDataPaneProps {
+interface LandingDataPaneProps {
   readonly liveOutputs: readonly IOutputStatement[];
   readonly liveEvents: readonly EventRecord[];
   readonly rowsRun: RowsRun | null;

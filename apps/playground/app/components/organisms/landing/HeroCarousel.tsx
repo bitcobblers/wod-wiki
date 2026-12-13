@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface HeroSlide {
+interface HeroSlide {
   src: string;
   alt: string;
   eyebrow: string;
@@ -22,7 +22,7 @@ export interface HeroSlide {
 
 export const HERO_CAROUSEL_TOKEN = '{{hero-carousel}}';
 
-export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
+const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
     src: '/images/hero/editing.png',
     alt: 'WhiteboardScript editor with live syntax highlighting and inline previews',
@@ -56,7 +56,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   // when a real casting screenshot lands in public/images/hero/.
 ];
 
-export interface HeroCarouselProps {
+interface HeroCarouselProps {
   slides?: HeroSlide[];
   className?: string;
 }

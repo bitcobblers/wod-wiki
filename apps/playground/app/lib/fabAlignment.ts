@@ -11,9 +11,9 @@ import { useEffect, useState } from 'react'
 
 const STORAGE_KEY = 'wodwiki:fabAlignment'
 
-export type FabAlignment = 'right' | 'left'
+type FabAlignment = 'right' | 'left'
 
-export interface FabAlignmentOption {
+interface FabAlignmentOption {
   id: FabAlignment
   label: string
   description: string
@@ -52,11 +52,6 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e: StorageEvent) => {
     if (e.key === STORAGE_KEY) current = validate(e.newValue)
   })
-}
-
-/** Resolved alignment, defaulting to 'right'. */
-export function getFabAlignment(): FabAlignment {
-  return current ?? 'right'
 }
 
 export function setFabAlignment(alignment: FabAlignment): void {

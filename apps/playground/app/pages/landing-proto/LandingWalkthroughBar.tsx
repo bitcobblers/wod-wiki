@@ -10,7 +10,7 @@ import {
 } from './landingExamples';
 import { cn } from '@/lib/utils';
 
-export interface LandingWalkthroughBarProps {
+interface LandingWalkthroughBarProps {
   readonly activeExampleId: string;
   readonly onSelectExample: (exampleId: string) => void;
   readonly activeStepIndex: number;

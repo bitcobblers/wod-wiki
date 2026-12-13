@@ -104,7 +104,7 @@ export const ROUTE_SHORTCUTS_STORAGE_PREFIX = 'wodwiki.routeWqlShortcuts.v1'
 
 // api mode: reads come from the hydrated server rows; LocalStore writes are
 // bypassed (they swallow errors) — flushes go through metaSetPref instead.
-export const routeShortcutsStore = new LocalStore(ROUTE_SHORTCUTS_STORAGE_PREFIX, remotePrefsMode ? metaPrefBackend : undefined)
+const routeShortcutsStore = new LocalStore(ROUTE_SHORTCUTS_STORAGE_PREFIX, remotePrefsMode ? metaPrefBackend : undefined)
 
 /** The built-in landing link (nav-tree label/icon vocabulary). */
 export function defaultLandingShortcut(label: string, icon: string): WqlShortcut {
@@ -414,7 +414,7 @@ export interface ShortcutMatchContext {
   hasExplicitUrlLayout?: boolean
 }
 
-export type ShortcutMatchKind = 'exact' | 'layout-dirty' | 'none'
+type ShortcutMatchKind = 'exact' | 'layout-dirty' | 'none'
 
 /** Order-insensitive WHERE + GROUP BY while negation, windows and pipes
  *  keep their identity: sort the find AST's filter items (and each

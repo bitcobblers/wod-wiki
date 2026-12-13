@@ -25,7 +25,7 @@ import { notebookPath } from '../../lib/routes'
 
 export type NewEntryKind = 'journal' | 'playground' | 'notebook' | 'note' | 'effort' | 'equipment' | 'tag' | 'page'
 
-export interface NewEntryRouteContext {
+interface NewEntryRouteContext {
   defaultKind: NewEntryKind
   notebookSlug?: string
   defaultDate?: string

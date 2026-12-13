@@ -36,7 +36,7 @@ export type LandingExecutionStatus = UseRuntimeExecutionReturn['status'];
 const LANDING_RESULT_ID = 'live:proto-landing';
 const LANDING_NOTE_ID = 'proto:landing';
 
-export interface UseLandingRuntimeResult {
+interface UseLandingRuntimeResult {
   readonly runtime: IScriptRuntime | null;
   readonly status: LandingExecutionStatus;
   readonly elapsedTime: number;

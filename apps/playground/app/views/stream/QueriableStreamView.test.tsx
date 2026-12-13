@@ -1943,6 +1943,8 @@ describe('QueriableStreamView — query truth and retained state', () => {
       createdAt: Date.now(),
     } as Note)
     const subSpy = spyOn(feedSyncModule, 'downloadNotebookOffline').mockResolvedValue('imported')
+    const toastModule = await import('@/hooks/use-toast')
+    const toastSpy = spyOn(toastModule, 'toast')
     try {
       const remoteEntries: Entry[] = [
         {
@@ -1959,8 +1961,14 @@ describe('QueriableStreamView — query truth and retained state', () => {
         },
       ]
       const { engine } = stubEngine(() => remoteEntries)
+      let observedPath = ''
+      const PathProbe = () => {
+        observedPath = useLocation().pathname
+        return null
+      }
       render(
         <MemoryRouter initialEntries={['/notebook/kettlebell-club?feed=peer-kb']}>
+          <PathProbe />
           <QueriableStreamView profile={createNotebookProfile('kettlebell-club')} queryEngine={engine} />
         </MemoryRouter>,
       )
@@ -1989,7 +1997,31 @@ describe('QueriableStreamView — query truth and retained state', () => {
         expect(cloneSpy).toHaveBeenCalledTimes(1)
       })
       expect(cloneSpy.mock.calls[0]![1]).not.toBe('notebook/defaults')
+
+      // WW-155: Clone-to-vault toast must include clickable anchor/action to open the cloned note
+      const cloneToastArg = toastSpy.mock.calls.find(
+        (call) => typeof (call[0] as { title?: unknown })?.title === 'string' && ((call[0] as { title: string }).title.startsWith('Cloned ')),
+      )?.[0] as
+        | {
+            action?: {
+              label?: unknown
+              href?: string
+              onAction?: (event?: unknown) => void
+            }
+          }
+        | undefined
+      expect(cloneToastArg?.action?.label).toBe('Open clone')
+      expect(cloneToastArg?.action?.href).toBe('/note/cloned-note-1')
+      expect(typeof cloneToastArg?.action?.onAction).toBe('function')
+
+      await act(async () => {
+        cloneToastArg?.action?.onAction?.({ preventDefault: () => {} })
+      })
+      await waitFor(() => {
+        expect(observedPath).toBe('/note/cloned-note-1')
+      })
     } finally {
+      toastSpy.mockRestore()
       cloneSpy.mockRestore()
       subSpy.mockRestore()
       resetStorageForTesting()

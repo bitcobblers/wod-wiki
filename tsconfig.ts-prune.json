@@ -1,0 +1,44 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": false,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
+    "types": ["bun-types", "vite/client"],
+    "paths": {
+      "@/*": ["./apps/playground/src/*"]
+    }
+  },
+  "include": [
+    "apps/playground/src/**/*.ts",
+    "apps/playground/src/**/*.tsx",
+    "apps/playground/app/**/*.ts",
+    "apps/playground/app/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "build",
+    "apps/playground/src/services/feed/feed-import-measure.ts",
+    "apps/playground/**/*.test.ts",
+    "apps/playground/**/*.test.tsx",
+    "apps/playground/**/*.spec.ts",
+    "apps/playground/**/*.spec.tsx",
+    "apps/playground/**/*.stories.ts",
+    "apps/playground/**/*.stories.tsx",
+    "apps/playground/**/__tests__/**"
+  ]
+}

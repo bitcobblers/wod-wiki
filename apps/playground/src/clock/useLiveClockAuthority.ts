@@ -31,7 +31,7 @@ import {
   type ClockStatus,
 } from './clockCommands';
 
-export interface LiveClockActions {
+interface LiveClockActions {
   /** Advance to the next segment (Next button semantics). */
   next: () => void;
   /** Start an idle runtime (Ready screen / initial Start). */
@@ -46,7 +46,7 @@ export interface LiveClockActions {
   dismiss?: () => void;
 }
 
-export interface UseLiveClockAuthorityOptions {
+interface UseLiveClockAuthorityOptions {
   runtime: IScriptRuntime | null;
   executionStatus: ClockStatus;
   actions: LiveClockActions;
@@ -59,7 +59,7 @@ export interface UseLiveClockAuthorityOptions {
   hasCapturedWork?: boolean;
 }
 
-export interface LiveClockAuthority {
+interface LiveClockAuthority {
   snapshot: ClockSnapshot | null;
   dispatch: (command: ClockCommand) => boolean;
 }

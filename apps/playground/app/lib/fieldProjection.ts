@@ -42,7 +42,7 @@ export function getEntityLevel(entry: Entry): EntityLevel {
   }
 }
 
-export const NOTE_FIELDS: readonly FieldDefinition[] = [
+const NOTE_FIELDS: readonly FieldDefinition[] = [
   {
     id: 'title',
     label: 'Title',
@@ -90,7 +90,7 @@ export const NOTE_FIELDS: readonly FieldDefinition[] = [
   },
 ]
 
-export const SESSION_FIELDS: readonly FieldDefinition[] = [
+const SESSION_FIELDS: readonly FieldDefinition[] = [
   {
     id: 'title',
     label: 'Title',
@@ -149,7 +149,7 @@ export const SESSION_FIELDS: readonly FieldDefinition[] = [
   },
 ]
 
-export const RESULT_FIELDS: readonly FieldDefinition[] = [
+const RESULT_FIELDS: readonly FieldDefinition[] = [
   {
     id: 'title',
     label: 'Title',
@@ -212,7 +212,7 @@ export const RESULT_FIELDS: readonly FieldDefinition[] = [
   },
 ]
 
-export const SEGMENT_FIELDS: readonly FieldDefinition[] = [
+const SEGMENT_FIELDS: readonly FieldDefinition[] = [
   {
     id: 'splitDuration',
     label: 'Split Duration',

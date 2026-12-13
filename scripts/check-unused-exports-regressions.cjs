@@ -4,7 +4,7 @@ const path = require('path');
 
 const repoRoot = path.resolve(__dirname, '..');
 const TS_PRUNE_PROJECT = 'tsconfig.ts-prune.json';
-const UNUSED_EXPORT_BASELINE = 1631;
+const UNUSED_EXPORT_BASELINE = 1486;
 
 const result = spawnSync('bun', ['x', 'ts-prune', '-p', TS_PRUNE_PROJECT], {
   cwd: repoRoot,

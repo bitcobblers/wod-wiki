@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { usePageQuests, type Quest } from './usePageQuests';
 import type { Sessions } from '@/components/Editor/types';
 
-export interface UseCompletionChallengeArgs {
+interface UseCompletionChallengeArgs {
   pageRoute: string;
   quests: Quest[];
   /** Results of the last finished workout, if any (#945: completion no longer
@@ -11,7 +11,7 @@ export interface UseCompletionChallengeArgs {
   enabled?: boolean;
 }
 
-export interface UseCompletionChallengeResult {
+interface UseCompletionChallengeResult {
   questIds: string[];
 }
 

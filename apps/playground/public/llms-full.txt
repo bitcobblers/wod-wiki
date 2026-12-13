@@ -293,7 +293,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ---
 
-## Portable Domain Tools (28 tools — WebMCP + MCP Server + CLI)
+## Portable Domain Tools (29 tools — WebMCP + MCP Server + CLI)
 
 ### `wod_parse_script` (Tier 0 — script)
 - **Title**: Parse Whiteboard Script
@@ -1260,6 +1260,56 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     },
     "color": {
       "description": "Hex color when kind=\"tag-type\" (e.g. \"#10b981\").",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "slug"
+  ],
+  "additionalProperties": false
+}
+```
+
+### `wod_catalog_delete` (Tier 2 — catalog)
+- **Title**: Delete Catalog Override or Custom Definition
+- **Description**: Remove a Scoped Property Override (`effort`, `equipment`, `tag`, or `tag-type`) from `"global"` (`notebook/custom`) or a writable user Notebook so the slug falls back to its inherited definition. Optionally pass `deleteBaseRecord: true` to also delete a non-built-in user-created `effort` or `equipment` base record. Tier 2 destructive confirmation required.
+- **CLI Equivalent**: `wod catalog delete <kind> <slug> --yes <slug> --json`
+- **Input Schema**:
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "effort",
+        "equipment",
+        "tag",
+        "tag-type"
+      ],
+      "description": "Property definition family to remove an override (or custom base record) for."
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical kebab-case slug (e.g. \"back-squat\", \"barbell\")."
+    },
+    "targetNotebookId": {
+      "description": "Target Notebook scope: defaults to \"global\" (\"notebook/custom\", Global Personal Override) or a writable user Notebook.",
+      "type": "string"
+    },
+    "notebookSlug": {
+      "description": "Optional Notebook slug alias for targetNotebookId.",
+      "type": "string"
+    },
+    "deleteBaseRecord": {
+      "description": "When true for a user-created custom effort/equipment, also removes the canonical base record and base note (rejected for built-in catalog items).",
+      "type": "boolean"
+    },
+    "confirmId": {
+      "description": "Confirmation token matching the slug (or \"<kind>:<slug>\") for Tier 2 destructive execution.",
       "type": "string"
     }
   },

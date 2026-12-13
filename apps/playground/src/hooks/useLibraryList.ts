@@ -211,7 +211,7 @@ export function toLibraryEntries(
 /**
  * Resolve all notes belonging to a notebook slug for Cast drill-down browsing.
  */
-export function resolveCastNotebookNotes(
+function resolveCastNotebookNotes(
     slug: string,
     files: Record<string, string> | null,
     notes: ReadonlyArray<Note> = [],
@@ -239,7 +239,7 @@ export function resolveCastNotebookNotes(
     }));
 }
 
-export interface SubscribedCastLibraryState {
+interface SubscribedCastLibraryState {
     entries: RpcLibraryEntry[];
     getNotesForNotebook: (slug: string) => CastLibraryNoteInput[];
 }

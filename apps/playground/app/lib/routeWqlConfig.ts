@@ -54,13 +54,13 @@ export const ROUTE_WQL_STORAGE_PREFIX = 'wodwiki.routeWql.v1'
 
 // api mode: reads come from the hydrated server rows; writes bypass the
 // error-swallowing LocalStore and flush through metaSetPref instead.
-export const routeWqlStore = new LocalStore(ROUTE_WQL_STORAGE_PREFIX, remotePrefsMode ? metaPrefBackend : undefined)
+const routeWqlStore = new LocalStore(ROUTE_WQL_STORAGE_PREFIX, remotePrefsMode ? metaPrefBackend : undefined)
 
 /** Canonical Where-stored choices — the storage scopes a note surface offers. */
 export const SCOPE_OPTION_VALUES: readonly string[] = WQL_SOURCE_VALUES
 
 /** Every canonical type-option value: singular targets plus storage scopes. */
-export const CANONICAL_TYPE_OPTIONS: readonly string[] = [...WQL_FIND_TARGETS, ...WQL_SOURCE_VALUES]
+const CANONICAL_TYPE_OPTIONS: readonly string[] = [...WQL_FIND_TARGETS, ...WQL_SOURCE_VALUES]
 
 /**
  * Fallback card-arrangement dimensions — the shared vocabulary the per-page

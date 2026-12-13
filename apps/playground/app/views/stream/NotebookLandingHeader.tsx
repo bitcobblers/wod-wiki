@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils'
 export type NotebookExperienceMode = 'wiki' | 'calendar'
 
 export const WIKI_LAYOUTS: readonly LayoutMode[] = ['cards', 'rows', 'feed']
-export const CALENDAR_LAYOUTS: readonly LayoutMode[] = ['agenda', 'planner']
+const CALENDAR_LAYOUTS: readonly LayoutMode[] = ['agenda', 'planner']
 
 /** Maps a stream `LayoutMode` to its ADR 0010 `NotebookExperienceMode`. */
 export function layoutToExperienceMode(layout: LayoutMode): NotebookExperienceMode {
@@ -45,7 +45,7 @@ export function experienceModeDefaultLayout(mode: NotebookExperienceMode): Layou
   return mode === 'calendar' ? 'agenda' : 'cards'
 }
 
-export interface NotebookLandingHeaderProps {
+interface NotebookLandingHeaderProps {
   slug: string
   title: string
   icon?: string

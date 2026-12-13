@@ -52,7 +52,7 @@ import { landingActiveLineExtension } from './LandingMarkdownPane';
 import { resolvePolarityBadge } from './LandingTimerPane';
 import { formatDurationCompact, summarizeOutput } from './LandingDataPane';
 
-export interface LandingMobileDeckProps {
+interface LandingMobileDeckProps {
   readonly activePhase: LandingPhase;
   readonly onSelectPhase: (phase: LandingPhase, fromUser?: boolean) => void;
   readonly onUserInteract: () => void;

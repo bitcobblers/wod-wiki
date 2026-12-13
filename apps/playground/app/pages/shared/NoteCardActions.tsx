@@ -9,7 +9,7 @@ import {
 } from '@bitcobblers/wod-wiki-ui/primitives';
 import type { NoteHelpfulAction } from './useNotePageNav';
 
-export interface NoteCardActionsProps {
+interface NoteCardActionsProps {
   noteId: string;
   noteTitle?: string;
   actions: NoteHelpfulAction[];

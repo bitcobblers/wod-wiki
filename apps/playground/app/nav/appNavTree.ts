@@ -326,6 +326,14 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
               action: { type: 'route', to: ROUTE_PATTERNS.settingsSync },
               isActive: (loc: Location) => loc.pathname === ROUTE_PATTERNS.settingsSync,
             },
+            {
+              id: 'settings-queries',
+              label: 'Saved Queries',
+              level: 2,
+              icon: CodeBracketIcon,
+              action: { type: 'route', to: ROUTE_PATTERNS.settingsQueries },
+              isActive: (loc: Location) => loc.pathname === ROUTE_PATTERNS.settingsQueries,
+            },
           ],
         },
         {

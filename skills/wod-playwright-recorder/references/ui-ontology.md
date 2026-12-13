@@ -74,7 +74,7 @@ await navigator.modelContext.executeTool('ui_navigate', { path: '/day/2099-07-01
 - Notes & Journal: `wod_note_upsert`, `wod_note_get`, `wod_note_list`, `wod_note_delete` (Tier 2), `wod_journal_schedule`
 - Notebooks & Promotion: `wod_notebook_list`, `wod_notebook_create`, `wod_notebook_update`, `wod_notebook_delete` (Tier 2), `wod_note_promote`
 - Sessions & WQL: `wod_session_run`, `wod_session_log`, `wod_session_list`, `wod_wql_query`
-- Catalog, Overrides & Feeds: `wod_catalog_list`, `wod_catalog_upsert`, `wod_override_upsert`, `wod_feed_list`, `wod_feed_sync`, `wod_bundle_export`
+- Catalog, Overrides & Feeds: `wod_catalog_list`, `wod_catalog_upsert`, `wod_catalog_delete`, `wod_override_upsert`, `wod_feed_list`, `wod_feed_sync`, `wod_bundle_export`
 - **Tier 2 Confirmation Gate**: Destructive `wod_*` calls without `confirmId` open Radix `AgentConfirmHost` (`data-testid="agent-confirm-dialog"`).
 
 ---

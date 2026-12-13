@@ -46,7 +46,7 @@ export interface SelectWorkoutItem {
 }
 
 /** The current workout the route resolves to (name + content + category for the shell). */
-export interface CurrentWorkout {
+interface CurrentWorkout {
   name: string
   content: string
   category: string
@@ -73,7 +73,7 @@ export type PageKind =
   | 'library'
   | 'settings'
 /** How the page is wrapped — the `<CanvasPage>` shell vs bare. */
-export interface ShellConfig {
+interface ShellConfig {
   wrap: 'canvas' | 'bare'
   /** Canvas title (canvas branches). */
   title?: string
@@ -100,7 +100,7 @@ export interface RouteViewDeps {
 
 /** Classification flags — consumed by AppContent when hydrating page props
  *  (note, collectionDate, feedItemMatch). */
-export interface RouteFlags {
+interface RouteFlags {
   isPlaygroundRoute: boolean
   effectivePlaygroundId: string | undefined
   /** /day/:date — one day across notebooks. */

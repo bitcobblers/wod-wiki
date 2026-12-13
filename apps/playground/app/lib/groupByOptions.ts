@@ -45,7 +45,7 @@ const LABEL_BY_ID: Record<string, string> = Object.fromEntries(
 )
 
 /** Human label for a dimension id; unknown ids fall back to the id itself. */
-export function groupByDimensionLabel(id: string): string {
+function groupByDimensionLabel(id: string): string {
   return LABEL_BY_ID[id] ?? id
 }
 
@@ -60,7 +60,7 @@ export function groupByDimensionLabel(id: string): string {
  * `alpha-sink-last` — alphabetical, but the "nothing here" bucket (Unassigned,
  * Untagged) sinks to the end instead of sorting among real values.
  */
-export type GroupSortRule =
+type GroupSortRule =
   | 'chronological-desc'
   | 'priority-then-alpha'
   | 'alpha'

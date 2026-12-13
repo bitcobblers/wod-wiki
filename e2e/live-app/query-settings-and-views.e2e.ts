@@ -3,7 +3,6 @@ import type { Page } from '@playwright/test';
 import { expect, test, TEST_IDS } from '../fixtures/playgroundActor';
 import { deleteNoteByRouteId } from '../helpers/wodwikiDb';
 
-const JOURNAL = '/journal';
 const VISIBLE_COMPOSER = '[data-testid="wql-composer-root"]:visible';
 const VISIBLE_STATUS = '[data-testid="stream-query-status"]:visible';
 
@@ -90,9 +89,11 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
       .poll(async () => page.getByTestId(TEST_IDS.PROPERTY_TABLE_GROUP_HEADER).count(), { timeout: 15_000 })
       .toBeGreaterThan(0);
 
-    // 6. Retired /settings/queries redirects to library
+    // 6. WW-209: /settings/queries renders Saved Queries settings panel cleanly
     await app.goto('/settings/queries');
-    await expect(page).toHaveURL(new RegExp(`${JOURNAL}$`));
+    await expect(page).toHaveURL(/\/settings\/queries$/);
+    await expect(page.getByTestId(TEST_IDS.SETTINGS_QUERIES_SECTION)).toBeVisible();
+    await expect(page.getByTestId('query-settings-wql')).toBeVisible();
 
     app.assertCleanConsole();
   });

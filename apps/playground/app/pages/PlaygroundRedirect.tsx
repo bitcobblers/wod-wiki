@@ -57,7 +57,7 @@ const defaultCreatePage = (): Promise<string> =>
  * from minting two notes; the first-note wizard is unaffected (it gates on
  * profile state, not on freshness).
  */
-export interface PlaygroundRedirectDeps {
+interface PlaygroundRedirectDeps {
   /** Mints a fresh playground note; defaults to the real intake over active storage. */
   createPage?: (content: string) => Promise<string>
 }

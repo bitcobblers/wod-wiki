@@ -40,7 +40,7 @@ import { useSeedContent } from '@/services/content/seedContent';
 import { useDashboardList } from '../../hooks/useDashboards';
 import { dashboardNotes } from '../../services/dashboardNotes';
 
-export type WorkoutMeasureId =
+type WorkoutMeasureId =
   | 'totalVolume'
   | 'reps'
   | 'elapsed'
@@ -49,9 +49,9 @@ export type WorkoutMeasureId =
   | 'sessionLoad'
   | 'distance';
 
-export type WorkoutVizType = 'timeseries' | 'bar' | 'summary' | 'table' | 'value';
+type WorkoutVizType = 'timeseries' | 'bar' | 'summary' | 'table' | 'value';
 
-export type ComparisonScopeId = 'current' | 'block' | 'notebook' | 'history';
+type ComparisonScopeId = 'current' | 'block' | 'notebook' | 'history';
 
 const VIZ_OPTIONS: readonly { id: WorkoutVizType; label: string; icon: typeof LineChartIcon }[] = [
   { id: 'timeseries', label: 'Trend Line', icon: LineChartIcon },
@@ -193,7 +193,7 @@ function buildWidgetSpec(params: {
   };
 }
 
-export interface AddToDashboardSheetProps {
+interface AddToDashboardSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   context: SessionActionContext | null;
