@@ -108,7 +108,15 @@ import {
 import { deleteSessionFromStorage } from '@bitcobblers/wod-wiki-engine/agent'
 import { clearPendingUnloadResult } from '@/hooks/useWorkbenchServices'
 import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore'
-import { suggestWqlSyntaxHint, wqlFilterKeys, wqlGroupingDimensions } from '@bitcobblers/wod-wiki-wql'
+import { wqlGroupingDimensions } from '@bitcobblers/wod-wiki-wql'
+import {
+  deriveStreamBridgeQueryState,
+  deriveStreamStatusModel,
+  filterSignature,
+  resolveStreamQueryError,
+  userAuthoredFilters,
+  type StreamStatusModel,
+} from './streamStatusModel'
 import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui'
 import { createPortal } from 'react-dom'
 import {
@@ -253,130 +261,48 @@ function feedSyncLabel(event: FeedSyncProgress): string {
   }
 }
 
-/** Stable identity of one parsed filter — key, polarity, and value set. */
-function filterSignature(f: ParsedFindQuery['filters'][number]): string {
-  return `${f.negate ? '!' : ''}${f.key}=${f.values.map(v => `${v.wildcard ? '*' : ''}${v.value}`).sort().join('|')}`
-}
-
-/** The filters a query's AUTHOR wrote. The parser injects the head's scope
- *  and plane type into the same filter list as authored clauses (wql.ts head
- *  injection) and keeps no provenance marker, so the route default is parsed
- *  and its implied filters subtracted as a multiset — a head-injected
- *  `type:feed`/`source:` can then never surface as a removable remedy, while
- *  an authored `text:` clause stays one. */
-function userAuthoredFilters(
-  filters: ParsedFindQuery['filters'],
-  implied: ParsedFindQuery['filters'],
-): ParsedFindQuery['filters'] {
-  const budget: Record<string, number> = {}
-  for (const f of implied) {
-    const sig = filterSignature(f)
-    budget[sig] = (budget[sig] ?? 0) + 1
-  }
-  return filters.filter(f => {
-    const sig = filterSignature(f)
-    const left = budget[sig] ?? 0
-    budget[sig] = left - 1
-    return left <= 0
-  })
-}
-
-const TARGET_NOUNS: Record<string, { singular: string; plural: string }> = {
-  note: { singular: 'note', plural: 'notes' },
-  journal: { singular: 'note', plural: 'notes' },
-  playground: { singular: 'playground', plural: 'playgrounds' },
-  block: { singular: 'block', plural: 'blocks' },
-  effort: { singular: 'effort', plural: 'efforts' },
-  session: { singular: 'session', plural: 'sessions' },
-  segment: { singular: 'segment', plural: 'segments' },
-  event: { singular: 'event', plural: 'events' },
-  notebook: { singular: 'notebook', plural: 'notebooks' },
-  page: { singular: 'page', plural: 'pages' },
-  tag: { singular: 'tag', plural: 'tags' },
-  equipment: { singular: 'equipment item', plural: 'equipment items' },
-  feed: { singular: 'feed', plural: 'feeds' },
-}
-
 const UNDATED_CATALOG_TARGETS = new Set(['equipment', 'tag', 'feed'])
 
 /** Compact query status strip beneath the composer (desktop) / top of the
  *  stream (mobile): calm athlete counts at rest, escalating to full query
  *  diagnostics (`:target`, `matched of total`, `applied/ignored`, advisories,
  *  and syntax hints) when custom filters, advisories, or errors are active. */
-function StreamQueryStatus({
-  error,
-  syntaxHint,
-  target,
-  matched,
-  total,
-  excludedCatalog,
-  excludedPlayground,
-  countsPending,
-  applied,
-  ignored,
-  appliedKeys,
-  ignoredKeys,
-  advisories,
-  groupDims,
-  groupingSource,
-  hasAppliedFilters,
-  isCustomQuery,
-  itemNoun,
-}: {
-  error: string | null
-  /** WW-034 — parse-failure guidance rendered under the invalid-query line. */
-  syntaxHint: string | null
-  target: string | null
-  matched: number
-  total: number
-  excludedCatalog: number
-  excludedPlayground: number
-  countsPending: boolean
-  applied: number
-  ignored: number
-  appliedKeys?: readonly string[]
-  ignoredKeys?: readonly string[]
-  advisories: readonly string[]
-  groupDims: string[]
-  groupingSource: string
-  hasAppliedFilters: boolean
-  isCustomQuery: boolean
-  itemNoun: { singular: string; plural: string }
-}) {
-  const showDiagnostics =
-    Boolean(error) ||
-    hasAppliedFilters ||
-    isCustomQuery ||
-    ignored > 0 ||
-    advisories.length > 0
+function StreamQueryStatus({ model }: { model: StreamStatusModel }) {
+  const {
+    errorDisplay,
+    showDiagnostics,
+    statusTarget,
+    itemNoun,
+    matched,
+    total,
+    countsPending,
+    applied,
+    ignored,
+    filterSummaryText,
+    filterTitle,
+    advisories,
+    groupDims,
+    groupingSource,
+    exclusions,
+  } = model
 
-  const catalogNote = !countsPending && excludedCatalog > 0 ? (
-    <>
+  const exclusionNodes = exclusions.map((item) => (
+    <span key={item.kind} className="inline-flex items-center gap-x-2">
       <span aria-hidden="true">·</span>
       <Link
-        to={ROUTE_PATTERNS.efforts}
-        data-testid={TEST_IDS.STREAM_EXCLUDED_CATALOG}
-        title="Reference catalog records (efforts, equipment, guides, dashboards) are excluded from :note{} by default. Browse Efforts, Equipment, Guides, or Dashboards to view them."
+        to={item.href}
+        data-testid={
+          item.kind === 'catalog'
+            ? TEST_IDS.STREAM_EXCLUDED_CATALOG
+            : TEST_IDS.STREAM_EXCLUDED_PLAYGROUND
+        }
+        title={item.title}
         className="text-muted-foreground hover:text-foreground underline-offset-2 hover:underline tabular-nums transition-colors"
       >
-        {excludedCatalog.toLocaleString()} catalog {excludedCatalog === 1 ? 'item' : 'items'} excluded
+        {item.label}
       </Link>
-    </>
-  ) : null
-
-  const playgroundNote = !countsPending && excludedPlayground > 0 ? (
-    <>
-      <span aria-hidden="true">·</span>
-      <Link
-        to={`${ROUTE_PATTERNS.journal}?q=%3Aplayground%7B%7D`}
-        data-testid={TEST_IDS.STREAM_EXCLUDED_PLAYGROUND}
-        title="Playground and sample notes are excluded from :note{} by default. Use :playground{} or source:playground to view them."
-        className="text-muted-foreground hover:text-foreground underline-offset-2 hover:underline tabular-nums transition-colors"
-      >
-        {excludedPlayground.toLocaleString()} playground/sample {excludedPlayground === 1 ? 'note' : 'notes'} excluded
-      </Link>
-    </>
-  ) : null
+    </span>
+  ))
 
   if (!showDiagnostics) {
     return (
@@ -398,34 +324,10 @@ function StreamQueryStatus({
             </span>
           </>
         )}
-        {catalogNote}
-        {playgroundNote}
+        {exclusionNodes}
       </div>
     )
   }
-
-  const filterSummaryText =
-    applied > 0
-      ? `${applied} ${applied === 1 ? 'filter' : 'filters'} applied${ignored > 0 ? `, ${ignored} ignored` : ''}`
-      : ignored > 0
-        ? `${ignored} ${ignored === 1 ? 'filter' : 'filters'} ignored`
-        : ''
-  const filterTitleParts: string[] = []
-  if (applied > 0) {
-    filterTitleParts.push(
-      appliedKeys?.length
-        ? `Active query filters: ${appliedKeys.join(', ')}`
-        : `${applied} active query ${applied === 1 ? 'filter' : 'filters'}`,
-    )
-  }
-  if (ignored > 0) {
-    filterTitleParts.push(
-      ignoredKeys?.length
-        ? `Ignored for :${target ?? 'note'}: ${ignoredKeys.join(', ')}`
-        : `${ignored} ignored query ${ignored === 1 ? 'filter' : 'filters'}`,
-    )
-  }
-  const filterTitle = filterTitleParts.join('; ') || undefined
 
   return (
     <div
@@ -433,18 +335,18 @@ function StreamQueryStatus({
       data-testid="stream-query-status"
       className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
     >
-      {error ? (
+      {errorDisplay ? (
         <span
           role="alert"
           data-testid="stream-query-error"
           className="inline-flex flex-wrap items-center gap-1 font-semibold text-destructive"
-          title={error}
+          title={errorDisplay.detail}
         >
-          <span>Invalid query — showing previous results</span>
-          <span className="font-mono font-normal opacity-90">({error})</span>
+          <span>{errorDisplay.summary}</span>{' '}
+          <span className="font-mono font-normal opacity-90">({errorDisplay.detail})</span>
         </span>
-      ) : target ? (
-        <span className="font-mono">:{target}</span>
+      ) : statusTarget ? (
+        <span className="font-mono">:{statusTarget}</span>
       ) : null}
       <span aria-hidden="true">·</span>
       <span data-testid="stream-query-counts" className="tabular-nums">
@@ -473,16 +375,15 @@ function StreamQueryStatus({
           </span>
         </>
       )}
-      {catalogNote}
-      {playgroundNote}
+      {exclusionNodes}
       {advisories.map(advisory => (
         <p key={advisory} className="w-full break-words text-warning">
           {advisory}
         </p>
       ))}
-      {error && syntaxHint && (
+      {errorDisplay?.syntaxHint && (
         <p className="w-full break-words text-muted-foreground" data-testid="stream-query-syntax-hint">
-          {syntaxHint}
+          {errorDisplay.syntaxHint}
         </p>
       )}
     </div>
@@ -810,6 +711,33 @@ export function QueriableStreamView({
 
   const effectiveQuery = useMemo(() => plainTextFallbackQuery(query, profile.target) ?? query, [query, profile.target])
   const parsed = useMemo(() => parseQuery(effectiveQuery), [effectiveQuery])
+  const [committedQuery, setCommittedQuery] = useState<string>(() =>
+    !parseQuery(plainTextFallbackQuery(query, profile.target) ?? query).error ? query : profile.defaultWql,
+  )
+  useEffect(() => {
+    setCommittedQuery(
+      !parseQuery(plainTextFallbackQuery(latestQueryRef.current, profile.target) ?? latestQueryRef.current).error
+        ? latestQueryRef.current
+        : profile.defaultWql,
+    )
+  }, [profile.route, profile.defaultWql, profile.target])
+  const queryError = resolveStreamQueryError({
+    defaultWql: profile.defaultWql,
+    draftQuery: query,
+    parsedError: parsed.error,
+    urlQueryError,
+    runtimeQueryError,
+  })
+  const bridgeQueryState = useMemo(
+    () =>
+      deriveStreamBridgeQueryState({
+        defaultWql: profile.defaultWql,
+        draftQuery: query,
+        committedQuery,
+        queryError,
+      }),
+    [profile.defaultWql, query, committedQuery, queryError],
+  )
   const streamBusy =
     loading ||
     queryPending ||
@@ -821,7 +749,9 @@ export function QueriableStreamView({
     return registerActiveStreamBridge({
       route: profile.route,
       defaultQuery: profile.defaultWql,
-      query,
+      query: bridgeQueryState.query,
+      ...(bridgeQueryState.draftQuery !== undefined ? { draftQuery: bridgeQueryState.draftQuery } : {}),
+      ...(bridgeQueryState.queryError ? { queryError: bridgeQueryState.queryError } : {}),
       loading: streamBusy,
       layout,
       availableLayouts,
@@ -856,7 +786,7 @@ export function QueriableStreamView({
       setGroupBy,
       setMonth: handleMonthChange,
     })
-  }, [profile.route, profile.defaultWql, query, streamBusy, layout, availableLayouts, settings.groupBy, urlMonthParam, notebookSlugParam, activeNotebookMeta, setQuery, setLayout, setGroupBy, handleMonthChange])
+  }, [profile.route, profile.defaultWql, bridgeQueryState, streamBusy, layout, availableLayouts, settings.groupBy, urlMonthParam, notebookSlugParam, activeNotebookMeta, setQuery, setLayout, setGroupBy, handleMonthChange])
   const [actionError, setActionError] = useState<string | null>(null)
   // Mobile: the query bar portals into the app navbar (no page header).
   const isMobile = useIsMobile()
@@ -1590,6 +1520,7 @@ export function QueriableStreamView({
         .then((results: Entry[]) => {
           if (!cancelled) {
             setEntries(results)
+            setCommittedQuery(query)
             // Bind the query-leg grouping to the COMMITTED run: transient
             // draft edits (each valid intermediate re-parses) must never
             // regroup the still-displayed previous results.
@@ -1610,6 +1541,7 @@ export function QueriableStreamView({
         .catch((err: unknown) => {
           if (!cancelled) {
             setEntries([])
+            setStages(undefined)
             setRuntimeQueryError(err instanceof Error ? err.message : 'Query execution failed')
             setSettledRoute(profile.route)
             publishStreamResults({ pathname: location.pathname, query: effectiveQuery, entries: [] })
@@ -1627,7 +1559,7 @@ export function QueriableStreamView({
       clearTimeout(timer)
       setQueryPending(false)
     }
-  }, [effectiveQuery, activeEngine, parsed, location.pathname, profile.route, isNotebooksRoute, feedImportEpoch, savedTick])
+  }, [query, effectiveQuery, activeEngine, parsed, location.pathname, profile.route, isNotebooksRoute, feedImportEpoch, savedTick])
 
   // Usage counts & M:N schedule enrichment for Note rows + Calendar Overlay projection
   const [usageCounts, setUsageCounts] = useState<ReadonlyMap<string, NoteUsageCounts>>(
@@ -1953,39 +1885,6 @@ export function QueriableStreamView({
       document.title = prevTitle
     }
   }, [notebookSlugParam, resolvedNotebookTitle])
-  // Filter truth vs the target's own vocabulary: the executor IGNORES
-  // unsupported keys (advisory) — the strip says applied vs ignored instead
-  // of implying every requested filter ran.
-  const authoredHead = useMemo(() => {
-    const match = /^:([a-z0-9_-]+)/i.exec(effectiveQuery.trim())
-    return match?.[1]?.toLowerCase() ?? null
-  }, [effectiveQuery])
-
-  const headImpliedFilters = useMemo(() => {
-    if (!authoredHead) return []
-    const bareHead = parseQuery(`:${authoredHead}{}`)
-    return !bareHead.error && isFindQuery(bareHead) ? bareHead.filters : []
-  }, [authoredHead])
-
-  const supportedFilterKeys = useMemo(
-    () => new Set(parsed.error || !isFindQuery(parsed) ? [] : wqlFilterKeys(parsed.target, 'find')),
-    [parsed],
-  )
-  const appliedFilterKeys = useMemo(() => {
-    if (parsed.error || isPipelineQuery(parsed)) return []
-    return userAuthoredFilters(parsed.filters, headImpliedFilters)
-      .filter(f => supportedFilterKeys.has(f.key))
-      .map(f => f.key)
-  }, [parsed, headImpliedFilters, supportedFilterKeys])
-  const ignoredFilterKeys = useMemo(() => {
-    if (parsed.error || isPipelineQuery(parsed)) return []
-    return parsed.filters
-      .filter(f => !supportedFilterKeys.has(f.key))
-      .map(f => f.key)
-  }, [parsed, supportedFilterKeys])
-  const appliedFilters = appliedFilterKeys.length
-  const ignoredFilters = ignoredFilterKeys.length
-
   const handleToggleBatchSelect = useCallback((entry: Entry) => {
     setSelectedBatchNoteIds((prev) => {
       const next = new Set(prev)
@@ -2083,44 +1982,46 @@ export function QueriableStreamView({
 
   const stickyOffset = useStickyBoundaryOffset(104)
 
-  // Query error detection (composed query is the default fallback and has nothing to flag unless edited or invalid from URL)
-  const composedError = parsed.error && query !== profile.defaultWql ? parsed.error : null
-  const queryError = urlQueryError ?? composedError ?? runtimeQueryError
+  const feedSyncing = feedImportPending || feedReadiness === 'preparing'
+  const awaitingFeedEntries = entries.length === 0 && feedSyncing
+  const countsPending = !parsed.error && (!hasSettledRun || (loading && !stages) || awaitingFeedEntries)
 
-  // The route default's own filters — exactly what its head injects (scope +
-  // plane type). Subtracted from a user query to find authorship.
-  const defaultImpliedFilters = useMemo(() => {
-    const baseline = parseQuery(profile.defaultWql)
-    const out = !baseline.error && isFindQuery(baseline) ? [...baseline.filters] : []
-    const headMatch = /^:([a-z0-9_-]+)/i.exec(query.trim())
-    if (headMatch?.[1]) {
-      const bareHead = parseQuery(`:${headMatch[1]}{}`)
-      if (!bareHead.error && isFindQuery(bareHead)) {
-        out.push(...bareHead.filters)
-      }
-    }
-    if (profile.scopeOptions.length === 1) {
-      out.push({
-        key: 'source',
-        negate: false,
-        values: [{ value: profile.scopeOptions[0]!, wildcard: false }],
-      })
-    }
-    return out
-  }, [profile.defaultWql, profile.scopeOptions, query])
-
-  const authoredFilters = useMemo(() => {
-    if (parsed.error || !isFindQuery(parsed)) return []
-    return userAuthoredFilters(parsed.filters, defaultImpliedFilters)
-  }, [parsed, defaultImpliedFilters])
-  const hasAppliedFilters = authoredFilters.length > 0
-  const isCustomQuery = hasAppliedFilters || effectiveQuery.trim() !== profile.defaultWql.trim()
-  const statusTarget = parsed.error
-    ? null
-    : isFindQuery(parsed)
-      ? (authoredHead === 'playground' || authoredHead === 'journal' ? authoredHead : parsed.target)
-      : parsed.family
-  const statusNoun = TARGET_NOUNS[statusTarget ?? profile.target] ?? { singular: 'item', plural: 'items' }
+  const statusModel = useMemo(
+    () =>
+      deriveStreamStatusModel({
+        profile,
+        draftQuery: query,
+        effectiveQuery,
+        committedQuery,
+        parsed,
+        urlQueryError,
+        runtimeQueryError,
+        matched: entries.length,
+        selected: stages?.selected,
+        excludedCatalog: stages?.excludedCatalog ?? 0,
+        excludedPlayground: stages?.excludedPlayground ?? 0,
+        countsPending,
+        groupDims,
+        groupingSource,
+      }),
+    [
+      profile,
+      query,
+      effectiveQuery,
+      committedQuery,
+      parsed,
+      urlQueryError,
+      runtimeQueryError,
+      entries.length,
+      stages?.selected,
+      stages?.excludedCatalog,
+      stages?.excludedPlayground,
+      countsPending,
+      groupDims,
+      groupingSource,
+    ],
+  )
+  const { defaultImpliedFilters, authoredFilters, hasAppliedFilters, isCustomQuery } = statusModel
 
   const canCreateOnRoute = routeSupportsCreation(profile.route) && !notebookNotFound
   const handleStreamAddAction = useCallback(() => {
@@ -2260,8 +2161,6 @@ export function QueriableStreamView({
 
   // Invalid draft: previous results stay visible but visibly stale.
   const stale = !!parsed.error && entries.length > 0
-  const feedSyncing = feedImportPending || feedReadiness === 'preparing'
-  const awaitingFeedEntries = entries.length === 0 && feedSyncing
 
   const visibleHeaderTitle = notebookSlugParam && !activeNotebookMeta ? (resolvedNotebookTitle ?? profile.title ?? undefined) : undefined
   const streamHeading = resolvedNotebookTitle ?? profile.title ?? 'Stream'
@@ -2728,26 +2627,7 @@ export function QueriableStreamView({
         <div role="status" aria-live="polite" className="sr-only">
           {publishStatusText}
         </div>
-        <StreamQueryStatus
-          error={queryError}
-          syntaxHint={queryError ? suggestWqlSyntaxHint(query, profile.target) : null}
-          target={statusTarget}
-          matched={entries.length}
-          total={Math.max(stages?.selected ?? 0, entries.length)}
-          excludedCatalog={stages?.excludedCatalog ?? 0}
-          excludedPlayground={stages?.excludedPlayground ?? 0}
-          countsPending={!parsed.error && (!hasSettledRun || (loading && !stages) || awaitingFeedEntries)}
-          applied={appliedFilters}
-          ignored={ignoredFilters}
-          appliedKeys={appliedFilterKeys}
-          ignoredKeys={ignoredFilterKeys}
-          advisories={parsed.error ? [] : parsed.advisories ?? []}
-          groupDims={groupDims}
-          groupingSource={groupingSource}
-          hasAppliedFilters={hasAppliedFilters}
-          isCustomQuery={isCustomQuery}
-          itemNoun={statusNoun}
-        />
+        <StreamQueryStatus model={statusModel} />
       </div>
 
       {/* ponytail: the nudge is a passive hint — upgrade to an inline source

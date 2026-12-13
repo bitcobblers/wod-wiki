@@ -38,6 +38,8 @@ export interface AgentViewState {
   stream: {
     route: string;
     query: string;
+    draftQuery?: string;
+    queryError?: string;
     defaultQuery: string;
     layout: string;
     availableLayouts: string[];
@@ -124,6 +126,8 @@ export const AgentStateScript: React.FC = () => {
         ? {
             route: streamBridge.route,
             query: streamBridge.query,
+            ...(streamBridge.draftQuery !== undefined ? { draftQuery: streamBridge.draftQuery } : {}),
+            ...(streamBridge.queryError ? { queryError: streamBridge.queryError } : {}),
             defaultQuery: streamBridge.defaultQuery,
             layout: streamBridge.layout,
             availableLayouts: streamBridge.availableLayouts,

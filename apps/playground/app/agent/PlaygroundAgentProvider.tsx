@@ -44,6 +44,7 @@ import { storageService } from '@/services/storage';
 import { clearPendingUnloadResult } from '@/hooks/useWorkbenchServices';
 import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore';
 import { useNav } from '../nav/NavContext';
+import { notifyScheduleChanged } from '../services/journalSchedule';
 import { useStreamResults } from '../views/stream/streamResults';
 import { isAgentConfirmHostMounted, requestAgentConfirmation } from './AgentConfirmHost';
 import { EditorAgentTools, PeekAgentTools } from './EditorAgentTools';
@@ -356,6 +357,9 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
             clearPendingUnloadResult(deletedId);
           }
         }
+        if (spec.name === 'wod_note_delete') {
+          notifyScheduleChanged();
+        }
         await waitForUiCommit();
         recordWebMcpToolInvocation({
           toolName: spec.name,
@@ -563,6 +567,8 @@ export const PlaygroundAgentProvider: React.FC = () => {
           ? {
               route: activeStream.route,
               query: activeStream.query,
+              ...(activeStream.draftQuery !== undefined ? { draftQuery: activeStream.draftQuery } : {}),
+              ...(activeStream.queryError ? { queryError: activeStream.queryError } : {}),
               defaultQuery: activeStream.defaultQuery,
               layout: activeStream.layout,
               availableLayouts: activeStream.availableLayouts,

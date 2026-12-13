@@ -48,6 +48,10 @@ export interface ActiveStreamBridge {
   route: string;
   defaultQuery: string;
   query: string;
+  /** Rejected/in-progress draft query when queryError is active (WW-248). */
+  draftQuery?: string;
+  /** Structured parse or runtime query error when the draft query failed (WW-248). */
+  queryError?: string | null;
   loading: boolean;
   layout: string;
   availableLayouts: readonly string[];

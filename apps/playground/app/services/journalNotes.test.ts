@@ -328,4 +328,34 @@ describe('Journal Notes', () => {
       }
     });
   });
+
+  describe('WW-227: delete invalidation notification', () => {
+    it('invokes onNoteDeleted after persistence.deleteNote succeeds and skips it on failure', async () => {
+      const persistence = new MemoryNotePersistence();
+      const deletedIds: string[] = [];
+      const journalNotes = createJournalNotes({
+        persistence,
+        onNoteDeleted: (noteId) => {
+          deletedIds.push(noteId);
+        },
+      });
+
+      const created = await journalNotes.create({
+        journalDate: '2026-12-13',
+        title: 'Scheduled WOD',
+        rawContent: '# Scheduled WOD',
+      });
+
+      await journalNotes.delete(created.id);
+      expect(deletedIds).toEqual([created.id]);
+      expect(persistence.notes.has(created.id)).toBe(false);
+
+      persistence.deleteNote = async () => {
+        throw new Error('delete failed');
+      };
+      await expect(journalNotes.delete('failing-id')).rejects.toThrow('delete failed');
+      expect(deletedIds).toEqual([created.id]);
+    });
+  });
 });
+
