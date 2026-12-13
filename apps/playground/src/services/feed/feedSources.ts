@@ -321,7 +321,6 @@ export const FEED_SOURCES: FeedSource[] = [
   feedSource('sport-swimming', 'Swimming', 'wod-wiki-sport-swimming', 'Swimming programs from pre-highschool through college, masters, Olympic, and triathlete.'),
   feedSource('sport-track', 'Track & Field', 'wod-wiki-sport-track', 'High-school track programs — 400m (Raffensperger) and sprints (Arrowhead).'),
   feedSource('wayback-zombie-fit', 'ZombieFit', 'wod-wiki-wayback-zombie-fit', 'The ZombieFit parkour archive — daily WODs since 2009.'),
-  feedSource('sport-golos-method', 'Golos Method', 'wod-wiki-feed-golos-method', 'Daily minimalist strength and conditioning.'),
   feedSource('sport-yoga', 'Yoga Examples', 'wod-wiki-sport-yoga', 'Yoga session examples.'),
   feedSource('r-workoutroutines', 'r/WorkoutRoutines', 'wod-wiki-r-workoutroutines', 'Community feed from the r/WorkoutRoutines subreddit.'),
 ];
@@ -378,7 +377,6 @@ export const NOTEBOOKS: NotebookDef[] = [
   notebook('sport-track', 'hs-track-sprints', 'notebook.hs-track-sprints', 'HS Track Sprints', 'workouts', 'High-school sprints program after Arrowhead — acceleration, maximum velocity, and speed endurance.'),
   // Movement / lifestyle
   notebook('wayback-zombie-fit', 'zombiefit', 'notebook.zombiefit', 'ZombieFit', 'workouts', 'The ZombieFit archive — parkour-inspired fitness WODs, 2009–2013.'),
-  notebook('sport-golos-method', 'the-golos-method', 'notebook.the-golos-method', 'The Golos Method', 'workouts', 'Daily minimalist strength and conditioning — dense, repeatable sessions.'),
   notebook('sport-yoga', 'yoga', 'notebook.yoga', 'Yoga', 'workouts', 'Yoga sessions for mobility and recovery.'),
   // Reddit programs
   notebook('r-workoutroutines', 'workoutroutines-reddit', 'notebook.workoutroutines-reddit', 'r/WorkoutRoutines', 'programs', 'Community workouts from the r/WorkoutRoutines subreddit.'),
@@ -516,6 +514,8 @@ const RESERVED_FEED_SOURCE_IDS: Record<string, true> = Object.fromEntries([
   ['seed-track', true] as const,
   ['seed-zombie-fit', true] as const,
   ['seed-golos-method', true] as const,
+  ['sport-golos-method', true] as const,
+  ['community-the-golos-method', true] as const,
   ['example-yoga', true] as const,
   ...FEED_SOURCES.map((feed) => [feed.id, true] as const),
   ...NOTEBOOKS.map((notebook) => [notebook.id, true] as const),

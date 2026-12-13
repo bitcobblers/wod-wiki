@@ -77,12 +77,19 @@ import {
   type SyncPriorityLane,
 } from './feedSync.worker';
 import { installOnlineLazySyncDrain } from './lazySyncQueue';
+import {
+  collectSubscribableFeedIds,
+  summarizeFeedSyncRun,
+  type FeedSourceSyncEntry,
+  type FeedSyncRunSummary,
+} from './feedSyncSummary';
 
 export { probeFeedManifest };
 
 export { SEED_BROADCAST_CHANNEL } from '@/types/seed';
 export { SEED_CLAIM_TTL_MS } from './feedSyncCore';
 export type { FeedSyncOutcome } from './feedSyncCore';
+export type { FeedSourceSyncEntry, FeedSyncRunStatus, FeedSyncRunSummary, FeedSyncToastDescriptor } from './feedSyncSummary';
 export type { SyncPriorityLane } from './feedSync.worker';
 export const FEED_IMPORT_FLAG = 'wodwiki.seedImport.enabled';
 
@@ -255,6 +262,11 @@ export interface FeedSyncDeps {
   probe?: boolean;
   /** Priority lane for worker & main-thread scheduling (`P0`..`P3`). */
   priority?: SyncPriorityLane;
+  /**
+   * When true (explicit Sync All Sources), mark every succeeded non-core source
+   * subscribed, clear stale update markers, and flush persisted feed state.
+   */
+  subscribeSucceeded?: boolean;
 }
 
 function defaultBroadcast(message: unknown): void {
@@ -281,16 +293,6 @@ async function hydrateImportedContent(): Promise<void> {
   if (registry.isInitialized()) await hydrateAppEffortRegistry(registry);
   const equipmentRegistry = getAppEquipmentRegistry();
   if (equipmentRegistry.isInitialized()) await hydrateAppEquipmentRegistry(equipmentRegistry);
-}
-
-/** Worst-first aggregation: readiness and toasts only need one verdict. */
-function aggregateOutcomes(outcomes: FeedSyncOutcome[]): FeedSyncOutcome {
-  if (outcomes.includes('error')) return 'error';
-  if (outcomes.includes('imported')) return 'imported';
-  if (outcomes.includes('update-pending')) return 'update-pending';
-  if (outcomes.includes('server-stale')) return 'server-stale';
-  if (outcomes.includes('busy')) return 'busy';
-  return 'current';
 }
 
 /** Shared side effects applied to one finished source result (both drivers). */
@@ -337,10 +339,10 @@ interface ActiveWorkerRunEntry {
   sources: FeedSourceSpec[];
   deps: FeedSyncDeps;
   updates: Map<string, FeedSourceUpdate> | undefined;
-  outcomes: FeedSyncOutcome[];
+  entries: FeedSourceSyncEntry[];
   pendingEffects: Promise<unknown>[];
   received: boolean;
-  resolve: (value: FeedSyncOutcome | null) => void;
+  resolve: (value: FeedSourceSyncEntry[] | null) => void;
 }
 
 interface ActiveWorkerP0Entry {
@@ -383,7 +385,7 @@ function getOrCreateFeedWorker(): Worker | null {
       if (req.kind === 'p0-hydrate') {
         req.resolve({ ok: false, error: event.message ?? 'feed worker failed' });
       } else {
-        req.resolve(req.received ? aggregateOutcomes(req.outcomes) : null);
+        req.resolve(req.received ? req.entries : null);
       }
     }
   };
@@ -406,7 +408,7 @@ function getOrCreateFeedWorker(): Worker | null {
     if (!reqEntry || reqEntry.kind !== 'run') return;
 
     reqEntry.received = true;
-    const { sources, deps, updates, outcomes, pendingEffects } = reqEntry;
+    const { sources, deps, updates, entries, pendingEffects } = reqEntry;
     const totalSources = sources.length;
 
     if (msg.type === 'checking') {
@@ -456,7 +458,13 @@ function getOrCreateFeedWorker(): Worker | null {
       const index = sources.findIndex((s) => s.id === msg.sourceId);
       const spec = sources[index];
       if (!spec) return;
-      outcomes.push(msg.result.outcome);
+      entries.push({
+        id: spec.id,
+        label: spec.label,
+        outcome: msg.result.outcome,
+        ...(msg.result.error ? { error: msg.result.error } : {}),
+        ...(spec.tier ? { tier: spec.tier } : {}),
+      });
       pendingEffects.push(applySourceResult(spec, msg.result, deps, updates));
       deps.onProgress?.({
         phase: 'finished', outcome: msg.result.outcome, error: msg.result.error,
@@ -472,7 +480,18 @@ function getOrCreateFeedWorker(): Worker | null {
       if (key) activeWorkerRequests.delete(key);
       reportSyncProgress(null);
       releaseFeedWorkerIfIdle();
-      reqEntry.resolve(aggregateOutcomes(msg.outcomes.length ? msg.outcomes : outcomes));
+      const finalEntries: FeedSourceSyncEntry[] = entries.length > 0
+        ? entries
+        : msg.outcomes.map((outcome, idx) => {
+            const spec = sources[idx];
+            return {
+              id: spec?.id ?? `source-${idx}`,
+              label: spec?.label ?? `source-${idx}`,
+              outcome,
+              ...(spec?.tier ? { tier: spec.tier } : {}),
+            };
+          });
+      reqEntry.resolve(finalEntries);
     });
   };
 
@@ -532,19 +551,19 @@ async function runFeedSyncViaWorker(
   sources: FeedSourceSpec[],
   deps: FeedSyncDeps,
   owner: string,
-): Promise<FeedSyncOutcome | null> {
+): Promise<FeedSourceSyncEntry[] | null> {
   const worker = getOrCreateFeedWorker();
   if (!worker) return null;
 
   const requestId = `run-${++workerRequestSeq}`;
-  return new Promise<FeedSyncOutcome | null>((resolve) => {
+  return new Promise<FeedSourceSyncEntry[] | null>((resolve) => {
     const updates = deps.mode === 'background' ? new Map<string, FeedSourceUpdate>() : undefined;
     activeWorkerRequests.set(requestId, {
       kind: 'run',
       sources,
       deps,
       updates,
-      outcomes: [],
+      entries: [],
       pendingEffects: [],
       received: false,
       resolve,
@@ -656,9 +675,19 @@ function orderSourcesByPriority(sources: FeedSourceSpec[], deps: FeedSyncDeps): 
     .map((entry) => entry.spec);
 }
 
-export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutcome> {
+async function applySucceededSubscriptions(entries: readonly FeedSourceSyncEntry[]): Promise<void> {
+  const subscribableIds = collectSubscribableFeedIds(entries);
+  if (subscribableIds.length === 0) return;
+  for (const id of subscribableIds) {
+    setFeedSubscribed(id, true);
+    clearFeedSourceUpdate(id);
+  }
+  await flushFeedStatePersistence();
+}
+
+export async function runFeedSyncDetailed(deps: FeedSyncDeps = {}): Promise<FeedSyncRunSummary> {
   installOnlineLazySyncDrain();
-  const outcomes: FeedSyncOutcome[] = [];
+  const entries: FeedSourceSyncEntry[] = [];
   const storage = deps.storage ?? mainThreadFeedImportStorage();
   if (storage.storageInstance && !isFeedStateHydrated()) {
     await hydrateFeedStateFromStorage(storage.storageInstance).catch(() => undefined);
@@ -667,8 +696,9 @@ export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutc
   // with ONE grouped snapshot — never per-source notifications.
   const updates = deps.mode === 'background' ? new Map<string, FeedSourceUpdate>() : undefined;
 
-  if (!(deps.isEnabled ?? isFeedImportEnabled)()) return 'disabled';
-
+  if (!(deps.isEnabled ?? isFeedImportEnabled)()) {
+    return summarizeFeedSyncRun([], { disabled: true });
+  }
 
   const owner = deps.owner ?? `seed-${(deps.now ?? Date.now)()}-${Math.random().toString(36).slice(2, 8)}`;
   const sources = orderSourcesByPriority(deps.sources ?? defaultFeedSources(), deps);
@@ -679,17 +709,30 @@ export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutc
   // the main thread, as in tests) — the direct path below reruns it.
   if (!deps.storage && !deps.now && workerSupported()) {
     const viaWorker = await runFeedSyncViaWorker(sources, deps, owner);
-    if (viaWorker) return viaWorker;
+    if (viaWorker) {
+      if (deps.subscribeSucceeded) {
+        await applySucceededSubscriptions(viaWorker);
+      }
+      return summarizeFeedSyncRun(viaWorker);
+    }
   }
 
   for (const [index, spec] of sources.entries()) {
     // A failing source emits its own finished('error'); the run continues.
-    const outcome = await runSourceSync(spec, deps, storage, owner, index + 1, sources.length, updates);
-    console.debug(`[feedSync] ${spec.id} outcome: ${outcome}`);
-    outcomes.push(outcome);
+    const entry = await runSourceSync(spec, deps, storage, owner, index + 1, sources.length, updates);
+    console.debug(`[feedSync] ${spec.id} outcome: ${entry.outcome}`);
+    entries.push(entry);
   }
   if (updates) publishFeedUpdates([...updates.values()]);
-  return aggregateOutcomes(outcomes);
+  if (deps.subscribeSucceeded) {
+    await applySucceededSubscriptions(entries);
+  }
+  return summarizeFeedSyncRun(entries);
+}
+
+export async function runFeedSync(deps: FeedSyncDeps = {}): Promise<FeedSyncOutcome> {
+  const summary = await runFeedSyncDetailed(deps);
+  return summary.legacyOutcome;
 }
 
 /**
@@ -744,7 +787,7 @@ async function runSourceSync(
   sourceIndex: number,
   totalSources: number,
   updates?: Map<string, FeedSourceUpdate>,
-): Promise<FeedSyncOutcome> {
+): Promise<FeedSourceSyncEntry> {
   const now = deps.now ?? Date.now;
   const onProgress = deps.onProgress;
   // Background load checks stay silent: no activity entry, no per-source
@@ -808,7 +851,13 @@ async function runSourceSync(
     );
     await applySourceResult(spec, result, deps, updates);
     finish(result.outcome, result.error);
-    return result.outcome;
+    return {
+      id: spec.id,
+      label: spec.label,
+      outcome: result.outcome,
+      ...(result.error ? { error: result.error } : {}),
+      ...(spec.tier ? { tier: spec.tier } : {}),
+    };
   } finally {
     reportSyncProgress(null);
     endActivity();

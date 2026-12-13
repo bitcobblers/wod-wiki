@@ -35,6 +35,7 @@ import {
   readFeedStatus,
   removeNotebookOffline,
   runFeedSync,
+  runFeedSyncDetailed,
   subscribeFeed,
   subscribeFeedUpdates,
   syncFeedSource,
@@ -45,6 +46,7 @@ import {
   type FeedSyncOutcome,
   type FeedSyncProgress,
 } from '@/services/feed/feedSync'
+import { formatFeedSyncToast } from '@/services/feed/feedSyncSummary'
 import type { FeedImportProgress } from '@/services/feed/FeedImporter'
 import {
   flushFeedStatePersistence,
@@ -620,6 +622,7 @@ export interface SyncSectionDeps {
   removeNotebookOffline?: typeof removeNotebookOffline
   toggleNotebookSubscription?: typeof toggleNotebookSubscription
   runFeedSync?: typeof runFeedSync
+  runFeedSyncDetailed?: typeof runFeedSyncDetailed
   probeFeedManifest?: typeof probeFeedManifest
   unsubscribeFeedSource?: typeof unsubscribeFeedSource
   deleteFeedSource?: typeof deleteFeedSource
@@ -641,6 +644,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     removeNotebookOffline: removeNbOfflineFn = removeNotebookOffline,
     toggleNotebookSubscription: toggleNotebookFn = toggleNotebookSubscription,
     runFeedSync: runAllSync = runFeedSync,
+    runFeedSyncDetailed: runAllSyncDetailed = runFeedSyncDetailed,
     probeFeedManifest: probeFn = probeFeedManifest,
     unsubscribeFeedSource: unsubscribeFn = unsubscribeFeedSource,
     deleteFeedSource: deleteFn = deleteFeedSource,
@@ -752,17 +756,24 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
     setProgress([])
     const onProgress = makeProgressHandler()
     try {
-      const outcome = id
-        ? await syncSource(id, { force: true, onProgress })
-        : await runAllSync({ force: true, onProgress })
-      const label = id ? (status?.sources.find(s => s.id === id)?.label ?? id) : 'All sources'
-      announceOutcome(outcome, label)
+      if (id) {
+        const outcome = await syncSource(id, { force: true, onProgress })
+        const label = status?.sources.find(s => s.id === id)?.label ?? id
+        announceOutcome(outcome, label)
+      } else if (deps.runFeedSync && !deps.runFeedSyncDetailed) {
+        const outcome = await runAllSync({ force: true, subscribeSucceeded: true, onProgress })
+        announceOutcome(outcome, 'All sources')
+      } else {
+        const summary = await runAllSyncDetailed({ force: true, subscribeSucceeded: true, onProgress })
+        const descriptor = formatFeedSyncToast(summary)
+        if (descriptor) toast(descriptor)
+      }
       await refresh(false)
     } finally {
       busyRef.current = false
       setBusyId(null)
     }
-  }, [makeProgressHandler, refresh, runAllSync, status, syncSource])
+  }, [deps.runFeedSync, deps.runFeedSyncDetailed, makeProgressHandler, refresh, runAllSync, runAllSyncDetailed, status, syncSource])
 
   const handleSubscribe = useCallback(async (id: string) => {
     if (busyRef.current) return
@@ -1123,7 +1134,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/50">
           <span className="text-xs text-muted-foreground text-pretty max-w-prose">
-            Syncing refreshes subscribed sources. Your own notes, workout results, and logged sessions are never overwritten.
+            Sync All subscribes and refreshes all catalog sources. Your own notes, workout results, and logged sessions are never overwritten.
           </span>
           <Button
             variant="outline"

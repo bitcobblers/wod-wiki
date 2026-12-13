@@ -5,14 +5,14 @@ import { SEED_SCHEMA, emptySeedMeta, seedMetaKey, type SeedMetaRecord } from '@/
 import { InMemoryFeedStorage, type SeedChunkWrite, type SeedChunkResult } from './FeedImportStorage';
 import { CountingFeedSource, InMemoryFeedSource } from './InMemoryFeedSource';
 import { feedFixture as fixture } from './feedFixture';
-import { adoptLegacyCoreRegistryCheckpoint, adoptLegacyFeedCheckpoints, isFeedSourceSynced, runBootFeedSync, runFeedSync, readFeedCoverage, readFeedStatus, syncFeedSource, syncNotebook, FEED_IMPORT_FLAG, isFeedImportEnabled, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
+import { adoptLegacyCoreRegistryCheckpoint, adoptLegacyFeedCheckpoints, isFeedSourceSynced, runBootFeedSync, runFeedSync, runFeedSyncDetailed, readFeedCoverage, readFeedStatus, syncFeedSource, syncNotebook, FEED_IMPORT_FLAG, isFeedImportEnabled, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
 import {
   PriorityLaneScheduler,
   createFeedWorkerMessageHandler,
   type FeedWorkerToMain,
 } from './feedSync.worker';
 import { resetLazySyncQueueForTest } from './lazySyncQueue';
-import { resetFeedSubscriptionsForTest, setFeedOfflinePolicy, setFeedSubscribed } from './feedSubscriptions';
+import { isFeedSubscribed, resetFeedSubscriptionsForTest, setFeedOfflinePolicy, setFeedSubscribed, subscribeFeedSubscriptions } from './feedSubscriptions';
 import type { IFeedSource } from './IFeedSource';
 
 function spec(source: IFeedSource, id = 'core', embeddedVersion = 0): FeedSourceSpec { return { source, id, label: id, url: `https://feed.test/${id}/`, embeddedVersion }; }
@@ -671,3 +671,83 @@ describe('4-lane priority scheduler & P0 worker preemption', () => {
     }
   });
 });
+
+describe('WW-246 & WW-247: runFeedSyncDetailed partial failure and subscribeSucceeded', () => {
+  it('returns partial summary, subscribes succeeded community sources (including index-only), notifies listeners, and updates readFeedCoverage', async () => {
+    resetFeedSubscriptionsForTest();
+    const storage = new InMemoryFeedStorage();
+    const failingSource: IFeedSource = {
+      fetchManifest: async () => {
+        throw new Error('HTTP 404 Not Found');
+      },
+      fetchChunk: async () => [],
+    };
+    const coreSpec: FeedSourceSpec = {
+      ...spec(source(), 'core'),
+      tier: 'core',
+    };
+    const crossfitSpec: FeedSourceSpec = {
+      ...spec(fixture([compileSeedRow('markdown/notebooks/crossfit-girls/fran.md', '# Fran')], 2, 'notebook.crossfit-girls'), 'sport-crossfit'),
+      label: 'CrossFit',
+      autoImport: false,
+      tier: 'community',
+    };
+    const hyroxSpec: FeedSourceSpec = {
+      ...spec(fixture([compileSeedRow('markdown/notebooks/hyrox/sim.md', '# Sim')], 2, 'notebook.hyrox'), 'sport-hyrox'),
+      label: 'HYROX',
+      autoImport: false,
+      tier: 'community',
+    };
+    const brokenSpec: FeedSourceSpec = {
+      ...spec(failingSource, 'sport-broken'),
+      label: 'Broken Feed',
+      autoImport: false,
+      tier: 'community',
+    };
+
+    // Index-only community feed starts unsubscribed
+    setFeedOfflinePolicy('sport-hyrox', 'index-only');
+    expect(isFeedSubscribed('sport-crossfit')).toBe(false);
+    expect(isFeedSubscribed('sport-hyrox')).toBe(false);
+
+    let subNotifications = 0;
+    const unsub = subscribeFeedSubscriptions(() => {
+      subNotifications += 1;
+    });
+
+    try {
+      const summary = await runFeedSyncDetailed({
+        storage,
+        isEnabled: () => true,
+        force: true,
+        subscribeSucceeded: true,
+        sources: [coreSpec, crossfitSpec, hyroxSpec, brokenSpec],
+      });
+
+      expect(summary.status).toBe('partial');
+      expect(summary.legacyOutcome).toBe('error');
+      expect(summary.total).toBe(4);
+      expect(summary.succeeded).toBe(3);
+      expect(summary.failed).toBe(1);
+      expect(summary.failedEntries.map((e) => e.id)).toEqual(['sport-broken']);
+
+      // Succeeded community feeds are subscribed; failed feed stays unsubscribed
+      expect(isFeedSubscribed('sport-crossfit')).toBe(true);
+      expect(isFeedSubscribed('sport-hyrox')).toBe(true);
+      expect(isFeedSubscribed('sport-broken')).toBe(false);
+      expect(subNotifications).toBeGreaterThan(0);
+
+      // Index-only feed now counts as synced & readFeedCoverage reflects libraryImported === true
+      expect(await isFeedSourceSynced(hyroxSpec, storage)).toBe(true);
+      const coverage = await readFeedCoverage({
+        storage,
+        sources: [coreSpec, crossfitSpec, hyroxSpec, brokenSpec],
+      });
+      expect(coverage).toEqual({ coreImported: true, libraryImported: true });
+    } finally {
+      unsub();
+      resetFeedSubscriptionsForTest();
+    }
+  });
+});
+
