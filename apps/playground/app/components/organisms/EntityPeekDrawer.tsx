@@ -47,6 +47,7 @@ import {
   formatDurationMMSS,
   KNOWN_SECTION_WIDGETS,
   parseDocumentSections,
+  resolveSplitEffortLabel,
   type EventRecord,
   type Note,
   type ScheduleItem,
@@ -1535,12 +1536,15 @@ function extractSessionTelemetry(events: readonly EventRecord[]): {
         : typeof elapsedMetric?.value === 'number'
           ? elapsedMetric.value
           : undefined;
-    const label =
-      ev.effortSlug
-        ? titleCaseTerm(ev.effortSlug)
-        : ev.outputType && ev.outputType !== 'segment'
-          ? titleCaseTerm(ev.outputType)
-          : `Split ${index + 1}`;
+    const fallbackLabel =
+      ev.outputType && ev.outputType !== 'segment'
+        ? titleCaseTerm(ev.outputType)
+        : `Split ${index + 1}`;
+    const label = resolveSplitEffortLabel({
+      metrics: ev.metrics,
+      effortSlug: ev.effortSlug,
+      fallback: fallbackLabel,
+    });
     return {
       id: ev.id,
       label,

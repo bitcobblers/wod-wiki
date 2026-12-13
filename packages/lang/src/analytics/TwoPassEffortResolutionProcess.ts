@@ -1,6 +1,10 @@
 import { IRealtimeProcessor } from './IRealtimeProcessor';
-import { IOutputStatement } from '@bitcobblers/wod-wiki-core';
-import { MetricType, MetricOrigin } from '@bitcobblers/wod-wiki-core';
+import {
+  IOutputStatement,
+  MetricType,
+  MetricOrigin,
+  normalizeEffortLabelFragment,
+} from '@bitcobblers/wod-wiki-core';
 import type { IEffortResolver, IEffort, ResolvedEffort } from '../effort-registry/types';
 import { EFFORT_DATA_METRIC_TYPE } from './effortResolution';
 
@@ -31,25 +35,53 @@ export class TwoPassEffortResolutionProcess implements IRealtimeProcessor {
   constructor(private readonly resolver: IEffortResolver) {}
 
   process(output: IOutputStatement): IOutputStatement {
-    const effortMetric = output.getMetric(MetricType.Effort);
-    const actionMetric = output.getMetric(MetricType.Action);
+    const original = output.metrics.toArray();
+    const effortMetrics = original.filter(
+      (m) => m.type === MetricType.Effort && typeof m.value === 'string' && m.action !== 'suppress',
+    );
 
-    let label: string | undefined;
-    let passOrigin: MetricOrigin = 'analyzed';
+    if (effortMetrics.length > 0) {
+      const reordered: typeof original = [];
+      const seenLabels = new Set<string>();
+      let insertedAny = false;
 
-    // Prefer explicit Effort metric, fall back to Action metric
-    if (effortMetric && typeof effortMetric.value === 'string') {
-      label = effortMetric.value;
-      passOrigin = effortMetric.origin === 'compiler' ? 'compiler' : 'analyzed';
-    } else if (actionMetric && typeof actionMetric.value === 'string') {
-      label = actionMetric.value;
-      passOrigin = 'analyzed';
+      for (const m of original) {
+        reordered.push(m);
+        if (m.type === MetricType.Effort && typeof m.value === 'string' && m.action !== 'suppress') {
+          const cleaned = normalizeEffortLabelFragment(m.value, { stripLeadingConjunction: true });
+          const label = cleaned || m.value.trim();
+          const key = label.toLowerCase();
+          if (!label || seenLabels.has(key)) continue;
+          seenLabels.add(key);
+
+          const passOrigin: MetricOrigin = m.origin === 'compiler' ? 'compiler' : 'analyzed';
+          const { resolved, finalOrigin } = this.resolve(label, passOrigin);
+          reordered.push({
+            type: EFFORT_DATA_METRIC_TYPE,
+            image: resolved.label,
+            value: resolved,
+            origin: finalOrigin,
+            timestamp: new Date(),
+          });
+          insertedAny = true;
+        }
+      }
+
+      if (!insertedAny) return output;
+
+      output.metrics.clear();
+      for (const m of reordered) {
+        output.metrics.add(m);
+      }
+      return output;
     }
 
-    if (!label) return output;
+    const actionMetric = output.getMetric(MetricType.Action);
+    if (!actionMetric || typeof actionMetric.value !== 'string' || !actionMetric.value.trim()) {
+      return output;
+    }
 
-    const { resolved, finalOrigin } = this.resolve(label, passOrigin);
-
+    const { resolved, finalOrigin } = this.resolve(actionMetric.value, 'analyzed');
     const effortDataMetric = {
       type: EFFORT_DATA_METRIC_TYPE,
       image: resolved.label,
@@ -58,14 +90,11 @@ export class TwoPassEffortResolutionProcess implements IRealtimeProcessor {
       timestamp: new Date(),
     };
 
-    // Insert effort-data right after the triggering effort/action metric
-    // so downstream processors see it before elapsed metrics.
-    const original = output.metrics.toArray();
     const reordered: typeof original = [];
     let inserted = false;
     for (const m of original) {
       reordered.push(m);
-      if (!inserted && (m.type === MetricType.Effort || m.type === MetricType.Action)) {
+      if (!inserted && m.type === MetricType.Action) {
         reordered.push(effortDataMetric);
         inserted = true;
       }

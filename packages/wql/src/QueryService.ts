@@ -1488,13 +1488,16 @@ export function computeRowsRunSummary(
     segDistance += rowDist;
     if (rowDistUnit && !segDistanceUnit) segDistanceUnit = rowDistUnit;
 
-    const effortLabels = extractEffortLabels(vis as readonly IMetric[], { excludeStructural: true });
+    const effortLabels = extractEffortLabels((row.metrics ?? vis) as readonly IMetric[], { excludeStructural: true });
     const compoundLabel = effortLabels.length > 1 ? joinEffortLabels(effortLabels) : undefined;
+    const singleLabel = effortLabels.length === 1 ? joinEffortLabels(effortLabels) : undefined;
     const rollupSlug = compoundLabel
       ? compoundLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
       : rowEffortSlug && !isStructuralContainerEffort(rowEffortSlug)
-        ? rowEffortSlug.trim().toLowerCase()
-        : undefined;
+        ? rowEffortSlug.trim().toLowerCase().replace(/^(?:and|[&+])-+/, '')
+        : singleLabel
+          ? singleLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+          : undefined;
     if (rollupSlug) {
       const existing = rollupMap.get(rollupSlug) ?? {
         effortSlug: rollupSlug,
