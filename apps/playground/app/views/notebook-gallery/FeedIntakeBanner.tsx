@@ -25,6 +25,7 @@ import {
   type ProbedFeedManifest,
 } from '@/services/feed/feedCatalog';
 import { subscribeFeed, syncFeedSource } from '@/services/feed/feedSync';
+import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { toast } from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
 import type { FeedOfflinePolicy, NotebookIndexSummary } from '@bitcobblers/wod-wiki-engine';
@@ -78,9 +79,9 @@ export interface FeedInspectCardProps {
   cancelLabel?: string;
   onCancel: () => void;
   onSubscribed: (feedId: string) => void;
-  onProbingChange?: (probing: boolean) => void;
+  onProbeSettled?: (requestId: number) => void;
   onBusyChange?: (busy: boolean) => void;
-  probeNonce?: number;
+  probeRequestId?: number;
   deps?: FeedInspectCardDeps;
 }
 
@@ -126,9 +127,9 @@ export function FeedInspectCard({
   cancelLabel = 'Decline',
   onCancel,
   onSubscribed,
-  onProbingChange,
+  onProbeSettled,
   onBusyChange,
-  probeNonce = 0,
+  probeRequestId = 0,
   deps,
 }: FeedInspectCardProps) {
   const probeFn = deps?.probeFeedManifest ?? probeFeedManifest;
@@ -148,14 +149,11 @@ export function FeedInspectCard({
   const [autoSyncChecked, setAutoSyncChecked] = useState<boolean>(() =>
     registeredFeed ? isFeedAutoSync(registeredFeed.id) : false,
   );
-  const [busy, setBusy] = useState(false);
-  const subscribeRunningRef = useRef(false);
+  const subscribeAction = useAsyncAction();
+  const busy = subscribeAction.pending;
   const [submitError, setSubmitError] = useState<string | null>(null);
-
-  useEffect(() => {
-    onProbingChange?.(probing);
-  }, [onProbingChange, probing]);
-  useEffect(() => () => { onProbingChange?.(false); }, [onProbingChange]);
+  const onProbeSettledRef = useRef(onProbeSettled);
+  onProbeSettledRef.current = onProbeSettled;
 
   useEffect(() => {
     onBusyChange?.(busy);
@@ -173,11 +171,13 @@ export function FeedInspectCard({
       setProbeError(null);
       setOfflineFallbackNote(false);
       setSelectedIds(initialSelectedNotebookIds(preProbed.notebooks, initialNotebookSlug));
+      onProbeSettledRef.current?.(probeRequestId);
       return;
     }
     if (!targetUrl) {
       setProbed(null);
       setProbing(false);
+      onProbeSettledRef.current?.(probeRequestId);
       return;
     }
 
@@ -222,6 +222,7 @@ export function FeedInspectCard({
         setSelectedIds(initialSelectedNotebookIds(fresh.notebooks, initialNotebookSlug));
         setOfflineFallbackNote(false);
         setProbing(false);
+        onProbeSettledRef.current?.(probeRequestId);
       } catch (err) {
         if (!active) return;
         if (registeredFeed) {
@@ -240,6 +241,7 @@ export function FeedInspectCard({
           setProbeError(formatFeedProbeError(err));
           setProbing(false);
         }
+        onProbeSettledRef.current?.(probeRequestId);
       }
     };
 
@@ -247,7 +249,7 @@ export function FeedInspectCard({
     return () => {
       active = false;
     };
-  }, [initialNotebookSlug, normalizedTargetUrl, preProbed, probeFn, probeNonce, readCachedFn, registeredFeed, targetUrl]);
+  }, [initialNotebookSlug, normalizedTargetUrl, preProbed, probeFn, probeRequestId, readCachedFn, registeredFeed, targetUrl]);
 
   const checklist: NotebookChecklistItem[] = useMemo(() => {
     if (probed && probed.notebooks.length > 0) {
@@ -296,93 +298,90 @@ export function FeedInspectCard({
   }, [checklist]);
 
   const handleConfirmSubscribe = async () => {
-    if (subscribeRunningRef.current || busy || probing) return;
+    if (subscribeAction.isInFlight() || probing) return;
     if (checklist.length > 0 && selectedIds.length === 0) {
       setSubmitError('Select at least one notebook to subscribe.');
       return;
     }
 
-    subscribeRunningRef.current = true;
-    setBusy(true);
-    setSubmitError(null);
-    const offlinePolicy: FeedOfflinePolicy = offlineFull ? 'offline-full' : 'index-only';
-    const isPartial = checklist.length > 0 && selectedIds.length < checklist.length;
-    const allIds = checklist.map((nb) => nb.id);
+    await subscribeAction.run(async () => {
+      setSubmitError(null);
+      const offlinePolicy: FeedOfflinePolicy = offlineFull ? 'offline-full' : 'index-only';
+      const isPartial = checklist.length > 0 && selectedIds.length < checklist.length;
+      const allIds = checklist.map((nb) => nb.id);
 
-    try {
-      let feedId: string;
-      if (registeredFeed) {
-        feedId = registeredFeed.id;
-      } else {
-        if (!probed) {
-          setSubmitError('Inspect the feed URL before subscribing.');
+      try {
+        let feedId: string;
+        if (registeredFeed) {
+          feedId = registeredFeed.id;
+        } else {
+          if (!probed) {
+            setSubmitError('Inspect the feed URL before subscribing.');
+            return;
+          }
+          const existingByUrl = listFeedSources().find(
+            (src) => normalizeFeedUrl(src.url) === normalizeFeedUrl(probed.url),
+          );
+          const target =
+            existingByUrl ??
+            addCustomFeedSource(
+              displayName,
+              probed.url,
+              probed.repositoryUrl ? { repositoryUrl: probed.repositoryUrl } : undefined,
+            );
+          feedId = target.id;
+          await saveFeedCatalogManifest(feedId, probed.manifest);
+        }
+
+        let outcome: string;
+        if (deps?.syncFeedSource && !deps?.subscribeFeed) {
+          if (isPartial) {
+            for (const nb of checklist) {
+              setNotebookSubscribed(feedId, nb.id, selectedIds.includes(nb.id), allIds);
+            }
+          } else {
+            setFeedSubscribed(feedId, true);
+          }
+          setFeedOfflinePolicy(feedId, offlinePolicy);
+          setFeedAutoSync(feedId, autoSyncChecked);
+          await flushFeedStatePersistence();
+          outcome = await deps.syncFeedSource(feedId, {
+            offlinePolicy,
+            ...(probed?.manifest ? { manifest: probed.manifest } : {}),
+            ...(isPartial ? { notebookIds: selectedIds, preserveSubscriptionState: true } : {}),
+          });
+        } else {
+          outcome = await subscribeFn(feedId, {
+            offlinePolicy,
+            autoSync: autoSyncChecked,
+            ...(probed?.manifest ? { manifest: probed.manifest } : {}),
+            ...(isPartial ? { notebookIds: selectedIds } : {}),
+          });
+        }
+
+        if (outcome === 'error') {
+          const message = 'Could not subscribe to this feed. Check your connection and try again.';
+          setSubmitError(message);
+          toast({
+            title: `${displayName} sync failed`,
+            description: 'Check your connection and try again.',
+            variant: 'destructive',
+          });
           return;
         }
-        const existingByUrl = listFeedSources().find(
-          (src) => normalizeFeedUrl(src.url) === normalizeFeedUrl(probed.url),
-        );
-        const target =
-          existingByUrl ??
-          addCustomFeedSource(
-            displayName,
-            probed.url,
-            probed.repositoryUrl ? { repositoryUrl: probed.repositoryUrl } : undefined,
-          );
-        feedId = target.id;
-        await saveFeedCatalogManifest(feedId, probed.manifest);
-      }
 
-      let outcome: string;
-      if (deps?.syncFeedSource && !deps?.subscribeFeed) {
         if (isPartial) {
           for (const nb of checklist) {
             setNotebookSubscribed(feedId, nb.id, selectedIds.includes(nb.id), allIds);
           }
-        } else {
-          setFeedSubscribed(feedId, true);
+          await flushFeedStatePersistence();
         }
-        setFeedOfflinePolicy(feedId, offlinePolicy);
-        setFeedAutoSync(feedId, autoSyncChecked);
-        await flushFeedStatePersistence();
-        outcome = await deps.syncFeedSource(feedId, {
-          offlinePolicy,
-          ...(probed?.manifest ? { manifest: probed.manifest } : {}),
-          ...(isPartial ? { notebookIds: selectedIds, preserveSubscriptionState: true } : {}),
-        });
-      } else {
-        outcome = await subscribeFn(feedId, {
-          offlinePolicy,
-          autoSync: autoSyncChecked,
-          ...(probed?.manifest ? { manifest: probed.manifest } : {}),
-          ...(isPartial ? { notebookIds: selectedIds } : {}),
-        });
-      }
 
-      if (outcome === 'error') {
-        const message = 'Could not subscribe to this feed. Check your connection and try again.';
-        setSubmitError(message);
-        toast({
-          title: `${displayName} sync failed`,
-          description: 'Check your connection and try again.',
-          variant: 'destructive',
-        });
-        return;
+        onSubscribed(feedId);
+      } catch (err) {
+        setSubmitError(err instanceof Error ? err.message : 'Subscription failed. Try again.');
       }
-
-      if (isPartial) {
-        for (const nb of checklist) {
-          setNotebookSubscribed(feedId, nb.id, selectedIds.includes(nb.id), allIds);
-        }
-        await flushFeedStatePersistence();
-      }
-
-      onSubscribed(feedId);
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Subscription failed. Try again.');
-    } finally {
-      subscribeRunningRef.current = false;
-      setBusy(false);
-    }
+    });
   };
 
   if (probing && !probed && !registeredFeed) {
@@ -636,9 +635,9 @@ export interface FeedIntakeBannerProps {
   onDismiss: () => void;
   onRegistered?: (feedId: string) => void;
   onSubscribed: (feedId: string) => void;
-  onProbingChange?: (probing: boolean) => void;
+  onProbeSettled?: (requestId: number) => void;
   onBusyChange?: (busy: boolean) => void;
-  probeNonce?: number;
+  probeRequestId?: number;
   /** Suppress the fallback URL input when hosted below an existing URL lookup form. */
   showUrlInputWhenInvalid?: boolean;
 }
@@ -648,9 +647,9 @@ export function FeedIntakeBanner({
   initialNotebookSlug,
   onDismiss,
   onSubscribed,
-  onProbingChange,
+  onProbeSettled,
   onBusyChange,
-  probeNonce = 0,
+  probeRequestId = 0,
   showUrlInputWhenInvalid = true,
 }: FeedIntakeBannerProps) {
   const [customInputUrl, setCustomInputUrl] = useState('');
@@ -659,6 +658,11 @@ export function FeedIntakeBanner({
 
   const paramUrl = useMemo(() => normalizeFeedUrl(feedParam), [feedParam]);
   const activeUrl = manualUrl ?? paramUrl;
+  const onProbeSettledRef = useRef(onProbeSettled);
+
+  useEffect(() => {
+    onProbeSettledRef.current = onProbeSettled;
+  }, [onProbeSettled]);
 
   useEffect(() => {
     setManualUrl(null);
@@ -667,10 +671,12 @@ export function FeedIntakeBanner({
 
   useEffect(() => {
     if (!activeUrl) {
-      onProbingChange?.(false);
+      if (probeRequestId > 0) {
+        onProbeSettledRef.current?.(probeRequestId);
+      }
       onBusyChange?.(false);
     }
-  }, [activeUrl, onBusyChange, onProbingChange]);
+  }, [activeUrl, onBusyChange, probeRequestId]);
 
   const handleManualProbe = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -694,9 +700,9 @@ export function FeedIntakeBanner({
         cancelLabel="Decline"
         onCancel={onDismiss}
         onSubscribed={onSubscribed}
-        onProbingChange={onProbingChange}
+        onProbeSettled={onProbeSettled}
         onBusyChange={onBusyChange}
-        probeNonce={probeNonce}
+        probeRequestId={probeRequestId}
       />
     );
   }

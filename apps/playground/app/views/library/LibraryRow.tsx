@@ -6,7 +6,7 @@
  * The Add-to-today action is a creation flow (not navigation); it is wired
  * in the Library page, not the row.
  */
-import { useRef, useState } from 'react'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowUpRight, FileTextIcon, PlayIcon, BarChart3Icon, PlusIcon, Activity, Trophy, Layers, Dumbbell, Rss, LayoutDashboard, Flame, FlaskConical, BookOpen, FolderInput, Tag as TagIcon, Globe, Lock, CloudDownload, Loader2, Copy, Share2, Pencil, Trash2, MoreHorizontal, ShieldCheck } from 'lucide-react'
 import { getNotebookCapabilities, isSystemReadOnlyNotebook } from '@bitcobblers/wod-wiki-core'
@@ -480,9 +480,8 @@ interface RowActionsProps {
 
 function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession }: RowActionsProps) {
   const navigate = useNavigate()
-  const publishInFlightRef = useRef(false)
-  const [localPublishing, setLocalPublishing] = useState(false)
-  const isPublishing = Boolean(publishing || localPublishing)
+  const publishAction = useAsyncAction()
+  const isPublishing = Boolean(publishing || publishAction.pending)
   const compareHref = entryCompareHref(entry)
   const notebookHref = entryNotebookHref(entry)
   const canAdd = entryCanAddToToday(entry) && !!onAddToToday
@@ -554,16 +553,8 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
           disabled={isPublishing}
           aria-busy={isPublishing}
           onClick={() => {
-            if (isPublishing || publishInFlightRef.current || !onPublishFeed) return
-            const result = onPublishFeed(entry)
-            if (result && typeof (result as Promise<unknown>).then === 'function') {
-              publishInFlightRef.current = true
-              setLocalPublishing(true)
-              void Promise.resolve(result).finally(() => {
-                publishInFlightRef.current = false
-                setLocalPublishing(false)
-              })
-            }
+            if (isPublishing || !onPublishFeed) return
+            void publishAction.run(() => onPublishFeed(entry)).catch(() => {})
           }}
           data-testid={TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED}
           className="h-8 max-lg:min-h-11 px-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-wait"
