@@ -52,6 +52,7 @@ import { LiveClockAgentTools } from './LiveClockAgentTools';
 import { ResultsAgentTools } from './ResultsAgentTools';
 import { StreamAgentTools } from './StreamAgentTools';
 import { recordWebMcpToolInvocation, trackMountedWebMcpTool } from './toolLogStore';
+import { handleAgentStoresMutated } from './agentStoreReactivity';
 import { waitForUiCommit } from './uiCommit';
 import {
   uiCastControlSchema,
@@ -332,6 +333,7 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
         onMutated: async (stores) => {
           invalidateSeedContent();
           await refreshPageSources().catch(() => {});
+          await handleAgentStoresMutated(stores);
           if (
             stores.some((s) =>
               s === 'property_overrides' || s === 'efforts' || s === 'equipment' || s === 'tags' || s === 'tag_types',

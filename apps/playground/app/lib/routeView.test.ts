@@ -14,6 +14,7 @@ import {
   type RouteViewParams,
   type SelectWorkoutItem,
 } from './routeView'
+import { parseNotebookSubroute } from './routes'
 /** Minimal result fixture — only `createdAt` matters to the nav derivation. */
 function makeResult(createdAt: number, id = `r-${createdAt}`): Session {
   return { id, noteId: 'note-1', data: {} as Sessions, createdAt }
@@ -479,3 +480,51 @@ describe('resolveRouteView — canonical direct routes (/notebook, /effort, /das
     expect(ghostNotebook.workout.content).toBe('')
   })
 })
+
+describe('WW-251: notebook mode sub-routes (/wiki and /calendar)', () => {
+  const NOTE_UUID = '01950000-0000-7000-8000-000000000001'
+
+  it('parseNotebookSubroute classifies bare, mode, UUID, date, item, and non-matching routes', () => {
+    expect(parseNotebookSubroute('/notebook/week-4')).toEqual({ kind: 'notebook', slug: 'week-4' })
+    expect(parseNotebookSubroute('/notebook/week-4/')).toEqual({ kind: 'notebook', slug: 'week-4' })
+    expect(parseNotebookSubroute('/notebook/week-4/wiki')).toEqual({ kind: 'notebook', slug: 'week-4', mode: 'wiki' })
+    expect(parseNotebookSubroute('/notebook/week-4/wiki/')).toEqual({ kind: 'notebook', slug: 'week-4', mode: 'wiki' })
+    expect(parseNotebookSubroute('/notebook/week-4/calendar')).toEqual({ kind: 'notebook', slug: 'week-4', mode: 'calendar' })
+    expect(parseNotebookSubroute(`/notebook/week-4/${NOTE_UUID}`)).toEqual({ kind: 'note', slug: 'week-4', noteId: NOTE_UUID })
+    expect(parseNotebookSubroute('/notebook/week-4/2026-06-28')).toEqual({ kind: 'date', slug: 'week-4', date: '2026-06-28' })
+    expect(parseNotebookSubroute('/notebook/week-4/my-workout')).toEqual({ kind: 'item', slug: 'week-4', item: 'my-workout' })
+    expect(parseNotebookSubroute('/notebook/week-4/2026-06-28/fran')).toBeNull()
+    expect(parseNotebookSubroute('/notes')).toBeNull()
+  })
+
+  it('classifies /notebook/:slug/wiki and /notebook/:slug/calendar as library stream pages', () => {
+    const wikiView = resolveRouteView('/notebook/week-4-heavy-day/wiki', { slug: 'week-4-heavy-day', target: 'wiki' }, makeDeps())
+    expect(wikiView.page).toBe('library')
+    expect(wikiView.shell).toEqual({ wrap: 'bare' })
+    expect(wikiView.workout.name).toBe('Week 4 Heavy Day')
+    expect(wikiView.notebookDate).toBeNull()
+
+    const calView = resolveRouteView('/notebook/week-4-heavy-day/calendar', { slug: 'week-4-heavy-day', target: 'calendar' }, makeDeps())
+    expect(calView.page).toBe('library')
+    expect(calView.shell).toEqual({ wrap: 'bare' })
+    expect(calView.workout.name).toBe('Week 4 Heavy Day')
+    expect(calView.notebookDate).toBeNull()
+  })
+
+  it('preserves workout item, date, and UUID note resolution under /notebook/:slug/:target', () => {
+    const workoutView = resolveRouteView('/notebook/week-4-heavy-day/my-workout', { slug: 'week-4-heavy-day', target: 'my-workout' }, makeDeps())
+    expect(workoutView.page).toBe('workout')
+    expect(workoutView.workout.name).toBe('my-workout')
+    expect(workoutView.workout.category).toBe('week-4-heavy-day')
+
+    const dateView = resolveRouteView('/notebook/week-4-heavy-day/2026-06-28', { slug: 'week-4-heavy-day', target: '2026-06-28' }, makeDeps())
+    expect(dateView.page).toBe('notebookDate')
+    expect(dateView.notebookDate).toEqual({ slug: 'week-4-heavy-day', date: '2026-06-28' })
+
+    const noteView = resolveRouteView(`/notebook/week-4-heavy-day/${NOTE_UUID}`, { slug: 'week-4-heavy-day', target: NOTE_UUID }, makeDeps())
+    expect(noteView.page).toBe('note')
+    expect(noteView.isNoteRoute).toBe(true)
+    expect(noteView.note).toBe(NOTE_UUID)
+  })
+})
+

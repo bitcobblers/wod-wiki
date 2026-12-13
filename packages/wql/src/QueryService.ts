@@ -5061,9 +5061,10 @@ export class QueryService {
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'type') {
-        const wanted = new Set(filter.values.map((v) => v.value));
+        const wanted = new Set(filter.values.map((v) => v.value.toLowerCase()));
         matched = matched.filter((t) => {
-          const hit = t.type !== undefined && wanted.has(t.type);
+          const effectiveType = typeof t.type === 'string' && t.type.trim() ? t.type.trim().toLowerCase() : 'general';
+          const hit = wanted.has(effectiveType);
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'contributes') {

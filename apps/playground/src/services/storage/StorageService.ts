@@ -118,6 +118,24 @@ export const DEFAULT_TAG_TYPES: Array<Omit<TagTypeRecord, 'createdAt'>> = [
   { id: 'type-intensitytier', name: 'intensitytier', label: 'Intensity Tier', color: '#f97316' },
 ];
 
+/**
+ * Canonical tag category names available in tag creation UIs: `'general'` plus
+ * built-in and stored tag types (excluding dedicated `'effort'` / `'equipment'`
+ * entity planes).
+ */
+export function resolveTagCategoryNames(
+  storedTypes: readonly Pick<TagTypeRecord, 'name'>[] = [],
+): string[] {
+  const merged = new Set<string>(['general']);
+  for (const t of DEFAULT_TAG_TYPES) {
+    if (t.name !== 'effort' && t.name !== 'equipment') merged.add(t.name);
+  }
+  for (const r of storedTypes) {
+    if (r.name && r.name !== 'effort' && r.name !== 'equipment') merged.add(r.name);
+  }
+  return [...merged];
+}
+
 export class StorageService implements NotePersistenceStorage {
   /**
    * @param storage backing storage implementation.

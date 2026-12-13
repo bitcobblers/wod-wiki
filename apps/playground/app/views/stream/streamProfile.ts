@@ -17,6 +17,7 @@ import {
   registerNotebookTitle,
   resolveNotebookDisplayTitle,
 } from '@/lib/notebookTitleStore'
+import { parseNotebookSubroute, type NotebookMode } from '../../lib/routes'
 
 export {
   clearResolvedNotebookTitles,
@@ -302,8 +303,8 @@ export function createResultDetailProfile(resultId: string): StreamProfile {
     emptyMessage: `No segment records found for result ${resultId}.`,
   }
 }
-/** /notebook/:slug — unified stream profile for one notebook (Wiki + Calendar, ADR 0010). */
-export function createNotebookProfile(notebookSlug: string): StreamProfile {
+/** /notebook/:slug (and /wiki, /calendar) — unified stream profile for one notebook (Wiki + Calendar, ADR 0010). */
+export function createNotebookProfile(notebookSlug: string, mode?: NotebookMode): StreamProfile {
   // ponytail: strip community- or notebook. prefixes so deep queries match imported corpus slugs.
   const cleanSlug = canonicalNotebookSlug(notebookSlug);
   return {
@@ -315,7 +316,7 @@ export function createNotebookProfile(notebookSlug: string): StreamProfile {
     target: 'note',
     scopeOptions: ['notebooks'],
     shelfVisible: false,
-    defaultLayout: 'cards',
+    defaultLayout: mode === 'calendar' ? 'agenda' : 'cards',
     availableLayouts: ['cards', 'rows', 'feed', 'agenda', 'planner'],
     // One notebook's dated notes/schedules render in Calendar mode (Agenda/Planner); undated notes in Wiki mode.
     calendarCapable: true,
@@ -354,11 +355,9 @@ export function getStreamProfile(route: string): StreamProfile | undefined {
       return createSessionDateProfile(date)
     }
   }
-  if (clean.startsWith('/notebook/')) {
-    const slug = clean.slice('/notebook/'.length)
-    if (slug && !slug.includes('/')) {
-      return createNotebookProfile(slug)
-    }
+  const notebookSubroute = parseNotebookSubroute(clean)
+  if (notebookSubroute?.kind === 'notebook') {
+    return createNotebookProfile(notebookSubroute.slug, notebookSubroute.mode)
   }
 
   return undefined
@@ -375,13 +374,12 @@ export function resolveStreamProfile(route: string): StreamProfile {
  * this instead of a parallel route-name map.
  */
 export function streamRouteTitle(pathname: string): string | undefined {
-  const exact = PROFILES_BY_ROUTE[cleanRoutePath(pathname)]?.title
+  const clean = cleanRoutePath(pathname)
+  const exact = PROFILES_BY_ROUTE[clean]?.title
   if (exact) return exact
-  if (cleanRoutePath(pathname).startsWith('/notebook/')) {
-    const slug = cleanRoutePath(pathname).slice('/notebook/'.length)
-    if (slug && !slug.includes('/')) {
-      return resolveNotebookDisplayTitle(slug)
-    }
+  const notebookSubroute = parseNotebookSubroute(clean)
+  if (notebookSubroute?.kind === 'notebook') {
+    return resolveNotebookDisplayTitle(canonicalNotebookSlug(notebookSubroute.slug))
   }
   return undefined
 }
@@ -389,9 +387,10 @@ export function streamRouteTitle(pathname: string): string | undefined {
 /**
  * Stream-surface membership — the single registry `routeView` consults when
  * classifying a pathname as a list surface. Covers every profile route plus
- * the dynamic detail/date routes (/notebook/:slug, /session/:date,
- * /results/:sessionId). Retired bare paths (/results, /results/segments)
- * are not streams — the router redirects or 404s them before a page renders.
+ * the dynamic detail/date routes (/notebook/:slug, /notebook/:slug/wiki,
+ * /notebook/:slug/calendar, /session/:date, /results/:sessionId). Retired bare
+ * paths (/results, /results/segments) are not streams — the router redirects
+ * or 404s them before a page renders.
  */
 export function isStreamRoute(pathname: string): boolean {
   const clean = cleanRoutePath(pathname)
@@ -399,10 +398,7 @@ export function isStreamRoute(pathname: string): boolean {
 
   if (clean.startsWith('/results/')) return clean.slice('/results/'.length) !== ''
   if (clean.startsWith('/session/')) return clean.slice('/session/'.length) !== ''
-  if (clean.startsWith('/notebook/')) {
-    const slug = clean.slice('/notebook/'.length)
-    return Boolean(slug && !slug.includes('/'))
-  }
+  if (parseNotebookSubroute(clean)?.kind === 'notebook') return true
 
   return false
 }

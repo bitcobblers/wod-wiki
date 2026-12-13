@@ -17,6 +17,8 @@ export {
   type AddableFilterGroup,
   type AddableFilterOption,
   type EnrichedQueryClause,
+  type FormatClauseValue,
+  type FormatHumanQuerySummaryOptions,
   type ImplicitSlot,
   type QueryZone,
   type ScopeZoneModel,

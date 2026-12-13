@@ -49,6 +49,8 @@ export interface WqlComposerProps {
   segmentEditRequest?: WqlSegmentEditRequest;
   /** Hide the zone Scope Map below `lg` while keeping the single text editor interactive (e.g. mobile palette Results view). */
   hideScopeMap?: boolean;
+  /** Optional display formatter for pill values (e.g. notebook slug -> display title) without mutating raw WQL. */
+  formatClauseValue?: (type: string, value: string) => string;
   onScopeOpenChange?: (open: boolean) => void;
 }
 
@@ -81,6 +83,7 @@ export function WqlComposer({
   className,
   segmentEditRequest,
   hideScopeMap = false,
+  formatClauseValue,
   onScopeOpenChange,
 }: WqlComposerProps) {
   const ctrl = useWqlComposerController({
@@ -623,6 +626,7 @@ export function WqlComposer({
         onPillRailKeyDown={ctrl.handlePillRailKeyDown}
         onError={ctrl.setError}
         hidePickerSearch={isInlineDrivenPicker}
+        formatClauseValue={formatClauseValue}
       />
     </div>
   );
@@ -660,11 +664,14 @@ export function WqlComposer({
         const meta = getClauseMeta(group.primary.type);
         const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
         const multi = group.values.length > 1;
+        const displayValues = formatClauseValue
+          ? group.values.map((v) => formatClauseValue(group.primary.type, v))
+          : group.values;
         const hiddenAtRest = idx >= 3;
         return (
           <span
             key={group.key}
-            title={`${meta.label}: ${group.values.join(', ')}`}
+            title={`${meta.label}: ${displayValues.join(', ')}`}
             className={cn(
               'shrink-0 items-stretch overflow-hidden rounded-full border transition-colors has-[button:focus]:border-primary has-[button:focus]:bg-primary/15 has-[button:focus]:text-primary has-[button:focus]:ring-2 has-[button:focus]:ring-ring/35',
               hiddenAtRest && !activeBarExpanded ? 'hidden group-focus-within/bar:inline-flex' : 'inline-flex',
@@ -694,7 +701,7 @@ export function WqlComposer({
                 data-testid={`token-slot-value-${group.primary.type}`}
                 className="max-w-28 truncate font-semibold"
               >
-                {multi ? `${group.values[0]} +${group.values.length - 1}` : (group.values[0] || 'all')}
+                {multi ? `${displayValues[0]} +${displayValues.length - 1}` : (displayValues[0] || 'all')}
               </span>
             </button>
             {!isHead && (
