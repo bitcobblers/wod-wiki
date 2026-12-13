@@ -14,14 +14,14 @@ export interface PlaygroundRun {
   readonly block: ScriptBlock
 }
 
-export interface PlaygroundRunMeta {
+interface PlaygroundRunMeta {
   /** Page title — first segment of the snapshot note name. */
   pageTitle: string
   /** Optional section title — second segment of the snapshot note name. */
   sectionTitle?: string
 }
 
-export interface PlaygroundRunResetContext extends PlaygroundRunMeta {
+interface PlaygroundRunResetContext extends PlaygroundRunMeta {
   /**
    * Caller-provided runtime outputs finalized as a partial (completed:false)
    * against the active run BEFORE the reset snapshot is minted. Omit for a

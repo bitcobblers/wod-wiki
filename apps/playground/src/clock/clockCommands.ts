@@ -19,7 +19,7 @@
 
 export type ClockPhase = 'ready' | 'live' | 'collection' | 'review';
 export type ClockStatus = 'idle' | 'running' | 'paused' | 'completed';
-export type ClockEntryDomain = 'integer' | 'decimal' | 'duration' | 'choice';
+type ClockEntryDomain = 'integer' | 'decimal' | 'duration' | 'choice';
 
 export type ClockCommand =
   | { kind: 'next' }
@@ -190,7 +190,7 @@ export function isClockAuthority(id: number): boolean {
 
 // ── Controller registration (internal — consumed by useClockController) ──
 
-export interface ClockControllerInput {
+interface ClockControllerInput {
   snapshot: ClockSnapshot | null;
   handler: (command: ClockCommand) => boolean;
   priority: number;
@@ -295,7 +295,7 @@ export function applyEntryKey(domain: ClockEntryDomain, draft: string, key: stri
   return /^\d$/.test(key) ? draft + key : draft;
 }
 
-export type DraftParseResult = { ok: true; value: number } | { ok: false; error: string };
+type DraftParseResult = { ok: true; value: number } | { ok: false; error: string };
 
 /**
  * Interpret a draft string for a field domain. Duration digits are MMSS
@@ -353,7 +353,7 @@ export function setClockKeyMode(mode: ClockKeyMode): void {
   }
 }
 
-export type ClockDirection = 'up' | 'down' | 'left' | 'right';
+type ClockDirection = 'up' | 'down' | 'left' | 'right';
 
 /**
  * Raw physical classification, NumLock-independent. Numpad arrow codes
@@ -361,7 +361,7 @@ export type ClockDirection = 'up' | 'down' | 'left' | 'right';
  * Num Lock off delivers `key === 'ArrowUp'`. Main-keyboard digits report
  * `fromNumpad: false`.
  */
-export type RawClockKey =
+type RawClockKey =
   | { type: 'digit'; digit: string; fromNumpad: boolean }
   | { type: 'direction'; direction: ClockDirection }
   | { type: 'enter'; keypad: boolean }
@@ -383,7 +383,7 @@ const DIRECTION_DIGITS: Record<string, ClockDirection> = {
   '8': 'up', '2': 'down', '4': 'left', '6': 'right',
 };
 
-export function classifyClockKey(key: string, code: string | undefined, location: number | undefined): RawClockKey {
+function classifyClockKey(key: string, code: string | undefined, location: number | undefined): RawClockKey {
   const numpadDigit = code ? NUMPAD_DIGIT_CODES[code] : undefined;
   if (numpadDigit) return { type: 'digit', digit: numpadDigit, fromNumpad: true };
   switch (code) {

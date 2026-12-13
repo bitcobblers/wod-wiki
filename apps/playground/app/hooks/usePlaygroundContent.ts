@@ -5,7 +5,7 @@ import type { NoteBlock, Note } from '@/types/storage';
 import { reconcileNoteBlocks, KNOWN_SECTION_WIDGETS } from '@bitcobblers/wod-wiki-core';
 import { useEditorSave } from './useEditorSave';
 
-export interface UsePlaygroundContentOptions {
+interface UsePlaygroundContentOptions {
   category: string;
   name: string;
   mdContent: string;
@@ -13,7 +13,7 @@ export interface UsePlaygroundContentOptions {
 }
 
 /** Optional dependency overrides — production singletons by default (test seam). */
-export interface UsePlaygroundContentDeps {
+interface UsePlaygroundContentDeps {
   /** Structural subset of PlaygroundPage the hook reads — test SavedPage fakes satisfy it. */
   playgroundContent?: {
     getPage: (id: string) => Promise<{ id: string; content: string; name?: string; sourceRevision?: number; noteBlocks?: Record<string, NoteBlock> } | undefined>;
@@ -24,7 +24,7 @@ export interface UsePlaygroundContentDeps {
   };
 }
 
-export interface PlaygroundContentSnapshot {
+interface PlaygroundContentSnapshot {
   rawContent: string;
   noteBlocks: Record<string, NoteBlock>;
   sourceRevision: number;

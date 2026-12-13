@@ -9,6 +9,7 @@ import {
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core'
 import { audioService } from '@/services/AudioService'
 import { TEST_IDS } from '@/lib/testIds'
+import { getActiveSettingsBridge } from '@/agent/surfaceBridges'
 
 // Real ThemeProvider / AudioProvider / DebugModeProvider / MemoryRouter /
 // InMemoryStorage come from the test host tree — no module mocks.
@@ -343,6 +344,90 @@ describe('SettingsPage', () => {
       expect(keptSess?.rawContent).toBe('# Session Pinned\n')
       expect(keptUser?.rawContent).toBe('# My Personal Workout\n')
       expect(keptUser?.retention).toBeUndefined()
+    })
+  })
+
+  describe('WW-237: Appearance radiogroup accessibility and keyboard navigation', () => {
+    it('exposes role=radiogroup, role=radio, aria-checked, roving tabIndex, and arrow-key navigation for theme and FAB alignment', () => {
+      renderSettings('/settings/appearance')
+
+      const themeGroup = screen.getByRole('radiogroup', { name: 'Interface Theme' })
+      expect(themeGroup).toBeDefined()
+      const systemBtn = screen.getByTestId('theme-option-system')
+      const lightBtn = screen.getByTestId('theme-option-light')
+      const darkBtn = screen.getByTestId('theme-option-dark')
+
+      expect(systemBtn.getAttribute('role')).toBe('radio')
+      expect(lightBtn.getAttribute('role')).toBe('radio')
+      expect(darkBtn.getAttribute('role')).toBe('radio')
+      expect(lightBtn.getAttribute('aria-checked')).toBe('true')
+      expect(lightBtn.getAttribute('tabindex')).toBe('0')
+      expect(systemBtn.getAttribute('aria-checked')).toBe('false')
+      expect(systemBtn.getAttribute('tabindex')).toBe('-1')
+
+      lightBtn.focus()
+      fireEvent.keyDown(lightBtn, { key: 'ArrowRight' })
+      expect(darkBtn.getAttribute('aria-checked')).toBe('true')
+      expect(localStorage.getItem('vite-ui-theme')).toBe('dark')
+      expect(document.activeElement).toBe(darkBtn)
+
+      fireEvent.keyDown(darkBtn, { key: 'ArrowRight' })
+      expect(systemBtn.getAttribute('aria-checked')).toBe('true')
+      expect(localStorage.getItem('vite-ui-theme')).toBe('system')
+      expect(document.activeElement).toBe(systemBtn)
+
+      const fabGroup = screen.getByRole('radiogroup', { name: 'Actions Button Position' })
+      expect(fabGroup).toBeDefined()
+      const rightBtn = screen.getByTestId('fab-alignment-right')
+      const leftBtn = screen.getByTestId('fab-alignment-left')
+      expect(rightBtn.getAttribute('role')).toBe('radio')
+      expect(leftBtn.getAttribute('role')).toBe('radio')
+      expect(rightBtn.getAttribute('aria-checked')).toBe('true')
+      expect(leftBtn.getAttribute('aria-checked')).toBe('false')
+
+      rightBtn.focus()
+      fireEvent.keyDown(rightBtn, { key: 'ArrowLeft' })
+      expect(leftBtn.getAttribute('aria-checked')).toBe('true')
+      expect(document.activeElement).toBe(leftBtn)
+    })
+  })
+
+  describe('WW-241: Settings/System WebMCP introspection bridge', () => {
+    it('registers structured system settings state and tracks reset confirmation dialog open/close', () => {
+      renderSettings('/settings/system')
+
+      const bridge = getActiveSettingsBridge()
+      expect(bridge).not.toBeNull()
+      expect(bridge?.getSnapshot()).toMatchObject({
+        section: 'system',
+        audioEnabled: true,
+        debugMode: false,
+        telemetryConsent: true,
+        resetDialogOpen: false,
+      })
+
+      fireEvent.click(screen.getByTestId('reset-cache-button'))
+      expect(getActiveSettingsBridge()?.getSnapshot().resetDialogOpen).toBe(true)
+
+      fireEvent.click(screen.getByText('Cancel'))
+      expect(getActiveSettingsBridge()?.getSnapshot().resetDialogOpen).toBe(false)
+
+      cleanup()
+      expect(getActiveSettingsBridge()).toBeNull()
+    })
+  })
+
+  describe('WW-209: Saved Queries subroute (/settings/queries)', () => {
+    it('renders the Saved Queries settings panel with surface selector and allows switching surfaces', () => {
+      renderSettings('/settings/queries')
+
+      expect(screen.getByTestId('settings-queries-section')).toBeDefined()
+      expect(screen.getByText('Saved Queries')).toBeDefined()
+      expect(screen.getByTestId('query-settings-wql')).toBeDefined()
+
+      const sessionsSurfaceBtn = screen.getByTestId('settings-queries-surface-/sessions')
+      fireEvent.click(sessionsSurfaceBtn)
+      expect(sessionsSurfaceBtn.getAttribute('aria-pressed')).toBe('true')
     })
   })
 

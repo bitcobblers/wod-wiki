@@ -37,12 +37,12 @@ const FREEFORM_KEYS: Record<string, true> = { text: true }
 /** Sections render every current-result value — long lists scroll in the
  *  panel; nothing is truncated away invisibly. */
 
-export interface FacetValue {
+interface FacetValue {
   value: string
   wildcard: boolean
 }
 
-export interface FilterOccurrence {
+interface FilterOccurrence {
   filterIndex: number
   key: string
   negate: boolean
@@ -60,7 +60,7 @@ export interface FacetOption {
 
 /** A currently-applied value on the query — always rendered, removable even
  *  when the narrowed result set no longer contains it. */
-export interface SelectedValue {
+interface SelectedValue {
   display: string
   negate: boolean
   label?: string

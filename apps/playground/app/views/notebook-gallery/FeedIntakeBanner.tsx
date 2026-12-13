@@ -55,14 +55,14 @@ function hostForUrl(rawUrl: string): string {
   }
 }
 
-export interface FeedInspectCardDeps {
+interface FeedInspectCardDeps {
   probeFeedManifest?: typeof probeFeedManifest;
   subscribeFeed?: typeof subscribeFeed;
   syncFeedSource?: typeof syncFeedSource;
   readFeedCatalogManifest?: typeof readFeedCatalogManifest;
 }
 
-export interface FeedInspectCardProps {
+interface FeedInspectCardProps {
   /** Pre-registered feed when inspecting from `/subscribe?feed=` or catalog row. */
   registeredFeed?: FeedSource | null;
   /** Feed directory URL to probe before registering or subscribing. */
@@ -629,7 +629,7 @@ export function FeedInspectCard({
   );
 }
 
-export interface FeedIntakeBannerProps {
+interface FeedIntakeBannerProps {
   feedParam: string;
   initialNotebookSlug?: string | null;
   onDismiss: () => void;

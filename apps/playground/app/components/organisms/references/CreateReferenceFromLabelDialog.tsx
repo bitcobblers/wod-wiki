@@ -44,9 +44,9 @@ import {
   type UnrecognizedFacet,
 } from '../../../pages/shared/useLiveNoteFacets';
 
-export type CreatableReferenceKind = 'effort' | 'equipment' | 'tag';
+type CreatableReferenceKind = 'effort' | 'equipment' | 'tag';
 
-export interface CreateReferenceRequest {
+interface CreateReferenceRequest {
   item: UnrecognizedFacet;
   /** Optional owning note id so `rebuildBlockIndexForNote` updates stored containment immediately. */
   noteId?: string;
@@ -87,7 +87,7 @@ function buildStarterEffortDocument(slug: string, label: string, rawAlias: strin
   return effortToDocument(effort);
 }
 
-export interface CreateReferenceFromLabelDialogProps {
+interface CreateReferenceFromLabelDialogProps {
   open: boolean;
   onClose: () => void;
   item: UnrecognizedFacet | null;

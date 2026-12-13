@@ -163,4 +163,52 @@ describe('AgentStateScript and MainLandmark boot import readiness (WW-019)', () 
     });
     expect(screen.queryByTestId('boot-import-progress')).toBeNull();
   });
+
+  it('WW-241: projects active settings bridge snapshot into #agent-view-state and emits null otherwise', async () => {
+    const { registerActiveSettingsBridge } = await import('@/agent/surfaceBridges');
+    render(
+      <MemoryRouter initialEntries={['/settings/system']}>
+        <AgentStateScript />
+      </MemoryRouter>,
+    );
+
+    expect(readAgentViewState()['settings']).toBeNull();
+
+    let unregister: (() => void) | undefined;
+    act(() => {
+      unregister = registerActiveSettingsBridge({
+        getSnapshot: () => ({
+          section: 'system',
+          theme: 'dark',
+          fabAlignment: 'right',
+          audioEnabled: true,
+          debugMode: false,
+          telemetryConsent: true,
+          storageBackend: 'indexeddb',
+          resetTarget: null,
+          resetDialogOpen: false,
+          webMcpToolCount: 11,
+          webMcpLogCount: 0,
+          recentTools: [],
+        }),
+      });
+    });
+
+    expect(readAgentViewState()['settings']).toMatchObject({
+      section: 'system',
+      theme: 'dark',
+      fabAlignment: 'right',
+      audioEnabled: true,
+      debugMode: false,
+      telemetryConsent: true,
+      storageBackend: 'indexeddb',
+      resetDialogOpen: false,
+      webMcpToolCount: 11,
+    });
+
+    act(() => {
+      unregister?.();
+    });
+    expect(readAgentViewState()['settings']).toBeNull();
+  });
 });

@@ -14,14 +14,14 @@ import {
 } from '@/services/analytics/sample';
 import type { QueryResult } from '@bitcobblers/wod-wiki-engine';
 
-export interface SampleDataPromptDeps {
+interface SampleDataPromptDeps {
   hasSampleData?: typeof hasSampleData;
   loadSampleData?: () => Promise<Pick<LoadSampleDataResult, 'facts'> & Partial<LoadSampleDataResult>>;
   purgeSampleData?: typeof purgeSampleData;
   toast?: typeof toast;
 }
 
-export interface SampleDataPromptProps {
+interface SampleDataPromptProps {
   result?: QueryResult;
   onChanged?: () => void | Promise<void>;
   /** 'inline' keeps the prompt inside a chart-sized area; 'card' renders a full-width empty-state card; 'banner' renders only the sample-data banner (or nothing if no sample data). */

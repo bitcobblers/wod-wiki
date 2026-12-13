@@ -15,7 +15,9 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     expect(llmsRes.status()).toBe(200);
     const llmsBody = await llmsRes.text();
     expect(llmsBody).toContain('navigator.modelContext');
-    expect(llmsBody).toContain('28 portable domain tools + 15 live React UI/Clock tools');
+    expect(llmsBody).toContain(
+      '29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped)',
+    );
 
     const capRes = await page.request.get('/.well-known/agent-capabilities.json');
     expect(capRes.status()).toBe(200);
@@ -23,7 +25,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
       domainTools: unknown[];
       uiTools: unknown[];
     };
-    expect(capJson.domainTools).toHaveLength(28);
+    expect(capJson.domainTools).toHaveLength(29);
     expect(capJson.uiTools).toHaveLength(15);
 
     // Layer 2 hydration, landmark busy state, and embedded view-state script
@@ -50,6 +52,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
       return mc.listTools().map((t) => t.name);
     });
     expect(journalTools).toContain('wod_note_upsert');
+    expect(journalTools).toContain('wod_catalog_delete');
     expect(journalTools).toContain('ui_preferences');
     expect(journalTools).toContain('ui_set_stream_query');
     expect(journalTools).toContain('snapshot');

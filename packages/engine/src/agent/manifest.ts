@@ -10,7 +10,12 @@ import {
   WQL_VIRTUAL_DIMS,
   wqlFilterKeys,
 } from '@bitcobblers/wod-wiki-wql';
-import { CATALOG_AGENT_TOOLS, wodCatalogLookupTool, wodCatalogUpsertTool } from './tools/catalogTools';
+import {
+  CATALOG_AGENT_TOOLS,
+  wodCatalogDeleteTool,
+  wodCatalogLookupTool,
+  wodCatalogUpsertTool,
+} from './tools/catalogTools';
 import { FEED_AGENT_TOOLS, wodExportBundleTool, wodFeedManageTool, wodResetStorageTool } from './tools/feedTools';
 import { JOURNAL_AGENT_TOOLS, wodJournalAddTool, wodJournalDayTool } from './tools/journalTools';
 import {
@@ -484,6 +489,7 @@ export function exportAgentCapabilitiesManifest(options?: {
 }
 
 export {
+  wodCatalogDeleteTool,
   wodCatalogLookupTool,
   wodCatalogUpsertTool,
   wodExportBundleTool,

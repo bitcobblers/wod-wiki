@@ -13,7 +13,7 @@ import { RuntimeStack } from '@bitcobblers/wod-wiki-engine';
 import { RuntimeClock } from '@bitcobblers/wod-wiki-engine';
 import { EventBus } from '@bitcobblers/wod-wiki-engine';
 
-export interface TimerHarnessResult {
+interface TimerHarnessResult {
   runtime: ScriptRuntime;
   blockKey: string;
   block: IRuntimeBlock;
@@ -29,7 +29,7 @@ export interface TimerHarnessResult {
   recalculateElapsed: () => void;
 }
 
-export interface TimerHarnessProps {
+interface TimerHarnessProps {
   /** Timer type: 'countdown' or 'countup' */
   timerType: 'countdown' | 'countup';
   /** Initial duration in milliseconds */

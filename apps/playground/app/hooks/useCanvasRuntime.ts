@@ -7,11 +7,11 @@ import { playgroundIntake, type PlaygroundIntake } from '../services/createPlayg
 import { playgroundRecorder, type ResultRecorder } from '@/services/resultRecorder'
 import { notePersistence, type INotePersistence } from '@/services/persistence'
 
-export type FullscreenState =
+type FullscreenState =
   | { kind: 'timer'; block: ScriptBlock; results: Sessions | null }
   | null
 
-export interface UseCanvasRuntimeOptions {
+interface UseCanvasRuntimeOptions {
   /** Page title for persisted snapshot names ('<title> <timestamp>'). */
   title?: string
   getBlock: () => ScriptBlock | null
@@ -19,14 +19,14 @@ export interface UseCanvasRuntimeOptions {
 }
 
 /** Optional dependency overrides — production singletons by default (test seam). */
-export interface UseCanvasRuntimeDeps {
+interface UseCanvasRuntimeDeps {
   intake?: PlaygroundIntake
   persistence?: INotePersistence
   recorder?: ResultRecorder
   toast?: (props: Parameters<typeof toast>[0]) => unknown
 }
 
-export interface UseCanvasRuntimeReturn {
+interface UseCanvasRuntimeReturn {
   fullscreen: FullscreenState
   startRun: (block?: ScriptBlock | null, content?: string) => Promise<void>
   /** Closes the stage; persists an unrecorded partial via `partial.results` (failure aborts the close). */

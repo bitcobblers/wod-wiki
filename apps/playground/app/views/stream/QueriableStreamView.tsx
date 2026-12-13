@@ -62,6 +62,7 @@ import { listWritableNotebooks, type WritableNotebookTarget } from '@/components
 import { createUserNotebookLanding } from '@bitcobblers/wod-wiki-engine'
 import { FolderPlus, Loader2 } from 'lucide-react'
 import { queryService } from '@/services/queryService'
+import { notePath } from '@/lib/routes'
 import { onResultSaved } from '@/services/resultRecorder'
 import { useFeedImportPending, useFeedLibraryMissing, useFeedReadiness } from '@/services/feed/feedReadiness'
 import { subscribeAppEffortRegistry } from '@/services/effortRegistry'
@@ -1406,9 +1407,22 @@ export function QueriableStreamView({
       }
       const cloned = await cloneRemotePreviewNoteToNotebook(pendingCloneEntry.id, targetNb)
       const destLabel = cloneTargetNotebooks.find((n) => n.id === targetNb)?.name || targetNb.replace(/^notebook\//, '')
+      const targetPath = notePath(cloned.id)
       toast({
         title: `Cloned "${cloned.title}"`,
         description: `Saved to ${destLabel}. You own this copy and can edit or publish it.`,
+        action: {
+          label: 'Open clone',
+          href: targetPath,
+          onAction: (event) => {
+            const mouseEvent = event as MouseEvent | undefined
+            if (mouseEvent && (mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey || mouseEvent.altKey)) {
+              return
+            }
+            event?.preventDefault()
+            void navigate(targetPath)
+          },
+        },
       })
       setPendingCloneEntry(null)
       setCloneNewName('')
@@ -1419,7 +1433,7 @@ export function QueriableStreamView({
     } finally {
       setCloningRemote(false)
     }
-  }, [pendingCloneEntry, cloningRemote, cloneTargetId, cloneCreateNew, cloneNewName, cloneTargetNotebooks])
+  }, [pendingCloneEntry, cloningRemote, cloneTargetId, cloneCreateNew, cloneNewName, cloneTargetNotebooks, navigate])
   useEffect(() => onResultSaved(() => setSavedTick((t) => t + 1)), [])
   // The effort corpus keeps importing after the readiness gate flips (the
   // gate ungates on first paint; the effort chunk lands later). When the

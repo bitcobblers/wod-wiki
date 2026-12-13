@@ -616,6 +616,7 @@ export const TEST_IDS = {
   CATALOG_PLACE_TAGS: 'catalog-place-tags',
   CONDITIONS_NAV_MORE_VIEWS: 'conditions-nav-more-views',
   SETTINGS_SUPPORT_LINK: 'settings-support-link',
+  SETTINGS_QUERIES_SECTION: 'settings-queries-section',
 
   // Peek-first affordances & active-run safety
   NOTE_EDITOR_PEEK_HINT: 'note-editor-peek-hint',

@@ -58,7 +58,7 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       const capRes = await handler(new Request('http://127.0.0.1:3000/.well-known/agent-capabilities.json'));
       expect(capRes.status).toBe(200);
       const manifest = (await capRes.json()) as { domainTools: Array<{ name: string }> };
-      expect(manifest.domainTools).toHaveLength(28);
+      expect(manifest.domainTools).toHaveLength(29);
 
       // 2. MCP initialize
       const init = await postMcpJsonRpc(handler, {
@@ -83,10 +83,11 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       });
       expect(toolsList.status).toBe(200);
       const tools = (toolsList.json.result as { tools: Array<{ name: string }> }).tools;
-      expect(tools).toHaveLength(28);
+      expect(tools).toHaveLength(29);
       expect(tools.some((t) => t.name === 'wod_note_upsert')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_schedule_add')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_session_attribute')).toBe(true);
+      expect(tools.some((t) => t.name === 'wod_catalog_delete')).toBe(true);
 
       // 4. MCP tools/call: create note -> run session -> query WQL
       const createCall = await postMcpJsonRpc(handler, {
@@ -302,14 +303,14 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
     expect(deleteConfirmed.code).toBe(0);
     expect(JSON.parse(deleteConfirmed.stdout).data.deleted).toBe(true);
 
-    // 6. wod doctor --json reports 28 domain tools and bundled skills
+    // 6. wod doctor --json reports 29 domain tools and bundled skills
     const doctor = await runCli(['doctor', '--json']);
     expect(doctor.code).toBe(0);
     const doctorData = JSON.parse(doctor.stdout).data as {
       domainToolCount: number;
       bundledSkills: string[];
     };
-    expect(doctorData.domainToolCount).toBe(28);
+    expect(doctorData.domainToolCount).toBe(29);
     expect(doctorData.bundledSkills).toEqual(
       expect.arrayContaining(['wod-extraction', 'wod-cli', 'wod-wql']),
     );
@@ -349,6 +350,77 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       aliases: ['prowler sprint'],
     });
     expect(fetched.items[0]?.markdown).toContain('All-out 20m drives.');
+
+    // 8. WW-230 CLI parity: invalid kind fails fast before confirmation gate
+    const invalidKindRes = await runCli(['catalog', 'delete', 'bogus', 'sled-sprint', '--json']);
+    expect(invalidKindRes.code).toBe(1);
+    const invalidKindJson = JSON.parse(invalidKindRes.stdout) as { ok: boolean; error: string };
+    expect(invalidKindJson.ok).toBe(false);
+    expect(invalidKindJson.error).toMatch(/bogus/);
+    expect(invalidKindJson.error).toMatch(/effort.*equipment.*tag.*tag-type/);
+
+    // 9. WW-230 CLI parity: wod catalog delete requires --yes (exit code 4), then removes override
+    const deleteGateRes = await runCli(['catalog', 'delete', 'effort', 'sled-sprint', '--json']);
+    expect(deleteGateRes.code).toBe(4);
+    const deleteGateJson = JSON.parse(deleteGateRes.stdout) as { ok: boolean; code: string; exitCode: number; targetId: string };
+    expect(deleteGateJson.ok).toBe(false);
+    expect(deleteGateJson.code).toBe('CONFIRMATION_REQUIRED');
+    expect(deleteGateJson.exitCode).toBe(4);
+    expect(deleteGateJson.targetId).toBe('sled-sprint');
+
+    const deleteConfirmedRes = await runCli([
+      'catalog',
+      'delete',
+      'effort',
+      'sled-sprint',
+      '--yes',
+      'sled-sprint',
+      '--json',
+    ]);
+    expect(deleteConfirmedRes.code).toBe(0);
+    const deleted = JSON.parse(deleteConfirmedRes.stdout).data as {
+      deleted: boolean;
+      deletedOverride: boolean;
+      deletedBaseRecord: boolean;
+      kind: string;
+      slug: string;
+    };
+    expect(deleted).toMatchObject({
+      deleted: true,
+      deletedOverride: true,
+      deletedBaseRecord: false,
+      kind: 'effort',
+      slug: 'sled-sprint',
+    });
+
+    // 10. WW-230 CLI parity: --delete-base removes custom user-created base record
+    const deleteBaseRes = await runCli([
+      'catalog',
+      'delete',
+      'effort',
+      'sled-sprint',
+      '--delete-base',
+      '--yes',
+      'sled-sprint',
+      '--json',
+    ]);
+    expect(deleteBaseRes.code).toBe(0);
+    const deletedBase = JSON.parse(deleteBaseRes.stdout).data as {
+      deleted: boolean;
+      deletedBaseRecord: boolean;
+      kind: string;
+      slug: string;
+    };
+    expect(deletedBase).toMatchObject({
+      deleted: true,
+      deletedBaseRecord: true,
+      kind: 'effort',
+      slug: 'sled-sprint',
+    });
+
+    const getAfterBaseDelete = await runCli(['catalog', 'get', 'effort', 'sled-sprint', '--json']);
+    expect(getAfterBaseDelete.code).toBe(0);
+    expect((JSON.parse(getAfterBaseDelete.stdout).data as { items: unknown[] }).items).toHaveLength(0);
   });
 
   it('supports CLI parity for wod feed sync, wod feed clear-cache, wod note versions, wod notebook list, and wod publish artifacts', async () => {

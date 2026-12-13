@@ -7,7 +7,7 @@ import type { ScriptBlock } from '@/components/Editor/types'
 import type { ScriptCommand } from '@/components/Editor/overlays/ScriptCommand'
 import { cn } from '@/lib/utils'
 
-export interface EditorWindowRunAction {
+interface EditorWindowRunAction {
   /** Label for the run button (default: "Run") */
   label?: string
   /** Handler called with current doc and the first parsed ScriptBlock (if any) */
@@ -18,7 +18,7 @@ export interface EditorWindowRunAction {
   ref?: React.Ref<HTMLButtonElement>
 }
 
-export interface EditorWindowProps {
+interface EditorWindowProps {
   /** Window chrome title (e.g. `protocols.md` or `WOD Editor & Autocomplete`) */
   title: string
   /** Optional subtitle next to title */

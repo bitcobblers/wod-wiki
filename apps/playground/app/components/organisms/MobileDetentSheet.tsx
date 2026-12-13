@@ -7,9 +7,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
 
-export type SheetDetent = 'compact' | 'expanded'
+type SheetDetent = 'compact' | 'expanded'
 
-export interface MobileDetentSheetProps {
+interface MobileDetentSheetProps {
   open: boolean
   onClose: () => void
   ariaLabel: string

@@ -17,11 +17,11 @@ import {
   type ComposerQueryState,
 } from './useComposerQueryState'
 
-export type EffortsComposerState = ComposerQueryState
+type EffortsComposerState = ComposerQueryState
 
 /** Efforts landing state: the whole registry, no time window (registry rows
  * carry no queryable creation date). */
-export const DEFAULT_EFFORTS_QUERY = ':effort'
+const DEFAULT_EFFORTS_QUERY = ':effort'
 
 const LEGACY_KEYS = ['origin', 'discipline'] as const
 

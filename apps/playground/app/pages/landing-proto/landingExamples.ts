@@ -1,6 +1,6 @@
 export type LandingPhase = 'markdown' | 'timer' | 'data';
 
-export interface LandingExample {
+interface LandingExample {
   readonly id: string;
   readonly label: string;
   readonly summary: string;
@@ -78,7 +78,7 @@ export interface WalkthroughProgressState {
   readonly hasExpandedData: boolean;
 }
 
-export interface WalkthroughStep {
+interface WalkthroughStep {
   readonly id: string;
   readonly title: string;
   readonly body: string;

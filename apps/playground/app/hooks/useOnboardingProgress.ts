@@ -19,14 +19,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-export type OnboardingStep =
+type OnboardingStep =
   | 'visitedLanding'
   | 'editedNote'
   | 'ranWorkout'
   | 'loggedEffort'
   | 'openedReview';
 
-export interface OnboardingProgress {
+interface OnboardingProgress {
   visitedLanding: boolean;
   editedNote: boolean;
   ranWorkout: boolean;
@@ -34,7 +34,7 @@ export interface OnboardingProgress {
   openedReview: boolean;
 }
 
-export const ONBOARDING_STEPS: OnboardingStep[] = [
+const ONBOARDING_STEPS: OnboardingStep[] = [
   'visitedLanding',
   'editedNote',
   'ranWorkout',
@@ -79,7 +79,7 @@ function writeProgress(progress: OnboardingProgress): void {
   }
 }
 
-export interface UseOnboardingProgressResult {
+interface UseOnboardingProgressResult {
   progress: OnboardingProgress;
   stepsComplete: number;
   totalSteps: number;

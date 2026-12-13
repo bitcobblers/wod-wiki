@@ -3,12 +3,14 @@ import { patchFrontmatterProperty } from '@bitcobblers/wod-wiki-core';
 import { bundledEfforts, type IEffort } from '@bitcobblers/wod-wiki-lang';
 import { effortToMarkdown, equipmentToMarkdown, readFrontmatterMeta } from '../../exchange';
 import {
+  deleteScopedPropertyOverride,
   getNotebookRulePrecedence,
   resolveScopedPropertyCatalog,
+  resolveTargetOverrideScope,
   saveScopedPropertyOverride,
   type CanonicalPropertyInheritanceMode,
 } from '../../notebook/propertyInheritance';
-import { defineAgentTool } from '../types';
+import { defineAgentTool, requireDestructiveConfirmation } from '../types';
 
 const catalogLookupInputSchema = z.strictObject({
   kind: z
@@ -369,4 +371,185 @@ export const wodCatalogUpsertTool = defineAgentTool({
   },
 });
 
-export const CATALOG_AGENT_TOOLS = [wodCatalogLookupTool, wodCatalogUpsertTool] as const;
+const catalogDeleteInputSchema = z.strictObject({
+  kind: z
+    .enum(['effort', 'equipment', 'tag', 'tag-type'])
+    .describe('Property definition family to remove an override (or custom base record) for.'),
+  slug: z.string().min(1).describe('Canonical kebab-case slug (e.g. "back-squat", "barbell").'),
+  targetNotebookId: z
+    .string()
+    .optional()
+    .describe('Target Notebook scope: defaults to "global" ("notebook/custom", Global Personal Override) or a writable user Notebook.'),
+  notebookSlug: z
+    .string()
+    .optional()
+    .describe('Optional Notebook slug alias for targetNotebookId.'),
+  deleteBaseRecord: z
+    .boolean()
+    .optional()
+    .describe('When true for a user-created custom effort/equipment, also removes the canonical base record and base note (rejected for built-in catalog items).'),
+  confirmId: z
+    .string()
+    .optional()
+    .describe('Confirmation token matching the slug (or "<kind>:<slug>") for Tier 2 destructive execution.'),
+});
+
+const BUNDLED_EFFORT_SLUGS = new Set(bundledEfforts.map((e) => e.slug.toLowerCase()));
+
+export const wodCatalogDeleteTool = defineAgentTool({
+  name: 'wod_catalog_delete',
+  title: 'Delete Catalog Override or Custom Definition',
+  description:
+    'Remove a Scoped Property Override (`effort`, `equipment`, `tag`, or `tag-type`) from `"global"` (`notebook/custom`) or a writable user Notebook so the slug falls back to its inherited definition. Optionally pass `deleteBaseRecord: true` to also delete a non-built-in user-created `effort` or `equipment` base record. Tier 2 destructive confirmation required.',
+  tier: 2,
+  domain: 'catalog',
+  annotations: {
+    title: 'Delete Catalog Property',
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  inputSchema: catalogDeleteInputSchema,
+  cliEquivalent: 'wod catalog delete <kind> <slug> --yes <slug> --json',
+  async execute(args, ctx) {
+    const cleanSlug = args.slug.trim().toLowerCase();
+    if (!cleanSlug) {
+      throw new Error('Deleting a catalog entry requires a non-empty canonical slug.');
+    }
+    const targetNotebookId = resolveTargetOverrideScope(
+      args.targetNotebookId ?? args.notebookSlug ?? 'notebook/custom',
+    );
+    const wantsBaseDelete = args.deleteBaseRecord === true;
+
+    if (wantsBaseDelete) {
+      if (args.kind !== 'effort' && args.kind !== 'equipment') {
+        throw new Error(
+          `deleteBaseRecord is only supported for kind "effort" or "equipment" (received "${args.kind}").`,
+        );
+      }
+      if (args.kind === 'effort') {
+        if (BUNDLED_EFFORT_SLUGS.has(cleanSlug)) {
+          throw new Error(
+            `Cannot delete built-in effort "${cleanSlug}". Omit deleteBaseRecord to remove only a scoped override.`,
+          );
+        }
+        const storedEffort = await ctx.storage.readonly('efforts').get(cleanSlug);
+        if (storedEffort && storedEffort.registrySource !== 'user') {
+          throw new Error(
+            `Cannot delete built-in effort "${cleanSlug}". Omit deleteBaseRecord to remove only a scoped override.`,
+          );
+        }
+      } else {
+        const storedEquipment = await ctx.storage.readonly('equipment').get(cleanSlug);
+        if (storedEquipment && storedEquipment.registrySource !== 'user') {
+          throw new Error(
+            `Cannot delete built-in equipment "${cleanSlug}". Omit deleteBaseRecord to remove only a scoped override.`,
+          );
+        }
+        const baseNote = await ctx.storage.readonly('notes').get(`equipment/${cleanSlug}`);
+        if (baseNote && baseNote.seedOrigin && baseNote.seedOrigin !== 'user') {
+          throw new Error(
+            `Cannot delete built-in equipment "${cleanSlug}". Omit deleteBaseRecord to remove only a scoped override.`,
+          );
+        }
+      }
+    }
+
+    const acceptedConfirmTokens = new Set([
+      cleanSlug,
+      `${args.kind}:${cleanSlug}`,
+      `${targetNotebookId}:${args.kind}:${cleanSlug}`,
+    ]);
+    const normalizedConfirmId =
+      args.confirmId !== undefined && acceptedConfirmTokens.has(args.confirmId.trim().toLowerCase())
+        ? cleanSlug
+        : args.confirmId;
+
+    await requireDestructiveConfirmation(
+      ctx,
+      {
+        action: wantsBaseDelete ? 'delete_catalog_base_record' : 'delete_catalog_override',
+        targetId: cleanSlug,
+        summary: wantsBaseDelete
+          ? `Delete custom ${args.kind} "${cleanSlug}" and its override in ${targetNotebookId}`
+          : `Remove ${args.kind} override "${cleanSlug}" from ${targetNotebookId}`,
+      },
+      normalizedConfirmId,
+    );
+
+    const overrideResult = await deleteScopedPropertyOverride(ctx.storage, {
+      targetNotebookId,
+      kind: args.kind,
+      slug: cleanSlug,
+    });
+
+    let deletedBaseRecord = false;
+    if (wantsBaseDelete && (args.kind === 'effort' || args.kind === 'equipment')) {
+      const baseNoteId = `${args.kind}/${cleanSlug}`;
+      await ctx.storage.transaction(
+        ['notes', 'block_revisions', 'efforts', 'equipment'],
+        'readwrite',
+        async (tx) => {
+          if (args.kind === 'effort') {
+            const existingEffort = await tx.readonly('efforts').get(cleanSlug);
+            if (existingEffort && existingEffort.registrySource === 'user') {
+              await tx.readwrite('efforts').delete(cleanSlug);
+              deletedBaseRecord = true;
+            }
+          } else {
+            const existingEquipment = await tx.readonly('equipment').get(cleanSlug);
+            if (existingEquipment && existingEquipment.registrySource === 'user') {
+              await tx.readwrite('equipment').delete(cleanSlug);
+              deletedBaseRecord = true;
+            }
+          }
+          const baseNote = await tx.readonly('notes').get(baseNoteId);
+          if (baseNote && baseNote.seedOrigin === 'user') {
+            await tx.readwrite('notes').delete(baseNoteId);
+            deletedBaseRecord = true;
+            try {
+              const revisions = await tx
+                .readonly('block_revisions')
+                .getAllFromIndex('by-note', baseNoteId);
+              for (const rev of revisions) {
+                await tx.readwrite('block_revisions').delete([rev.noteId, rev.blockId, rev.version]);
+              }
+            } catch {
+              // Optional index on lightweight test doubles
+            }
+          }
+        },
+      );
+    }
+
+    const deleted = overrideResult.deleted || deletedBaseRecord;
+    if (deleted) {
+      await ctx.onMutated?.([
+        'notes',
+        'block_revisions',
+        'property_overrides',
+        'efforts',
+        'equipment',
+        'tags',
+        'tag_types',
+      ]);
+    }
+
+    return {
+      deleted,
+      deletedOverride: overrideResult.deleted,
+      deletedBaseRecord,
+      kind: args.kind,
+      slug: cleanSlug,
+      notebookId: overrideResult.notebookId,
+      ownerNoteId: overrideResult.ownerNoteId,
+    };
+  },
+});
+
+export const CATALOG_AGENT_TOOLS = [
+  wodCatalogLookupTool,
+  wodCatalogUpsertTool,
+  wodCatalogDeleteTool,
+] as const;

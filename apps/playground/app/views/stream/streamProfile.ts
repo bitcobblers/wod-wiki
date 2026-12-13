@@ -85,9 +85,9 @@ export interface StreamProfile {
   legacy?: StreamProfileLegacyConfig
 }
 
-export type StreamProfileLegacyConfig = ComposerLegacyConfig
+type StreamProfileLegacyConfig = ComposerLegacyConfig
 
-export function createContentLegacyConfig(
+function createContentLegacyConfig(
   defaultSource?: string,
   salvageTarget?: string,
 ): StreamProfileLegacyConfig {

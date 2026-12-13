@@ -15,12 +15,12 @@
 
 import { EFFORT_DISCIPLINES, WQL_INTENSITY_TIERS, WQL_SOURCE_VALUES } from '@bitcobblers/wod-wiki-wql'
 
-export interface ConditionValueSpec {
+interface ConditionValueSpec {
   value: string
   label?: string
 }
 
-export interface ConditionSectionConfig {
+interface ConditionSectionConfig {
   label?: string
   order?: number
   enabled?: boolean

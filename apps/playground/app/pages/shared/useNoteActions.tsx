@@ -35,7 +35,7 @@ import type { NoteHelpfulAction } from './useNotePageNav'
 
 const defaultProvider = new IndexedDBContentProvider()
 
-export interface UseNoteActionsOptions {
+interface UseNoteActionsOptions {
   /** Active note targeted by actions/dialogs. */
   entry: HistoryRecord | null
   /** Live content override (defaults to `entry.rawContent`). */

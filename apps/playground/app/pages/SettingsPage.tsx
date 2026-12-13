@@ -1,6 +1,6 @@
 /**
  * SettingsPage — /settings, /settings/appearance, /settings/profile, /settings/storage,
- * /settings/sync, /settings/system, /settings/sound-profiles
+ * /settings/sync, /settings/queries, /settings/system, /settings/sound-profiles
  *
  * Dedicated settings surface for Wod Wiki, replacing the header "…" dropdown
  * configuration options.
@@ -13,21 +13,21 @@
  *     connect/migrate controls. Where data LIVES.
  *   - /settings/sync: content seed sources — per-source status + sync,
  *     Sync All, and custom source registration. Where content COMES FROM.
+ *   - /settings/queries: Saved Queries configuration across each stream
+ *     surface (landing default query, scope favorites, Group-By favorites,
+ *     and saved navigation links) backed by the same per-surface store as
+ *     each page's inline Query Settings dialog.
  *   - /settings/system: About (build version + GitHub release link), audio
- *     feedback (sound effects & test chime), developer debug mode toggle, and
- *     "Reset & Clear Cache" danger zone.
+ *     feedback (sound effects & test chime), developer debug mode toggle,
+ *     WebMCP inspector, and "Reset & Clear Cache" danger zone.
  *   - /settings/sound-profiles: named sets of sound rules (trigger
  *     notation + sound) selected per note or per block via sound tags.
- *
- * Per-surface query configuration (the landing default query, the
- * Where-stored scope favorites, the Group-By favorites and the saved
- * navigation links) lives with the page it configures — it is edited in
- * that page's own query settings, not here.
  */
 
 import { useState, useEffect, useCallback, type SyntheticEvent } from 'react'
 import { TEST_IDS } from '@/lib/testIds'
 import { useLocation } from 'react-router-dom'
+import { registerActiveSettingsBridge } from '@/agent/surfaceBridges'
 import { clearWebMcpToolLogs, useWebMcpInspectorState } from '../agent/toolLogStore'
 import {
   Sun,
@@ -55,6 +55,8 @@ import { useTheme } from '@/contexts/ThemeProvider'
 import { useAudio } from '@/contexts/AudioContext'
 import { useDebugMode } from '@/contexts/DebugModeContext'
 import { useFabAlignment, FAB_ALIGNMENT_OPTIONS } from '../lib/fabAlignment'
+import { QUERY_CONFIG_SURFACES } from '../lib/queryConfigSurfaces'
+import { QuerySettingsPanel } from '../components/organisms/wql/QuerySettingsDialog'
 import { resetUserData } from '../services/resetUserData'
 import { ProfileSection } from './ProfileSection'
 import { DataSection } from './DataSection'
@@ -72,6 +74,7 @@ import {
   Button,
   DialogFooter,
   DialogHeader,
+  RadioCardGroup,
   Switch,
   SwitchThumb,
 } from '@bitcobblers/wod-wiki-ui/primitives'
@@ -79,22 +82,26 @@ import { cn } from '@/lib/utils'
 import { readDataSettings, storageBackend, storageService } from '@/services/storage'
 import type { Tag, TagTypeRecord } from '@/types/storage'
 
-// Subroute switching lives in the left L2 nav (appNavTree); no in-page tab bar.
-const SETTINGS_SECTIONS = [
-  { id: 'appearance', content: <AppearanceSection /> },
-  { id: 'profile', content: <ProfileSection /> },
-  { id: 'storage', content: <DataSection /> },
-  { id: 'sync', content: <SyncSection /> },
-  { id: 'tags', content: <TagsSettingsSection /> },
-  { id: 'sound-profiles', content: <SoundProfilesSettingsSection /> },
-  { id: 'calcs', content: <CalcAuthoringPanel /> },
-  { id: 'system', content: <SystemSection /> },
-] as const
-
-type SettingsTab = (typeof SETTINGS_SECTIONS)[number]['id']
+type SettingsTab =
+  | 'appearance'
+  | 'profile'
+  | 'storage'
+  | 'sync'
+  | 'queries'
+  | 'tags'
+  | 'sound-profiles'
+  | 'calcs'
+  | 'system'
 
 export function SettingsPage() {
   const location = useLocation()
+  const { theme } = useTheme()
+  const [fabAlignment] = useFabAlignment()
+  const { isEnabled: audioEnabled } = useAudio()
+  const { isDebugMode: debugMode } = useDebugMode()
+  const { consent: telemetryConsent } = useTelemetry()
+  const { tools: webMcpTools, logs: webMcpLogs } = useWebMcpInspectorState()
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
 
   // Determine active tab based on route; default to appearance
   const activeTab: SettingsTab = location.pathname.endsWith('/system')
@@ -105,13 +112,88 @@ export function SettingsPage() {
         ? 'storage'
         : location.pathname.endsWith('/sync')
           ? 'sync'
-          : location.pathname.endsWith('/tags')
-            ? 'tags'
-            : location.pathname.endsWith('/sound-profiles')
-              ? 'sound-profiles'
-              : location.pathname.endsWith('/calcs')
-                ? 'calcs'
-                : 'appearance'
+          : location.pathname.endsWith('/queries')
+            ? 'queries'
+            : location.pathname.endsWith('/tags')
+              ? 'tags'
+              : location.pathname.endsWith('/sound-profiles')
+                ? 'sound-profiles'
+                : location.pathname.endsWith('/calcs')
+                  ? 'calcs'
+                  : 'appearance'
+
+  const savedSettings = readDataSettings()
+  const resetTarget =
+    storageBackend === 'api'
+      ? 'your Wod Wiki server'
+      : savedSettings.state === 'turso'
+        ? `your Turso database (${savedSettings.url})`
+        : null
+
+  useEffect(() => {
+    const snapshot = {
+      section: activeTab,
+      theme,
+      fabAlignment,
+      audioEnabled,
+      debugMode,
+      telemetryConsent,
+      storageBackend,
+      resetTarget,
+      resetDialogOpen: isResetConfirmOpen,
+      webMcpToolCount: webMcpTools.length,
+      webMcpLogCount: webMcpLogs.length,
+      recentTools: webMcpTools.slice(0, 20).map((t) => ({
+        name: t.name,
+        scope: t.scope,
+        tier: t.tier,
+      })),
+    }
+    return registerActiveSettingsBridge({
+      getSnapshot: () => snapshot,
+    })
+  }, [
+    activeTab,
+    theme,
+    fabAlignment,
+    audioEnabled,
+    debugMode,
+    telemetryConsent,
+    resetTarget,
+    isResetConfirmOpen,
+    webMcpTools,
+    webMcpLogs,
+  ])
+
+  const renderSection = () => {
+    switch (activeTab) {
+      case 'profile':
+        return <ProfileSection />
+      case 'storage':
+        return <DataSection />
+      case 'sync':
+        return <SyncSection />
+      case 'queries':
+        return <QueriesSection />
+      case 'tags':
+        return <TagsSettingsSection />
+      case 'sound-profiles':
+        return <SoundProfilesSettingsSection />
+      case 'calcs':
+        return <CalcAuthoringPanel />
+      case 'system':
+        return (
+          <SystemSection
+            resetTarget={resetTarget}
+            isResetConfirmOpen={isResetConfirmOpen}
+            setIsResetConfirmOpen={setIsResetConfirmOpen}
+          />
+        )
+      case 'appearance':
+      default:
+        return <AppearanceSection />
+    }
+  }
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-background">
@@ -123,9 +205,60 @@ export function SettingsPage() {
       {/* Page Content */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         <div className="max-w-4xl mx-auto space-y-8">
-        {SETTINGS_SECTIONS.find(tab => tab.id === activeTab)?.content}
+          {renderSection()}
         </div>
       </div>
+    </div>
+  )
+}
+
+// ── Saved Queries Section ─────────────────────────────────────────────────────
+
+function QueriesSection() {
+  const [selectedSurfaceId, setSelectedSurfaceId] = useState<string>(
+    QUERY_CONFIG_SURFACES[0]?.id ?? '/journal',
+  )
+  const activeSurface =
+    QUERY_CONFIG_SURFACES.find((s) => s.id === selectedSurfaceId) ?? QUERY_CONFIG_SURFACES[0]!
+
+  return (
+    <div className="space-y-6" data-testid={TEST_IDS.SETTINGS_QUERIES_SECTION}>
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Saved Queries</h2>
+          <p className="text-sm text-muted-foreground">
+            Configure landing default WQL queries, scope favorites, Group-By options, and saved
+            navigation shortcuts for each surface.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Query surface selector">
+          {QUERY_CONFIG_SURFACES.map((surface) => {
+            const isSelected = surface.id === activeSurface.id
+            return (
+              <button
+                key={surface.id}
+                type="button"
+                data-testid={`settings-queries-surface-${surface.id}`}
+                aria-pressed={isSelected}
+                onClick={() => setSelectedSurfaceId(surface.id)}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors',
+                  isSelected
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40',
+                )}
+              >
+                {surface.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
+          <QuerySettingsPanel key={activeSurface.id} surface={activeSurface} />
+        </div>
+      </section>
     </div>
   )
 }
@@ -139,60 +272,66 @@ function AppearanceSection() {
 
   const themeOptions = [
     {
-      id: 'system' as const,
+      value: 'system' as const,
       label: 'System',
       description: 'Follows your operating system color scheme preferences',
       icon: Laptop,
       isDefault: true,
+      testId: 'theme-option-system',
     },
     {
-      id: 'light' as const,
+      value: 'light' as const,
       label: 'Light',
       description: 'Crisp light background with dark text for high daytime readability',
       icon: Sun,
+      testId: 'theme-option-light',
     },
     {
-      id: 'dark' as const,
+      value: 'dark' as const,
       label: 'Dark',
       description: 'Relaxed dark background for lower eye strain in low-light settings',
       icon: Moon,
+      testId: 'theme-option-dark',
     },
   ]
+
+  const fabOptions = FAB_ALIGNMENT_OPTIONS.map((option) => ({
+    value: option.id,
+    label: option.label,
+    description: option.description,
+    icon: fabAlignmentIcons[option.id],
+    isDefault: option.id === 'right',
+    testId: `fab-alignment-${option.id}`,
+  }))
 
   return (
     <div className="space-y-8">
       {/* 1. Interface Theme */}
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-semibold text-foreground">Interface Theme</h2>
+          <h2 id="settings-theme-heading" className="text-base font-semibold text-foreground">
+            Interface Theme
+          </h2>
           <p className="text-sm text-muted-foreground">
             Select your preferred color theme. Changes are saved and applied immediately.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          {themeOptions.map(option => {
-            const isSelected = theme === option.id
+        <RadioCardGroup
+          ariaLabelledBy="settings-theme-heading"
+          className="grid-cols-1 sm:grid-cols-3"
+          options={themeOptions}
+          value={theme}
+          onValueChange={setTheme}
+          renderOption={(option, { selected }) => {
             const Icon = option.icon
-
             return (
-              <button
-                key={option.id}
-                type="button"
-                data-testid={`theme-option-${option.id}`}
-                onClick={() => setTheme(option.id)}
-                className={cn(
-                  'relative flex flex-col items-start p-4 rounded-xl border text-left transition-all',
-                  isSelected
-                    ? 'border-primary ring-2 ring-primary/20 bg-primary/5 text-foreground shadow-xs'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40',
-                )}
-              >
+              <>
                 <div className="w-full flex items-center justify-between mb-3">
                   <div
                     className={cn(
                       'p-2 rounded-lg',
-                      isSelected ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground',
+                      selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground',
                     )}
                   >
                     <Icon className="size-5" />
@@ -206,12 +345,12 @@ function AppearanceSection() {
                     <div
                       className={cn(
                         'size-4 rounded-full border flex items-center justify-center transition-colors',
-                        isSelected
+                        selected
                           ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-muted-foreground/40',
                       )}
                     >
-                      {isSelected && <Check className="size-2.5 stroke-[3]" />}
+                      {selected && <Check className="size-2.5 stroke-[3]" />}
                     </div>
                   </div>
                 </div>
@@ -220,16 +359,19 @@ function AppearanceSection() {
                 <div className="text-xs text-muted-foreground mt-1 leading-relaxed">
                   {option.description}
                 </div>
-              </button>
+              </>
             )
-          })}
-        </div>
+          }}
+        />
       </section>
 
       {/* 2. Actions Button Position */}
       <section className="space-y-4 pt-4 border-t border-border/50">
         <div>
-          <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+          <h2
+            id="settings-fab-alignment-heading"
+            className="text-base font-semibold text-foreground flex items-center gap-2"
+          >
             <Search className="size-4 text-primary" />
             Actions Button Position
           </h2>
@@ -239,35 +381,27 @@ function AppearanceSection() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          {FAB_ALIGNMENT_OPTIONS.map(option => {
-            const isSelected = fabAlignment === option.id
-            const Icon = fabAlignmentIcons[option.id]
-
+        <RadioCardGroup
+          ariaLabelledBy="settings-fab-alignment-heading"
+          className="grid-cols-1 sm:grid-cols-2"
+          options={fabOptions}
+          value={fabAlignment}
+          onValueChange={setFabAlignment}
+          renderOption={(option, { selected }) => {
+            const Icon = option.icon
             return (
-              <button
-                key={option.id}
-                type="button"
-                data-testid={`fab-alignment-${option.id}`}
-                onClick={() => setFabAlignment(option.id)}
-                className={cn(
-                  'relative flex flex-col items-start p-4 rounded-xl border text-left transition-all',
-                  isSelected
-                    ? 'border-primary ring-2 ring-primary/20 bg-primary/5 text-foreground shadow-xs'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40',
-                )}
-              >
+              <>
                 <div className="w-full flex items-center justify-between mb-3">
                   <div
                     className={cn(
                       'p-2 rounded-lg',
-                      isSelected ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground',
+                      selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground',
                     )}
                   >
                     <Icon className="size-5" />
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {option.id === 'right' && (
+                    {option.isDefault && (
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                         Default
                       </span>
@@ -275,47 +409,45 @@ function AppearanceSection() {
                     <div
                       className={cn(
                         'size-4 rounded-full border flex items-center justify-center transition-colors',
-                        isSelected
+                        selected
                           ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-muted-foreground/40',
                       )}
                     >
-                      {isSelected && <Check className="size-2.5 stroke-[3]" />}
+                      {selected && <Check className="size-2.5 stroke-[3]" />}
                     </div>
                   </div>
                 </div>
 
                 <div className="font-semibold text-foreground text-sm">{option.label}</div>
-                  <div className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                    {option.description}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-
-      </div>
-    )
-  }
+                <div className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  {option.description}
+                </div>
+              </>
+            )
+          }}
+        />
+      </section>
+    </div>
+  )
+}
 
 // ── System Section ────────────────────────────────────────────────────────────
 
-function SystemSection() {
+function SystemSection({
+  resetTarget,
+  isResetConfirmOpen,
+  setIsResetConfirmOpen,
+}: {
+  resetTarget: string | null
+  isResetConfirmOpen: boolean
+  setIsResetConfirmOpen: (open: boolean) => void
+}) {
   const { isEnabled: isAudioEnabled, toggleAudio, playTestSound } = useAudio()
   const { isDebugMode, toggleDebugMode } = useDebugMode()
   const { consent: isTelemetryConsent, setConsent: setTelemetryConsent } = useTelemetry()
-  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
   const [isResetting, setIsResetting] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
-
-  const savedSettings = readDataSettings()
-  const resetTarget =
-    storageBackend === 'api'
-      ? 'your Wod Wiki server'
-      : savedSettings.state === 'turso'
-        ? `your Turso database (${savedSettings.url})`
-        : null
 
   const handleConfirmReset = async () => {
     setIsResetting(true)

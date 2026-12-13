@@ -4,6 +4,7 @@ import {
   AgentConfirmationRequiredError,
   DOMAIN_AGENT_TOOLS,
   exportAgentCapabilitiesManifest,
+  wodCatalogDeleteTool,
   wodCatalogLookupTool,
   wodCatalogUpsertTool,
   wodFeedManageTool,
@@ -842,7 +843,40 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
             `[wod ${noun} upsert] ${out.kind} ${out.slug} (${out.ownerNoteId})`,
           );
         }
-        throw new Error(`Unknown ${noun} verb "${verb}" (expected: list | lookup | get | upsert)`);
+        if (verb === 'delete' || verb === 'remove') {
+          const VALID_CATALOG_KINDS = new Set(['effort', 'equipment', 'tag', 'tag-type']);
+          if (noun !== 'tag' && (!arg1 || !VALID_CATALOG_KINDS.has(arg1))) {
+            throw new Error(
+              `Unknown catalog kind "${arg1 ?? ''}" (expected: effort | equipment | tag | tag-type)`,
+            );
+          }
+          const kind =
+            noun === 'tag' ? 'tag' : (arg1 as 'effort' | 'equipment' | 'tag' | 'tag-type');
+          const rawSlug = (noun === 'tag' ? arg1 : arg2) ?? parsed.slug;
+          if (!rawSlug) {
+            throw new Error(
+              `Usage: wod ${noun} delete ${noun === 'tag' ? '<label>' : '<effort|equipment|tag|tag-type> <slug>'} [--delete-base] --yes <slug>`,
+            );
+          }
+          const slug = slugifyName(rawSlug);
+          const out = await wodCatalogDeleteTool.execute(
+            {
+              kind,
+              slug,
+              targetNotebookId: toCatalogScopeId(parsed.notebook),
+              ...(parsed.deleteBase ? { deleteBaseRecord: true } : {}),
+              confirmId: parsed.yes,
+            },
+            ctx,
+          );
+          return emitSuccess(
+            env,
+            wodCatalogDeleteTool.name,
+            out,
+            `[wod ${noun} delete] ${out.kind} ${out.slug} (${out.deleted ? 'deleted' : 'not found'})`,
+          );
+        }
+        throw new Error(`Unknown ${noun} verb "${verb}" (expected: list | lookup | get | upsert | delete)`);
       }
 
       if (noun === 'feed') {

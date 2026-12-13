@@ -497,6 +497,7 @@ describe('PlaygroundTestHost', () => {
       { name: 'settingsProfile', path: ROUTE_PATTERNS.settingsProfile },
       { name: 'settingsStorage', path: ROUTE_PATTERNS.settingsStorage },
       { name: 'settingsSync', path: ROUTE_PATTERNS.settingsSync },
+      { name: 'settingsQueries', path: ROUTE_PATTERNS.settingsQueries },
       { name: 'settingsSystem', path: ROUTE_PATTERNS.settingsSystem },
       { name: 'settingsTags', path: ROUTE_PATTERNS.settingsTags },
       { name: 'settingsSoundProfiles', path: ROUTE_PATTERNS.settingsSoundProfiles },
@@ -665,7 +666,7 @@ describe('PlaygroundTestHost', () => {
         ...POPULATED_ROUTES.map((r) => r.name),
       ]);
       expect(covered).toEqual(new Set(Object.keys(ROUTE_PATTERNS)));
-      expect(covered.size).toBe(43);
+      expect(covered.size).toBe(44);
     });
 
     for (const route of POPULATED_ROUTES) {

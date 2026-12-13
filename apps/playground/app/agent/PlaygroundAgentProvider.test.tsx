@@ -510,6 +510,18 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
       expect(roundTripped['type']).toBe('object');
     }
 
+    const registeredTools = new Map<string, { execute: (input: Record<string, unknown>) => Promise<unknown> }>();
+    const docFake = makeFakeModelContext([]);
+    docFake.mc.registerTool = async (descriptor?: {
+      name: string;
+      execute: (input: Record<string, unknown>) => Promise<unknown>;
+    }) => {
+      if (descriptor) registeredTools.set(descriptor.name, descriptor);
+      return { unregister() { if (descriptor) registeredTools.delete(descriptor.name); } };
+    };
+    const prevModelContext = (document as unknown as Record<string, unknown>).modelContext;
+    (document as unknown as Record<string, unknown>).modelContext = docFake.mc;
+
     const host = await renderWithPlaygroundHost(
       <>
         <PlaygroundAgentProvider />
@@ -525,8 +537,23 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
       const inspector = await screen.findByTestId('webmcp-debug-inspector');
       expect(inspector.textContent).toContain('document.modelContext');
       expect(inspector.textContent).not.toContain('navigator.modelContext');
+
+      await waitFor(() => {
+        expect(registeredTools.has('ui_get_view_context')).toBe(true);
+      });
+      const ctxTool = registeredTools.get('ui_get_view_context')!;
+      const ctxResult = (await ctxTool.execute({})) as {
+        structuredContent?: { settings?: Record<string, unknown> };
+      };
+      const payload = ctxResult.structuredContent ?? (ctxResult as unknown as { settings?: Record<string, unknown> });
+      expect(payload.settings).toMatchObject({
+        section: 'system',
+        debugMode: true,
+        resetDialogOpen: false,
+      });
     } finally {
       await host.cleanup();
+      (document as unknown as Record<string, unknown>).modelContext = prevModelContext;
     }
   });
 });

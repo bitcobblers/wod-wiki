@@ -27,7 +27,7 @@ import { groupResultsByVersion } from '@/utils/groupResultsByVersion';
 
 const QUERY_FENCE_RE = /^[ \t]*```query\b/m
 
-export interface UseNotePageNavOptions {
+interface UseNotePageNavOptions {
   /** Current editor content. */
   content: string
   /** Parsed time/log blocks (from `<NoteEditor onBlocksChange>`). */
@@ -80,7 +80,7 @@ export interface NoteHelpfulAction {
 }
 
 /** Convert note helpful actions into L3 Slot 3 action rows with latest-closure lookup. */
-export function helpfulActionsToL3Actions(
+function helpfulActionsToL3Actions(
   actions: readonly NoteHelpfulAction[],
   actionsRef?: { current: readonly NoteHelpfulAction[] },
 ): L3ActionItem[] {

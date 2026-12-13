@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AgentRiskTier } from '@bitcobblers/wod-wiki-engine/agent';
 
-export interface ActiveWebMcpToolEntry {
+interface ActiveWebMcpToolEntry {
   name: string;
   title: string;
   description: string;
@@ -9,7 +9,7 @@ export interface ActiveWebMcpToolEntry {
   scope: 'domain' | 'global-ui' | 'stream-ui' | 'explorer-ui' | 'editor-ui' | 'results-ui' | 'clock-ui';
 }
 
-export interface WebMcpToolLogItem {
+interface WebMcpToolLogItem {
   id: string;
   toolName: string;
   timestamp: number;

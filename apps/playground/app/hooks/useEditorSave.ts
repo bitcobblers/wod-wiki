@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export interface UseEditorSaveOptions<T = string> {
+interface UseEditorSaveOptions<T = string> {
   onSave: (snapshot: T) => void | Promise<void>;
   getSnapshotKey?: (snapshot: T) => string;
   onError?: (error: unknown) => void;
@@ -8,7 +8,7 @@ export interface UseEditorSaveOptions<T = string> {
   idleMs?: number;
 }
 
-export interface UseEditorSaveResult<T = string> {
+interface UseEditorSaveResult<T = string> {
   onChange: (snapshot: T) => void;
   onLineChange: (line: number, column: number) => void;
   onBlur: () => void;

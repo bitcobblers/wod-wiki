@@ -3,13 +3,13 @@ import { ArrowRight } from 'lucide-react'
 
 export type AttentionActionType = 'scroll-to-workout' | 'open-search'
 
-export interface AttentionPillar {
+interface AttentionPillar {
   icon: ReactNode
   label: string
   description: string
 }
 
-export interface AttentionAction {
+interface AttentionAction {
   label: string
   action: AttentionActionType
   variant: 'primary' | 'secondary'

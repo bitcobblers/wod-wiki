@@ -93,7 +93,7 @@ function buildPeekTargetFromArgs(args: {
   }
 }
 
-export function usePeekEntityWebMcp(): void {
+function usePeekEntityWebMcp(): void {
   useEffect(() => {
     return trackMountedWebMcpTool({
       name: 'ui_peek_entity',

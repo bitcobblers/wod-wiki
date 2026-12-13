@@ -52,6 +52,7 @@ import { dashboardNotes } from '../../services/dashboardNotes';
 import { notifyDashboardsChanged } from '../../services/dashboardEvents';
 import { parseFrontmatter, serializeFrontmatter } from '@/lib/frontmatter';
 import { storageService } from '@/services/storage';
+import { notePath } from '@/lib/routes';
 import { toast } from '@/hooks/use-toast';
 import { setSurfaceBusy } from '@/agent/surfaceBridges';
 import { onSampleDataChanged } from '@/services/analytics/sample';
@@ -299,12 +300,29 @@ export function DashboardViewPage() {
     cloningRef.current = true;
     setCloning(true);
     try {
-      await dashboardNotes.cloneDashboard(source.slug, source.rawContent, source.title);
+      const created = await dashboardNotes.cloneDashboard(source.slug, source.rawContent, source.title);
       setRefreshKey((k) => k + 1); // re-resolve → vault clone shadows the seed
       setEditMode(true);
+      const targetPath = created?.id ? notePath(created.id) : null;
       toast({
         title: 'Cloned to vault',
         description: `"${source.title}" is now an editable dashboard in your vault.`,
+        ...(targetPath
+          ? {
+              action: {
+                label: 'Open note',
+                href: targetPath,
+                onAction: (event) => {
+                  const mouseEvent = event as MouseEvent | undefined;
+                  if (mouseEvent && (mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey || mouseEvent.altKey)) {
+                    return;
+                  }
+                  event?.preventDefault();
+                  void navigate(targetPath);
+                },
+              },
+            }
+          : {}),
       });
     } catch (err) {
       toast({
@@ -317,7 +335,7 @@ export function DashboardViewPage() {
       cloningRef.current = false;
       setCloning(false);
     }
-  }, [source]);
+  }, [source, navigate]);
   const handleCopyLink = useCallback(() => {
     void navigator.clipboard?.writeText(window.location.href)
   }, [])
