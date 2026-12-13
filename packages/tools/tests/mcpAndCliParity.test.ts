@@ -351,7 +351,15 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
     });
     expect(fetched.items[0]?.markdown).toContain('All-out 20m drives.');
 
-    // 8. WW-230 CLI parity: wod catalog delete requires --yes (exit code 4), then removes override
+    // 8. WW-230 CLI parity: invalid kind fails fast before confirmation gate
+    const invalidKindRes = await runCli(['catalog', 'delete', 'bogus', 'sled-sprint', '--json']);
+    expect(invalidKindRes.code).toBe(1);
+    const invalidKindJson = JSON.parse(invalidKindRes.stdout) as { ok: boolean; error: string };
+    expect(invalidKindJson.ok).toBe(false);
+    expect(invalidKindJson.error).toMatch(/bogus/);
+    expect(invalidKindJson.error).toMatch(/effort.*equipment.*tag.*tag-type/);
+
+    // 9. WW-230 CLI parity: wod catalog delete requires --yes (exit code 4), then removes override
     const deleteGateRes = await runCli(['catalog', 'delete', 'effort', 'sled-sprint', '--json']);
     expect(deleteGateRes.code).toBe(4);
     const deleteGateJson = JSON.parse(deleteGateRes.stdout) as { ok: boolean; code: string; exitCode: number; targetId: string };
@@ -372,10 +380,47 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
     expect(deleteConfirmedRes.code).toBe(0);
     const deleted = JSON.parse(deleteConfirmedRes.stdout).data as {
       deleted: boolean;
+      deletedOverride: boolean;
+      deletedBaseRecord: boolean;
       kind: string;
       slug: string;
     };
-    expect(deleted).toMatchObject({ deleted: true, kind: 'effort', slug: 'sled-sprint' });
+    expect(deleted).toMatchObject({
+      deleted: true,
+      deletedOverride: true,
+      deletedBaseRecord: false,
+      kind: 'effort',
+      slug: 'sled-sprint',
+    });
+
+    // 10. WW-230 CLI parity: --delete-base removes custom user-created base record
+    const deleteBaseRes = await runCli([
+      'catalog',
+      'delete',
+      'effort',
+      'sled-sprint',
+      '--delete-base',
+      '--yes',
+      'sled-sprint',
+      '--json',
+    ]);
+    expect(deleteBaseRes.code).toBe(0);
+    const deletedBase = JSON.parse(deleteBaseRes.stdout).data as {
+      deleted: boolean;
+      deletedBaseRecord: boolean;
+      kind: string;
+      slug: string;
+    };
+    expect(deletedBase).toMatchObject({
+      deleted: true,
+      deletedBaseRecord: true,
+      kind: 'effort',
+      slug: 'sled-sprint',
+    });
+
+    const getAfterBaseDelete = await runCli(['catalog', 'get', 'effort', 'sled-sprint', '--json']);
+    expect(getAfterBaseDelete.code).toBe(0);
+    expect((JSON.parse(getAfterBaseDelete.stdout).data as { items: unknown[] }).items).toHaveLength(0);
   });
 
   it('supports CLI parity for wod feed sync, wod feed clear-cache, wod note versions, wod notebook list, and wod publish artifacts', async () => {

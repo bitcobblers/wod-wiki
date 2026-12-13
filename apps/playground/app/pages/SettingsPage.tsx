@@ -1,6 +1,6 @@
 /**
  * SettingsPage — /settings, /settings/appearance, /settings/profile, /settings/storage,
- * /settings/sync, /settings/system, /settings/sound-profiles
+ * /settings/sync, /settings/queries, /settings/system, /settings/sound-profiles
  *
  * Dedicated settings surface for Wod Wiki, replacing the header "…" dropdown
  * configuration options.
@@ -13,16 +13,15 @@
  *     connect/migrate controls. Where data LIVES.
  *   - /settings/sync: content seed sources — per-source status + sync,
  *     Sync All, and custom source registration. Where content COMES FROM.
+ *   - /settings/queries: Saved Queries configuration across each stream
+ *     surface (landing default query, scope favorites, Group-By favorites,
+ *     and saved navigation links) backed by the same per-surface store as
+ *     each page's inline Query Settings dialog.
  *   - /settings/system: About (build version + GitHub release link), audio
- *     feedback (sound effects & test chime), developer debug mode toggle, and
- *     "Reset & Clear Cache" danger zone.
+ *     feedback (sound effects & test chime), developer debug mode toggle,
+ *     WebMCP inspector, and "Reset & Clear Cache" danger zone.
  *   - /settings/sound-profiles: named sets of sound rules (trigger
  *     notation + sound) selected per note or per block via sound tags.
- *
- * Per-surface query configuration (the landing default query, the
- * Where-stored scope favorites, the Group-By favorites and the saved
- * navigation links) lives with the page it configures — it is edited in
- * that page's own query settings, not here.
  */
 
 import { useState, useEffect, useCallback, type SyntheticEvent } from 'react'
@@ -185,6 +184,7 @@ export function SettingsPage() {
       case 'system':
         return (
           <SystemSection
+            resetTarget={resetTarget}
             isResetConfirmOpen={isResetConfirmOpen}
             setIsResetConfirmOpen={setIsResetConfirmOpen}
           />
@@ -435,9 +435,11 @@ function AppearanceSection() {
 // ── System Section ────────────────────────────────────────────────────────────
 
 function SystemSection({
+  resetTarget,
   isResetConfirmOpen,
   setIsResetConfirmOpen,
 }: {
+  resetTarget: string | null
   isResetConfirmOpen: boolean
   setIsResetConfirmOpen: (open: boolean) => void
 }) {
@@ -446,14 +448,6 @@ function SystemSection({
   const { consent: isTelemetryConsent, setConsent: setTelemetryConsent } = useTelemetry()
   const [isResetting, setIsResetting] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
-
-  const savedSettings = readDataSettings()
-  const resetTarget =
-    storageBackend === 'api'
-      ? 'your Wod Wiki server'
-      : savedSettings.state === 'turso'
-        ? `your Turso database (${savedSettings.url})`
-        : null
 
   const handleConfirmReset = async () => {
     setIsResetting(true)

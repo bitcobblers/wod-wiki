@@ -257,7 +257,7 @@ export function exportPlaygroundUiToolsManifest(): AgentUiToolManifestEntry[] {
       name: 'ui_get_view_context',
       title: 'Get Active UI View Context',
       description:
-        'Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, and live workout clock snapshot.',
+        'Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, active settings snapshot (when on `/settings/*`), and live workout clock snapshot.',
       tier: 0,
       surfaces: ['webmcp'],
       mountScope: 'always (Playground shell)',

@@ -76,5 +76,89 @@ describe('RadioCardGroup (WW-237)', () => {
     fireEvent.keyDown(system, { key: 'End' });
     expect(dark.getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(dark);
+
+    // ArrowUp moves backward and wraps from first -> last
+    fireEvent.keyDown(dark, { key: 'ArrowUp' });
+    expect(light.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(light);
+
+    fireEvent.keyDown(light, { key: 'ArrowUp' });
+    expect(system.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(system);
+
+    fireEvent.keyDown(system, { key: 'ArrowUp' });
+    expect(dark.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(dark);
+
+    // ArrowDown wraps from last -> first
+    fireEvent.keyDown(dark, { key: 'ArrowDown' });
+    expect(system.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(system);
+  });
+
+  test('skips disabled options during ArrowUp/ArrowDown/Home/End navigation and ignores disabled clicks', () => {
+    const disabledOptions: RadioCardOption<'a' | 'b' | 'c' | 'd'>[] = [
+      { value: 'a', label: 'Alpha', testId: 'opt-a', disabled: true },
+      { value: 'b', label: 'Beta', testId: 'opt-b' },
+      { value: 'c', label: 'Gamma', testId: 'opt-c', disabled: true },
+      { value: 'd', label: 'Delta', testId: 'opt-d' },
+    ];
+
+    function DisabledHarness() {
+      const [val, setVal] = useState<'a' | 'b' | 'c' | 'd'>('b');
+      return (
+        <RadioCardGroup
+          ariaLabel="Disabled options test"
+          options={disabledOptions}
+          value={val}
+          onValueChange={setVal}
+        />
+      );
+    }
+
+    render(<DisabledHarness />);
+
+    const a = screen.getByTestId('opt-a');
+    const b = screen.getByTestId('opt-b');
+    const c = screen.getByTestId('opt-c');
+    const d = screen.getByTestId('opt-d');
+
+    expect(a.getAttribute('aria-disabled')).toBe('true');
+    expect(a.hasAttribute('disabled')).toBe(true);
+    expect(c.getAttribute('aria-disabled')).toBe('true');
+    expect(b.getAttribute('tabindex')).toBe('0');
+    expect(d.getAttribute('tabindex')).toBe('-1');
+
+    // Clicking disabled option does not change selection
+    fireEvent.click(c);
+    expect(b.getAttribute('aria-checked')).toBe('true');
+    expect(c.getAttribute('aria-checked')).toBe('false');
+
+    // ArrowDown skips disabled 'c' and lands on 'd'
+    b.focus();
+    fireEvent.keyDown(b, { key: 'ArrowDown' });
+    expect(d.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(d);
+
+    // ArrowDown wraps past disabled 'a' to 'b'
+    fireEvent.keyDown(d, { key: 'ArrowDown' });
+    expect(b.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(b);
+
+    // ArrowUp wraps past disabled 'a' to 'd'
+    fireEvent.keyDown(b, { key: 'ArrowUp' });
+    expect(d.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(d);
+
+    // Home jumps to first enabled option ('b'), skipping disabled 'a'
+    fireEvent.keyDown(d, { key: 'Home' });
+    expect(b.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(b);
+
+    // End jumps to last enabled option ('d')
+    fireEvent.keyDown(b, { key: 'End' });
+    expect(d.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(d);
   });
 });
+

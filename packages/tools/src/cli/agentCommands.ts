@@ -844,14 +844,18 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
           );
         }
         if (verb === 'delete' || verb === 'remove') {
+          const VALID_CATALOG_KINDS = new Set(['effort', 'equipment', 'tag', 'tag-type']);
+          if (noun !== 'tag' && (!arg1 || !VALID_CATALOG_KINDS.has(arg1))) {
+            throw new Error(
+              `Unknown catalog kind "${arg1 ?? ''}" (expected: effort | equipment | tag | tag-type)`,
+            );
+          }
           const kind =
-            noun === 'tag'
-              ? 'tag'
-              : ((arg1 as 'effort' | 'equipment' | 'tag' | 'tag-type') ?? 'effort');
+            noun === 'tag' ? 'tag' : (arg1 as 'effort' | 'equipment' | 'tag' | 'tag-type');
           const rawSlug = (noun === 'tag' ? arg1 : arg2) ?? parsed.slug;
           if (!rawSlug) {
             throw new Error(
-              `Usage: wod ${noun} delete ${noun === 'tag' ? '<label>' : '<effort|equipment|tag|tag-type> <slug>'} --yes <slug>`,
+              `Usage: wod ${noun} delete ${noun === 'tag' ? '<label>' : '<effort|equipment|tag|tag-type> <slug>'} [--delete-base] --yes <slug>`,
             );
           }
           const slug = slugifyName(rawSlug);
@@ -860,6 +864,7 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
               kind,
               slug,
               targetNotebookId: toCatalogScopeId(parsed.notebook),
+              ...(parsed.deleteBase ? { deleteBaseRecord: true } : {}),
               confirmId: parsed.yes,
             },
             ctx,

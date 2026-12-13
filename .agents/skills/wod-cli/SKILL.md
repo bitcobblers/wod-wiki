@@ -105,7 +105,7 @@ wod session delete <sessionId> --yes <sessionId> --json
 ```bash
 wod catalog lookup effort --search thruster --json
 wod catalog upsert effort "Dumbbell Snatch" --category weightlifting --tags dumbbell --json
-wod catalog delete effort dumbbell-snatch --confirm --json
+wod catalog delete effort dumbbell-snatch --yes dumbbell-snatch --json
 wod tag list --type equipment --json
 wod tag upsert kettlebell --type equipment --json
 ```

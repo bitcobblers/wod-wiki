@@ -181,6 +181,7 @@ export interface CliParsedArgs {
   group?: string;
   dbName?: string;
   yes?: string;
+  deleteBase?: boolean;
   writersRetired?: boolean;
   allowEmpty?: boolean;
   writeEnv?: boolean;
@@ -465,6 +466,9 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
       i++;
     } else if (arg === '--unlink') {
       result.unlink = true;
+      i++;
+    } else if (arg === '--delete-base') {
+      result.deleteBase = true;
       i++;
     } else if (arg === '--position' || arg === '--order') {
       const v = Number(args[++i]);

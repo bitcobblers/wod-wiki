@@ -1470,7 +1470,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 ### `ui_get_view_context` (Tier 0 — WebMCP UI)
 - **Title**: Get Active UI View Context
 - **Mount Scope**: always (Playground shell)
-- **Description**: Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, and live workout clock snapshot.
+- **Description**: Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, active settings snapshot (when on `/settings/*`), and live workout clock snapshot.
 - **Input Schema**:
 ```json
 {

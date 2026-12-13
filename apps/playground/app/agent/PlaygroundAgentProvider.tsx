@@ -483,7 +483,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
     const c1 = trackMountedWebMcpTool({
       name: 'ui_get_view_context',
       title: 'Get Active UI View Context',
-      description: 'Read current browser route, readiness, stream results, editor, and clock.',
+      description: 'Read current browser route, readiness, stream results, editor, settings, and clock.',
       tier: 0,
       scope: 'global-ui',
     });
@@ -530,7 +530,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
     name: 'ui_get_view_context',
     title: 'Get Active UI View Context',
     description:
-      'Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, and live workout clock snapshot.',
+      'Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, active settings snapshot (when on `/settings/*`), and live workout clock snapshot.',
     inputSchema: uiGetViewContextSchema,
     annotations: {
       title: 'Get Active UI View Context',
