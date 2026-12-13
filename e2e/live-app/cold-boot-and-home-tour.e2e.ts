@@ -116,7 +116,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     });
   }
 
-  test('Wod Wiki University outline scrolls to the 11 alternating guide cards, guide routes render, and /legacy preserves ADR-0010 boundary', async ({
+  test('Guides & Reference outline scrolls to the 3-track guide directory, guide routes render, and /legacy preserves ADR-0010 boundary', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -125,7 +125,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     await app.goto('/');
     await dismissSettledSyncToasts(page);
 
-    const tocEntry = page.getByRole('button', { name: 'Wod Wiki University' });
+    const tocEntry = page.getByRole('button', { name: 'Guides & Reference' });
     await expect(tocEntry).toBeVisible();
     await tocEntry.click();
 
@@ -134,25 +134,19 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       .poll(async () => (await section.boundingBox())?.y ?? Infinity, { timeout: 15_000 })
       .toBeLessThan(250);
 
-    const cards = section.locator('ul > li');
-    await expect(cards).toHaveCount(11);
-    await expect(cards.first().getByRole('link', { name: 'First Workout' })).toBeVisible();
-    await expect(page.locator('a[href="/page/guide-turso-sync"]').first()).toBeVisible();
-    await expect(page.locator('a[href="/page/guide-github-feeds"]').first()).toBeVisible();
+    const tracks = section.getByTestId('home-guide-track');
+    await expect(tracks).toHaveCount(3);
 
-    const thumbLeftOfText = async (idx: number): Promise<boolean> => {
-      const card = cards.nth(idx);
-      const thumbX = (await card.getByTestId('guide-watch').boundingBox())!.x;
-      const textX = (await card.getByRole('link').first().boundingBox())!.x;
-      return thumbX < textX;
-    };
-    expect(await thumbLeftOfText(0)).toBe(true);
-    expect(await thumbLeftOfText(1)).toBe(false);
+    const chapterLinks = section.getByTestId('home-guide-link');
+    await expect(chapterLinks).toHaveCount(11);
+    await expect(chapterLinks.first()).toContainText('First Workout');
+    await expect(section.locator('a[href="/page/guide-turso-sync"]').first()).toBeVisible();
+    await expect(section.locator('a[href="/page/guide-github-feeds"]').first()).toBeVisible();
+    await expect(section.getByTestId('home-guide-syntax-link')).toHaveAttribute('href', '/syntax');
 
-    await cards.first().getByTestId('guide-watch').click();
-    await expect(page.getByTestId('youtube-lightbox')).toBeVisible();
-    await page.getByTestId('youtube-lightbox-close').click();
-    await expect(page.getByTestId('youtube-lightbox')).toBeHidden();
+    // No fabricated YouTube placeholders or video lightboxes on `/`
+    await expect(section.getByTestId('guide-watch')).toHaveCount(0);
+    await expect(page.getByTestId('youtube-lightbox')).toHaveCount(0);
 
     await app.goto('/page/guide-start');
     await expect(page.getByRole('heading', { name: 'First Workout', exact: true }).first()).toBeVisible();
@@ -179,7 +173,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour collapses the feed filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
+    test(`Home Tour renders a static feed grid and collapses filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -188,8 +182,13 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       await app.goto('/');
       await dismissSettledSyncToasts(page);
 
-      // Feed filters live behind one disclosure.
+      // Static feed grid with zero marquee rows; filters live behind one disclosure.
       await page.getByTestId('tour-jump-section').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await expect(page.getByTestId('jump-feed-grid')).toBeVisible();
+      await expect(page.getByTestId('jump-row-a')).toHaveCount(0);
+      await expect(page.getByTestId('jump-row-b')).toHaveCount(0);
+      await expect(page.getByTestId('jump-row-mobile')).toHaveCount(0);
+
       const toggle = page.getByTestId('jump-filters-toggle');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await expect(page.getByTestId('filter-subscribed-only')).toHaveCount(0);

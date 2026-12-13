@@ -9,7 +9,7 @@ priority: P0-gate
 
 # JRN-01 — Cold Boot & Home Tour
 
-The Playground landing surface (`/`) must render its hero and the 3-phase interactive showcase before background Seed sync completes, let a Visitor interact with the 3-phase showcase across desktop (triptych + peeking horizontal carousel + live timer/data streaming) and 375×812 mobile (swipe deck with the touch-safe Start/Pause/Next control bar positioned below the 3 views in the thumb zone), keep the Library & Community Feeds filters collapsed behind one disclosure, navigate into Wod Wiki University guides and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
+The Playground landing surface (`/`) must render its hero and the 3-phase interactive showcase before background Seed sync completes, let a Visitor interact with the 3-phase showcase across desktop (triptych + peeking horizontal carousel + live timer/data streaming) and 375×812 mobile (swipe deck with the touch-safe Start/Pause/Next control bar positioned below the 3 views in the thumb zone), keep the Start & Community Feeds section in a static responsive grid with filters collapsed behind one disclosure, navigate into the Guides & Reference 3-track directory and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
 
 ### Scenario 1: Home Tour renders hero and interactive 3-phase showcase across desktop and 375×812 mobile
 
@@ -22,13 +22,13 @@ Given a Visitor arriving at '/' on both 1280×900 desktop and 375×812 mobile:
 - expect: Step 2 opens and navigates the desktop peeking carousel cleanly, collapses back to the 3-slice triptych, and streams emitted records into `landing-data-record-count` with zero console errors.
 - expect: Step 3 places `landing-mobile-runtime-bar` below `landing-mobile-carousel` (thumb-reachable on load), passes 44×44px touch-target verification on `landing-mobile-runtime-primary`, and streams records cleanly on tap.
 
-### Scenario 2: Wod Wiki University outline scrolls to the 11 alternating guide cards, opens `/page/guide-start`, `/page/guide-turso-sync`, `/page/guide-github-feeds`, and preserves `/legacy` ADR-0010 boundary
+### Scenario 2: Guides & Reference outline scrolls to the 3-track guide directory, opens `/page/guide-start`, `/page/guide-turso-sync`, `/page/guide-github-feeds`, and preserves `/legacy` ADR-0010 boundary
 
 Given a Visitor on '/' at desktop viewport:
 
-1. Visitor clicks 'Wod Wiki University' in the right-rail page outline and opens the walkthrough lightbox from the first guide card thumbnail (`guide-watch`), then closes it.
+1. Visitor clicks 'Guides & Reference' in the right-rail page outline and inspects `tour-section-university`.
 2. Visitor opens '/page/guide-start', '/page/guide-turso-sync', and '/page/guide-github-feeds', then visits '/legacy'.
-- expect: Step 1 scrolls `tour-section-university` into view listing 11 alternating-side guide chapters starting with 'First Workout', exposes links to `/page/guide-turso-sync` and `/page/guide-github-feeds`, and toggles `youtube-lightbox`.
+- expect: Step 1 scrolls `tour-section-university` into view listing 3 learning tracks (`home-guide-track`) covering all 11 guide chapters (`home-guide-link`) starting with 'First Workout', exposes links to `/page/guide-turso-sync`, `/page/guide-github-feeds`, and `/syntax` (`home-guide-syntax-link`), and renders zero placeholder video triggers (`guide-watch` or `youtube-lightbox`).
 - expect: Step 2 renders the corpus-backed headings on `/page/guide-start` ('First Workout'), `/page/guide-turso-sync` ('Turso Backup & Sync'), and `/page/guide-github-feeds` ('Publish Feeds on GitHub'), and renders `/legacy` ('Build and preview widget-driven workout pages.') without Home Tour onboarding banners (`Step 1 of N` or 'Getting started') or console errors.
 
 ### Scenario 3: Home Tour meets WCAG 2.0 / 2.1 Level A and AA accessibility rules on desktop and 375×812 mobile
@@ -38,12 +38,12 @@ Given a Visitor on '/' after fonts and core Seed readiness settle at 1280×900 d
 1. Visitor audits '/' with axe-core (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`).
 - expect: Zero WCAG A or AA violations are reported and the browser console stays clean.
 
-### Scenario 4: Home Tour collapses the Library & Community Feeds filters behind one disclosure
+### Scenario 4: Home Tour renders Start & Community Feeds as a static grid with filters collapsed behind one disclosure
 
 Given a Visitor on '/' at 1280×900 desktop and 375×812 mobile viewports:
 
-1. Visitor scrolls to 'Library & Community Feeds' and activates the `Filters` disclosure (`jump-filters-toggle`).
-- expect: The disclosure starts collapsed with `aria-expanded="false"` and `filter-subscribed-only` absent; activating it reveals `filter-subscribed-only` and flips `aria-expanded` to `"true"` with a clean browser console.
+1. Visitor scrolls to 'Start & Community Feeds' (`tour-jump-section`), verifies the static feed grid (`jump-feed-grid`) renders without marquee rows, and activates the `Filters` disclosure (`jump-filters-toggle`).
+- expect: The feed grid renders statically without `jump-row-a`, `jump-row-b`, or `jump-row-mobile`; the disclosure starts collapsed with `aria-expanded="false"` and `filter-subscribed-only` absent; activating it reveals `filter-subscribed-only` and flips `aria-expanded` to `"true"` with a clean browser console.
 
 ### Scenario 5: The home route spends the full content width at desktop
 

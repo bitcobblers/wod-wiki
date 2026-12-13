@@ -1,14 +1,11 @@
-name: Build & Stage – Main
+name: Build & Release – Main
 
-# Merge To Main pipeline (step 1 of 2):
-#   Slug (main + version) → [ Build Verify | Build Deploy Playground -> s3 | Build Deploy Storybook -> s3 ]
-#
-# Ontology hosting & indexing moved to standalone sibling repo `serge/wod-wiki-ontology`.
-#
-# Upon completion, GitHub's native `workflow_run` webhook notifies external n8n QA
-# readiness, which runs parallel staging E2E suites against S3 staging
-# (main.preview.wod.wiki + main.story.wod.wiki) and moves the `prod` tag on PASS,
-# triggering deploy-prod.yml (step 2) to publish staged artifacts to wod.wiki and npm.
+# Single-pass production release pipeline on main (full QA dogfood, WebKit,
+# Storybook tests, and DB conformance run in serge/wod-wiki-qa before promotion):
+#   Slug (main + version)
+#     → [ Build Verify | Build Deploy Playground (prod dist + S3) | Build Deploy Storybook -> S3 ]
+#     → Publish (npm @bitcobblers/* + GitHub Pages https://wod.wiki)
+#     → Create Release (vX.Y.Z tag + GitHub Release)
 
 on:
   push:
@@ -16,7 +13,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pages: write
+  id-token: write
+  actions: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -25,6 +25,7 @@ jobs:
   slug:
     name: Slug
     runs-on: ubuntu-22.04
+    if: github.server_url == 'https://github.com'
     outputs:
       slug: ${{ steps.slug.outputs.slug }}
       version: ${{ steps.version.outputs.version }}
@@ -76,26 +77,19 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
-  qodana:
-    permissions:
-      contents: read
-      pull-requests: write
-      checks: write
-    uses: ./.github/workflows/_code_quality.yml
-    secrets: inherit
-
   build-verify:
     name: Build Verify
+    if: github.server_url == 'https://github.com'
     needs: [slug]
     uses: ./.github/workflows/_verify.yml
     secrets: inherit
     with:
       version: ${{ needs.slug.outputs.version }}
       upload-packages-dist: true
-      run-databases: true
 
   deploy-playground:
     name: Build Deploy Playground -> s3
+    if: github.server_url == 'https://github.com'
     needs: [slug]
     uses: ./.github/workflows/_deploy-playground.yml
     secrets: inherit
@@ -103,9 +97,11 @@ jobs:
       slug: ${{ needs.slug.outputs.slug }}
       version: ${{ needs.slug.outputs.version }}
       upload-dist: true
+      include-receiver: true
 
   deploy-storybook:
     name: Build Deploy Storybook -> s3
+    if: github.server_url == 'https://github.com'
     needs: [slug]
     uses: ./.github/workflows/_storybook.yml
     secrets: inherit
@@ -113,43 +109,63 @@ jobs:
       slug: ${{ needs.slug.outputs.slug }}
       version: ${{ needs.slug.outputs.version }}
 
-  summary:
-    name: Staging Summary
-    if: always()
-    runs-on: ubuntu-22.04
-    needs: [slug, build-verify, deploy-playground, deploy-storybook]
-    steps:
-      - name: Write staging summary
-        env:
-          SLUG_RESULT: ${{ needs.slug.result }}
-          BUILD_VERIFY_RESULT: ${{ needs.build-verify.result }}
-          DEPLOY_PLAYGROUND_RESULT: ${{ needs.deploy-playground.result }}
-          DEPLOY_STORYBOOK_RESULT: ${{ needs.deploy-storybook.result }}
-        run: |
-          OVERALL_STATUS="failed"
-          if [ "$SLUG_RESULT" = "success" ] && \
-             [ "$BUILD_VERIFY_RESULT" = "success" ] && \
-             [ "$DEPLOY_PLAYGROUND_RESULT" = "success" ] && \
-             [ "$DEPLOY_STORYBOOK_RESULT" = "success" ]; then
-            OVERALL_STATUS="passed"
-          fi
+  publish:
+    name: Publish (npm + GitHub Pages)
+    if: github.server_url == 'https://github.com'
+    needs: [slug, build-verify, deploy-playground]
+    uses: ./.github/workflows/_publish.yml
+    secrets: inherit
 
+  create-release:
+    name: Create Release
+    runs-on: ubuntu-22.04
+    if: github.server_url == 'https://github.com'
+    needs: [slug, publish, deploy-storybook]
+    permissions:
+      contents: write
+    steps:
+      - name: Create or update GitHub release and tag
+        uses: actions/github-script@v9
+        with:
+          retries: 3
+          script: |
+            const tag = '${{ needs.slug.outputs.tag }}';
+            const sha = context.sha;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            try {
+              const ref = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
+              if (ref.data.object.sha !== sha) {
+                core.setFailed(`Tag ${tag} already exists at ${ref.data.object.sha}; refusing to move it.`);
+                return;
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha });
+            }
+
+            try {
+              const existing = await github.rest.repos.getReleaseByTag({ owner, repo, tag });
+              await github.rest.repos.updateRelease({
+                owner, repo, release_id: existing.data.id, target_commitish: sha,
+                name: tag, draft: false, prerelease: false,
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.repos.createRelease({
+                owner, repo, tag_name: tag, target_commitish: sha, name: tag,
+                generate_release_notes: true, draft: false, prerelease: false,
+              });
+            }
+
+      - name: Write release summary
+        run: |
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
-          ## Main staging build (${OVERALL_STATUS})
+          ## Production release pipeline
 
           - Version: \`${{ needs.slug.outputs.version }}\` (\`${{ needs.slug.outputs.tag }}\`)
           - Commit: \`${{ github.sha }}\`
-          - Playground S3 staging: https://main.preview.wod.wiki
-          - Storybook S3 staging: https://main.story.wod.wiki
-          - Bundle hash: \`${{ needs.deploy-playground.outputs.bundle-hash }}\`
-          - Artifacts uploaded: \`packages-dist\`, \`playground-dist\`
-
-          ### Job Results
-          - \`slug\`: \`${{ needs.slug.result }}\`
-          - \`build-verify\`: \`${{ needs.build-verify.result }}\` (packages=\`${{ needs.build-verify.outputs.packages-status }}\`, playground=\`${{ needs.build-verify.outputs.playground-status }}\`, storybook=\`${{ needs.build-verify.outputs.storybook-status }}\`, databases=\`${{ needs.build-verify.outputs.databases-status }}\`)
-          - \`deploy-playground\`: \`${{ needs.deploy-playground.result }}\`
-          - \`deploy-storybook\`: \`${{ needs.deploy-storybook.result }}\`
-
-          > External E2E testing can now run against the S3 staging URLs.
-          > Tag this commit \`prod\` when E2E passes to trigger \`deploy-prod.yml\` (GitHub Pages + npm + release).
+          - Pages URL: ${{ needs.publish.outputs.page-url }}
+          - Storybook preview: https://main.story.wod.wiki
           EOF

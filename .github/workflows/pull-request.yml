@@ -1,10 +1,9 @@
 name: CI – Pull Request
 
-# Merge Request pipeline (parallelized):
-#   Slug (fast API metadata + DB path filter)
-#     → [ Build Verify (parallel lanes) | Deploy Playground (no receiver) | Deploy Receiver (parallel) | Deploy Storybook | Qodana (advisory) ]
-#     → Playground E2E + WebKit smoke (starts as soon as Deploy Playground finishes)
-#     → Storybook E2E (starts independently as soon as Deploy Storybook finishes)
+# Merge Request pipeline on GitHub (browser E2E, WebKit, Storybook tests, and
+# PostgreSQL/libSQL DB conformance already run pre-promotion via serge/wod-wiki-qa):
+#   Slug
+#     → [ Build Verify (fast static + unit + SQLite checks) | Deploy Playground -> S3 | Deploy Receiver -> S3 | Deploy Storybook -> S3 ]
 #     → Report (or Destroy Preview on close)
 
 on:
@@ -26,16 +25,15 @@ concurrency:
 
 jobs:
   slug:
-    name: Slug & path filter
+    name: Slug
     runs-on: ubuntu-22.04
-    if: github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
     outputs:
       slug: ${{ steps.meta.outputs.slug }}
       preview-version: ${{ steps.meta.outputs.version }}
-      run-databases: ${{ steps.meta.outputs.run-databases }}
       base-sha: ${{ steps.meta.outputs.base-sha }}
     steps:
-      - name: Compute slug, preview version & DB path filter
+      - name: Compute slug & preview version
         id: meta
         uses: actions/github-script@v9
         env:
@@ -54,7 +52,6 @@ jobs:
               .replace(/-+/g, '-')
               .replace(/^-+|-+$/g, '');
 
-            // Resolve latest semver tag via GitHub API (no git checkout needed)
             let base = '0.0.0';
             try {
               const { data: tags } = await github.rest.repos.listTags({
@@ -82,62 +79,24 @@ jobs:
             const prNum = process.env.PR_NUMBER || 'manual';
             const version = `${major}.${minor}.${process.env.RUN_NUMBER}-pr.${prNum}`;
 
-            // Path-filter PostgreSQL & libSQL container job on PRs
-            let runDatabases = 'true';
-            if (process.env.PR_NUMBER) {
-              runDatabases = 'false';
-              const dbPatterns = [
-                /^packages\/storage\//,
-                /^packages\/engine\//,
-                /^packages\/tools\//,
-                /^apps\/api\//,
-                /^package\.json$/,
-                /^bun\.lock$/,
-                /^\.github\/workflows\/_verify\.yml$/,
-              ];
-              const files = await github.paginate(github.rest.pulls.listFiles, {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: Number(process.env.PR_NUMBER),
-                per_page: 100,
-              });
-              if (files.some((f) => dbPatterns.some((re) => re.test(f.filename)))) {
-                runDatabases = 'true';
-              }
-            }
-
-            core.info(`slug=${slug} version=${version} run-databases=${runDatabases}`);
+            core.info(`slug=${slug} version=${version}`);
             core.setOutput('slug', slug);
             core.setOutput('version', version);
-            core.setOutput('run-databases', runDatabases);
             core.setOutput('base-sha', process.env.PR_BASE_SHA || '');
-
-  qodana:
-    name: Qodana (advisory)
-    if: github.event.action != 'closed'
-    permissions:
-      contents: read
-      pull-requests: write
-      checks: write
-    uses: ./.github/workflows/_code_quality.yml
-    secrets: inherit
-    with:
-      continue-on-error: true
 
   build-verify:
     name: Build Verify
-    if: github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
     needs: [slug]
     uses: ./.github/workflows/_verify.yml
     secrets: inherit
     with:
       version: ${{ needs.slug.outputs.preview-version }}
-      run-databases: ${{ needs.slug.outputs.run-databases == 'true' }}
       pr-base-sha: ${{ needs.slug.outputs.base-sha }}
 
   deploy-playground:
     name: Build Deploy Playground -> s3
-    if: github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
     needs: [slug]
     uses: ./.github/workflows/_deploy-playground.yml
     secrets: inherit
@@ -150,7 +109,7 @@ jobs:
 
   deploy-receiver:
     name: Build Deploy Chrome 92 Receiver -> s3
-    if: github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
     needs: [slug]
     uses: ./.github/workflows/_deploy-receiver.yml
     secrets: inherit
@@ -160,7 +119,7 @@ jobs:
 
   deploy-storybook:
     name: Build Deploy Storybook -> s3
-    if: github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
     needs: [slug]
     uses: ./.github/workflows/_storybook.yml
     secrets: inherit
@@ -168,34 +127,11 @@ jobs:
       slug: ${{ needs.slug.outputs.slug }}
       version: ${{ needs.slug.outputs.preview-version }}
 
-  e2e:
-    name: E2E (S3 branch)
-    if: github.event.action != 'closed'
-    needs: [slug, deploy-playground]
-    uses: ./.github/workflows/preview-e2e.yml
-    secrets: inherit
-    with:
-      branch-slug: ${{ needs.slug.outputs.slug }}
-      build-hash: ${{ needs.deploy-playground.outputs.bundle-hash }}
-      run-playground: true
-      run-storybook: false
-
-  storybook-e2e:
-    name: E2E Storybook (S3 branch)
-    if: github.event.action != 'closed'
-    needs: [slug, deploy-storybook]
-    uses: ./.github/workflows/preview-e2e.yml
-    secrets: inherit
-    with:
-      branch-slug: ${{ needs.slug.outputs.slug }}
-      run-playground: false
-      run-storybook: true
-
   report:
     name: Report
     runs-on: ubuntu-22.04
-    if: always() && github.event_name == 'pull_request' && github.event.action != 'closed'
-    needs: [slug, build-verify, deploy-playground, deploy-receiver, deploy-storybook, e2e, storybook-e2e]
+    if: always() && github.server_url == 'https://github.com' && github.event_name == 'pull_request' && github.event.action != 'closed'
+    needs: [slug, build-verify, deploy-playground, deploy-receiver, deploy-storybook]
     permissions:
       contents: read
       pull-requests: write
@@ -208,22 +144,17 @@ jobs:
           VERIFY_RESULT: ${{ needs.build-verify.result }}
           PACKAGES_STATUS: ${{ needs.build-verify.outputs.packages-status }}
           PLAYGROUND_UNIT_STATUS: ${{ needs.build-verify.outputs.playground-status }}
-          STORYBOOK_TEST_STATUS: ${{ needs.build-verify.outputs.storybook-status }}
-          DATABASES_STATUS: ${{ needs.build-verify.outputs.databases-status }}
           DEPLOY_PLAYGROUND_RESULT: ${{ needs.deploy-playground.result }}
           DEPLOY_RECEIVER_RESULT: ${{ needs.deploy-receiver.result }}
           DEPLOY_STORYBOOK_RESULT: ${{ needs.deploy-storybook.result }}
-          E2E_RESULT: ${{ needs.e2e.result }}
-          PLAYGROUND_E2E_RESULT: ${{ needs.e2e.outputs.playground-outcome }}
-          WEBKIT_E2E_RESULT: ${{ needs.e2e.outputs.webkit-outcome }}
-          STORYBOOK_E2E_RESULT: ${{ needs.storybook-e2e.result }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           retries: 3
           script: |
             const slug = process.env.SLUG;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const e2eReportUrl = `https://${slug}.e2e.wod.wiki`;
+            const playgroundUrl = `https://${slug}.preview.wod.wiki`;
+            const storyUrl = `https://${slug}.story.wod.wiki`;
             const statusIcon = (result) => {
               if (result === 'success') return '✅';
               if (result === 'skipped') return '⏭️';
@@ -235,33 +166,26 @@ jobs:
               process.env.DEPLOY_PLAYGROUND_RESULT,
               process.env.DEPLOY_RECEIVER_RESULT,
               process.env.DEPLOY_STORYBOOK_RESULT,
-              process.env.E2E_RESULT,
-              process.env.STORYBOOK_E2E_RESULT,
             ].every((r) => r === 'success');
 
             const headline = overallOk
-              ? '## ✅ PR verification passed'
+              ? '## ✅ PR verification & preview ready'
               : '## ⚠️ PR verification needs attention';
 
             const rows = [
               ['Verify: Packages & static gates (lint/typed/typecheck/test/build/API)', process.env.PACKAGES_STATUS || process.env.VERIFY_RESULT || 'skipped'],
               ['Verify: Playground (Node + sharded DOM unit tests)', process.env.PLAYGROUND_UNIT_STATUS || process.env.VERIFY_RESULT || 'skipped'],
-              ['Verify: Storybook (visual & interaction tests)', process.env.STORYBOOK_TEST_STATUS || process.env.VERIFY_RESULT || 'skipped'],
-              ['Verify: Databases (PostgreSQL & libSQL, path-filtered)', process.env.DATABASES_STATUS || 'skipped'],
               ['Deploy: Playground -> S3', process.env.DEPLOY_PLAYGROUND_RESULT || 'skipped'],
               ['Deploy: Chrome 92 Receiver -> S3 (parallel)', process.env.DEPLOY_RECEIVER_RESULT || 'skipped'],
               ['Deploy: Storybook -> S3', process.env.DEPLOY_STORYBOOK_RESULT || 'skipped'],
-              ['E2E: Playground ({slug}.preview.wod.wiki)', process.env.PLAYGROUND_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],
-              ['E2E: WebKit smoke ({slug}.preview.wod.wiki)', process.env.WEBKIT_E2E_RESULT || process.env.E2E_RESULT || 'skipped'],
-              ['E2E: Storybook ({slug}.story.wod.wiki)', process.env.STORYBOOK_E2E_RESULT || 'skipped'],
             ];
 
             const table = rows
-              .map(([label, st]) => `| ${label.replace('{slug}', slug)} | ${statusIcon(st)} ${st} |`)
+              .map(([label, st]) => `| ${label} | ${statusIcon(st)} ${st} |`)
               .join('\n');
 
             const marker = '<!-- wod-wiki-pr-verification -->';
-            const body = `${marker}\n${headline}\n\n| Check | Status |\n| --- | --- |\n${table}\n\n- E2E HTML report: [${e2eReportUrl}](${e2eReportUrl})\n- Actions run: [View run](${runUrl})`;
+            const body = `${marker}\n${headline}\n\n| Check | Status |\n| --- | --- |\n${table}\n\n- Playground preview: [${playgroundUrl}](${playgroundUrl})\n- Storybook preview: [${storyUrl}](${storyUrl})\n- Actions run: [View run](${runUrl})`;
 
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
@@ -292,7 +216,7 @@ jobs:
   destroy:
     name: Destroy Preview
     runs-on: ubuntu-22.04
-    if: github.event.action == 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action == 'closed'
     permissions:
       contents: read
       pull-requests: write
