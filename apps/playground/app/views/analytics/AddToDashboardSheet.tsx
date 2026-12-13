@@ -25,8 +25,6 @@ import {
 } from '@bitcobblers/wod-wiki-ui';
 import {
   SharedQueryDocumentRunner,
-  appendWidget,
-  buildWorkoutDashboardScaffold,
   dashboardSlug,
   parseQuery,
   serializeQueryBlock,
@@ -41,8 +39,6 @@ import { queryService, setContextualPageSources } from '@/services/queryService'
 import { useSeedContent } from '@/services/content/seedContent';
 import { useDashboardList } from '../../hooks/useDashboards';
 import { dashboardNotes } from '../../services/dashboardNotes';
-import { notifyDashboardsChanged } from '../../services/dashboardEvents';
-import { journalNotes } from '../../services/journalNotes';
 
 export type WorkoutMeasureId =
   | 'totalVolume'
@@ -382,41 +378,42 @@ function AddToDashboardSheetInner({
     try {
       if (destMode === 'existing') {
         if (!selectedExistingSlug) throw new Error('Select a destination dashboard.');
-        const note = await journalNotes.resolve(selectedExistingSlug);
-        await journalNotes.update(note, appendWidget(note.rawContent, widgetSpec));
-        notifyDashboardsChanged();
+        await dashboardNotes.appendWidgetToDashboard(selectedExistingSlug, widgetSpec);
         onOpenChange(false);
         navigateToBoard(selectedExistingSlug);
       } else if (destMode === 'clone') {
         if (!selectedCloneSlug) throw new Error('Select a prebuilt dashboard to clone.');
         const seed = seeds.find((s) => s.slug === selectedCloneSlug);
         if (!seed) throw new Error(`Prebuilt dashboard template "${selectedCloneSlug}" was not found.`);
-        const cloned = await dashboardNotes.cloneDashboard(selectedCloneSlug, seed.rawContent);
-        await journalNotes.update(cloned, appendWidget(cloned.rawContent, widgetSpec));
-        notifyDashboardsChanged();
+        const cloned = await dashboardNotes.cloneDashboard(selectedCloneSlug, seed.rawContent, {
+          extraWidgets: [widgetSpec],
+        });
         const { meta } = parseFrontmatter(cloned.rawContent);
-        const resolvedSlug = typeof meta.slug === 'string' && meta.slug ? dashboardSlug(meta.slug) : selectedCloneSlug;
+        const resolvedSlug =
+          typeof cloned.slug === 'string' && cloned.slug
+            ? dashboardSlug(cloned.slug)
+            : typeof meta.slug === 'string' && meta.slug
+              ? dashboardSlug(meta.slug)
+              : selectedCloneSlug;
         onOpenChange(false);
         navigateToBoard(resolvedSlug);
       } else {
         const title = newTitle.trim() || `${context.noteTitle ?? 'Workout'} Dashboard`;
         const notebookSlug = context.notebooks?.[0]?.replace(/^notebook\//, '');
-        const scaffoldMd = buildWorkoutDashboardScaffold({
+        const created = await dashboardNotes.createWorkoutDashboard({
           title,
           resultId: context.resultId,
           blockContentId: context.blockContentId,
           notebookSlug,
+          extraWidgets: [widgetSpec],
         });
-        const finalMd = appendWidget(scaffoldMd, widgetSpec);
-        const created = await journalNotes.create({
-          title,
-          rawContent: finalMd,
-          type: 'dashboard',
-          sourceId: 'dashboards',
-        });
-        notifyDashboardsChanged();
         const { meta } = parseFrontmatter(created.rawContent);
-        const resolvedSlug = typeof meta.slug === 'string' && meta.slug ? dashboardSlug(meta.slug) : dashboardSlug(title);
+        const resolvedSlug =
+          typeof created.slug === 'string' && created.slug
+            ? dashboardSlug(created.slug)
+            : typeof meta.slug === 'string' && meta.slug
+              ? dashboardSlug(meta.slug)
+              : dashboardSlug(title);
         onOpenChange(false);
         navigateToBoard(resolvedSlug);
       }

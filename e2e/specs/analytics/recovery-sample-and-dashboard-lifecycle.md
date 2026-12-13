@@ -21,12 +21,14 @@ Given a Playground workspace on `/dashboards`:
 - expect: Step 2 hides misleading `records-toggle` counts when the chart result for the selected range is empty.
 - expect: the browser console stays clean.
 
-### Scenario 2: User-created dashboard supports confirmed deletion and /notes avoids stuck loading labels
+### Scenario 2: User-created dashboard saves only the requested widget, supports persisted rename and confirmed deletion, and /notes avoids stuck loading labels
 
 Given an Athlete saving a custom query from `/dashboards` into a user-owned dashboard:
 
-1. Athlete saves `sum:totalVolume{} by {week}` as a widget into a new user dashboard, enters Edit mode, clicks `Delete dashboard`, and confirms deletion.
-2. Athlete opens `/notes` and inspects the settled stream status and pagination control.
-- expect: Step 1 deletes the user-created dashboard and returns to `/dashboards` cleanly, while read-only prebuilt dashboards do not expose `Delete dashboard`.
-- expect: Step 2 reaches `data-agent-status="ready"` without any `'Loading more'` text visible on screen.
+1. Athlete saves `sum:totalVolume{} by {week}` as `QA Disposable Volume Widget` into a new user dashboard and verifies no unrequested `Weekly Trend` widget is seeded.
+2. Athlete enters Edit mode, renames the dashboard to `QA Renamed Volume Board`, reloads the page to confirm persistence of the updated title and route slug, then deletes the dashboard with confirmation.
+3. Athlete opens `/notes` and inspects the settled stream status and pagination control.
+- expect: Step 1 renders only the saved widget with zero `Weekly Trend` widget on the newly created dashboard.
+- expect: Step 2 persists the renamed dashboard title and `/dashboard/qa-renamed-volume-board` route across reload, then deletes the dashboard and returns to `/dashboards` cleanly, while read-only prebuilt dashboards expose neither `Rename dashboard` nor `Delete dashboard`.
+- expect: Step 3 reaches `data-agent-status="ready"` without any `'Loading more'` text visible on screen.
 - expect: the browser console stays clean.

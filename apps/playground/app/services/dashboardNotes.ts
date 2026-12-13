@@ -11,13 +11,22 @@
 import type { INotePersistence } from '@/services/persistence';
 import { notePersistence } from '@/services/persistence';
 import type { HistoryRecord } from '@/types/history';
-import { parseFrontmatter, serializeFrontmatter } from '@/lib/frontmatter';
+import { parseFrontmatter } from '@/lib/frontmatter';
 import {
-  buildDashboardScaffold,
+  appendWidget,
   buildDashboardFromScope,
+  buildDashboardScaffold,
+  buildWorkoutDashboardScaffold,
   dashboardSlug,
   DEFAULT_DASHBOARD_TITLE,
+  normalizeDashboardTitle,
+  renameDashboardContent,
+  resolveDashboardTitle,
+  updateDashboardFrontmatter,
   type BuildScopedDashboardOptions,
+  type DashboardScaffoldOptions,
+  type WidgetSpec,
+  type WorkoutDashboardScaffoldOptions,
 } from '@bitcobblers/wod-wiki-wql';
 
 import { notifyDashboardsChanged } from './dashboardEvents';
@@ -26,82 +35,158 @@ import { journalNotes, type JournalNotes } from './journalNotes';
 export interface DashboardNotesDependencies {
   persistence: Pick<INotePersistence, 'listNotes'>;
   journal: JournalNotes;
+  /** Optional extra slugs reserved by prebuilt seeds outside IndexedDB. */
+  reservedSlugs?: () => Iterable<string>;
+}
+
+export type CreateDashboardOptions = Pick<DashboardScaffoldOptions, 'widgets' | 'tokens'>;
+
+export interface CreateWorkoutDashboardOptions extends WorkoutDashboardScaffoldOptions {
+  /** Additional widgets appended atomically alongside the 4 workout panels. */
+  extraWidgets?: readonly WidgetSpec[];
+}
+
+export interface CloneDashboardOptions {
+  title?: string;
+  /** Additional widgets appended atomically onto the cloned seed. */
+  extraWidgets?: readonly WidgetSpec[];
+}
+
+export interface RenameDashboardResult {
+  record: HistoryRecord;
+  title: string;
+  slug: string;
 }
 
 export interface DashboardNotes {
-  createDashboard(title?: string): Promise<HistoryRecord>;
+  createDashboard(title?: string, options?: CreateDashboardOptions): Promise<HistoryRecord>;
+  /** Create a workout-scoped dashboard note with its 4 panels plus any optional extra widgets. */
+  createWorkoutDashboard(options: CreateWorkoutDashboardOptions): Promise<HistoryRecord>;
   /** Promote any WQL query or EntityScopeDescriptor into an active Dashboard Note. */
   createDashboardFromScope(options: BuildScopedDashboardOptions): Promise<HistoryRecord>;
   /** Clone a prebuilt seed into the vault as an editable dashboard note,
    *  stamping its slug so it stays route-addressable at /dashboard/:slug. */
-  cloneDashboard(slug: string, seedRawContent: string, title?: string): Promise<HistoryRecord>;
+  cloneDashboard(
+    slug: string,
+    seedRawContent: string,
+    titleOrOptions?: string | CloneDashboardOptions,
+  ): Promise<HistoryRecord>;
+  /** Append a widget to an existing editable vault dashboard note. */
+  appendWidgetToDashboard(noteIdOrSlug: string, spec: WidgetSpec): Promise<HistoryRecord>;
+  /** Rename a user-owned (vault) dashboard note, persisting frontmatter + record metadata. */
+  renameDashboard(noteId: string, nextTitle: string): Promise<RenameDashboardResult>;
   /** Delete a user-owned (vault) dashboard note by id and notify dashboard
    *  listeners; prebuilt seeds are code-owned and never routable through this. */
   deleteDashboard(noteId: string): Promise<void>;
 }
 
-export function createDashboardNotes({ persistence, journal }: DashboardNotesDependencies): DashboardNotes {
-  // Deactivate every other active dashboard so the just-created/cloned note
-  // is the one the namespace lands on. Runs before the create so a failure
-  // leaves the vault's existing dashboards intact. Typed discovery uses the
-  // canonical Note kind rather than frontmatter to select dashboard notes.
-  async function deactivateOthersAndCollectSlugs(excludeId?: string): Promise<Set<string>> {
+function slugForDashboardNote(note: Pick<HistoryRecord, 'rawContent' | 'slug'>): string | null {
+  const { meta } = parseFrontmatter(note.rawContent);
+  if (typeof meta.slug === 'string' && meta.slug.trim()) {
+    return meta.slug.trim();
+  }
+  if (typeof note.slug === 'string' && note.slug.trim()) {
+    return note.slug.trim();
+  }
+  return null;
+}
+
+function allocateUniqueSlug(
+  baseSlug: string,
+  takenSlugs: ReadonlySet<string>,
+): { slug: string; suffix: number } {
+  const normalizedBase = dashboardSlug(baseSlug) || 'dashboard';
+  let suffix = 1;
+  let candidate = normalizedBase;
+  while (takenSlugs.has(candidate)) {
+    suffix += 1;
+    candidate = `${normalizedBase}-${suffix}`;
+  }
+  return { slug: candidate, suffix };
+}
+
+export function createDashboardNotes({
+  persistence,
+  journal,
+  reservedSlugs,
+}: DashboardNotesDependencies): DashboardNotes {
+  async function collectTakenSlugs(excludeNoteId?: string): Promise<Set<string>> {
     const notes = await persistence.listNotes({ kind: 'dashboard' });
     const slugs = new Set<string>();
-    for (const note of notes) {
-      const { meta, body } = parseFrontmatter(note.rawContent);
-      if (typeof meta.slug === 'string' && meta.slug.trim()) {
-        slugs.add(meta.slug.trim());
+    if (reservedSlugs) {
+      for (const slug of reservedSlugs()) {
+        if (slug.trim()) slugs.add(slug.trim());
       }
-      if (excludeId && note.id === excludeId) continue;
-      if (meta['dashboard'] !== 'true' || meta['dashboard.active'] !== 'true') continue;
-      const next = { ...meta };
-      delete next['dashboard.active'];
-      await journal.update(note, `---\n${serializeFrontmatter(next)}\n---\n${body}`);
+    }
+    for (const note of notes) {
+      if (excludeNoteId && note.id === excludeNoteId) continue;
+      const slug = slugForDashboardNote(note);
+      if (slug) slugs.add(slug);
     }
     return slugs;
   }
 
-  function ensureUniqueSlug(
-    rawContent: string,
-    existingSlugs: Set<string>,
-  ): { rawContent: string; slug: string; suffix: number } {
-    const { meta, body } = parseFrontmatter(rawContent);
-    const baseSlug =
-      (typeof meta.slug === 'string' && meta.slug.trim()
-        ? dashboardSlug(meta.slug)
-        : dashboardSlug(String(meta.title ?? DEFAULT_DASHBOARD_TITLE))) || 'dashboard';
-    let suffix = 1;
-    let candidate = baseSlug;
-    while (existingSlugs.has(candidate)) {
-      suffix += 1;
-      candidate = `${baseSlug}-${suffix}`;
+  // Deactivate every other active vault dashboard so the just-created/cloned
+  // note is the one the namespace lands on. Never mutates prebuilt seeds.
+  async function deactivateOtherDashboards(excludeNoteId?: string): Promise<void> {
+    const notes = await persistence.listNotes({ kind: 'dashboard' });
+    for (const note of notes) {
+      if (note.seedOrigin === 'seed') continue;
+      if (excludeNoteId && note.id === excludeNoteId) continue;
+      const { meta } = parseFrontmatter(note.rawContent);
+      if (meta['dashboard'] !== 'true' || meta['dashboard.active'] !== 'true') continue;
+      await journal.update(
+        note,
+        updateDashboardFrontmatter(note.rawContent, { 'dashboard.active': undefined }),
+      );
     }
-    if (meta.slug === candidate) {
-      return { rawContent, slug: candidate, suffix };
-    }
-    const nextMeta: Record<string, string | number | string[]> = { ...meta, slug: candidate };
-    if (suffix > 1 && meta.title === DEFAULT_DASHBOARD_TITLE) {
-      nextMeta.title = `${DEFAULT_DASHBOARD_TITLE} ${suffix}`;
-    }
-    return {
-      rawContent: `---\n${serializeFrontmatter(nextMeta)}\n---\n${body}`,
-      slug: candidate,
-      suffix,
-    };
   }
 
   return {
-    async createDashboard(title = DEFAULT_DASHBOARD_TITLE) {
-      const existingSlugs = await deactivateOthersAndCollectSlugs();
-      const unique = ensureUniqueSlug(buildDashboardScaffold(title), existingSlugs);
+    async createDashboard(title = DEFAULT_DASHBOARD_TITLE, options) {
+      const normalizedTitle = resolveDashboardTitle(title);
+      const takenSlugs = await collectTakenSlugs();
+      await deactivateOtherDashboards();
+      const { slug, suffix } = allocateUniqueSlug(dashboardSlug(normalizedTitle), takenSlugs);
       const effectiveTitle =
-        unique.suffix > 1 && title === DEFAULT_DASHBOARD_TITLE
-          ? `${DEFAULT_DASHBOARD_TITLE} ${unique.suffix}`
-          : title;
+        suffix > 1 && normalizedTitle === DEFAULT_DASHBOARD_TITLE
+          ? `${DEFAULT_DASHBOARD_TITLE} ${suffix}`
+          : normalizedTitle;
+      const rawContent = buildDashboardScaffold(effectiveTitle, {
+        slug,
+        widgets: options?.widgets,
+        tokens: options?.tokens,
+        active: true,
+      });
       const created = await journal.create({
         title: effectiveTitle,
-        rawContent: unique.rawContent,
+        slug,
+        rawContent,
+        type: 'dashboard',
+        sourceId: 'dashboards',
+      });
+      notifyDashboardsChanged();
+      return created;
+    },
+
+    async createWorkoutDashboard(options) {
+      const normalizedTitle = resolveDashboardTitle(options.title);
+      const takenSlugs = await collectTakenSlugs();
+      await deactivateOtherDashboards();
+      const baseSlug = options.slug?.trim() ? dashboardSlug(options.slug) : dashboardSlug(normalizedTitle);
+      const { slug } = allocateUniqueSlug(baseSlug, takenSlugs);
+      let rawContent = buildWorkoutDashboardScaffold({
+        ...options,
+        title: normalizedTitle,
+        slug,
+      });
+      for (const spec of options.extraWidgets ?? []) {
+        rawContent = appendWidget(rawContent, spec);
+      }
+      const created = await journal.create({
+        title: normalizedTitle,
+        slug,
+        rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
       });
@@ -110,35 +195,102 @@ export function createDashboardNotes({ persistence, journal }: DashboardNotesDep
     },
 
     async createDashboardFromScope(options) {
-      const existingSlugs = await deactivateOthersAndCollectSlugs();
-      const unique = ensureUniqueSlug(buildDashboardFromScope(options), existingSlugs);
-      const { meta } = parseFrontmatter(unique.rawContent);
-      const title = typeof meta.title === 'string' && meta.title ? meta.title : DEFAULT_DASHBOARD_TITLE;
+      const takenSlugs = await collectTakenSlugs();
+      await deactivateOtherDashboards();
+      const baseRaw = buildDashboardFromScope(options);
+      const { meta } = parseFrontmatter(baseRaw);
+      const rawTitle = typeof meta.title === 'string' && meta.title.trim() ? meta.title.trim() : DEFAULT_DASHBOARD_TITLE;
+      const baseSlug =
+        typeof meta.slug === 'string' && meta.slug.trim() ? meta.slug.trim() : dashboardSlug(rawTitle);
+      const { slug, suffix } = allocateUniqueSlug(baseSlug, takenSlugs);
+      const effectiveTitle =
+        suffix > 1 && rawTitle === DEFAULT_DASHBOARD_TITLE
+          ? `${DEFAULT_DASHBOARD_TITLE} ${suffix}`
+          : rawTitle;
+      const rawContent = updateDashboardFrontmatter(baseRaw, {
+        title: effectiveTitle,
+        slug,
+      });
       const created = await journal.create({
-        title,
-        rawContent: unique.rawContent,
+        title: effectiveTitle,
+        slug,
+        rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
       });
       notifyDashboardsChanged();
       return created;
     },
-    async cloneDashboard(slug, seedRawContent, title) {
-      await deactivateOthersAndCollectSlugs();
-      // Stamp dashboard: true and the slug into the seed's frontmatter so the
-      // clone is always recognized as an addressable vault dashboard.
-      const { meta, body } = parseFrontmatter(seedRawContent);
-      const nextMeta: Record<string, string | number | string[]> = { ...meta, dashboard: 'true', slug };
-      if (title) nextMeta.title = title;
-      const raw = `---\n${serializeFrontmatter(nextMeta)}\n---\n${body}`;
+
+    async cloneDashboard(slug, seedRawContent, titleOrOptions) {
+      const opts: CloneDashboardOptions =
+        typeof titleOrOptions === 'string' ? { title: titleOrOptions } : (titleOrOptions ?? {});
+      await deactivateOtherDashboards();
+      const { meta } = parseFrontmatter(seedRawContent);
+      const resolvedTitle =
+        opts.title !== undefined
+          ? normalizeDashboardTitle(opts.title) || slug
+          : typeof meta.title === 'string' && meta.title.trim()
+            ? meta.title.trim()
+            : slug;
+      let rawContent = updateDashboardFrontmatter(seedRawContent, {
+        dashboard: true,
+        'dashboard.active': true,
+        slug,
+        title: resolvedTitle,
+      });
+      for (const spec of opts.extraWidgets ?? []) {
+        rawContent = appendWidget(rawContent, spec);
+      }
       const created = await journal.create({
-        title: typeof nextMeta.title === 'string' ? nextMeta.title : slug,
-        rawContent: raw,
+        title: resolvedTitle,
+        slug,
+        rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
       });
       notifyDashboardsChanged();
       return created;
+    },
+
+    async appendWidgetToDashboard(noteIdOrSlug, spec) {
+      const note = await journal.resolve(noteIdOrSlug);
+      if (note.type !== 'dashboard') {
+        throw new Error('Widgets can only be appended to dashboard notes.');
+      }
+      if (note.seedOrigin === 'seed') {
+        throw new Error('Prebuilt read-only dashboards must be cloned before adding widgets.');
+      }
+      const updated = await journal.update(note, appendWidget(note.rawContent, spec));
+      notifyDashboardsChanged();
+      return updated;
+    },
+
+    async renameDashboard(noteId, nextTitle) {
+      const normalized = normalizeDashboardTitle(nextTitle);
+      if (!normalized) {
+        throw new Error('Dashboard title cannot be empty.');
+      }
+      const note = await journal.getById(noteId);
+      if (note.type !== 'dashboard') {
+        throw new Error('Only dashboard notes can be renamed here.');
+      }
+      if (note.seedOrigin === 'seed') {
+        throw new Error('Prebuilt read-only dashboards cannot be renamed.');
+      }
+      const takenSlugs = await collectTakenSlugs(note.id);
+      const { slug } = allocateUniqueSlug(dashboardSlug(normalized), takenSlugs);
+      const renamed = renameDashboardContent(note.rawContent, normalized, slug);
+      const record = await journal.update(note, renamed.rawContent, undefined, {
+        title: renamed.title,
+        slug: renamed.slug,
+      });
+      notifyDashboardsChanged();
+      return {
+        record,
+        title: renamed.title,
+        slug: renamed.slug,
+      };
     },
 
     async deleteDashboard(noteId) {

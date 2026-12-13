@@ -55,11 +55,14 @@ let runFindImpl = async (raw: string) => findResultOf(raw);
 
 let sampleDataPresent = false;
 
-// The save flow persists through these two services; tests observe the
-// writes (exact WQL, failure surface) instead of touching real storage.
-let createdDashboards: Array<{ title: string; rawContent: string }> = [];
-let createDashboardImpl = async (title: string) => {
-  const note = { id: `dash-${createdDashboards.length + 1}`, title, rawContent: `---\ndashboard: true\ntitle: ${title}\nslug: ${title.toLowerCase()}\n---\n` };
+import { buildDashboardDocument, buildDashboardScaffold, parseDashboardNote, type DashboardScaffoldOptions } from '@bitcobblers/wod-wiki-wql';
+
+// The save flow persists through dashboardNotes; tests observe the atomic
+// writes (exact WQL, zero Weekly Trend, failure surface) without real storage.
+let createdDashboards: Array<{ id: string; title: string; slug: string; rawContent: string; options?: DashboardScaffoldOptions }> = [];
+let createDashboardImpl = async (title: string, options?: DashboardScaffoldOptions) => {
+  const rawContent = buildDashboardScaffold(title, options);
+  const note = { id: `dash-${createdDashboards.length + 1}`, title, slug: title.toLowerCase().replace(/\s+/g, '-'), rawContent, options };
   createdDashboards.push(note);
   return note;
 };
@@ -93,7 +96,7 @@ function installSpies(): void {
   spyOn(sampleModule, 'loadSampleData').mockImplementation((async () => { sampleDataPresent = true; return { facts: 120, notesCreated: 56, sessionsCreated: 56 }; }) as never);
   spyOn(sampleModule, 'purgeSampleData').mockImplementation((async () => { sampleDataPresent = false; }) as never);
   spyOn(sampleModule, 'hasSampleData').mockImplementation((async () => sampleDataPresent) as never);
-  spyOn(dashboardNotes, 'createDashboard').mockImplementation((async (title?: string) => createDashboardImpl(title ?? 'New Dashboard')) as never);
+  spyOn(dashboardNotes, 'createDashboard').mockImplementation((async (title?: string, options?: DashboardScaffoldOptions) => createDashboardImpl(title ?? 'New Dashboard', options)) as never);
   spyOn(dashboardNotes, 'cloneDashboard').mockImplementation((async () => ({ id: 'clone' })) as never);
   spyOn(journalNotes, 'update').mockImplementation((async (note: { id: string }, rawContent: string) => updateImpl(note.id, rawContent)) as never);
 }
@@ -130,8 +133,9 @@ describe('AnalyticsExplorerPage', () => {
     runFindImpl = async (raw: string) => findResultOf(raw);
     createdDashboards = [];
     noteUpdates = [];
-    createDashboardImpl = async (title: string) => {
-      const note = { id: `dash-${createdDashboards.length + 1}`, title, rawContent: `---\ndashboard: true\ntitle: ${title}\nslug: ${title.toLowerCase()}\n---\n` };
+    createDashboardImpl = async (title: string, options?: DashboardScaffoldOptions) => {
+      const rawContent = buildDashboardScaffold(title, options);
+      const note = { id: `dash-${createdDashboards.length + 1}`, title, slug: title.toLowerCase().replace(/\s+/g, '-'), rawContent, options };
       createdDashboards.push(note);
       return note;
     };
@@ -250,7 +254,7 @@ describe('AnalyticsExplorerPage', () => {
     expect(screen.getByTestId('widget-composer-apply').getAttribute('disabled')).toBeNull();
   });
 
-  it('Save persists the exact composed WQL as a widget on a new dashboard', async () => {
+  it('Save persists the exact composed WQL as the only widget on a new dashboard (WW-243)', async () => {
     renderPage(':note{tags:pr,source:journal}');
     fireEvent.click(await waitFor(() => screen.getByTestId('save-query')));
 
@@ -271,17 +275,22 @@ describe('AnalyticsExplorerPage', () => {
     fireEvent.change(newTitleInput, { target: { value: 'My Board' } });
     fireEvent.click(screen.getByTestId('widget-composer-apply'));
 
-    await waitFor(() => expect(noteUpdates.length).toBe(1));
+    await waitFor(() => expect(createdDashboards.length).toBe(1));
+    expect(noteUpdates.length).toBe(0);
     expect(createdDashboards[0].title).toBe('My Board');
-    const raw = noteUpdates[0].rawContent;
-    // Self-contained YAML ```query fence: title + exact WQL.
+    const raw = createdDashboards[0].rawContent;
+    // Self-contained YAML ```query fence: title + exact WQL, zero Weekly Trend.
     expect(raw).toContain('title: PR Volume');
     expect(raw).toContain('```query');
     expect(raw).toContain('sum:totalVolume{} where :note{tags:pr,source:journal}');
+    expect(raw).not.toContain('Weekly Trend');
+    const parsed = parseDashboardNote(raw);
+    const doc = buildDashboardDocument(parsed.sections, parsed.meta);
+    expect(doc.widgets.map((w) => w.title)).toEqual(['PR Volume']);
   });
 
   it('Save keeps the draft open with a visible error when persistence fails', async () => {
-    updateImpl = async () => { throw new Error('quota exceeded'); };
+    createDashboardImpl = async () => { throw new Error('quota exceeded'); };
     renderPage(':note{tags:pr,source:journal}');
     fireEvent.click(await waitFor(() => screen.getByTestId('save-query')));
 
@@ -300,6 +309,7 @@ describe('AnalyticsExplorerPage', () => {
     );
     // Nothing silently dropped: the dialog (and draft) is still open.
     expect(screen.getByTestId('widget-composer-apply')).toBeDefined();
+    expect(createdDashboards.length).toBe(0);
     expect(noteUpdates.length).toBe(0);
   });
 
