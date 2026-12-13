@@ -74,6 +74,7 @@ import {
 import { canonicalNotebookSlug, listFeedSources, feedSourceById } from '@/services/feed/feedSources'
 import { flushFeedStatePersistence, isFeedSubscribed, isNotebookOffline, subscribeFeedSubscriptions } from '@/services/feed/feedSubscriptions'
 import { toast } from '@/hooks/use-toast'
+import { useAsyncAction, useKeyedAsyncAction } from '@/hooks/useAsyncAction'
 import { TEST_IDS } from '@/lib/testIds'
 import { getSyncActivity, subscribeSyncActivity } from '@/services/syncActivity'
 import { CreateNotebookDialog } from '@/components/organisms/notebook/CreateNotebookDialog'
@@ -562,8 +563,8 @@ export function QueriableStreamView({
   // Inline community sync from the core-only notice (the probe above is
   // mount-only, so a successful sync suppresses it via librarySynced).
   const [librarySynced, setLibrarySynced] = useState(false)
-  const feedSyncRunningRef = useRef(false)
-  const [feedSyncRunning, setFeedSyncRunning] = useState(false)
+  const librarySyncAction = useAsyncAction()
+  const feedSyncRunning = librarySyncAction.pending
   const [feedSyncEvent, setFeedSyncEvent] = useState<FeedSyncProgress | null>(null)
   const [feedSyncError, setFeedSyncError] = useState<string | null>(null)
   // Subscribed library sources — the notice's real sync worklist. "Library"
@@ -1232,8 +1233,8 @@ export function QueriableStreamView({
       setActionError(err instanceof Error ? err.message : String(err))
     }
   }, [])
-  const subscribingIdsRef = useRef<Set<string>>(new Set())
-  const [subscribingIds, setSubscribingIds] = useState<ReadonlySet<string>>(() => new Set())
+  const subscribeAction = useKeyedAsyncAction<string>()
+  const { run: runSubscribeAction, isInFlight: isSubscribeInFlight } = subscribeAction
   const [pendingUnsubscribeFeed, setPendingUnsubscribeFeed] = useState<{ feedId: string; label: string } | null>(null)
   const [pendingCloneEntry, setPendingCloneEntry] = useState<Entry | null>(null)
   const [cloneTargetNotebooks, setCloneTargetNotebooks] = useState<WritableNotebookTarget[]>([])
@@ -1246,25 +1247,21 @@ export function QueriableStreamView({
   const handleConfirmUnsubscribe = useCallback(async () => {
     if (!pendingUnsubscribeFeed) return
     const { feedId } = pendingUnsubscribeFeed
-    if (subscribingIdsRef.current.has(feedId)) return
-    setActionError(null)
-    subscribingIdsRef.current.add(feedId)
-    setSubscribingIds(new Set(subscribingIdsRef.current))
-    try {
-      await unsubscribeFeedSource(feedId)
-      setPendingUnsubscribeFeed(null)
-      setSavedTick(t => t + 1)
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err))
-    } finally {
-      subscribingIdsRef.current.delete(feedId)
-      setSubscribingIds(new Set(subscribingIdsRef.current))
-    }
-  }, [pendingUnsubscribeFeed])
+    await runSubscribeAction(feedId, async () => {
+      setActionError(null)
+      try {
+        await unsubscribeFeedSource(feedId)
+        setPendingUnsubscribeFeed(null)
+        setSavedTick(t => t + 1)
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : String(err))
+      }
+    })
+  }, [pendingUnsubscribeFeed, runSubscribeAction])
 
   const handleToggleSubscribeEntry = useCallback(async (entry: Entry) => {
     const subKey = entry.feedId ?? entry.id
-    if (subscribingIdsRef.current.has(subKey)) return
+    if (isSubscribeInFlight(subKey)) return
     setActionError(null)
     const nextSub = !entry.subscribed
     if (entry.kind === 'feed' && entry.feedId && !nextSub) {
@@ -1272,27 +1269,24 @@ export function QueriableStreamView({
       setPendingUnsubscribeFeed({ feedId: entry.feedId, label })
       return
     }
-    subscribingIdsRef.current.add(subKey)
-    setSubscribingIds(new Set(subscribingIdsRef.current))
-    try {
-      if (entry.kind === 'feed' && entry.feedId && nextSub) {
-        const outcome = await subscribeFeed(entry.feedId, { offlinePolicy: entry.feedId === 'core' ? 'offline-full' : 'index-only' })
-        await flushFeedStatePersistence()
-        if (outcome !== 'imported' && outcome !== 'current' && outcome !== 'server-stale') {
-          setActionError(outcome === 'busy' ? 'Another tab is already syncing.' : 'Feed sync failed.')
-          return
+    await runSubscribeAction(subKey, async () => {
+      try {
+        if (entry.kind === 'feed' && entry.feedId && nextSub) {
+          const outcome = await subscribeFeed(entry.feedId, { offlinePolicy: entry.feedId === 'core' ? 'offline-full' : 'index-only' })
+          await flushFeedStatePersistence()
+          if (outcome !== 'imported' && outcome !== 'current' && outcome !== 'server-stale') {
+            setActionError(outcome === 'busy' ? 'Another tab is already syncing.' : 'Feed sync failed.')
+            return
+          }
+        } else if (entry.kind === 'notebook' && entry.feedId && entry.seedChunkId) {
+          await toggleNotebookSubscription(entry.feedId, entry.seedChunkId, nextSub)
         }
-      } else if (entry.kind === 'notebook' && entry.feedId && entry.seedChunkId) {
-        await toggleNotebookSubscription(entry.feedId, entry.seedChunkId, nextSub)
+        setSavedTick(t => t + 1)
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : String(err))
       }
-      setSavedTick(t => t + 1)
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err))
-    } finally {
-      subscribingIdsRef.current.delete(subKey)
-      setSubscribingIds(new Set(subscribingIdsRef.current))
-    }
-  }, [])
+    })
+  }, [isSubscribeInFlight, runSubscribeAction])
 
   const handleTogglePublicNotebookEntry = useCallback(async (entry: Entry) => {
     if (!entry.notebookId) return
@@ -1336,46 +1330,43 @@ export function QueriableStreamView({
     }
   }, [activeNotebookMeta, togglingActiveNotebookPublic])
 
-  const publishingFeedRef = useRef(false)
-  const [publishingFeed, setPublishingFeed] = useState(false)
+  const publishFeedAction = useAsyncAction()
+  const { run: runPublishFeed } = publishFeedAction
+  const publishingFeed = publishFeedAction.pending
   const [publishStatusText, setPublishStatusText] = useState('')
 
   const handlePublishOutboundFeed = useCallback(async () => {
-    if (publishingFeedRef.current) return
-    publishingFeedRef.current = true
-    setPublishingFeed(true)
-    setPublishStatusText('Exporting feed repository…')
-    setActionError(null)
-    try {
-      if (storageBackend === 'api') {
-        const res = await publishSelfHostedFeed()
-        setPublishStatusText(`Published Feed v${res.report.manifest.version}.`)
+    await runPublishFeed(async () => {
+      setPublishStatusText('Exporting feed repository…')
+      setActionError(null)
+      try {
+        if (storageBackend === 'api') {
+          const res = await publishSelfHostedFeed()
+          setPublishStatusText(`Published Feed v${res.report.manifest.version}.`)
+          toast({
+            title: `Published Feed v${res.report.manifest.version}`,
+            description: `${res.report.totalNotes} note(s) live at ${res.feedUrl}`,
+          })
+        } else {
+          const report = await exportFeedRepositoryZip()
+          setPublishStatusText('Feed export complete.')
+          toast({
+            title: 'Exported wod-wiki-feed-repository.zip',
+            description: `${report.totalNotes} note(s) and ${report.totalPublicSessions} public session(s) exported.`,
+          })
+        }
+        setSavedTick(t => t + 1)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        setPublishStatusText(`Publish / Export failed: ${msg}`)
         toast({
-          title: `Published Feed v${res.report.manifest.version}`,
-          description: `${res.report.totalNotes} note(s) live at ${res.feedUrl}`,
-        })
-      } else {
-        const report = await exportFeedRepositoryZip()
-        setPublishStatusText('Feed export complete.')
-        toast({
-          title: 'Exported wod-wiki-feed-repository.zip',
-          description: `${report.totalNotes} note(s) and ${report.totalPublicSessions} public session(s) exported.`,
+          title: 'Publish / Export failed',
+          description: msg,
+          variant: 'destructive',
         })
       }
-      setSavedTick(t => t + 1)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setPublishStatusText(`Publish / Export failed: ${msg}`)
-      toast({
-        title: 'Publish / Export failed',
-        description: msg,
-        variant: 'destructive',
-      })
-    } finally {
-      publishingFeedRef.current = false
-      setPublishingFeed(false)
-    }
-  }, [])
+    })
+  }, [runPublishFeed])
 
   const handleCloneRemoteEntry = useCallback((entry: Entry) => {
     setActionError(null)
@@ -1469,8 +1460,9 @@ export function QueriableStreamView({
   // button uses, with the same outcome vocabulary. With nothing subscribed
   // the button cannot sync an empty worklist, so it becomes the subscribe
   // offer instead of pretending.
+  const { run: runLibrarySyncAction, isInFlight: isLibrarySyncInFlight } = librarySyncAction
   const runLibrarySync = useCallback(async () => {
-    if (feedSyncRunningRef.current) return
+    if (isLibrarySyncInFlight()) return
     const sources = defaultFeedSources().filter(
       s => s.autoImport === false && subscribedLibraryIds.includes(s.id),
     )
@@ -1478,17 +1470,15 @@ export function QueriableStreamView({
       openLibraryManager()
       return
     }
-    feedSyncRunningRef.current = true
-    setFeedSyncRunning(true)
-    setFeedSyncError(null)
-    setFeedSyncEvent({
-      phase: 'checking',
-      sourceId: sources[0]!.id,
-      sourceLabel: sources[0]!.label,
-      sourceIndex: 1,
-      totalSources: sources.length,
-    })
-    try {
+    await runLibrarySyncAction(async () => {
+      setFeedSyncError(null)
+      setFeedSyncEvent({
+        phase: 'checking',
+        sourceId: sources[0]!.id,
+        sourceLabel: sources[0]!.label,
+        sourceIndex: 1,
+        totalSources: sources.length,
+      })
       const entries: FeedSourceSyncEntry[] = []
       const problems: string[] = []
       for (const [index, spec] of sources.entries()) {
@@ -1541,11 +1531,8 @@ export function QueriableStreamView({
       if (descriptor) {
         toast(descriptor)
       }
-    } finally {
-      feedSyncRunningRef.current = false
-      setFeedSyncRunning(false)
-    }
-  }, [subscribedLibraryIds, openLibraryManager])
+    })
+  }, [isLibrarySyncInFlight, runLibrarySyncAction, subscribedLibraryIds, openLibraryManager])
   // Only re-query on feed readiness transitions when a real import was actually
   // in progress (`feedReadiness === 'preparing'`), never on returning-visitor
   // `'idle' -> 'ready'` no-op checks that otherwise double-run full-corpus
@@ -2522,7 +2509,7 @@ export function QueriableStreamView({
           moveNotebookTargets={moveNotebookTargets}
           onMoveNotebook={(e, notebookId) => void handleMoveNotebook(e.id, notebookId)}
           onToggleSubscribe={(e) => void handleToggleSubscribeEntry(e)}
-          subscribing={subscribingIds.has(entry.feedId ?? entry.id)}
+          subscribing={subscribeAction.isPending(entry.feedId ?? entry.id)}
           onTogglePublicNotebook={(e) => void handleTogglePublicNotebookEntry(e)}
           onPublishFeed={() => handlePublishOutboundFeed()}
           publishing={publishingFeed}
@@ -2633,8 +2620,7 @@ export function QueriableStreamView({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={publishingFeed}
-                aria-busy={publishingFeed}
+                {...publishFeedAction.ariaProps}
                 data-testid={TEST_IDS.NOTEBOOKS_PUBLISH_BUTTON}
                 onClick={() => handleTriggerPublish()}
                 className="h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap"
@@ -2823,12 +2809,11 @@ export function QueriableStreamView({
               <Button
                 size="sm"
                 onClick={() => runLibrarySync()}
-                disabled={feedSyncRunning}
-                aria-busy={feedSyncRunning}
+                {...librarySyncAction.ariaProps}
                 data-testid="feed-library-notice-sync"
                 className="gap-2"
               >
-                <RefreshCw className={`size-3.5 ${feedSyncRunning ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`size-3.5 ${feedSyncRunning ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>{feedSyncRunning ? 'Syncing…' : subscribedLibraryIds.length > 0 ? 'Sync now' : 'Browse libraries'}</span>
               </Button>
               <Button
@@ -3292,16 +3277,17 @@ export function QueriableStreamView({
             </AlertDialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
-            <AlertDialogClose disabled={pendingUnsubscribeFeed ? subscribingIds.has(pendingUnsubscribeFeed.feedId) : false}>
+            <AlertDialogClose disabled={pendingUnsubscribeFeed ? subscribeAction.isPending(pendingUnsubscribeFeed.feedId) : false}>
               Cancel
             </AlertDialogClose>
             <Button
               type="button"
               variant="destructive"
-              disabled={pendingUnsubscribeFeed ? subscribingIds.has(pendingUnsubscribeFeed.feedId) : false}
+              disabled={pendingUnsubscribeFeed ? subscribeAction.isPending(pendingUnsubscribeFeed.feedId) : false}
+              aria-busy={pendingUnsubscribeFeed ? subscribeAction.isPending(pendingUnsubscribeFeed.feedId) : false}
               onClick={() => void handleConfirmUnsubscribe()}
             >
-              {pendingUnsubscribeFeed && subscribingIds.has(pendingUnsubscribeFeed.feedId) ? 'Unsubscribing…' : 'Unsubscribe'}
+              {pendingUnsubscribeFeed && subscribeAction.isPending(pendingUnsubscribeFeed.feedId) ? 'Unsubscribing…' : 'Unsubscribe'}
             </Button>
           </DialogFooter>
         </AlertDialogContent>

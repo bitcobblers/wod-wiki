@@ -8,12 +8,15 @@
  *    probing manifest.json before persisting any custom feed source
  *  - `/subscribe?feed=invalid`: shows error notice without duplicate stacked URL forms
  */
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { renderWithPlaygroundHost } from '@/testing/host';
+import * as surfaceBridgesModule from '@/agent/surfaceBridges';
 import { TEST_IDS } from '@/lib/testIds';
 import { SubscribePage } from './SubscribePage';
+import { FeedInspectCard } from '../views/notebook-gallery/FeedIntakeBanner';
 import { resetFeedSubscriptionsForTest } from '@/services/feed/feedSubscriptions';
 import { customFeedSources } from '@/services/feed/feedSources';
 import * as feedSyncModule from '@/services/feed/feedSync';
@@ -419,4 +422,198 @@ describe('SubscribePage (WW-013)', () => {
       await host.cleanup();
     }
   });
+
+  it('WW-207: holds Inspecting…, disabled, aria-busy, and loading status under React StrictMode without premature drop', async () => {
+    const customUrl = 'https://strict.example.org/workouts/';
+    const deferred = Promise.withResolvers<ProbedFeedManifest>();
+    vi.spyOn(feedCatalogModule, 'probeFeedManifest').mockReturnValue(deferred.promise);
+    const busySpy = vi.spyOn(surfaceBridgesModule, 'setSurfaceBusy');
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/subscribe']}>
+          <LocationProbe />
+          <SubscribePage />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    const main = document.querySelector('main') as HTMLElement;
+    const input = screen.getByLabelText('Feed directory URL') as HTMLInputElement;
+    const inspectBtn = screen.getByTestId(TEST_IDS.SUBSCRIBE_INSPECT_BUTTON) as HTMLButtonElement;
+
+    fireEvent.change(input, { target: { value: customUrl } });
+    busySpy.mockClear();
+    await act(async () => {
+      fireEvent.click(inspectBtn);
+      await Promise.resolve();
+    });
+
+    expect(inspectBtn.disabled).toBe(true);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('true');
+    expect(inspectBtn.textContent).toContain('Inspecting…');
+    expect(main.getAttribute('data-agent-status')).toBe('loading');
+    expect(main.getAttribute('aria-busy')).toBe('true');
+    expect(busySpy).toHaveBeenCalledWith(true);
+    expect(busySpy).not.toHaveBeenCalledWith(false);
+
+    await act(async () => {
+      deferred.resolve(makeProbedManifest({ url: customUrl, name: 'Strict Feed' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
+    });
+    expect(inspectBtn.disabled).toBe(false);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('false');
+    expect(inspectBtn.textContent).toContain('Inspect Feed');
+  });
+
+  it('WW-207: preserves pending state across registered FeedInspectCard <-> custom FeedIntakeBanner switches', async () => {
+    const registeredUrl = 'https://bitcobblers.github.io/wod-wiki-sport-hyrox/';
+    const customUrl = 'https://custom-switch.example.org/workouts/';
+    const customDeferred = Promise.withResolvers<ProbedFeedManifest>();
+    const registeredDeferred = Promise.withResolvers<ProbedFeedManifest>();
+
+    vi.spyOn(feedCatalogModule, 'probeFeedManifest')
+      .mockResolvedValueOnce(makeProbedManifest({ url: registeredUrl, name: 'HYROX' }))
+      .mockReturnValueOnce(customDeferred.promise)
+      .mockReturnValueOnce(registeredDeferred.promise);
+    const busySpy = vi.spyOn(surfaceBridgesModule, 'setSurfaceBusy');
+
+    renderSubscribe(`/subscribe?source=${encodeURIComponent(registeredUrl)}`);
+
+    const main = document.querySelector('main') as HTMLElement;
+    await waitFor(() => {
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
+    });
+    expect(screen.getByTestId(TEST_IDS.REGISTERED_FEED_INTAKE_CARD)).toBeTruthy();
+
+    const input = screen.getByLabelText('Feed directory URL') as HTMLInputElement;
+    const inspectBtn = screen.getByTestId(TEST_IDS.SUBSCRIBE_INSPECT_BUTTON) as HTMLButtonElement;
+
+    // Switch registered (FeedInspectCard) -> custom (FeedIntakeBanner): prior card unmount must NOT clear pending
+    fireEvent.change(input, { target: { value: customUrl } });
+    busySpy.mockClear();
+    await act(async () => {
+      fireEvent.click(inspectBtn);
+      await Promise.resolve();
+    });
+
+    expect(inspectBtn.disabled).toBe(true);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('true');
+    expect(inspectBtn.textContent).toContain('Inspecting…');
+    expect(main.getAttribute('data-agent-status')).toBe('loading');
+    expect(busySpy).not.toHaveBeenCalledWith(false);
+
+    await act(async () => {
+      customDeferred.resolve(makeProbedManifest({ url: customUrl, name: 'Custom Switch Feed' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
+    });
+    expect(screen.getByTestId(TEST_IDS.UNKNOWN_FEED_INTAKE_BANNER).textContent).toContain('Custom Switch Feed');
+
+    // Switch custom (FeedIntakeBanner) -> registered (FeedInspectCard): prior card unmount must NOT clear pending
+    fireEvent.change(input, { target: { value: registeredUrl } });
+    busySpy.mockClear();
+    await act(async () => {
+      fireEvent.click(inspectBtn);
+      await Promise.resolve();
+    });
+
+    expect(inspectBtn.disabled).toBe(true);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('true');
+    expect(inspectBtn.textContent).toContain('Inspecting…');
+    expect(main.getAttribute('data-agent-status')).toBe('loading');
+    expect(busySpy).not.toHaveBeenCalledWith(false);
+
+    await act(async () => {
+      registeredDeferred.resolve(makeProbedManifest({ url: registeredUrl, name: 'HYROX' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(main.getAttribute('data-agent-status')).toBe('ready');
+    });
+    expect(inspectBtn.disabled).toBe(false);
+    expect(inspectBtn.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('WW-207: re-probing the same URL increments probeRequestId and ignores stale settlement or unmount', async () => {
+    const firstDeferred = Promise.withResolvers<ProbedFeedManifest>();
+    const secondDeferred = Promise.withResolvers<ProbedFeedManifest>();
+    const settledIds: number[] = [];
+    const probeMock = vi
+      .fn()
+      .mockReturnValueOnce(firstDeferred.promise)
+      .mockReturnValueOnce(secondDeferred.promise);
+
+    const { rerender, unmount } = render(
+      <MemoryRouter>
+        <FeedInspectCard
+          url="https://same.example.org/workouts/"
+          probeRequestId={1}
+          onProbeSettled={(id) => settledIds.push(id)}
+          onCancel={() => {}}
+          onSubscribed={() => {}}
+          deps={{ probeFeedManifest: probeMock }}
+        />
+      </MemoryRouter>,
+    );
+
+    // Start request #2 before #1 resolves
+    rerender(
+      <MemoryRouter>
+        <FeedInspectCard
+          url="https://same.example.org/workouts/"
+          probeRequestId={2}
+          onProbeSettled={(id) => settledIds.push(id)}
+          onCancel={() => {}}
+          onSubscribed={() => {}}
+          deps={{ probeFeedManifest: probeMock }}
+        />
+      </MemoryRouter>,
+    );
+
+    // Late resolution of stale request #1 must NOT settle request #1 or #2
+    await act(async () => {
+      firstDeferred.resolve(makeProbedManifest({ name: 'Stale v1' }));
+      await Promise.resolve();
+    });
+    expect(settledIds).toEqual([]);
+
+    // Active request #2 resolves -> settles exact request id 2
+    await act(async () => {
+      secondDeferred.resolve(makeProbedManifest({ name: 'Fresh v2' }));
+      await Promise.resolve();
+    });
+    expect(settledIds).toEqual([2]);
+
+    // Start request #3 and unmount mid-flight -> unmount must NOT fire onProbeSettled
+    const thirdDeferred = Promise.withResolvers<ProbedFeedManifest>();
+    probeMock.mockReturnValueOnce(thirdDeferred.promise);
+    rerender(
+      <MemoryRouter>
+        <FeedInspectCard
+          url="https://same.example.org/workouts/"
+          probeRequestId={3}
+          onProbeSettled={(id) => settledIds.push(id)}
+          onCancel={() => {}}
+          onSubscribed={() => {}}
+          deps={{ probeFeedManifest: probeMock }}
+        />
+      </MemoryRouter>,
+    );
+    unmount();
+    await act(async () => {
+      thirdDeferred.resolve(makeProbedManifest({ name: 'Unmounted v3' }));
+      await Promise.resolve();
+    });
+    expect(settledIds).toEqual([2]);
+  });
 });
+

@@ -58,6 +58,7 @@ const DOM_TS_TESTS = [
   'app/services/playgroundProfile.test.ts',
   'app/services/wqlSearchSource.test.ts',
   'src/components/organisms/editor/mobileEditViewport.test.ts',
+  'src/hooks/useAsyncAction.test.ts',
   'src/hooks/useCastWakeLock.test.ts',
   'src/hooks/__tests__/useHistorySelection.test.ts',
   'src/hooks/__tests__/useRuntimeDebug.test.ts',

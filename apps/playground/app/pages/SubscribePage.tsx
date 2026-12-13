@@ -4,6 +4,7 @@ import { CloudDownload, Loader2, Rss } from 'lucide-react';
 import { Button, Input } from '@bitcobblers/wod-wiki-ui/primitives';
 import { setSurfaceBusy } from '@/agent/surfaceBridges';
 import { TEST_IDS } from '@/lib/testIds';
+import { useKeyedAsyncAction } from '@/hooks/useAsyncAction';
 import { toast } from '@/hooks/use-toast';
 import {
   feedSourceById,
@@ -50,32 +51,49 @@ export function SubscribePage() {
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const initialTarget = params.get('source') ?? params.get('url') ?? params.get('feed');
   const initialNotebook = params.get('notebook')?.trim().replace(/^notebook\./, '') || null;
+  const initialWillProbe = isProbableTarget(initialTarget);
   const [urlInput, setUrlInput] = useState(() => initialTarget ?? '');
   const [probingParam, setProbingParam] = useState<string | null>(() => initialTarget);
-  const [probing, setProbing] = useState<boolean>(() => isProbableTarget(initialTarget));
+  const [probing, setProbing] = useState<boolean>(() => initialWillProbe);
   const [probingFeedId, setProbingFeedId] = useState<string | null>(null);
   const [cardBusy, setCardBusy] = useState(false);
-  const [probeNonce, setProbeNonce] = useState(0);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const probingRef = useRef(isProbableTarget(initialTarget));
-  const quickSubscribeRef = useRef(false);
-  const isPageBusy = busyId !== null || probing || cardBusy;
+  const [probeRequestId, setProbeRequestId] = useState<number>(() => (initialWillProbe ? 1 : 0));
+  const probeRequestIdRef = useRef<number>(initialWillProbe ? 1 : 0);
+  const activeProbeIdRef = useRef<number | null>(initialWillProbe ? 1 : null);
+  const prevInitialTargetRef = useRef<string | null>(initialTarget);
+  const quickSubscribeAction = useKeyedAsyncAction<string>({ exclusive: true });
+  const isPageBusy = quickSubscribeAction.anyPending || probing || cardBusy;
+
+  const startProbe = useCallback((willProbe: boolean) => {
+    if (!willProbe) {
+      activeProbeIdRef.current = null;
+      setProbing(false);
+      setProbingFeedId(null);
+      return;
+    }
+    const nextId = probeRequestIdRef.current + 1;
+    probeRequestIdRef.current = nextId;
+    activeProbeIdRef.current = nextId;
+    setProbeRequestId(nextId);
+    setProbing(true);
+  }, []);
 
   useEffect(() => {
+    if (prevInitialTargetRef.current === initialTarget) return;
+    prevInitialTargetRef.current = initialTarget;
     setUrlInput(initialTarget ?? '');
     setProbingParam(initialTarget);
-    const nextProbing = isProbableTarget(initialTarget);
-    probingRef.current = nextProbing;
-    setProbing(nextProbing);
     setProbingFeedId(null);
-  }, [initialTarget]);
+    startProbe(isProbableTarget(initialTarget));
+  }, [initialTarget, startProbe]);
 
   useEffect(() => setSurfaceBusy(isPageBusy), [isPageBusy]);
 
-  const handleProbingChange = useCallback((next: boolean) => {
-    probingRef.current = next;
-    setProbing(next);
-    if (!next) setProbingFeedId(null);
+  const handleProbeSettled = useCallback((requestId: number) => {
+    if (activeProbeIdRef.current !== requestId) return;
+    activeProbeIdRef.current = null;
+    setProbing(false);
+    setProbingFeedId(null);
   }, []);
 
   const registeredMatch = useMemo(
@@ -98,10 +116,8 @@ export function SubscribePage() {
 
   const handleQuickSubscribe = useCallback(
     async (feed: FeedSource) => {
-      if (quickSubscribeRef.current || isPageBusy) return;
-      quickSubscribeRef.current = true;
-      setBusyId(feed.id);
-      try {
+      if (activeProbeIdRef.current !== null || cardBusy || quickSubscribeAction.isInFlight()) return;
+      await quickSubscribeAction.run(feed.id, async () => {
         const outcome = await subscribeFeed(feed.id, { offlinePolicy: 'index-only' });
         if (outcome === 'error') {
           toast({
@@ -112,25 +128,20 @@ export function SubscribePage() {
           return;
         }
         void navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feed.id}}`);
-      } finally {
-        quickSubscribeRef.current = false;
-        setBusyId(null);
-      }
+      });
     },
-    [isPageBusy, navigate],
+    [cardBusy, navigate, quickSubscribeAction],
   );
 
   const handleUrlSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (probingRef.current || isPageBusy) return;
+    if (activeProbeIdRef.current !== null || isPageBusy || quickSubscribeAction.isInFlight()) return;
     const next = urlInput.trim();
     if (!next) return;
     const willProbe = isProbableTarget(next);
-    probingRef.current = willProbe;
     setProbingFeedId(null);
-    setProbing(willProbe);
     setProbingParam(next);
-    setProbeNonce((n) => n + 1);
+    startProbe(willProbe);
   };
 
   return (
@@ -175,7 +186,7 @@ export function SubscribePage() {
         className="w-full max-w-2xl min-w-0 mx-auto flex-1 px-4 py-8 sm:px-6 space-y-6"
       >
         <div role="status" aria-live="polite" className="sr-only">
-          {busyId
+          {quickSubscribeAction.anyPending
             ? 'Subscribing to feed…'
             : probing
               ? 'Inspecting feed manifest…'
@@ -200,9 +211,9 @@ export function SubscribePage() {
             onSubscribed={(feedId) =>
               navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
             }
-            onProbingChange={handleProbingChange}
+            onProbeSettled={handleProbeSettled}
             onBusyChange={setCardBusy}
-            probeNonce={probeNonce}
+            probeRequestId={probeRequestId}
           />
         ) : probingParam ? (
           <FeedIntakeBanner
@@ -213,9 +224,9 @@ export function SubscribePage() {
             onSubscribed={(feedId) =>
               navigate(`${ROUTE_PATTERNS.notebooks}?q=:notebook{feed:${feedId}}`)
             }
-            onProbingChange={handleProbingChange}
+            onProbeSettled={handleProbeSettled}
             onBusyChange={setCardBusy}
-            probeNonce={probeNonce}
+            probeRequestId={probeRequestId}
           />
         ) : null}
 
@@ -283,13 +294,11 @@ export function SubscribePage() {
                       aria-busy={probing && probingFeedId === feed.id}
                       className="min-h-11 lg:min-h-9 text-xs"
                       onClick={() => {
-                        if (probingRef.current || isPageBusy) return;
-                        probingRef.current = true;
+                        if (activeProbeIdRef.current !== null || isPageBusy || quickSubscribeAction.isInFlight()) return;
                         setUrlInput(feed.url);
                         setProbingFeedId(feed.id);
-                        setProbing(true);
                         setProbingParam(feed.id);
-                        setProbeNonce((n) => n + 1);
+                        startProbe(true);
                       }}
                     >
                       {probing && probingFeedId === feed.id ? (
@@ -307,11 +316,11 @@ export function SubscribePage() {
                       variant="outline"
                       data-testid={`subscribe-catalog-${feed.id}`}
                       disabled={isPageBusy}
-                      aria-busy={busyId === feed.id}
+                      aria-busy={quickSubscribeAction.isPending(feed.id)}
                       className="min-h-11 lg:min-h-9 text-xs"
                       onClick={() => void handleQuickSubscribe(feed)}
                     >
-                      {busyId === feed.id ? (
+                      {quickSubscribeAction.isPending(feed.id) ? (
                         <>
                           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                           <span>Subscribing…</span>
