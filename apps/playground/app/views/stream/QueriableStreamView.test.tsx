@@ -1305,7 +1305,12 @@ function LocationProbe() {
 
 /** Engine stub whose query override records the executed string and can push
  *  the run's stage counts — the view's only counts source (no extra scans). */
-function stubEngine(respond: (q: string, onStages?: (s: { selected: number; matched: number }) => void) => Entry[] | Promise<Entry[]>) {
+function stubEngine(
+  respond: (
+    q: string,
+    onStages?: (s: { selected: number; matched: number; excludedCatalog?: number; excludedPlayground?: number }) => void,
+  ) => Entry[] | Promise<Entry[]>,
+) {
   const engine = new StreamQueryEngine({
     service: {
       runFind: mock(async () => ({
@@ -1386,7 +1391,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
     })
     const diagnosticStatus = screen.getByTestId('stream-query-status').textContent ?? ''
     expect(diagnosticStatus).toContain(':note')
-    expect(diagnosticStatus).toContain('2 filters applied')
+    expect(diagnosticStatus).toContain('1 filter applied')
     expect(screen.getByTestId('stream-query-filters').getAttribute('title')).toContain('tags')
   })
 
@@ -3049,7 +3054,7 @@ describe('QueriableStreamView — query truth and retained state', () => {
     )
     const catalog = await waitFor(() => screen.getByTestId('stream-excluded-catalog'))
     expect(catalog.textContent).toContain('279 catalog items excluded')
-    expect(catalog.getAttribute('href')).toBe('/efforts')
+    expect(catalog.getAttribute('href')).toBe('/notes?q=%3Anote%7Bsource%3Aefforts%2Cequipment%2Cdashboards%2Cguides%7D')
     const playground = await waitFor(() => screen.getByTestId(TEST_IDS.STREAM_EXCLUDED_PLAYGROUND))
     expect(playground.textContent).toContain('56 playground/sample notes excluded')
     expect(playground.getAttribute('href')).toBe('/journal?q=%3Aplayground%7B%7D')
@@ -3187,5 +3192,67 @@ describe('QueriableStreamView — query truth and retained state', () => {
     await waitFor(() => {
       expect(screen.getByTestId('stream-query-status').textContent).toContain('by tag')
     })
+  })
+
+  it('WW-248: preserves last valid bridge query, exposes draftQuery/queryError, and spaces alert text on invalid WQL', async () => {
+    const executedQueries: string[] = []
+    const { engine } = stubEngine((q, onStages) => {
+      executedQueries.push(q)
+      onStages?.({ selected: 2, matched: 2, excludedCatalog: 12 })
+      return DATED_NOTE_ENTRIES
+    })
+    render(
+      <MemoryRouter initialEntries={['/notes']}>
+        <QueriableStreamView profile={NOTES_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Workout 1')).toBeDefined()
+    })
+
+    act(() => {
+      getActiveStreamBridge()?.setQuery(':note{tags:strength}')
+    })
+    await waitFor(() => {
+      expect(executedQueries).toContain(':note{tags:strength}')
+      expect(getActiveStreamBridge()?.loading).toBe(false)
+      expect(getActiveStreamBridge()?.query).toBe(':note{tags:strength}')
+      expect(screen.getByTestId('stream-query-status').textContent).toContain('1 filter applied')
+    })
+
+    act(() => {
+      getActiveStreamBridge()?.setQuery(':note{bad')
+    })
+
+    const alert = await waitFor(() => screen.getByTestId('stream-query-error'))
+    expect(alert.textContent).toContain('Invalid query — showing previous results (')
+    expect(alert.textContent).not.toMatch(/results\(/)
+    expect(getActiveStreamBridge()?.query).toBe(':note{tags:strength}')
+    expect(getActiveStreamBridge()?.draftQuery).toBe(':note{bad')
+    expect(getActiveStreamBridge()?.queryError).toBeTruthy()
+    // WW-229: exclusion chips disappear while query is in error state
+    expect(screen.queryByTestId('stream-excluded-catalog')).toBeNull()
+  })
+
+  it('WW-218: keeps Plan/Journal Agenda time-windowed strip calm without phantom :note, 1 of 2, or 1 applied noise', async () => {
+    const { engine } = stubEngine((_q, onStages) => {
+      onStages?.({ selected: 2, matched: 1 })
+      return DATED_NOTE_ENTRIES.slice(0, 1)
+    })
+    render(
+      <MemoryRouter initialEntries={['/journal?q=%3Anote%7Bowner%3Auser%7D+from+2026-12-01+to+2026-12-31']}>
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stream-query-counts').textContent).toBe('1 note')
+    })
+    const statusText = screen.getByTestId('stream-query-status').textContent ?? ''
+    expect(statusText).not.toContain(':note')
+    expect(statusText).not.toContain(' of ')
+    expect(statusText).not.toContain('applied')
+    expect(screen.queryByTestId('stream-query-filters')).toBeNull()
   })
 })

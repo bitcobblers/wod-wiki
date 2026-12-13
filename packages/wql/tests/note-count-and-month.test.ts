@@ -306,4 +306,112 @@ describe('WW-094: count:note{} and by {month} bucketing', () => {
     expect(pgRes.notes.map((n) => n.id)).toEqual(['sample-note-1']);
     expect(pgRes.excludedPlaygroundCount).toBeUndefined();
   });
+
+  it('WW-229: reports identical excludedCatalogCount and excludedPlaygroundCount on queryDomain-backed stores as getAllNotes', async () => {
+    const samplePlaygroundNote: Note = {
+      id: 'sample-note-1',
+      title: 'Sample Fran',
+      rawContent: '# Sample Fran\n',
+      blocks: {},
+      createdAt: Date.UTC(2026, 0, 15, 12, 0, 0),
+      sourceRevision: 1,
+      type: 'playground',
+      tags: ['sample'],
+    };
+    const effortRow: Note = {
+      id: 'effort-burpee',
+      title: 'Burpee',
+      rawContent: '# Burpee\n',
+      blocks: {},
+      createdAt: 3100,
+      sourceRevision: 1,
+      type: 'note',
+      sourceId: 'efforts',
+      sourcePath: 'markdown/efforts/burpee.md',
+      seedOrigin: 'seed',
+    };
+    const equipmentRow: Note = {
+      id: 'equip-kb',
+      title: 'Kettlebell',
+      rawContent: '# Kettlebell\n',
+      blocks: {},
+      createdAt: 3200,
+      sourceRevision: 1,
+      type: 'note',
+      sourceId: 'equipment',
+      sourcePath: 'markdown/equipment/kb.md',
+      seedOrigin: 'seed',
+    };
+    const allNotes = [janNote, samplePlaygroundNote, effortRow, equipmentRow];
+
+    const localQs = makeNoteQueryService(allNotes);
+
+    let domainCalls = 0;
+    const domainQs = new QueryService({
+      eventStore: {
+        getEventsByTimeRange: async () => [],
+        getEventsByResult: async () => [],
+        getEventsForNote: async () => [],
+        getEventsByContent: async () => [],
+        scanAll: async () => [],
+        appendEvents: async () => {},
+        finalizeSummaries: async () => {},
+        deleteEvents: async () => {},
+      },
+      noteStore: {
+        getAllNotes: async () => allNotes,
+        getNoteIdsForTag: async () => new Set<string>(),
+        getNoteTagLabels: async () => [],
+        queryDomain: async (req) => {
+          domainCalls++;
+          let rows = [...allNotes];
+          for (const pred of req.selection ?? []) {
+            if (pred.field === 'source') {
+              const wanted = new Set(pred.values);
+              rows = rows.filter((n) => {
+                const hit = Boolean(n.sourceId && wanted.has(n.sourceId));
+                return pred.negate ? !hit : hit;
+              });
+            } else if (pred.field === 'type') {
+              const wanted = new Set(pred.values);
+              rows = rows.filter((n) => {
+                const hit = Boolean(n.type && wanted.has(n.type));
+                return pred.negate ? !hit : hit;
+              });
+            }
+          }
+          const selectedCount = rows.length;
+          const offset = req.offset ?? 0;
+          const sliced = req.limit !== undefined ? rows.slice(offset, offset + req.limit) : rows.slice(offset);
+          return {
+            plan: 'notes' as const,
+            projectionVersion: 1,
+            selectedCount,
+            matchedCount: rows.length,
+            rows: sliced,
+          };
+        },
+      },
+    });
+
+    const parsed = parseQuery(':note{}') as Parameters<QueryService['runFind']>[0];
+    const localFind = await localQs.runFind(parsed);
+    const domainFind = await domainQs.runFind(parsed);
+
+    expect(domainCalls).toBe(1);
+    expect(domainFind.notes.map((n) => n.id)).toEqual(localFind.notes.map((n) => n.id));
+    expect(domainFind.stages?.selected).toBe(localFind.stages?.selected);
+    expect(domainFind.excludedCatalogCount).toBe(localFind.excludedCatalogCount);
+    expect(domainFind.excludedCatalogCount).toBe(2);
+    expect(domainFind.excludedPlaygroundCount).toBe(localFind.excludedPlaygroundCount);
+    expect(domainFind.excludedPlaygroundCount).toBe(1);
+
+    // Explicit catalog drill-in query returns both catalog rows and reports no catalog exclusion
+    const catalogFind = await domainQs.runFind(
+      parseQuery(':note{source:efforts,equipment,dashboards,guides}') as Parameters<QueryService['runFind']>[0],
+    );
+    expect(catalogFind.notes.map((n) => n.id).sort()).toEqual(['effort-burpee', 'equip-kb']);
+    expect(catalogFind.excludedCatalogCount).toBeUndefined();
+  });
 });
+

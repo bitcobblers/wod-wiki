@@ -117,4 +117,45 @@ describe('JournalDatePage empty day L3 Page options (WW-059)', () => {
       expect(editors.some((el) => el.textContent?.includes('10:00'))).toBe(true);
     });
   });
+
+  it('WW-227: removes Scheduled Plans strip immediately when a scheduled note is deleted without reload', async () => {
+    const { journalNotes } = await import('../services/journalNotes');
+    const { journalSchedule } = await import('../services/journalSchedule');
+    const setup = await setupPlaygroundTestHost();
+    const noteId = '01950000-0000-7000-8000-000000000227';
+    await setup.notePersistence.createNote({
+      id: noteId,
+      targetDate: Date.parse('2099-05-03T12:00:00Z'),
+      journalDate: '2099-05-03',
+      title: 'Scheduled Fran Plan',
+      rawContent: '# Scheduled Fran Plan\n\n```wod\n21-15-9 Thrusters & Pull-ups\n```\n',
+      type: 'note',
+    });
+
+    const host = await renderWithPlaygroundHost(
+      <ResponsiveActionsProvider>
+        <JournalDatePage journalDate="2099-05-03" theme="light" />
+        <SecondaryNav />
+      </ResponsiveActionsProvider>,
+      { route: '/day/2099-05-03', storage: setup.storage },
+    );
+    activeHosts.push(host);
+
+    await journalSchedule.scheduleNote({
+      noteId,
+      date: '2099-05-03',
+    });
+
+    const scheduledSection = await waitFor(() =>
+      screen.getByTestId(TEST_IDS.DAY_SCHEDULED_SECTION),
+    );
+    expect(scheduledSection.textContent).toContain('Scheduled Plans (1)');
+    expect(scheduledSection.textContent).toContain('Scheduled Fran Plan');
+
+    await journalNotes.delete(noteId);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId(TEST_IDS.DAY_SCHEDULED_SECTION)).toBeNull();
+    });
+  });
 });

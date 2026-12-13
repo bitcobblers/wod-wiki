@@ -211,4 +211,65 @@ describe('AgentStateScript and MainLandmark boot import readiness (WW-019)', () 
     });
     expect(readAgentViewState()['settings']).toBeNull();
   });
+
+  it('WW-248: projects committed stream.query alongside optional draftQuery and queryError when active stream draft is invalid', async () => {
+    const { registerActiveStreamBridge } = await import('@/agent/surfaceBridges');
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <AgentStateScript />
+      </MemoryRouter>,
+    );
+
+    let unregister: (() => void) | undefined;
+    act(() => {
+      unregister = registerActiveStreamBridge({
+        route: '/journal',
+        defaultQuery: ':note{owner:user}',
+        query: ':note{owner:user,tags:strength}',
+        loading: false,
+        layout: 'cards',
+        availableLayouts: ['cards', 'rows'],
+        setQuery: () => {},
+        setLayout: () => {},
+        setGroupBy: () => {},
+      });
+    });
+
+    const cleanStream = readAgentViewState()['stream'] as Record<string, unknown>;
+    expect(cleanStream).toMatchObject({
+      route: '/journal',
+      query: ':note{owner:user,tags:strength}',
+    });
+    expect('draftQuery' in cleanStream).toBe(false);
+    expect('queryError' in cleanStream).toBe(false);
+
+    act(() => {
+      unregister?.();
+      unregister = registerActiveStreamBridge({
+        route: '/journal',
+        defaultQuery: ':note{owner:user}',
+        query: ':note{owner:user,tags:strength}',
+        draftQuery: ':note{bad',
+        queryError: 'Cannot parse WQL query',
+        loading: false,
+        layout: 'cards',
+        availableLayouts: ['cards', 'rows'],
+        setQuery: () => {},
+        setLayout: () => {},
+        setGroupBy: () => {},
+      });
+    });
+
+    const erroredStream = readAgentViewState()['stream'] as Record<string, unknown>;
+    expect(erroredStream).toMatchObject({
+      route: '/journal',
+      query: ':note{owner:user,tags:strength}',
+      draftQuery: ':note{bad',
+      queryError: 'Cannot parse WQL query',
+    });
+
+    act(() => {
+      unregister?.();
+    });
+  });
 });
