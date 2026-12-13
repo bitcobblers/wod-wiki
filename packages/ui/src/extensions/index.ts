@@ -123,3 +123,10 @@ export {
   type WidgetConfig,
 } from './widget-block-preview';
 export { editorPreset, resolveCodeLanguage, type EditorPresetOptions } from './editorPreset';
+export {
+  rectsIntersect,
+  resolveAutocompleteObstacleAvoidance,
+  wodAutocompleteCollisionAvoidance,
+  type Rect,
+  type AutocompletePlacementOverride,
+} from './autocomplete-collision';

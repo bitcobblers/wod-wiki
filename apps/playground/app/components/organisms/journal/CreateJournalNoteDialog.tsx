@@ -26,6 +26,7 @@ import {
 } from '@/services/feed/feedCatalog'
 import { resolveFeedDisplayLabel } from '@/components/molecules/PublicationPill'
 import { createJournalNoteFromWorkout } from '../../../services/journalWorkout'
+import { analyzeNoteBody, formatNoteBodyForCreate } from '../../../services/noteBodyFormatter'
 import { startEntryRun } from '../../../lib/entryRun'
 import { entryOpenHref } from '../../../lib/entryActions'
 import type { Entry } from '../../../lib/entryMapper'
@@ -325,6 +326,7 @@ export function CreateJournalNoteDialog({
   const [scheduleOnDate, setScheduleOnDate] = useState(() => Boolean(defaultDate) || !defaultNotebookSlug)
   const [targetNotebooks, setTargetNotebooks] = useState<Notebook[] | null>(null)
   const [targetNotebooksError, setTargetNotebooksError] = useState<string | null>(null)
+  const [wrapAsWorkoutOverride, setWrapAsWorkoutOverride] = useState<boolean | null>(null)
   const targetsReq = useRef(0)
 
   // Fresh form on open transition only — prop updates while open must never wipe user input (WW-239).
@@ -346,6 +348,7 @@ export function CreateJournalNoteDialog({
     setDate(defaultDate && parseJournalDate(defaultDate) ? defaultDate : getTodayDateKey())
     setTitle('')
     setBody('')
+    setWrapAsWorkoutOverride(null)
     setDescription('')
     setNotebookIcon('📓')
     setEnablePageRoute(defaultKind === 'page')
@@ -484,6 +487,11 @@ export function CreateJournalNoteDialog({
     }
     return null
   }, [templateKey, notebookNotes, sources])
+
+  const bodyAnalysis = useMemo(() => analyzeNoteBody(body), [body])
+  const wrapAsWorkout = bodyAnalysis.hasFence
+    ? false
+    : (wrapAsWorkoutOverride ?? (!selectedTemplate && bodyAnalysis.hasWorkoutSyntax))
 
   const allTemplateOptions = useMemo<TemplateOption[]>(() => {
     const blank: TemplateOption = { key: '', label: 'Blank note', group: 'Default' }
@@ -678,9 +686,16 @@ export function CreateJournalNoteDialog({
       const explicitNotebookIds = targetNotebookId ? [targetNotebookId] : []
 
       const trimmedBody = effectiveBody.trim()
+      const submitAnalysis = effectiveBody === body ? bodyAnalysis : analyzeNoteBody(effectiveBody)
+      const shouldWrapAsWorkout = submitAnalysis.hasFence
+        ? false
+        : (wrapAsWorkoutOverride ?? (!selectedTemplate && submitAnalysis.hasWorkoutSyntax))
+      const formattedBody = formatNoteBodyForCreate(effectiveBody, {
+        wrapAsTimeFence: shouldWrapAsWorkout,
+      })
       const withOptionalBody = (base: string): string => {
         if (!trimmedBody) return base
-        return base.trimEnd() ? `${base.trimEnd()}\n\n${effectiveBody}` : effectiveBody
+        return base.trimEnd() ? `${base.trimEnd()}\n\n${formattedBody}` : formattedBody
       }
 
       let input: CreateJournalNoteInput
@@ -717,7 +732,7 @@ export function CreateJournalNoteDialog({
         const wqlFence = trimmedWql ? `\n\`\`\`query\n${trimmedWql}\n\`\`\`\n` : ''
         const heading = needsHeading ? `# ${resolvedTitle}${trimmedBody ? '\n\n' : '\n'}` : ''
         const bodyAndWql = trimmedBody
-          ? `${effectiveBody}${wqlFence ? `\n${wqlFence}` : ''}`
+          ? `${formattedBody}${wqlFence ? `\n${wqlFence}` : ''}`
           : wqlFence
         input = {
           journalDate: parsed?.dateKey,
@@ -1226,6 +1241,28 @@ export function CreateJournalNoteDialog({
                 placeholder="Write workout or notes here…"
                 className="w-full resize-y rounded-lg border border-input bg-background px-3.5 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
+              <div className="flex flex-col gap-1 pt-0.5">
+                <label className="inline-flex items-center gap-2 text-xs text-muted-foreground select-none cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid={TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE}
+                    checked={wrapAsWorkout}
+                    disabled={creating || bodyAnalysis.hasFence}
+                    onChange={e => setWrapAsWorkoutOverride(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  <span>
+                    Make runnable workout block (<code className="font-mono text-[11px]">```time</code>)
+                  </span>
+                </label>
+                <p className="text-[11px] text-muted-foreground/85 leading-snug">
+                  {bodyAnalysis.hasFence
+                    ? 'Fenced block detected — keeping your fence as written.'
+                    : wrapAsWorkout
+                      ? 'Workout lines will be wrapped in a runnable ```time block so you can start the timer immediately.'
+                      : 'Check this to wrap workout lines in a runnable ```time block (or write ```time fences directly).'}
+                </p>
+              </div>
             </div>
           )}
 

@@ -1,4 +1,4 @@
-import { describe, expect, it  } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EditorSelection, EditorState, type Transaction } from '@codemirror/state';
 import { CompletionContext } from '@codemirror/autocomplete';
 import { history, undo, redo, isolateHistory, moveLineDown } from '@codemirror/commands';
@@ -785,6 +785,126 @@ describe('editor occurrence lineage', () => {
       expect(view.state.doc.toString()).toBe('# Part B\n\n```wod\n3 rounds\n12 Wall Balls (20 lb)\n9 Toes to Bar\n```\n');
       const after = view.state.field(sectionField).sections.find((s) => s.type === 'time');
       expect(after).toBeDefined();
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it('WW-245: clicking + Line below dismisses active completion and exits the workout block cleanly', async () => {
+    const { completionStatus, startCompletion } = await import('@codemirror/autocomplete');
+    const doc = '```time\n10 Bu\n```';
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.indexOf('10 Bu') + 5 },
+        extensions: [
+          sectionField,
+          editorFocusTracker,
+          previewDecorations,
+          wodAutocompletion,
+          customCompletionSources.of((ctx) => ({
+            from: ctx.pos - 2,
+            options: [{ label: 'Burpees', type: 'effort' }],
+          })),
+        ],
+      }),
+      parent: host,
+    });
+
+    try {
+      view.dispatch({ effects: setEditorFocused.of(true) });
+      startCompletion(view);
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
+
+      const exitBtn = host.querySelector<HTMLButtonElement>('.cm-wod-exit-block-btn');
+      expect(exitBtn).not.toBeNull();
+
+      exitBtn!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      expect(completionStatus(view.state)).toBeNull();
+
+      exitBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(completionStatus(view.state)).toBeNull();
+      expect(view.state.doc.toString()).toBe('```time\n10 Bu\n```\n\n');
+
+      const closeEnd = doc.length;
+      expect(view.state.selection.main.head).toBeGreaterThan(closeEnd);
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it('WW-245: repositions overlapping autocomplete tooltip away from + Line below obstacle', async () => {
+    const { completionStatus, startCompletion } = await import('@codemirror/autocomplete');
+    const doc = '```time\n10 Bu\n```';
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.indexOf('10 Bu') + 5 },
+        extensions: [
+          sectionField,
+          editorFocusTracker,
+          previewDecorations,
+          wodAutocompletion,
+          customCompletionSources.of((ctx) => ({
+            from: ctx.pos - 2,
+            options: [{ label: 'Burpees', type: 'effort' }],
+          })),
+        ],
+      }),
+      parent: host,
+    });
+
+    try {
+      view.dispatch({ effects: setEditorFocused.of(true) });
+      startCompletion(view);
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
+
+      const tooltipEl = host.querySelector<HTMLElement>('.cm-tooltip-autocomplete');
+      const exitBtn = host.querySelector<HTMLElement>('.cm-wod-exit-block-btn');
+      expect(tooltipEl).not.toBeNull();
+      expect(exitBtn).not.toBeNull();
+
+      tooltipEl!.style.position = 'fixed';
+      tooltipEl!.style.top = '246px';
+      tooltipEl!.style.left = '420px';
+      tooltipEl!.getBoundingClientRect = () =>
+        ({
+          top: 246,
+          bottom: 426,
+          left: 420,
+          right: 740,
+          width: 320,
+          height: 180,
+          x: 420,
+          y: 246,
+          toJSON: () => ({}),
+        }) as DOMRect;
+
+      exitBtn!.getBoundingClientRect = () =>
+        ({
+          top: 250,
+          bottom: 272,
+          left: 500,
+          right: 596,
+          width: 96,
+          height: 22,
+          x: 500,
+          y: 250,
+          toJSON: () => ({}),
+        }) as DOMRect;
+
+      // Trigger a viewport/geometry measure cycle while completion stays active
+      window.dispatchEvent(new Event('resize'));
+      await vi.waitFor(() => {
+        expect(tooltipEl!.getAttribute('data-wod-collision-adjusted')).toBe('1');
+      }, { timeout: 250 });
+      expect(parseFloat(tooltipEl!.style.top)).toBeGreaterThanOrEqual(278);
     } finally {
       view.destroy();
       host.remove();

@@ -1,3 +1,4 @@
+import { closeCompletion } from "@codemirror/autocomplete";
 import {
   Decoration,
   EditorView,
@@ -121,10 +122,12 @@ class AppendLineAfterFenceWidget extends WidgetType {
     btn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      closeCompletion(view);
     });
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      closeCompletion(view);
       if (view.state.readOnly) return;
       let pos = Math.min(this.closeLineTo, view.state.doc.length);
       try {
@@ -311,10 +314,12 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
     backgroundColor: "color-mix(in srgb, hsl(var(--metric-effort)) 10%, hsl(var(--muted)))",
   },
   ".cm-wod-fence-close": {
+    position: "relative",
     fontSize: "11px",
     color: "hsl(var(--muted-foreground) / 0.55)",
     paddingTop: "3px",
     paddingBottom: "7px",
+    paddingRight: "110px",
     borderBottom: "1px solid hsl(var(--border) / 0.9)",
     borderRadius: "0 0 10px 10px",
   },
@@ -454,7 +459,11 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
     borderColor: "hsl(var(--metric-effort) / 0.52)",
   },
   ".cm-wod-exit-block-btn": {
-    marginLeft: "10px",
+    position: "absolute",
+    right: "12px",
+    top: "50%",
+    transform: "translateY(-50%)",
+    marginLeft: "0",
     display: "inline-flex",
     alignItems: "center",
     height: "20px",
