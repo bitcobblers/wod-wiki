@@ -92,7 +92,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     await expect(page.getByText('Weekly Trend')).toHaveCount(0);
 
     // WW-254: enter Edit mode, rename dashboard, and verify persistence across reload
-    const editBtn = page.getByTestId('dashboard-edit-toggle');
+    const editBtn = page.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE);
     await openL3Action(page, editBtn);
     await expect(editBtn).toBeVisible({ timeout: 10_000 });
     await editBtn.click();
@@ -123,7 +123,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     await expect(page.getByText('Weekly Trend')).toHaveCount(0);
 
     // Re-enter Edit mode after reload and delete user-created dashboard (analytics finding #7)
-    const editBtnAfterReload = page.getByTestId('dashboard-edit-toggle');
+    const editBtnAfterReload = page.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE);
     await openL3Action(page, editBtnAfterReload);
     await expect(editBtnAfterReload).toBeVisible({ timeout: 10_000 });
     await editBtnAfterReload.click();

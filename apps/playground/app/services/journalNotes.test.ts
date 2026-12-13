@@ -141,13 +141,12 @@ describe('Journal Notes', () => {
     expect(persistence.notes.get(note.id)?.title).toBe('Changed heading');
   });
 
-  it('forwards explicit title and slug metadata overrides even when rawContent has no H1', async () => {
+  it('forwards explicit title metadata override even when rawContent has no H1', async () => {
     const persistence = new MemoryNotePersistence();
     const journalNotes = createJournalNotes({ persistence });
 
     const note = await journalNotes.create({
       title: 'Draft Board',
-      slug: 'draft-board',
       type: 'dashboard',
       rawContent: '---\ndashboard: true\ntitle: Draft Board\nslug: draft-board\n---\n',
     });
@@ -155,13 +154,11 @@ describe('Journal Notes', () => {
       note,
       '---\ndashboard: true\ntitle: Spring Strength\nslug: spring-strength\n---\n',
       undefined,
-      { title: 'Spring Strength', slug: 'spring-strength' },
+      { title: 'Spring Strength' },
     );
 
     expect(updated.title).toBe('Spring Strength');
-    expect(updated.slug).toBe('spring-strength');
     expect(persistence.notes.get(note.id)?.title).toBe('Spring Strength');
-    expect(persistence.notes.get(note.id)?.slug).toBe('spring-strength');
   });
 
   it('rejects an older queued baseline and recovers after a failed write without losing the draft', async () => {

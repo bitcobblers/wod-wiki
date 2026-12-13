@@ -237,7 +237,6 @@ export function DashboardViewPage() {
   const handleDeleteDashboard = useCallback(async () => {
     if (!source?.editable || !source.noteId) return;
     await dashboardNotes.deleteDashboard(source.noteId);
-    notifyDashboardsChanged();
     setConfirmDeleteOpen(false);
     void navigate(dashboardsPath());
   }, [source, navigate]);
@@ -301,7 +300,6 @@ export function DashboardViewPage() {
     setCloning(true);
     try {
       await dashboardNotes.cloneDashboard(source.slug, source.rawContent, source.title);
-      notifyDashboardsChanged();
       setRefreshKey((k) => k + 1); // re-resolve → vault clone shadows the seed
       setEditMode(true);
       toast({

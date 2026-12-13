@@ -27,7 +27,7 @@ export interface CreateJournalNoteInput {
 }
 
 export type UpdateJournalNoteMetadata = Partial<
-  Pick<NonNullable<NoteMutation['metadata']>, 'title' | 'slug'>
+  Pick<NonNullable<NoteMutation['metadata']>, 'title'>
 >;
 
 export interface JournalNotes {
@@ -131,11 +131,7 @@ export function createJournalNotes({
       const noteId = note.id;
       const heading = normalizeNoteTitle(rawContent.match(/^#\s+(.+)$/m)?.[1]?.trim());
       const effectiveTitle = metadata?.title !== undefined ? normalizeNoteTitle(metadata.title) : heading;
-      const nextMetadata: NonNullable<NoteMutation['metadata']> = {
-        ...(effectiveTitle ? { title: effectiveTitle } : {}),
-        ...(metadata?.slug !== undefined ? { slug: metadata.slug } : {}),
-      };
-      const hasMetadata = Object.keys(nextMetadata).length > 0;
+      const nextMetadata = effectiveTitle ? { title: effectiveTitle } : undefined;
       const revision = note.sourceRevision;
       if (revision === undefined) return Promise.reject(new Error('Loaded Note source revision is required'));
       let from = 0;
@@ -151,7 +147,7 @@ export function createJournalNotes({
       const blocks = reconcileNoteBlocks(rawContent, { sourceRevision: revision, registeredWidgets: KNOWN_SECTION_WIDGETS, blocks: mapped });
       const write = async () => persistence.mutateNote({ id: noteId }, {
         rawContent, blocks, expectedSourceRevision: revision,
-        metadata: hasMetadata ? nextMetadata : undefined,
+        metadata: nextMetadata,
       });
       // Chain onto this note's pending write so a rejection never wedges it.
       const prev = updateQueue.get(noteId) ?? Promise.resolve();

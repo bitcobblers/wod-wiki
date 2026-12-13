@@ -10,6 +10,8 @@
 
 import type { INotePersistence } from '@/services/persistence';
 import { notePersistence } from '@/services/persistence';
+import { ensureSeedContent, type SeedContentFiles } from '@/services/content/seedContent';
+import { storageService } from '@/services/storage';
 import type { HistoryRecord } from '@/types/history';
 import { parseFrontmatter } from '@/lib/frontmatter';
 import {
@@ -29,6 +31,7 @@ import {
   type WorkoutDashboardScaffoldOptions,
 } from '@bitcobblers/wod-wiki-wql';
 
+import { buildDashboardSeeds } from '../lib/dashboardSeeds';
 import { notifyDashboardsChanged } from './dashboardEvents';
 import { journalNotes, type JournalNotes } from './journalNotes';
 
@@ -36,7 +39,46 @@ export interface DashboardNotesDependencies {
   persistence: Pick<INotePersistence, 'listNotes'>;
   journal: JournalNotes;
   /** Optional extra slugs reserved by prebuilt seeds outside IndexedDB. */
-  reservedSlugs?: () => Iterable<string>;
+  reservedSlugs?: () => Iterable<string> | Promise<Iterable<string>>;
+}
+
+export interface LoadPrebuiltDashboardSlugsDeps {
+  getSeedFiles?: () => Promise<SeedContentFiles>;
+  getDashboardNotes?: () => Promise<Array<{ seedOrigin?: string; sourcePath?: string; rawContent: string }>>;
+}
+
+/**
+ * Derive canonical slugs of prebuilt dashboards (`markdown/dashboards/*.md`).
+ * Prebuilt seeds omit `slug:` from frontmatter and derive their slug from the
+ * filename via `buildDashboardSeeds`; `IndexedDBNotePersistence.listNotes` does
+ * not expose `sourcePath`, so the production singleton passes this loader as
+ * `reservedSlugs` to prevent vault dashboards from colliding with prebuilts.
+ */
+export async function loadPrebuiltDashboardSlugs(
+  deps?: LoadPrebuiltDashboardSlugsDeps,
+): Promise<string[]> {
+  const getSeedFiles = deps?.getSeedFiles ?? ensureSeedContent;
+  const getDashboardNotes =
+    deps?.getDashboardNotes ?? (() => storageService.getNotesByType('dashboard'));
+  try {
+    const files = await getSeedFiles();
+    const seeds = buildDashboardSeeds(files);
+    if (seeds.length > 0) return seeds.map((s) => s.slug);
+  } catch {
+    // Seed content store may be uninitialized; fall through to raw dashboard notes.
+  }
+  try {
+    const rawDashboardNotes = await getDashboardNotes();
+    const files: Record<string, string> = {};
+    for (const note of rawDashboardNotes) {
+      if (note.seedOrigin === 'seed' && note.sourcePath?.startsWith('markdown/dashboards/')) {
+        files[note.sourcePath] = note.rawContent;
+      }
+    }
+    return buildDashboardSeeds(files).map((s) => s.slug);
+  } catch {
+    return [];
+  }
 }
 
 export type CreateDashboardOptions = Pick<DashboardScaffoldOptions, 'widgets' | 'tokens'>;
@@ -73,7 +115,7 @@ export interface DashboardNotes {
   ): Promise<HistoryRecord>;
   /** Append a widget to an existing editable vault dashboard note. */
   appendWidgetToDashboard(noteIdOrSlug: string, spec: WidgetSpec): Promise<HistoryRecord>;
-  /** Rename a user-owned (vault) dashboard note, persisting frontmatter + record metadata. */
+  /** Rename a user-owned (vault) dashboard note, persisting frontmatter + record title. */
   renameDashboard(noteId: string, nextTitle: string): Promise<RenameDashboardResult>;
   /** Delete a user-owned (vault) dashboard note by id and notify dashboard
    *  listeners; prebuilt seeds are code-owned and never routable through this. */
@@ -114,7 +156,7 @@ export function createDashboardNotes({
     const notes = await persistence.listNotes({ kind: 'dashboard' });
     const slugs = new Set<string>();
     if (reservedSlugs) {
-      for (const slug of reservedSlugs()) {
+      for (const slug of await reservedSlugs()) {
         if (slug.trim()) slugs.add(slug.trim());
       }
     }
@@ -160,7 +202,6 @@ export function createDashboardNotes({
       });
       const created = await journal.create({
         title: effectiveTitle,
-        slug,
         rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
@@ -185,7 +226,6 @@ export function createDashboardNotes({
       }
       const created = await journal.create({
         title: normalizedTitle,
-        slug,
         rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
@@ -213,7 +253,6 @@ export function createDashboardNotes({
       });
       const created = await journal.create({
         title: effectiveTitle,
-        slug,
         rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
@@ -244,7 +283,6 @@ export function createDashboardNotes({
       }
       const created = await journal.create({
         title: resolvedTitle,
-        slug,
         rawContent,
         type: 'dashboard',
         sourceId: 'dashboards',
@@ -254,7 +292,18 @@ export function createDashboardNotes({
     },
 
     async appendWidgetToDashboard(noteIdOrSlug, spec) {
-      const note = await journal.resolve(noteIdOrSlug);
+      const notes = await persistence.listNotes({ kind: 'dashboard' });
+      const matches = notes.filter(
+        (n) => n.id === noteIdOrSlug || slugForDashboardNote(n) === noteIdOrSlug,
+      );
+      const match = matches.find((n) => n.seedOrigin !== 'seed') ?? matches[0];
+      if (!match) {
+        throw new Error(`Dashboard not found: ${noteIdOrSlug}`);
+      }
+      if (match.seedOrigin === 'seed') {
+        throw new Error('Prebuilt read-only dashboards must be cloned before adding widgets.');
+      }
+      const note = await journal.getById(match.id);
       if (note.type !== 'dashboard') {
         throw new Error('Widgets can only be appended to dashboard notes.');
       }
@@ -283,7 +332,6 @@ export function createDashboardNotes({
       const renamed = renameDashboardContent(note.rawContent, normalized, slug);
       const record = await journal.update(note, renamed.rawContent, undefined, {
         title: renamed.title,
-        slug: renamed.slug,
       });
       notifyDashboardsChanged();
       return {
@@ -300,4 +348,8 @@ export function createDashboardNotes({
   };
 }
 
-export const dashboardNotes = createDashboardNotes({ persistence: notePersistence, journal: journalNotes });
+export const dashboardNotes = createDashboardNotes({
+  persistence: notePersistence,
+  journal: journalNotes,
+  reservedSlugs: loadPrebuiltDashboardSlugs,
+});
