@@ -1,3 +1,11 @@
+import {
+  getReferenceMetadata,
+  getTagReference,
+  type ICodeStatement,
+  type IMetric,
+  type ReferenceMetadata,
+  type TagReferenceMetadata,
+} from '@bitcobblers/wod-wiki-core';
 import type { EditorSection, SectionRect } from '@bitcobblers/wod-wiki-ui/extensions';
 import type { CursorFocusState } from '@/app/editor/cursorFocusExtension';
 
@@ -69,6 +77,152 @@ export function arePanelPositionsEqual(
   );
 }
 
+function areMetricValuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    return false;
+  }
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+function areStringArraysEqual(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return (a?.length ?? 0) === 0 && (b?.length ?? 0) === 0;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function areReferenceMetadataEqual(
+  a: ReferenceMetadata | undefined,
+  b: ReferenceMetadata | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.matched !== b.matched || a.source !== b.source || a.remaining !== b.remaining) {
+    return false;
+  }
+
+  const aRefs = a.refs ?? [];
+  const bRefs = b.refs ?? [];
+  if (aRefs.length !== bRefs.length) return false;
+  for (let i = 0; i < aRefs.length; i++) {
+    const x = aRefs[i];
+    const y = bRefs[i];
+    if (
+      x.kind !== y.kind ||
+      x.slug !== y.slug ||
+      x.label !== y.label ||
+      x.matchedAlias !== y.matchedAlias
+    ) {
+      return false;
+    }
+  }
+
+  const aDiags = a.diagnostics ?? [];
+  const bDiags = b.diagnostics ?? [];
+  if (aDiags.length !== bDiags.length) return false;
+  for (let i = 0; i < aDiags.length; i++) {
+    const x = aDiags[i];
+    const y = bDiags[i];
+    if (
+      x.reason !== y.reason ||
+      x.token !== y.token ||
+      x.message !== y.message ||
+      !areStringArraysEqual(x.candidates, y.candidates)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function areTagReferenceEqual(
+  a: TagReferenceMetadata | undefined,
+  b: TagReferenceMetadata | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.slug === b.slug &&
+    a.label === b.label &&
+    a.soundProfileId === b.soundProfileId &&
+    areStringArraysEqual(a.functions, b.functions)
+  );
+}
+
+function areMetricsEqual(
+  a: IMetric | null | undefined,
+  b: IMetric | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.type === b.type &&
+    (a.image ?? null) === (b.image ?? null) &&
+    (a.name ?? null) === (b.name ?? null) &&
+    (a.icon ?? null) === (b.icon ?? null) &&
+    areMetricValuesEqual(a.value, b.value) &&
+    areReferenceMetadataEqual(getReferenceMetadata(a.metadata), getReferenceMetadata(b.metadata)) &&
+    areTagReferenceEqual(getTagReference(a.metadata), getTagReference(b.metadata))
+  );
+}
+
+function extractStatementMetrics(statement: ICodeStatement): readonly IMetric[] {
+  const metrics = statement.metrics;
+  if (!metrics) return [];
+  if (typeof metrics.toArray === 'function') {
+    return metrics.toArray();
+  }
+  return Array.isArray(metrics) ? metrics : [];
+}
+
+function areStatementsEqual(
+  a: ICodeStatement | null | undefined,
+  b: ICodeStatement | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (
+    (a.meta?.line ?? null) !== (b.meta?.line ?? null) ||
+    (a.meta?.raw ?? null) !== (b.meta?.raw ?? null) ||
+    (a.raw ?? null) !== (b.raw ?? null) ||
+    (a.text ?? null) !== (b.text ?? null)
+  ) {
+    return false;
+  }
+  const aMetrics = extractStatementMetrics(a);
+  const bMetrics = extractStatementMetrics(b);
+  if (aMetrics.length !== bMetrics.length) return false;
+  for (let i = 0; i < aMetrics.length; i++) {
+    if (!areMetricsEqual(aMetrics[i], bMetrics[i])) return false;
+  }
+  return true;
+}
+
+function areStatementListsEqual(
+  a: readonly ICodeStatement[] | undefined,
+  b: readonly ICodeStatement[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!areStatementsEqual(a[i], b[i])) return false;
+  }
+  return true;
+}
+
 export function areCursorFocusEqual(
   a: CursorFocusState | null,
   b: CursorFocusState | null,
@@ -89,11 +243,9 @@ export function areCursorFocusEqual(
     a.lineTo === b.lineTo &&
     a.statementIndex === b.statementIndex &&
     a.focusedMetricIndex === b.focusedMetricIndex &&
-    (a.statement?.meta?.raw ?? null) === (b.statement?.meta?.raw ?? null) &&
-    (a.statement?.metrics?.length ?? 0) === (b.statement?.metrics?.length ?? 0) &&
-    (a.focusedMetric?.type ?? null) === (b.focusedMetric?.type ?? null) &&
-    (a.focusedMetric?.image ?? null) === (b.focusedMetric?.image ?? null) &&
-    (a.allStatements?.length ?? 0) === (b.allStatements?.length ?? 0)
+    areMetricsEqual(a.focusedMetric, b.focusedMetric) &&
+    areStatementsEqual(a.statement, b.statement) &&
+    areStatementListsEqual(a.allStatements, b.allStatements)
   );
 }
 

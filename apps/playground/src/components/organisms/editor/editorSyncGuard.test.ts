@@ -1,4 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import {
+  CodeMetadata,
+  MetricContainer,
+  MetricType,
+  ParsedCodeStatement,
+  REFERENCE_METADATA_KEY,
+  TAG_REFERENCE_METADATA_KEY,
+  type ICodeStatement,
+  type IMetric,
+  type ReferenceMetadata,
+  type TagReferenceMetadata,
+} from '@bitcobblers/wod-wiki-core';
 import type { EditorSection, SectionRect } from '@bitcobblers/wod-wiki-ui/extensions';
 import type { CursorFocusState } from '@/app/editor/cursorFocusExtension';
 import {
@@ -23,6 +35,29 @@ function makeSection(overrides: Partial<EditorSection> = {}): EditorSection {
     contentTo: 36,
     ...overrides,
   };
+}
+
+function makeMetric(overrides: Partial<IMetric> = {}): IMetric {
+  return {
+    type: MetricType.Rep,
+    image: '15',
+    value: 15,
+    origin: 'parser',
+    ...overrides,
+  };
+}
+
+function makeStatement(
+  raw: string,
+  metrics: IMetric[],
+  line = 1,
+  id = 1,
+): ICodeStatement {
+  const statement = new ParsedCodeStatement();
+  statement.id = id;
+  statement.metrics = MetricContainer.from(metrics, id);
+  statement.meta = new CodeMetadata(line, 1, raw.length, 0, raw.length, raw.length, raw);
+  return statement;
 }
 
 describe('editorSyncGuard (WW-258)', () => {
@@ -91,8 +126,10 @@ describe('editorSyncGuard (WW-258)', () => {
     });
 
     it('compares CursorFocusState structurally so unchanged cursor positions do not churn React state', () => {
-      const metric = { type: 'reps', image: '15', value: 15, origin: 'parser', source: { line: 2, column: 1, start: 0, end: 2 } } as any;
-      const statement = { id: 1, metrics: [metric], meta: { line: 2, columnStart: 1, columnEnd: 20, startOffset: 0, endOffset: 20, length: 20, raw: '15 Kettlebell Swings' } } as any;
+      const metric = makeMetric();
+      const statement = makeStatement('15 Kettlebell Swings', [metric], 1, 1);
+      const clonedMetric = makeMetric();
+      const clonedStatement = makeStatement('15 Kettlebell Swings', [clonedMetric], 1, 1);
       const base: CursorFocusState = {
         sectionId: 'sec-1',
         section: makeSection(),
@@ -104,13 +141,179 @@ describe('editorSyncGuard (WW-258)', () => {
         lineTo: 28,
         focusedMetric: metric,
         focusedMetricIndex: 0,
+        allStatements: [statement],
       };
       expect(areCursorFocusEqual(null, null)).toBe(true);
       expect(areCursorFocusEqual(base, null)).toBe(false);
-      expect(areCursorFocusEqual(base, { ...base, section: makeSection() })).toBe(true);
+      expect(
+        areCursorFocusEqual(base, {
+          ...base,
+          section: makeSection(),
+          statement: clonedStatement,
+          focusedMetric: clonedMetric,
+          allStatements: [clonedStatement],
+        }),
+      ).toBe(true);
       expect(areCursorFocusEqual(base, { ...base, cursorLine: 3 })).toBe(false);
       expect(areCursorFocusEqual(base, { ...base, lineTo: 29 })).toBe(false);
       expect(areCursorFocusEqual(base, { ...base, focusedMetricIndex: 1 })).toBe(false);
+    });
+
+    it('returns false when a catalog reload resolves an unknown effort diagnostic on unchanged line text', () => {
+      const unresolvedRef: ReferenceMetadata = {
+        matched: 'none',
+        source: 'Kettlebell Swings',
+        diagnostics: [
+          {
+            reason: 'unknown-effort',
+            message: 'Unknown effort: Kettlebell Swings',
+            token: 'Kettlebell Swings',
+          },
+        ],
+      };
+      const resolvedRef: ReferenceMetadata = {
+        matched: 'whole',
+        source: 'Kettlebell Swings',
+        refs: [{ kind: 'effort', slug: 'kettlebell-swing', label: 'Kettlebell Swing' }],
+      };
+
+      const beforeEffort = makeMetric({
+        type: MetricType.Effort,
+        image: 'Kettlebell Swings',
+        value: 'Kettlebell Swings',
+        metadata: { [REFERENCE_METADATA_KEY]: unresolvedRef },
+      });
+      const afterEffort = makeMetric({
+        type: MetricType.Effort,
+        image: 'Kettlebell Swings',
+        value: 'Kettlebell Swings',
+        metadata: { [REFERENCE_METADATA_KEY]: resolvedRef },
+      });
+
+      const beforeStmt = makeStatement('15 Kettlebell Swings', [makeMetric(), beforeEffort], 1, 1);
+      const afterStmt = makeStatement('15 Kettlebell Swings', [makeMetric(), afterEffort], 1, 1);
+
+      const before: CursorFocusState = {
+        sectionId: 'sec-1',
+        section: makeSection(),
+        statement: beforeStmt,
+        statementIndex: 0,
+        cursorLine: 2,
+        docLine: 2,
+        lineFrom: 8,
+        lineTo: 28,
+        focusedMetric: beforeEffort,
+        focusedMetricIndex: 1,
+        allStatements: [beforeStmt],
+      };
+      const after: CursorFocusState = {
+        ...before,
+        statement: afterStmt,
+        focusedMetric: afterEffort,
+        allStatements: [afterStmt],
+      };
+
+      expect(areCursorFocusEqual(before, after)).toBe(false);
+    });
+
+    it('returns false when a catalog reload resolves a tag reference or updates its soundProfileId on unchanged line text', () => {
+      const unresolvedTag = makeMetric({
+        type: MetricType.Custom,
+        image: '#bell',
+        value: '#bell',
+      });
+      const resolvedTagMeta: TagReferenceMetadata = {
+        slug: 'bell',
+        label: 'bell',
+        soundProfileId: 'boxing-bell',
+      };
+      const resolvedTag = makeMetric({
+        type: MetricType.Custom,
+        image: '#bell',
+        value: '#bell',
+        metadata: { [TAG_REFERENCE_METADATA_KEY]: resolvedTagMeta },
+      });
+      const changedSoundTag = makeMetric({
+        type: MetricType.Custom,
+        image: '#bell',
+        value: '#bell',
+        metadata: {
+          [TAG_REFERENCE_METADATA_KEY]: {
+            ...resolvedTagMeta,
+            soundProfileId: 'chime',
+          } satisfies TagReferenceMetadata,
+        },
+      });
+
+      const beforeStmt = makeStatement('15 Swings #bell', [makeMetric(), unresolvedTag], 1, 1);
+      const resolvedStmt = makeStatement('15 Swings #bell', [makeMetric(), resolvedTag], 1, 1);
+      const changedSoundStmt = makeStatement('15 Swings #bell', [makeMetric(), changedSoundTag], 1, 1);
+
+      const base: CursorFocusState = {
+        sectionId: 'sec-1',
+        section: makeSection(),
+        statement: beforeStmt,
+        statementIndex: 0,
+        cursorLine: 2,
+        docLine: 2,
+        lineFrom: 8,
+        lineTo: 23,
+        focusedMetric: unresolvedTag,
+        focusedMetricIndex: 1,
+        allStatements: [beforeStmt],
+      };
+
+      expect(
+        areCursorFocusEqual(base, {
+          ...base,
+          statement: resolvedStmt,
+          focusedMetric: resolvedTag,
+          allStatements: [resolvedStmt],
+        }),
+      ).toBe(false);
+
+      expect(
+        areCursorFocusEqual(
+          {
+            ...base,
+            statement: resolvedStmt,
+            focusedMetric: resolvedTag,
+            allStatements: [resolvedStmt],
+          },
+          {
+            ...base,
+            statement: changedSoundStmt,
+            focusedMetric: changedSoundTag,
+            allStatements: [changedSoundStmt],
+          },
+        ),
+      ).toBe(false);
+    });
+
+    it('returns false when another statement in allStatements changes while keeping the same length', () => {
+      const first = makeStatement('15 Swings', [makeMetric()], 1, 1);
+      const secondBefore = makeStatement('400m Run', [makeMetric({ type: MetricType.Distance, image: '400m', value: { amount: 400, unit: 'm' } })], 1, 2);
+      const secondAfter = makeStatement('800m Run', [makeMetric({ type: MetricType.Distance, image: '800m', value: { amount: 800, unit: 'm' } })], 1, 2);
+
+      const before: CursorFocusState = {
+        sectionId: 'sec-1',
+        section: makeSection(),
+        statement: first,
+        statementIndex: 0,
+        cursorLine: 2,
+        docLine: 2,
+        lineFrom: 8,
+        lineTo: 26,
+        focusedMetric: first.metrics.toArray()[0] ?? null,
+        focusedMetricIndex: 0,
+        allStatements: [first, secondBefore],
+      };
+      const after: CursorFocusState = {
+        ...before,
+        allStatements: [first, secondAfter],
+      };
+
+      expect(areCursorFocusEqual(before, after)).toBe(false);
     });
 
     it('compares SectionRect arrays structurally', () => {

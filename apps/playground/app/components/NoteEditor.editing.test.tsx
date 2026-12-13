@@ -6,6 +6,7 @@ import { NoteEditor } from '@/components/organisms/editor/NoteEditor';
 import { EditorErrorBoundary } from '@/components/organisms/editor/EditorErrorBoundary';
 import { useNoteDraft } from '../hooks/useNoteDraft';
 import { notePersistence } from '@/services/persistence';
+import type { NoteBlock } from '@/types/storage';
 import { setupPlaygroundTestHost, type PlaygroundHostHandle } from '@/testing/host';
 
 let host: PlaygroundHostHandle;
@@ -241,7 +242,7 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
       const [entry, setEntry] = useState<{
         id: string;
         rawContent: string;
-        blocks: Record<string, any>;
+        blocks: Record<string, NoteBlock>;
         sourceRevision: number;
       }>({
         id: 'ww-258-note',

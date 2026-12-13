@@ -411,6 +411,7 @@ export const wodAutocompleteCollisionAvoidance: Extension = ViewPlugin.fromClass
       try {
         fn();
       } finally {
+        this.tooltipMutationObserver?.takeRecords();
         this.isApplyingOverride = false;
       }
     }

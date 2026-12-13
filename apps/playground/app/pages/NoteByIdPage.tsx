@@ -1233,8 +1233,10 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                     <EditorErrorBoundary
                       key={entry.id}
                       onError={() => {
-                        draft.stageCurrentDraft();
-                        void draft.flush().catch(() => {});
+                        if (!isReadOnly) {
+                          draft.stageCurrentDraft();
+                          void draft.flush().catch(() => {});
+                        }
                       }}
                     >
                       <NoteEditor
