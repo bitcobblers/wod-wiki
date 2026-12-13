@@ -1,16 +1,5 @@
-import { ScriptBlock } from '../types';
-
-export type DocumentItemType = 'time' | 'log' | 'header' | 'paragraph';
-
-export interface DocumentItem {
-  id: string;
-  type: DocumentItemType;
-  content: string;
-  startLine: number;
-  endLine: number;
-  level?: number; // For headers
-  scriptBlock?: ScriptBlock; // If type is 'time' or 'log'
-}
+import type { ScriptBlock, DocumentItem } from '../types';
+export type { DocumentItem, DocumentItemType } from '../types';
 
 /**
  * Parses the document content and combines it with detected workout blocks
