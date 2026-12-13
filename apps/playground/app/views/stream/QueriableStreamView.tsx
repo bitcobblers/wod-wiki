@@ -66,6 +66,11 @@ import { onResultSaved } from '@/services/resultRecorder'
 import { useFeedImportPending, useFeedLibraryMissing, useFeedReadiness } from '@/services/feed/feedReadiness'
 import { subscribeAppEffortRegistry } from '@/services/effortRegistry'
 import { defaultFeedSources, subscribeFeed, syncFeedSource, type FeedSyncProgress } from '@/services/feed/feedSync'
+import {
+  formatFeedSyncToast,
+  summarizeFeedSyncRun,
+  type FeedSourceSyncEntry,
+} from '@/services/feed/feedSyncSummary'
 import { canonicalNotebookSlug, listFeedSources, feedSourceById } from '@/services/feed/feedSources'
 import { flushFeedStatePersistence, isFeedSubscribed, isNotebookOffline, subscribeFeedSubscriptions } from '@/services/feed/feedSubscriptions'
 import { toast } from '@/hooks/use-toast'
@@ -1484,8 +1489,7 @@ export function QueriableStreamView({
       totalSources: sources.length,
     })
     try {
-      let imported = 0
-      let current = 0
+      const entries: FeedSourceSyncEntry[] = []
       const problems: string[] = []
       for (const [index, spec] of sources.entries()) {
         // NOT force:true — a forced sync always decides "import" (it skips the
@@ -1493,44 +1497,49 @@ export function QueriableStreamView({
         // "current" and the up-to-date case stayed silent. A plain sync
         // compares the published version against the stored checkpoint and
         // reports "current" honestly when there is nothing to fetch.
+        let finishError: string | null = null
         const outcome = await syncFeedSource(spec.id, {
-          onProgress: (event) => setFeedSyncEvent({
-            ...event,
-            sourceIndex: index + 1,
-            totalSources: sources.length,
-          }),
+          onProgress: (event) => {
+            if (event.phase === 'finished' && event.error) {
+              finishError = event.error
+            }
+            setFeedSyncEvent({
+              ...event,
+              sourceIndex: index + 1,
+              totalSources: sources.length,
+            })
+          },
+        })
+        entries.push({
+          id: spec.id,
+          label: spec.label,
+          outcome,
+          ...(finishError ? { error: finishError } : {}),
+          ...(spec.tier ? { tier: spec.tier } : {}),
         })
         if (outcome === 'imported') {
-          imported += 1
           // Content landed in the active storage: re-run the mounted query
           // while keeping the notice mounted until all sources finish.
           setSavedTick(t => t + 1)
-        } else if (outcome === 'current' || outcome === 'server-stale') {
-          // The stored checkpoint is healthy — the corpus is present even
-          // though nothing needed importing.
-          current += 1
-        } else {
+        } else if (outcome !== 'current' && outcome !== 'server-stale') {
           // error/busy/disabled (and the force-sync-unreachable
           // update-pending) must be visible — the notice's error line
           // carries the per-source wording.
           problems.push(`${spec.label}: ${OUTCOME_LABEL[outcome]}`)
         }
       }
+      const summary = summarizeFeedSyncRun(entries)
       if (problems.length > 0) {
         setFeedSyncError(problems.join(' — '))
-      } else if (imported > 0 || current > 0) {
+      } else if (summary.succeeded > 0) {
         setLibrarySynced(true)
       }
-      if (imported > 0) {
-        toast({
-          title: imported === sources.length ? 'Feeds synced' : `${imported} of ${sources.length} feeds synced`,
-          description: 'Content was synced from your subscribed feeds. Your own edits were kept.',
-        })
-      } else if (current > 0 && problems.length === 0) {
-        toast({
-          title: 'Everything is up to date',
-          description: 'All your subscribed libraries already match their published versions.',
-        })
+      const descriptor = formatFeedSyncToast(
+        summary,
+        summary.status === 'all-imported' ? 'Feeds' : undefined,
+      )
+      if (descriptor) {
+        toast(descriptor)
       }
     } finally {
       feedSyncRunningRef.current = false
@@ -2771,7 +2780,13 @@ export function QueriableStreamView({
             <div className="flex-1 space-y-1">
               <p className="text-sm font-medium text-foreground flex items-center gap-2">
                 <CloudDownload className="size-4 text-primary" />
-                No community feeds subscribed yet
+                {targetFeedFilter
+                  ? (isFeedSubscribed(targetFeedFilter)
+                    ? `${feedSourceById(targetFeedFilter)?.label ?? targetFeedFilter} needs syncing`
+                    : `${feedSourceById(targetFeedFilter)?.label ?? targetFeedFilter} is not subscribed yet`)
+                  : subscribedLibraryIds.length > 0
+                    ? 'Subscribed feeds need syncing'
+                    : 'No community feeds subscribed yet'}
               </p>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {targetFeedFilter ? (

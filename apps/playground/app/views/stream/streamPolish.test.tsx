@@ -379,6 +379,11 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
     );
 
     try {
+      const notice = await waitFor(() => screen.getByTestId('feed-library-notice'));
+      // WW-247: Subscribed feeds exist, so heading must NOT say "No community feeds subscribed yet"
+      expect(notice.textContent).toContain('Subscribed feeds need syncing');
+      expect(notice.textContent).not.toContain('No community feeds subscribed yet');
+
       const syncBtn = await waitFor(() => screen.getByTestId('feed-library-notice-sync') as HTMLButtonElement);
       expect(syncBtn.disabled).toBe(false);
       expect(syncBtn.textContent).toContain('Sync now');
@@ -429,4 +434,69 @@ describe('WW-145: /feeds Sync now holds pending progress across multi-source syn
       await host.cleanup();
     }
   });
+
+  it('WW-246: reports partial-failure toast via feedSyncSummary when one subscribed feed succeeds and one fails', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+    setFeedSubscribed('sport-hyrox', true);
+    setFeedSubscribed('sport-yoga', true);
+
+    vi.spyOn(feedReadinessModule, 'useFeedLibraryMissing').mockReturnValue(true);
+    const toastSpy = vi.spyOn(await import('@/hooks/use-toast'), 'toast');
+
+    const sourceA = {
+      id: 'sport-hyrox',
+      label: 'HYROX',
+      url: 'https://feed.test/hyrox/',
+      embeddedVersion: 0,
+      autoImport: false,
+      tier: 'community' as const,
+      source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
+    };
+    const sourceB = {
+      id: 'sport-yoga',
+      label: 'Yoga Examples',
+      url: 'https://feed.test/yoga/',
+      embeddedVersion: 0,
+      autoImport: false,
+      tier: 'community' as const,
+      source: { fetchManifest: vi.fn(), fetchChunk: vi.fn() },
+    };
+    vi.spyOn(feedSyncModule, 'defaultFeedSources').mockReturnValue([sourceA, sourceB]);
+    vi.spyOn(feedSyncModule, 'syncFeedSource').mockImplementation(async (id) =>
+      id === 'sport-hyrox' ? 'imported' : 'error',
+    );
+
+    const mockEngine = new StreamQueryEngine({} as never);
+    mockEngine.query = vi.fn(async () => []);
+
+    const host = await renderWithPlaygroundHost(
+      <QueriableStreamView profile={FEEDS_STREAM_PROFILE} queryEngine={mockEngine} />,
+      { route: '/feeds' },
+    );
+
+    try {
+      const syncBtn = await waitFor(() => screen.getByTestId('feed-library-notice-sync') as HTMLButtonElement);
+      await act(async () => {
+        fireEvent.click(syncBtn);
+      });
+
+      await waitFor(() => {
+        expect(toastSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: 'Synced 1 of 2 sources (1 failed)',
+            description: expect.stringContaining('Yoga Examples'),
+            variant: 'destructive',
+          }),
+        );
+      });
+      expect(toastSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'All sources sync failed' }),
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
 });
+
+

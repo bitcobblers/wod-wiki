@@ -117,9 +117,22 @@ describe('feeds and their notebooks', () => {
       expect(feedIds.has(notebook.feedId)).toBe(true);
       expect(notebooksOfFeed(notebook.feedId)).toContainEqual(notebook);
     }
-    // The split corpus: 8 feeds, one checkpoint and one Subscribe each.
-    expect(FEED_SOURCES).toHaveLength(8);
+    // The split corpus: 7 live built-in feeds, one checkpoint and one Subscribe each.
+    expect(FEED_SOURCES).toHaveLength(7);
     expect(listFeedSources().map((s) => s.id)).toEqual([...feedIds]);
+  });
+
+  it('WW-244: omits unpublished sport-golos-method from default FEED_SOURCES while preserving legacy checkpoint alias', () => {
+    expect(FEED_SOURCES.some((s) => s.id === 'sport-golos-method')).toBe(false);
+    expect(FEED_SOURCES.some((s) => s.url.includes('wod-wiki-feed-golos-method'))).toBe(false);
+    // Every built-in sport-* feed uses a consistent wod-wiki-sport-* GitHub Pages slug.
+    for (const src of FEED_SOURCES.filter((s) => s.id.startsWith('sport-'))) {
+      expect(src.url).toBe(`https://bitcobblers.github.io/wod-wiki-${src.id}/`);
+    }
+    // Legacy checkpoint/subscription alias remains resolvable and reserved from custom hijacking.
+    expect(feedIdForLegacyId('seed-golos-method')).toBe('sport-golos-method');
+    const colliding = addCustomFeedSource('sport golos method', 'https://custom.example/golos/');
+    expect(colliding.id).not.toBe('sport-golos-method');
   });
 
   it('a custom feed is its own source and its own (whole-manifest) notebook', () => {
