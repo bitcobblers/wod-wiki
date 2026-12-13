@@ -619,4 +619,56 @@ describe('CreateJournalNoteDialog unified wizard', () => {
     await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(4))
     expect(createNoteMock.mock.calls[3]?.[0]?.rawContent).toBe('```time\n10 Burpees\n```')
   })
+
+  it('NBK-02: preserves freshly filled Content and Title across checkbox toggles (Make runnable workout block & Schedule on day)', async () => {
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="note"
+          defaultNotebookSlug="strength"
+        />
+      </MemoryRouter>,
+    )
+
+    // Wait for notebook target resolution so "Schedule on day" checkbox renders
+    const scheduleCheckbox = (await screen.findByLabelText(/Schedule on day/i)) as HTMLInputElement
+    expect(scheduleCheckbox.checked).toBe(false)
+
+    const titleInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT) as HTMLInputElement
+    const bodyInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    const wrapToggle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE) as HTMLInputElement
+    expect(wrapToggle.checked).toBe(false)
+
+    // Simulate live DOM fill where textarea/input DOM value diverges from stale React state
+    const expectedTitle = 'NBK-02 Strength Session'
+    const expectedBody = 'Back Squat 5x5 @ 100kg\n15 Kettlebell Swings (24kg)\n400m Run'
+    titleInput.value = expectedTitle
+    bodyInput.value = expectedBody
+
+    // Toggle "Make runnable workout block" unchecked -> checked: must NOT wipe Content or Title
+    fireEvent.click(wrapToggle)
+    expect(wrapToggle.checked).toBe(true)
+    expect(bodyInput.value).toBe(expectedBody)
+    expect(titleInput.value).toBe(expectedTitle)
+
+    // Toggle "Schedule on day" unchecked -> checked: must NOT wipe Content or Title
+    fireEvent.click(scheduleCheckbox)
+    expect(scheduleCheckbox.checked).toBe(true)
+    expect(bodyInput.value).toBe(expectedBody)
+    expect(titleInput.value).toBe(expectedTitle)
+
+    // Also verify native input event updates live content cleanly
+    const updatedBody = `${expectedBody}\nCooldown: easy spin 5min`
+    fireEvent.input(bodyInput, { target: { value: updatedBody } })
+    expect(bodyInput.value).toBe(updatedBody)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(1))
+    expect(createNoteMock.mock.calls[0]?.[0]?.title).toBe(expectedTitle)
+    expect(createNoteMock.mock.calls[0]?.[0]?.rawContent).toBe(
+      `# ${expectedTitle}\n\n\`\`\`time\n${updatedBody}\n\`\`\``,
+    )
+  })
 })

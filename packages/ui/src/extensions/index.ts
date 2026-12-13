@@ -136,6 +136,7 @@ export {
 } from './widget-block-preview';
 export { editorPreset, resolveCodeLanguage, type EditorPresetOptions } from './editorPreset';
 export {
+  applyOverrideToRect,
   rectsIntersect,
   resolveAutocompleteObstacleAvoidance,
   wodAutocompleteCollisionAvoidance,

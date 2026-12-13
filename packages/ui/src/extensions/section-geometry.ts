@@ -20,12 +20,19 @@ class SectionGeometryPlugin {
   private pendingNotify: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
 
+  private readonly resizeMeasureKey = {};
+
   constructor(private readonly view: EditorView) {
     this.measure();
     if (typeof ResizeObserver !== "undefined" && this.view.contentDOM) {
       this.resizeObserver = new ResizeObserver(() => {
-        this.view.requestMeasure();
-        this.measure();
+        this.view.requestMeasure({
+          key: this.resizeMeasureKey,
+          read: () => null,
+          write: () => {
+            this.measure();
+          },
+        });
       });
       this.resizeObserver.observe(this.view.contentDOM);
     }

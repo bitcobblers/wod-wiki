@@ -101,6 +101,7 @@ import { linkOpen } from '@bitcobblers/wod-wiki-ui/extensions';
 import { gutterUnified } from '@bitcobblers/wod-wiki-ui/extensions';
 import { lineIdsExtension } from '@bitcobblers/wod-wiki-ui/extensions';
 import { cursorFocusExtension } from "@/app/editor/cursorFocusExtension";
+import { areSectionsStructurallyEqual, planExternalEditorSync } from "./editorSyncGuard";
 
 import { createParser } from '@bitcobblers/wod-wiki-engine';
 import type { INotePersistence } from "@/services/persistence";
@@ -390,6 +391,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // X{Enter}Y) from racing with React's async render queue and overwriting the
   // live CodeMirror doc + resetting selection to 0.
   const pendingEmittedValuesRef = useRef<string[]>([]);
+  const syncingExternalRef = useRef(false);
   // Per-editor completion wiring lives at module scope (below) and rides in
   // baseExtensions: the mode-sync effect applies a full StateEffect.reconfigure
   // after mount, so facet values mounted anywhere else would be dropped (the
@@ -1456,13 +1458,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       // Update listener
       EditorView.updateListener.of((update) => {
+        const isExternalValueSync =
+          syncingExternalRef.current ||
+          (update.transactions.length > 0 &&
+            update.transactions.every(
+              (t) => t.annotation(externalValueSyncAnnotation) === true,
+            ));
         if (update.docChanged) {
           const identity = update.state.field(sectionField);
-          callbacksRef.current.onIdentityChange?.({ rawContent: identity.rawContent, blocks: identity.noteBlocks, sourceRevision: identity.sourceRevision });
-          const isExternalValueSync = update.transactions.every(
-            (t) => t.annotation(externalValueSyncAnnotation) === true,
-          );
           if (!isExternalValueSync) {
+            callbacksRef.current.onIdentityChange?.({ rawContent: identity.rawContent, blocks: identity.noteBlocks, sourceRevision: identity.sourceRevision });
             pendingEmittedValuesRef.current.push(identity.rawContent);
             callbacksRef.current.onChange(identity.rawContent);
           }
@@ -1522,15 +1527,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }
           const { head } = update.state.selection.main;
           const line = update.state.doc.lineAt(head);
-          callbacksRef.current.onCursorPositionChange?.(line.number, head - line.from + 1);
+          if (!isExternalValueSync) {
+            callbacksRef.current.onCursorPositionChange?.(line.number, head - line.from + 1);
+          }
 
           // Update overlay track state
           const cursorSec = activeCursorSection(update.state);
-          setCursorSectionId(cursorSec?.id ?? null);
-          setCursorLine(line.number);
+          const nextCursorSectionId = cursorSec?.id ?? null;
+          setCursorSectionId((prev) => (prev === nextCursorSectionId ? prev : nextCursorSectionId));
+          setCursorLine((prev) => (prev === line.number ? prev : line.number));
           if (enableOverlayRef.current) {
             const { sections: secs } = update.state.field(sectionField);
-            setSections(secs);
+            setSections((prev) => (areSectionsStructurallyEqual(prev, secs) ? prev : secs));
           }
 
           if (
@@ -1679,31 +1687,59 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (!view) return;
     const identity = view.state.field(sectionField);
     const pending = pendingEmittedValuesRef.current;
-    if (value === identity.rawContent) {
-      pending.length = 0;
-      if (noteBlocks && sourceRevision !== identity.sourceRevision) {
-        view.dispatch({ effects: sectionSaved.of({ blocks: noteBlocks, sourceRevision: Math.max(1, sourceRevision) }) });
+    const plan = planExternalEditorSync({
+      value,
+      identityRawContent: identity.rawContent,
+      sourceRevision,
+      identitySourceRevision: identity.sourceRevision,
+      hasNoteBlocks: Boolean(noteBlocks),
+      pendingEmittedValues: pending,
+    });
+
+    if (plan.action === 'noop') {
+      if (plan.clearPending) pending.length = 0;
+      return;
+    }
+
+    if (plan.action === 'consume-echo') {
+      pending.splice(0, plan.consumeCount);
+      return;
+    }
+
+    if (plan.action === 'save-revision') {
+      if (plan.clearPending) pending.length = 0;
+      if (noteBlocks) {
+        syncingExternalRef.current = true;
+        try {
+          view.dispatch({
+            effects: sectionSaved.of({ blocks: noteBlocks, sourceRevision: plan.normalizedRevision }),
+            annotations: externalValueSyncAnnotation.of(true),
+          });
+        } finally {
+          syncingExternalRef.current = false;
+        }
       }
       return;
     }
-    const echoIdx = pending.indexOf(value);
-    if (echoIdx !== -1) {
-      pending.splice(0, echoIdx + 1);
-      return;
-    }
-    pending.length = 0;
-    const rev = Math.max(1, sourceRevision);
+
+    if (plan.clearPending) pending.length = 0;
+    const rev = plan.normalizedRevision;
     const expected = noteBlocks ? reconcileNoteBlocks(value, { sourceRevision: rev, blocks: noteBlocks, registeredWidgets: widgetComponents ? [...widgetComponents.keys()] : KNOWN_SECTION_WIDGETS }) : undefined;
     const validRestore = expected && noteBlocks && Object.keys(expected).length === Object.keys(noteBlocks).length
       && Object.entries(noteBlocks).every(([id, b]) => {
         const r = expected[id];
         return r && r.from === b.from && r.to === b.to && r.kind === b.kind && r.dialect === b.dialect && r.sport === b.sport;
       });
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: value },
-      annotations: externalValueSyncAnnotation.of(true),
-      ...(validRestore ? { effects: sectionRestore.of({ rawContent: value, blocks: noteBlocks, sourceRevision: rev }) } : {}),
-    });
+    syncingExternalRef.current = true;
+    try {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: value },
+        annotations: externalValueSyncAnnotation.of(true),
+        ...(validRestore ? { effects: sectionRestore.of({ rawContent: value, blocks: noteBlocks, sourceRevision: rev }) } : {}),
+      });
+    } finally {
+      syncingExternalRef.current = false;
+    }
   }, [value, noteBlocks, sourceRevision]);
 
   // Sync theme

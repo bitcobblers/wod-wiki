@@ -21,6 +21,7 @@ import type { SectionRect } from '@bitcobblers/wod-wiki-ui/extensions';
 import { sectionGeometry } from '@bitcobblers/wod-wiki-ui/extensions';
 import type { SectionOverlayState } from "@/components/Editor/overlays/useOverlayWidthState";
 import type { EditorSectionType } from '@bitcobblers/wod-wiki-ui/extensions';
+import { areSectionRectsEqual } from "./editorSyncGuard";
 
 // ── Non-workout slot heights (px) ────────────────────────────────────────
 const SLOT_HEIGHT_INACTIVE: Partial<Record<EditorSectionType, number>> = {
@@ -103,7 +104,11 @@ export const OverlayTrack: React.FC<OverlayTrackProps> = ({
     const measure = () => {
       const gutterWidth = view.contentDOM.offsetLeft;
       const scrollbarWidth = view.scrollDOM.offsetWidth - view.scrollDOM.clientWidth;
-      setContentInsets({ left: gutterWidth, right: scrollbarWidth });
+      setContentInsets((prev) =>
+        prev.left === gutterWidth && prev.right === scrollbarWidth
+          ? prev
+          : { left: gutterWidth, right: scrollbarWidth },
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -120,8 +125,8 @@ export const OverlayTrack: React.FC<OverlayTrackProps> = ({
     const plugin = view.plugin(sectionGeometry);
     if (!plugin) return;
     return plugin.addListener((newRects, newDocVersion) => {
-      setRects(newRects);
-      setDocVersion(newDocVersion);
+      setRects((prev) => (areSectionRectsEqual(prev, newRects) ? prev : newRects));
+      setDocVersion((prev) => (prev === newDocVersion ? prev : newDocVersion));
     });
   }, [view]);
 
