@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatEffortLabel, type IMetric } from '@bitcobblers/wod-wiki-core';
+import { formatEffortLabel, normalizeEffortLabelFragment, type IMetric } from '@bitcobblers/wod-wiki-core';
 import {
   computeColumnLabel,
   metricPresentation,
@@ -312,7 +312,8 @@ export function resolveOutputRowLabel(out: OutputStatementRow): string {
   }
 
   if (out.effortSlug && out.effortSlug.trim()) {
-    return humanizeSlug(out.effortSlug);
+    const normalized = normalizeEffortLabelFragment(out.effortSlug, { fromSlug: true });
+    if (normalized) return normalized;
   }
 
   const rawStatement = (out.statement ?? out.text ?? '').trim();
@@ -903,12 +904,16 @@ function extractMetricsForColumn(
       const explicitEfforts = all.filter((m) => EFFORT_TYPES.has(String(m.type).toLowerCase()));
       if (explicitEfforts.length > 0) {
         const effortOnly = explicitEfforts.filter((m) => String(m.type).toLowerCase() === 'effort');
-        if (effortOnly.length > 1) {
-          const compound = formatEffortLabel(effortOnly);
-          if (compound) {
+        if (effortOnly.length >= 1) {
+          const formatted = formatEffortLabel(effortOnly);
+          const singleRaw =
+            effortOnly.length === 1
+              ? String(effortOnly[0]!.image ?? effortOnly[0]!.value ?? '').trim()
+              : '';
+          if (formatted && (effortOnly.length > 1 || formatted !== singleRaw)) {
             const nonEffort = explicitEfforts.filter((m) => String(m.type).toLowerCase() !== 'effort');
             return [
-              { type: 'effort' as IMetric['type'], value: compound, image: compound, origin: effortOnly[0]!.origin },
+              { type: 'effort' as IMetric['type'], value: formatted, image: formatted, origin: effortOnly[0]!.origin },
               ...nonEffort,
             ];
           }

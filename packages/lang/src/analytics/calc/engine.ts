@@ -21,12 +21,18 @@
  */
 
 import type { IMetric, MetricOrigin, TagIndex } from '@bitcobblers/wod-wiki-core';
-import { MetricType } from '@bitcobblers/wod-wiki-core';
+import {
+  MetricType,
+  extractEffortLabels,
+  isStructuralContainerEffort,
+  joinEffortLabels,
+  normalizeEffortLabelFragment,
+} from '@bitcobblers/wod-wiki-core';
 import type { IOutputStatement } from '@bitcobblers/wod-wiki-core';
 import type { IRealtimeProcessor } from '../IRealtimeProcessor';
 import type { ISummaryProcessor } from '../ISummaryProcessor';
 import type { ProjectionResult } from '../ProjectionResult';
-import { extractEffortData } from '../effortResolution';
+import { extractAllEffortData, extractEffortData } from '../effortResolution';
 import { ExprNode } from './ast';
 import { MIN_DERIVABLE_SEGMENT_DURATION_MS, STREAM_ATOMS } from './atoms';
 import { resolveTagContributions, tagMarkerSlugs } from '../../tags/TagContributions';
@@ -703,13 +709,57 @@ function toSlug(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 }
 
-/** Segment's effort identity: resolved slug, else slugified raw label. */
-function segmentEffort(output: IOutputStatement): SegmentEffort {
-  const data = extractEffortData(output.metrics.rawMetrics);
-  if (data) return { slug: data.resolved.slug, label: data.resolved.label };
-  const raw = [...output.metrics.rawMetrics].reverse().find((m) => m.type === MetricType.Effort && typeof m.value === 'string');
+/** Segment's effort identity: leading resolved/raw slug + full compound label (WW-200). */
+export function segmentEffort(output: IOutputStatement): SegmentEffort {
+  const rawMetrics = output.metrics.rawMetrics;
+  const rawEffortLabels = extractEffortLabels(rawMetrics, { excludeStructural: true });
+  const allEffortData = extractAllEffortData(rawMetrics);
+  const validData = allEffortData.filter(
+    (d) =>
+      !isStructuralContainerEffort(d.resolved.slug) &&
+      !/^(?:and|[&+])[- ]/i.test(d.resolved.slug) &&
+      !/^(?:and|[&+])\s+/i.test(d.resolved.label),
+  );
+
+  if (rawEffortLabels.length > 1) {
+    const label = joinEffortLabels(rawEffortLabels);
+    const leadingClean = normalizeEffortLabelFragment(rawEffortLabels[0]!, {
+      stripLeadingConjunction: true,
+    });
+    const slug = validData[0]?.resolved.slug || toSlug(leadingClean);
+    return { slug, label };
+  }
+
+  if (validData.length === 1) {
+    return { slug: validData[0]!.resolved.slug, label: validData[0]!.resolved.label };
+  }
+  if (validData.length > 1) {
+    return {
+      slug: validData[0]!.resolved.slug,
+      label: joinEffortLabels(validData.map((d) => d.resolved.label)),
+    };
+  }
+  if (allEffortData.length > 0) {
+    const cleaned = normalizeEffortLabelFragment(allEffortData[0]!.resolved.label, {
+      stripLeadingConjunction: true,
+    });
+    return { slug: toSlug(cleaned), label: cleaned };
+  }
+  if (rawEffortLabels.length === 1) {
+    const cleaned = normalizeEffortLabelFragment(rawEffortLabels[0]!, {
+      stripLeadingConjunction: true,
+    });
+    return { slug: toSlug(cleaned), label: cleaned };
+  }
+
+  const raw = rawMetrics.find(
+    (m) => m.type === MetricType.Effort && typeof m.value === 'string' && m.action !== 'suppress',
+  );
   if (!raw) return { slug: '', label: '' };
-  return { slug: toSlug(raw.value as string), label: raw.value as string };
+  const cleaned = normalizeEffortLabelFragment(raw.value as string, {
+    stripLeadingConjunction: true,
+  });
+  return { slug: toSlug(cleaned), label: cleaned };
 }
 
 /** Exclusion patterns: `rest|pause|rest-*` — exact or trailing-glob prefix. */

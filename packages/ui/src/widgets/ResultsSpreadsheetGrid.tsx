@@ -13,7 +13,14 @@ import {
   RotateCcw,
   Table2,
 } from 'lucide-react';
-import { createMetricOwnershipLedger, joinEffortLabels, metricToMs, type EventRecord, type IMetric } from '@bitcobblers/wod-wiki-core';
+import {
+  createMetricOwnershipLedger,
+  metricToMs,
+  normalizeEffortLabelFragment,
+  resolveSplitEffortLabel,
+  type EventRecord,
+  type IMetric,
+} from '@bitcobblers/wod-wiki-core';
 import { computeColumnLabel } from '@bitcobblers/wod-wiki-lang';
 import {
   computeRowsRunSummary,
@@ -162,14 +169,6 @@ function normalizePaceToSecPerKm(value: number, unit?: string): number | null {
   return null;
 }
 
-function humanizeSlug(slug: string): string {
-  return slug
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join(' ');
-}
-
 function normalizePrLookup(
   prHighlights?: ReadonlyMap<string | number, RowPrHighlight> | Record<string, RowPrHighlight>,
 ): Map<string, RowPrHighlight> {
@@ -274,10 +273,32 @@ export function buildSpreadsheetRows(
   );
 
   return segmentEvents.map((ev, index) => {
+    const rawMetrics = (ev.metrics ?? []) as unknown as readonly IMetric[];
     const metrics = extractVisibleMetrics(ev);
-    const effortLabels: string[] = [];
-    const seenEffortKeys = new Set<string>();
-    let effortSlug = ev.effortSlug && !isStructuralContainerEffort(ev.effortSlug) ? ev.effortSlug : '';
+    let effortSlug = '';
+    for (const m of rawMetrics) {
+      const mType = String(m.type ?? '').toLowerCase();
+      const canon =
+        typeof m.metadata?.canonicalKey === 'string'
+          ? m.metadata.canonicalKey.toLowerCase()
+          : mType;
+      if ((mType === 'effort' || canon === 'effort') && m.action !== 'suppress') {
+        const slugVal =
+          typeof m.metadata?.effortSlug === 'string'
+            ? m.metadata.effortSlug
+            : typeof m.value === 'string'
+              ? m.value
+              : '';
+        if (slugVal && !isStructuralContainerEffort(slugVal) && !/^(?:and|[&+])[- ]/i.test(slugVal)) {
+          effortSlug = slugVal;
+          break;
+        }
+      }
+    }
+    if (!effortSlug && ev.effortSlug && !isStructuralContainerEffort(ev.effortSlug)) {
+      const cleaned = normalizeEffortLabelFragment(ev.effortSlug, { fromSlug: true });
+      effortSlug = cleaned ? ev.effortSlug.replace(/^(?:and|[&+])[-_\s]+/i, '') : '';
+    }
     let round: number | null = null;
     let reps: number | null = null;
     let repsType = 'rep';
@@ -311,22 +332,6 @@ export function buildSpreadsheetRows(
       const isUser = m.origin === 'user';
 
       if (lower === 'effort' || canon === 'effort') {
-        const slugVal =
-          typeof (m.metadata as Record<string, unknown> | undefined)?.effortSlug === 'string'
-            ? String((m.metadata as Record<string, unknown>).effortSlug)
-            : typeof m.value === 'string'
-              ? m.value
-              : '';
-        if (slugVal && isStructuralContainerEffort(slugVal)) continue;
-        if (!effortSlug && slugVal) effortSlug = slugVal;
-        const label = String(m.image ?? (slugVal ? humanizeSlug(slugVal) : m.value ?? '')).trim();
-        if (label) {
-          const dedupeKey = label.toLowerCase();
-          if (!seenEffortKeys.has(dedupeKey)) {
-            seenEffortKeys.add(dedupeKey);
-            effortLabels.push(label);
-          }
-        }
         continue;
       }
       const extracted = extractNumericAmount(m);
@@ -413,10 +418,11 @@ export function buildSpreadsheetRows(
       }
     }
 
-    let movement = joinEffortLabels(effortLabels);
-    if (!movement) {
-      movement = effortSlug ? humanizeSlug(effortSlug) : `Split ${index + 1}`;
-    }
+    const movement = resolveSplitEffortLabel({
+      metrics: rawMetrics,
+      effortSlug: ev.effortSlug,
+      fallback: `Split ${index + 1}`,
+    });
     if (splitSec === null && ev.timeSpan?.started !== undefined && ev.timeSpan?.ended !== undefined) {
       splitSec = Math.max(0, (ev.timeSpan.ended - ev.timeSpan.started) / 1000);
     }

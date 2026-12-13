@@ -72,10 +72,10 @@ function openDetails(container: HTMLElement): void {
   container.querySelector<HTMLButtonElement>('button[aria-label="Show property details"]')?.click();
 }
 
-/** Texts of the pill labels inside `root` (pill = span.inline-flex > span). */
+/** Texts of the rendered frontmatter chips inside `root`. */
 function pillTexts(root: HTMLElement | null): string[] {
   if (!root) return [];
-  return [...root.querySelectorAll('span.inline-flex > span')].map((el) => el.textContent ?? '');
+  return [...root.querySelectorAll('[data-frontmatter-chip]')].map((el) => el.textContent ?? '');
 }
 
 function frontmatterMeta(doc: string): Record<string, unknown> {
@@ -221,4 +221,59 @@ aliases:
       container.remove();
     }
   });
+
+  it('WW-071: emits flat single-node chips without nested spans, single anchor for distinct targets at idx=0, and deduplicates case variants', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const mixedCatalog = {
+      ...thrusterCatalog,
+      resolveEffort: (token: string) =>
+        token.toLowerCase() === 'front squat'
+          ? { slug: 'front-squat', label: 'Front Squat' }
+          : { slug: 'thruster', label: 'Thruster' },
+    };
+    const doc = `---
+slug: thruster
+title: Thruster
+type: effort
+aliases:
+  - front squat
+  - Front Squat
+  - thrusters
+  - Thrusters
+---
+# Thruster
+`;
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({
+        doc,
+        extensions: [
+          sectionField,
+          frontmatterReferenceIndex.of(() => mixedCatalog),
+          frontmatterPreview,
+        ],
+      }),
+    });
+    try {
+      const summary = container.querySelector<HTMLElement>('[data-frontmatter-summary]')!;
+      expect(pillTexts(summary)).toEqual(['front squat', 'thrusters']);
+      expect(summary.querySelectorAll('span span').length).toBe(0);
+      expect(summary.querySelectorAll('a').length).toBe(1);
+      expect(summary.querySelector('[data-frontmatter-chip="self-alias"]')?.textContent).toBe('thrusters');
+
+      openDetails(container);
+      const row = container.querySelector<HTMLElement>('[data-frontmatter-row="aliases"]')!;
+      expect(pillTexts(row)).toEqual(['front squat', 'thrusters']);
+      expect(row.querySelectorAll('span span').length).toBe(0);
+      // Distinct target at idx === 0 must emit ONE <a> anchor, never two duplicate anchors
+      expect(row.querySelectorAll('a').length).toBe(1);
+      expect(row.querySelector('a')?.getAttribute('href')).toBe('/t/effort/front-squat');
+      expect(row.querySelector('[data-frontmatter-chip="self-alias"]')?.textContent).toBe('thrusters');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
 });
+
