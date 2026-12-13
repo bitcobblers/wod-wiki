@@ -453,4 +453,89 @@ describe('WW-231: SyncSection Check updates pending guard and completion feedbac
       }),
     );
   });
+
+  it('WW-246 & WW-247: Sync All reports partial-failure toast (never All sources sync failed) and passes subscribeSucceeded: true', async () => {
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+    const runDetailedSpy = vi.fn().mockResolvedValue({
+      status: 'partial',
+      legacyOutcome: 'error',
+      total: 3,
+      imported: 1,
+      current: 1,
+      failed: 1,
+      busy: 0,
+      succeeded: 2,
+      entries: [
+        { id: 'core', label: 'Core Guides', outcome: 'current', tier: 'core' },
+        { id: 'sport-crossfit', label: 'CrossFit', outcome: 'imported', tier: 'community' },
+        { id: 'sport-broken', label: 'Broken Feed', outcome: 'error', error: 'HTTP 404', tier: 'community' },
+      ],
+      failedEntries: [
+        { id: 'sport-broken', label: 'Broken Feed', outcome: 'error', error: 'HTTP 404', tier: 'community' },
+      ],
+    });
+
+    await renderSync({ runFeedSyncDetailed: runDetailedSpy });
+    const syncAllBtn = await screen.findByTestId('feed-resync-button');
+    expect(screen.getByText(/Sync All subscribes and refreshes all catalog sources/i)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(syncAllBtn);
+    });
+
+    expect(runDetailedSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        force: true,
+        subscribeSucceeded: true,
+        onProgress: expect.any(Function),
+      }),
+    );
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Synced 2 of 3 sources (1 failed)',
+        description: expect.stringContaining('Broken Feed'),
+        variant: 'destructive',
+      }),
+    );
+    expect(toastSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'All sources sync failed' }),
+    );
+  });
+
+  it('WW-246: Sync All reports All sources sync failed only when every source fails', async () => {
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+    const runDetailedSpy = vi.fn().mockResolvedValue({
+      status: 'all-failed',
+      legacyOutcome: 'error',
+      total: 2,
+      imported: 0,
+      current: 0,
+      failed: 2,
+      busy: 0,
+      succeeded: 0,
+      entries: [
+        { id: 'core', label: 'Core Guides', outcome: 'error', error: 'offline', tier: 'core' },
+        { id: 'sport-crossfit', label: 'CrossFit', outcome: 'error', error: 'offline', tier: 'community' },
+      ],
+      failedEntries: [
+        { id: 'core', label: 'Core Guides', outcome: 'error', error: 'offline', tier: 'core' },
+        { id: 'sport-crossfit', label: 'CrossFit', outcome: 'error', error: 'offline', tier: 'community' },
+      ],
+    });
+
+    await renderSync({ runFeedSyncDetailed: runDetailedSpy });
+    const syncAllBtn = await screen.findByTestId('feed-resync-button');
+
+    await act(async () => {
+      fireEvent.click(syncAllBtn);
+    });
+
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'All sources sync failed',
+        variant: 'destructive',
+      }),
+    );
+  });
 });
+
