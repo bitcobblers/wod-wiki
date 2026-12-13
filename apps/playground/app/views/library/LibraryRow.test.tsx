@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TEST_IDS } from '@/lib/testIds'
 import { LibraryRow } from './LibraryRow'
@@ -508,6 +508,52 @@ describe('LibraryRow — field projection adaptation', () => {
       secondDeferred.resolve()
       await Promise.resolve()
     })
+  })
+
+  it('WW-132: deduplicates synchronous double-clicks on fast-failing onPublishFeed without unhandled rejection', async () => {
+    const localFeed: Entry = {
+      id: 'feed-local',
+      kind: 'feed',
+      sourceNotebook: 'feeds',
+      sourceNote: 'local',
+      feedId: 'local',
+      title: 'My Published Feed',
+      date: null,
+    }
+    let calls = 0
+    const onPublishFeed = () => {
+      calls += 1
+      return Promise.reject(new Error('No public notebooks found to publish'))
+    }
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <LibraryRow entry={localFeed} onPublishFeed={onPublishFeed} />
+      </MemoryRouter>,
+    )
+
+    const btn = screen.getByTestId(TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED) as HTMLButtonElement
+    await act(async () => {
+      btn.click()
+      btn.click()
+      await Promise.resolve()
+    })
+
+    expect(calls).toBe(1)
+    expect(btn.disabled).toBe(false)
+    expect(btn.getAttribute('aria-busy')).toBe('false')
+
+    rerender(
+      <MemoryRouter>
+        <LibraryRow entry={localFeed} onPublishFeed={onPublishFeed} publishing />
+      </MemoryRouter>,
+    )
+    expect(btn.disabled).toBe(true)
+    expect(btn.getAttribute('aria-busy')).toBe('true')
+    await act(async () => {
+      fireEvent.click(btn)
+    })
+    expect(calls).toBe(1)
   })
 })
 

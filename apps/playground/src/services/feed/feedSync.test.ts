@@ -749,5 +749,56 @@ describe('WW-246 & WW-247: runFeedSyncDetailed partial failure and subscribeSucc
       resetFeedSubscriptionsForTest();
     }
   });
+
+  it('WW-145: applySourceResult flushes checkedAt persistence before resolving', async () => {
+    const { hydrateFeedStateFromStorage } = await import('./feedSubscriptions');
+    const storage = new InMemoryFeedStorage();
+    const base = storage.storageInstance;
+    let delayMetaWrite = false;
+    let metaWriteCompleted = false;
+    const delayedMetaStorage: typeof base = {
+      readonly: base.readonly.bind(base),
+      readwrite: base.readwrite.bind(base),
+      async transaction(stores, mode, fn) {
+        const includesMeta = (stores as readonly string[]).includes('meta');
+        return base.transaction(stores, mode, async (tx) => {
+          if (delayMetaWrite && mode === 'readwrite' && includesMeta) {
+            await new Promise((resolve) => setTimeout(resolve, 150));
+          }
+          const res = await fn(tx);
+          if (delayMetaWrite && mode === 'readwrite' && includesMeta) {
+            metaWriteCompleted = true;
+          }
+          return res;
+        });
+      },
+      wipe: base.wipe.bind(base),
+      close: base.close.bind(base),
+    };
+
+    resetFeedSubscriptionsForTest();
+    try {
+      await hydrateFeedStateFromStorage(delayedMetaStorage);
+
+      const feedSpec = spec(source(), 'sport-crossfit');
+      delayMetaWrite = true;
+      const checkedTime = 1_760_000_123_000;
+      const outcome = await runFeedSync({
+        sources: [feedSpec],
+        storage,
+        isEnabled: () => true,
+        force: true,
+        now: () => checkedTime,
+      });
+
+      expect(outcome).toBe('imported');
+      expect(metaWriteCompleted).toBe(true);
+
+      const status = await readFeedStatus({ sources: [feedSpec], storage });
+      expect(status.sources[0]?.checkedAt).toBe(checkedTime);
+    } finally {
+      resetFeedSubscriptionsForTest();
+    }
+  });
 });
 

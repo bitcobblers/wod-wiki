@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { WodOverlayHost, resetToastDedupeForTests, toast as primitiveToast } from '@bitcobblers/wod-wiki-ui/primitives';
 import { TEST_IDS } from '@/lib/testIds';
 import { renderWithPlaygroundHost } from '@/testing/host';
 import * as feedReadinessModule from '@/services/feed/feedReadiness';
@@ -22,6 +23,8 @@ import { StreamQueryEngine } from '../../lib/entrySearch';
 afterEach(() => {
   vi.restoreAllMocks();
   resetFeedSubscriptionsForTest();
+  primitiveToast.dismiss();
+  resetToastDedupeForTests();
   cleanup();
 });
 
@@ -240,6 +243,69 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
       expect(
         screen.getAllByRole('status').some((el) => el.textContent?.includes('Feed export complete')),
       ).toBe(true);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it('WW-132: locks fast-failing Publish / Export across synchronous double-clicks and renders one cleanly separated failure toast', async () => {
+    vi.spyOn(feedReadinessModule, 'useFeedLibraryMissing').mockReturnValue(false);
+    const localFeed: Entry = {
+      id: 'feed-local',
+      kind: 'feed',
+      sourceNotebook: 'feeds',
+      sourceNote: 'local',
+      feedId: 'local',
+      title: 'My Published Feed',
+      date: '2026-12-01',
+    };
+    const mockEngine = new StreamQueryEngine({} as never);
+    mockEngine.query = vi.fn(async () => [localFeed]);
+
+    const exportSpy = vi
+      .spyOn(exportImportModule, 'exportFeedRepositoryZip')
+      .mockRejectedValue(new Error('No public notebooks found to publish'));
+
+    const host = await renderWithPlaygroundHost(
+      <>
+        <QueriableStreamView profile={FEEDS_STREAM_PROFILE} queryEngine={mockEngine} />
+        <WodOverlayHost />
+      </>,
+      { route: '/feeds' },
+    );
+    try {
+      const btn = await waitFor(() => screen.getByTestId(TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED) as HTMLButtonElement);
+      expect(btn.disabled).toBe(false);
+      expect(btn.getAttribute('aria-busy')).toBe('false');
+
+      await act(async () => {
+        btn.click();
+        btn.click();
+        await Promise.resolve();
+      });
+
+      // Fast-failing validation error still holds disabled + aria-busy="true" briefly and invokes export once
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      expect(btn.disabled).toBe(true);
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+
+      // Only one failure toast renders with clean title/description separator and no duplicate sr-only failure status
+      const toastTitles = screen.getAllByText('Publish / Export failed');
+      expect(toastTitles).toHaveLength(1);
+      const toastItem = toastTitles[0]!.closest('li');
+      expect(toastItem).not.toBeNull();
+      expect(toastItem!.textContent).toContain('Publish / Export failed: No public notebooks found to publish');
+      expect(toastItem!.textContent).not.toContain('failedNo');
+      const duplicateSrStatus = screen
+        .queryAllByRole('status')
+        .filter((el) => !toastItem!.contains(el) && el.textContent?.includes('No public notebooks found to publish'));
+      expect(duplicateSrStatus).toHaveLength(0);
+
+      // Recovers to idle once minPendingMs settles
+      await waitFor(() => {
+        expect(btn.disabled).toBe(false);
+      });
+      expect(btn.getAttribute('aria-busy')).toBe('false');
     } finally {
       await host.cleanup();
     }

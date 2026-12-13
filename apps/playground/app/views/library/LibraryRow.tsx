@@ -553,7 +553,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
           disabled={isPublishing}
           aria-busy={isPublishing}
           onClick={() => {
-            if (isPublishing || !onPublishFeed) return
+            if (publishing || publishAction.isInFlight() || !onPublishFeed) return
             void publishAction.run(() => onPublishFeed(entry)).catch(() => {})
           }}
           data-testid={TEST_IDS.LIBRARY_PUBLISH_LOCAL_FEED}

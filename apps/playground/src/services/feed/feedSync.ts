@@ -305,7 +305,10 @@ async function applySourceResult(
   const now = deps.now ?? Date.now;
   const broadcast = deps.broadcast ?? defaultBroadcast;
   const report = deps.reportActivity !== false;
-  if (result.manifestChecked) markFeedChecked(spec.id, now());
+  if (result.manifestChecked) {
+    markFeedChecked(spec.id, now());
+    await flushFeedStatePersistence();
+  }
   if (result.manifest) {
     await saveFeedCatalogManifest(spec.id, result.manifest, deps.storage?.storageInstance).catch(() => undefined);
   }
