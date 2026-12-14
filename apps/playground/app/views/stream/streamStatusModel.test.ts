@@ -89,6 +89,10 @@ describe('deriveStreamStatusModel', () => {
       expect(model.bridgeState.query).toBe(NOTES_STREAM_PROFILE.defaultWql)
       expect(model.bridgeState.draftQuery).toBe(':note{bad')
       expect(model.bridgeState.queryError).toBe('Cannot parse query')
+      expect(model.errorDisplay?.summary).toBe('Invalid URL query — showing default results')
+      expect(model.errorDisplay?.fullText).toBe(
+        'Invalid URL query — showing default results (Cannot parse query)',
+      )
     })
   })
 

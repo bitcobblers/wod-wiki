@@ -236,11 +236,16 @@ export function deriveStreamStatusModel(input: StreamStatusInput): StreamStatusM
     runtimeQueryError,
   })
 
+  const isColdUrlError = Boolean(urlQueryError) && queryError === urlQueryError
+  const errorSummary = isColdUrlError
+    ? 'Invalid URL query — showing default results'
+    : 'Invalid query — showing previous results'
+
   const errorDisplay: StreamErrorDisplay | null = queryError
     ? {
-        summary: 'Invalid query — showing previous results',
+        summary: errorSummary,
         detail: queryError,
-        fullText: `Invalid query — showing previous results (${queryError})`,
+        fullText: `${errorSummary} (${queryError})`,
         syntaxHint: suggestWqlSyntaxHint(draftQuery, profile.target),
       }
     : null
