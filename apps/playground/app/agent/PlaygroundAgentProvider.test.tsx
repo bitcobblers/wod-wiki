@@ -253,6 +253,55 @@ describe('PlaygroundAgentProvider modelContext wiring (WW-025)', () => {
     }
   });
 
+  it('WW-112/WW-259: shadows inherited Navigator.prototype.modelContext with document.modelContext without reading prototype getter', async () => {
+    const docTools = [makeRegisteredTool('ui_preferences')];
+    const docFake = makeFakeModelContext(docTools);
+    (document as unknown as Record<string, unknown>).modelContext = docFake.mc;
+
+    const protoGetter = vi.fn(() => ({
+      getTools: async () => [],
+      listTools: () => [],
+      executeTool: async () => {
+        throw new Error('empty prototype modelContext');
+      },
+    }));
+    const navProto = Object.getPrototypeOf(navigator) as Record<string, unknown>;
+    const prevProtoDesc = Object.getOwnPropertyDescriptor(navProto, 'modelContext');
+    Object.defineProperty(navProto, 'modelContext', {
+      configurable: true,
+      enumerable: true,
+      get: protoGetter,
+    });
+
+    let host: PlaygroundRenderResult | undefined;
+    try {
+      host = await renderWithPlaygroundHost(<PlaygroundAgentProvider />, { route: '/' });
+
+      expect(protoGetter).not.toHaveBeenCalled();
+      const navMc = (navigator as Navigator & {
+        modelContext?: {
+          getTools: () => Promise<FakeRegisteredTool[]>;
+          executeTool: (...args: unknown[]) => Promise<unknown>;
+        };
+      }).modelContext;
+      expect(navMc).toBe(docFake.mc);
+      expect(await navMc!.getTools()).toEqual(docTools);
+      const out = await navMc!.executeTool('ui_preferences', { action: 'set', theme: 'dark' });
+      expect(out).toEqual({ tool: 'ui_preferences', input: { action: 'set', theme: 'dark' } });
+      expect(docFake.calls[0].args[0]).toBe(docTools[0]);
+      expect(protoGetter).not.toHaveBeenCalled();
+    } finally {
+      await host?.cleanup();
+      delete (navigator as unknown as Record<string, unknown>).modelContext;
+      delete (navigator as unknown as Record<string, unknown>).modelContextTesting;
+      if (prevProtoDesc) {
+        Object.defineProperty(navProto, 'modelContext', prevProtoDesc);
+      } else {
+        delete navProto.modelContext;
+      }
+    }
+  });
+
   it('registers ui-sdk snapshot/act/query tools and drives Settings controls + AgentConfirmHost gate', async () => {
     const registeredNames: string[] = [];
     const docFake = makeFakeModelContext([]);

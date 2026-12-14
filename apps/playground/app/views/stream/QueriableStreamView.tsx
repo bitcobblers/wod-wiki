@@ -1489,6 +1489,7 @@ export function QueriableStreamView({
       setFeedImportEpoch((e) => e + 1)
     }
   }, [feedReadiness, feedImportPending])
+  const prevEffectiveQueryRef = useRef<string | null>(null)
   useEffect(() => {
     if (parsed.error) {
       setLoading(false)
@@ -1496,8 +1497,11 @@ export function QueriableStreamView({
       return
     }
     let cancelled = false
+    const isStoreMutationRefetch = prevEffectiveQueryRef.current === effectiveQuery
+    const delayMs = isStoreMutationRefetch ? 0 : STREAM_EXECUTE_DEBOUNCE_MS
     setQueryPending(true)
     const timer = setTimeout(() => {
+      prevEffectiveQueryRef.current = effectiveQuery
       setLoading(true)
       setStages(undefined)
       setRuntimeQueryError(null)
@@ -1556,7 +1560,7 @@ export function QueriableStreamView({
             setQueryPending(false)
           }
         })
-    }, STREAM_EXECUTE_DEBOUNCE_MS)
+    }, delayMs)
     return () => {
       cancelled = true
       clearTimeout(timer)

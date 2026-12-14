@@ -20,10 +20,15 @@ export async function waitForUiCommit(): Promise<void> {
  * Wait until async stream/explorer execution settles (`getSurfaceBusy() === false`)
  * up to `timeoutMs`, then flush a UI commit frame.
  */
-export async function waitForStreamSettle(timeoutMs = 2000): Promise<void> {
+export async function waitForStreamSettle(timeoutMs = 2000, initialDelayMs = 200): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  // Allow React effect & 150ms debounce to kick off first
-  await new Promise<void>((resolve) => setTimeout(resolve, 200));
+  if (initialDelayMs > 0) {
+    // Allow React effect & query debounce to kick off first
+    await new Promise<void>((resolve) => setTimeout(resolve, initialDelayMs));
+  } else {
+    // Store-mutation refetches bypass the 150ms debounce; flush commit so busy state & query start
+    await waitForUiCommit();
+  }
   while (getSurfaceBusy() && Date.now() < deadline) {
     await new Promise<void>((resolve) => setTimeout(resolve, 25));
   }

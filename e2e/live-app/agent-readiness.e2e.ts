@@ -45,12 +45,28 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     expect(typeof viewState.build?.gitSha).toBe('string');
     expect(typeof viewState.build?.builtAt).toBe('string');
 
-    // Layer 1 WebMCP: stream tools mounted on /journal, editor/clock/explorer tools unmounted
-    const journalTools = await page.evaluate(() => {
-      const mc = (navigator as unknown as { modelContext: { listTools(): Array<{ name: string }> } })
-        .modelContext;
-      return mc.listTools().map((t) => t.name);
+    // Layer 1 WebMCP: navigator.modelContext.getTools() mirrors document.modelContext (WW-112)
+    const { navToolNames, docToolNames } = await page.evaluate(async () => {
+      const navMc = (navigator as unknown as {
+        modelContext: {
+          getTools(): Promise<Array<{ name: string }>>;
+          listTools(): Array<{ name: string }>;
+        };
+      }).modelContext;
+      const docMc = (document as unknown as {
+        modelContext: {
+          getTools(): Promise<Array<{ name: string }>>;
+        };
+      }).modelContext;
+      const [navTools, docTools] = await Promise.all([navMc.getTools(), docMc.getTools()]);
+      return {
+        navToolNames: navTools.map((t) => t.name).sort(),
+        docToolNames: docTools.map((t) => t.name).sort(),
+      };
     });
+    expect(navToolNames.length).toBeGreaterThan(0);
+    expect(navToolNames).toEqual(docToolNames);
+    const journalTools = navToolNames;
     expect(journalTools).toContain('wod_note_upsert');
     expect(journalTools).toContain('wod_catalog_delete');
     expect(journalTools).toContain('ui_preferences');
@@ -62,21 +78,26 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     expect(journalTools).not.toContain('ui_editor_draft');
     expect(journalTools).not.toContain('ui_clock_control');
 
-    // Verify ui_preferences reads and toggles theme cleanly (WW-130: returns unwrapped MCP object)
+    // Verify navigator.modelContext.executeTool across RegisteredTool + object, JSON-string, and string-name shapes (WW-259, WW-130)
     const prefsOut = await page.evaluate(async () => {
-      const mc = (document as unknown as {
+      const mc = (navigator as unknown as {
         modelContext: {
           getTools(): Promise<Array<{ name: string }>>;
-          executeTool(tool: unknown, input: Record<string, unknown>): Promise<unknown>;
+          executeTool(tool: unknown, input?: Record<string, unknown> | string): Promise<unknown>;
         };
       }).modelContext;
       const tools = await mc.getTools();
       const prefs = tools.find((t) => t.name === 'ui_preferences');
       if (!prefs) throw new Error('ui_preferences missing');
-      return mc.executeTool(prefs, { action: 'set', theme: 'dark' });
+      const objResult = await mc.executeTool(prefs, { action: 'set', theme: 'dark' });
+      const jsonStrResult = await mc.executeTool(prefs, JSON.stringify({ action: 'get' }));
+      const nameStrResult = await mc.executeTool('ui_preferences', { action: 'get' });
+      return { objResult, jsonStrResult, nameStrResult };
     });
-    expect(typeof prefsOut).toBe('object');
-    expect(JSON.stringify(prefsOut)).toContain('dark');
+    expect(typeof prefsOut.objResult).toBe('object');
+    expect(JSON.stringify(prefsOut.objResult)).toContain('dark');
+    expect(JSON.stringify(prefsOut.jsonStrResult)).toContain('dark');
+    expect(JSON.stringify(prefsOut.nameStrResult)).toContain('dark');
     await expect(page.locator('html')).toHaveClass(/dark/);
 
     // WW-025: single-envelope navigator.modelContext.executeTool({ name, arguments }) also delivers arguments
@@ -219,6 +240,58 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
       return mc.executeTool(clockTool, { command: 'status' });
     });
     expect(JSON.stringify(clockStatusRaw)).toContain('runId');
+
+    // WW-250: Navigating to /notebooks and mutating via wod_notebook_save updates DOM immediately without reload
+    await page.evaluate(async () => {
+      const mc = (navigator as unknown as {
+        modelContext: {
+          executeTool(tool: unknown, input?: Record<string, unknown>): Promise<unknown>;
+        };
+      }).modelContext;
+      await mc.executeTool('ui_navigate', { path: '/notebooks' });
+    });
+    await expect(page).toHaveURL(/\/notebooks$/);
+    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready');
+
+    const createdNotebookId = await page.evaluate(async () => {
+      const mc = (navigator as unknown as {
+        modelContext: {
+          executeTool(tool: unknown, input?: Record<string, unknown>): Promise<unknown>;
+        };
+      }).modelContext;
+      const raw = (await mc.executeTool('wod_notebook_save', {
+        action: 'create',
+        name: 'Agent E2E NB',
+        description: 'Created by agent-readiness E2E',
+      })) as {
+        structuredContent?: { notebookId?: string };
+        notebookId?: string;
+        content?: Array<{ text?: string }>;
+      };
+      return (
+        raw?.structuredContent?.notebookId ??
+        raw?.notebookId ??
+        (raw?.content?.[0]?.text
+          ? (JSON.parse(raw.content[0].text) as { notebookId?: string }).notebookId
+          : undefined)
+      );
+    });
+    expect(createdNotebookId).toBeTruthy();
+    await expect(page.getByText('Agent E2E NB')).toBeVisible();
+
+    await page.evaluate(async (nbId) => {
+      const mc = (navigator as unknown as {
+        modelContext: {
+          executeTool(tool: unknown, input?: Record<string, unknown>): Promise<unknown>;
+        };
+      }).modelContext;
+      await mc.executeTool('wod_notebook_delete', {
+        notebookId: nbId,
+        confirmId: nbId,
+      });
+    }, createdNotebookId);
+    await expect(page.getByText('Agent E2E NB')).toHaveCount(0);
+
     app.assertCleanConsole();
   });
 

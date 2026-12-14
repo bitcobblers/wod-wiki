@@ -1,0 +1,354 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  installModelContextBridge,
+  installModelContextExecuteToolAdapter,
+  parseExecuteToolArgs,
+} from './modelContextAdapter';
+
+interface FakeRegisteredTool {
+  name: string;
+  title: string;
+  description: string;
+  origin: string;
+  window: unknown;
+}
+
+interface NativeToolEntry {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+function makeRegisteredTool(name: string): FakeRegisteredTool {
+  return {
+    name,
+    title: name,
+    description: `${name} tool`,
+    origin: 'http://localhost/',
+    window: {},
+  };
+}
+
+function makeNativeToolEntry(name: string): NativeToolEntry {
+  return {
+    name,
+    description: `${name} native tool`,
+    inputSchema: { type: 'object', properties: {} },
+  };
+}
+
+function makeBrowserMcpHost(tools: FakeRegisteredTool[]) {
+  const calls: Array<{ thisArg: unknown; args: unknown[] }> = [];
+  const mc = {
+    __isBrowserMcpServer: true,
+    getTools: async () => tools,
+    listTools: () => tools.map(({ name, title, description }) => ({ name, title, description })),
+    executeTool: async function (this: unknown, ...args: unknown[]) {
+      calls.push({ thisArg: this, args });
+      const [tool, input] = args as [FakeRegisteredTool, Record<string, unknown>];
+      return JSON.stringify({ tool: tool.name, input });
+    },
+  };
+  return { mc, calls };
+}
+
+function makeNativeChromiumHost(tools: NativeToolEntry[]) {
+  const calls: Array<{ thisArg: unknown; args: unknown[] }> = [];
+  const mc = {
+    getTools: async () => tools,
+    executeTool: async function (this: unknown, ...args: unknown[]) {
+      const [toolName, inputJson] = args;
+      if (typeof toolName !== 'string') {
+        throw new TypeError('Native executeTool requires tool name string');
+      }
+      if (typeof inputJson !== 'string') {
+        throw new Error('Failed to parse input arguments');
+      }
+      const parsed: unknown = JSON.parse(inputJson);
+      calls.push({ thisArg: this, args });
+      return JSON.stringify({ nativeTool: toolName, parsed });
+    },
+  };
+  return { mc, calls };
+}
+
+describe('parseExecuteToolArgs (WW-259)', () => {
+  it('normalizes all 6 WebMCP/MCP call shapes including JSON string inputs and ui_navigate href alias', () => {
+    const registered = makeRegisteredTool('ui_preferences');
+    const nativeEntry = makeNativeToolEntry('ui_navigate');
+
+    expect(parseExecuteToolArgs([registered, { action: 'set', theme: 'dark' }])).toEqual({
+      toolName: 'ui_preferences',
+      descriptorHint: registered,
+      input: { action: 'set', theme: 'dark' },
+      extraArgs: [],
+    });
+
+    expect(parseExecuteToolArgs([registered, '{"action":"get"}'])).toEqual({
+      toolName: 'ui_preferences',
+      descriptorHint: registered,
+      input: { action: 'get' },
+      extraArgs: [],
+    });
+
+    expect(parseExecuteToolArgs([nativeEntry, { href: 'https://wod.wiki/notebooks?layout=rows#top' }])).toEqual({
+      toolName: 'ui_navigate',
+      descriptorHint: nativeEntry,
+      input: {
+        href: 'https://wod.wiki/notebooks?layout=rows#top',
+        path: '/notebooks?layout=rows#top',
+      },
+      extraArgs: [],
+    });
+
+    expect(parseExecuteToolArgs(['ui_preferences', { action: 'get' }])).toEqual({
+      toolName: 'ui_preferences',
+      descriptorHint: undefined,
+      input: { action: 'get' },
+      extraArgs: [],
+    });
+
+    expect(parseExecuteToolArgs(['ui_preferences', '{"action":"set","theme":"light"}'])).toEqual({
+      toolName: 'ui_preferences',
+      descriptorHint: undefined,
+      input: { action: 'set', theme: 'light' },
+      extraArgs: [],
+    });
+
+    expect(parseExecuteToolArgs([{ name: 'ui_preferences', arguments: '{"action":"get"}' }])).toEqual({
+      toolName: 'ui_preferences',
+      descriptorHint: { name: 'ui_preferences', arguments: '{"action":"get"}' },
+      input: { action: 'get' },
+      extraArgs: [],
+    });
+
+    expect(parseExecuteToolArgs([{ name: 'ui_preferences', input: { action: 'get' } }]).input).toEqual({
+      action: 'get',
+    });
+    expect(parseExecuteToolArgs([{ name: 'ui_preferences', params: { action: 'get' } }]).input).toEqual({
+      action: 'get',
+    });
+    expect(parseExecuteToolArgs([{ name: 'ui_preferences', args: { action: 'get' } }]).input).toEqual({
+      action: 'get',
+    });
+  });
+
+  it('treats undefined, null, and empty string inputs as {}', () => {
+    expect(parseExecuteToolArgs(['ui_preferences', undefined]).input).toEqual({});
+    expect(parseExecuteToolArgs(['ui_preferences', null]).input).toEqual({});
+    expect(parseExecuteToolArgs(['ui_preferences', '']).input).toEqual({});
+    expect(parseExecuteToolArgs([{ name: 'ui_preferences', arguments: '' }]).input).toEqual({});
+    expect(parseExecuteToolArgs([{ name: 'ui_preferences', arguments: null }]).input).toEqual({});
+  });
+
+  it('throws explicit TypeError for malformed JSON strings instead of coercing to {}', () => {
+    expect(() => parseExecuteToolArgs(['ui_preferences', '{not valid json'])).toThrowError(
+      new TypeError('executeTool: invalid JSON in input arguments'),
+    );
+    expect(() => parseExecuteToolArgs([makeRegisteredTool('ui_preferences'), '{bad'])).toThrowError(
+      new TypeError('executeTool: invalid JSON in input arguments'),
+    );
+    expect(() =>
+      parseExecuteToolArgs([{ name: 'ui_preferences', arguments: '{malformed' }]),
+    ).toThrowError(new TypeError('executeTool: invalid JSON in input arguments'));
+    expect(() => parseExecuteToolArgs(['ui_preferences', '123'])).toThrowError(
+      new TypeError('executeTool: invalid JSON in input arguments'),
+    );
+  });
+});
+
+describe('installModelContextExecuteToolAdapter (WW-259)', () => {
+  it('adapts all 6 call shapes on BrowserMcpServer object-mode hosts', async () => {
+    const reg = makeRegisteredTool('ui_preferences');
+    const listEntry = makeNativeToolEntry('ui_preferences');
+    const { mc, calls } = makeBrowserMcpHost([reg]);
+    installModelContextExecuteToolAdapter(mc);
+
+    const r1 = await mc.executeTool(reg, { action: 'set', theme: 'dark' });
+    const r2 = await mc.executeTool(reg, JSON.stringify({ action: 'get' }));
+    const r3 = await mc.executeTool(listEntry, { action: 'set', theme: 'light' });
+    const r4 = await mc.executeTool('ui_preferences', { action: 'get' });
+    const r5 = await mc.executeTool('ui_preferences', JSON.stringify({ action: 'set', theme: 'system' }));
+    const r6 = await mc.executeTool({ name: 'ui_preferences', arguments: { action: 'get' } });
+
+    expect(r1).toEqual({ tool: 'ui_preferences', input: { action: 'set', theme: 'dark' } });
+    expect(r2).toEqual({ tool: 'ui_preferences', input: { action: 'get' } });
+    expect(r3).toEqual({ tool: 'ui_preferences', input: { action: 'set', theme: 'light' } });
+    expect(r4).toEqual({ tool: 'ui_preferences', input: { action: 'get' } });
+    expect(r5).toEqual({ tool: 'ui_preferences', input: { action: 'set', theme: 'system' } });
+    expect(r6).toEqual({ tool: 'ui_preferences', input: { action: 'get' } });
+    expect(calls).toHaveLength(6);
+    for (const c of calls) {
+      expect(c.args[0]).toBe(reg);
+    }
+  });
+
+  it('adapts all 6 call shapes on native Chromium string-arg hosts that reject objects', async () => {
+    const nativeEntry = makeNativeToolEntry('ui_preferences');
+    const reg = makeRegisteredTool('ui_preferences');
+    const { mc, calls } = makeNativeChromiumHost([nativeEntry]);
+    installModelContextExecuteToolAdapter(mc);
+
+    const r1 = await mc.executeTool(nativeEntry, { action: 'set', theme: 'dark' });
+    const r2 = await mc.executeTool(nativeEntry, JSON.stringify({ action: 'get' }));
+    const r3 = await mc.executeTool('ui_preferences', { action: 'set', theme: 'light' });
+    const r4 = await mc.executeTool('ui_preferences', JSON.stringify({ action: 'get' }));
+    const r5 = await mc.executeTool({ name: 'ui_preferences', arguments: { action: 'set', theme: 'system' } });
+    // Even if a caller passes a RegisteredTool-like descriptor to a native host, fallback retries string mode
+    const r6 = await mc.executeTool(reg, { action: 'get' });
+
+    expect(r1).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'set', theme: 'dark' } });
+    expect(r2).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'get' } });
+    expect(r3).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'set', theme: 'light' } });
+    expect(r4).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'get' } });
+    expect(r5).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'set', theme: 'system' } });
+    expect(r6).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'get' } });
+    expect(calls).toHaveLength(6);
+    for (const c of calls) {
+      expect(c.args[0]).toBe('ui_preferences');
+      expect(typeof c.args[1]).toBe('string');
+    }
+  });
+
+  it('auto-retries and caches string mode when a non-BrowserMcpServer host rejects object args', async () => {
+    const reg = makeRegisteredTool('ui_preferences');
+    const calls: unknown[][] = [];
+    const rawExecute = vi.fn(async function (this: unknown, ...args: unknown[]) {
+      calls.push(args);
+      const [toolName, inputJson] = args;
+      if (typeof toolName !== 'string' || typeof inputJson !== 'string') {
+        throw new Error('Failed to parse input arguments');
+      }
+      return JSON.stringify({ nativeTool: toolName, parsed: JSON.parse(inputJson) });
+    });
+    const mc = {
+      getTools: async () => [reg],
+      executeTool: rawExecute,
+    };
+    installModelContextExecuteToolAdapter(mc);
+
+    // First call: descriptor is RegisteredToolLike -> tries object mode -> fails -> retries string mode & caches
+    const r1 = await mc.executeTool(reg, { action: 'get' });
+    expect(r1).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'get' } });
+    expect(rawExecute).toHaveBeenCalledTimes(2);
+
+    // Second call uses cached string mode directly (only 1 raw call)
+    const r2 = await mc.executeTool(reg, { action: 'set', theme: 'dark' });
+    expect(r2).toEqual({ nativeTool: 'ui_preferences', parsed: { action: 'set', theme: 'dark' } });
+    expect(rawExecute).toHaveBeenCalledTimes(3);
+    expect(calls[2]).toEqual(['ui_preferences', JSON.stringify({ action: 'set', theme: 'dark' })]);
+  });
+
+  it('rejects malformed JSON strings before dispatching to underlying host', async () => {
+    const { mc, calls } = makeBrowserMcpHost([makeRegisteredTool('ui_preferences')]);
+    installModelContextExecuteToolAdapter(mc);
+
+    await expect(mc.executeTool('ui_preferences', '{broken')).rejects.toThrowError(
+      new TypeError('executeTool: invalid JSON in input arguments'),
+    );
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('installModelContextBridge (WW-112)', () => {
+  it('shadows inherited Navigator.prototype.modelContext with document.modelContext without invoking prototype getter', async () => {
+    const protoGetter = vi.fn(() => ({
+      getTools: async () => [],
+      listTools: () => [],
+      executeTool: async () => {
+        throw new Error('empty prototype modelContext');
+      },
+    }));
+
+    const navProto = {};
+    Object.defineProperty(navProto, 'modelContext', {
+      configurable: true,
+      enumerable: true,
+      get: protoGetter,
+    });
+    const fakeNav = Object.create(navProto) as Navigator & {
+      modelContext?: {
+        getTools: () => Promise<FakeRegisteredTool[]>;
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+        callTool?: (...args: unknown[]) => Promise<unknown>;
+      };
+      modelContextTesting?: {
+        listTools: () => Promise<unknown[]>;
+        getTools: () => Promise<unknown[]>;
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+        callTool: (...args: unknown[]) => Promise<unknown>;
+      };
+    };
+
+    const docTools = [makeRegisteredTool('ui_preferences'), makeRegisteredTool('wod_notebook_save')];
+    const { mc: docMc, calls } = makeBrowserMcpHost(docTools);
+    const fakeDoc = { modelContext: docMc } as unknown as Document;
+
+    installModelContextBridge({ document: fakeDoc, navigator: fakeNav });
+
+    // Prototype getter must NEVER have been invoked (avoids Chrome deprecation warning)
+    expect(protoGetter).not.toHaveBeenCalled();
+    expect(fakeNav.modelContext).toBe(docMc);
+    expect(await fakeNav.modelContext!.getTools()).toEqual(docTools);
+
+    const out = await fakeNav.modelContext!.executeTool('ui_preferences', { action: 'get' });
+    expect(out).toEqual({ tool: 'ui_preferences', input: { action: 'get' } });
+    expect(calls).toHaveLength(1);
+
+    // modelContextTesting exposes listTools, getTools, executeTool, and callTool against live tools
+    expect(fakeNav.modelContextTesting).toBeDefined();
+    expect((await fakeNav.modelContextTesting!.getTools()).map((t: unknown) => (t as { name: string }).name)).toEqual([
+      'ui_preferences',
+      'wod_notebook_save',
+    ]);
+    expect((await fakeNav.modelContextTesting!.listTools()).map((t: unknown) => (t as { name: string }).name)).toEqual([
+      'ui_preferences',
+      'wod_notebook_save',
+    ]);
+    const testingOut = await fakeNav.modelContextTesting!.executeTool('ui_preferences', '{"action":"get"}');
+    expect(testingOut).toEqual({ tool: 'ui_preferences', input: { action: 'get' } });
+    const testingCallOut = await fakeNav.modelContextTesting!.callTool({
+      name: 'wod_notebook_save',
+      arguments: { action: 'create', name: 'Test' },
+    });
+    expect(testingCallOut).toEqual({
+      tool: 'wod_notebook_save',
+      input: { action: 'create', name: 'Test' },
+    });
+    expect(protoGetter).not.toHaveBeenCalled();
+  });
+
+  it('preserves an explicitly defined own-property navigator.modelContext distinct from document.modelContext', async () => {
+    const docTools = [makeRegisteredTool('ui_preferences')];
+    const navTools = [makeRegisteredTool('ui_navigate')];
+    const docHost = makeBrowserMcpHost(docTools);
+    const navHost = makeBrowserMcpHost(navTools);
+
+    const fakeDoc = { modelContext: docHost.mc } as unknown as Document;
+    const fakeNav = {} as Navigator & {
+      modelContext?: typeof navHost.mc;
+      modelContextTesting?: {
+        getTools: () => Promise<unknown[]>;
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+      };
+    };
+    Object.defineProperty(fakeNav, 'modelContext', {
+      configurable: true,
+      enumerable: true,
+      value: navHost.mc,
+    });
+
+    installModelContextBridge({ document: fakeDoc, navigator: fakeNav });
+
+    expect(fakeNav.modelContext).toBe(navHost.mc);
+    await expect(docHost.mc.executeTool('ui_preferences', { action: 'get' })).resolves.toEqual({
+      tool: 'ui_preferences',
+      input: { action: 'get' },
+    });
+    await expect(navHost.mc.executeTool('ui_navigate', { path: '/notebooks' })).resolves.toEqual({
+      tool: 'ui_navigate',
+      input: { path: '/notebooks' },
+    });
+    expect(await fakeNav.modelContextTesting!.getTools()).toEqual(navTools);
+  });
+});
