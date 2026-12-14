@@ -277,7 +277,10 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
       );
     });
     expect(createdNotebookId).toBeTruthy();
-    await expect(page.getByText('Agent E2E NB')).toBeVisible();
+    const createdNotebookLink = page
+      .getByTestId(TEST_IDS.STREAM_VIEW)
+      .getByRole('link', { name: 'Agent E2E NB', exact: true });
+    await expect(createdNotebookLink).toBeVisible();
 
     await page.evaluate(async (nbId) => {
       const mc = (navigator as unknown as {
@@ -290,7 +293,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
         confirmId: nbId,
       });
     }, createdNotebookId);
-    await expect(page.getByText('Agent E2E NB')).toHaveCount(0);
+    await expect(createdNotebookLink).toHaveCount(0);
 
     app.assertCleanConsole();
   });

@@ -3,8 +3,9 @@
  * `wod_notebook_save` (`create` and `update`) and `wod_notebook_delete` tool calls
  * before the WebMCP tool promise resolves — with zero manual reload.
  */
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { TEST_IDS } from '@/lib/testIds';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
 import { QueriableStreamView } from '../views/stream/QueriableStreamView';
 import { NOTEBOOKS_STREAM_PROFILE } from '../views/stream/streamProfile';
@@ -118,8 +119,9 @@ describe('/notebooks live WebMCP reactivity (WW-250)', () => {
       const createdId = createRes?.notebookId;
       expect(createdId).toBeTruthy();
 
-      // Immediate synchronous check (NO waitFor, NO reload): card must already be in DOM
-      expect(screen.queryByText('Agent Test NB')).not.toBeNull();
+      // Immediate synchronous check (NO waitFor, NO reload): unique notebook link must already be in stream view
+      const streamView = screen.getByTestId(TEST_IDS.STREAM_VIEW);
+      expect(within(streamView).getByRole('link', { name: 'Agent Test NB' })).not.toBeNull();
       const stateAfterCreate = host.readAgentViewState();
       expect(stateAfterCreate.status).toBe('ready');
       expect(stateAfterCreate.stream?.loading).toBe(false);
@@ -135,8 +137,8 @@ describe('/notebooks live WebMCP reactivity (WW-250)', () => {
         name: 'Agent Renamed NB',
       });
 
-      expect(screen.queryByText('Agent Renamed NB')).not.toBeNull();
-      expect(screen.queryByText('Agent Test NB')).toBeNull();
+      expect(within(streamView).getByRole('link', { name: 'Agent Renamed NB' })).not.toBeNull();
+      expect(within(streamView).queryByRole('link', { name: 'Agent Test NB' })).toBeNull();
 
       // 3. Delete the notebook via wod_notebook_delete with confirmId — immediate removal from DOM
       await navMc!.executeTool('wod_notebook_delete', {
@@ -144,7 +146,7 @@ describe('/notebooks live WebMCP reactivity (WW-250)', () => {
         confirmId: createdId,
       });
 
-      expect(screen.queryByText('Agent Renamed NB')).toBeNull();
+      expect(within(streamView).queryByRole('link', { name: 'Agent Renamed NB' })).toBeNull();
     } finally {
       await host?.cleanup();
     }
