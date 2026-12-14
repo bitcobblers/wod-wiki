@@ -185,8 +185,8 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
       expect(btn.getAttribute('aria-busy')).toBe('true');
       expect(btn.textContent).toContain('Exporting…');
       expect(
-        screen.getAllByRole('status').some((el) => el.textContent?.includes('Exporting feed repository')),
-      ).toBe(true);
+        screen.queryAllByRole('status').some((el) => el.textContent?.includes('Exporting feed repository')),
+      ).toBe(false);
 
       await act(async () => {
         firstExport.reject(new Error('Zip stream interrupted'));
@@ -202,9 +202,16 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Publish / Export failed',
+          description: 'Zip stream interrupted',
           variant: 'destructive',
+          dedupeKey: 'publish-feed-error',
         }),
       );
+      expect(
+        screen.queryAllByRole('status').some(
+          (el) => el.className.includes('sr-only') && (el.textContent?.trim().length ?? 0) > 0,
+        ),
+      ).toBe(false);
       expect(screen.queryByText('Action failed')).toBeNull();
 
       // Ref guard must be cleared after error so retry works, still blocking double clicks
@@ -238,11 +245,12 @@ describe('WW-132: LibraryRow Publish / Export pending guard', () => {
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Exported wod-wiki-feed-repository.zip',
+          dedupeKey: 'publish-feed-success-zip',
         }),
       );
       expect(
-        screen.getAllByRole('status').some((el) => el.textContent?.includes('Feed export complete')),
-      ).toBe(true);
+        screen.queryAllByRole('status').some((el) => el.textContent?.includes('Feed export complete')),
+      ).toBe(false);
     } finally {
       await host.cleanup();
     }

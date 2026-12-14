@@ -73,6 +73,7 @@ import {
   summarizeFeedSyncRun,
   type FeedSourceSyncEntry,
 } from '@/services/feed/feedSyncSummary'
+import { formatPublishFailureToast, formatPublishSuccessToast } from '@/services/feed/publishFeedback'
 import { canonicalNotebookSlug, listFeedSources, feedSourceById } from '@/services/feed/feedSources'
 import { flushFeedStatePersistence, isFeedSubscribed, isNotebookOffline, subscribeFeedSubscriptions } from '@/services/feed/feedSubscriptions'
 import { toast } from '@/hooks/use-toast'
@@ -1257,40 +1258,29 @@ export function QueriableStreamView({
   const publishFeedAction = useAsyncAction({ minPendingMs: 120 })
   const { run: runPublishFeed } = publishFeedAction
   const publishingFeed = publishFeedAction.pending
-  const [publishStatusText, setPublishStatusText] = useState('')
 
   const handlePublishOutboundFeed = useCallback(async () => {
     await runPublishFeed(async () => {
-      setPublishStatusText('Exporting feed repository…')
       setActionError(null)
       try {
         if (storageBackend === 'api') {
           const res = await publishSelfHostedFeed()
-          setPublishStatusText(`Published Feed v${res.report.manifest.version}.`)
-          toast({
-            title: `Published Feed v${res.report.manifest.version}`,
-            description: `${res.report.totalNotes} note(s) live at ${res.feedUrl}`,
-          })
+          toast(formatPublishSuccessToast('server', {
+            version: res.report.manifest.version,
+            totalNotes: res.report.totalNotes,
+            totalPublicSessions: res.report.totalPublicSessions,
+            feedUrl: res.feedUrl,
+          }))
         } else {
           const report = await exportFeedRepositoryZip()
-          setPublishStatusText('Feed export complete.')
-          toast({
-            title: 'Exported wod-wiki-feed-repository.zip',
-            description: `${report.totalNotes} note(s) and ${report.totalPublicSessions} public session(s) exported.`,
-          })
+          toast(formatPublishSuccessToast('zip', {
+            totalNotes: report.totalNotes,
+            totalPublicSessions: report.totalPublicSessions,
+          }))
         }
         setSavedTick(t => t + 1)
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        // Destructive toast already announces the error via role="alert" — keep
-        // the polite sr-only status strip clear so failure copy is never emitted twice.
-        setPublishStatusText('')
-        toast({
-          title: 'Publish / Export failed',
-          description: msg,
-          variant: 'destructive',
-          dedupeKey: 'publish-local-feed-error',
-        })
+        toast(formatPublishFailureToast(storageBackend === 'api' ? 'server' : 'zip', err))
       }
     })
   }, [runPublishFeed])
@@ -2627,9 +2617,6 @@ export function QueriableStreamView({
       {/* Query status strip — one instance under the header: calm athlete
           counts at rest, full query diagnostics when custom/advisory/error. */}
       <div className="px-4 pt-2 sm:px-6 lg:px-8" data-testid="stream-query-status-row">
-        <div role="status" aria-live="polite" className="sr-only">
-          {publishStatusText}
-        </div>
         <StreamQueryStatus model={statusModel} />
       </div>
 

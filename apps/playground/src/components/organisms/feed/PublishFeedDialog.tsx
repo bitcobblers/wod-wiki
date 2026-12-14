@@ -31,6 +31,8 @@ import { cn } from '@/lib/utils';
 import {
   exportFeedRepositoryToDirectory,
   exportFeedRepositoryZip,
+  formatPublishFailureToast,
+  formatPublishSuccessToast,
   getOutboundFeedStatus,
   publishSelfHostedFeed,
   supportsDirectoryPicker,
@@ -271,16 +273,18 @@ export function PublishFeedDialog({
       const res = await runServerPublish(publishOpts);
       setLastPublishResult(res);
       setLastPublishReport(res.report);
-      toast({
-        title: `Published Feed v${res.report.manifest.version}`,
-        description: `${res.report.totalNotes} note(s) live at ${res.feedUrl}`,
-      });
+      toast(formatPublishSuccessToast(modeKey, {
+        version: res.report.manifest.version,
+        totalNotes: res.report.totalNotes,
+        totalPublicSessions: res.report.totalPublicSessions,
+        feedUrl: res.feedUrl,
+      }));
       onPublished?.(res.report);
       await loadStatus();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      toast({ title: 'Publish failed', description: msg, variant: 'destructive' });
+      const descriptor = formatPublishFailureToast(modeKey, err);
+      setError(descriptor.description);
+      toast(descriptor);
     } finally {
       setBusyAction(null);
     }
@@ -293,16 +297,17 @@ export function PublishFeedDialog({
     try {
       const report = await runZipExport(publishOpts);
       setLastPublishReport(report);
-      toast({
-        title: 'Exported Feed Repository (.zip)',
-        description: `${report.notebooks.length} notebook(s), ${report.totalNotes} note(s), ${report.totalPublicSessions} public session(s).`,
-      });
+      toast(formatPublishSuccessToast('zip', {
+        notebookCount: report.notebooks.length,
+        totalNotes: report.totalNotes,
+        totalPublicSessions: report.totalPublicSessions,
+      }));
       onPublished?.(report);
       await loadStatus();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      toast({ title: 'Export failed', description: msg, variant: 'destructive' });
+      const descriptor = formatPublishFailureToast('zip', err);
+      setError(descriptor.description);
+      toast(descriptor);
     } finally {
       setBusyAction(null);
     }
@@ -316,17 +321,18 @@ export function PublishFeedDialog({
       const report = await runFolderExport(publishOpts);
       if (report) {
         setLastPublishReport(report);
-        toast({
-          title: 'Wrote Feed Repository to Folder',
-          description: `${report.notebooks.length} notebook(s), ${report.totalNotes} note(s) written.`,
-        });
+        toast(formatPublishSuccessToast('folder', {
+          notebookCount: report.notebooks.length,
+          totalNotes: report.totalNotes,
+          totalPublicSessions: report.totalPublicSessions,
+        }));
         onPublished?.(report);
         await loadStatus();
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      toast({ title: 'Folder export failed', description: msg, variant: 'destructive' });
+      const descriptor = formatPublishFailureToast('folder', err);
+      setError(descriptor.description);
+      toast(descriptor);
     } finally {
       setBusyAction(null);
     }
@@ -506,7 +512,10 @@ export function PublishFeedDialog({
         </div>
 
         {error && (
-          <p role="alert" className="flex items-start gap-1.5 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive">
+          <p
+            data-testid={TEST_IDS.PUBLISH_DIALOG_ERROR}
+            className="flex items-start gap-1.5 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive"
+          >
             <AlertCircle className="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </p>

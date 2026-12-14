@@ -52,6 +52,8 @@ import {
 import {
   exportFeedRepositoryToDirectory,
   exportFeedRepositoryZip,
+  formatPublishFailureToast,
+  formatPublishSuccessToast,
   publishSelfHostedFeed,
   supportsDirectoryPicker,
 } from '@/hooks/useWorkbenchServices';
@@ -399,32 +401,30 @@ export function NotePromotionSheet({
     try {
       if (target === 'server') {
         const res = await publishSelfHostedFeed();
-        toast({
-          title: 'Feed published',
-          description: `Published v${res.report.manifest.version} (${res.report.totalNotes} notes, ${res.report.totalPublicSessions} public sessions).`,
-        });
+        toast(formatPublishSuccessToast('server', {
+          version: res.report.manifest.version,
+          totalNotes: res.report.totalNotes,
+          totalPublicSessions: res.report.totalPublicSessions,
+          feedUrl: res.feedUrl,
+        }));
       } else if (target === 'zip') {
         const res = await exportFeedRepositoryZip();
-        toast({
-          title: 'Feed repository exported',
-          description: `Downloaded (.zip) with ${res.totalNotes} notes and ${res.totalPublicSessions} public sessions.`,
-        });
+        toast(formatPublishSuccessToast('zip', {
+          totalNotes: res.totalNotes,
+          totalPublicSessions: res.totalPublicSessions,
+        }));
       } else {
         const res = await exportFeedRepositoryToDirectory();
         if (res) {
-          toast({
-            title: 'Feed repository written',
-            description: `Wrote ${res.totalNotes} notes and ${res.totalPublicSessions} public sessions.`,
-          });
+          toast(formatPublishSuccessToast('folder', {
+            totalNotes: res.totalNotes,
+            totalPublicSessions: res.totalPublicSessions,
+          }));
         }
       }
       await onRefresh();
     } catch (err) {
-      toast({
-        title: 'Publish / Export failed',
-        description: err instanceof Error ? err.message : String(err),
-        variant: 'destructive',
-      });
+      toast(formatPublishFailureToast(target, err));
     } finally {
       busyRef.current = false;
       setBusy(false);
