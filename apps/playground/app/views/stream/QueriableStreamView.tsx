@@ -53,6 +53,7 @@ import {
   BUILTIN_NOTEBOOKS,
   getNotebookCapabilities,
   isSystemReadOnlyNotebook,
+  resolveNotebookName,
   toNotebookId,
   type NotebookCapabilities,
   type NotebookId,
@@ -1818,7 +1819,7 @@ export function QueriableStreamView({
         }
         return
       }
-      const name = builtinSpec?.name || regMatch?.name || landing?.title || catMatch?.label || cleanSlug
+      const name = resolveNotebookName(cleanSlug, regMatch?.name || landing?.title || catMatch?.label)
       registerNotebookTitle(notebookSlugParam, name)
       setResolvedNotebookTitle(name)
       const resolvedNbId = toNotebookId(regMatch?.notebookId ?? landing?.id ?? `notebook/${cleanSlug}`)

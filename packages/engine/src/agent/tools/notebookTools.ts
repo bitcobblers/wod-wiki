@@ -2,17 +2,22 @@ import { z } from 'zod';
 import {
   BUILTIN_NOTEBOOKS,
   countNotesByNotebook,
+  isEditableBuiltInNotebook,
   isHiddenSystemNotebook,
   isNonPublishableNotebook,
   isNotebookLanding,
   isSystemReadOnlyNotebook,
   notebookSlugFromId,
+  resolveNotebookName,
   toNotebookId,
 } from '@bitcobblers/wod-wiki-core';
 import { notebooksOfItem } from '@bitcobblers/wod-wiki-wql';
-import { readFrontmatterMeta } from '../../exchange';
 import { setNotebookPublic } from '../../feed/ingestor';
-import { deleteUserNotebook } from '../../notebook/lifecycle';
+import {
+  deleteUserNotebook,
+  parseNotebookLandingMeta,
+  updateNotebookMetadata,
+} from '../../notebook/lifecycle';
 import {
   createUserNotebookLanding,
   promoteNoteToNotebooks,
@@ -92,19 +97,21 @@ export const wodNotebookListTool = defineAgentTool({
     for (const n of allNotes) {
       if (!isNotebookLanding(n)) continue;
       const slug = notebookSlugFromId(n.id);
-      const fm = readFrontmatterMeta(n.rawContent);
-      const description =
-        typeof fm['description'] === 'string' ? fm['description'].replace(/^"|"$/g, '') : '';
-      const icon = typeof fm['icon'] === 'string' ? fm['icon'].replace(/^"|"$/g, '') : '📓';
+      const meta = parseNotebookLandingMeta(n.rawContent);
       const isFeed = n.feedOrigin === 'feed' || n.seedOrigin === 'seed';
       const existing = byId.get(n.id);
       const isBuiltinDefault = existing?.origin === 'default';
+      const allowCustomMeta = !isBuiltinDefault || isEditableBuiltInNotebook(slug);
       byId.set(n.id, {
         notebookId: n.id,
         slug,
-        name: isBuiltinDefault ? existing.name : (n.title || existing?.name || slug),
-        description: description || existing?.description || '',
-        icon: (icon !== '📓' ? icon : existing?.icon) || icon,
+        name: resolveNotebookName(slug, n.title || existing?.name),
+        description: allowCustomMeta
+          ? (meta.hasDescription ? meta.description : (existing?.description ?? ''))
+          : (meta.description || existing?.description || ''),
+        icon: allowCustomMeta
+          ? (meta.hasIcon ? meta.icon : (existing?.icon ?? '📓'))
+          : ((meta.hasIcon && meta.icon !== '📓' ? meta.icon : existing?.icon) || meta.icon),
         origin: existing?.origin ?? (isFeed ? 'feed' : 'user'),
         writable: !isSystemReadOnlyNotebook(n.id) && !isFeed,
         public: n.public === true,
@@ -240,37 +247,20 @@ export const wodNotebookSaveTool = defineAgentTool({
       throw new Error(`'notebookId' is required for action="${args.action}".`);
     }
     const nbId = toNotebookId(args.notebookId);
-    const slug = notebookSlugFromId(nbId);
 
     if (args.action === 'update') {
-      if (RESERVED_SLUGS.has(slug)) {
-        throw new Error(
-          `Built-in Notebook '${nbId}' has a fixed system name and cannot be renamed or modified. Create a custom Notebook with action="create" or promote notes with action="promote" instead.`,
-        );
-      }
-      const existing = await ctx.storage.readonly('notes').get(nbId);
-      if (!existing) throw new Error(`Notebook not found: ${nbId}`);
-      const fm = readFrontmatterMeta(existing.rawContent);
-      const nextName = args.name ?? existing.title ?? slug;
-      const nextDesc =
-        args.description ??
-        (typeof fm['description'] === 'string' ? fm['description'].replace(/^"|"$/g, '') : '');
-      const nextIcon =
-        args.icon ??
-        (typeof fm['icon'] === 'string' ? fm['icon'].replace(/^"|"$/g, '') : '📓');
-      const rawContent = `---\ndescription: ${JSON.stringify(nextDesc)}\nicon: ${JSON.stringify(nextIcon)}\n---\n\n# ${nextName}\n`;
-      const saved = await upsertNoteInStorage(ctx.storage, {
-        noteId: nbId,
-        title: nextName,
-        rawContent,
-      });
-      await ctx.storage.readwrite('notes').put({
-        ...saved.note,
-        notebookId: nbId,
-        ...(existing.public !== undefined ? { public: existing.public } : {}),
+      const updated = await updateNotebookMetadata(ctx.storage, nbId, {
+        ...(args.name !== undefined ? { name: args.name } : {}),
+        ...(args.description !== undefined ? { description: args.description } : {}),
+        ...(args.icon !== undefined ? { icon: args.icon } : {}),
       });
       await ctx.onMutated?.(['notes', 'block_revisions']);
-      return { action: 'update' as const, notebookId: nbId, slug, name: nextName };
+      return {
+        action: 'update' as const,
+        notebookId: updated.notebookId,
+        slug: updated.slug,
+        name: updated.name,
+      };
     }
 
     if (args.action === 'promote') {

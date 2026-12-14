@@ -472,6 +472,37 @@ export function isNotebookLanding(note: { id: string; notebookId?: string | null
   return note.id.startsWith('notebook/') && note.notebookId === note.id;
 }
 
+/** Built-in notebook slugs whose user-facing metadata (title, description, icon, README) is editable while slug/id remain fixed and non-deletable. */
+export const EDITABLE_BUILTIN_NOTEBOOK_SLUGS = ['journal'] as const;
+
+const EDITABLE_BUILTIN_NOTEBOOK_SET: ReadonlySet<string> = new Set(EDITABLE_BUILTIN_NOTEBOOK_SLUGS);
+
+/** True when a built-in notebook slug or `notebook/{slug}` ID allows metadata edits while staying non-deletable. */
+export function isEditableBuiltInNotebook(slugOrId: string): boolean {
+  return EDITABLE_BUILTIN_NOTEBOOK_SET.has(notebookSlugFromId(slugOrId));
+}
+
+/**
+ * Resolve the display title for a notebook slug/ID and optional persisted landing title.
+ *
+ * - Editable built-in notebooks (`journal`) use a non-empty persisted title unless it is the bare
+ *   lowercase slug (WW-170 self-heal: `'journal'` -> `'Journal'`), falling back to the built-in label.
+ * - Non-editable built-in notebooks always keep their canonical `BUILTIN_NOTEBOOKS` name.
+ * - User notebooks keep their trimmed stored title or fall back to the normalized slug.
+ */
+export function resolveNotebookName(slugOrId: string, storedTitle?: string | null): string {
+  const slug = notebookSlugFromId(slugOrId);
+  const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
+  const trimmed = storedTitle?.trim() ?? '';
+  if (builtin) {
+    if (isEditableBuiltInNotebook(slug) && trimmed && trimmed !== slug) {
+      return trimmed;
+    }
+    return builtin.name;
+  }
+  return trimmed || slug;
+}
+
 export interface NotebookCapabilities {
   slug: string;
   isBuiltIn: boolean;
@@ -492,6 +523,7 @@ export function getNotebookCapabilities(input: {
   const raw = input.slug ?? input.notebookId ?? input.id ?? '';
   const slug = notebookSlugFromId(raw);
   const isBuiltIn = BUILTIN_NOTEBOOKS.some((b) => b.slug === slug);
+  const isEditableBuiltIn = isEditableBuiltInNotebook(slug);
   const isSystem = isSystemReadOnlyNotebook(slug);
   const isUserOrigin = input.origin === 'user' || (!input.origin && input.feedId === 'local');
   const isLocalOwned = isUserOrigin || input.origin === 'default';
@@ -499,7 +531,7 @@ export function getNotebookCapabilities(input: {
     slug,
     isBuiltIn,
     isSystem,
-    canEdit: isUserOrigin && !isBuiltIn && !isSystem,
+    canEdit: !isSystem && ((isUserOrigin && !isBuiltIn) || (isLocalOwned && isEditableBuiltIn)),
     canDelete: isUserOrigin && !isBuiltIn && !isSystem,
     canTogglePublic: isLocalOwned && !isNonPublishableNotebook(slug) && !isSystem,
   };

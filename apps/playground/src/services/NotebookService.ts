@@ -16,21 +16,27 @@ import { v7 as uuidv7 } from 'uuid';
 import type { Note, NotebookId } from '@bitcobblers/wod-wiki-core';
 import {
     BUILTIN_NOTEBOOKS,
+    isEditableBuiltInNotebook,
     isHiddenSystemNotebook,
     isNotebookLanding,
     isSystemReadOnlyNotebook,
     reconcileNoteBlocks,
+    resolveNotebookName,
 } from '@bitcobblers/wod-wiki-core';
 import {
     buildNoteProvenance,
     deleteUserNotebook,
+    extractNotebookLandingBody,
     getNoteNotebooks as engineGetNoteNotebooks,
     makeNotebookLinkId,
     notebooksOfItem,
+    parseNotebookLandingMeta,
     promoteNoteToNotebooks as enginePromoteNote,
     removeNoteFromNotebook as engineRemoveFromNotebook,
+    resolveNotebookMetadataUpdate,
     resolveUserNotebookSlug,
     seedNoteId,
+    serializeNotebookLanding,
     setNoteNotebooks as engineSetNoteNotebooks,
     type PromoteNoteResult,
 } from '@bitcobblers/wod-wiki-engine';
@@ -224,9 +230,10 @@ export class NotebookService {
         expectedSourceRevision?: number,
         scopedStore?: StorageService,
         readmeBody?: string,
+        preserve?: { public?: boolean; createdAt?: number },
     ): Promise<Note> {
         const write = async (txStore: StorageService): Promise<Note> => {
-            const rawContent = landingRawContent(name, description, icon, readmeBody);
+            const rawContent = serializeNotebookLanding(name, description, icon, readmeBody);
             const saved = await txStore.saveNoteSource({
                 noteId: notebookId,
                 rawContent,
@@ -239,8 +246,13 @@ export class NotebookService {
                 notebookId,
                 type: 'note',
                 seedOrigin: 'user',
+                ...(preserve?.public !== undefined ? { public: preserve.public } : {}),
+                ...(preserve?.createdAt !== undefined
+                    ? { createdAt: preserve.createdAt }
+                    : expectedSourceRevision === undefined
+                      ? { createdAt: Date.now() }
+                      : {}),
             };
-            if (expectedSourceRevision === undefined) stamped.createdAt = Date.now();
             await txStore.saveNote(stamped);
             return stamped;
         };
@@ -251,26 +263,26 @@ export class NotebookService {
         );
     }
 
-    /** Renames / redescribes / re-icons a user notebook via its landing note (preserving README body).
-     *  Reserved always-present slugs are refused at the service boundary. */
+    /** Renames / redescribes / re-icons a user notebook or editable built-in notebook (`notebook/journal`)
+     *  via its landing note (preserving README body and publication state).
+     *  Non-editable built-in slugs are refused at the service boundary. */
     update(id: string, patch: Partial<Pick<Notebook, 'name' | 'description' | 'icon'>> & { readme?: string }): Promise<Notebook> {
         return this.enqueue(async () => {
             const notebookId = toNotebookId(id);
-            assertUserNotebook(notebookId);
-            const note = await this.store.getNote(notebookId);
-            if (!note || !isNotebookLanding(note)) throw new Error(`Notebook not found: ${id}`);
-            const meta = readLandingMeta(note);
-            const existingBody = readLandingBody(note);
+            const raw = await this.store.getNote(notebookId);
+            const existing = raw && isNotebookLanding(raw) ? raw : undefined;
+            const resolved = resolveNotebookMetadataUpdate(existing, notebookId, patch);
             const next = await this.saveLanding(
-                note.id,
-                patch.name ?? note.title,
-                patch.description ?? meta.description,
-                patch.icon ?? meta.icon,
-                note.sourceRevision,
+                resolved.notebookId,
+                resolved.name,
+                resolved.description,
+                resolved.icon,
+                existing?.sourceRevision,
                 undefined,
-                patch.readme !== undefined ? patch.readme : existingBody,
+                resolved.readme,
+                { public: resolved.public, createdAt: resolved.createdAt },
             );
-            registerNotebookTitle(notebookSlugFromId(note.id), next.title);
+            registerNotebookTitle(resolved.slug, next.title);
             return landingToNotebook(next);
         }, true);
     }
@@ -505,64 +517,30 @@ export class NotebookService {
     }
 }
 
-/** The always-present notebooks are app-owned: user CRUD must not touch them,
- *  regardless of what a surface passes in (the service is the boundary). */
-function assertUserNotebook(notebookId: string): void {
-    if (RESERVED_SLUGS.has(notebookSlugFromId(notebookId))) {
-        throw new Error(`Notebook ${notebookId} is always present and cannot be changed.`);
-    }
-}
-
-function landingRawContent(name: string, description: string, icon: string, readmeBody?: string): string {
-    const trimmedBody = readmeBody?.trim();
-    const bodySuffix = trimmedBody ? `\n${trimmedBody}\n` : '';
-    return `---\ndescription: ${description ? JSON.stringify(description.replace(/\n/g, ' ')) : ''}\nicon: ${icon ? JSON.stringify(icon.replace(/\n/g, ' ')) : ''}\n---\n\n# ${name}\n${bodySuffix}`;
-}
-
 /** Extracts the editable markdown README body below the frontmatter and `# Title` heading. */
 export function readLandingBody(note: Pick<Note, 'rawContent'>): string {
-    const withoutFm = note.rawContent.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '');
-    const withoutHeading = withoutFm.replace(/^\s*#\s+[^\r\n]+\r?\n*/, '');
-    return withoutHeading.trim();
-}
-
-function readLandingMeta(note: Note): { description: string; icon: string } {
-    const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(note.rawContent);
-    let description = '';
-    let icon = '📓';
-    const unquote = (value: string): string => {
-        if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-            try {
-                return JSON.parse(value) as string;
-            } catch {
-                return value;
-            }
-        }
-        return value;
-    };
-    if (block) {
-        for (const line of block[1].split(/\r?\n/)) {
-            const kv = line.match(/^(description|icon):\s*(.*)$/);
-            if (!kv) continue;
-            if (kv[1] === 'description') description = unquote(kv[2]!.trim());
-            else icon = unquote(kv[2]!.trim()) || icon;
-        }
-    }
-    return { description, icon };
+    return extractNotebookLandingBody(note.rawContent);
 }
 
 function landingToNotebook(note: Note): Notebook {
-    const { description, icon } = readLandingMeta(note);
+    const meta = parseNotebookLandingMeta(note.rawContent);
     const slug = note.id.slice('notebook/'.length);
     const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
+    const allowCustomMeta = !builtin || isEditableBuiltInNotebook(slug);
     return {
         id: note.id,
         slug,
         notebookId: toNotebookId(note.id),
-        name: builtin ? builtin.name : note.title,
-        description: description || builtin?.description || '',
-        icon: (icon && icon !== '📓' ? icon : builtin?.icon) || icon,
+        name: resolveNotebookName(slug, note.title),
+        description: allowCustomMeta
+            ? (meta.hasDescription ? meta.description : (builtin?.description ?? ''))
+            : (builtin?.description ?? meta.description),
+        icon: allowCustomMeta
+            ? (meta.hasIcon && meta.icon ? meta.icon : (builtin?.icon ?? '📓'))
+            : (builtin?.icon ?? (meta.icon || '📓')),
         origin: builtin ? 'default' : 'user',
+        ...(builtin?.feedEntryId ? { feedEntryId: builtin.feedEntryId } : {}),
+        ...(builtin?.seedChunkId ? { seedChunkId: builtin.seedChunkId } : {}),
         createdAt: note.createdAt,
     };
 }

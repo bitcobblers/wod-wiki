@@ -138,10 +138,57 @@ describe('NotebookLandingHeader', () => {
     )
 
     expect(screen.getByText('Built-in')).toBeDefined()
+    expect(screen.getByText(/Fixed name/i)).toBeDefined()
     expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_ADD_NOTE_BTN)).toBeNull()
     expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_ADD_PAGE_BTN)).toBeNull()
     expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_PUBLISH)).toBeNull()
     expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeNull()
     expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+  })
+
+  it('WW-176: exposes Edit and README editing for editable built-in journal while hiding Fixed name and Delete', () => {
+    const onEdit = vi.fn()
+    const onDelete = vi.fn()
+    const onSaveReadme = vi.fn().mockResolvedValue(undefined)
+    const journalCaps = {
+      slug: 'journal',
+      isBuiltIn: true,
+      isSystem: false,
+      canEdit: true,
+      canDelete: false,
+      canTogglePublic: true,
+    }
+
+    render(
+      <NotebookLandingHeader
+        slug="journal"
+        title="Training Log"
+        icon="🔥"
+        description="Daily sessions"
+        isPublic={false}
+        caps={journalCaps}
+        memberCount={3}
+        datedCount={2}
+        undatedCount={1}
+        overrideCount={0}
+        layout="cards"
+        onModeChange={vi.fn()}
+        onAddNote={vi.fn()}
+        onAddPage={vi.fn()}
+        onEditNotebook={onEdit}
+        onDeleteNotebook={onDelete}
+        onSaveReadme={onSaveReadme}
+      />,
+    )
+
+    const builtInBadge = screen.getByText('Built-in').closest('[title]')
+    expect(builtInBadge?.getAttribute('title')).toMatch(/slug is fixed and cannot be deleted/i)
+    expect(screen.queryByText(/Fixed name/i)).toBeNull()
+    expect(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeDefined()
+    expect(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN)).toBeDefined()
+    expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT))
+    expect(onEdit).toHaveBeenCalledTimes(1)
   })
 })
