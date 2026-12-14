@@ -1,0 +1,131 @@
+name: Deploy wod.wiki to Helios Swarm
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "npm @bitcobblers/wod-wiki-tools version or 'latest'"
+        required: false
+        default: "latest"
+        type: string
+      skip_build:
+        description: "Skip image build and jump straight to SQLite backup + Swarm deploy"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Verify SSH connectivity and Helios service health without deploying"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-helios-wod-wiki
+  cancel-in-progress: false
+
+jobs:
+  deploy-helios:
+    name: Deploy to Helios Swarm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Helios SSH access
+        env:
+          HELIOS_DEPLOY_SSH_KEY: ${{ secrets.HELIOS_DEPLOY_SSH_KEY }}
+          HELIOS_SSH_KNOWN_HOSTS: ${{ secrets.HELIOS_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if ! command -v ssh >/dev/null 2>&1; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-client >/dev/null
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$HELIOS_DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$HELIOS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Verify Helios health (dry_run) or execute build -> backup -> deploy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          WOD_SHA: ${{ github.sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+          SKIP_BUILD: ${{ inputs.skip_build }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == v* ]]; then
+            WOD_VERSION="${REF_NAME#v}"
+            SKIP_BUILD="false"
+          else
+            WOD_VERSION="${INPUT_VERSION:-latest}"
+          fi
+
+          if [ "$SKIP_BUILD" = "true" ]; then
+            SHORT_SHA="${WOD_VERSION}"
+          else
+            SHORT_SHA="${WOD_SHA:0:7}"
+          fi
+          SAFE_TAG="$(printf '%s' "$SHORT_SHA" | tr -cd 'a-zA-Z0-9._-')"
+          [ -n "$SAFE_TAG" ] || SAFE_TAG="latest"
+
+          echo "Target version=${WOD_VERSION} sha=${WOD_SHA} short=${SAFE_TAG} skip_build=${SKIP_BUILD} dry_run=${DRY_RUN}"
+
+          if [ "$DRY_RUN" = "true" ]; then
+            ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 itsme@10.1.0.30 bash -s <<'EOS'
+          set -euo pipefail
+          hostname
+          docker node ls --format 'table {{.Hostname}}	{{.Status}}	{{.Availability}}	{{.ManagerStatus}}'
+          docker service ls --filter name=wod-wiki --format 'table {{.Name}}	{{.Image}}	{{.Replicas}}'
+          curl -fsS --max-time 5 http://10.1.0.30:3000/api/health
+          echo ""
+          EOS
+            exit 0
+          fi
+
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 itsme@10.1.0.30             WOD_VERSION="$WOD_VERSION" WOD_SHA="$WOD_SHA" SHORT_SHA="$SAFE_TAG" SKIP_BUILD="$SKIP_BUILD"             bash -s <<'EOS'
+          set -euo pipefail
+
+          run_swarm_job() {
+            local svc="$1"
+            shift
+            docker service rm "$svc" >/dev/null 2>&1 || true
+            echo "=== Starting Swarm job: $svc ==="
+            docker service create --detach=true               --name "$svc"               --mode replicated-job               --replicas 1               --max-concurrent 1               --restart-condition none               --constraint 'node.hostname==helios'               "$@"               10.1.0.30:5000/wodwiki-deployer:latest >/dev/null
+
+            local state="" exit_code="-1" err_msg="" task_id=""
+            for i in $(seq 1 90); do
+              task_id="$(docker service ps --no-trunc -q "$svc" | head -n 1 || true)"
+              if [ -n "$task_id" ]; then
+                read -r state exit_code err_msg < <(docker inspect --format '{{.Status.State}} {{if .Status.ContainerStatus}}{{.Status.ContainerStatus.ExitCode}}{{else}}-1{{end}} {{.Status.Err}}' "$task_id" 2>/dev/null || echo "unknown -1")
+                case "$state" in
+                  complete|failed|rejected|shutdown)
+                    break
+                    ;;
+                esac
+              fi
+              sleep 3
+            done
+
+            docker service logs --timestamps "$svc" || true
+            docker service rm "$svc" >/dev/null 2>&1 || true
+
+            if [ "$state" != "complete" ] || [ "$exit_code" != "0" ]; then
+              echo "ERROR: Swarm job $svc failed (state=$state exit_code=$exit_code err=$err_msg)" >&2
+              return 1
+            fi
+          }
+
+          RUN_SUFFIX="$(date -u +%Y%m%d%H%M%S)"
+
+          if [ "$SKIP_BUILD" != "true" ]; then
+            run_swarm_job "wod-deploy-build-${SHORT_SHA}-${RUN_SUFFIX}"               --env "MODE=build"               --env "WOD_SHA=${WOD_SHA}"               --env "SHORT_SHA=${SHORT_SHA}"               --env "WOD_VERSION=${WOD_VERSION}"               --env "WOD_NPM_PACKAGE=@bitcobblers/wod-wiki-tools"               --env "REGISTRY_IMAGE=10.1.0.30:5000/wod-wiki"               --mount "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock"
+          fi
+
+          run_swarm_job "wod-deploy-backup-${SHORT_SHA}-${RUN_SUFFIX}"             --env "MODE=backup"             --env "WOD_SHA=${WOD_SHA}"             --env "SHORT_SHA=${SHORT_SHA}"             --env "SQLITE_PATH=/data/wodwiki.db"             --env "S3_ENDPOINT=https://s3.golos.casa"             --env "S3_RESOLVE_HOST_IP=10.1.0.89"             --env "S3_BUCKET=wod-wiki-data"             --env "S3_PREFIX=backups"             --secret "ami_s3_access_key"             --secret "ami_s3_secret_key"             --mount "type=bind,source=/srv/nfs/helios/docker-shared/wod-wiki/data,target=/data"
+
+          run_swarm_job "wod-deploy-stack-${SHORT_SHA}-${RUN_SUFFIX}"             --env "MODE=deploy"             --env "WOD_SHA=${WOD_SHA}"             --env "SHORT_SHA=${SHORT_SHA}"             --env "STACK_NAME=wod-wiki"             --env "STACK_FILE=/stack/wod-wiki-stack.yml"             --env "SQLITE_PATH=/data/wodwiki.db"             --env "HEALTH_URL=http://wod-wiki_wod-wiki:3000/api/health"             --env "HEALTH_FALLBACK_URL=http://10.1.0.30:3000/api/health"             --network "tsdproxy_net"             --mount "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock"             --mount "type=bind,source=/opt/helios-services/wod-wiki-stack.yml,target=/stack/wod-wiki-stack.yml,readonly"             --mount "type=bind,source=/srv/nfs/helios/docker-shared/wod-wiki/data,target=/data"
+          EOS
