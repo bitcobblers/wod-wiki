@@ -116,6 +116,38 @@ describe('@bitcobblers/wod-wiki-ui/extensions and editorPreset suite', () => {
     container.remove();
   });
 
+  it('sectionGeometry re-measures and increments docVersion when sectionRestore updates section identity without docChanged', () => {
+    const doc = '# Header\n\n```time\n10:00 Run\n```\n';
+    const state = EditorState.create({
+      doc,
+      extensions: [sectionField, sectionGeometry],
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({ state, parent: container });
+    const plugin = view.plugin(sectionGeometry)!;
+    const initialVersion = plugin.docVersion;
+    const initialId = plugin.rects.find((r) => r.type === 'time')?.sectionId;
+
+    const restoredBlocks = reconcileNoteBlocks(doc, { sourceRevision: 2, createId: () => 'restored-block-1' });
+    view.dispatch({
+      effects: sectionRestore.of({
+        rawContent: doc,
+        blocks: restoredBlocks,
+        sourceRevision: 2,
+      }),
+    });
+
+    expect(plugin.docVersion).toBeGreaterThan(initialVersion);
+    const updatedRect = plugin.rects.find((r) => r.type === 'time');
+    expect(updatedRect?.sectionId).toBe('restored-block-1');
+    expect(updatedRect?.sectionId).not.toBe(initialId);
+
+    view.destroy();
+    container.remove();
+  });
+
   it('parses query fences with attributes into query sections', () => {
     const state = EditorState.create({
       doc: '```query:goal-rings-2 goal=$hangGoal\nsum:reps{}\n```\n',

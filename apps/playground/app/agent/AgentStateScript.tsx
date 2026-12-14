@@ -2,6 +2,7 @@ import React, { useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   useActiveEditorBridge,
+  useActiveEditorVersion,
   useActiveExplorerBridge,
   useActiveResultsBridge,
   useActiveSettingsBridge,
@@ -97,6 +98,7 @@ export const AgentStateScript: React.FC = () => {
   const explorerBridge = useActiveExplorerBridge();
   const streamResults = useStreamResults();
   const editorBridge = useActiveEditorBridge();
+  const editorVersion = useActiveEditorVersion();
   const resultsBridge = useActiveResultsBridge();
   const settingsBridge = useActiveSettingsBridge();
   const pendingConfirmation = usePendingAgentConfirmation();
@@ -160,14 +162,15 @@ export const AgentStateScript: React.FC = () => {
             saveReady: explorerBridge.saveReady,
           }
         : null,
-      editor: editorBridge
-        ? {
-            noteId: editorBridge.noteId ?? null,
-            readonly: editorBridge.readonly,
-            sourceRevision: editorBridge.sourceRevision ?? null,
-            workoutBlockIds: editorBridge.getBlocks().map((b) => b.id),
-          }
-        : null,
+      editor:
+        editorBridge && editorVersion >= 0
+          ? {
+              noteId: editorBridge.noteId ?? null,
+              readonly: editorBridge.readonly,
+              sourceRevision: editorBridge.sourceRevision ?? null,
+              workoutBlockIds: editorBridge.getBlocks().map((b) => b.id),
+            }
+          : null,
       results: resultsBridge
         ? {
             resultId: resultsBridge.resultId,
@@ -200,6 +203,7 @@ export const AgentStateScript: React.FC = () => {
     explorerBridge,
     streamResults,
     editorBridge,
+    editorVersion,
     resultsBridge,
     settingsBridge,
     pendingConfirmation,

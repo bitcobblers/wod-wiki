@@ -30,7 +30,7 @@ import { notePath, ROUTE_PATTERNS } from '../../lib/routes'
 import { journalNotes } from '../../services/journalNotes'
 import { journalSchedule } from '../../services/journalSchedule'
 import { storageService } from '@/services/storage'
-import { appendTimerBlock } from './pageUtils'
+import { applyTimerBlockWithEditor } from './pageUtils'
 import type { NoteHelpfulAction } from './useNotePageNav'
 
 const defaultProvider = new IndexedDBContentProvider()
@@ -116,7 +116,7 @@ export function buildNoteHelpfulActionsForEntry(params: {
             id: 'add-timer',
             label: 'Add timer',
             group: 'author' as const,
-            onRun: () => onMutateContent(entry, appendTimerBlock(liveContent)),
+            onRun: () => applyTimerBlockWithEditor(liveContent, (next) => onMutateContent(entry, next), entry.id),
           },
         ]
       : []),

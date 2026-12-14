@@ -18,6 +18,17 @@ export interface WhiteboardEnterAction {
 
 const ROUNDS_QUALIFIER_WORDS = /^(rounds?|rds?|sets?|laps?|cycles?|intervals?)$/i;
 const CONTAINER_KEYWORDS = new Set(['amrap', 'emom', 'tabata']);
+const FENCE_DELIMITER_RE = /^[ \t]*(?:`{3,}[^`]*|~{3,}[^\r\n]*)$/;
+const CLOSING_FENCE_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+
+/**
+ * True when `lineContent` is a Markdown fenced code block opening or closing
+ * delimiter (e.g. ```` ```time ````, ```` ``` ````, ```` ~~~ ````), excluding
+ * single-line inline code spans like ```` ```inline``` ````.
+ */
+export function isFenceDelimiterLine(lineContent: string): boolean {
+  return FENCE_DELIMITER_RE.test(lineContent);
+}
 
 function hasAnyErrorNode(node: SyntaxNode): boolean {
   let found = false;
@@ -39,7 +50,7 @@ function hasAnyErrorNode(node: SyntaxNode): boolean {
  */
 export function isRoundsHeaderLine(lineContent: string): boolean {
   const trimmed = lineContent.trim();
-  if (!trimmed) return false;
+  if (!trimmed || isFenceDelimiterLine(lineContent)) return false;
 
   const source = `${trimmed}\n`;
   const tree = parser.parse(source);
@@ -229,6 +240,28 @@ export function computeWhiteboardEnterAction(
     return {
       replaceFromCol: 0,
       replaceToCol: lineText.length,
+      insert: '\n',
+      cursorOffset: 1,
+    };
+  }
+
+  // 2b. Opening or closing fence delimiter line: never inherit indent on the
+  // next line, and snap an indented closing fence back to column 0 on Enter.
+  if (isFenceDelimiterLine(lineText)) {
+    const leadingAfterSpaces = /^[ \t]+/.exec(after)?.[0].length ?? 0;
+    const isIndentedClosingFence = indent.length > 0 && CLOSING_FENCE_RE.test(lineText) && after.trim() === '';
+    if (isIndentedClosingFence) {
+      const normalized = lineText.trim();
+      return {
+        replaceFromCol: 0,
+        replaceToCol: lineText.length,
+        insert: `${normalized}\n`,
+        cursorOffset: normalized.length + 1,
+      };
+    }
+    return {
+      replaceFromCol: fromCol,
+      replaceToCol: toCol + leadingAfterSpaces,
       insert: '\n',
       cursorOffset: 1,
     };
