@@ -10,6 +10,9 @@ import {
 } from '@bitcobblers/wod-wiki-engine/agent';
 import { useAnalyticsUnitPreference } from '@bitcobblers/wod-wiki-ui';
 import {
+  getActiveExplorerBridge,
+  getActiveStreamBridge,
+  getSurfaceBusy,
   useActiveEditorBridge,
   useActiveExplorerBridge,
   useActivePeekBridge,
@@ -52,9 +55,10 @@ import { ExplorerAgentTools } from './ExplorerAgentTools';
 import { LiveClockAgentTools } from './LiveClockAgentTools';
 import { ResultsAgentTools } from './ResultsAgentTools';
 import { StreamAgentTools } from './StreamAgentTools';
+import { installModelContextBridge, installModelContextExecuteToolAdapter } from './modelContextAdapter';
 import { recordWebMcpToolInvocation, trackMountedWebMcpTool } from './toolLogStore';
 import { handleAgentStoresMutated } from './agentStoreReactivity';
-import { waitForUiCommit } from './uiCommit';
+import { waitForStreamSettle, waitForUiCommit } from './uiCommit';
 import {
   uiCastControlSchema,
   uiGetViewContextSchema,
@@ -62,7 +66,7 @@ import {
   uiPreferencesSchema,
 } from './uiToolSpecs';
 
-// ── WW-025: executeTool call-shape normalization ───────────────────────────
+export { installModelContextExecuteToolAdapter };
 
 export const uiSdkAgent = createAgent({
   allow: (step, options) =>
@@ -77,191 +81,6 @@ export const uiSdkAgent = createAgent({
         )
       : true,
 });
-
-const WRAPPED_EXECUTE_TOOL = Symbol('wodWrappedExecuteTool');
-
-/** Structural view of the WebMCP ModelContext pieces the wrapper touches. */
-interface ExecuteToolHost {
-  getTools?: () => Promise<unknown[]>;
-  listTools?: () => Promise<unknown[]>;
-  executeTool(...args: unknown[]): Promise<unknown>;
-  callTool?: (...args: unknown[]) => Promise<unknown>;
-}
-
-/**
- * WW-130: `@mcp-b/webmcp-polyfill` JSON-stringifies the MCP `CallToolResult`
- * produced by `@mcp-b/react-webmcp`, forcing callers to `JSON.parse` twice.
- * Unwrap one layer whenever the underlying call returns a JSON-serialized
- * object/array (such as `{ content: [...], structuredContent?, isError? }`)
- * so both `executeTool` and `callTool` return structured objects directly.
- */
-function normalizeMcpToolResult(raw: unknown): unknown {
-  if (typeof raw !== 'string') return raw;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return raw;
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    return typeof parsed === 'object' && parsed !== null ? parsed : raw;
-  } catch {
-    return raw;
-  }
-}
-
-type ExecuteToolFn = ExecuteToolHost['executeTool'];
-
-type WrappedExecuteTool = ExecuteToolFn & { [WRAPPED_EXECUTE_TOOL]?: boolean };
-
-type GetToolsFn = () => Promise<unknown[]>;
-
-/** The pieces of a live `RegisteredTool` the wrapper needs to recognize one. */
-interface RegisteredToolLike {
-  name: string;
-  origin: string;
-  window: unknown;
-}
-
-function isRegisteredToolLike(value: unknown): value is RegisteredToolLike {
-  if (typeof value !== 'object' || value === null) return false;
-  return (
-    'name' in value && typeof value.name === 'string' &&
-    'origin' in value && typeof value.origin === 'string' &&
-    'window' in value && typeof value.window === 'object'
-  );
-}
-
-/** Single-envelope call shape: `{ name, arguments | input | params | args }`. */
-interface ToolCallEnvelope {
-  name?: unknown;
-  arguments?: unknown;
-  input?: unknown;
-  params?: unknown;
-  args?: unknown;
-}
-
-function isToolCallEnvelope(value: unknown): value is ToolCallEnvelope {
-  return typeof value === 'object' && value !== null && 'name' in value;
-}
-
-function hasEnvelopePayload(envelope: ToolCallEnvelope): boolean {
-  return (
-    envelope.arguments !== undefined ||
-    envelope.input !== undefined ||
-    envelope.params !== undefined ||
-    envelope.args !== undefined
-  );
-}
-
-function unwrapEnvelopeInput(envelope: ToolCallEnvelope): object {
-  const raw = envelope.arguments ?? envelope.input ?? envelope.params ?? envelope.args;
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as object;
-    } catch {
-      return {};
-    }
-  }
-  return (raw ?? {}) as object;
-}
-
-function normalizeToolInput(toolName: unknown, input: object | undefined): object {
-  const base = (input ?? {}) as Record<string, unknown>;
-  if (toolName === 'ui_navigate' && typeof base.path !== 'string' && typeof base.href === 'string') {
-    let path = base.href.trim();
-    if (/^https?:\/\//i.test(path)) {
-      try {
-        const parsed = new URL(path);
-        path = `${parsed.pathname}${parsed.search}${parsed.hash}` || '/';
-      } catch {
-        // Keep raw string if URL parse fails
-      }
-    }
-    return { ...base, path };
-  }
-  return base;
-}
-
-async function resolveDescriptor(getTools: GetToolsFn, name: unknown, fallback: unknown): Promise<unknown> {
-  if (typeof name === 'string') {
-    const tools = await getTools();
-    const match = tools.find((t) => isRegisteredToolLike(t) && t.name === name);
-    if (match) return match;
-  }
-  if (isRegisteredToolLike(fallback)) return fallback;
-  throw new Error(
-    typeof name === 'string'
-      ? `executeTool: no registered tool named "${name}"`
-      : 'executeTool: expected a registered tool descriptor or a { name, arguments } envelope',
-  );
-}
-
-/**
- * WW-025: the WebMCP `executeTool` signature is `(RegisteredTool, input?)`,
- * but agents routinely call `executeTool('ui_preferences', {...})` or the
- * MCP single envelope `executeTool({ name, arguments })`; the polyfill
- * defaults the missing input to `{}`, silently dropping every argument.
- * Installs a shape-normalizing `executeTool` on `mc` idempotently
- * (StrictMode-safe) so all three call shapes deliver the intended
- * arguments to the tool handler.
- */
-export function installModelContextExecuteToolAdapter(mc: unknown): void {
-  if (typeof mc !== 'object' || mc === null) return;
-  const host = mc as ExecuteToolHost;
-  const original = host.executeTool;
-  if (typeof original !== 'function') return;
-
-  let dispatchExecute: ExecuteToolFn;
-  if ((original as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL]) {
-    dispatchExecute = original;
-  } else {
-    const getTools = async (): Promise<unknown[]> => {
-      if (typeof host.getTools === 'function') return host.getTools();
-      if (typeof host.listTools === 'function') return host.listTools();
-      return [];
-    };
-    const wrapped: ExecuteToolFn = async (...args: unknown[]): Promise<unknown> => {
-      const [firstArg, secondArg] = args;
-      if (args.length >= 2 && isRegisteredToolLike(firstArg)) {
-        return normalizeMcpToolResult(
-          await original.call(
-            host,
-            firstArg,
-            normalizeToolInput(firstArg.name, secondArg as object | undefined),
-            args[2],
-          ),
-        );
-      }
-      if (typeof firstArg === 'string') {
-        const descriptor = await resolveDescriptor(getTools, firstArg, undefined);
-        return normalizeMcpToolResult(
-          await original.call(host, descriptor, normalizeToolInput(firstArg, (secondArg ?? {}) as object), args[2]),
-        );
-      }
-      if (isToolCallEnvelope(firstArg)) {
-        // Support `(listToolsEntry, input)` where `firstArg` is a descriptor-like object
-        // without `origin`/`window` and without embedded `arguments`/`input`/`params`/`args`.
-        const rawInput =
-          !hasEnvelopePayload(firstArg) && typeof secondArg === 'object' && secondArg !== null
-            ? (secondArg as object)
-            : unwrapEnvelopeInput(firstArg);
-        const input = normalizeToolInput(firstArg.name, rawInput);
-        const descriptor = await resolveDescriptor(getTools, firstArg.name, firstArg);
-        return normalizeMcpToolResult(await original.call(host, descriptor, input, args[2]));
-      }
-      return normalizeMcpToolResult(await original.apply(host, args));
-    };
-    (wrapped as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL] = true;
-    Object.defineProperty(host, 'executeTool', { configurable: true, writable: true, value: wrapped });
-    dispatchExecute = wrapped;
-  }
-
-  // WW-112: expose MCP `callTool` alias alongside `executeTool` so clients using either verb interoperate.
-  if (typeof host.callTool !== 'function' || !(host.callTool as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL]) {
-    const wrappedCallTool: WrappedExecuteTool = async (...args: unknown[]): Promise<unknown> =>
-      dispatchExecute.apply(host, args);
-    wrappedCallTool[WRAPPED_EXECUTE_TOOL] = true;
-    Object.defineProperty(host, 'callTool', { configurable: true, writable: true, value: wrappedCallTool });
-  }
-}
 
 const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ spec }) => {
   useEffect(() => {
@@ -282,6 +101,7 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
     annotations: spec.annotations,
     async execute(args, options) {
       const started = performance.now();
+      let didMutate = false;
       const ctx: AgentDomainContext = {
         storage: storageService.storage,
         baseUrl: typeof window !== 'undefined' ? window.location.origin : '',
@@ -332,6 +152,7 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
         confirmDestructive: (req, signal) => requestAgentConfirmation(req, options, signal),
         confirmTimeoutMs: isAgentConfirmHostMounted() ? 25_000 : 1_500,
         onMutated: async (stores) => {
+          didMutate = true;
           invalidateSeedContent();
           await refreshPageSources().catch(() => {});
           await handleAgentStoresMutated(stores);
@@ -360,7 +181,11 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
         if (spec.name === 'wod_note_delete') {
           notifyScheduleChanged();
         }
-        await waitForUiCommit();
+        if (didMutate && (getActiveStreamBridge() || getActiveExplorerBridge() || getSurfaceBusy())) {
+          await waitForStreamSettle(2000, 0);
+        } else {
+          await waitForUiCommit();
+        }
         recordWebMcpToolInvocation({
           toolName: spec.name,
           timestamp: Date.now(),
@@ -419,65 +244,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
 
   useEffect(() => {
     if (typeof navigator !== 'undefined' && typeof document !== 'undefined') {
-      const docWithMc = document as Document & { modelContext?: unknown };
-      const navDescriptor = Object.getOwnPropertyDescriptor(navigator, 'modelContext');
-      const hasOwnNavMc = Boolean(navDescriptor);
-      // Avoid touching Navigator.prototype.modelContext directly on mount (Chrome deprecates
-      // reading navigator.modelContext in favor of document.modelContext).
-      if (docWithMc.modelContext && !('modelContext' in navigator)) {
-        try {
-          Object.defineProperty(navigator, 'modelContext', {
-            configurable: true,
-            enumerable: true,
-            get: () => docWithMc.modelContext,
-          });
-        } catch {
-          // Ignore non-configurable navigator realms
-        }
-      }
-      // WW-025: normalize executeTool call shapes on document.modelContext (and any
-      // explicitly provided own-property navigator.modelContext in test/host realms).
-      const docMc = docWithMc.modelContext;
-      const navMc = hasOwnNavMc ? (navigator as Navigator & { modelContext?: unknown }).modelContext : undefined;
-      installModelContextExecuteToolAdapter(docMc);
-      if (navMc && navMc !== docMc) installModelContextExecuteToolAdapter(navMc);
-
-      // WW-112: expose navigator.modelContextTesting bridge delegating to live navigator.modelContext.
-      const navTestingHolder = navigator as Navigator & {
-        modelContext?: ExecuteToolHost;
-        modelContextTesting?: unknown;
-      };
-      if ((navMc || docMc) && !navTestingHolder.modelContextTesting) {
-        try {
-          Object.defineProperty(navigator, 'modelContextTesting', {
-            configurable: true,
-            enumerable: true,
-            value: {
-              listTools: async () => {
-                const mc = navTestingHolder.modelContext;
-                if (mc && typeof mc.listTools === 'function') return mc.listTools();
-                if (mc && typeof mc.getTools === 'function') return mc.getTools();
-                return [];
-              },
-              executeTool: async (...args: unknown[]) => {
-                const mc = navTestingHolder.modelContext;
-                if (!mc || typeof mc.executeTool !== 'function') {
-                  throw new Error('navigator.modelContext.executeTool is unavailable');
-                }
-                return mc.executeTool(...args);
-              },
-              callTool: async (...args: unknown[]) => {
-                const mc = navTestingHolder.modelContext;
-                if (mc && typeof mc.callTool === 'function') return mc.callTool(...args);
-                if (mc && typeof mc.executeTool === 'function') return mc.executeTool(...args);
-                throw new Error('navigator.modelContext.callTool is unavailable');
-              },
-            },
-          });
-        } catch {
-          // Ignore non-configurable navigator realms
-        }
-      }
+      installModelContextBridge({ document, navigator });
       const unregisterUiSdk = registerTools(uiSdkAgent, { allow: () => true });
       return () => {
         unregisterUiSdk();
