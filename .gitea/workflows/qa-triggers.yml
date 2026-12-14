@@ -77,7 +77,7 @@ jobs:
           PY
 
   trigger-main-dogfood:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip gitea ci]') && !startsWith(github.event.head_commit.message, 'chore(sync):')
     runs-on: ubuntu-latest
     container:
       image: git.golos.casa/factory/runtime:latest
