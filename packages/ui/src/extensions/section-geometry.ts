@@ -39,10 +39,12 @@ class SectionGeometryPlugin {
   }
 
   update(update: ViewUpdate) {
-    if (update.docChanged) {
+    const sectionStateChanged =
+      update.startState.field(sectionField, false) !== update.state.field(sectionField, false);
+    if (update.docChanged || sectionStateChanged) {
       this.docVersion++;
     }
-    if (update.docChanged || update.geometryChanged || update.viewportChanged) {
+    if (update.docChanged || sectionStateChanged || update.geometryChanged || update.viewportChanged) {
       this.measure();
     }
   }

@@ -32,7 +32,7 @@ import { dayPath, notePath, playgroundPath, playgroundsPath, runPath } from '../
 import { useNav } from '../nav/NavContext'
 import { PageActions } from './shared/PageActions'
 import { useNotePageNav } from './shared/useNotePageNav'
-import { appendTimerBlock } from './shared/pageUtils'
+import { applyTimerBlockWithEditor } from './shared/pageUtils'
 import {
   NoteContextNav,
   noteOwnership,
@@ -296,7 +296,7 @@ export function PlaygroundNotePage({
         id: 'add-timer',
         label: 'Add timer',
         group: 'author' as const,
-        onRun: () => onChange(appendTimerBlock(content)),
+        onRun: () => applyTimerBlockWithEditor(content, onChange, runtimeNoteId),
       },
       {
         id: 'clone',

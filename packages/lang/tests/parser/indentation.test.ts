@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeWhiteboardEnterAction, isRoundsHeaderLine } from '../../src/index';
+import { computeWhiteboardEnterAction, isFenceDelimiterLine, isRoundsHeaderLine } from '../../src/index';
 
 function applyEnter(lineText: string, fromCol = lineText.length, toCol = fromCol, unit = '  ') {
   const action = computeWhiteboardEnterAction(lineText, fromCol, toCol, unit);
@@ -7,6 +7,37 @@ function applyEnter(lineText: string, fromCol = lineText.length, toCol = fromCol
   const cursorCol = action.replaceFromCol + action.cursorOffset;
   return { nextText, cursorCol, action };
 }
+
+describe('isFenceDelimiterLine', () => {
+  it('recognizes opening and closing backtick and tilde fences including indented fences', () => {
+    for (const line of [
+      '```',
+      '```time',
+      '```time:running',
+      '```log',
+      '  ```',
+      '    ```time',
+      '~~~time',
+      '~~~',
+    ]) {
+      expect(isFenceDelimiterLine(line), line).toBe(true);
+    }
+  });
+
+  it('rejects inline code spans, prose, and workout lines', () => {
+    for (const line of [
+      '```inline```',
+      '`code`',
+      '10:00 AMRAP',
+      '10 Push-ups',
+      '# Heading',
+      '',
+      '   ',
+    ]) {
+      expect(isFenceDelimiterLine(line), line).toBe(false);
+    }
+  });
+});
 
 describe('isRoundsHeaderLine', () => {
   it('recognizes parenthesized, inline, scheme, ladder, and keyword container headers', () => {
@@ -34,7 +65,7 @@ describe('isRoundsHeaderLine', () => {
     }
   });
 
-  it('excludes leaf lines, durations without container keywords, properties, headings, comments, and unclosed parens', () => {
+  it('excludes leaf lines, durations without container keywords, properties, headings, comments, fences, and unclosed parens', () => {
     for (const line of [
       '5x5 Back Squat @100kg',
       '(21-15-9) Thruster',
@@ -42,12 +73,15 @@ describe('isRoundsHeaderLine', () => {
       '10',
       '10 Air Squats',
       '10:00 Run',
+      '10:00',
       '(20s)',
       '(10 reps)',
       '* 1:00 Rest',
       'effort: Fran',
       '# Warmup',
       '// comment',
+      '```time',
+      '```',
       '(3',
       '',
     ]) {
@@ -75,7 +109,16 @@ describe('computeWhiteboardEnterAction', () => {
     expect(applyEnter('  10 Air Squats')).toMatchObject({ nextText: '  10 Air Squats\n  ', cursorCol: 18 });
     expect(applyEnter('    10 Air Squats')).toMatchObject({ nextText: '    10 Air Squats\n    ', cursorCol: 22 });
     expect(applyEnter('10 Air Squats')).toMatchObject({ nextText: '10 Air Squats\n', cursorCol: 14 });
+    expect(applyEnter('10:00')).toMatchObject({ nextText: '10:00\n', cursorCol: 6 });
     expect(applyEnter('10')).toMatchObject({ nextText: '10\n', cursorCol: 3 });
+  });
+
+  it('keeps opening and closing fence lines aligned at column 0 on Enter without inheriting indent', () => {
+    expect(applyEnter('```time')).toMatchObject({ nextText: '```time\n', cursorCol: 8 });
+    expect(applyEnter('  ```time')).toMatchObject({ nextText: '  ```time\n', cursorCol: 10 });
+    expect(applyEnter('```')).toMatchObject({ nextText: '```\n', cursorCol: 4 });
+    expect(applyEnter('  ```')).toMatchObject({ nextText: '```\n', cursorCol: 4 });
+    expect(applyEnter('    ```')).toMatchObject({ nextText: '```\n', cursorCol: 4 });
   });
 
   it('resets indentation to col 0 on blank indented lines (double-Enter) without touching col-0 blank lines', () => {

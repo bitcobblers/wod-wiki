@@ -226,4 +226,61 @@ describe('wodIndentKeymap', () => {
       view.destroy();
     }
   });
+
+  it('keeps multiline typing inside an unclosed ```time block aligned, auto-dedents closing ``` to col 0, and compiles a time section (WW-266)', () => {
+    const typeText = (view: EditorView, text: string) => {
+      for (const ch of text) {
+        const head = view.state.selection.main.head;
+        view.dispatch({
+          changes: { from: head, insert: ch },
+          selection: { anchor: head + ch.length },
+          userEvent: 'input.type',
+        });
+      }
+    };
+
+    const view = createPresetView('# Morning|');
+    try {
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(pressKey(view, 'Enter')).toBe(true);
+      typeText(view, '```time');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n|');
+
+      typeText(view, '10:00 AMRAP');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  |');
+
+      typeText(view, '10 Push-ups');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  |');
+
+      typeText(view, '15 Air Squats');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  15 Air Squats\n  |');
+
+      // Typing closing fence ``` on an indented body line snaps the fence to column 0.
+      typeText(view, '```');
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  15 Air Squats\n```|');
+
+      // Pressing Enter after the closing fence lands at column 0 with zero drift.
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  15 Air Squats\n```\n|');
+
+      const timeSections = view.state.field(sectionField).sections.filter((s) => s.type === 'time');
+      expect(timeSections).toHaveLength(1);
+    } finally {
+      view.destroy();
+    }
+  });
+
+  it('normalizes an already-indented closing fence back to column 0 on Enter so subsequent prose does not inherit indent', () => {
+    const view = createPresetView('```time\n(3)\n  10 Push-ups\n  ```|');
+    try {
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('```time\n(3)\n  10 Push-ups\n```\n|');
+    } finally {
+      view.destroy();
+    }
+  });
 });

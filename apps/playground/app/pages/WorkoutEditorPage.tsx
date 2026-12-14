@@ -59,7 +59,7 @@ import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
 import {
   INLINE_RUNTIME_CATEGORIES,
   NOTEBOOK_EXCLUDED_CATEGORIES,
-  appendTimerBlock,
+  applyTimerBlockWithEditor,
 } from './shared/pageUtils'
 
 export interface WorkoutEditorPageProps {
@@ -414,7 +414,7 @@ export function WorkoutEditorPage({
   const helpfulActions = useMemo(() => {
     const actions = isNotebookItem
       ? []
-      : [{ id: 'add-timer', label: 'Add timer', onRun: () => onChange(appendTimerBlock(effectiveContent)) }]
+      : [{ id: 'add-timer', label: 'Add timer', onRun: () => applyTimerBlockWithEditor(effectiveContent, onChange, canonicalNoteId) }]
     if (!firstWodBlock) return actions
     return [
       ...actions,
@@ -424,7 +424,7 @@ export function WorkoutEditorPage({
       ]),
       { id: 'open-in-playground', label: 'Open in playground', onRun: () => void openBlockInPlayground(firstWodBlock, navigate) },
     ]
-  }, [isNotebookItem, firstWodBlock, effectiveContent, hidePlanningCommands, handleScheduleBlock, navigate, onChange])
+  }, [isNotebookItem, firstWodBlock, effectiveContent, canonicalNoteId, hidePlanningCommands, handleScheduleBlock, navigate, onChange])
   useNotePageNav({
     content: effectiveContent,
     scriptBlocks,
