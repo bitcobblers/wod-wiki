@@ -191,4 +191,96 @@ describe('NotebookLandingHeader', () => {
     fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT))
     expect(onEdit).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps README editor mounted while async onSaveReadme is in flight and closes only after resolution', async () => {
+    let resolveSave: (() => void) | undefined
+    const onSaveReadme = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve
+        }),
+    )
+
+    render(
+      <NotebookLandingHeader
+        slug="journal"
+        title="Training Log"
+        isPublic={false}
+        caps={{
+          slug: 'journal',
+          isBuiltIn: true,
+          isSystem: false,
+          canEdit: true,
+          canDelete: false,
+          canTogglePublic: true,
+        }}
+        memberCount={1}
+        datedCount={1}
+        undatedCount={0}
+        overrideCount={0}
+        layout="cards"
+        onModeChange={vi.fn()}
+        onAddNote={vi.fn()}
+        onAddPage={vi.fn()}
+        onSaveReadme={onSaveReadme}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN))
+    const editor = screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR) as HTMLTextAreaElement
+    fireEvent.change(editor, { target: { value: 'Warm up before every session' } })
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN))
+
+    expect(onSaveReadme).toHaveBeenCalledWith('Warm up before every session')
+    expect(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toBeDefined()
+    expect((screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN) as HTMLButtonElement).disabled).toBe(true)
+
+    resolveSave?.()
+    await waitFor(() => {
+      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toBeNull()
+    })
+  })
+
+  it('keeps README editor open and preserves draft when onSaveReadme rejects', async () => {
+    const onSaveReadme = vi.fn().mockRejectedValue(new Error('Storage unavailable'))
+
+    render(
+      <NotebookLandingHeader
+        slug="journal"
+        title="Training Log"
+        isPublic={false}
+        caps={{
+          slug: 'journal',
+          isBuiltIn: true,
+          isSystem: false,
+          canEdit: true,
+          canDelete: false,
+          canTogglePublic: true,
+        }}
+        memberCount={1}
+        datedCount={1}
+        undatedCount={0}
+        overrideCount={0}
+        layout="cards"
+        onModeChange={vi.fn()}
+        onAddNote={vi.fn()}
+        onAddPage={vi.fn()}
+        onSaveReadme={onSaveReadme}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN))
+    const editor = screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR) as HTMLTextAreaElement
+    fireEvent.change(editor, { target: { value: 'Unsaved coaching notes' } })
+    fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN))
+
+    await waitFor(() => {
+      expect(onSaveReadme).toHaveBeenCalledWith('Unsaved coaching notes')
+      expect((screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN) as HTMLButtonElement).disabled).toBe(false)
+    })
+    expect((screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR) as HTMLTextAreaElement).value).toBe(
+      'Unsaved coaching notes',
+    )
+  })
 })
+

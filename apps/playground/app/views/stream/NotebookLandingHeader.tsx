@@ -120,6 +120,8 @@ export function NotebookLandingHeader({
     try {
       await onSaveReadme(readmeDraft)
       setEditingReadme(false)
+    } catch {
+      // Caller surfaces the error banner; keep the editor open so the user's draft is preserved.
     } finally {
       setSavingReadme(false)
     }

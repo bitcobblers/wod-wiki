@@ -224,6 +224,37 @@ describe('NotebookService (notes-store backed)', () => {
         await expect(service.delete('notebook/journal')).rejects.toThrow(/always present/);
     });
 
+    it('persists sequential metadata edit then README edit on built-in notebook/journal without stale-revision errors', async () => {
+        const metaUpdated = await service.update('notebook/journal', {
+            name: 'Training Log 2099',
+            description: 'Daily training notes',
+            icon: 'J',
+        });
+        expect(metaUpdated).toMatchObject({
+            id: 'notebook/journal',
+            slug: 'journal',
+            name: 'Training Log 2099',
+            description: 'Daily training notes',
+            origin: 'default',
+        });
+        const afterMeta = await store.getNote('notebook/journal');
+        expect(afterMeta?.sourceRevision).toBe(1);
+
+        const readmeUpdated = await service.update('notebook/journal', {
+            readme: 'Warm up before every session',
+        });
+        expect(readmeUpdated).toMatchObject({
+            id: 'notebook/journal',
+            slug: 'journal',
+            name: 'Training Log 2099',
+            description: 'Daily training notes',
+            origin: 'default',
+        });
+        const afterReadme = await store.getNote('notebook/journal');
+        expect(afterReadme?.sourceRevision).toBe(2);
+        expect(readLandingBody(afterReadme!)).toBe('Warm up before every session');
+    });
+
     it('ensureNotebooks recreates the custom landing independently, keeping other notebooks', async () => {
         const survivor = await service.create('Trip 2026');
         await service.ensureNotebooks();

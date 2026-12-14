@@ -2617,6 +2617,35 @@ describe('QueriableStreamView — query truth and retained state', () => {
       })
       expect(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeDefined()
       expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+
+      // Inline README edit persists to notebook/journal, renders immediately without flashing Add README, and survives remount
+      fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN))
+      fireEvent.change(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR), {
+        target: { value: 'Warm up before every session' },
+      })
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN))
+      })
+      await waitFor(() => {
+        expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toBeNull()
+        expect(screen.getByTestId('notebook-readme-note').textContent).toContain('Warm up before every session')
+      })
+      const persistedJournal = await storageService.getNote('notebook/journal')
+      expect(persistedJournal?.rawContent).toContain('Warm up before every session')
+      cleanup()
+
+      // Remounting /notebook/journal (hard reload equivalent) hydrates edited title, description, and README
+      render(
+        <MemoryRouter initialEntries={['/notebook/journal']}>
+          <QueriableStreamView profile={createNotebookProfile('journal')} queryEngine={emptyEngine} />
+        </MemoryRouter>,
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId(TEST_IDS.STREAM_PAGE_HEADING).textContent).toBe('Training Log')
+        expect(screen.getByTestId('notebook-readme-note').textContent).toContain('Warm up before every session')
+      })
+      expect(screen.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER).textContent).toContain('Daily sessions')
+      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
       cleanup()
 
       // 4. Other built-in notebooks (/notebook/playground) remain fixed-name and non-editable

@@ -84,9 +84,13 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     await app.wql.expectStreamExcludes('Playground');
 
     // Negation drops Coastal Runs 2099 while other notebook containers remain.
+    // Assert on notebook rows directly because StreamQueryBar renders the active
+    // `!notebook:coastal-runs-2099` filter pill using the human display title.
     await app.wql.queryStream('/notebooks', ':notebook{!notebook:coastal-runs-2099}');
-    await app.wql.expectStreamExcludes(NB_WQL);
     await app.wql.expectStreamContains('Playground');
+    await expect(
+      app.page.getByTestId(TEST_IDS.LIBRARY_ROW_NOTEBOOK).filter({ hasText: NB_WQL }),
+    ).toHaveCount(0);
 
     await app.notebooks.openLibrary();
     await app.notebooks.delete('coastal-runs-2099');
@@ -139,25 +143,27 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
       await expect(page.getByRole('heading', { level: 1, name: editedTitle })).toBeVisible({ timeout: 15_000 });
       await expect(header).toContainText(editedDesc);
 
-      // Edit README inline and verify persistence across hard reload
+      // Edit README inline and wait for the save transaction to commit (editor closes
+      // and rendered README note appears) before reloading.
       await page.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN).click();
       await page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR).fill(editedReadme);
       await page.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN).click();
-      await expect(header).toContainText(editedReadme);
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.getByTestId('notebook-readme-note')).toContainText(editedReadme, { timeout: 15_000 });
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await app.feeds.waitForReady();
       await expect(page).toHaveURL(/\/notebook\/journal$/);
       await expect(page.getByRole('heading', { level: 1, name: editedTitle })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER)).toContainText(editedDesc);
-      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER)).toContainText(editedReadme);
+      await expect(page.getByTestId('notebook-readme-note')).toContainText(editedReadme, { timeout: 15_000 });
       await expect(page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toHaveCount(0);
 
       // Verify /notebooks overflow exposes Edit and omits Delete for journal
       await app.notebooks.openLibrary();
       await app.wql.expectStreamContains(editedTitle);
       const journalRow = page
-        .getByTestId('library-row-notebook')
+        .getByTestId(TEST_IDS.LIBRARY_ROW_NOTEBOOK)
         .filter({ has: page.locator('a[href="/notebook/journal"]') })
         .first();
       await journalRow.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW).click();
@@ -191,6 +197,7 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
         await readmeBtn.click();
         await page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR).fill('');
         await page.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN).click();
+        await expect(page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toHaveCount(0, { timeout: 15_000 });
       }
     }
 
