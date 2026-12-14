@@ -10,15 +10,13 @@
  */
 import type { BlockIndexRow, Note } from '@/types/storage'
 import type { IEffort, RowsRun, RowsQueryResult } from '@bitcobblers/wod-wiki-wql'
-import { isNoteEditable, notebookOfItem, notebookOriginOfItem, notebooksOfItem, selectSplitSegmentEvents } from '@bitcobblers/wod-wiki-wql'
+import { computeRowsRunSummary, isNoteEditable, notebookOfItem, notebookOriginOfItem, notebooksOfItem } from '@bitcobblers/wod-wiki-wql'
 import {
-  createMetricOwnershipLedger,
   formatDurationMMSS,
   getNotebookCapabilities,
   isStructuralContainerEffort,
   resolveNoteOwnership,
   type EventRecord,
-  type IMetric,
   type NotePlacement,
   type ResolvedNoteOwnership,
   type StoredOutputStatement,
@@ -791,15 +789,6 @@ function classifyMetric(m: MetricLike) {
   return null
 }
 
-function isGroupedAnalyticsEvent(event: EventRecord, metric: MetricLike): boolean {
-  if (event.effortSlug) return true
-  const scope = event.summaryCoverage?.scope
-  if (scope === 'effort' || scope === 'partition') return true
-  const meta = metric.metadata
-  if (!meta) return false
-  return typeof meta.effortSlug === 'string' || (typeof meta.groupTags === 'object' && meta.groupTags !== null)
-}
-
 function formatMetricAmount(value: number): string {
   return Number.isInteger(value)
     ? value.toLocaleString()
@@ -807,113 +796,44 @@ function formatMetricAmount(value: number): string {
 }
 
 function extractRunMetrics(run: RowsRun) {
-  let minStart = Infinity
-  let maxEnd = -Infinity
-  let totalReps = 0
-  let segmentLoadTotal = 0
-  let segmentLoadUnit: string | undefined
-  let workoutVolume: { val: number; unit: string } | undefined
-  let workoutElapsedMs: number | undefined
-  let sessionLoadAu: number | undefined
-  let maxTis = 0
-  let segmentCount = 0
-  const effortSlugs = new Set<string>()
-  const splitSegmentSet = new Set(selectSplitSegmentEvents(run.events))
+  const summary = run.summary ?? computeRowsRunSummary(run)
 
+  const effortSlugs = new Set<string>()
   for (const event of run.events) {
-    const isNonStructuralSegment = splitSegmentSet.has(event)
-    if (isNonStructuralSegment) {
-      segmentCount++
-      if (event.timeSpan?.started != null) {
-        if (event.timeSpan.started < minStart) minStart = event.timeSpan.started
-        if (event.timeSpan.ended != null && event.timeSpan.ended > maxEnd) {
-          maxEnd = event.timeSpan.ended
-        }
-      }
-    }
     if (event.effortSlug && !isStructuralContainerEffort(event.effortSlug)) {
       effortSlugs.add(event.effortSlug)
     }
-    if (Array.isArray(event.metrics)) {
-      let eventExplicitVolume: { val: number; unit: string } | undefined
-      let eventLoad: { val: number; unit: string } | undefined
-      let eventReps = 0
-      let visibleMetrics: readonly MetricLike[]
-      try {
-        visibleMetrics = createMetricOwnershipLedger(event.metrics as unknown as readonly IMetric[]).visible() as readonly MetricLike[]
-      } catch {
-        visibleMetrics = event.metrics as MetricLike[]
-      }
-      for (const m of visibleMetrics) {
-        const classified = classifyMetric(m)
-        if (!classified) continue
-        if (classified.kind === 'sessionLoad') {
-          if (classified.val > 0) sessionLoadAu = classified.val
-        } else if (classified.kind === 'tis') {
-          if (classified.val > maxTis) maxTis = classified.val
-        } else if (event.outputType === 'analytics') {
-          if (classified.kind === 'volume' && classified.val > 0 && !isGroupedAnalyticsEvent(event, m)) {
-            workoutVolume = { val: classified.val, unit: classified.unit }
-          } else if (classified.kind === 'elapsed' && classified.val > 0 && !isGroupedAnalyticsEvent(event, m)) {
-            workoutElapsedMs = classified.val
-          }
-        } else if (isNonStructuralSegment) {
-          if (classified.kind === 'rep') {
-            totalReps += classified.val
-            eventReps += classified.val
-          } else if (classified.kind === 'volume' && classified.val > 0) {
-            eventExplicitVolume = { val: classified.val, unit: classified.unit }
-          } else if (classified.kind === 'load' && classified.val > 0) {
-            eventLoad = { val: classified.val, unit: classified.unit }
-          }
-        }
-      }
-      if (isNonStructuralSegment) {
-        if (eventExplicitVolume) {
-          segmentLoadTotal += eventExplicitVolume.val
-          segmentLoadUnit ??= eventExplicitVolume.unit
-        } else if (eventLoad && eventReps > 0) {
-          segmentLoadTotal += eventReps * eventLoad.val
-          segmentLoadUnit ??= eventLoad.unit
-        }
-      }
+  }
+  if (effortSlugs.size === 0 && summary.efforts?.length) {
+    for (const slug of summary.efforts) {
+      if (!isStructuralContainerEffort(slug)) effortSlugs.add(slug)
     }
   }
-  const authoritativeMs =
-    typeof run.durationMs === 'number' && Number.isFinite(run.durationMs) && run.durationMs > 0
-      ? run.durationMs
-      : undefined
-  const spanMs = (Number.isFinite(minStart) && Number.isFinite(maxEnd) && maxEnd > minStart)
-    ? maxEnd - minStart
+
+  const hasVolume =
+    typeof summary.totalVolume === 'number' &&
+    Number.isFinite(summary.totalVolume) &&
+    summary.totalVolume > 0
+  const resolvedVolumeUnit = hasVolume
+    ? (summary.volumeUnit ? (normalizeMassDisplayUnit(summary.volumeUnit) ?? summary.volumeUnit) : 'lbs')
     : undefined
-  const elapsedMs = authoritativeMs ?? workoutElapsedMs ?? spanMs
-
-  const summaryVolume =
-    typeof run.summary?.totalVolume === 'number' &&
-    Number.isFinite(run.summary.totalVolume) &&
-    run.summary.totalVolume > 0
-      ? { val: run.summary.totalVolume, unit: run.summary.volumeUnit ?? 'lbs' }
-      : undefined
-
-  const resolvedVolume =
-    workoutVolume ??
-    summaryVolume ??
-    (segmentLoadTotal > 0 ? { val: segmentLoadTotal, unit: segmentLoadUnit ?? 'lbs' } : undefined)
-
-  const summaryRpe = run.summary?.rpe
-  const summaryPrCount = run.summary?.prCount
-  const authoritativeElapsed = run.summary?.elapsedMs ?? elapsedMs
 
   return {
-    elapsedMs: authoritativeElapsed,
-    reps: totalReps > 0 ? totalReps : undefined,
-    loadLbs: resolvedVolume?.val,
-    volumeUnit: resolvedVolume?.unit,
-    sessionLoadAu,
-    tis: maxTis > 0 ? maxTis : undefined,
-    rpe: summaryRpe,
-    prCount: summaryPrCount,
-    segmentCount: segmentCount > 0 ? segmentCount : undefined,
+    elapsedMs: summary.elapsedMs > 0 ? summary.elapsedMs : undefined,
+    reps: summary.totalReps > 0 ? summary.totalReps : undefined,
+    loadLbs: hasVolume ? summary.totalVolume : undefined,
+    volumeUnit: resolvedVolumeUnit,
+    sessionLoadAu:
+      typeof summary.sessionLoad === 'number' && Number.isFinite(summary.sessionLoad) && summary.sessionLoad > 0
+        ? summary.sessionLoad
+        : undefined,
+    tis:
+      typeof summary.tis === 'number' && Number.isFinite(summary.tis) && summary.tis > 0
+        ? summary.tis
+        : undefined,
+    rpe: summary.rpe,
+    prCount: summary.prCount,
+    segmentCount: summary.splitCount > 0 ? summary.splitCount : undefined,
     effortSlugs: Array.from(effortSlugs),
   }
 }

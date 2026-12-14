@@ -78,6 +78,7 @@ import {
   buildDashboardDocument,
   defaultTokenValues,
   normalizeDashboardTitle,
+  validateDashboardTitle,
   setDashboardTokenValue,
   extractNoteWqlOverride,
   type DashboardWidget as ModelWidget,
@@ -246,11 +247,14 @@ export function DashboardViewPage() {
   const resolvedTitle = document?.title || source?.title || '';
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+  const [renameDirty, setRenameDirty] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const activeRenameError = renameError ?? (renameDirty ? validateDashboardTitle(renameValue) : null);
   const openRenameDialog = useCallback(() => {
     if (!source?.editable) return;
     setRenameValue(resolvedTitle);
+    setRenameDirty(false);
     setRenameError(null);
     setRenameOpen(true);
   }, [source?.editable, resolvedTitle]);
@@ -259,16 +263,19 @@ export function DashboardViewPage() {
     async (e: FormEvent) => {
       e.preventDefault();
       if (!source?.editable || !source.noteId || renaming) return;
-      const normalized = normalizeDashboardTitle(renameValue);
-      if (!normalized) {
-        setRenameError('Dashboard title cannot be empty.');
+      setRenameDirty(true);
+      const validationError = validateDashboardTitle(renameValue);
+      if (validationError) {
+        setRenameError(validationError);
         return;
       }
+      const normalized = normalizeDashboardTitle(renameValue);
       setRenaming(true);
       setRenameError(null);
       try {
         const renamed = await dashboardNotes.renameDashboard(source.noteId, normalized);
         setRenameOpen(false);
+        setRenameDirty(false);
         if (renamed.slug !== source.slug) {
           void navigate(dashboardViewPath(renamed.slug), { replace: true });
         } else {
@@ -879,7 +886,10 @@ export function DashboardViewPage() {
           onOpenChange={(open) => {
             if (!renaming) {
               setRenameOpen(open);
-              if (!open) setRenameError(null);
+              if (!open) {
+                setRenameDirty(false);
+                setRenameError(null);
+              }
             }
           }}
         >
@@ -903,17 +913,23 @@ export function DashboardViewPage() {
                   id="dashboard-rename-title-input"
                   type="text"
                   value={renameValue}
-                  onValueChange={setRenameValue}
+                  onValueChange={(val) => {
+                    setRenameValue(val);
+                    setRenameDirty(true);
+                    setRenameError(null);
+                  }}
                   disabled={renaming}
                   autoFocus
                   placeholder="Enter dashboard title…"
                   aria-label="Dashboard title"
+                  aria-invalid={activeRenameError ? true : undefined}
+                  aria-describedby={activeRenameError ? 'dashboard-rename-title-error' : undefined}
                   data-testid={TEST_IDS.DASHBOARD_RENAME_INPUT}
                 />
               </div>
-              {renameError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {renameError}
+              {activeRenameError && (
+                <p id="dashboard-rename-title-error" role="alert" className="text-sm text-destructive">
+                  {activeRenameError}
                 </p>
               )}
               <DialogFooter className="gap-2">
@@ -923,6 +939,7 @@ export function DashboardViewPage() {
                   disabled={renaming}
                   onClick={() => {
                     setRenameOpen(false);
+                    setRenameDirty(false);
                     setRenameError(null);
                   }}
                   data-testid={TEST_IDS.DASHBOARD_RENAME_CANCEL}

@@ -3255,4 +3255,21 @@ describe('QueriableStreamView — query truth and retained state', () => {
     expect(statusText).not.toContain('applied')
     expect(screen.queryByTestId('stream-query-filters')).toBeNull()
   })
+
+  it('WW-262: cold invalid URL query shows accurate default-results banner without duplicated parse text', async () => {
+    const { engine } = stubEngine((_q, onStages) => {
+      onStages?.({ selected: 2, matched: 2 })
+      return DATED_NOTE_ENTRIES
+    })
+    render(
+      <MemoryRouter initialEntries={['/notes?q=%3Anote%7Bbad']}>
+        <QueriableStreamView profile={NOTES_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    const alert = await waitFor(() => screen.getByTestId('stream-query-error'))
+    expect(alert.textContent).toContain('Invalid URL query — showing default results (Cannot parse ":note{bad"')
+    expect(alert.textContent).not.toContain('showing previous results')
+    expect(alert.textContent).not.toContain("Couldn't parse")
+  })
 })

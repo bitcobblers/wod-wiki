@@ -1333,6 +1333,8 @@ export function computeRowsRunSummary(
   let segVolumeUnit: string | undefined;
   let segDistance = 0;
   let segDistanceUnit: string | undefined;
+  let segTis: number | undefined;
+  let segSessionLoad: number | undefined;
   let roundsCompleted = 0;
   let blockContentId = events.find((e) => e.blockContentId)?.blockContentId;
 
@@ -1468,6 +1470,12 @@ export function computeRowsRunSummary(
         roundsCompleted = Math.max(roundsCompleted, effectiveRound);
       } else if (canon === 'calc.e1rm' || canon === 'e1rm') {
         rowE1rm = rowE1rm === undefined ? numericVal : Math.max(rowE1rm, numericVal);
+      } else if (canon === 'tis' || mType === 'tis') {
+        segTis = segTis === undefined ? numericVal : Math.max(segTis, numericVal);
+      } else if (canon === 'sessionLoad' || mType === 'sessionLoad' || mType === 'session-load') {
+        if (numericVal > 0) {
+          segSessionLoad = segSessionLoad === undefined ? numericVal : Math.max(segSessionLoad, numericVal);
+        }
       }
     }
 
@@ -1536,8 +1544,10 @@ export function computeRowsRunSummary(
   let groupedDistance: number | undefined;
   let groupedDistanceUnit: string | undefined;
   let storedReps: number | undefined;
-  let tis: number | undefined;
-  let sessionLoad: number | undefined;
+  let storedTis: number | undefined;
+  let groupedTis: number | undefined;
+  let storedSessionLoad: number | undefined;
+  let groupedSessionLoad: number | undefined;
   let summaryElapsedMs: number | undefined;
 
   // Prefer grain === 'summary' rows when present; otherwise fold legacy analytics rows once per metric key (WW-116).
@@ -1563,10 +1573,10 @@ export function computeRowsRunSummary(
         ? JSON.stringify(m.metadata.groupTags)
         : (typeof m.metadata?.effortSlug === 'string' ? m.metadata.effortSlug : (row.effortSlug ?? ''));
       const dedupeKey = `${canon}:${groupTags}`;
-      if ((canon === 'tis' || canon === 'sessionLoad' || canon === 'totalVolume' || canon === 'totalDistance') && seenSummaryKeys.has(dedupeKey)) {
+      if ((canon === 'tis' || canon === 'sessionLoad' || canon === 'session-load' || canon === 'totalVolume' || canon === 'totalDistance') && seenSummaryKeys.has(dedupeKey)) {
         continue;
       }
-      if (canon === 'tis' || canon === 'sessionLoad' || canon === 'totalVolume' || canon === 'totalDistance') {
+      if (canon === 'tis' || canon === 'sessionLoad' || canon === 'session-load' || canon === 'totalVolume' || canon === 'totalDistance') {
         seenSummaryKeys.add(dedupeKey);
       }
       if (canon === 'totalVolume' || canon === 'volume') {
@@ -1588,9 +1598,17 @@ export function computeRowsRunSummary(
       } else if (canon === 'totalReps' || canon === 'reps' || canon === 'rep') {
         storedReps = Math.max(storedReps ?? 0, m.value);
       } else if (canon === 'tis') {
-        tis = (tis ?? 0) + m.value;
-      } else if (canon === 'sessionLoad') {
-        sessionLoad = (sessionLoad ?? 0) + m.value;
+        if (metricIsGrouped) {
+          groupedTis = (groupedTis ?? 0) + m.value;
+        } else {
+          storedTis = (storedTis ?? 0) + m.value;
+        }
+      } else if (canon === 'sessionLoad' || canon === 'session-load') {
+        if (metricIsGrouped) {
+          groupedSessionLoad = (groupedSessionLoad ?? 0) + m.value;
+        } else {
+          storedSessionLoad = (storedSessionLoad ?? 0) + m.value;
+        }
       } else if (canon === 'elapsed' || canon === 'duration') {
         const ms = metricToMs(m) ?? 0;
         summaryElapsedMs = Math.max(summaryElapsedMs ?? 0, ms);
@@ -1606,6 +1624,8 @@ export function computeRowsRunSummary(
   const resolvedStoredVolumeUnit = storedVolume !== undefined ? storedVolumeUnit : groupedVolumeUnit;
   const resolvedStoredDistance = storedDistance ?? groupedDistance;
   const resolvedStoredDistanceUnit = storedDistance !== undefined ? storedDistanceUnit : groupedDistanceUnit;
+  const tis = storedTis ?? groupedTis ?? segTis;
+  const sessionLoad = storedSessionLoad ?? groupedSessionLoad ?? segSessionLoad;
 
   const elapsedMs =
     typeof run.durationMs === 'number' && Number.isFinite(run.durationMs) && run.durationMs > 0

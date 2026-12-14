@@ -13,6 +13,11 @@ export function normalizeDashboardTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ');
 }
 
+/** Validate a dashboard title, returning an inline error message when blank or null when valid. */
+export function validateDashboardTitle(title: string): string | null {
+  return normalizeDashboardTitle(title) ? null : 'Dashboard title cannot be empty.';
+}
+
 /** Resolve an optional dashboard title, falling back to DEFAULT_DASHBOARD_TITLE when blank. */
 export function resolveDashboardTitle(title?: string): string {
   const normalized = title ? normalizeDashboardTitle(title) : '';

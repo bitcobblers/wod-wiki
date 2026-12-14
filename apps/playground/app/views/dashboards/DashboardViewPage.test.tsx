@@ -600,16 +600,23 @@ describe('DashboardViewPage rename dashboard (WW-254)', () => {
     const input = within(dialog).getByTestId(TEST_IDS.DASHBOARD_RENAME_INPUT) as HTMLInputElement;
     expect(input.value).toBe('Stale Board');
 
-    // Blank / whitespace input disables submit and shows inline validation if submitted.
+    // Blank / whitespace input disables submit and immediately displays accessible inline validation.
     fireEvent.change(input, { target: { value: '   ' } });
     const submitBtn = within(dialog).getByTestId(TEST_IDS.DASHBOARD_RENAME_SUBMIT) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
+    const liveAlert = within(dialog).getByRole('alert');
+    expect(liveAlert.id).toBe('dashboard-rename-title-error');
+    expect(liveAlert.textContent).toContain('empty');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('dashboard-rename-title-error');
     fireEvent.submit(input.closest('form')!);
-    expect(within(dialog).getByRole('alert').textContent).toContain('empty');
     expect(renameDashboardCalls).toHaveLength(0);
 
-    // Valid title submits, persists, navigates to the new slug, and updates h1 + document.title.
+    // Valid title clears inline validation + ARIA error attributes, submits, persists, and navigates.
     fireEvent.change(input, { target: { value: 'Spring Volume Board' } });
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    expect(input.getAttribute('aria-describedby')).toBeNull();
     expect(submitBtn.disabled).toBe(false);
     fireEvent.click(submitBtn);
 
