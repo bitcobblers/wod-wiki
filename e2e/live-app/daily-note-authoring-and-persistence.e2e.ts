@@ -328,8 +328,8 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
 
     await app.journal.expectNotePersisted(`journal/${DATE_FENCE_TYPING}`, 'Post-workout notes');
     const saved = await getNoteContentByRouteId(page, `journal/${DATE_FENCE_TYPING}`);
-    expect(saved).toContain('```time\n10:00 AMRAP\n  10 Push-ups\n```\nPost-workout notes');
-    expect(saved).not.toMatch(/^\s+```/m);
+    expect(saved).toContain('\n```time\n10:00 AMRAP\n  10 Push-ups\n```\nPost-workout notes');
+    expect(saved).not.toMatch(/^[ \t]+```/m);
 
     // WW-261: programmatic fill of a valid ```time block compiles workoutBlockIds and renders underlines + Run
     await editor.click();
@@ -337,6 +337,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     await editor.fill('# Programmatic Fill\n\n```time\n5:00 EMOM\n12 Air Squats\n```\n');
     await page.keyboard.press('ControlOrMeta+s');
 
+    await app.journal.expectNotePersisted(`journal/${DATE_FENCE_TYPING}`, '5:00 EMOM');
     await expect
       .poll(async () => (await readWorkoutBlockIds(page)).length, { timeout: 10_000 })
       .toBeGreaterThanOrEqual(1);

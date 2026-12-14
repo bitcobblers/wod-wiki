@@ -283,4 +283,41 @@ describe('wodIndentKeymap', () => {
       view.destroy();
     }
   });
+
+  it('snaps closing ``` to column 0 from 4-space nested rounds indentation and leaves zero horizontal indent on any fence line', () => {
+    const typeText = (view: EditorView, text: string) => {
+      for (const ch of text) {
+        const head = view.state.selection.main.head;
+        view.dispatch({
+          changes: { from: head, insert: ch },
+          selection: { anchor: head + ch.length },
+          userEvent: 'input.type',
+        });
+      }
+    };
+
+    const view = createPresetView('# Fence Regression\n\n|');
+    try {
+      typeText(view, '```time');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      typeText(view, '(3)');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      typeText(view, '10:00 AMRAP');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      typeText(view, '10 Push-ups');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Fence Regression\n\n```time\n(3)\n  10:00 AMRAP\n    10 Push-ups\n    |');
+
+      typeText(view, '```');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      typeText(view, 'Post-workout notes');
+
+      const doc = view.state.doc.toString();
+      expect(doc).toBe('# Fence Regression\n\n```time\n(3)\n  10:00 AMRAP\n    10 Push-ups\n```\nPost-workout notes');
+      expect(doc).not.toMatch(/^[ \t]+```/m);
+      expect(view.state.field(sectionField).sections.filter((s) => s.type === 'time')).toHaveLength(1);
+    } finally {
+      view.destroy();
+    }
+  });
 });
