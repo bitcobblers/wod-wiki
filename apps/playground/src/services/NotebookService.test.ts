@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { NotebookService, CUSTOM_NOTEBOOK_ID, DEFAULTS_NOTEBOOK_ID } from './NotebookService';
+import { NotebookService, CUSTOM_NOTEBOOK_ID, DEFAULTS_NOTEBOOK_ID, readLandingBody } from './NotebookService';
 import { StorageService } from './storage/StorageService';
 import { InMemoryStorage } from './storage/InMemoryStorage';
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
@@ -160,18 +160,99 @@ describe('NotebookService (notes-store backed)', () => {
         expect(allNotebooks.some(nb => nb.slug === 'orphan-gym' && nb.origin === 'user')).toBe(true);
     });
 
-    it('update and delete reject reserved always-present slugs at the service boundary', async () => {
+    it('WW-176: allows editing built-in journal while keeping delete disabled and other built-ins non-editable', async () => {
         await service.ensureNotebooks();
-        for (const slug of ['journal', 'playground', 'defaults', 'custom', 'guides']) {
+
+        // Non-editable built-ins reject both update and delete
+        for (const slug of ['playground', 'defaults', 'custom', 'guides']) {
             await expect(service.update(`notebook/${slug}`, { name: 'Hijacked' }))
-                .rejects.toThrow(/always present/);
+                .rejects.toThrow(/fixed system name|cannot be renamed/i);
             await expect(service.delete(`notebook/${slug}`))
                 .rejects.toThrow(/always present/);
         }
         expect((await store.getNote(CUSTOM_NOTEBOOK_ID))?.title).toBe('Custom');
-        for (const slug of ['journal', 'playground', 'defaults', 'guides']) {
+        for (const slug of ['playground', 'defaults', 'guides']) {
             expect(await store.getNote(`notebook/${slug}`)).toBeUndefined();
         }
+
+        // Built-in journal rejects delete strictly
+        await expect(service.delete('notebook/journal')).rejects.toThrow(/always present/);
+
+        // Built-in journal allows editing title, description, icon, and README (upserting at PK notebook/journal)
+        const updated = await service.update('notebook/journal', {
+            name: 'Training Log',
+            description: 'Daily sessions and reflections',
+            icon: '🔥',
+            readme: '## Plan\nMove every day.',
+        });
+        expect(updated).toMatchObject({
+            id: 'notebook/journal',
+            slug: 'journal',
+            notebookId: 'notebook/journal',
+            name: 'Training Log',
+            description: 'Daily sessions and reflections',
+            icon: '🔥',
+            origin: 'default',
+        });
+
+        const stored = await store.getNote('notebook/journal');
+        expect(stored?.id).toBe('notebook/journal');
+        expect(stored?.notebookId).toBe('notebook/journal');
+        expect(stored?.seedOrigin).toBe('user');
+        expect(stored?.title).toBe('Training Log');
+        expect(readLandingBody(stored!)).toBe('## Plan\nMove every day.');
+
+        // getAllNotebooks & getNotebookBySlug surface the edited journal with origin: 'default'
+        const allNotebooks = await service.getAllNotebooks();
+        expect(allNotebooks.find((n) => n.slug === 'journal')).toMatchObject({
+            name: 'Training Log',
+            description: 'Daily sessions and reflections',
+            icon: '🔥',
+            origin: 'default',
+        });
+
+        // Preserves public flag and README on metadata-only update, and heals bare lowercase 'journal' -> 'Journal'
+        await store.saveNote({ ...stored!, public: true });
+        const healed = await service.update('notebook/journal', { name: 'journal', description: '', icon: '📓' });
+        expect(healed).toMatchObject({ name: 'Journal', description: '', icon: '📓', origin: 'default' });
+        const afterHeal = await store.getNote('notebook/journal');
+        expect(afterHeal?.public).toBe(true);
+        expect(afterHeal?.title).toBe('Journal');
+        expect(readLandingBody(afterHeal!)).toBe('## Plan\nMove every day.');
+
+        // Delete remains rejected even after landing note is persisted
+        await expect(service.delete('notebook/journal')).rejects.toThrow(/always present/);
+    });
+
+    it('persists sequential metadata edit then README edit on built-in notebook/journal without stale-revision errors', async () => {
+        const metaUpdated = await service.update('notebook/journal', {
+            name: 'Training Log 2099',
+            description: 'Daily training notes',
+            icon: 'J',
+        });
+        expect(metaUpdated).toMatchObject({
+            id: 'notebook/journal',
+            slug: 'journal',
+            name: 'Training Log 2099',
+            description: 'Daily training notes',
+            origin: 'default',
+        });
+        const afterMeta = await store.getNote('notebook/journal');
+        expect(afterMeta?.sourceRevision).toBe(1);
+
+        const readmeUpdated = await service.update('notebook/journal', {
+            readme: 'Warm up before every session',
+        });
+        expect(readmeUpdated).toMatchObject({
+            id: 'notebook/journal',
+            slug: 'journal',
+            name: 'Training Log 2099',
+            description: 'Daily training notes',
+            origin: 'default',
+        });
+        const afterReadme = await store.getNote('notebook/journal');
+        expect(afterReadme?.sourceRevision).toBe(2);
+        expect(readLandingBody(afterReadme!)).toBe('Warm up before every session');
     });
 
     it('ensureNotebooks recreates the custom landing independently, keeping other notebooks', async () => {

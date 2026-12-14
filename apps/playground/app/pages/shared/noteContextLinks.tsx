@@ -23,6 +23,7 @@ import {
   isNotebookLanding,
   notebookSlugFromId,
   orderPlacements,
+  resolveNotebookName,
   type NotebookLink,
   type NoteProvenance,
   type NoteRevision,
@@ -767,7 +768,7 @@ export function useNoteContextLinks({
         for (const n of notes) {
           if (isNotebookLanding(n)) {
             const slug = notebookSlugFromId(n.id)
-            if (n.title) notebookTitles.set(slug, n.title)
+            if (n.title) notebookTitles.set(slug, resolveNotebookName(slug, n.title))
           }
         }
 

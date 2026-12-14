@@ -84,9 +84,13 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     await app.wql.expectStreamExcludes('Playground');
 
     // Negation drops Coastal Runs 2099 while other notebook containers remain.
+    // Assert on notebook rows directly because StreamQueryBar renders the active
+    // `!notebook:coastal-runs-2099` filter pill using the human display title.
     await app.wql.queryStream('/notebooks', ':notebook{!notebook:coastal-runs-2099}');
-    await app.wql.expectStreamExcludes(NB_WQL);
     await app.wql.expectStreamContains('Playground');
+    await expect(
+      app.page.getByTestId(TEST_IDS.LIBRARY_ROW_NOTEBOOK).filter({ hasText: NB_WQL }),
+    ).toHaveCount(0);
 
     await app.notebooks.openLibrary();
     await app.notebooks.delete('coastal-runs-2099');
@@ -108,6 +112,95 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     await expect(recent).toContainText(nbName);
 
     await app.notebooks.delete(nbSlug);
+    app.assertCleanConsole();
+  });
+
+  test('built-in /notebook/journal allows editing metadata and README while keeping delete disabled (WW-176)', async ({ app }) => {
+    const { page } = app;
+    const editedTitle = 'Training Log 2099';
+    const editedDesc = 'Daily training notes';
+    const editedReadme = 'Warm up before every session';
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    try {
+      await app.notebooks.openNotebook('journal');
+      const header = page.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER);
+      await expect(header).toBeVisible({ timeout: 15_000 });
+      await expect(header).not.toContainText('Fixed name');
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeVisible();
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN)).toBeVisible();
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toHaveCount(0);
+
+      // Edit title and description from /notebook/journal
+      await page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT).click();
+      const dialog = page.locator('[role="dialog"]');
+      await dialog.getByPlaceholder('e.g., Morning Routines').fill(editedTitle);
+      await dialog.getByPlaceholder('A brief description of this notebook...').fill(editedDesc);
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect(page).toHaveURL(/\/notebook\/journal$/);
+      await expect(page.getByRole('heading', { level: 1, name: editedTitle })).toBeVisible({ timeout: 15_000 });
+      await expect(header).toContainText(editedDesc);
+
+      // Edit README inline and wait for the save transaction to commit (editor closes
+      // and rendered README note appears) before reloading.
+      await page.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN).click();
+      await page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR).fill(editedReadme);
+      await page.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN).click();
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.getByTestId('notebook-readme-note')).toContainText(editedReadme, { timeout: 15_000 });
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await app.feeds.waitForReady();
+      await expect(page).toHaveURL(/\/notebook\/journal$/);
+      await expect(page.getByRole('heading', { level: 1, name: editedTitle })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER)).toContainText(editedDesc);
+      await expect(page.getByTestId('notebook-readme-note')).toContainText(editedReadme, { timeout: 15_000 });
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toHaveCount(0);
+
+      // Verify /notebooks overflow exposes Edit and omits Delete for journal
+      await app.notebooks.openLibrary();
+      await app.wql.expectStreamContains(editedTitle);
+      const journalRow = page
+        .getByTestId(TEST_IDS.LIBRARY_ROW_NOTEBOOK)
+        .filter({ has: page.locator('a[href="/notebook/journal"]') })
+        .first();
+      await journalRow.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW).click();
+      await expect(page.getByTestId('notebook-edit-journal')).toBeVisible();
+      await expect(page.getByTestId('notebook-delete-journal')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+
+      // Non-editable built-in /notebook/playground stays immutable with Fixed name
+      await app.notebooks.openNotebook('playground');
+      const playgroundHeader = page.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER);
+      await expect(playgroundHeader).toBeVisible({ timeout: 15_000 });
+      await expect(playgroundHeader).toContainText('Fixed name');
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toHaveCount(0);
+      await expect(page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toHaveCount(0);
+    } finally {
+      // Restore default Journal metadata so subsequent specs see clean built-in state.
+      await app.notebooks.openNotebook('journal');
+      const editBtn = page.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT);
+      if (await editBtn.isVisible().catch(() => false)) {
+        await editBtn.click();
+        const restoreDialog = page.locator('[role="dialog"]');
+        await restoreDialog.getByPlaceholder('e.g., Morning Routines').fill('Journal');
+        await restoreDialog
+          .getByPlaceholder('A brief description of this notebook...')
+          .fill('Your dated training journal — daily entries and completed sessions.');
+        await restoreDialog.getByRole('button', { name: 'Save' }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Journal' })).toBeVisible({ timeout: 15_000 });
+      }
+      const readmeBtn = page.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN);
+      if (await readmeBtn.isVisible().catch(() => false)) {
+        await readmeBtn.click();
+        await page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR).fill('');
+        await page.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN).click();
+        await expect(page.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toHaveCount(0, { timeout: 15_000 });
+      }
+    }
+
     app.assertCleanConsole();
   });
 });

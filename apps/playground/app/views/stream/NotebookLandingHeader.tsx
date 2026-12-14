@@ -120,6 +120,8 @@ export function NotebookLandingHeader({
     try {
       await onSaveReadme(readmeDraft)
       setEditingReadme(false)
+    } catch {
+      // Caller surfaces the error banner; keep the editor open so the user's draft is preserved.
     } finally {
       setSavingReadme(false)
     }
@@ -161,7 +163,13 @@ export function NotebookLandingHeader({
             </h1>
             <Badge
               variant={visibilityVariant}
-              title={caps.isBuiltIn ? 'Built-in notebook — name and slug are fixed and cannot be renamed or deleted.' : undefined}
+              title={
+                caps.isBuiltIn
+                  ? caps.canEdit
+                    ? 'Built-in notebook — slug is fixed and cannot be deleted, but title, description, icon, and README can be edited.'
+                    : 'Built-in notebook — name and slug are fixed and cannot be renamed or deleted.'
+                  : undefined
+              }
               className="gap-1 font-mono text-[11px] uppercase tracking-wider"
             >
               {isPublic ? (
@@ -174,7 +182,7 @@ export function NotebookLandingHeader({
             <span className="font-mono text-xs text-muted-foreground">
               notebook/{slug}
             </span>
-            {caps.isBuiltIn && (
+            {caps.isBuiltIn && !caps.canEdit && (
               <span
                 className="text-xs text-muted-foreground/80"
                 title="Built-in notebooks keep a fixed name and cannot be renamed or deleted."

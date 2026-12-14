@@ -53,6 +53,7 @@ import {
   BUILTIN_NOTEBOOKS,
   getNotebookCapabilities,
   isSystemReadOnlyNotebook,
+  resolveNotebookName,
   toNotebookId,
   type NotebookCapabilities,
   type NotebookId,
@@ -1812,7 +1813,7 @@ export function QueriableStreamView({
         }
         return
       }
-      const name = builtinSpec?.name || regMatch?.name || landing?.title || catMatch?.label || cleanSlug
+      const name = resolveNotebookName(cleanSlug, regMatch?.name || landing?.title || catMatch?.label)
       registerNotebookTitle(notebookSlugParam, name)
       setResolvedNotebookTitle(name)
       const resolvedNbId = toNotebookId(regMatch?.notebookId ?? landing?.id ?? `notebook/${cleanSlug}`)
@@ -2211,8 +2212,13 @@ export function QueriableStreamView({
   const handleSaveNotebookReadme = useCallback(
     async (nextReadme: string) => {
       if (!activeNotebookMeta) return
+      const notebookId = activeNotebookMeta.notebookId
+      const trimmed = nextReadme.trim()
       try {
-        await notebookService.update(activeNotebookMeta.notebookId, { readme: nextReadme })
+        await notebookService.update(notebookId, { readme: nextReadme })
+        setActiveNotebookMeta((prev) =>
+          prev && prev.notebookId === notebookId ? { ...prev, readmeBody: trimmed } : prev,
+        )
         setSavedTick((t) => t + 1)
         toast({
           title: 'README saved',
@@ -2220,6 +2226,7 @@ export function QueriableStreamView({
         })
       } catch (err) {
         setActionError(err instanceof Error ? err.message : String(err))
+        throw err
       }
     },
     [activeNotebookMeta],

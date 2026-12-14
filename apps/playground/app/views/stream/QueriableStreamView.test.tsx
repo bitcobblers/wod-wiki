@@ -2079,11 +2079,11 @@ describe('QueriableStreamView — query truth and retained state', () => {
       )
 
       await waitFor(() => expect(screen.getByText('Open Prep')).toBeDefined())
-      // Built-in journal exposes Make Public (WW-128) but offers no edit/delete actions.
+      // Built-in journal exposes Make Public (WW-128) and Edit (WW-176) while keeping Delete disabled.
       const journalOverflow = screen.getByRole('button', { name: 'Actions for Journal' })
       fireEvent.click(journalOverflow)
       expect(screen.getByTestId('row-toggle-public-journal')).toBeDefined()
-      expect(screen.queryByTestId('notebook-edit-journal')).toBeNull()
+      expect(screen.getByTestId('notebook-edit-journal')).toBeDefined()
       expect(screen.queryByTestId('notebook-delete-journal')).toBeNull()
       fireEvent.click(journalOverflow)
 
@@ -2574,8 +2574,8 @@ describe('QueriableStreamView — query truth and retained state', () => {
       })
       cleanup()
 
-      // 3. Built-in default notebooks (/notebook/journal, /notebook/playground, /notebook/custom)
-      // expose Make Public / Make Private while keeping Edit & Delete gated (WW-128)
+      // 3. Built-in /notebook/journal exposes Make Public (WW-128) & Edit (WW-176) while keeping
+      // Delete strictly disabled and hiding 'Fixed name', and renders custom edited titles.
       render(
         <MemoryRouter initialEntries={['/notebook/journal']}>
           <QueriableStreamView profile={createNotebookProfile('journal')} queryEngine={emptyEngine} />
@@ -2583,15 +2583,81 @@ describe('QueriableStreamView — query truth and retained state', () => {
       )
       const journalToggle = await waitFor(() => screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_TOGGLE_PUBLIC))
       expect(journalToggle.textContent).toContain('Make Public')
-      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeNull()
+      expect(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeDefined()
       expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
-      expect(screen.getByText(/Fixed name/i)).toBeDefined()
+      expect(screen.queryByText(/Fixed name/i)).toBeNull()
       await act(async () => {
         fireEvent.click(journalToggle)
       })
       await waitFor(() => {
         expect(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_TOGGLE_PUBLIC).textContent).toContain('Make Private')
       })
+      cleanup()
+
+      // Custom edited Journal title resolves cleanly into the /notebook/journal header
+      await storageService.saveNote({
+        id: 'notebook/journal',
+        title: 'Training Log',
+        rawContent: '---\ndescription: "Daily sessions"\nicon: "🔥"\n---\n\n# Training Log\n',
+        blocks: {},
+        createdAt: Date.now(),
+        sourceRevision: 2,
+        type: 'note',
+        notebookId: 'notebook/journal',
+        seedOrigin: 'user',
+        public: true,
+      })
+      render(
+        <MemoryRouter initialEntries={['/notebook/journal']}>
+          <QueriableStreamView profile={createNotebookProfile('journal')} queryEngine={emptyEngine} />
+        </MemoryRouter>,
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId(TEST_IDS.STREAM_PAGE_HEADING).textContent).toBe('Training Log')
+      })
+      expect(screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeDefined()
+      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+
+      // Inline README edit persists to notebook/journal, renders immediately without flashing Add README, and survives remount
+      fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDIT_BTN))
+      fireEvent.change(screen.getByTestId(TEST_IDS.NOTEBOOK_README_EDITOR), {
+        target: { value: 'Warm up before every session' },
+      })
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(TEST_IDS.NOTEBOOK_README_SAVE_BTN))
+      })
+      await waitFor(() => {
+        expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_README_EDITOR)).toBeNull()
+        expect(screen.getByTestId('notebook-readme-note').textContent).toContain('Warm up before every session')
+      })
+      const persistedJournal = await storageService.getNote('notebook/journal')
+      expect(persistedJournal?.rawContent).toContain('Warm up before every session')
+      cleanup()
+
+      // Remounting /notebook/journal (hard reload equivalent) hydrates edited title, description, and README
+      render(
+        <MemoryRouter initialEntries={['/notebook/journal']}>
+          <QueriableStreamView profile={createNotebookProfile('journal')} queryEngine={emptyEngine} />
+        </MemoryRouter>,
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId(TEST_IDS.STREAM_PAGE_HEADING).textContent).toBe('Training Log')
+        expect(screen.getByTestId('notebook-readme-note').textContent).toContain('Warm up before every session')
+      })
+      expect(screen.getByTestId(TEST_IDS.NOTEBOOK_LANDING_HEADER).textContent).toContain('Daily sessions')
+      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+      cleanup()
+
+      // 4. Other built-in notebooks (/notebook/playground) remain fixed-name and non-editable
+      render(
+        <MemoryRouter initialEntries={['/notebook/playground']}>
+          <QueriableStreamView profile={createNotebookProfile('playground')} queryEngine={emptyEngine} />
+        </MemoryRouter>,
+      )
+      await waitFor(() => screen.getByTestId(TEST_IDS.NOTEBOOK_DETAIL_TOGGLE_PUBLIC))
+      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_EDIT)).toBeNull()
+      expect(screen.queryByTestId(TEST_IDS.NOTEBOOK_DETAIL_DELETE)).toBeNull()
+      expect(screen.getByText(/Fixed name/i)).toBeDefined()
     } finally {
       clearResolvedNotebookTitles()
       resetStorageForTesting()

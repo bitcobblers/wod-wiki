@@ -1,5 +1,5 @@
 import {
-  BUILTIN_NOTEBOOKS,
+  resolveNotebookName,
   type EventRecord,
   type Note,
   type Page,
@@ -245,14 +245,13 @@ export function buildQueryServiceStoresFromStorage(
           const res = options.isNotebookSubscribed(feedId, chunkId);
           subscribed = typeof res === 'boolean' ? res : Boolean(await res);
         }
-        const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
         rows.push({
           id: notebookId,
           feedId,
           feedLabel: feedSourceId ?? 'Yours (Local)',
           chunkId,
           slug,
-          label: builtin ? builtin.name : (landing?.title ?? slug),
+          label: resolveNotebookName(slug, landing?.title),
           count,
           subscribed,
           installed: true,
