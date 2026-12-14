@@ -57,7 +57,7 @@ export interface NotebookSummary {
   availabilityLabel?: 'WQL Ready · Lazy Body' | 'Offline Ready';
 }
 
-export function resolveNotebookAvailabilityLabel(opts: {
+function resolveNotebookAvailabilityLabel(opts: {
   subscribed?: boolean;
   offlineReady?: boolean;
 }): 'WQL Ready · Lazy Body' | 'Offline Ready' | undefined {
@@ -67,7 +67,7 @@ export function resolveNotebookAvailabilityLabel(opts: {
 
 export type NotebookSort = 'updated' | 'name' | 'size';
 
-export interface NotebookFilter {
+interface NotebookFilter {
   /** Case-insensitive substring over label + description. */
   text?: string;
   /** Filter by specific feed id; undefined = all feeds. */
@@ -186,7 +186,7 @@ export function buildNotebookCatalog(
 /** One feed with the notebooks it publishes — the library section's unit:
  *  the feed imports and subscribes as a whole, its notebooks are what a
  *  Subscribe brings. */
-export interface NotebookGroup {
+interface NotebookGroup {
   /** Absent for locally discovered content no registered feed claims. */
   feed?: FeedSource;
   label: string;
@@ -257,7 +257,7 @@ export interface FeedSummary {
   href: string;
 }
 
-export interface FeedFilter {
+interface FeedFilter {
   /** Case-insensitive substring over the feed AND its notebooks. */
   text?: string;
   /** Filter by specific feed id; undefined = all feeds. */

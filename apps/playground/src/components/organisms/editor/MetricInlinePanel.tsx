@@ -71,6 +71,7 @@ import {
 import { WhiteboardInspectorPopover } from "@/components/organisms/editor/whiteboard-inspector/WhiteboardInspectorPopover";
 import { TEST_IDS } from "@/lib/testIds";
 import { cn } from "@/lib/utils";
+import { areCursorFocusEqual, arePanelPositionsEqual } from "./editorSyncGuard";
 
 interface MetricStyle {
   label: string;
@@ -387,16 +388,16 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
   const update = useCallback(() => {
     if (!view || hidden) {
       prevBelowLineRef.current = undefined;
-      setFocus(null);
-      setPos(null);
+      setFocus((prev) => (prev === null ? prev : null));
+      setPos((prev) => (prev === null ? prev : null));
       return;
     }
 
     const nextFocus = (getCursorFocusStateProp ?? getCursorFocusState)(view.state);
-    setFocus(nextFocus);
+    setFocus((prev) => (areCursorFocusEqual(prev, nextFocus) ? prev : nextFocus));
     const nextPos = nextFocus ? computePosition(view, nextFocus, prevBelowLineRef.current) : null;
     prevBelowLineRef.current = nextPos?.belowLine;
-    setPos(nextPos);
+    setPos((prev) => (arePanelPositionsEqual(prev, nextPos) ? prev : nextPos));
   }, [view, getCursorFocusStateProp, hidden]);
 
   useEffect(() => {
@@ -405,10 +406,20 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
 
   useEffect(() => {
     if (!view || hidden) return;
-    const handler = () => update();
+    let rafId: number | null = null;
+    const handler = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        update();
+      });
+    };
     window.addEventListener("scroll", handler, true);
     window.addEventListener("resize", handler, true);
     return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
       window.removeEventListener("scroll", handler, true);
       window.removeEventListener("resize", handler, true);
     };
@@ -645,6 +656,15 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
   // leaves a non-blank line without parsed metrics before retyping finishes.
   const rawHasPositive =
     rawLine.visibleMetrics.length > 0 || rawLine.refs.length > 0 || rawLine.tagRefs.length > 0;
+  const rawPositiveSig = [
+    rawLine.lineKey,
+    rawLine.lineText,
+    rawHasPositive ? "1" : "0",
+    rawLine.visibleMetrics.length,
+    rawLine.tokens.length,
+    rawLine.refs.length,
+    rawLine.tagRefs.length,
+  ].join("\u001f");
   useEffect(() => {
     if (!rawLine.lineKey || rawHasPositive || rawLine.lineText.trim() === "") {
       if (rawLine.lineKey && rawHasPositive) {
@@ -658,23 +678,24 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
       } else if (!rawLine.lineKey || rawLine.lineText.trim() === "") {
         lastPositiveRef.current = null;
       }
-      setHeldPositive(null);
+      setHeldPositive((prev) => (prev === null ? prev : null));
       return;
     }
 
     const prevPos = lastPositiveRef.current;
     if (!prevPos || prevPos.lineKey !== rawLine.lineKey) {
-      setHeldPositive(null);
+      setHeldPositive((prev) => (prev === null ? prev : null));
       return;
     }
 
-    setHeldPositive(prevPos);
+    setHeldPositive((prev) => (prev === prevPos ? prev : prevPos));
     const timer = setTimeout(() => {
       lastPositiveRef.current = null;
-      setHeldPositive(null);
+      setHeldPositive((prev) => (prev === null ? prev : null));
     }, 220);
     return () => clearTimeout(timer);
-  }, [rawLine.lineKey, rawLine.lineText, rawHasPositive, rawLine.visibleMetrics, rawLine.tokens, rawLine.refs, rawLine.tagRefs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rawPositiveSig captures line identity/text/chip presence without churning on fresh array refs
+  }, [rawPositiveSig]);
 
   const compStatus =
     view?.state && typeof view.state.field === "function"

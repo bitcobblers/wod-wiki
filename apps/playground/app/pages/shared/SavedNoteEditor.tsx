@@ -6,7 +6,7 @@ import { useNoteDraft } from '../../hooks/useNoteDraft';
 import type { CapturedRun } from '@/services/runCapture';
 import type { ScriptBlock } from '@/components/Editor/types';
 
-export interface SavedNoteEditorProps extends Omit<NoteEditorProps, 'value' | 'onChange' | 'noteBlocks' | 'sourceRevision'> {
+interface SavedNoteEditorProps extends Omit<NoteEditorProps, 'value' | 'onChange' | 'noteBlocks' | 'sourceRevision'> {
   entry: HistoryRecord;
   onChange: (rawContent: string) => void;
   registerRun?: (start: ((block: ScriptBlock, resultId: string) => Promise<CapturedRun>) | null) => void;

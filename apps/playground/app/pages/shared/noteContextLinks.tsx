@@ -112,7 +112,7 @@ export interface ContextNoteLink {
   filterLabel?: string
 }
 
-export interface NoteContextData {
+interface NoteContextData {
   /** Notebooks/collections this note belongs to (1-part → `/notebook/:slug`). */
   collections?: ContextNoteLink[]
   /** Scheduled journal dates for this note (1-part → `/day/:date`). */
@@ -158,9 +158,9 @@ export const MAX_RELATED = 5
 // ── Source-aware ownership ───────────────────────────────────────────────────
 
 /** L1 zone ids that exist in the nav tree. */
-export type NoteZone = 'journal' | 'notebooks' | 'pages' | 'feeds' | 'efforts' | 'equipment' | null
+type NoteZone = 'journal' | 'notebooks' | 'pages' | 'feeds' | 'efforts' | 'equipment' | null
 
-export interface NoteOwnership {
+interface NoteOwnership {
   /** L1 zone id to light on the canonical /note/:id route (guarded against the tree). */
   zone: NoteZone
   /** Owning-list link ("Up") derived from the note's source; null when unknown. */
@@ -620,7 +620,7 @@ function liveFacetsToLinks(live: LiveNoteFacets): Pick<NoteContextData, 'tags' |
 
 // ── Data hook ────────────────────────────────────────────────────────────────
 
-export interface UseNoteContextLinksOptions {
+interface UseNoteContextLinksOptions {
   noteId: string
   /** sourceNote stamps journal copies may carry for this note. */
   stamps: string[]
@@ -827,7 +827,7 @@ export function useNoteContextLinks({
 
 // ── L3 Connections registration ──────────────────────────────────────────────
 
-export type PartialNoteContextData = Pick<NoteContextData, 'efforts' | 'related' | 'backlinks'> &
+type PartialNoteContextData = Pick<NoteContextData, 'efforts' | 'related' | 'backlinks'> &
   Partial<
     Pick<
       NoteContextData,
@@ -835,7 +835,7 @@ export type PartialNoteContextData = Pick<NoteContextData, 'efforts' | 'related'
     >
   >
 
-export interface NoteContextSpecOptions {
+interface NoteContextSpecOptions {
   data: PartialNoteContextData
   /** Owning-list link ("Up") — first section when present. */
   up?: ContextNoteLink | null
@@ -1045,7 +1045,7 @@ export function buildNoteContextSpec({
   return spec
 }
 
-export interface NoteContextNavProps extends NoteContextSpecOptions {}
+interface NoteContextNavProps extends NoteContextSpecOptions {}
 
 /** Publishes the note's relationships directly into L3 Connections via
  *  `setL3Connections` so L2 stays steady as Zone Places + Saved Views. */
@@ -1183,7 +1183,7 @@ export function useNotebookEntryDates(slug: string): Set<string> {
 
 // ── Distributed Notes: Lazy Body Offline Recovery & Version Continuity ────────
 
-export interface LazyBodyCandidate {
+interface LazyBodyCandidate {
   id?: string;
   title?: string;
   rawContent?: string;
@@ -1242,7 +1242,7 @@ export function needsLazyBodyHydration(note: LazyBodyCandidate | null | undefine
   return isLazyBodyStale(note)
 }
 
-export interface IndexedSummaryMetricLine {
+interface IndexedSummaryMetricLine {
   id: string
   label: string
   metrics: string[]

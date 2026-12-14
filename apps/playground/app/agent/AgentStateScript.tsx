@@ -4,8 +4,10 @@ import {
   useActiveEditorBridge,
   useActiveExplorerBridge,
   useActiveResultsBridge,
+  useActiveSettingsBridge,
   useActiveStreamBridge,
   useSurfaceBusy,
+  type SettingsIntrospectionSnapshot,
 } from '@/agent/surfaceBridges';
 import { getClockSnapshot, subscribeClock } from '@/clock/clockCommands';
 import { useFeedImportPending, useFeedReadiness } from '@/services/feed/feedReadiness';
@@ -36,6 +38,8 @@ export interface AgentViewState {
   stream: {
     route: string;
     query: string;
+    draftQuery?: string;
+    queryError?: string;
     defaultQuery: string;
     layout: string;
     availableLayouts: string[];
@@ -69,6 +73,7 @@ export interface AgentViewState {
     sourceDrawerOpen: boolean;
     addToDashboardOpen: boolean;
   } | null;
+  settings: SettingsIntrospectionSnapshot | null;
   pendingConfirmation: {
     action: string;
     targetId: string;
@@ -80,7 +85,7 @@ export interface AgentViewState {
 /**
  * Layer 2 deterministic page-state projection:
  * Exposes structured route, readiness, unbatched stream summary, active editor
- * metadata, and live clock snapshot in `<script id="agent-view-state" type="application/json">`
+ * metadata, settings state, and live clock snapshot in `<script id="agent-view-state" type="application/json">`
  * so browser agents without WebMCP never have to scrape virtualized/batched DOM rows.
  */
 export const AgentStateScript: React.FC = () => {
@@ -93,6 +98,7 @@ export const AgentStateScript: React.FC = () => {
   const streamResults = useStreamResults();
   const editorBridge = useActiveEditorBridge();
   const resultsBridge = useActiveResultsBridge();
+  const settingsBridge = useActiveSettingsBridge();
   const pendingConfirmation = usePendingAgentConfirmation();
   const clockSnapshot = useSyncExternalStore(subscribeClock, getClockSnapshot, () => null);
 
@@ -120,6 +126,8 @@ export const AgentStateScript: React.FC = () => {
         ? {
             route: streamBridge.route,
             query: streamBridge.query,
+            ...(streamBridge.draftQuery !== undefined ? { draftQuery: streamBridge.draftQuery } : {}),
+            ...(streamBridge.queryError ? { queryError: streamBridge.queryError } : {}),
             defaultQuery: streamBridge.defaultQuery,
             layout: streamBridge.layout,
             availableLayouts: streamBridge.availableLayouts,
@@ -169,6 +177,7 @@ export const AgentStateScript: React.FC = () => {
             addToDashboardOpen: resultsBridge.addToDashboardOpen,
           }
         : null,
+      settings: settingsBridge ? settingsBridge.getSnapshot() : null,
       pendingConfirmation: pendingConfirmation
         ? {
             action: pendingConfirmation.action,
@@ -192,6 +201,7 @@ export const AgentStateScript: React.FC = () => {
     streamResults,
     editorBridge,
     resultsBridge,
+    settingsBridge,
     pendingConfirmation,
     clockSnapshot,
   ]);

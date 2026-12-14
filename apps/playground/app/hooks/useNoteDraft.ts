@@ -83,30 +83,49 @@ export function useNoteDraft({
     blocks: committed.blocks,
     sourceRevision: committed.sourceRevision,
   });
-  const savedSnapshotRef = useRef<EditorIdentitySnapshot | null>(null);
+  const savedSnapshotRef = useRef<EditorIdentitySnapshot | null>(
+    initialRevision > 0 ? draftRef.current : null,
+  );
   const metadataRef = useRef(metadata);
   metadataRef.current = metadata;
   const onExternalChangeRef = useRef(onExternalChange);
   onExternalChangeRef.current = onExternalChange;
   const onSavedRecordRef = useRef(onSavedRecord);
   onSavedRecordRef.current = onSavedRecord;
-  const loadedNoteIdRef = useRef<string | null>(null);
+  const loadedNoteIdRef = useRef<string | null>(initialRevision > 0 ? noteId : null);
 
-  // When a note finishes loading, install its source and blocks once
-  if (loadedNoteIdRef.current !== noteId && initialRevision > 0) {
-    loadedNoteIdRef.current = noteId;
-    committedRevisionRef.current = initialRevision;
-    draftRef.current = { rawContent: initialContent, blocks: initialBlocks, sourceRevision: initialRevision };
-    savedSnapshotRef.current = draftRef.current;
-    setCommitted({ blocks: initialBlocks, sourceRevision: initialRevision });
-  }
+  // When a note finishes loading or switches to a different noteId, install its source and blocks once
+  useEffect(() => {
+    if (loadedNoteIdRef.current !== noteId && initialRevision > 0) {
+      loadedNoteIdRef.current = noteId;
+      committedRevisionRef.current = initialRevision;
+      const loaded: EditorIdentitySnapshot = {
+        rawContent: initialContent,
+        blocks: initialBlocks,
+        sourceRevision: initialRevision,
+      };
+      draftRef.current = loaded;
+      savedSnapshotRef.current = loaded;
+      setCommitted((prev) =>
+        prev.sourceRevision === initialRevision && areBlocksEqual(prev.blocks, initialBlocks)
+          ? prev
+          : { blocks: initialBlocks, sourceRevision: initialRevision },
+      );
+    }
+  }, [noteId, initialContent, initialBlocks, initialRevision]);
 
   const accept = useCallback((saved: EditorIdentitySnapshot) => {
     committedRevisionRef.current = saved.sourceRevision;
     savedSnapshotRef.current = saved;
     const draft = draftRef.current;
     const sameDraft = draft.rawContent === saved.rawContent && areBlocksEqual(draft.blocks, saved.blocks);
-    setCommitted(prev => ({ blocks: sameDraft ? saved.blocks : prev.blocks, sourceRevision: saved.sourceRevision }));
+    setCommitted((prev) => {
+      const nextBlocks = sameDraft ? saved.blocks : prev.blocks;
+      if (prev.sourceRevision === saved.sourceRevision && areBlocksEqual(prev.blocks, nextBlocks)) {
+        return prev;
+      }
+      return { blocks: nextBlocks, sourceRevision: saved.sourceRevision };
+    });
     onSavedRecordRef.current?.(saved);
   }, []);
 
@@ -321,6 +340,14 @@ export function useNoteDraft({
     clearStagedNoteSave(noteId);
   }, [saves.cancel, noteId]);
 
+  const stageCurrentDraft = useCallback((): void => {
+    const draft = draftRef.current;
+    const saved = savedSnapshotRef.current;
+    if (!draft) return;
+    if (saved && saved.rawContent === draft.rawContent && areBlocksEqual(saved.blocks, draft.blocks)) return;
+    stageDirtyDraft(draft);
+  }, [stageDirtyDraft]);
+
   return {
     content: restoredContent ?? draftRef.current.rawContent,
     committedBlocks: committed.blocks,
@@ -330,6 +357,7 @@ export function useNoteDraft({
     saveError: actionError ?? (saves.error ? `Save failed. ${saves.error instanceof Error ? saves.error.message : String(saves.error)} Your draft is kept. Retry saving.` : null),
     flush,
     cancel,
+    stageCurrentDraft,
     onLineChange: saves.onLineChange,
     onBlur: saves.onBlur,
     onIdentityChange,

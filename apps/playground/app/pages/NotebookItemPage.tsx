@@ -47,6 +47,7 @@ import { enqueueLazyBodySync } from '@/services/feed/lazySyncQueue';
 import { useCastTransport } from '@/contexts/CastTransportContext';
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent';
 import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices';
+import { resolveNotebookDisplayTitle } from '@/lib/notebookTitleStore';
 import { createJournalNoteFromWorkout } from '../services/journalWorkout';
 import { pendingRuntimes } from '../runtimeStore';
 import { dayPath, notePath, runPath } from '../lib/routes';
@@ -422,7 +423,7 @@ export function NotebookItemPage({
         workoutName: displayTitle,
         category: slug,
         sourceNoteId: runTargetId,
-        sourceNoteLabel: ownershipMeta.feedLabel ?? slug,
+        sourceNoteLabel: ownershipMeta.feedLabel ?? resolveNotebookDisplayTitle(slug),
         sourceNotePath: itemPath,
         wodContent: block.content,
         resolveRemoteWorkout: buildRemoteResolver(),
@@ -453,7 +454,7 @@ export function NotebookItemPage({
         workoutName: displayTitle,
         category: slug,
         sourceNoteId: runTargetId,
-        sourceNoteLabel: ownershipMeta.feedLabel ?? slug,
+        sourceNoteLabel: ownershipMeta.feedLabel ?? resolveNotebookDisplayTitle(slug),
         sourceNotePath: itemPath,
         wodContent: block.content,
         date: date,

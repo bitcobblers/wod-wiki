@@ -7,6 +7,14 @@ import { patchFrontmatterProperty } from "@bitcobblers/wod-wiki-core";
 import { EFFORT_DISCIPLINES } from "@bitcobblers/wod-wiki-lang";
 import { sectionField } from "./section-state";
 import { SuggestionPanel } from "./frontmatter-suggestions";
+import {
+  createFrontmatterChipElement,
+  isAliasProperty,
+  isTagProperty,
+  resolveFrontmatterChips,
+  TAG_CATEGORY_SUMMARY_KEYS,
+  type FrontmatterChipModel,
+} from "./frontmatter-chips";
 
 // ponytail: flat scalar and string-list properties with inline commit; add schema types / drag-to-reorder when multi-type nested schemas are required.
 export interface FrontmatterCatalogEntry {
@@ -188,24 +196,6 @@ function attachExternalCommitFlush(root: HTMLElement): void {
   };
   document.addEventListener("pointerdown", onPointerDown, true);
   widgetCleanup.get(root)?.push(() => document.removeEventListener("pointerdown", onPointerDown, true));
-}
-
-const TAG_CATEGORY_SUMMARY_KEYS: Record<string, true> = {
-  tag: true,
-  tags: true,
-  category: true,
-  domain: true,
-  format: true,
-  quality: true,
-  intent: true,
-  discipline: true,
-  intensity: true,
-  intensitytier: true,
-  sound: true,
-};
-
-function isTagProperty(key: string): boolean {
-  return ["tag", "tags", "category"].includes(key.trim().toLowerCase());
 }
 
 /**
@@ -1137,68 +1127,6 @@ function createCloseIcon(size: "sm" | "md" = "md"): SVGElement {
   return svg;
 }
 
-function isAliasProperty(key: string): boolean {
-  return ["alias", "aliases"].includes(key.trim().toLowerCase());
-}
-
-/**
- * True when an alias chip's resolved destination points back to the current
- * definition document itself (a self-linking no-op, WW-071).
- */
-function isSelfReferenceHref(
-  docKind: DefinitionKind | undefined,
-  meta: ParsedFrontmatter['meta'] | undefined,
-  matchSlug: string,
-  href: string,
-  referenceProvider: FrontmatterReferenceProvider,
-): boolean {
-  const normMatch = matchSlug.trim().toLowerCase();
-  if (meta) {
-    const metaSlug = typeof meta.slug === "string" ? meta.slug.trim().toLowerCase() : "";
-    if (metaSlug && metaSlug === normMatch) return true;
-
-    if (docKind === "effort" || docKind === "equipment") {
-      const ownName =
-        (typeof meta.label === "string" && meta.label.trim()) ||
-        (typeof meta.title === "string" && meta.title.trim()) ||
-        "";
-      if (ownName) {
-        const ownMatch = docKind === "effort"
-          ? referenceProvider.resolveEffort(ownName)
-          : referenceProvider.resolveEquipment(ownName);
-        if (ownMatch && ownMatch.slug.trim().toLowerCase() === normMatch) return true;
-      }
-    }
-  }
-
-  if (typeof window !== "undefined" && window.location?.pathname) {
-    const currentPath = window.location.pathname.replace(/\/+$/, "");
-    const targetPath = href.split(/[?#]/)[0].replace(/\/+$/, "");
-    if (currentPath && targetPath && currentPath === targetPath) return true;
-  }
-
-  return false;
-}
-
-function createSummaryPill(value: string, hash: boolean, href?: string): HTMLElement {
-  const pill = document.createElement("span");
-  pill.className = "inline-flex max-w-full items-center rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-xs text-foreground";
-  const label = document.createElement("span");
-  label.className = "truncate";
-  const text = hash ? `#${value}` : value;
-  if (href) {
-    const link = document.createElement("a");
-    link.href = href;
-    link.textContent = text;
-    link.className = "hover:underline cursor-pointer";
-    label.appendChild(link);
-  } else {
-    label.textContent = text;
-  }
-  pill.appendChild(label);
-  return pill;
-}
-
 function createFrontmatterSummary(
   entries: [string, unknown][],
   onShowDetails: () => void,
@@ -1210,109 +1138,101 @@ function createFrontmatterSummary(
   summary.dataset.frontmatterSummary = "true";
   summary.className = "divide-y divide-border/60";
 
-  const appendSummaryGroupRow = (
-    labelText: string,
-    items: Array<{ text: string; hash: boolean; href?: string }>,
-  ) => {
-    if (items.length === 0) return;
+  const docSlug = typeof meta?.slug === "string" ? meta.slug : undefined;
+  const docOwnName =
+    (typeof meta?.label === "string" && meta.label.trim()) ||
+    (typeof meta?.title === "string" && meta.title.trim()) ||
+    undefined;
+
+  const appendSummaryGroupRow = (labelText: string, chips: readonly FrontmatterChipModel[]) => {
+    if (chips.length === 0) return;
     const row = document.createElement("div");
     row.className = "flex flex-wrap items-center gap-1.5 px-3 py-2";
     const label = document.createElement("span");
     label.className = "mr-1 w-16 shrink-0 text-[11px] font-medium text-muted-foreground";
     label.textContent = labelText;
     row.appendChild(label);
-    for (const item of items) {
-      row.appendChild(createSummaryPill(item.text, item.hash, item.href));
+    for (const chip of chips) {
+      row.appendChild(createFrontmatterChipElement(chip, { variant: "summary" }));
     }
     summary.appendChild(row);
   };
 
   // 1. Tags (only link chips that resolve to a real catalogue tag — WW-124)
   const seenTags = new Set<string>();
-  const tagItems: Array<{ text: string; hash: boolean; href?: string }> = [];
+  const tagChips: FrontmatterChipModel[] = [];
   for (const [key, value] of entries) {
     const normKey = key.trim().toLowerCase();
     if (!TAG_CATEGORY_SUMMARY_KEYS[normKey]) continue;
-    for (const val of parseTagList(value)) {
-      const lower = val.toLowerCase();
+    const resolved = resolveFrontmatterChips({
+      key: normKey,
+      values: parseTagList(value),
+      docKind,
+      docSlug,
+      docOwnName,
+      readOnly: true,
+      referenceProvider,
+      hashPrefix: true,
+    });
+    for (const chip of resolved) {
+      const lower = chip.rawText.toLowerCase();
       if (seenTags.has(lower)) continue;
       seenTags.add(lower);
-      const match = referenceProvider?.resolveTag?.(val, normKey) ?? null;
-      tagItems.push({
-        text: val,
-        hash: true,
-        href: match && referenceProvider
-          ? referenceProvider.openHref("tag", match.slug, match.type ?? normKey)
-          : undefined,
-      });
+      tagChips.push(chip);
     }
   }
-  appendSummaryGroupRow("Tags", tagItems);
+  appendSummaryGroupRow("Tags", tagChips);
 
   // 2. Equipment (dedicated row linked to /equipment/:slug)
-  const seenEquip = new Set<string>();
-  const equipItems: Array<{ text: string; hash: boolean; href?: string }> = [];
-  for (const [key, value] of entries) {
-    if (key.trim().toLowerCase() !== "equipment") continue;
-    for (const val of parseTagList(value)) {
-      const lower = val.toLowerCase();
-      if (seenEquip.has(lower)) continue;
-      seenEquip.add(lower);
-      const match = referenceProvider?.resolveEquipment(val) ?? null;
-      equipItems.push({
-        text: match ? match.label : val,
-        hash: false,
-        href: match && referenceProvider ? referenceProvider.openHref("equipment", match.slug) : undefined,
-      });
-    }
-  }
-  appendSummaryGroupRow("Equipment", equipItems);
+  const equipValues = entries
+    .filter(([key]) => key.trim().toLowerCase() === "equipment")
+    .flatMap(([, value]) => parseTagList(value));
+  appendSummaryGroupRow(
+    "Equipment",
+    resolveFrontmatterChips({
+      key: "equipment",
+      values: equipValues,
+      docKind,
+      docSlug,
+      docOwnName,
+      readOnly: true,
+      referenceProvider,
+    }),
+  );
 
   // 3. Effort (dedicated row linked to /effort/:slug)
-  const seenEffort = new Set<string>();
-  const effortItems: Array<{ text: string; hash: boolean; href?: string }> = [];
-  for (const [key, value] of entries) {
-    if (key.trim().toLowerCase() !== "effort") continue;
-    for (const val of parseTagList(value)) {
-      const lower = val.toLowerCase();
-      if (seenEffort.has(lower)) continue;
-      seenEffort.add(lower);
-      const match = referenceProvider?.resolveEffort(val) ?? null;
-      effortItems.push({
-        text: match ? match.label : val,
-        hash: false,
-        href: match && referenceProvider ? referenceProvider.openHref("effort", match.slug) : undefined,
-      });
-    }
-  }
-  appendSummaryGroupRow("Effort", effortItems);
+  const effortValues = entries
+    .filter(([key]) => key.trim().toLowerCase() === "effort")
+    .flatMap(([, value]) => parseTagList(value));
+  appendSummaryGroupRow(
+    "Effort",
+    resolveFrontmatterChips({
+      key: "effort",
+      values: effortValues,
+      docKind,
+      docSlug,
+      docOwnName,
+      readOnly: true,
+      referenceProvider,
+    }),
+  );
 
-  // 4. Aliases (WW-071 — render self-referencing aliases as non-link pills;
-  // only link when an alias resolves to a distinct effort/equipment destination)
-  const seenAliases = new Set<string>();
-  const aliasItems: Array<{ text: string; hash: boolean; href?: string }> = [];
-  for (const [key, value] of entries) {
-    if (!isAliasProperty(key)) continue;
-    for (const val of parseTagList(value)) {
-      const lower = val.toLowerCase();
-      if (seenAliases.has(lower)) continue;
-      seenAliases.add(lower);
-      let href: string | undefined;
-      if (referenceProvider && (docKind === "effort" || docKind === "equipment")) {
-        const match = docKind === "effort"
-          ? referenceProvider.resolveEffort(val)
-          : referenceProvider.resolveEquipment(val);
-        if (match) {
-          const candidateHref = referenceProvider.openHref(docKind, match.slug);
-          if (!isSelfReferenceHref(docKind, meta, match.slug, candidateHref, referenceProvider)) {
-            href = candidateHref;
-          }
-        }
-      }
-      aliasItems.push({ text: val, hash: false, href });
-    }
-  }
-  appendSummaryGroupRow("Aliases", aliasItems);
+  // 4. Aliases (WW-071 — deduplicated, flat DOM, self-aliases non-link, distinct targets single anchor)
+  const aliasValues = entries
+    .filter(([key]) => isAliasProperty(key))
+    .flatMap(([, value]) => parseTagList(value));
+  appendSummaryGroupRow(
+    "Aliases",
+    resolveFrontmatterChips({
+      key: "aliases",
+      values: aliasValues,
+      docKind,
+      docSlug,
+      docOwnName,
+      readOnly: true,
+      referenceProvider,
+    }),
+  );
 
   const hidden = entries.filter(([key]) => {
     const k = key.trim().toLowerCase();
@@ -1658,68 +1578,34 @@ export class DefaultFrontmatterWidget extends WidgetType {
       if (isChipList) {
         const chips = parseTagList(value);
         const chipIsReference = valueKind !== "tags";
-        const isAliasRow = isAliasProperty(key);
-        for (let idx = 0; idx < chips.length; idx++) {
-          const chip = chips[idx];
-          const match = chipIsReference ? refMatch(chip) : null;
-          const pill = document.createElement("span");
-          pill.className = match
-            ? "group/pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted/50 text-foreground border border-border/60"
-            : chipIsReference
-              ? "group/pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-destructive/10 text-destructive border border-destructive/30"
-              : "group/pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted/40 text-foreground/90 border border-border/60";
-
-          const pillText = document.createElement("span");
-          // Aliases are the note's own alternate names, not durable
-          // references: display the authored token, and avoid self-linking
-          // back to the current definition's canonical URL (WW-071).
-          const aliasHref =
-            isAliasRow && match && referenceProvider
-              ? referenceProvider.openHref(valueKind as "effort" | "equipment", match.slug)
-              : undefined;
-          const isSelfAlias =
-            isAliasRow && match && referenceProvider && aliasHref
-              ? isSelfReferenceHref(docKind, meta, match.slug, aliasHref, referenceProvider)
-              : false;
-          if (isAliasRow && match && referenceProvider && aliasHref && !isSelfAlias) {
-            const aliasLink = document.createElement("a");
-            aliasLink.href = aliasHref;
-            aliasLink.textContent = chip;
-            aliasLink.className = "hover:underline cursor-pointer";
-            pillText.appendChild(aliasLink);
-          } else {
-            pillText.textContent = isAliasRow ? chip : (match ? match.label : chip);
-          }
-          pill.appendChild(pillText);
-
-          if (match && referenceProvider && (!isAliasRow || (idx === 0 && !isSelfAlias))) {
-            const openLink = document.createElement("a");
-            openLink.href = referenceProvider.openHref(valueKind as "effort" | "equipment", match.slug);
-            openLink.title = `Open ${match.label} page`;
-            openLink.setAttribute("aria-label", `Open ${match.label} page`);
-            openLink.className = isAliasRow
-              ? "inline-flex items-center justify-center text-muted-foreground/40 hover:text-foreground cursor-pointer"
-              : "inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground cursor-pointer";
-            openLink.appendChild(createExternalIcon());
-            pill.appendChild(openLink);
-          }
-
-          if (!this.readOnly) {
-            const rmBtn = document.createElement("button");
-            rmBtn.type = "button";
-            rmBtn.tabIndex = -1;
-            rmBtn.setAttribute("aria-label", isTags ? `Remove tag ${chip}` : `Remove ${chip}`);
-            rmBtn.className =
-              "inline-flex items-center justify-center text-muted-foreground/50 hover:text-destructive cursor-pointer transition-colors";
-            rmBtn.appendChild(createCloseIcon("sm"));
-            rmBtn.addEventListener("click", (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              commitList(chips.filter((_, i) => i !== idx));
-            });
-            pill.appendChild(rmBtn);
-          }
-          valCol.appendChild(pill);
+        const docSlug = typeof meta.slug === "string" ? meta.slug : undefined;
+        const docOwnName =
+          (typeof meta.label === "string" && meta.label.trim()) ||
+          (typeof meta.title === "string" && meta.title.trim()) ||
+          undefined;
+        const chipModels = resolveFrontmatterChips({
+          key,
+          values: chips,
+          docKind,
+          docSlug,
+          docOwnName,
+          readOnly: this.readOnly,
+          referenceProvider,
+          highlightUnresolved: chipIsReference,
+        });
+        for (const chipModel of chipModels) {
+          valCol.appendChild(
+            createFrontmatterChipElement(chipModel, {
+              variant: "detail",
+              removeAriaLabel: (c) => (isTags ? `Remove tag ${c.rawText}` : `Remove ${c.rawText}`),
+              onRemove: this.readOnly
+                ? undefined
+                : (rawText) => {
+                    const targetLower = rawText.trim().toLowerCase();
+                    commitList(chips.filter((entry) => entry.trim().toLowerCase() !== targetLower));
+                  },
+            }),
+          );
         }
 
         if (!this.readOnly) {

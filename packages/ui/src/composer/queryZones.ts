@@ -7,7 +7,7 @@ import {
   type AnyParsedQuery,
 } from '@bitcobblers/wod-wiki-wql';
 import { composerRegistry } from './ComposerRegistry';
-import { getClauseMeta, type QueryClause } from './queryClauses';
+import { getClauseMeta, type ClauseType, type QueryClause } from './queryClauses';
 
 export type QueryZone = 'what' | 'where' | 'when' | 'group';
 
@@ -211,8 +211,18 @@ function formatWindowSummary(wqlWindow: { kind: string; size?: number; unit?: st
   return '';
 }
 
+export type FormatClauseValue = (type: string, value: string) => string;
+
+export interface FormatHumanQuerySummaryOptions {
+  formatClauseValue?: FormatClauseValue;
+}
+
 /** Format a WQL expression into a concise, gym-floor-readable summary for the mobile dock. */
-export function formatHumanQuerySummary(wql: string, fallback = 'Filter or search…'): string {
+export function formatHumanQuerySummary(
+  wql: string,
+  fallback = 'Filter or search…',
+  options?: FormatHumanQuerySummaryOptions,
+): string {
   const trimmed = wql.trim();
   if (!trimmed) return fallback;
   const ast = parseQuery(trimmed);
@@ -227,20 +237,43 @@ export function formatHumanQuerySummary(wql: string, fallback = 'Filter or searc
     return `${src} pipeline`;
   }
 
+  const formatClauseValue = options?.formatClauseValue;
   const parts: string[] = [];
   if (isAggregateQuery(ast)) {
     parts.push(`${ast.agg.toUpperCase()} ${ast.metricParam ? `$${ast.metricParam}` : ast.metric}`);
   } else if (isFindQuery(ast)) {
     const nb = ast.filters.find((f) => (f.key === 'notebook' || f.key === 'source') && !f.negate);
-    const nbVal = nb?.values.map((v) => (v.wildcard && !v.value ? 'All notebooks' : `${v.value}${v.wildcard ? '*' : ''}`)).join(' | ');
-    parts.push(nbVal ? (nbVal === 'All notebooks' ? nbVal : nbVal.charAt(0).toUpperCase() + nbVal.slice(1)) : (TARGET_PLURAL[ast.target] ?? ast.target));
+    const nbType: ClauseType = nb?.key === 'source' ? 'source' : 'notebook';
+    let formattedByCaller = false;
+    const nbVal = nb?.values
+      .map((v) => {
+        if (v.wildcard && !v.value) return 'All notebooks';
+        const formatted = formatClauseValue ? formatClauseValue(nbType, v.value) : v.value;
+        if (formatted !== v.value) formattedByCaller = true;
+        return `${formatted}${v.wildcard ? '*' : ''}`;
+      })
+      .join(' | ');
+    parts.push(
+      nbVal
+        ? nbVal === 'All notebooks' || formattedByCaller
+          ? nbVal
+          : nbVal.charAt(0).toUpperCase() + nbVal.slice(1)
+        : (TARGET_PLURAL[ast.target] ?? ast.target),
+    );
   }
 
   const shownFilters = ast.filters
     .filter((f) => isAggregateQuery(ast) || (f.key !== 'notebook' && f.key !== 'source'))
     .slice(0, 2);
   for (const f of shownFilters) {
-    const vals = f.values.map((v) => (v.wildcard && !v.value ? '*' : `${v.value}${v.wildcard ? '*' : ''}`)).join('|');
+    const clauseType = (f.key === 'tags' ? 'tag' : f.key) as ClauseType;
+    const vals = f.values
+      .map((v) => {
+        if (v.wildcard && !v.value) return '*';
+        const formatted = formatClauseValue ? formatClauseValue(clauseType, v.value) : v.value;
+        return `${formatted}${v.wildcard ? '*' : ''}`;
+      })
+      .join('|');
     parts.push(`${f.negate ? 'not ' : ''}${f.key === 'text' ? `"${vals}"` : vals}`);
   }
   if (ast.filters.length > shownFilters.length + (isFindQuery(ast) && ast.filters.some((f) => f.key === 'notebook' || f.key === 'source') ? 1 : 0)) {

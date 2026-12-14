@@ -1488,13 +1488,16 @@ export function computeRowsRunSummary(
     segDistance += rowDist;
     if (rowDistUnit && !segDistanceUnit) segDistanceUnit = rowDistUnit;
 
-    const effortLabels = extractEffortLabels(vis as readonly IMetric[], { excludeStructural: true });
+    const effortLabels = extractEffortLabels((row.metrics ?? vis) as readonly IMetric[], { excludeStructural: true });
     const compoundLabel = effortLabels.length > 1 ? joinEffortLabels(effortLabels) : undefined;
+    const singleLabel = effortLabels.length === 1 ? joinEffortLabels(effortLabels) : undefined;
     const rollupSlug = compoundLabel
       ? compoundLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
       : rowEffortSlug && !isStructuralContainerEffort(rowEffortSlug)
-        ? rowEffortSlug.trim().toLowerCase()
-        : undefined;
+        ? rowEffortSlug.trim().toLowerCase().replace(/^(?:and|[&+])-+/, '')
+        : singleLabel
+          ? singleLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+          : undefined;
     if (rollupSlug) {
       const existing = rollupMap.get(rollupSlug) ?? {
         effortSlug: rollupSlug,
@@ -2901,8 +2904,14 @@ export class QueryService {
     // fence) narrows before the wire's selectedCount; compiled positive
     // literal type/id clauses ride as post-count FILTERS — never selection —
     // so the wire count baselines the historical pre-filter stages.selected.
-    const read = compileContentRead(parsed.filters, 'note', parsed.sourceScope, shouldExcludeEntityCatalog(parsed));
-    const paging = domainPaging(parsed, options, read.residual);
+    const excludeCatalog = shouldExcludeEntityCatalog(parsed);
+    const baseRead = compileContentRead(parsed.filters, 'note', parsed.sourceScope, false);
+    const basePaging = domainPaging(parsed, options, baseRead.residual);
+    const pushDownExcludeCatalog = excludeCatalog && (basePaging.paged || baseRead.filters.length > 0);
+    const read = pushDownExcludeCatalog
+      ? compileContentRead(parsed.filters, 'note', parsed.sourceScope, true)
+      : baseRead;
+    const paging = pushDownExcludeCatalog ? domainPaging(parsed, options, read.residual) : basePaging;
     const fetchedNotes = this.noteStore.queryDomain
       ? await this.noteStore.queryDomain({
           plan: 'notes',
@@ -2921,10 +2930,12 @@ export class QueryService {
     notes = selectionStage.rows;
     const excludedCatalog = selectionStage.excludedCatalog;
     const excludedPlayground = selectionStage.excludedPlayground;
-    // When the source scope stayed residual (journal/all), the wire's
-    // selectedCount baselines the pre-scope population — the JS selection
+    // When the source scope stayed residual (journal/all) or default catalog/
+    // playground exclusions ran in JS over the unpaged candidates, the wire's
+    // selectedCount baselines the pre-exclusion population — the JS selection
     // stages over the complete, unpaged candidates are the truthful count.
-    const selectedCount = selectedFromDomain !== undefined && !read.scopeResidual
+    const jsSelectionNarrowed = !notesPaged && (excludedCatalog > 0 || excludedPlayground > 0);
+    const selectedCount = selectedFromDomain !== undefined && !read.scopeResidual && !jsSelectionNarrowed
       ? selectedFromDomain
       : notes.length;
     const ctx = runContext(options);
@@ -5061,9 +5072,10 @@ export class QueryService {
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'type') {
-        const wanted = new Set(filter.values.map((v) => v.value));
+        const wanted = new Set(filter.values.map((v) => v.value.toLowerCase()));
         matched = matched.filter((t) => {
-          const hit = t.type !== undefined && wanted.has(t.type);
+          const effectiveType = typeof t.type === 'string' && t.type.trim() ? t.type.trim().toLowerCase() : 'general';
+          const hit = wanted.has(effectiveType);
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'contributes') {

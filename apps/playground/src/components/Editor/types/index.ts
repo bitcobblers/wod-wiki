@@ -9,11 +9,22 @@ import { IMetric } from '@bitcobblers/wod-wiki-engine';
 import { IOutputStatement, OutputStatementType } from '@bitcobblers/wod-wiki-engine';
 import { getHints } from '@bitcobblers/wod-wiki-engine';
 import type { ParseError } from '@bitcobblers/wod-wiki-engine';
-import type { FenceDialect as FenceDialectType } from './section';
-export * from './section';
-export type { FenceDialect } from './section';
-export { VALID_FENCE_DIALECTS } from './section';
-export type { DocumentItem, DocumentItemType } from '../utils/documentStructure';
+import type { FenceDialect as FenceDialectType } from '@bitcobblers/wod-wiki-core';
+export * from '@bitcobblers/wod-wiki-core';
+export type { FenceDialect } from '@bitcobblers/wod-wiki-core';
+export { VALID_FENCE_DIALECTS } from '@bitcobblers/wod-wiki-core';
+
+export type DocumentItemType = 'time' | 'log' | 'header' | 'paragraph';
+
+export interface DocumentItem {
+  id: string;
+  type: DocumentItemType;
+  content: string;
+  startLine: number;
+  endLine: number;
+  level?: number; // For headers
+  scriptBlock?: ScriptBlock; // If type is 'time' or 'log'
+}
 
 /**
  * State of a WOD block

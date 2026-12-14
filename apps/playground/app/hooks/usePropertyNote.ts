@@ -37,7 +37,7 @@ import { toast } from '@/hooks/use-toast';
 import { useColdRouteResolution } from './useColdRouteResolution';
 import { useEditorSave } from './useEditorSave';
 
-export function patchPropertyCloneSource(
+function patchPropertyCloneSource(
   kind: ReferenceKind,
   raw: string,
   sourceSlug: string,
@@ -102,7 +102,7 @@ export function clearCreateDraft(kind: 'effort' | 'equipment', slug?: string): v
   }
 }
 
-export interface RegistryEntityBase {
+interface RegistryEntityBase {
   id: string;
   slug: string;
   label: string;
@@ -114,7 +114,7 @@ export interface RegistryEntityBase {
   updatedAt?: string;
 }
 
-export interface UseRegistryPropertyNoteAdapter<T extends RegistryEntityBase> {
+interface UseRegistryPropertyNoteAdapter<T extends RegistryEntityBase> {
   kind: 'effort' | 'equipment';
   slug: string | undefined;
   isReady: boolean;
@@ -550,7 +550,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
   };
 }
 
-export interface UseScopedPropertyLayersInput {
+interface UseScopedPropertyLayersInput {
   kind: OverridePropertyKind;
   slug: string | undefined;
   scopedNotebookId?: string | null;
@@ -559,7 +559,7 @@ export interface UseScopedPropertyLayersInput {
   onMutated?: () => Promise<void> | void;
 }
 
-export interface UseScopedPropertyLayersResult {
+interface UseScopedPropertyLayersResult {
   layers: PropertyLayerEntry[];
   winningScope: string | undefined;
   shadowedScopes: string[];

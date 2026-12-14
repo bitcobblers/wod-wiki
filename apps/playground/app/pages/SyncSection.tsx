@@ -60,7 +60,7 @@ import {
 import type { ProbedFeedManifest } from '@/services/feed/feedCatalog'
 import { ProgressBar } from '../components/atoms/ProgressBar'
 import { toast } from '@/hooks/use-toast'
-import { useAsyncAction, useKeyedAsyncAction } from '@/hooks/useAsyncAction'
+import { useAsyncAction, useKeyedAsyncAction, type AsyncActionAriaProps } from '@/hooks/useAsyncAction'
 import { TEST_IDS } from '@/lib/testIds'
 import { formatDateTimeMediumShort } from '@/lib/dateFormat'
 import { feedPath } from '../lib/routes'
@@ -168,11 +168,12 @@ function progressLabel(event: FeedSyncProgress): string {
   }
 }
 
-function SourceCard({ source, running, subscribing = false, disabled, notebookOfflineBusyKey, onSync, onSubscribe, onDownloadOffline, onSwitchIndexOnly, onToggleNotebookOffline, onUnsubscribe, onDelete, onAutoSync, onToggleNotebook }: {
+function SourceCard({ source, running, subscribing = false, disabled, syncAriaProps, notebookOfflineBusyKey, onSync, onSubscribe, onDownloadOffline, onSwitchIndexOnly, onToggleNotebookOffline, onUnsubscribe, onDelete, onAutoSync, onToggleNotebook }: {
   source: FeedSourceStatus
   running: boolean
   subscribing?: boolean
   disabled: boolean
+  syncAriaProps: AsyncActionAriaProps
   notebookOfflineBusyKey: string | null
   onSync: (id: string) => void
   onSubscribe: (id: string) => void
@@ -265,8 +266,7 @@ function SourceCard({ source, running, subscribing = false, disabled, notebookOf
               variant="outline"
               size="sm"
               onClick={() => onSync(source.id)}
-              disabled={disabled}
-              aria-busy={running}
+              {...syncAriaProps}
               data-testid={`feed-sync-${source.id}`}
               className="min-h-11 lg:min-h-8 gap-2 text-xs"
             >
@@ -498,6 +498,7 @@ function SourceCard({ source, running, subscribing = false, disabled, notebookOf
                         size="sm"
                         variant="outline"
                         disabled={disabled || nbBusy}
+                        aria-busy={nbBusy}
                         onClick={() => onToggleNotebookOffline(source.id, notebook.chunkId, !nbOffline)}
                         data-testid={`${TEST_IDS.FEED_NOTEBOOK_OFFLINE_TOGGLE_PREFIX}${notebook.chunkId}`}
                         className="min-h-11 lg:min-h-7 h-11 lg:h-7 px-2.5 text-xs gap-1"
@@ -559,6 +560,7 @@ function SourceCard({ source, running, subscribing = false, disabled, notebookOf
                 variant="outline"
                 size="sm"
                 disabled={disabled}
+                aria-busy={running}
                 onClick={() => onDownloadOffline(source.id)}
                 data-testid={`feed-download-offline-${source.id}`}
                 className="min-h-11 lg:min-h-7 h-11 lg:h-7 px-2.5 text-xs gap-1.5"
@@ -669,7 +671,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null)
 
-  const sourceAction = useKeyedAsyncAction<string>({ exclusive: true })
+  const sourceAction = useKeyedAsyncAction<string>({ exclusive: true, allKey: 'all' })
   const { run: runSourceAction, isInFlight: isSourceActionInFlight } = sourceAction
   const updateProbeAction = useAsyncAction()
   const { run: runUpdateProbe, isInFlight: isUpdateProbeInFlight } = updateProbeAction
@@ -761,19 +763,28 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
       setUpdateCheckNotice(null)
       setProgress([])
       const onProgress = makeProgressHandler()
-      if (id) {
-        const outcome = await syncSource(id, { force: true, onProgress })
-        const label = status?.sources.find(s => s.id === id)?.label ?? id
-        announceOutcome(outcome, label)
-      } else if (deps.runFeedSync && !deps.runFeedSyncDetailed) {
-        const outcome = await runAllSync({ force: true, subscribeSucceeded: true, onProgress })
-        announceOutcome(outcome, 'All sources')
-      } else {
-        const summary = await runAllSyncDetailed({ force: true, subscribeSucceeded: true, onProgress })
-        const descriptor = formatFeedSyncToast(summary)
-        if (descriptor) toast(descriptor)
+      const label = id ? (status?.sources.find(s => s.id === id)?.label ?? id) : 'All sources'
+      try {
+        if (id) {
+          const outcome = await syncSource(id, { force: true, onProgress })
+          announceOutcome(outcome, label)
+        } else if (deps.runFeedSync && !deps.runFeedSyncDetailed) {
+          const outcome = await runAllSync({ force: true, subscribeSucceeded: true, onProgress })
+          announceOutcome(outcome, label)
+        } else {
+          const summary = await runAllSyncDetailed({ force: true, subscribeSucceeded: true, onProgress })
+          const descriptor = formatFeedSyncToast(summary)
+          if (descriptor) toast(descriptor)
+        }
+      } catch (err) {
+        toast({
+          title: `${label} sync failed`,
+          description: err instanceof Error ? err.message : 'Check your connection and try again.',
+          variant: 'destructive',
+        })
+      } finally {
+        await refresh(false)
       }
-      await refresh(false)
     })
   }, [deps.runFeedSync, deps.runFeedSyncDetailed, makeProgressHandler, refresh, runAllSync, runAllSyncDetailed, runSourceAction, status, syncSource])
 
@@ -929,6 +940,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
   }, [deleteFn, pendingConfirm, refresh, runConfirmAction, unsubscribeFn])
 
   const current = progress.at(-1)?.event
+  const syncAllAriaProps = sourceAction.ariaPropsFor('all')
 
   return (
     <div className="space-y-8">
@@ -1002,17 +1014,22 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
           </div>
         )}
 
-        {current && (
+        {(sourceAction.anyPending || current) && (
           <div className="space-y-3 rounded-xl border border-border bg-card p-4" data-testid="feed-sync-progress">
             <div className="flex items-center justify-between gap-4 text-sm font-medium">
               <span>{sourceAction.anyPending ? 'Syncing…' : progress.some(source => source.event.phase === 'finished' && source.event.outcome === 'error') ? 'Sync finished with errors' : 'Sync finished'}</span>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                Source {current.sourceIndex} of {current.totalSources}
-              </span>
+              {current && (
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  Source {current.sourceIndex} of {current.totalSources}
+                </span>
+              )}
             </div>
             <p role="status" aria-live="polite" className="sr-only" data-testid="feed-sync-live-status">
-              {current.sourceLabel}: {progressLabel(current)}
+              {current ? `${current.sourceLabel}: ${progressLabel(current)}` : 'Syncing…'}
             </p>
+            {progress.length === 0 && sourceAction.anyPending && (
+              <progress aria-label="Syncing…" className="h-2 w-full" />
+            )}
             {progress.map(({ event, imported, chunks }) => (
               <div key={event.sourceId} className="space-y-2 border-t border-border/50 pt-3">
                 <p className={`text-xs ${event.phase === 'finished' && event.outcome === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}>
@@ -1091,6 +1108,7 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
                 running={sourceAction.isPending(source.id) || sourceAction.isPending('all')}
                 subscribing={subscribingId === source.id}
                 disabled={sourceAction.anyPending}
+                syncAriaProps={sourceAction.ariaPropsFor(source.id)}
                 notebookOfflineBusyKey={notebookOfflineBusyKey}
                 onSync={(id) => { void handleSync(id) }}
                 onSubscribe={(id) => { void handleSubscribe(id) }}
@@ -1118,8 +1136,8 @@ export function SyncSection({ deps = {} }: { deps?: SyncSectionDeps } = {}) {
             variant="outline"
             size="sm"
             onClick={() => { void handleSync(null) }}
-            disabled={sourceAction.anyPending || isLoading}
-            aria-busy={sourceAction.isPending('all')}
+            disabled={syncAllAriaProps.disabled || isLoading}
+            aria-busy={syncAllAriaProps['aria-busy']}
             data-testid="feed-resync-button"
             className="gap-2"
           >

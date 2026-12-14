@@ -18,7 +18,7 @@ import { tagRowSegments } from '../lib/entryMapper';
 import { entryOpenHref } from '../lib/entryActions';
 import type { EntityPeekTarget } from './navTypes';
 
-export const PEEK_QUERY_PARAM = 'peek';
+const PEEK_QUERY_PARAM = 'peek';
 
 export const SUPPORTED_PEEK_KINDS = [
   'note',
@@ -44,7 +44,7 @@ function readStringField(obj: Record<string, unknown>, key: string): string | un
 /**
  * Extract a stable schedule identifier from a schedule peek target or entry.
  */
-export function resolveSchedulePeekId(target: Extract<EntityPeekTarget, { kind: 'schedule' }>): string | null {
+function resolveSchedulePeekId(target: Extract<EntityPeekTarget, { kind: 'schedule' }>): string | null {
   if (target.scheduleId?.trim()) return target.scheduleId.trim();
   if (target.entry && typeof target.entry === 'object') {
     const record = target.entry as Record<string, unknown>;

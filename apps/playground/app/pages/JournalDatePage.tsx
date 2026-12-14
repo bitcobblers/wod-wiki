@@ -493,6 +493,16 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
     onDeleted: (deletedId) => {
       setActionTargetNote(null);
       setNotes((prev) => (prev ? prev.filter((n) => n.id !== deletedId) : prev));
+      setDayOverlay((prev) =>
+        prev
+          ? {
+              ...prev,
+              planned: prev.planned.filter((entry) => entry.item.noteId !== deletedId && entry.note?.id !== deletedId),
+              adhocSessions: prev.adhocSessions.filter((entry) => entry.note?.id !== deletedId),
+            }
+          : prev,
+      );
+      setOverlayTick((t) => t + 1);
     },
   });
 

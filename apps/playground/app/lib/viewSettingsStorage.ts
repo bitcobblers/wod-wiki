@@ -73,13 +73,13 @@ function storageRouteId(route: string): string {
   return STORAGE_ID_OVERRIDES[cleanRoute] ?? cleanRoute
 }
 
-export const viewSettingsStore = new LocalStore(VIEW_SETTINGS_STORAGE_PREFIX)
+const viewSettingsStore = new LocalStore(VIEW_SETTINGS_STORAGE_PREFIX)
 
 export function getRouteStorageKey(route: string): string {
   return viewSettingsStore.qualify(storageRouteId(route))
 }
 
-export function getDefaultViewSettings(level: EntityLevel, defaultLayout?: LayoutMode): ViewSettings {
+function getDefaultViewSettings(level: EntityLevel, defaultLayout?: LayoutMode): ViewSettings {
   return {
     level,
     layout: defaultLayout ?? 'cards',

@@ -996,4 +996,78 @@ describe('Results Experience Phase 2 UI components', () => {
     expect(footerText).toContain('90');
     expect(footerText).toContain('1,912.5 kg');
   });
+
+  it('WW-200: preserves full compound movement title across mixed ownership layers and cleans dangling conjunctions', () => {
+    const t0 = 1_735_689_600_000;
+    const run: RowsRun = {
+      resultId: 'res-ww200-compound',
+      noteId: 'note-compound',
+      timestamp: t0,
+      durationMs: 60_000,
+      events: [
+        {
+          id: 'ev-compound',
+          resultId: 'res-ww200-compound',
+          noteId: 'note-compound',
+          timestamp: t0,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'and-pull-ups',
+          sourceBlockKey: 'seg-compound',
+          sourceStatementId: 1,
+          stackLevel: 1,
+          timeSpan: { started: t0, ended: t0 + 30_000 },
+          metrics: [
+            { type: 'effort', value: 'Thrusters', image: 'Thrusters', origin: 'parser', metadata: { effortSlug: 'thruster' } },
+            { type: 'resistance', value: 42.5, unit: 'kg', origin: 'parser', metadata: { canonicalKey: 'resistance' } },
+            { type: 'effort', value: 'and Pull-ups', image: 'and Pull-ups', origin: 'runtime', metadata: { effortSlug: 'and-pull-ups' } },
+            { type: 'rep', value: 21, unit: 'reps', origin: 'runtime', metadata: { canonicalKey: 'reps' } },
+          ],
+        },
+        {
+          id: 'ev-slug-fallback',
+          resultId: 'res-ww200-compound',
+          noteId: 'note-compound',
+          timestamp: t0 + 30_000,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'and-pull-ups',
+          sourceBlockKey: 'seg-fallback',
+          sourceStatementId: 2,
+          stackLevel: 1,
+          timeSpan: { started: t0 + 30_000, ended: t0 + 60_000 },
+          metrics: [
+            { type: 'rep', value: 15, unit: 'reps', origin: 'runtime', metadata: { canonicalKey: 'reps' } },
+          ],
+        },
+      ],
+    } as unknown as RowsRun;
+
+    const { container: gridContainer } = render(
+      <ResultsSpreadsheetGrid run={run} activeTab="splits" readOnly />,
+    );
+    const bodyText = gridContainer.querySelector('tbody')?.textContent ?? '';
+    expect(bodyText).toContain('Thrusters and Pull-ups');
+    expect(bodyText).not.toContain('And Pull Ups');
+
+    cleanup();
+
+    const { container: outputContainer } = render(
+      <OutputStatementsTable
+        outputs={[
+          {
+            id: 'out-single-conj',
+            outputType: 'segment',
+            timeSpan: { started: t0, ended: t0 + 10_000 },
+            metrics: [
+              { type: 'effort' as never, value: 'and Pull-ups', image: 'and Pull-ups', origin: 'runtime' },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(outputContainer.textContent).toContain('Pull-ups');
+    expect(outputContainer.textContent).not.toContain('and Pull-ups');
+  });
 });
+

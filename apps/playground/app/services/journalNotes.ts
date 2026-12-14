@@ -11,7 +11,7 @@ import type { WidgetOpResult } from '@bitcobblers/wod-wiki-wql';
 
 import { normalizeNoteTitle } from '@/lib/noteTitle';
 import { parseJournalDate } from './parseJournalDate';
-import { journalSchedule } from './journalSchedule';
+import { journalSchedule, notifyScheduleChanged } from './journalSchedule';
 
 export interface CreateJournalNoteInput {
   /** Optional - dashboard and other non-journal notes carry no date. */
@@ -54,6 +54,7 @@ export interface JournalNotesDependencies {
   moveRecordPlacement?: (noteId: string, fromPageId: string, target: { date: string } | { slug: string }) => Promise<HistoryRecord>;
   addRecordPlacement?: (noteId: string, target: { date: string } | { slug: string }) => Promise<HistoryRecord>;
   onScheduleNote?: (noteId: string, journalDate: string) => Promise<void>;
+  onNoteDeleted?: (noteId: string) => void;
   listOverlayNotes?: (journalDate: string) => Promise<HistoryRecord[]>;
   uuid?: () => string;
 }
@@ -68,6 +69,7 @@ export function createJournalNotes({
   moveRecordPlacement,
   addRecordPlacement,
   onScheduleNote,
+  onNoteDeleted,
   listOverlayNotes,
   uuid = uuidv7,
 }: JournalNotesDependencies): JournalNotes {
@@ -187,8 +189,9 @@ export function createJournalNotes({
       });
     },
 
-    delete(noteId) {
-      return persistence.deleteNote({ id: noteId });
+    async delete(noteId) {
+      await persistence.deleteNote({ id: noteId });
+      onNoteDeleted?.(noteId);
     },
   };
 }
@@ -200,6 +203,9 @@ export const journalNotes = createJournalNotes({
   addRecordPlacement: (noteId, target) => placementProvider.addRecordPlacement(noteId, target),
   onScheduleNote: async (noteId, journalDate) => {
     await journalSchedule.scheduleNote({ noteId, date: journalDate });
+  },
+  onNoteDeleted: () => {
+    notifyScheduleChanged();
   },
   listOverlayNotes: async (journalDate) => {
     await waitForAllPendingNoteSaves();

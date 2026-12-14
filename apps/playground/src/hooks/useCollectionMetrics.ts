@@ -15,10 +15,10 @@ import type { ClockEntry } from '@/clock/clockCommands';
 export type ValueIntent = 'target' | 'actual';
 
 /** Validation domain for a collected value (mirrors ClockEntry.domain). */
-export type EntryDomain = 'integer' | 'decimal' | 'duration' | 'choice';
+type EntryDomain = 'integer' | 'decimal' | 'duration' | 'choice';
 
 /** A hinted metric that requires a free-text/numeric value from the user. */
-export interface ValueCollectionItem {
+interface ValueCollectionItem {
   kind: 'value';
   blockKey: string;
   exerciseLabel: string;
@@ -137,7 +137,7 @@ export function toClockEntry(item: CollectionItem, index: number, total: number)
  * Lives in the hooks layer so component files resolve choices without importing
  * `@/runtime/*` directly (components-layer boundary, WOD-225).
  */
-export function resolveChoiceSelection(
+function resolveChoiceSelection(
   script: CollectionScript | null | undefined,
   item: ChoiceCollectionItem,
   selectedIndex: number,
@@ -271,7 +271,7 @@ const EXECUTION_ONLY_METRICS: Record<string, true> = {
 };
 
 /** Whether a hinted value is performance data that may defer to post-run. */
-export function isDeferrableMetric(metricType: MetricType | string): boolean {
+function isDeferrableMetric(metricType: MetricType | string): boolean {
   return !EXECUTION_ONLY_METRICS[String(metricType)];
 }
 

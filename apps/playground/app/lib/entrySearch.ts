@@ -225,7 +225,7 @@ function aggregateToEntries(result: QueryResult): Entry[] {
   });
 }
 
-export interface StreamQueryStages {
+interface StreamQueryStages {
   selected: number;
   matched: number;
   excludedCatalog?: number;
@@ -253,7 +253,7 @@ export interface StreamQueryService {
   runRows?(parsed: ParsedRowsQuery, options?: unknown): Promise<RowsQueryResult>;
 }
 
-export interface StreamQueryEngineOptions {
+interface StreamQueryEngineOptions {
   service?: StreamQueryService;
   noteTitleResolver?: (noteId: string) => Promise<string | undefined> | string | undefined;
   noteTagsResolver?: (noteId: string) => Promise<string[]> | string[];

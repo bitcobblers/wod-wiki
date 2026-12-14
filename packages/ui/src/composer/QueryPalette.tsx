@@ -21,6 +21,7 @@ export interface TokenSlotPillProps {
   onRemove?: () => void;
   compact?: boolean;
   placeholderOverride?: string;
+  formatClauseValue?: (type: string, value: string) => string;
 }
 
 export function TokenSlotPill({
@@ -33,9 +34,13 @@ export function TokenSlotPill({
   onRemove,
   compact = false,
   placeholderOverride,
+  formatClauseValue,
 }: TokenSlotPillProps) {
   const meta = getClauseMeta(clause.type);
   const hasValue = Boolean(clause.value && clause.value.trim());
+  const formattedValue = hasValue
+    ? (formatClauseValue ? formatClauseValue(clause.type, clause.value) : clause.value)
+    : undefined;
   const removeLabel = CLEAR_ONLY_TYPES[clause.type] ? `Clear ${meta.label}` : `Remove ${meta.label}`;
   const displayTitle = invalid ? invalidReason : meta.description || meta.label;
 
@@ -87,7 +92,7 @@ export function TokenSlotPill({
           {meta.label}:
         </span>
         <span data-testid={`token-slot-value-${clause.type}`} className={cn('min-w-0 truncate max-w-44 font-semibold', !hasValue && 'italic font-normal')}>
-          {hasValue ? clause.value : placeholderOverride || meta.placeholder}
+          {formattedValue ?? (placeholderOverride || meta.placeholder)}
         </span>
       </button>
       {onRemove && (

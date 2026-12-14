@@ -16,6 +16,7 @@ import {
   exportAgentCapabilitiesManifest,
   readAgentResource,
   renderAgentPrompt,
+  wodCatalogDeleteTool,
   wodCatalogLookupTool,
   wodCatalogUpsertTool,
   wodExportBundleTool,
@@ -70,13 +71,13 @@ async function createTestAgentContext(
   };
 }
 
-describe('@bitcobblers/wod-wiki-engine/agent — 28 portable domain tools', () => {
-  it('registers all 28 tools with valid Draft 2020-12 JSON Schemas', () => {
-    expect(DOMAIN_AGENT_TOOLS).toHaveLength(28);
-    expect(DOMAIN_AGENT_TOOLS_BY_NAME.size).toBe(28);
+describe('@bitcobblers/wod-wiki-engine/agent — 29 portable domain tools', () => {
+  it('registers all 29 tools with valid Draft 2020-12 JSON Schemas', () => {
+    expect(DOMAIN_AGENT_TOOLS).toHaveLength(29);
+    expect(DOMAIN_AGENT_TOOLS_BY_NAME.size).toBe(29);
 
     const manifest = exportAgentCapabilitiesManifest();
-    expect(manifest.domainTools).toHaveLength(28);
+    expect(manifest.domainTools).toHaveLength(29);
     for (const entry of manifest.domainTools) {
       expect(entry.name).toMatch(/^wod_/);
       expect(entry.inputSchema['type']).toBe('object');
@@ -616,6 +617,108 @@ describe('@bitcobblers/wod-wiki-engine/agent — 28 portable domain tools', () =
       expect(preservedEffort?.ownerNoteId).toBe('effort/landmine-press');
       const baseNote = await ctx.storage.readonly('notes').get('effort/landmine-press');
       expect(baseNote).toBeDefined();
+    } finally {
+      await close();
+    }
+  });
+
+  it('WW-230: wod_catalog_delete enforces Tier 2 confirmation, removes scoped overrides, supports guarded custom base deletion, and rejects built-in base deletion', async () => {
+    const mutatedTables: string[][] = [];
+    const { ctx, close } = await createTestAgentContext({
+      onMutated: async (tables) => {
+        mutatedTables.push(tables);
+      },
+    });
+    try {
+      // Create a global override for a built-in effort ("back-squat")
+      const builtInSlug = bundledEfforts[0]!.slug;
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'effort',
+          slug: builtInSlug,
+          label: 'Overridden Built-in',
+          met: 9.5,
+          targetNotebookId: 'notebook/custom',
+        },
+        ctx,
+      );
+
+      // Missing confirmId must throw AgentConfirmationRequiredError
+      await expect(
+        wodCatalogDeleteTool.execute({ kind: 'effort', slug: builtInSlug }, ctx),
+      ).rejects.toThrow(AgentConfirmationRequiredError);
+
+      // Attempting deleteBaseRecord on a built-in effort must fail with validation error
+      await expect(
+        wodCatalogDeleteTool.execute(
+          {
+            kind: 'effort',
+            slug: builtInSlug,
+            deleteBaseRecord: true,
+            confirmId: builtInSlug,
+          },
+          ctx,
+        ),
+      ).rejects.toThrow(/built-in/i);
+
+      mutatedTables.length = 0;
+
+      // With confirmId, removes scoped override and emits onMutated
+      const removedBuiltInOverride = await wodCatalogDeleteTool.execute(
+        {
+          kind: 'effort',
+          slug: builtInSlug,
+          confirmId: builtInSlug,
+        },
+        ctx,
+      );
+      expect(removedBuiltInOverride).toMatchObject({
+        deleted: true,
+        deletedBaseRecord: false,
+        kind: 'effort',
+        slug: builtInSlug,
+        notebookId: 'notebook/custom',
+      });
+      expect(mutatedTables.length).toBe(1);
+      expect(mutatedTables[0]).toContain('property_overrides');
+      expect(mutatedTables[0]).toContain('efforts');
+
+      // Custom user-created effort: default removes override and preserves canonical base record
+      await wodCatalogUpsertTool.execute(
+        {
+          kind: 'effort',
+          slug: 'zercher-carry',
+          label: 'Zercher Carry',
+          met: 7.0,
+          targetNotebookId: 'notebook/custom',
+        },
+        ctx,
+      );
+      const removedCustomOverride = await wodCatalogDeleteTool.execute(
+        {
+          kind: 'effort',
+          slug: 'zercher-carry',
+          confirmId: 'effort:zercher-carry',
+        },
+        ctx,
+      );
+      expect(removedCustomOverride.deleted).toBe(true);
+      expect(removedCustomOverride.deletedBaseRecord).toBe(false);
+      expect(await ctx.storage.readonly('efforts').get('zercher-carry')).toBeDefined();
+
+      // With deleteBaseRecord: true, deletes the user-created custom effort and its base note
+      const deletedBase = await wodCatalogDeleteTool.execute(
+        {
+          kind: 'effort',
+          slug: 'zercher-carry',
+          deleteBaseRecord: true,
+          confirmId: 'zercher-carry',
+        },
+        ctx,
+      );
+      expect(deletedBase.deletedBaseRecord).toBe(true);
+      expect(await ctx.storage.readonly('efforts').get('zercher-carry')).toBeUndefined();
+      expect(await ctx.storage.readonly('notes').get('effort/zercher-carry')).toBeUndefined();
     } finally {
       await close();
     }

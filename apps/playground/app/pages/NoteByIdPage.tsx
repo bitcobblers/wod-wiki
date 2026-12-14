@@ -5,6 +5,7 @@ import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
 import { CalendarCard } from '@/components/atoms/CalendarCard'
 import { JournalPageShell } from '@/panels/page-shells'
 import { NoteEditor } from '@/components/organisms/editor/NoteEditor'
+import { EditorErrorBoundary } from '@/components/organisms/editor/EditorErrorBoundary'
 import { BlockHistory } from '@/components/organisms/editor/BlockHistory'
 import { useNoteDraft, waitForPendingNoteSave } from '../hooks/useNoteDraft'
 import { isColdSettlementActive, useColdRouteResolution } from '../hooks/useColdRouteResolution'
@@ -40,7 +41,9 @@ import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel
 import { slugifyRoute } from '../components/organisms/journal/CreateJournalNoteDialog'
 import { localDateKey } from '@/lib/dateFormat'
 import type { HistoryRecord } from '@/types/history'
-import type { Session } from '@/types/storage'
+import type { NoteBlock, Session } from '@/types/storage'
+
+const EMPTY_BLOCKS: Record<string, NoteBlock> = {}
 import { onResultSaved } from '@/services/resultRecorder'
 import { launchCapturedWorkoutRun } from '../lib/launchWorkoutRun'
 import type { ScriptBlock } from '@/components/Editor/types'
@@ -563,7 +566,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   const draft = useNoteDraft({
     noteId: entry?.id ?? noteId,
     initialContent: entry?.rawContent ?? '',
-    initialBlocks: entry?.blocks ?? {},
+    initialBlocks: entry?.blocks ?? EMPTY_BLOCKS,
     initialRevision: entry?.sourceRevision ?? 0,
     metadata: entry ? { title: entry.title } : undefined,
     onExternalChange: (nextContent) => {
@@ -733,12 +736,14 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
     return [...primary, ...extraNonOwned, ...noteActions.helpfulActions]
   }, [firstRunnableBlock, ownershipMeta.isNonOwned, isPageView, handleStartWorkout, noteActions.helpfulActions])
 
+  const handleNavStartWorkout = useCallback((block: ScriptBlock) => {
+    void handleStartWorkout(block);
+  }, [handleStartWorkout]);
+
   useNotePageNav({
     content: liveContent,
     scriptBlocks,
-    onStartWorkout: (block) => {
-      void handleStartWorkout(block);
-    },
+    onStartWorkout: handleNavStartWorkout,
     results,
     noteId: entry?.id,
     helpfulActions: l3HelpfulActions,
@@ -1225,35 +1230,45 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
               {sourcesReady ? (
                 <>
                   <div className="min-h-[240px] min-w-0">
-                    <NoteEditor
+                    <EditorErrorBoundary
                       key={entry.id}
-                      value={isReadOnly ? entry.rawContent : draft.content}
-                      onChange={isReadOnly ? () => {} : draft.onSourceMutate}
-                      {...(isReadOnly
-                        ? {}
-                        : {
-                            onBlur: draft.onBlur,
-                            onIdentityChange: draft.onIdentityChange,
-                            onSaved: draft.accept,
-                            beforeRun: async () => { await draft.flush(); return draft.committedSourceRevision(); },
-                            onSaveRequest: draft.flush,
-                            onCommitChange: draft.flush,
-                            onCursorPositionChange: draft.onLineChange,
-                          })}
-                      noteId={entry.id}
-                      noteBlocks={isReadOnly ? (entry.blocks ?? {}) : draft.committedBlocks}
-                      sourceRevision={isReadOnly ? (entry.sourceRevision ?? 1) : draft.committedRevision}
-                      readonly={isReadOnly}
-                      enableInlineRuntime={false}
-                      onStartWorkout={handleStartWorkout}
-                      theme={theme}
-                      showLineNumbers={false}
-                      onCompleteWorkout={handleCompleteWorkout}
-                      onBlocksChange={setScriptBlocks}
-                      onPeekEntity={nav.openPeek}
-                      onClosePeek={nav.closePeek}
-                      placeholder="Write workout or notes here…"
-                    />
+                      onError={() => {
+                        if (!isReadOnly) {
+                          draft.stageCurrentDraft();
+                          void draft.flush().catch(() => {});
+                        }
+                      }}
+                    >
+                      <NoteEditor
+                        key={entry.id}
+                        value={isReadOnly ? entry.rawContent : draft.content}
+                        onChange={isReadOnly ? () => {} : draft.onSourceMutate}
+                        {...(isReadOnly
+                          ? {}
+                          : {
+                              onBlur: draft.onBlur,
+                              onIdentityChange: draft.onIdentityChange,
+                              onSaved: draft.accept,
+                              beforeRun: async () => { await draft.flush(); return draft.committedSourceRevision(); },
+                              onSaveRequest: draft.flush,
+                              onCommitChange: draft.flush,
+                              onCursorPositionChange: draft.onLineChange,
+                            })}
+                        noteId={entry.id}
+                        noteBlocks={isReadOnly ? (entry.blocks ?? EMPTY_BLOCKS) : draft.committedBlocks}
+                        sourceRevision={isReadOnly ? (entry.sourceRevision ?? 1) : draft.committedRevision}
+                        readonly={isReadOnly}
+                        enableInlineRuntime={false}
+                        onStartWorkout={handleStartWorkout}
+                        theme={theme}
+                        showLineNumbers={false}
+                        onCompleteWorkout={handleCompleteWorkout}
+                        onBlocksChange={setScriptBlocks}
+                        onPeekEntity={nav.openPeek}
+                        onClosePeek={nav.closePeek}
+                        placeholder="Write workout or notes here…"
+                      />
+                    </EditorErrorBoundary>
                   </div>
                   <div
                     data-testid={TEST_IDS.NOTE_EDITOR_PEEK_HINT}

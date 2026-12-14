@@ -16,9 +16,9 @@
  */
 import type { ScriptBlock } from '@/components/Editor/types';
 
-export type CompletionBlock = Pick<ScriptBlock, 'id' | 'contentId'> & { startLine?: number };
+type CompletionBlock = Pick<ScriptBlock, 'id' | 'contentId'> & { startLine?: number };
 
-export interface ResolveCompletionTargetsOptions {
+interface ResolveCompletionTargetsOptions {
   /** Section/block id the run reported (editor `time-<line>-<hash>`, runtime `wod-<line>-…`). */
   blockId: string;
   /** Block identity threaded from NoteEditor's own completion hook (path 1). */
@@ -37,7 +37,7 @@ export interface ResolveCompletionTargetsOptions {
   resolveNoteUuid: (startLine: number) => string;
 }
 
-export interface ResolvedCompletionTargets {
+interface ResolvedCompletionTargets {
   /** Block the run belongs to — drives noteId + blockContentId identity. */
   runBlock: CompletionBlock;
   /** Owning note uuid for persistence. */

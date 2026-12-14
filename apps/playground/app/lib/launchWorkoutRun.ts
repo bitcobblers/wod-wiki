@@ -24,7 +24,7 @@ import {
 } from '@/stores/activeRunStore'
 import { runPath } from './routes'
 
-export type RunNavigateFn = (to: string, options?: NavigateOptions) => void | Promise<void>
+type RunNavigateFn = (to: string, options?: NavigateOptions) => void | Promise<void>
 
 const RUN_ROUTE_RE = /^\/run(?:\/|$|\?)/
 
@@ -52,7 +52,7 @@ export function resolveRunReturnTo(
   return '/'
 }
 
-export interface LaunchWorkoutRunOptions {
+interface LaunchWorkoutRunOptions {
   block: ScriptBlock
   noteId: string
   navigate: RunNavigateFn
@@ -73,7 +73,7 @@ export interface LaunchWorkoutRunOptions {
   replace?: boolean
 }
 
-export interface LaunchWorkoutRunResult {
+interface LaunchWorkoutRunResult {
   runtimeId: string
   path: string
   returnTo: string
@@ -122,7 +122,7 @@ export function launchWorkoutRun(options: LaunchWorkoutRunOptions): LaunchWorkou
   return { runtimeId, path, returnTo, pending }
 }
 
-export interface LaunchCapturedRunOptions {
+interface LaunchCapturedRunOptions {
   returnTo?: string | null
   origin?: ResultOrigin
   scheduleItemId?: string

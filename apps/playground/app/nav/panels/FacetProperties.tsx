@@ -85,7 +85,7 @@ async function loadTagMembership(): Promise<TagMembership> {
   return byNote
 }
 
-export interface NavigateToQueryOptions {
+interface NavigateToQueryOptions {
   /** Set `?layout=<mode>` when provided, or delete `?layout=` when `null`. */
   layout?: LayoutMode | null
   /** Navigate to a canonical list route instead of `location.pathname` (e.g. from a detail sub-route). */
@@ -116,7 +116,7 @@ export function navigateToQuery(
   void navigate(search ? `${pathname}?${search}` : pathname)
 }
 
-export interface FacetPropertiesProps {
+interface FacetPropertiesProps {
   /** Controlled WQL query (falls back to URL `?q=` or route profile default). */
   query?: string
   /** Controlled query writer (falls back to `navigateToQuery`). */

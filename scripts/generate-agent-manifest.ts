@@ -49,6 +49,9 @@ function writeOrCheck(relPath: string, content: string): void {
 const uiTools = exportPlaygroundUiToolsManifest();
 const manifest = exportAgentCapabilitiesManifest({ uiTools, deploymentTarget: 'static' });
 
+const alwaysMountedUiTools = uiTools.filter((t) => t.mountScope.startsWith('always'));
+const routeScopedUiTools = uiTools.filter((t) => !t.mountScope.startsWith('always'));
+
 const routeSummaryLines = Object.entries(ROUTE_PATTERNS)
   .map(([key, pattern]) => `- \`${pattern}\` (${key})`)
   .join('\n');
@@ -58,7 +61,7 @@ const llmsTxt = `# WOD Wiki
 > Local-first workout authoring, live timer execution, and WQL analytics powered by the Whiteboard Language.
 
 WOD Wiki exposes identical structured capabilities across three agent surfaces:
-1. **Browser WebMCP (\`navigator.modelContext\`)**: ${manifest.domainTools.length} portable domain tools + ${(manifest.uiTools ?? []).length} live React UI/Clock tools registered dynamically via \`@mcp-b/react-webmcp\`.
+1. **Browser WebMCP (\`navigator.modelContext\`)**: ${manifest.domainTools.length} portable domain tools + ${uiTools.length} live React UI/Clock tools (${alwaysMountedUiTools.length} always-mounted + ${routeScopedUiTools.length} route-scoped) registered dynamically via \`@mcp-b/react-webmcp\`.
 2. **Stdio & Self-Hosted MCP Server (\`wod mcp\`; HTTP \`/api/mcp\` on self-hosted \`wod server\` only)**: Official \`@modelcontextprotocol/sdk\` server exposing all ${manifest.domainTools.length} domain tools, \`wod://*\` resources, and guided prompts.
 3. **Local CLI (\`wod --json\`)**: Non-interactive CLI with JSON envelopes, noun-verb parity, and exit code \`4\` confirmation gates for Tier 2 destructive mutations.
 
@@ -67,13 +70,17 @@ WOD Wiki exposes identical structured capabilities across three agent surfaces:
 - The single-envelope shape is also accepted: \`await navigator.modelContext.executeTool({ name: 'ui_navigate', arguments: { path: '/journal' } });\`
 - Both forms deliver arguments verbatim to the registered handler (\`(name, input)\` calls resolve the live descriptor from \`getTools()\`).
 
+## WebMCP UI Tool Mount Scopes
+- **Always-mounted (${alwaysMountedUiTools.length})**: ${alwaysMountedUiTools.map((t) => `\`${t.name}\``).join(', ')}
+- **Route/surface-scoped (${routeScopedUiTools.length}, mounted only while their view is active)**: ${routeScopedUiTools.map((t) => `\`${t.name}\` (${t.mountScope})`).join('; ')}
+
 ## Deterministic Browser Readiness Signals
 - \`document.body.dataset.appHydrated === "true"\` — React shell and storage bootstrap finished.
 - \`<main data-agent-status="ready" aria-busy="false">\` — Active route data / WQL stream settled.
-- \`<script id="agent-view-state" type="application/json">\` — Unbatched route, stream, editor, and live clock snapshot.
+- \`<script id="agent-view-state" type="application/json">\` — Unbatched route, stream, editor, explorer, results, settings, and live clock snapshot.
 
 ## Key Discovery Documents
-- [Complete Agent & Language Reference](/llms-full.txt): Full Whiteboard Language guide, WQL capabilities, all ${manifest.domainTools.length} domain tools, and ${(manifest.uiTools ?? []).length} WebMCP UI tools.
+- [Complete Agent & Language Reference](/llms-full.txt): Full Whiteboard Language guide, WQL capabilities, all ${manifest.domainTools.length} domain tools, and ${uiTools.length} WebMCP UI tools.
 - [Machine-Readable Capabilities Manifest](/.well-known/agent-capabilities.json): JSON Schema tool definitions, risk tiers, CLI equivalents, MCP resources, and prompts.
 - [Whiteboard Extraction Skill](/ai-skills/parse.md): Authoring & workout extraction guide.
 

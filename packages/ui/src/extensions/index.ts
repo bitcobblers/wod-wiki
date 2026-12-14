@@ -70,6 +70,18 @@ export {
   type AttachmentUrlResolver,
 } from './embed-preview';
 export { frontmatterPreview, frontmatterPreviewField, frontmatterKeymap, frontmatterVisibility, frontmatterDebugMode, INTERNAL_FRONTMATTER_KEYS, isInternalFrontmatterKey, frontmatterDetailed, setFrontmatterDetailed, frontmatterSource, setFrontmatterSource, DefaultFrontmatterWidget, frontmatterSuggestions, frontmatterReferenceIndex, referenceIndexReload, type FrontmatterSuggestionCatalog, type FrontmatterCatalogEntry, type FrontmatterReferenceProvider, type FrontmatterReferenceRef, type FrontmatterRefDiagnostic, type FrontmatterReferenceResolution } from './frontmatter-preview';
+export {
+  createFrontmatterChipElement,
+  isAliasProperty,
+  isSelfReferenceHref,
+  resolveFrontmatterChips,
+  TAG_CATEGORY_SUMMARY_KEYS,
+  type CreateFrontmatterChipOptions,
+  type FrontmatterChipKind,
+  type FrontmatterChipModel,
+  type FrontmatterDefinitionKind,
+  type ResolveFrontmatterChipsInput,
+} from './frontmatter-chips';
 export { markdownSyntaxHiding } from './markdown-syntax-hiding';
 export { markdownTablePreview } from './markdown-tables';
 export { linkPreview, handleSmartUrlPaste } from './link-preview';
@@ -123,3 +135,11 @@ export {
   type WidgetConfig,
 } from './widget-block-preview';
 export { editorPreset, resolveCodeLanguage, type EditorPresetOptions } from './editorPreset';
+export {
+  applyOverrideToRect,
+  rectsIntersect,
+  resolveAutocompleteObstacleAvoidance,
+  wodAutocompleteCollisionAvoidance,
+  type Rect,
+  type AutocompletePlacementOverride,
+} from './autocomplete-collision';

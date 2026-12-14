@@ -28,6 +28,7 @@ import type { WqlCompletionOptions } from "@bitcobblers/wod-wiki-wql";
 import { activeCursorSection, sectionAtPos } from "./section-state";
 import { editingQuerySectionsField } from "./query-block-preview";
 import { isWhiteboardScriptBody } from "./whiteboard-indent";
+import { wodAutocompleteCollisionAvoidance } from "./autocomplete-collision";
 
 const WORKOUT_SECTION = { name: "Workout & Data", rank: 1 };
 const MARKDOWN_SECTION = { name: "Markdown Structure", rank: 2 };
@@ -738,4 +739,5 @@ export const wodAutocompletion: Extension = [
   }),
   wodSlashSelectOnOpen,
   wodBackspaceCompletion,
+  wodAutocompleteCollisionAvoidance,
 ];

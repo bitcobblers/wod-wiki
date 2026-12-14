@@ -16,7 +16,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { useInResponsiveActionsProvider } from '../../nav/ResponsiveActions'
 import { SyncActivityIndicators } from '../../nav/SyncActivityUi'
 
-export interface PageActionsProps {
+interface PageActionsProps {
   /** Current page mode retained for route call-site typing. */
   mode?: PageMode
   /** Retained for call-site compatibility. */

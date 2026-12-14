@@ -3,7 +3,7 @@ import { Dumbbell, Play, Trophy } from 'lucide-react';
 
 // ─── Chapter Badges (from stitch mastery files) ──────────────────────
 
-export const StructureBlocksBadge: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
+const StructureBlocksBadge: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" {...props}>
     <defs>
       <linearGradient id="struct-grad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -33,7 +33,7 @@ export const ProtocolsTimerBadge: React.FC<React.SVGProps<SVGSVGElement>> = (pro
   </svg>
 );
 
-export const ComplexPuzzleBadge: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
+const ComplexPuzzleBadge: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" {...props}>
     <defs>
       <linearGradient id="complex-grad" x1="0%" y1="0%" x2="100%" y2="100%">

@@ -29,7 +29,7 @@ import {
   SelectValue,
 } from '@bitcobblers/wod-wiki-ui/primitives';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
-import { DEFAULT_TAG_TYPES } from '@/services/storage/StorageService';
+import { resolveTagCategoryNames } from '@/services/storage/StorageService';
 import { storageService } from '@/services/storage';
 import { refreshTagIndex } from '@/services/tags/tagCatalogue';
 import { toast } from '@/hooks/use-toast';
@@ -44,9 +44,9 @@ import {
   type UnrecognizedFacet,
 } from '../../../pages/shared/useLiveNoteFacets';
 
-export type CreatableReferenceKind = 'effort' | 'equipment' | 'tag';
+type CreatableReferenceKind = 'effort' | 'equipment' | 'tag';
 
-export interface CreateReferenceRequest {
+interface CreateReferenceRequest {
   item: UnrecognizedFacet;
   /** Optional owning note id so `rebuildBlockIndexForNote` updates stored containment immediately. */
   noteId?: string;
@@ -87,7 +87,7 @@ function buildStarterEffortDocument(slug: string, label: string, rawAlias: strin
   return effortToDocument(effort);
 }
 
-export interface CreateReferenceFromLabelDialogProps {
+interface CreateReferenceFromLabelDialogProps {
   open: boolean;
   onClose: () => void;
   item: UnrecognizedFacet | null;
@@ -120,7 +120,7 @@ export function CreateReferenceFromLabelDialog({
   const [slugTouched, setSlugTouched] = useState(false);
   const [tagCategory, setTagCategory] = useState('general');
   const [availableCategories, setAvailableCategories] = useState<string[]>(() =>
-    ['general', ...DEFAULT_TAG_TYPES.map((t) => t.name).filter((n) => n !== 'equipment' && n !== 'effort')],
+    resolveTagCategoryNames(),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,14 +144,7 @@ export function CreateReferenceFromLabelDialog({
       .getAllTagTypes()
       .then((rows) => {
         if (cancelled) return;
-        const merged = new Set<string>(['general']);
-        for (const t of DEFAULT_TAG_TYPES) {
-          if (t.name !== 'effort' && t.name !== 'equipment') merged.add(t.name);
-        }
-        for (const r of rows) {
-          if (r.name !== 'effort' && r.name !== 'equipment') merged.add(r.name);
-        }
-        setAvailableCategories([...merged]);
+        setAvailableCategories(resolveTagCategoryNames(rows));
       })
       .catch(() => {});
     return () => {

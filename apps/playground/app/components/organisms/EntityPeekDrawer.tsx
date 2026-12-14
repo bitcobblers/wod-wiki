@@ -47,6 +47,7 @@ import {
   formatDurationMMSS,
   KNOWN_SECTION_WIDGETS,
   parseDocumentSections,
+  resolveSplitEffortLabel,
   type EventRecord,
   type Note,
   type ScheduleItem,
@@ -82,7 +83,7 @@ import { getAppEffortRegistry, hydrateAppEffortRegistry } from '@/services/effor
 import { getAppEquipmentRegistry, hydrateAppEquipmentRegistry } from '@/services/equipmentRegistry';
 import { notebookService } from '@/services/NotebookService';
 import { storageService } from '@/services/storage';
-import { DEFAULT_TAG_TYPES } from '@/services/storage/StorageService';
+import { resolveTagCategoryNames } from '@/services/storage/StorageService';
 import { refreshTagIndex } from '@/services/tags/tagCatalogue';
 import { noteRefToPath, parseNoteId } from '@/lib/noteIdentity';
 import { TEST_IDS } from '@/lib/testIds';
@@ -576,10 +577,7 @@ const UnrecognizedQuickCreateForm: React.FC<{
   const [discipline, setDiscipline] = useState<string>('');
   const [metValue, setMetValue] = useState<string>('5.0');
   const [tagCategory, setTagCategory] = useState<string>('general');
-  const [categories, setCategories] = useState<string[]>(() => [
-    'general',
-    ...DEFAULT_TAG_TYPES.map((t) => t.name).filter((n) => n !== 'effort' && n !== 'equipment'),
-  ]);
+  const [categories, setCategories] = useState<string[]>(() => resolveTagCategoryNames());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -602,14 +600,7 @@ const UnrecognizedQuickCreateForm: React.FC<{
       .getAllTagTypes()
       .then((rows) => {
         if (cancelled) return;
-        const merged = new Set<string>(['general']);
-        for (const t of DEFAULT_TAG_TYPES) {
-          if (t.name !== 'effort' && t.name !== 'equipment') merged.add(t.name);
-        }
-        for (const r of rows) {
-          if (r.name !== 'effort' && r.name !== 'equipment') merged.add(r.name);
-        }
-        setCategories([...merged]);
+        setCategories(resolveTagCategoryNames(rows));
       })
       .catch(() => {});
     return () => {
@@ -1535,12 +1526,15 @@ function extractSessionTelemetry(events: readonly EventRecord[]): {
         : typeof elapsedMetric?.value === 'number'
           ? elapsedMetric.value
           : undefined;
-    const label =
-      ev.effortSlug
-        ? titleCaseTerm(ev.effortSlug)
-        : ev.outputType && ev.outputType !== 'segment'
-          ? titleCaseTerm(ev.outputType)
-          : `Split ${index + 1}`;
+    const fallbackLabel =
+      ev.outputType && ev.outputType !== 'segment'
+        ? titleCaseTerm(ev.outputType)
+        : `Split ${index + 1}`;
+    const label = resolveSplitEffortLabel({
+      metrics: ev.metrics,
+      effortSlug: ev.effortSlug,
+      fallback: fallbackLabel,
+    });
     return {
       id: ev.id,
       label,

@@ -71,6 +71,7 @@ export const ROUTE_PATTERNS = {
   settingsStorage: '/settings/storage',
   settingsSync: '/settings/sync',
   settingsSystem: '/settings/system',
+  settingsQueries: '/settings/queries',
   settingsTags: '/settings/tags',
   settingsSoundProfiles: '/settings/sound-profiles',
 } as const;
@@ -83,7 +84,6 @@ export const ROUTE_PATTERNS = {
 export const LEGACY_REDIRECT_PATTERNS = {
   settingsData: '/settings/data',
   settingsDatabase: '/settings/database',
-  settingsQueries: '/settings/queries',
   /** Retired list route folded into `/journal?q=%3Aplayground%7B%7D` (ADR 0010). */
   playgrounds: '/playgrounds',
 } as const;

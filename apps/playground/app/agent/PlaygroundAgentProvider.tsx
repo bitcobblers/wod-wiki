@@ -14,6 +14,7 @@ import {
   useActiveExplorerBridge,
   useActivePeekBridge,
   useActiveResultsBridge,
+  useActiveSettingsBridge,
   useActiveStreamBridge,
   useSurfaceBusy,
 } from '@/agent/surfaceBridges';
@@ -43,6 +44,7 @@ import { storageService } from '@/services/storage';
 import { clearPendingUnloadResult } from '@/hooks/useWorkbenchServices';
 import { clearHaltedRun, clearLiveRunCheckpoint } from '@/stores/activeRunStore';
 import { useNav } from '../nav/NavContext';
+import { notifyScheduleChanged } from '../services/journalSchedule';
 import { useStreamResults } from '../views/stream/streamResults';
 import { isAgentConfirmHostMounted, requestAgentConfirmation } from './AgentConfirmHost';
 import { EditorAgentTools, PeekAgentTools } from './EditorAgentTools';
@@ -51,6 +53,7 @@ import { LiveClockAgentTools } from './LiveClockAgentTools';
 import { ResultsAgentTools } from './ResultsAgentTools';
 import { StreamAgentTools } from './StreamAgentTools';
 import { recordWebMcpToolInvocation, trackMountedWebMcpTool } from './toolLogStore';
+import { handleAgentStoresMutated } from './agentStoreReactivity';
 import { waitForUiCommit } from './uiCommit';
 import {
   uiCastControlSchema,
@@ -92,7 +95,7 @@ interface ExecuteToolHost {
  * object/array (such as `{ content: [...], structuredContent?, isError? }`)
  * so both `executeTool` and `callTool` return structured objects directly.
  */
-export function normalizeMcpToolResult(raw: unknown): unknown {
+function normalizeMcpToolResult(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw;
   const trimmed = raw.trim();
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return raw;
@@ -331,6 +334,7 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
         onMutated: async (stores) => {
           invalidateSeedContent();
           await refreshPageSources().catch(() => {});
+          await handleAgentStoresMutated(stores);
           if (
             stores.some((s) =>
               s === 'property_overrides' || s === 'efforts' || s === 'equipment' || s === 'tags' || s === 'tag_types',
@@ -352,6 +356,9 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
             clearLiveRunCheckpoint(deletedId);
             clearPendingUnloadResult(deletedId);
           }
+        }
+        if (spec.name === 'wod_note_delete') {
+          notifyScheduleChanged();
         }
         await waitForUiCommit();
         recordWebMcpToolInvocation({
@@ -383,7 +390,7 @@ const DomainWebMcpToolRegistration: React.FC<{ spec: AnyAgentToolSpec }> = ({ sp
  * PlaygroundAgentProvider — mounts the W3C / MCP-B WebMCP bridge inside the
  * Playground router shell:
  * - Mirrors `document.modelContext` onto `navigator.modelContext` when absent
- * - Registers all 22 portable domain tools against live IndexedDB/ApiStorage
+ * - Registers all 29 portable domain tools against live IndexedDB/ApiStorage
  * - Registers global UI tools (`ui_get_view_context`, `ui_navigate`, `ui_cast_control`)
  * - Dynamically mounts/unmounts `StreamAgentTools`, `EditorAgentTools`, and
  *   `LiveClockAgentTools` strictly when those UI surfaces are mounted.
@@ -400,6 +407,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
   const activeEditor = useActiveEditorBridge();
   const activePeek = useActivePeekBridge();
   const activeResults = useActiveResultsBridge();
+  const activeSettings = useActiveSettingsBridge();
   const activeClock = useSyncExternalStore(subscribeClock, getClockSnapshot, () => null);
   const { theme, setTheme } = useTheme();
   const audio = useAudioOptional();
@@ -481,7 +489,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
     const c1 = trackMountedWebMcpTool({
       name: 'ui_get_view_context',
       title: 'Get Active UI View Context',
-      description: 'Read current browser route, readiness, stream results, editor, and clock.',
+      description: 'Read current browser route, readiness, stream results, editor, settings, and clock.',
       tier: 0,
       scope: 'global-ui',
     });
@@ -528,7 +536,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
     name: 'ui_get_view_context',
     title: 'Get Active UI View Context',
     description:
-      'Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, and live workout clock snapshot.',
+      'Read the current browser route, hydration/loading state, unbatched stream results, active editor metadata, active settings snapshot (when on `/settings/*`), and live workout clock snapshot.',
     inputSchema: uiGetViewContextSchema,
     annotations: {
       title: 'Get Active UI View Context',
@@ -559,6 +567,8 @@ export const PlaygroundAgentProvider: React.FC = () => {
           ? {
               route: activeStream.route,
               query: activeStream.query,
+              ...(activeStream.draftQuery !== undefined ? { draftQuery: activeStream.draftQuery } : {}),
+              ...(activeStream.queryError ? { queryError: activeStream.queryError } : {}),
               defaultQuery: activeStream.defaultQuery,
               layout: activeStream.layout,
               availableLayouts: activeStream.availableLayouts,
@@ -600,6 +610,7 @@ export const PlaygroundAgentProvider: React.FC = () => {
               saveReady: activeExplorer.saveReady,
             }
           : null,
+        settings: activeSettings ? activeSettings.getSnapshot() : null,
         preferences: {
           theme,
           audioEnabled: audio?.isEnabled ?? false,

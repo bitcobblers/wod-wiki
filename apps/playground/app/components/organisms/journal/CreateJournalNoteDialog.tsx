@@ -26,6 +26,7 @@ import {
 } from '@/services/feed/feedCatalog'
 import { resolveFeedDisplayLabel } from '@/components/molecules/PublicationPill'
 import { createJournalNoteFromWorkout } from '../../../services/journalWorkout'
+import { analyzeNoteBody, formatNoteBodyForCreate } from '../../../services/noteBodyFormatter'
 import { startEntryRun } from '../../../lib/entryRun'
 import { entryOpenHref } from '../../../lib/entryActions'
 import type { Entry } from '../../../lib/entryMapper'
@@ -289,6 +290,16 @@ export function CreateJournalNoteDialog({
   const titleRef = useRef<HTMLInputElement | null>(null)
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
   const wasOpenRef = useRef(false)
+  const syncDomInputsToState = useCallback(() => {
+    const domBody = bodyRef.current?.value
+    if (typeof domBody === 'string') {
+      setBody(prev => (prev === domBody ? prev : domBody))
+    }
+    const domTitle = titleRef.current?.value
+    if (typeof domTitle === 'string') {
+      setTitle(prev => (prev === domTitle ? prev : domTitle))
+    }
+  }, [])
   const [description, setDescription] = useState('')
   const [notebookIcon, setNotebookIcon] = useState('📓')
   const [creating, setCreating] = useState(false)
@@ -325,6 +336,7 @@ export function CreateJournalNoteDialog({
   const [scheduleOnDate, setScheduleOnDate] = useState(() => Boolean(defaultDate) || !defaultNotebookSlug)
   const [targetNotebooks, setTargetNotebooks] = useState<Notebook[] | null>(null)
   const [targetNotebooksError, setTargetNotebooksError] = useState<string | null>(null)
+  const [wrapAsWorkoutOverride, setWrapAsWorkoutOverride] = useState<boolean | null>(null)
   const targetsReq = useRef(0)
 
   // Fresh form on open transition only — prop updates while open must never wipe user input (WW-239).
@@ -346,6 +358,7 @@ export function CreateJournalNoteDialog({
     setDate(defaultDate && parseJournalDate(defaultDate) ? defaultDate : getTodayDateKey())
     setTitle('')
     setBody('')
+    setWrapAsWorkoutOverride(null)
     setDescription('')
     setNotebookIcon('📓')
     setEnablePageRoute(defaultKind === 'page')
@@ -484,6 +497,11 @@ export function CreateJournalNoteDialog({
     }
     return null
   }, [templateKey, notebookNotes, sources])
+
+  const bodyAnalysis = useMemo(() => analyzeNoteBody(body), [body])
+  const wrapAsWorkout = bodyAnalysis.hasFence
+    ? false
+    : (wrapAsWorkoutOverride ?? (!selectedTemplate && bodyAnalysis.hasWorkoutSyntax))
 
   const allTemplateOptions = useMemo<TemplateOption[]>(() => {
     const blank: TemplateOption = { key: '', label: 'Blank note', group: 'Default' }
@@ -678,9 +696,16 @@ export function CreateJournalNoteDialog({
       const explicitNotebookIds = targetNotebookId ? [targetNotebookId] : []
 
       const trimmedBody = effectiveBody.trim()
+      const submitAnalysis = effectiveBody === body ? bodyAnalysis : analyzeNoteBody(effectiveBody)
+      const shouldWrapAsWorkout = submitAnalysis.hasFence
+        ? false
+        : (wrapAsWorkoutOverride ?? (!selectedTemplate && submitAnalysis.hasWorkoutSyntax))
+      const formattedBody = formatNoteBodyForCreate(effectiveBody, {
+        wrapAsTimeFence: shouldWrapAsWorkout,
+      })
       const withOptionalBody = (base: string): string => {
         if (!trimmedBody) return base
-        return base.trimEnd() ? `${base.trimEnd()}\n\n${effectiveBody}` : effectiveBody
+        return base.trimEnd() ? `${base.trimEnd()}\n\n${formattedBody}` : formattedBody
       }
 
       let input: CreateJournalNoteInput
@@ -717,7 +742,7 @@ export function CreateJournalNoteDialog({
         const wqlFence = trimmedWql ? `\n\`\`\`query\n${trimmedWql}\n\`\`\`\n` : ''
         const heading = needsHeading ? `# ${resolvedTitle}${trimmedBody ? '\n\n' : '\n'}` : ''
         const bodyAndWql = trimmedBody
-          ? `${effectiveBody}${wqlFence ? `\n${wqlFence}` : ''}`
+          ? `${formattedBody}${wqlFence ? `\n${wqlFence}` : ''}`
           : wqlFence
         input = {
           journalDate: parsed?.dateKey,
@@ -1006,6 +1031,7 @@ export function CreateJournalNoteDialog({
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
+                  syncDomInputsToState()
                   setKind(item.kind)
                   setSubmitError(null)
                 }}
@@ -1039,6 +1065,7 @@ export function CreateJournalNoteDialog({
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
+                  syncDomInputsToState()
                   setKind(item.kind)
                   setSubmitError(null)
                 }}
@@ -1073,7 +1100,10 @@ export function CreateJournalNoteDialog({
                 type="button"
                 role="tab"
                 aria-selected={noteMode === 'write'}
-                onClick={() => setNoteMode('write')}
+                onClick={() => {
+                  syncDomInputsToState()
+                  setNoteMode('write')
+                }}
                 className={
                   'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ' +
                   (noteMode === 'write'
@@ -1087,7 +1117,10 @@ export function CreateJournalNoteDialog({
                 type="button"
                 role="tab"
                 aria-selected={noteMode === 'pick'}
-                onClick={() => setNoteMode('pick')}
+                onClick={() => {
+                  syncDomInputsToState()
+                  setNoteMode('pick')
+                }}
                 className={
                   'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ' +
                   (noteMode === 'pick'
@@ -1204,6 +1237,7 @@ export function CreateJournalNoteDialog({
               data-testid={TEST_IDS.ENTRY_CREATE_TITLE_INPUT}
               value={title}
               onChange={e => setTitle(e.target.value)}
+              onInput={e => setTitle(e.currentTarget.value)}
               placeholder={fallbackTitle}
               disabled={creating}
               className="h-11 w-full rounded-lg border border-input bg-background px-3.5 text-base font-medium placeholder:font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -1221,11 +1255,37 @@ export function CreateJournalNoteDialog({
                 data-testid={TEST_IDS.ENTRY_CREATE_BODY_INPUT}
                 value={body}
                 onChange={e => setBody(e.target.value)}
+                onInput={e => setBody(e.currentTarget.value)}
                 rows={3}
                 disabled={creating}
                 placeholder="Write workout or notes here…"
                 className="w-full resize-y rounded-lg border border-input bg-background px-3.5 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
+              <div className="flex flex-col gap-1 pt-0.5">
+                <label className="inline-flex items-center gap-2 text-xs text-muted-foreground select-none cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid={TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE}
+                    checked={wrapAsWorkout}
+                    disabled={creating || bodyAnalysis.hasFence}
+                    onChange={e => {
+                      syncDomInputsToState()
+                      setWrapAsWorkoutOverride(e.target.checked)
+                    }}
+                    className="h-3.5 w-3.5 rounded border-input accent-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  <span>
+                    Make runnable workout block (<code className="font-mono text-[11px]">```time</code>)
+                  </span>
+                </label>
+                <p className="text-[11px] text-muted-foreground/85 leading-snug">
+                  {bodyAnalysis.hasFence
+                    ? 'Fenced block detected — keeping your fence as written.'
+                    : wrapAsWorkout
+                      ? 'Workout lines will be wrapped in a runnable ```time block so you can start the timer immediately.'
+                      : 'Check this to wrap workout lines in a runnable ```time block (or write ```time fences directly).'}
+                </p>
+              </div>
             </div>
           )}
 
@@ -1242,7 +1302,10 @@ export function CreateJournalNoteDialog({
                   <select
                     id="journal-create-target-notebook"
                     value={targetNotebookId}
-                    onChange={e => setTargetNotebookId(e.target.value)}
+                    onChange={e => {
+                      syncDomInputsToState()
+                      setTargetNotebookId(e.target.value)
+                    }}
                     disabled={creating}
                     className={fieldClass}
                     data-testid="journal-create-target-notebook"
@@ -1269,7 +1332,10 @@ export function CreateJournalNoteDialog({
                       <input
                         type="checkbox"
                         checked={scheduleOnDate}
-                        onChange={(e) => setScheduleOnDate(e.target.checked)}
+                        onChange={(e) => {
+                          syncDomInputsToState()
+                          setScheduleOnDate(e.target.checked)
+                        }}
                         disabled={creating}
                       />
                       <span>Schedule on day</span>
@@ -1280,7 +1346,10 @@ export function CreateJournalNoteDialog({
                   id="journal-create-date"
                   type="date"
                   value={date}
-                  onChange={e => setDate(e.target.value)}
+                  onChange={e => {
+                    syncDomInputsToState()
+                    setDate(e.target.value)
+                  }}
                   disabled={creating || !effectiveScheduleOnDate}
                   aria-invalid={dateInvalid || undefined}
                   data-testid={TEST_IDS.ENTRY_CREATE_DATE_INPUT}
@@ -1305,6 +1374,7 @@ export function CreateJournalNoteDialog({
                   label: opt.label,
                 }))}
                 onValueChange={(next) => {
+                  syncDomInputsToState()
                   const resolved = typeof next === 'string' && next !== '__blank__' ? next : ''
                   setTemplateKey(resolved)
                 }}
@@ -1369,7 +1439,10 @@ export function CreateJournalNoteDialog({
               <button
                 type="button"
                 aria-expanded={advancedOpen}
-                onClick={() => setAdvancedOpen(v => !v)}
+                onClick={() => {
+                  syncDomInputsToState()
+                  setAdvancedOpen(v => !v)
+                }}
                 className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-foreground"
               >
                 <span>Advanced options</span>
@@ -1391,7 +1464,10 @@ export function CreateJournalNoteDialog({
                     <input
                       type="checkbox"
                       checked={enablePageRoute}
-                      onChange={e => setEnablePageRoute(e.target.checked)}
+                      onChange={e => {
+                        syncDomInputsToState()
+                        setEnablePageRoute(e.target.checked)
+                      }}
                       disabled={creating}
                       data-testid="journal-create-page-toggle"
                       className="size-4 accent-primary"

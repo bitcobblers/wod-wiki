@@ -57,6 +57,8 @@ export const StreamAgentTools: React.FC<{ stream: ActiveStreamBridge }> = () => 
         const res = {
           route: after.route,
           query: after.query,
+          ...(after.draftQuery !== undefined ? { draftQuery: after.draftQuery } : {}),
+          ...(after.queryError ? { queryError: after.queryError } : {}),
           layout: after.layout,
           groupBy: after.groupBy ?? null,
           month: after.month ?? null,

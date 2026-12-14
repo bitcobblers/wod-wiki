@@ -65,13 +65,13 @@ const STRUCTURAL_LABELS = new Set([
 
 const INLINE_HASH_TAG_RE = /(?:^|[\s(])#([a-zA-Z][a-zA-Z0-9_-]*)\b/g;
 
-export interface RecognizedTagFacet {
+interface RecognizedTagFacet {
   slug: string;
   label: string;
   type: string;
 }
 
-export interface RecognizedEntityFacet {
+interface RecognizedEntityFacet {
   slug: string;
   label: string;
 }
@@ -95,7 +95,7 @@ export interface LiveNoteFacets {
   unrecognized: UnrecognizedFacet[];
 }
 
-export const EMPTY_LIVE_NOTE_FACETS: LiveNoteFacets = {
+const EMPTY_LIVE_NOTE_FACETS: LiveNoteFacets = {
   ready: false,
   tags: [],
   efforts: [],

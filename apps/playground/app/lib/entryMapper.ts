@@ -36,7 +36,7 @@ export type EntryKind = 'note' | 'result' | 'segment' | 'effort' | 'event' | 'da
 /** Block-level payload on an Entry produced from a :block hit (#855):
  *  the card shows the parent note's identity plus the block's own type and
  *  a content preview, so count and presentation describe the same entity. */
-export interface EntryBlock {
+interface EntryBlock {
   /** Section id of the block within its note — the open-at-block anchor. */
   blockId: string
   dataType: string
@@ -45,7 +45,7 @@ export interface EntryBlock {
 }
 
 /** Payload carried when an Entry represents an executed session or segment */
-export interface EntryExecutionData {
+interface EntryExecutionData {
   resultId: string
   noteId: string
   timestamp: number
@@ -563,7 +563,7 @@ function toEntryBase(note: Note): Entry {
 /** Synthesize a minimal Note for a block hit — the input to {@link toEntry}
  *  for block-level results. Lives here so entryMapper stays the single place
  *  that touches sourceId classification. */
-export function noteFromBlock(block: {
+function noteFromBlock(block: {
   noteId: string
   noteTitle: string
   createdAt: number

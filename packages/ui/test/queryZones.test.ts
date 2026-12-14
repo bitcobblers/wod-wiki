@@ -75,4 +75,11 @@ describe('queryZones', () => {
       'SUM totalVolume · snatch · By week',
     );
   });
+
+  it('WW-249: applies optional formatClauseValue without mangling display titles', () => {
+    const formatted = formatHumanQuerySummary(':note{notebook:week-4-heavy-day} last 2w', undefined, {
+      formatClauseValue: (type, value) => (type === 'notebook' && value === 'week-4-heavy-day' ? 'HIIT & Heavy Day' : value),
+    });
+    expect(formatted).toBe('HIIT & Heavy Day · Last 2w');
+  });
 });

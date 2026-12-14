@@ -16,10 +16,7 @@ const skipDirs = new Set([
 ]);
 const importPattern = /(?:import|export)\s+(?:type\s+)?[^'"\n]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g;
 
-const allowedCycleSignatures = [
-  'components/Editor/types/index.ts -> components/Editor/types/section.ts',
-  'components/Editor/types/index.ts -> components/Editor/utils/documentStructure.ts',
-].sort();
+const allowedCycleSignatures = [];
 
 const barrelRules = [];
 

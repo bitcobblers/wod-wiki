@@ -244,7 +244,7 @@ describe('CreateJournalNoteDialog unified wizard', () => {
     })
     const blankPayload = createNoteMock.mock.calls[0]?.[0]
     expect(blankPayload?.title).toBe('WW020 Dialog Body Test')
-    expect(blankPayload?.rawContent).toBe('For Time:\n10 Burpees\n10 Air Squats')
+    expect(blankPayload?.rawContent).toBe('```time\nFor Time:\n10 Burpees\n10 Air Squats\n```')
     unmount()
 
     // Re-open with a notebook template selected and verify typed body is preserved alongside template text
@@ -527,5 +527,148 @@ describe('CreateJournalNoteDialog unified wizard', () => {
       title: 'Direct DOM Title',
       rawContent: fencedBody,
     })
+  })
+
+  it('WW-223: auto-checks runnable workout fence toggle for workout lines, honors manual uncheck, and leaves plain prose unfenced', async () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-05"
+        />
+      </MemoryRouter>,
+    )
+
+    const bodyInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    const wrapToggle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE) as HTMLInputElement
+
+    // Initially empty -> unchecked
+    expect(wrapToggle.checked).toBe(false)
+
+    // Plain prose -> remains unchecked and submits unfenced
+    fireEvent.change(bodyInput, { target: { value: 'Felt strong today, easy mobility warm-up.' } })
+    expect(wrapToggle.checked).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(1))
+    expect(createNoteMock.mock.calls[0]?.[0]?.rawContent).toBe('Felt strong today, easy mobility warm-up.')
+    unmount()
+
+    // Workout syntax -> auto-checked and submits ```time fenced content
+    const second = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-05"
+        />
+      </MemoryRouter>,
+    )
+    const workoutBody = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    const workoutToggle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE) as HTMLInputElement
+    fireEvent.change(workoutBody, { target: { value: '10:00 AMRAP\n10 Burpees\n15 Air Squats' } })
+    expect(workoutToggle.checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(2))
+    expect(createNoteMock.mock.calls[1]?.[0]?.rawContent).toBe(
+      '```time\n10:00 AMRAP\n10 Burpees\n15 Air Squats\n```',
+    )
+    second.unmount()
+
+    // Manual uncheck override -> submits unfenced verbatim
+    const third = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-05"
+        />
+      </MemoryRouter>,
+    )
+    const overrideBody = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    const overrideToggle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE) as HTMLInputElement
+    fireEvent.change(overrideBody, { target: { value: '21-15-9\nThrusters\nPull-ups' } })
+    expect(overrideToggle.checked).toBe(true)
+    fireEvent.click(overrideToggle)
+    expect(overrideToggle.checked).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(3))
+    expect(createNoteMock.mock.calls[2]?.[0]?.rawContent).toBe('21-15-9\nThrusters\nPull-ups')
+    third.unmount()
+
+    // Already-fenced body -> toggle disabled and never double-wrapped
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="journal"
+          defaultDate="2099-08-05"
+        />
+      </MemoryRouter>,
+    )
+    const fencedInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    const fencedToggle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE) as HTMLInputElement
+    fireEvent.change(fencedInput, { target: { value: '```time\n10 Burpees\n```' } })
+    expect(fencedToggle.checked).toBe(false)
+    expect(fencedToggle.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(4))
+    expect(createNoteMock.mock.calls[3]?.[0]?.rawContent).toBe('```time\n10 Burpees\n```')
+  })
+
+  it('NBK-02: preserves freshly filled Content and Title across checkbox toggles (Make runnable workout block & Schedule on day)', async () => {
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="note"
+          defaultNotebookSlug="strength"
+        />
+      </MemoryRouter>,
+    )
+
+    // Wait for notebook target resolution so "Schedule on day" checkbox renders
+    const scheduleCheckbox = (await screen.findByLabelText(/Schedule on day/i)) as HTMLInputElement
+    expect(scheduleCheckbox.checked).toBe(false)
+
+    const titleInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT) as HTMLInputElement
+    const bodyInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_BODY_INPUT) as HTMLTextAreaElement
+    const wrapToggle = screen.getByTestId(TEST_IDS.ENTRY_CREATE_WRAP_WORKOUT_TOGGLE) as HTMLInputElement
+    expect(wrapToggle.checked).toBe(false)
+
+    // Simulate live DOM fill where textarea/input DOM value diverges from stale React state
+    const expectedTitle = 'NBK-02 Strength Session'
+    const expectedBody = 'Back Squat 5x5 @ 100kg\n15 Kettlebell Swings (24kg)\n400m Run'
+    titleInput.value = expectedTitle
+    bodyInput.value = expectedBody
+
+    // Toggle "Make runnable workout block" unchecked -> checked: must NOT wipe Content or Title
+    fireEvent.click(wrapToggle)
+    expect(wrapToggle.checked).toBe(true)
+    expect(bodyInput.value).toBe(expectedBody)
+    expect(titleInput.value).toBe(expectedTitle)
+
+    // Toggle "Schedule on day" unchecked -> checked: must NOT wipe Content or Title
+    fireEvent.click(scheduleCheckbox)
+    expect(scheduleCheckbox.checked).toBe(true)
+    expect(bodyInput.value).toBe(expectedBody)
+    expect(titleInput.value).toBe(expectedTitle)
+
+    // Also verify native input event updates live content cleanly
+    const updatedBody = `${expectedBody}\nCooldown: easy spin 5min`
+    fireEvent.input(bodyInput, { target: { value: updatedBody } })
+    expect(bodyInput.value).toBe(updatedBody)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(createNoteMock).toHaveBeenCalledTimes(1))
+    expect(createNoteMock.mock.calls[0]?.[0]?.title).toBe(expectedTitle)
+    expect(createNoteMock.mock.calls[0]?.[0]?.rawContent).toBe(
+      `# ${expectedTitle}\n\n\`\`\`time\n${updatedBody}\n\`\`\``,
+    )
   })
 })

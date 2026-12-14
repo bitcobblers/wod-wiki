@@ -14,14 +14,14 @@ import { getStorageUpdate, subscribeStorageUpdate } from '@/services/storage/sto
 import { getSyncActivity, subscribeSyncActivity } from '@/services/syncActivity';
 import { SEED_BROADCAST_CHANNEL } from '@/types/seed';
 
-export interface ColdRouteResolutionOptions {
+interface ColdRouteResolutionOptions {
   /** Hold `data-agent-status="busy"` unconditionally while active async route loading is running. */
   loading?: boolean;
   /** Hold `data-agent-status="busy"` when the route target appears missing ONLY while `isSettling` is true. */
   missing?: boolean;
 }
 
-export interface ColdRouteResolution {
+interface ColdRouteResolution {
   /** True while cold-boot / background feed/seed import can still deliver records. */
   isSettling: boolean;
   /** Monotonically increments when boot settles or new seed/feed content lands. */

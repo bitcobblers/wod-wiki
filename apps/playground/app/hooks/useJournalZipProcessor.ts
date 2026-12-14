@@ -25,7 +25,7 @@ import { journalNotes, type CreateJournalNoteInput } from '../services/journalNo
 import { toast } from '@/hooks/use-toast';
 
 /** Optional dependency overrides — production singletons by default (test seam). */
-export interface UseJournalZipProcessorDeps {
+interface UseJournalZipProcessorDeps {
   decodeZip?: typeof decodeZip;
   getTodayDateKey?: typeof getTodayDateKey;
   isDateInPast?: typeof isDateInPast;
@@ -33,7 +33,7 @@ export interface UseJournalZipProcessorDeps {
   toast?: (props: Parameters<typeof toast>[0]) => unknown;
 }
 
-export interface JournalZipProcessorState {
+interface JournalZipProcessorState {
   state:
     | 'loading'
     | 'pending-confirmation'

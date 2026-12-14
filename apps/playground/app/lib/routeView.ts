@@ -21,10 +21,11 @@ import {
   isPlaygroundNotePath,
   matchFeedDetail,
   matchNotebookItem,
+  parseNotebookSubroute,
 } from './routes'
 import { cleanRoutePath, isStreamRoute, streamRouteTitle } from '../views/stream/streamProfile'
 import { deriveNav } from './routeNav'
-import { resolveDayRoute, isNoteUuid } from './dayRoute'
+import { resolveDayRoute } from './dayRoute'
 import { parseJournalDate } from '../services/parseJournalDate'
 import { PLAYGROUND_CONTENT } from '@/constants/defaultContent'
 import { feedSourceById } from '@/services/feed/feedSources'
@@ -46,7 +47,7 @@ export interface SelectWorkoutItem {
 }
 
 /** The current workout the route resolves to (name + content + category for the shell). */
-export interface CurrentWorkout {
+interface CurrentWorkout {
   name: string
   content: string
   category: string
@@ -73,7 +74,7 @@ export type PageKind =
   | 'library'
   | 'settings'
 /** How the page is wrapped — the `<CanvasPage>` shell vs bare. */
-export interface ShellConfig {
+interface ShellConfig {
   wrap: 'canvas' | 'bare'
   /** Canvas title (canvas branches). */
   title?: string
@@ -100,7 +101,7 @@ export interface RouteViewDeps {
 
 /** Classification flags — consumed by AppContent when hydrating page props
  *  (note, collectionDate, feedItemMatch). */
-export interface RouteFlags {
+interface RouteFlags {
   isPlaygroundRoute: boolean
   effectivePlaygroundId: string | undefined
   /** /day/:date — one day across notebooks. */
@@ -147,24 +148,28 @@ function detectFlags(pathname: string, params: RouteViewParams): RouteFlags {
   const isNoteRoute = noteMatch != null
   const note = noteMatch ? decodeURIComponent(noteMatch[1]!) : undefined
 
-  // /notebook/:slug/:target — a UUID targets one note (same single-note page
-  // as /note/:noteId), a date scopes the notebook to a journal-style day;
-  // anything else stays a page-slug item name.
+  // /notebook/:slug/:target — wiki/calendar resolve as notebook stream routes,
+  // a UUID targets one note (same single-note page as /note/:noteId), a date
+  // scopes the notebook to a journal-style day; anything else stays a workout item.
   let notebookDate: { slug: string; date: string } | null = null
-  const notebookMatch = pathname.match(/^\/notebook\/([^/]+)\/([^/]+)$/)
-  if (notebookMatch) {
-    const slug = decodeURIComponent(notebookMatch[1]!)
-    const target = decodeURIComponent(notebookMatch[2]!)
-    if (isNoteUuid(target)) {
-      if (!isNoteRoute) {
-        return { isPlaygroundRoute: isPlaygroundNotePath(pathname), effectivePlaygroundId: params.id, isDayRoute, day, isNoteRoute: true, note: target, namedPageSlug: undefined, notebookDate: null, notebookItemMatch, feedDetailMatch, isFeedInspectRoute }
-      }
-    } else {
-      const parsed = parseJournalDate(target)
-      if (parsed) {
-        notebookDate = { slug, date: parsed.dateKey }
-      }
+  const notebookSubroute = parseNotebookSubroute(pathname)
+  if (notebookSubroute?.kind === 'note' && !isNoteRoute) {
+    return {
+      isPlaygroundRoute: isPlaygroundNotePath(pathname),
+      effectivePlaygroundId: params.id,
+      isDayRoute,
+      day,
+      isNoteRoute: true,
+      note: notebookSubroute.noteId,
+      namedPageSlug: undefined,
+      notebookDate: null,
+      notebookItemMatch,
+      feedDetailMatch,
+      isFeedInspectRoute,
     }
+  }
+  if (notebookSubroute?.kind === 'date') {
+    notebookDate = { slug: notebookSubroute.slug, date: notebookSubroute.date }
   }
 
   return {
@@ -283,10 +288,10 @@ function deriveWorkout(
   }
 
   // Notebook item editor: identity from the last two path segments.
-  const notebookItem = pathname.match(/^\/notebook\/([^/]+)\/([^/]+)$/)
-  if (notebookItem) {
-    const name = decodeURIComponent(notebookItem[2]!)
-    const category = decodeURIComponent(notebookItem[1]!)
+  const notebookSubroute = parseNotebookSubroute(pathname)
+  if (notebookSubroute?.kind === 'item') {
+    const name = notebookSubroute.item
+    const category = notebookSubroute.slug
     const found = workoutItems.find(item => item.name === name && item.category === category)
     // The corpus index only covers bundled content; notes stored in IndexedDB
     // (user content, synced libraries) resolve by pageId(category, name) — the
@@ -328,7 +333,7 @@ function derivePage(flags: RouteFlags, pathname: string, canvasPage: ParsedCanva
   if (flags.namedPageSlug) return 'note'
   if (flags.notebookDate) return 'notebookDate'
   if (flags.isDayRoute && flags.day) return 'day'
-  if (/^\/notebook\/[^/]+\/[^/]+$/.test(pathname)) return 'workout'
+  if (parseNotebookSubroute(pathname)?.kind === 'item') return 'workout'
   return 'note'
 }
 

@@ -414,4 +414,30 @@ describe('typed-tag filter pushdown', () => {
     const tagTier = await svc.runFind(find(':tag{type:intensitytier}'));
     expect(tagTier.notes.map((n) => n.title)).toEqual(['high']);
   });
+
+  it('WW-253: :tag{type:general} matches untyped tags and type filtering is case-insensitive', async () => {
+    const svc = new QueryService({
+      noteStore: noteStore([]),
+      blockStore: { getAllBlocks: async () => [] },
+      tagsStore: {
+        getAll: async () => [
+          { id: 'tag-untyped', label: 'murph' },
+          { id: 'tag-general', type: 'general', label: 'warmup' },
+          { id: 'tag-cat', type: 'category', label: 'metcon' },
+          { id: 'tag-domain', type: 'domain', label: 'conditioning' },
+        ] as Tag[],
+        getAllFromIndex: async () => [],
+      },
+      noteTagsStore: { getAllFromIndex: async () => [] },
+    } as unknown as QueryServiceStores);
+
+    const generalRes = await svc.runFind(find(':tag{type:general}'));
+    expect(generalRes.notes.map((n) => n.title).sort()).toEqual(['murph', 'warmup']);
+
+    const notGeneralRes = await svc.runFind(find(':tag{!type:general}'));
+    expect(notGeneralRes.notes.map((n) => n.title).sort()).toEqual(['conditioning', 'metcon']);
+
+    const catRes = await svc.runFind(find(':tag{type:Category}'));
+    expect(catRes.notes.map((n) => n.title)).toEqual(['metcon']);
+  });
 });

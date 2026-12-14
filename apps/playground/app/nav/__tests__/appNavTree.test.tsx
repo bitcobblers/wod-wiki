@@ -319,6 +319,7 @@ describe('appNavTree - Settings L2 grouped into 3 calm sections of <=3 items', (
       'settings-sound-profiles',
       'settings-storage',
       'settings-sync',
+      'settings-queries',
       'settings-tags',
       'settings-calcs',
       'settings-system',

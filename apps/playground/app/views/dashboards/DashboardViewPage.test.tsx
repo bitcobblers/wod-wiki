@@ -460,6 +460,77 @@ describe('DashboardViewPage L3 3-slot contract', () => {
       expect(cloneBtn.textContent).toBe('Clone to vault');
     });
   });
+
+  it('WW-155: Clone to vault toast includes clickable Open note action link that navigates to the created note', async () => {
+    spyOn(useDashboardsModule, 'useDashboardSource').mockImplementation(((slug: string | undefined, refreshKey?: number) => {
+      const base = useFakeDashboardSource(slug, refreshKey);
+      return { ...base, source: base.source ? { ...base.source, editable: false } : null };
+    }) as never);
+
+    const { dashboardNotes } = await import('../../services/dashboardNotes');
+    spyOn(dashboardNotes, 'cloneDashboard').mockResolvedValue({
+      id: 'dashboard/stale-board',
+      title: 'Stale Board',
+      rawContent: DASH_RAW,
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: Date.now(),
+    } as never);
+
+    const toastModule = await import('@/hooks/use-toast');
+    const toastSpy = spyOn(toastModule, 'toast');
+
+    let observedPath = '';
+    const PathProbe = () => {
+      observedPath = useLocation().pathname;
+      return null;
+    };
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/dashboard/stale-board']} initialIndex={0}>
+          <PathProbe />
+          <Routes>
+            <Route path="/dashboard/:slug" element={<DashboardViewPage />} />
+            <Route path="/note/:noteId" element={<div data-testid="cloned-note-route" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      const cloneBtn = await waitFor(() => screen.getByTestId('clone-dashboard'));
+      fireEvent.click(cloneBtn);
+
+      await waitFor(() => {
+        expect(toastSpy).toHaveBeenCalled();
+      });
+
+      const toastArg = toastSpy.mock.calls.find(
+        (call) => (call[0] as { title?: unknown })?.title === 'Cloned to vault',
+      )?.[0] as
+        | {
+            action?: {
+              label?: unknown;
+              href?: string;
+              onAction?: (event?: unknown) => void;
+            };
+          }
+        | undefined;
+
+      expect(toastArg?.action?.label).toBe('Open note');
+      expect(toastArg?.action?.href).toBe('/note/dashboard%2Fstale-board');
+      expect(typeof toastArg?.action?.onAction).toBe('function');
+
+      await act(async () => {
+        toastArg?.action?.onAction?.({ preventDefault: () => {} });
+      });
+
+      await waitFor(() => {
+        expect(observedPath).toBe('/note/dashboard%2Fstale-board');
+      });
+    } finally {
+      toastSpy.mockRestore();
+    }
+  });
 });
 
 describe('DashboardViewPage live reactivity (WW-056)', () => {

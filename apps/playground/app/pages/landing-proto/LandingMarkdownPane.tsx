@@ -9,7 +9,7 @@ import { NoteEditor, type NoteEditorProps } from '@/components/organisms/editor/
 import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
 
-export interface LandingMarkdownPaneProps {
+interface LandingMarkdownPaneProps {
   readonly doc: string;
   readonly onDocChange: (next: string) => void;
   readonly activeDocLines: readonly number[];

@@ -172,6 +172,40 @@ describe('streamProfile', () => {
     }
   })
 
+  it('WW-251: resolves /notebook/:slug/wiki and /notebook/:slug/calendar as notebook stream routes with canonical profile route', () => {
+    clearResolvedNotebookTitles()
+    try {
+      registerNotebookTitle('week-4-heavy-day', 'Week 4 Heavy Day (Renamed)')
+
+      expect(isStreamRoute('/notebook/week-4-heavy-day/wiki')).toBe(true)
+      expect(isStreamRoute('/notebook/week-4-heavy-day/wiki/')).toBe(true)
+      expect(isStreamRoute('/notebook/week-4-heavy-day/calendar')).toBe(true)
+      expect(isStreamRoute('/notebook/week-4-heavy-day/my-workout')).toBe(false)
+
+      const wikiProfile = getStreamProfile('/notebook/week-4-heavy-day/wiki')
+      expect(wikiProfile).toBeDefined()
+      expect(wikiProfile?.route).toBe('/notebook/week-4-heavy-day')
+      expect(wikiProfile?.notebookSlug).toBe('week-4-heavy-day')
+      expect(wikiProfile?.defaultWql).toBe(':note{notebook:week-4-heavy-day}')
+      expect(wikiProfile?.defaultLayout).toBe('cards')
+      expect(wikiProfile?.title).toBe('Week 4 Heavy Day (Renamed)')
+
+      const calProfile = getStreamProfile('/notebook/week-4-heavy-day/calendar')
+      expect(calProfile).toBeDefined()
+      expect(calProfile?.route).toBe('/notebook/week-4-heavy-day')
+      expect(calProfile?.notebookSlug).toBe('week-4-heavy-day')
+      expect(calProfile?.defaultWql).toBe(':note{notebook:week-4-heavy-day}')
+      expect(calProfile?.defaultLayout).toBe('agenda')
+      expect(calProfile?.title).toBe('Week 4 Heavy Day (Renamed)')
+
+      expect(streamRouteTitle('/notebook/week-4-heavy-day/wiki')).toBe('Week 4 Heavy Day (Renamed)')
+      expect(streamRouteTitle('/notebook/week-4-heavy-day/calendar')).toBe('Week 4 Heavy Day (Renamed)')
+    } finally {
+      clearResolvedNotebookTitles()
+    }
+  })
+
+
 
   it('dynamically resolves the result detail stream profile for /results/:sessionId', () => {
     const detail = getStreamProfile('/results/res-42')

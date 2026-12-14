@@ -181,6 +181,7 @@ export interface CliParsedArgs {
   group?: string;
   dbName?: string;
   yes?: string;
+  deleteBase?: boolean;
   writersRetired?: boolean;
   allowEmpty?: boolean;
   writeEnv?: boolean;
@@ -466,6 +467,9 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
     } else if (arg === '--unlink') {
       result.unlink = true;
       i++;
+    } else if (arg === '--delete-base') {
+      result.deleteBase = true;
+      i++;
     } else if (arg === '--position' || arg === '--order') {
       const v = Number(args[++i]);
       if (Number.isSafeInteger(v) && v >= 0) result.position = v;
@@ -699,8 +703,8 @@ AGENT NOUN-VERB COMMANDS (all support --json and --server <url>):
   wod schedule <list|add|batch|update|remove> [args] [options]
   wod notebook <list|save|delete> [slug] [options]
   wod session <list|get|run|attribute|delete> [id] [options]
-  wod catalog <lookup|get|upsert> [effort|equipment|tag|tag-type] [name]
-  wod tag <list|upsert> [label] [--type <tagType>]
+  wod catalog <lookup|get|upsert|delete> [effort|equipment|tag|tag-type] [name]
+  wod tag <list|upsert|delete> [label] [--type <tagType>]
   wod feed <list|status|subscribe|sync|unsubscribe|publish> [options]
   wod tools <list|manifest> [--json]
   wod doctor [--json]

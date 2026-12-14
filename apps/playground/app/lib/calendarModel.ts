@@ -47,7 +47,7 @@ export interface CalendarWeek {
 }
 
 /** Entries bucketed by their day, plus the undated remainder. */
-export interface DayBuckets {
+interface DayBuckets {
   /** `YYYY-MM-DD` → the entries on that day. */
   byDay: Map<string, Entry[]>
   /** Entries with no `date` — the calendar's undated shelf. */
@@ -279,7 +279,7 @@ const NOTEBOOK_ACCENTS = [
   { bar: 'bg-cyan-500', chip: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300' },
 ] as const
 
-export interface NotebookAccent {
+interface NotebookAccent {
   /** Solid fill — a 3px bar on a calendar entry. */
   bar: string
   /** Tinted surface + text — a notebook chip. */
@@ -298,12 +298,12 @@ export function notebookAccent(slug: string): NotebookAccent {
 
 // ── Labels ─────────────────────────────────────────────────────────────────
 
-export const MONTHS_SHORT = [
+const MONTHS_SHORT = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ] as const
 
-export const MONTHS_FULL = [
+const MONTHS_FULL = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ] as const

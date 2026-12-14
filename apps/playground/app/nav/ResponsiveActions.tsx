@@ -89,7 +89,7 @@ export function useInResponsiveActionsProvider(): boolean {
   return useContext(RegistryContext) !== null
 }
 
-export interface ResponsiveActionsProps {
+interface ResponsiveActionsProps {
   /** The page's primary action — inline on desktop (on mobile, global + New
    *  lives in the bottom navigation bar). */
   primary?: ReactNode
@@ -158,7 +158,7 @@ export function ResponsiveActions({
 
 // ── Provider + header controls + bottom sheet ───────────────────────────────
 
-export interface ResponsiveActionsProviderProps {
+interface ResponsiveActionsProviderProps {
   /** Opens the global search palette — wired to the mobile top header Search icon. */
   onSearch?: () => void
   /** Whether the provider renders the mobile sheet directly (default true). Set false

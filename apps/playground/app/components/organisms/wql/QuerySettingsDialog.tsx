@@ -63,7 +63,7 @@ function stateToConfig(state: EditorState): RouteWqlConfig {
   }
 }
 
-export interface QuerySettingsPanelProps {
+interface QuerySettingsPanelProps {
   /** The surface being configured — its id is the storage key. */
   surface: QueryConfigSurface
   /** Called after a successful save or reset. */
@@ -288,7 +288,7 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
   )
 }
 
-export interface QuerySettingsDialogProps {
+interface QuerySettingsDialogProps {
   /** The surface being configured — its id is the storage key. */
   surface: QueryConfigSurface
   /** Whether the dialog is open. */

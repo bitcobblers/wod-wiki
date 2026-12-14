@@ -76,6 +76,29 @@ export function extractEffortData(metrics: IMetric[]): ResolvedEffortData | unde
 }
 
 /**
+ * Extract all deduplicated resolved effort data entries in statement order.
+ * Used for compound statements carrying multiple effort movements (WW-200).
+ */
+export function extractAllEffortData(metrics: readonly IMetric[]): ResolvedEffortData[] {
+  const results: ResolvedEffortData[] = [];
+  const seenSlugs = new Set<string>();
+  for (const m of metrics) {
+    if (m.type === EFFORT_DATA_METRIC_TYPE && m.value && typeof m.value === 'object') {
+      const resolved = coerceResolvedEffort(m.value as IEffort | ResolvedEffort);
+      const key = resolved.slug.trim().toLowerCase();
+      if (key && seenSlugs.has(key)) continue;
+      if (key) seenSlugs.add(key);
+      results.push({
+        resolved,
+        effort: resolved.effort,
+        origin: m.origin as MetricOrigin,
+      });
+    }
+  }
+  return results;
+}
+
+/**
  * Determine the dominant origin across a collection of effort data.
  *
  * Priority: analyzed-estimated (most conservative) > analyzed > compiler.

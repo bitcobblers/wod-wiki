@@ -48,6 +48,10 @@ export interface ActiveStreamBridge {
   route: string;
   defaultQuery: string;
   query: string;
+  /** Rejected/in-progress draft query when queryError is active (WW-248). */
+  draftQuery?: string;
+  /** Structured parse or runtime query error when the draft query failed (WW-248). */
+  queryError?: string | null;
   loading: boolean;
   layout: string;
   availableLayouts: readonly string[];
@@ -111,7 +115,7 @@ export function getActiveEditorBridge(): ActiveEditorBridge | null {
   return currentEditor;
 }
 
-export function subscribeActiveEditorBridge(listener: () => void): () => void {
+function subscribeActiveEditorBridge(listener: () => void): () => void {
   editorListeners.add(listener);
   return () => {
     editorListeners.delete(listener);
@@ -140,7 +144,7 @@ export function getActiveStreamBridge(): ActiveStreamBridge | null {
   return currentStream;
 }
 
-export function subscribeActiveStreamBridge(listener: () => void): () => void {
+function subscribeActiveStreamBridge(listener: () => void): () => void {
   streamListeners.add(listener);
   return () => {
     streamListeners.delete(listener);
@@ -169,7 +173,7 @@ export function getActiveExplorerBridge(): ActiveExplorerBridge | null {
   return currentExplorer;
 }
 
-export function subscribeActiveExplorerBridge(listener: () => void): () => void {
+function subscribeActiveExplorerBridge(listener: () => void): () => void {
   explorerListeners.add(listener);
   return () => {
     explorerListeners.delete(listener);
@@ -198,7 +202,7 @@ export function getActiveResultsBridge(): ActiveResultsBridge | null {
   return currentResults;
 }
 
-export function subscribeActiveResultsBridge(listener: () => void): () => void {
+function subscribeActiveResultsBridge(listener: () => void): () => void {
   resultsListeners.add(listener);
   return () => {
     resultsListeners.delete(listener);
@@ -272,7 +276,7 @@ export function getActivePeekBridge(): ActivePeekBridge | null {
   return cachedPeekBridge;
 }
 
-export function subscribeActivePeekBridge(listener: () => void): () => void {
+function subscribeActivePeekBridge(listener: () => void): () => void {
   peekListeners.add(listener);
   return () => {
     peekListeners.delete(listener);
@@ -304,7 +308,7 @@ export function getSurfaceBusy(): boolean {
   return busyCounter > 0;
 }
 
-export function subscribeSurfaceBusy(listener: () => void): () => void {
+function subscribeSurfaceBusy(listener: () => void): () => void {
   busyListeners.add(listener);
   return () => {
     busyListeners.delete(listener);
@@ -324,17 +328,11 @@ export function markAgentBridgeReady(): void {
   for (const l of agentBridgeReadyListeners) l();
 }
 
-export function resetAgentBridgeReady(): void {
-  if (!agentBridgeReady) return;
-  agentBridgeReady = false;
-  for (const l of agentBridgeReadyListeners) l();
-}
-
-export function getAgentBridgeReady(): boolean {
+function getAgentBridgeReady(): boolean {
   return agentBridgeReady;
 }
 
-export function subscribeAgentBridgeReady(listener: () => void): () => void {
+function subscribeAgentBridgeReady(listener: () => void): () => void {
   agentBridgeReadyListeners.add(listener);
   return () => {
     agentBridgeReadyListeners.delete(listener);
@@ -343,4 +341,52 @@ export function subscribeAgentBridgeReady(listener: () => void): () => void {
 
 export function useAgentBridgeReady(): boolean {
   return useSyncExternalStore(subscribeAgentBridgeReady, getAgentBridgeReady, () => false);
+}
+
+export interface SettingsIntrospectionSnapshot {
+  section: string;
+  theme: string;
+  fabAlignment: string;
+  audioEnabled: boolean;
+  debugMode: boolean;
+  telemetryConsent: boolean;
+  storageBackend: string;
+  resetTarget: string | null;
+  resetDialogOpen: boolean;
+  webMcpToolCount: number;
+  webMcpLogCount: number;
+  recentTools: Array<{ name: string; scope: string; tier: number }>;
+}
+
+interface ActiveSettingsBridge {
+  getSnapshot: () => SettingsIntrospectionSnapshot;
+}
+
+let currentSettings: ActiveSettingsBridge | null = null;
+const settingsListeners = new Set<() => void>();
+
+export function registerActiveSettingsBridge(bridge: ActiveSettingsBridge): () => void {
+  currentSettings = bridge;
+  for (const l of settingsListeners) l();
+  return () => {
+    if (currentSettings === bridge) {
+      currentSettings = null;
+      for (const l of settingsListeners) l();
+    }
+  };
+}
+
+export function getActiveSettingsBridge(): ActiveSettingsBridge | null {
+  return currentSettings;
+}
+
+function subscribeActiveSettingsBridge(listener: () => void): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}
+
+export function useActiveSettingsBridge(): ActiveSettingsBridge | null {
+  return useSyncExternalStore(subscribeActiveSettingsBridge, getActiveSettingsBridge, () => null);
 }

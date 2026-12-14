@@ -24,7 +24,7 @@ import {
 } from '../services/syntaxChallengeValidator';
 import type { ScriptBlock } from '@/components/Editor/types';
 
-export interface UseSyntaxChallengeArgs {
+interface UseSyntaxChallengeArgs {
   pageRoute: string;
   quests: Quest[];
   /** The currently-active editor block, or null when no block is focused. */
@@ -33,7 +33,7 @@ export interface UseSyntaxChallengeArgs {
   enabled?: boolean;
 }
 
-export interface UseSyntaxChallengeResult {
+interface UseSyntaxChallengeResult {
   quests: Array<Quest & { isCompleted: boolean; result: ValidationResult }>;
   isComplete: boolean;
   /** Results keyed by quest id for direct lookup in the banner. */

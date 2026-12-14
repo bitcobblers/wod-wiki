@@ -222,6 +222,7 @@ export const TEST_IDS = {
   // ── Entry & Notebook creation / placement dialogs ──────────────────────────
   ENTRY_CREATE_TITLE_INPUT: 'entry-create-title-input',
   ENTRY_CREATE_BODY_INPUT: 'entry-create-body-input',
+  ENTRY_CREATE_WRAP_WORKOUT_TOGGLE: 'entry-create-wrap-workout-toggle',
   ENTRY_CREATE_DATE_INPUT: 'entry-create-date-input',
   ENTRY_CREATE_SUBMIT_BTN: 'entry-create-submit-btn',
   ENTRY_CREATE_CANCEL_BTN: 'entry-create-cancel-btn',
@@ -615,6 +616,7 @@ export const TEST_IDS = {
   CATALOG_PLACE_TAGS: 'catalog-place-tags',
   CONDITIONS_NAV_MORE_VIEWS: 'conditions-nav-more-views',
   SETTINGS_SUPPORT_LINK: 'settings-support-link',
+  SETTINGS_QUERIES_SECTION: 'settings-queries-section',
 
   // Peek-first affordances & active-run safety
   NOTE_EDITOR_PEEK_HINT: 'note-editor-peek-hint',

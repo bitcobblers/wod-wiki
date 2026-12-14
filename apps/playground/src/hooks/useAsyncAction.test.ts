@@ -254,4 +254,108 @@ describe('useKeyedAsyncAction', () => {
     expect(result.current.isInFlight('k2')).toBe(false);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
+
+  it('WW-145: ariaPropsFor respects exclusive: true and allKey with explicit booleans', async () => {
+    const deferredA = Promise.withResolvers<void>();
+    const deferredAll = Promise.withResolvers<void>();
+    const { result } = renderHook(() =>
+      useKeyedAsyncAction<string>({ exclusive: true, allKey: 'all' }),
+    );
+
+    expect(result.current.ariaPropsFor('feed-a')).toEqual({ disabled: false, 'aria-busy': false });
+    expect(result.current.ariaPropsFor('feed-b')).toEqual({ disabled: false, 'aria-busy': false });
+
+    let pA!: Promise<void | undefined>;
+    await act(async () => {
+      pA = result.current.run('feed-a', () => deferredA.promise);
+    });
+
+    expect(result.current.ariaPropsFor('feed-a')).toEqual({ disabled: true, 'aria-busy': true });
+    expect(result.current.ariaPropsFor('feed-b')).toEqual({ disabled: true, 'aria-busy': false });
+    expect(result.current.ariaPropsFor('all')).toEqual({ disabled: true, 'aria-busy': false });
+
+    await act(async () => {
+      deferredA.resolve();
+      await pA;
+    });
+
+    expect(result.current.ariaPropsFor('feed-a')).toEqual({ disabled: false, 'aria-busy': false });
+    expect(result.current.ariaPropsFor('feed-b')).toEqual({ disabled: false, 'aria-busy': false });
+
+    let pAll!: Promise<void | undefined>;
+    await act(async () => {
+      pAll = result.current.run('all', () => deferredAll.promise);
+    });
+
+    expect(result.current.ariaPropsFor('all')).toEqual({ disabled: true, 'aria-busy': true });
+    expect(result.current.ariaPropsFor('feed-a')).toEqual({ disabled: true, 'aria-busy': true });
+    expect(result.current.ariaPropsFor('feed-b')).toEqual({ disabled: true, 'aria-busy': true });
+
+    await act(async () => {
+      deferredAll.resolve();
+      await pAll;
+    });
+
+    expect(result.current.ariaPropsFor('feed-a')).toEqual({ disabled: false, 'aria-busy': false });
+  });
+});
+
+describe('WW-132: useAsyncAction minPendingMs lock window', () => {
+  it('holds pending and blocks rapid second call after an immediate rejection until minPendingMs elapses', async () => {
+    vi.useFakeTimers();
+    try {
+      const { result, unmount } = renderHook(() =>
+        useAsyncAction({ minPendingMs: 120, now: () => Date.now() }),
+      );
+      const fastFail = vi.fn(async () => {
+        throw new Error('No public notebooks found to publish');
+      });
+
+      let caught: unknown;
+      await act(async () => {
+        try {
+          await result.current.run(fastFail);
+        } catch (err) {
+          caught = err;
+        }
+      });
+
+      expect(caught).toBeInstanceOf(Error);
+      expect(result.current.pending).toBe(true);
+      expect(result.current.isInFlight()).toBe(true);
+      expect(result.current.ariaProps).toEqual({ disabled: true, 'aria-busy': true });
+
+      // Rapid second call during minPendingMs window is blocked
+      let blockedResult: string | undefined = 'sentinel';
+      await act(async () => {
+        blockedResult = await result.current.run(async () => 'should-not-run');
+      });
+      expect(blockedResult).toBeUndefined();
+      expect(fastFail).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        vi.advanceTimersByTime(119);
+      });
+      expect(result.current.pending).toBe(true);
+
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(result.current.pending).toBe(false);
+      expect(result.current.isInFlight()).toBe(false);
+      expect(result.current.ariaProps).toEqual({ disabled: false, 'aria-busy': false });
+
+      // Retry after window succeeds and unmount clears pending timer cleanly
+      let retryVal: string | undefined;
+      await act(async () => {
+        retryVal = await result.current.run(async () => 'ok');
+      });
+      expect(retryVal).toBe('ok');
+      expect(result.current.pending).toBe(true);
+      unmount();
+      expect(result.current.isInFlight()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

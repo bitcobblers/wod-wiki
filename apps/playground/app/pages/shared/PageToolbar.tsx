@@ -50,7 +50,7 @@ export function NewEntryButton() {
 /** Default Download Markdown behavior: export the resolved document. Pages
  *  whose content loads in-page (playground/journal editors) resolve to an
  *  empty string — callers hide the row rather than download a stub. */
-export function downloadMarkdown(
+function downloadMarkdown(
   currentWorkout: { name: string; content: string },
   onDownload?: () => void,
 ): void {

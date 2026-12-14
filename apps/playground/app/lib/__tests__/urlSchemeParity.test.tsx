@@ -96,7 +96,7 @@ function renderAppRouteTable(initialPath: string) {
         <Route path={ROUTE_PATTERNS.settingsStorage} element={<MatchedSurface pattern={ROUTE_PATTERNS.settingsStorage} />} />
         <Route path={ROUTE_PATTERNS.settingsSync} element={<MatchedSurface pattern={ROUTE_PATTERNS.settingsSync} />} />
         <Route path="/settings/system" element={<MatchedSurface pattern="/settings/system" />} />
-        <Route path={LEGACY_REDIRECT_PATTERNS.settingsQueries} element={<Navigate to={ROUTE_PATTERNS.journal} replace />} />
+        <Route path={ROUTE_PATTERNS.settingsQueries} element={<MatchedSurface pattern={ROUTE_PATTERNS.settingsQueries} />} />
         <Route path={ROUTE_PATTERNS.settingsTags} element={<MatchedSurface pattern={ROUTE_PATTERNS.settingsTags} />} />
         <Route path={ROUTE_PATTERNS.settingsSoundProfiles} element={<MatchedSurface pattern={ROUTE_PATTERNS.settingsSoundProfiles} />} />
         <Route path="/settings/library/calcs" element={<MatchedSurface pattern="/settings/library/calcs" />} />
@@ -254,5 +254,26 @@ describe('URL scheme parity — llms.txt advertised routes resolve without redir
       }
       cleanup()
     }
+  })
+
+  it('WW-153: reconciles llms.txt always-mounted and route-scoped UI tool counts with live uiToolSpecs', async () => {
+    const { exportPlaygroundUiToolsManifest } = await import('../../agent/uiToolSpecs')
+    const uiTools = exportPlaygroundUiToolsManifest()
+    const alwaysCount = uiTools.filter((t) => t.mountScope.startsWith('always')).length
+    const scopedCount = uiTools.length - alwaysCount
+
+    const localLlms = resolve(process.cwd(), 'public', 'llms.txt')
+    const llmsPath = existsSync(localLlms)
+      ? localLlms
+      : resolve(process.cwd(), 'apps', 'playground', 'public', 'llms.txt')
+    const llmsTxt = readFileSync(llmsPath, 'utf8')
+
+    expect(llmsTxt).toContain(
+      `${uiTools.length} live React UI/Clock tools (${alwaysCount} always-mounted + ${scopedCount} route-scoped)`,
+    )
+    expect(llmsTxt).toContain('## WebMCP UI Tool Mount Scopes')
+    expect(llmsTxt).toContain(`Always-mounted (${alwaysCount})`)
+    expect(llmsTxt).toContain(`Route/surface-scoped (${scopedCount}`)
+    expect(llmsTxt).toContain('`/settings/queries`')
   })
 })

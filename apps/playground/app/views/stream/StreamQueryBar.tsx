@@ -18,6 +18,7 @@ import { isFindQuery, parseQuery } from '@bitcobblers/wod-wiki-wql'
 import { formatHumanQuerySummary, WqlComposer, type ClauseType, type WqlExecutor } from '@bitcobblers/wod-wiki-ui'
 import { TEST_IDS } from '@/lib/testIds'
 import { cn } from '@/lib/utils'
+import { resolveNotebookDisplayTitle, useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
 import { usePaletteStore } from '@/components/organisms/command-palette/palette-store'
 import { wqlSearchSource } from '../../services/wqlSearchSource'
 import { FacetProperties } from '../../nav/panels/FacetProperties'
@@ -52,6 +53,71 @@ function stripImpliedClause(wql: string, key: string): string {
     .replace(/,\s*\}/g, '}')
     .replace(/\{\s*\}/g, '')
     .trim()
+}
+
+export interface StreamQueryBarDisplay {
+  effectiveWql: string
+  hiddenClauseTypes: ClauseType[]
+  summaryWql: string
+  humanSummary: string
+}
+
+/** Pure derivation of route-implied hidden clauses and compact human summary for StreamQueryBar. */
+export function deriveStreamQueryBarDisplay({
+  query,
+  defaultQuery,
+  formatClauseValue,
+}: {
+  query: string
+  defaultQuery?: string
+  formatClauseValue?: (type: ClauseType, value: string) => string
+}): StreamQueryBarDisplay {
+  const effectiveWql = query || defaultQuery || ''
+  const defaultResult = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'result') : null
+  const currentResult = singlePositiveFilterValue(effectiveWql, 'result')
+  const hidesRouteResult = Boolean(defaultResult && currentResult === defaultResult)
+
+  const defaultOwner = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'owner') : null
+  const currentOwner = singlePositiveFilterValue(effectiveWql, 'owner')
+  const hidesRouteOwner = Boolean(defaultOwner && currentOwner === defaultOwner)
+
+  const defaultNotebook = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'notebook') : null
+  const currentNotebook = singlePositiveFilterValue(effectiveWql, 'notebook')
+  const hidesRouteNotebook = Boolean(defaultNotebook && currentNotebook === defaultNotebook)
+
+  let summaryWql = effectiveWql
+  if (hidesRouteResult) summaryWql = stripImpliedClause(summaryWql, 'result')
+  if (hidesRouteOwner) summaryWql = stripImpliedClause(summaryWql, 'owner')
+  if (hidesRouteNotebook) summaryWql = stripImpliedClause(summaryWql, 'notebook')
+
+  const hiddenClauseTypes: ClauseType[] = ['kind', 'target', ...BASE_HIDDEN_CLAUSES]
+  if (defaultQuery) {
+    const defaultSource = singlePositiveSource(defaultQuery)
+    const currentSource = singlePositiveSource(effectiveWql)
+    if (defaultSource && currentSource === defaultSource) {
+      hiddenClauseTypes.push('source')
+    }
+    if (hidesRouteResult) {
+      hiddenClauseTypes.push('result')
+    }
+    if (hidesRouteOwner) {
+      hiddenClauseTypes.push('owner')
+    }
+    if (hidesRouteNotebook) {
+      hiddenClauseTypes.push('notebook')
+    }
+  }
+
+  const humanSummary = formatHumanQuerySummary(summaryWql, 'Filter or search…', {
+    formatClauseValue,
+  })
+
+  return {
+    effectiveWql,
+    hiddenClauseTypes,
+    summaryWql,
+    humanSummary,
+  }
 }
 
 function MobileFacetFilterSheet({
@@ -129,43 +195,20 @@ export function StreamQueryBar({
   activeFilterCount = 0,
   className,
 }: StreamQueryBarProps) {
-  const effectiveWql = query || defaultQuery || ''
-  const defaultResult = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'result') : null
-  const currentResult = singlePositiveFilterValue(effectiveWql, 'result')
-  const hidesRouteResult = Boolean(defaultResult && currentResult === defaultResult)
-  const defaultOwner = defaultQuery ? singlePositiveFilterValue(defaultQuery, 'owner') : null
-  const currentOwner = singlePositiveFilterValue(effectiveWql, 'owner')
-  const hidesRouteOwner = Boolean(defaultOwner && currentOwner === defaultOwner)
+  const notebookTitlesVersion = useNotebookTitlesVersion()
 
-  const summaryWql = useMemo(() => {
-    let next = effectiveWql
-    if (hidesRouteResult) next = stripImpliedClause(next, 'result')
-    if (hidesRouteOwner) next = stripImpliedClause(next, 'owner')
-    return next
-  }, [effectiveWql, hidesRouteResult, hidesRouteOwner])
-
-  const humanSummary = useMemo(
-    () => formatHumanQuerySummary(summaryWql, 'Filter or search…'),
-    [summaryWql],
+  const formatClauseValue = useCallback(
+    (type: ClauseType, value: string): string => {
+      void notebookTitlesVersion
+      return type === 'notebook' ? resolveNotebookDisplayTitle(value) : value
+    },
+    [notebookTitlesVersion],
   )
 
-  const hiddenClauseTypes = useMemo<ClauseType[]>(() => {
-    const hidden: ClauseType[] = ['kind', 'target', ...BASE_HIDDEN_CLAUSES]
-    if (defaultQuery) {
-      const defaultSource = singlePositiveSource(defaultQuery)
-      const currentSource = singlePositiveSource(effectiveWql)
-      if (defaultSource && currentSource === defaultSource) {
-        hidden.push('source')
-      }
-      if (hidesRouteResult) {
-        hidden.push('result')
-      }
-      if (hidesRouteOwner) {
-        hidden.push('owner')
-      }
-    }
-    return hidden
-  }, [defaultQuery, effectiveWql, hidesRouteResult, hidesRouteOwner])
+  const { effectiveWql, hiddenClauseTypes, humanSummary } = useMemo(
+    () => deriveStreamQueryBarDisplay({ query, defaultQuery, formatClauseValue }),
+    [query, defaultQuery, formatClauseValue],
+  )
 
   const openEditor = useCallback(
     () => openStreamQueryEditor(effectiveWql, execute, onQueryChange, scopeOptions),
@@ -223,6 +266,7 @@ export function StreamQueryBar({
         showDiagnostics={false}
         hiddenClauseTypes={hiddenClauseTypes}
         preferredChoices={scopeOptions}
+        formatClauseValue={formatClauseValue}
         placeholder="Search text… (type + or : to add filter)"
         className="min-w-0 flex-1"
       />

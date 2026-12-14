@@ -50,6 +50,8 @@ export interface WqlScopeMapProps {
   onError: (msg: string | undefined) => void;
   /** Hide the inner search box when the top WqlComposer inline input drives filtering directly. */
   hidePickerSearch?: boolean;
+  /** Optional display formatter for pill values (e.g. notebook slug -> display title). */
+  formatClauseValue?: (type: string, value: string) => string;
 }
 
 const STRUCTURAL_HEAD_TYPES = new Set(['kind', 'target', 'agg', 'metric']);
@@ -89,6 +91,7 @@ export function WqlScopeMap({
   onPillRailKeyDown,
   onError,
   hidePickerSearch = false,
+  formatClauseValue,
 }: WqlScopeMapProps) {
   const activeClause = active.kind === 'value' ? active.clause : undefined;
   const activePillIndex = activeClause ? visiblePills.findIndex((p) => p.id === activeClause.id) : -1;
@@ -137,6 +140,7 @@ export function WqlScopeMap({
                     isCaretMatch={isCaret}
                     invalid={clause.invalid}
                     invalidReason={clause.invalidReason}
+                    formatClauseValue={formatClauseValue}
                     onClick={() => onOpenClause(clause)}
                     onRemove={isHead ? undefined : () => onRemoveClause(clause)}
                   />
@@ -377,22 +381,25 @@ export function WqlScopeMap({
                     Selected ({values.selectedValues.length})
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {values.selectedValues.map((val) => (
-                      <span
-                        key={val}
-                        className="inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 font-mono text-xs text-primary"
-                      >
-                        <span className="max-w-36 truncate">{val}</span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${val}`}
-                          onClick={() => onChooseValue(val)}
-                          className="inline-flex min-h-11 min-w-11 sm:min-h-5 sm:min-w-5 items-center justify-center hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                    {values.selectedValues.map((val) => {
+                      const displayVal = formatClauseValue ? formatClauseValue(activeClause.type, val) : val;
+                      return (
+                        <span
+                          key={val}
+                          className="inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 font-mono text-xs text-primary"
                         >
-                          <X aria-hidden="true" className="size-3" />
-                        </button>
-                      </span>
-                    ))}
+                          <span className="max-w-36 truncate" title={displayVal}>{displayVal}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${displayVal}`}
+                            onClick={() => onChooseValue(val)}
+                            className="inline-flex min-h-11 min-w-11 sm:min-h-5 sm:min-w-5 items-center justify-center hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                          >
+                            <X aria-hidden="true" className="size-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}

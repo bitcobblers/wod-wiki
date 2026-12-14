@@ -75,11 +75,11 @@ export function usePendingAgentConfirmation(): AgentConfirmationRequest | null {
   );
 }
 
-export interface WebMcpInteractionClientLike {
+interface WebMcpInteractionClientLike {
   requestUserInteraction?: <T>(cb: () => Promise<T>) => Promise<T>;
 }
 
-export interface WebMcpExecuteOptionsLike {
+interface WebMcpExecuteOptionsLike {
   signal?: AbortSignal;
   client?: WebMcpInteractionClientLike;
   requestUserInteraction?: <T>(cb: () => Promise<T>) => Promise<T>;
