@@ -2,7 +2,7 @@ name: Notify Project Factory Sites
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
     branches: ["main"]
   push:
     branches: ["main"]
@@ -11,16 +11,13 @@ on:
 jobs:
   notify-sites:
     runs-on: ubuntu-latest
-    container:
-      image: git.golos.casa/factory/runtime:latest
-      credentials:
-        username: serge
-        password: ${{ secrets.REGISTRY_TOKEN }}
     steps:
-      - name: Dispatch WOD Wiki Site Repos
+      - name: Dispatch decoupled wod-wiki sites & sync shared status board
         env:
           FACTORY_BOT_TOKEN: ${{ secrets.FACTORY_BOT_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
+          PR_ACTION: ${{ github.event.action }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           HEAD_SHA: ${{ github.sha }}
@@ -56,32 +53,47 @@ jobs:
 
           if ev == "pull_request":
               pr_num = str(os.environ.get("PR_NUMBER", "0"))
-              text = "\n".join([os.environ.get("HEAD_REF", ""), os.environ.get("PR_TITLE", ""), os.environ.get("PR_BODY", "")])
-              nums = []
-              for m in re.findall(r"(?:factory/issue-|#)(\d+)\b", text):
-                  if int(m) not in nums:
-                      nums.append(int(m))
-              csv = ",".join(str(n) for n in nums)
-
-              dispatch("dev", "factory.yml", {"stage": "review", "pr_number": pr_num})
-              api("POST", f"/repos/wod-wiki/wod-wiki/statuses/{head_sha}", {
-                  "state": "pending",
-                  "context": "qa/pr-e2e",
-                  "description": f"Dispatched wod-wiki/qa PR #{pr_num} E2E",
-              })
-              dispatch("qa", "qa-pipeline.yml", {
-                  "mode": "pr",
-                  "head_sha": head_sha,
-                  "base_sha": "",
-                  "pr_number": pr_num,
-                  "source_issues_csv": csv,
-                  "qa_issue_number": "0",
-              })
+              action = os.environ.get("PR_ACTION", "")
+              merged = str(os.environ.get("PR_MERGED", "")).lower() == "true"
+              head_ref = os.environ.get("HEAD_REF", "")
+              if action == "closed":
+                  if merged:
+                      labels = {lb["name"]: int(lb["id"]) for lb in (api("GET", "/repos/wod-wiki/wod-wiki/labels?limit=100") or []) if lb.get("name")}
+                      done_id = labels.get("status:done")
+                      open_status = api("GET", "/repos/wod-wiki/wod-wiki/issues?state=open&labels=factory:status&limit=50") or []
+                      for iss in open_status:
+                          body = iss.get("body") or ""
+                          m = re.search(r"<!--\s*factory-status:\s*(\{.*?\})\s*-->", body, re.S)
+                          rec = json.loads(m.group(1)) if m else {}
+                          if str(rec.get("pr_number") or "") == pr_num or (head_ref and rec.get("branch") == head_ref):
+                              num = int(iss["number"])
+                              cur_labels = [int(lb["id"]) for lb in (iss.get("labels") or []) if not str(lb.get("name", "")).startswith("status:")]
+                              if done_id and done_id not in cur_labels:
+                                  cur_labels.append(done_id)
+                              api("PUT", f"/repos/wod-wiki/wod-wiki/issues/{num}/labels", {"labels": cur_labels})
+                              api("POST", f"/repos/wod-wiki/wod-wiki/issues/{num}/comments", {"body": f"PR #{pr_num} (`{head_ref}`) merged into `main`. Marking shared status ticket `done`."})
+                              api("PATCH", f"/repos/wod-wiki/wod-wiki/issues/{num}", {"state": "closed"})
+                              print(f"Closed merged factory:status ticket wod-wiki/wod-wiki#{num}")
+              else:
+                  dispatch("dev", "factory.yml", {"stage": "review", "pr_number": pr_num})
+                  api("POST", f"/repos/wod-wiki/wod-wiki/statuses/{head_sha}", {
+                      "state": "pending",
+                      "context": "qa/pr-e2e",
+                      "description": f"Dispatched wod-wiki/qa PR #{pr_num} E2E",
+                  })
+                  dispatch("qa", "qa-pipeline.yml", {
+                      "mode": "pr",
+                      "head_sha": head_sha,
+                      "base_sha": "",
+                      "pr_number": pr_num,
+                      "source_issues_csv": "",
+                      "qa_issue_number": "0",
+                  })
 
           elif ev == "push" and os.environ.get("REF_TYPE") == "tag":
               tag = os.environ["REF_NAME"]
               if tag.startswith("v"):
-                  dispatch("deploy", "deploy-helios.yml", {
+                  dispatch("deploy", "local-deploy.yml", {
                       "version": tag.lstrip("v"),
                       "sha": head_sha,
                       "skip_build": "false",
@@ -93,7 +105,6 @@ jobs:
               if "[skip gitea ci]" in msg or msg.startswith("chore(sync):"):
                   print(f"Skipping sync commit: {msg.splitlines()[0] if msg else ''}")
               else:
-                  # Inspect latest commits via Gitea API to extract linked issue numbers
                   nums = []
                   try:
                       commits = api("GET", f"/repos/wod-wiki/wod-wiki/commits?sha={head_sha}&limit=5") or []
