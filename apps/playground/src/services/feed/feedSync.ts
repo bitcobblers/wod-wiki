@@ -20,8 +20,8 @@ import {
 import type { FeedId, OverridePropertyKind } from '@bitcobblers/wod-wiki-core';
 import {
   feedIndexMetaKey,
+  type FeedHeadManifest,
   type FeedOfflinePolicy,
-  type NotebookIndex,
   type SeedRecordRef,
 } from '@bitcobblers/wod-wiki-engine';
 import type { FeedImportProgress } from './FeedImporter';
@@ -61,9 +61,15 @@ import { hydrateAppEquipmentRegistry, getAppEquipmentRegistry } from '@/services
 import { profileService, storageBackend } from '@/services/storage';
 import { getActiveLocalDbName } from '@/services/storage/dataSettings';
 import {
+  evaluateIndexOnlyFreshness,
+  feedHeadMetaKey,
+  normalizeNotebookChunkId,
   runSourceSyncCore,
+  tryFetchFeedHead,
   type FeedSyncOutcome,
   type SourceSyncCoreResult,
+  type StoredFeedHeadMeta,
+  type StoredNotebookIndexMeta,
 } from './feedSyncCore';
 import {
   probeFeedManifest,
@@ -1441,24 +1447,59 @@ export async function readFeedStatus(deps: FeedSyncDeps = {}): Promise<FeedStatu
       let indexCachedCount = 0;
       let indexUpToDate = false;
       if (subscribed && policy === 'index-only') {
+        const prevHeadRecord = await storage.getMeta?.<StoredFeedHeadMeta>(feedHeadMetaKey(spec.id))
+          .catch(() => undefined);
+        let head: FeedHeadManifest | null = prevHeadRecord?.head ?? null;
+
+        if (activeProbe && manifest && !remoteError) {
+          try {
+            const headProbe = await tryFetchFeedHead(
+              { source: spec.source, url: spec.url, fetchImpl: deps.fetchImpl },
+              prevHeadRecord?.etag,
+              false,
+            );
+            if (headProbe && !headProbe.notModified && headProbe.head) {
+              head = headProbe.head;
+              await storage.putMeta?.({
+                key: feedHeadMetaKey(spec.id),
+                feedId: spec.id,
+                ...(headProbe.etag ? { etag: headProbe.etag } : {}),
+                head,
+                updatedAt: (deps.now ?? Date.now)(),
+              }).catch(() => undefined);
+            }
+          } catch {
+            // Tolerate head.json probe errors — evaluateIndexOnlyFreshness falls back to manifestSha256.
+          }
+        }
+
         const subNbs = getSubscribedNotebooks(spec.id);
+        const subSet = subNbs ? new Set(subNbs.map((id) => normalizeNotebookChunkId(id))) : null;
         const targetNbs =
-          manifest?.notebooks?.filter((nb) => !subNbs || subNbs.includes(nb.notebookId)) ?? [];
-        const cachedIndexes = await Promise.all(
-          targetNbs.map((nb) =>
-            storage.getMeta?.<{ index?: NotebookIndex }>(feedIndexMetaKey(spec.id, nb.notebookId))
-              .catch(() => undefined),
-          ),
+          manifest?.notebooks?.filter((nb) => !subSet || subSet.has(normalizeNotebookChunkId(nb.notebookId))) ?? [];
+        const cachedByNotebookId = new Map<string, StoredNotebookIndexMeta | undefined>();
+        await Promise.all(
+          targetNbs.map(async (nb) => {
+            const normalizedId = normalizeNotebookChunkId(nb.notebookId);
+            let cached = await storage.getMeta?.<StoredNotebookIndexMeta>(feedIndexMetaKey(spec.id, normalizedId))
+              .catch(() => undefined);
+            if (!cached && normalizedId !== nb.notebookId) {
+              cached = await storage.getMeta?.<StoredNotebookIndexMeta>(feedIndexMetaKey(spec.id, nb.notebookId))
+                .catch(() => undefined);
+            }
+            cachedByNotebookId.set(normalizedId, cached);
+          }),
         );
-        indexCachedCount = cachedIndexes.filter((c) => Boolean(c?.index)).length;
-        if (remote && targetNbs.length > 0) {
-          indexUpToDate = targetNbs.every((nb, i) => {
-            const cached = cachedIndexes[i]?.index;
-            if (!cached) return false;
-            if (nb.version > (cached.version ?? 0)) return false;
-            if (nb.sha256 && cached.sha256 !== nb.sha256) return false;
-            return true;
-          });
+
+        const freshness = evaluateIndexOnlyFreshness({
+          manifest: manifest ?? undefined,
+          head,
+          subscribedNotebookIds: subNbs,
+          cachedByNotebookId,
+        });
+        indexCachedCount = freshness.cachedCount;
+        if (remote && freshness.targetCount > 0) {
+          indexUpToDate = freshness.upToDate;
         } else if (cachedCatalog && indexCachedCount > 0 && !remoteError) {
           indexUpToDate = true;
         }

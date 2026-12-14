@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@bitcobblers/wod-wiki-core';
-import type {
-  FeedHeadManifest,
-  NotebookIndexDelta,
-  NotebookIndexMeta,
-  NotebookIndexPage,
-  SeedManifest,
-  SeedRecordRef,
+import {
+  feedIndexMetaKey,
+  type FeedHeadManifest,
+  type NotebookIndexDelta,
+  type NotebookIndexMeta,
+  type NotebookIndexPage,
+  type SeedManifest,
+  type SeedRecordRef,
 } from '@bitcobblers/wod-wiki-engine';
 import { compileSeedRow } from '../../../../../packages/tools/src/seedbuild/compiler';
 import { StorageService } from '@/services/storage/StorageService';
@@ -23,7 +24,7 @@ import {
 } from './feedCatalog';
 import { resetFeedRegistryStoreForTest } from './feedRegistryStore';
 import { resetFeedSubscriptionsForTest } from './feedSubscriptions';
-import { subscribeFeed, syncFeedSource, type FeedSourceSpec } from './feedSync';
+import { readFeedStatus, subscribeFeed, syncFeedSource, type FeedSourceSpec } from './feedSync';
 import { feedHeadMetaKey } from './feedSyncCore';
 import { resetSyncActivityForTest } from '@/services/syncActivity';
 
@@ -802,3 +803,288 @@ describe('hidden system notebooks filtering & remote record metadata propagation
     expect(note.versions).toHaveLength(1);
   });
 });
+
+describe('WW-145: index-only feed freshness reconciliation (head.json vs manifest.json hash domain)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+    resetFeedRegistryStoreForTest();
+    resetSyncActivityForTest();
+  });
+
+  function buildCrossfitFixtures(opts?: {
+    feedVersion?: number;
+    indexSha?: string;
+    chunkSha?: string;
+    manifestNotebookId?: string;
+    headNotebookId?: string;
+  }) {
+    const feedVersion = opts?.feedVersion ?? 1;
+    const indexSha = opts?.indexSha ?? 'i'.repeat(64);
+    const chunkSha = opts?.chunkSha ?? 'c'.repeat(64);
+    const manifestNotebookId = opts?.manifestNotebookId ?? 'notebook.crossfit';
+    const headNotebookId = opts?.headNotebookId ?? 'notebook.crossfit';
+
+    const head: FeedHeadManifest = {
+      schema: 10,
+      feedVersion,
+      manifestSha256: 'm'.repeat(64),
+      builtAt: '2026-12-01T00:00:00.000Z',
+      notebooks: {
+        crossfit: {
+          slug: 'crossfit',
+          notebookId: headNotebookId,
+          version: feedVersion,
+          indexSha256: indexSha,
+          count: 1,
+          pages: 1,
+          deltaFloor: 1,
+        },
+      },
+    };
+    const manifest: SeedManifest = {
+      schema: 10,
+      version: feedVersion,
+      builtAt: '2026-12-01T00:00:00.000Z',
+      chunks: [],
+      notebooks: [
+        {
+          notebookId: manifestNotebookId,
+          label: 'CrossFit',
+          indexPath: 'indexes/crossfit/meta.json',
+          version: feedVersion,
+          commit: `c${feedVersion}`,
+          builtAt: '2026-12-01T00:00:00.000Z',
+          sha256: chunkSha, // Monolithic chunk SHA (diverges from sharded indexSha256!)
+          bytes: 512,
+          count: 1,
+        },
+      ],
+    };
+    const meta: NotebookIndexMeta = {
+      notebookId: 'notebook.crossfit',
+      slug: 'crossfit',
+      version: feedVersion,
+      indexSha256: indexSha,
+      count: 1,
+      pages: [{ page: 0, path: 'indexes/crossfit/p0.11111111.json', sha256: '1'.repeat(64), count: 1 }],
+    };
+    const p0: NotebookIndexPage = {
+      notebookId: 'notebook.crossfit',
+      page: 0,
+      records: [
+        {
+          uuid: makeUuid(145),
+          path: 'markdown/notebooks/crossfit/fran.md',
+          recordPath: `records/${makeUuid(145)}@v${feedVersion}.json`,
+          commit: `c${feedVersion}`,
+          version: feedVersion,
+          sha256: '2'.repeat(64),
+          title: 'Fran',
+          type: 'note',
+          tags: ['sport:crossfit'],
+          efforts: ['thruster', 'pull-up'],
+          equipment: ['barbell', 'pull-up-bar'],
+        },
+      ],
+    };
+    return { head, manifest, meta, p0 };
+  }
+
+  it('reconciles readFeedStatus upToDate=true after initial sync and no-op re-sync when head.indexSha256 differs from manifest.notebooks[0].sha256', async () => {
+    const storage = new InMemoryFeedStorage();
+    const fx = buildCrossfitFixtures({ indexSha: 'i'.repeat(64), chunkSha: 'c'.repeat(64) });
+    let headStatus = 200;
+
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      if (url.endsWith('/head.json')) {
+        const hdrs = new Headers(init?.headers);
+        if (headStatus === 304 && hdrs.get('if-none-match') === '"cf-v1"') {
+          return new Response(null, { status: 304, headers: { ETag: '"cf-v1"' } });
+        }
+        return new Response(JSON.stringify(fx.head), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"cf-v1"' },
+        });
+      }
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(fx.manifest), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/meta.json')) return new Response(JSON.stringify(fx.meta), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/p0.11111111.json')) return new Response(JSON.stringify(fx.p0), { status: 200 });
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const source = new HttpFeedSource('https://feed.test/crossfit/', mockFetch);
+    const sources: FeedSourceSpec[] = [
+      { id: 'sport-crossfit', label: 'CrossFit', source, url: 'https://feed.test/crossfit/', embeddedVersion: 0, autoImport: false },
+    ];
+
+    const first = await subscribeFeed('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect(first).toBe('imported');
+
+    const statusAfterImport = await readFeedStatus({ sources, storage });
+    expect(statusAfterImport.sources[0]!.upToDate).toBe(true);
+
+    // No-op re-sync (304) must also keep readFeedStatus upToDate=true (cached and probe:true)
+    headStatus = 304;
+    const noop = await syncFeedSource('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect(noop).toBe('current');
+
+    const statusCached = await readFeedStatus({ sources, storage });
+    expect(statusCached.sources[0]!.upToDate).toBe(true);
+
+    const statusProbed = await readFeedStatus({ sources, storage, probe: true, fetchImpl: mockFetch });
+    expect(statusProbed.sources[0]!.upToDate).toBe(true);
+  });
+
+  it('persists manifestSha256 when head.json returns 404 so second sync is current and readFeedStatus is upToDate=true', async () => {
+    const storage = new InMemoryFeedStorage();
+    const fx = buildCrossfitFixtures({ indexSha: 'i'.repeat(64), chunkSha: 'c'.repeat(64) });
+    let pageFetches = 0;
+
+    const mockFetch = (async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      if (url.endsWith('/head.json')) return new Response('Not found', { status: 404 });
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(fx.manifest), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/meta.json')) return new Response(JSON.stringify(fx.meta), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/p0.11111111.json')) {
+        pageFetches += 1;
+        return new Response(JSON.stringify(fx.p0), { status: 200 });
+      }
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const source = new HttpFeedSource('https://feed.test/crossfit/', mockFetch);
+    const sources: FeedSourceSpec[] = [
+      { id: 'sport-crossfit', label: 'CrossFit', source, url: 'https://feed.test/crossfit/', embeddedVersion: 0, autoImport: false },
+    ];
+
+    const first = await subscribeFeed('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect(first).toBe('imported');
+    expect(pageFetches).toBe(1);
+
+    const second = await syncFeedSource('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect(second).toBe('current');
+    expect(pageFetches).toBe(1);
+
+    const status = await readFeedStatus({ sources, storage });
+    expect(status.sources[0]!.upToDate).toBe(true);
+  });
+
+  it('self-heals a pre-fix IDB cache lacking manifestSha256 on first no-op sync', async () => {
+    const storage = new InMemoryFeedStorage();
+    const fx = buildCrossfitFixtures({ indexSha: 'i'.repeat(64), chunkSha: 'c'.repeat(64) });
+
+    const mockFetch = (async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      if (url.endsWith('/head.json')) {
+        return new Response(JSON.stringify(fx.head), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"cf-v1"' },
+        });
+      }
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(fx.manifest), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/meta.json')) return new Response(JSON.stringify(fx.meta), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/p0.11111111.json')) return new Response(JSON.stringify(fx.p0), { status: 200 });
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const source = new HttpFeedSource('https://feed.test/crossfit/', mockFetch);
+    const sources: FeedSourceSpec[] = [
+      { id: 'sport-crossfit', label: 'CrossFit', source, url: 'https://feed.test/crossfit/', embeddedVersion: 0, autoImport: false },
+    ];
+
+    await subscribeFeed('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+
+    // Simulate pre-fix IDB entry missing manifestSha256
+    const key = feedIndexMetaKey('sport-crossfit', 'notebook.crossfit');
+    const existing = await storage.getMeta<Record<string, unknown>>(key);
+    expect(existing).toBeTruthy();
+    const { manifestSha256: _dropped, ...preFixEntry } = existing!;
+    await storage.putMeta(preFixEntry as { key: string });
+
+    // No-op sync should backfill manifestSha256 in place
+    const noop = await syncFeedSource('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect(noop).toBe('current');
+
+    const healed = await storage.getMeta<{ manifestSha256?: string }>(key);
+    expect(healed?.manifestSha256).toBe('c'.repeat(64));
+  });
+
+  it('flips upToDate to false when remote head.json bumps indexSha256 or manifest version diverges from cached head', async () => {
+    const storage = new InMemoryFeedStorage();
+    let fx = buildCrossfitFixtures({ feedVersion: 1, indexSha: 'i'.repeat(64), chunkSha: 'c'.repeat(64) });
+    let head404 = false;
+
+    const mockFetch = (async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      if (url.endsWith('/head.json')) {
+        if (head404) return new Response('Not found', { status: 404 });
+        return new Response(JSON.stringify(fx.head), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: `"cf-v${fx.head.feedVersion}-${fx.head.notebooks.crossfit!.indexSha256.slice(0, 4)}"` },
+        });
+      }
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(fx.manifest), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/meta.json')) return new Response(JSON.stringify(fx.meta), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/p0.11111111.json')) return new Response(JSON.stringify(fx.p0), { status: 200 });
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const source = new HttpFeedSource('https://feed.test/crossfit/', mockFetch);
+    const sources: FeedSourceSpec[] = [
+      { id: 'sport-crossfit', label: 'CrossFit', source, url: 'https://feed.test/crossfit/', embeddedVersion: 0, autoImport: false },
+    ];
+
+    await subscribeFeed('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect((await readFeedStatus({ sources, storage })).sources[0]!.upToDate).toBe(true);
+
+    // 1. Same version, sharded indexSha256 changed on remote head.json -> probe: true detects update
+    fx = buildCrossfitFixtures({ feedVersion: 1, indexSha: 'j'.repeat(64), chunkSha: 'c'.repeat(64) });
+    const statusAfterIndexBump = await readFeedStatus({ sources, storage, probe: true, fetchImpl: mockFetch });
+    expect(statusAfterIndexBump.sources[0]!.upToDate).toBe(false);
+
+    // 2. Cached head is v1, remote manifest bumps to v2 while head.json is 404 -> cached head ignored, upToDate=false
+    fx = buildCrossfitFixtures({ feedVersion: 2, indexSha: 'j'.repeat(64), chunkSha: 'd'.repeat(64) });
+    head404 = true;
+    const statusAfterManifestBump = await readFeedStatus({ sources, storage, probe: true, fetchImpl: mockFetch });
+    expect(statusAfterManifestBump.sources[0]!.upToDate).toBe(false);
+  });
+
+  it('normalizes notebook/crossfit vs notebook.crossfit IDs across manifest, cache, and readFeedStatus', async () => {
+    const storage = new InMemoryFeedStorage();
+    const fx = buildCrossfitFixtures({
+      indexSha: 'i'.repeat(64),
+      chunkSha: 'c'.repeat(64),
+      manifestNotebookId: 'notebook/crossfit',
+      headNotebookId: 'notebook.crossfit',
+    });
+
+    const mockFetch = (async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      if (url.endsWith('/head.json')) {
+        return new Response(JSON.stringify(fx.head), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"cf-norm"' },
+        });
+      }
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(fx.manifest), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/meta.json')) return new Response(JSON.stringify(fx.meta), { status: 200 });
+      if (url.endsWith('/indexes/crossfit/p0.11111111.json')) return new Response(JSON.stringify(fx.p0), { status: 200 });
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const source = new HttpFeedSource('https://feed.test/crossfit/', mockFetch);
+    const sources: FeedSourceSpec[] = [
+      { id: 'sport-crossfit', label: 'CrossFit', source, url: 'https://feed.test/crossfit/', embeddedVersion: 0, autoImport: false },
+    ];
+
+    const outcome = await subscribeFeed('sport-crossfit', { sources, storage, isEnabled: () => true, fetchImpl: mockFetch });
+    expect(outcome).toBe('imported');
+
+    const status = await readFeedStatus({ sources, storage });
+    expect(status.sources[0]!.upToDate).toBe(true);
+    expect(status.sources[0]!.indexed).toBe(true);
+  });
+});
+

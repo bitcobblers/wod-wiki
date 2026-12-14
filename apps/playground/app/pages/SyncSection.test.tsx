@@ -774,6 +774,37 @@ describe('WW-145: SyncSection per-row Sync pending state, progress banner, toast
     expect(readStatusSpy).toHaveBeenCalledTimes(2);
     expect(within(screen.getByTestId('feed-source-seed-crossfit')).getByTestId('feed-last-check').textContent).not.toBe('Not checked');
   });
+
+  it('WW-145: clears "Update available. Sync to apply." and shows Online index on SourceCard after a no-op sync ("current") reconciles status', async () => {
+    const syncSourceSpy = vi.fn().mockResolvedValue('current');
+    const readStatusSpy = vi
+      .fn<NonNullable<SyncSectionDeps['readFeedStatus']>>()
+      .mockResolvedValueOnce(makeTwoPendingSources(1_760_000_000_000, false))
+      .mockResolvedValueOnce(makeTwoPendingSources(1_760_000_001_000, true));
+
+    await renderSync({
+      readFeedStatus: readStatusSpy,
+      syncFeedSource: syncSourceSpy as unknown as SyncSectionDeps['syncFeedSource'],
+    });
+
+    const crossfitCard = await screen.findByTestId('feed-source-seed-crossfit');
+    expect(within(crossfitCard).getByTestId('feed-sync-status').textContent).toContain(
+      'Update available. Sync to apply.',
+    );
+
+    const crossfitSyncBtn = screen.getByTestId('feed-sync-seed-crossfit') as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(crossfitSyncBtn);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      const updatedStatus = within(screen.getByTestId('feed-source-seed-crossfit')).getByTestId('feed-sync-status');
+      expect(updatedStatus.textContent).not.toContain('Update available. Sync to apply.');
+      expect(updatedStatus.textContent).toContain('Online index. Workouts load on demand.');
+    });
+    expect(readStatusSpy).toHaveBeenCalledTimes(2);
+  });
 });
 
 

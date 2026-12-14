@@ -592,6 +592,7 @@ export const TEST_IDS = {
   PUBLISH_FEED_CHANGES_LIST: 'publish-feed-changes-list',
   PUBLISH_FEED_LAST_EXPORTED: 'publish-feed-last-exported',
   PUBLISH_FEED_ARTIFACTS_SUMMARY: 'publish-feed-artifacts-summary',
+  PUBLISH_DIALOG_ERROR: 'publish-dialog-error',
 
   // 5-zone L1/L2 navigation & quick utilities
   NAV_SETTINGS: 'nav-settings',
