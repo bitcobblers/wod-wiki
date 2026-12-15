@@ -83,7 +83,8 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       });
       expect(toolsList.status).toBe(200);
       const tools = (toolsList.json.result as { tools: Array<{ name: string }> }).tools;
-      expect(tools).toHaveLength(29);
+      expect(tools).toHaveLength(30);
+      expect(tools.some((t) => t.name === 'wod_graph_query')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_note_upsert')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_schedule_add')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_session_attribute')).toBe(true);
