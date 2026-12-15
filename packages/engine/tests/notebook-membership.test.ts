@@ -1,8 +1,13 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
   MemoryFeedTree,
+  createNotebookAndPromoteNote,
+  createUserNotebookLanding,
   getNoteNotebooks,
   getNotePublicationSummary,
+  isPublishableNotebookLanding,
   promoteNoteToNotebooks,
   publishFeedFromStorage,
   reconcileNoteBlocks,
@@ -13,6 +18,7 @@ import {
   type Note,
   type Session,
 } from '../src/index';
+import { IndexedDBStorage } from '@bitcobblers/wod-wiki-storage/idb';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { createClient } from '@libsql/client';
 import { wodNotebookListTool, wodNotebookSaveTool } from '../src/agent/tools/notebookTools';
@@ -347,5 +353,283 @@ describe('Candidate 02 — Many-to-many Notebook Membership & Private Journal', 
     ).rejects.toThrow(/fixed system name.*action="create".*action="promote"/);
 
     await storage.close();
+  });
+
+  describe('WW-272 — Atomic createNotebookAndPromoteNote & real IndexedDB persistence', () => {
+    it('atomically creates a canonical publishable landing and promotes the note + session in one transaction', async () => {
+      const storage = createRealSqlStorage();
+      const raw = '# Kettlebell Strength\n\n```time\n5x5 Kettlebell Press\n```\n';
+      const blocks = reconcileNoteBlocks(raw, { sourceRevision: 1 });
+      const wod = Object.values(blocks)[0]!;
+      const note: Note = {
+        id: '01a27743-0000-7000-8000-000000000272',
+        title: 'Kettlebell Strength',
+        rawContent: raw,
+        sourceRevision: 1,
+        blocks,
+        createdAt: 1000,
+        type: 'note',
+        notebookId: 'notebook/qa-kettlebell-cycle',
+        notebookIds: ['notebook/qa-kettlebell-cycle'],
+        seedOrigin: 'user',
+      };
+      const sess: Session = {
+        id: 'sess-kb-272',
+        noteId: note.id,
+        blockId: wod.id,
+        blockVersion: 1,
+        origin: 'journal',
+        status: 'completed',
+        startTime: 2000,
+        endTime: 2600,
+        duration: 600_000,
+        completed: true,
+        createdAt: 2600,
+      };
+      await storage.transaction(['notes', 'block_revisions', 'sessions'], 'readwrite', async (tx) => {
+        await tx.readwrite('notes').put(note);
+        await tx.readwrite('block_revisions').put({
+          noteId: note.id,
+          blockId: wod.id,
+          version: 1,
+          kind: 'wod',
+          rawContent: raw.slice(wod.from, wod.to),
+          savedAt: 1000,
+          dialect: 'time',
+        });
+        await tx.readwrite('sessions').put(sess);
+      });
+
+      const res = await createNotebookAndPromoteNote(storage, {
+        noteId: note.id,
+        notebookName: 'Cycle Archive',
+        sessionIds: [sess.id],
+      });
+
+      expect(res.notebookId).toBe('notebook/cycle-archive');
+      expect(res.slug).toBe('cycle-archive');
+      expect(res.title).toBe('Cycle Archive');
+      expect(res.landing).toMatchObject({
+        id: 'notebook/cycle-archive',
+        notebookId: 'notebook/cycle-archive',
+        type: 'note',
+        title: 'Cycle Archive',
+        seedOrigin: 'user',
+      });
+      expect(res.landing.rawContent).toContain('---');
+      expect(res.landing.rawContent).toContain('# Cycle Archive');
+      expect(isPublishableNotebookLanding(res.landing)).toBe(true);
+      expect(res.notebookIds).toEqual(['notebook/qa-kettlebell-cycle', 'notebook/cycle-archive']);
+      expect(res.promotedSessionIds).toEqual([sess.id]);
+
+      const storedLanding = await storage.readonly('notes').get('notebook/cycle-archive');
+      expect(storedLanding?.type).toBe('note');
+      expect(storedLanding?.seedOrigin).toBe('user');
+      expect(await getNoteNotebooks(storage, note.id)).toEqual([
+        'notebook/qa-kettlebell-cycle',
+        'notebook/cycle-archive',
+      ]);
+
+      await storage.close();
+    });
+
+    it('rolls back atomically with zero orphan notebook landings when note is missing or read-only', async () => {
+      const storage = createRealSqlStorage();
+      await storage.readwrite('notes').put({
+        id: 'feed-note-readonly',
+        title: 'Upstream Read-Only WOD',
+        rawContent: '# Upstream\n',
+        sourceRevision: 1,
+        blocks: {},
+        createdAt: 1000,
+        type: 'note',
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        feedSourceId: 'test-peer-feed',
+      });
+
+      await expect(
+        createNotebookAndPromoteNote(storage, {
+          noteId: 'does-not-exist',
+          notebookName: 'Should Roll Back',
+        }),
+      ).rejects.toThrow(/Note not found/);
+      expect(await storage.readonly('notes').get('notebook/should-roll-back')).toBeUndefined();
+
+      await expect(
+        createNotebookAndPromoteNote(storage, {
+          noteId: 'feed-note-readonly',
+          notebookName: 'Feed Roll Back',
+        }),
+      ).rejects.toThrow(/Read-only Feed Note/);
+      expect(await storage.readonly('notes').get('notebook/feed-roll-back')).toBeUndefined();
+
+      await expect(
+        createNotebookAndPromoteNote(storage, {
+          noteId: 'feed-note-readonly',
+          notebookName: '   ',
+        }),
+      ).rejects.toThrow(/Notebook name/i);
+
+      await storage.close();
+    });
+
+    it('disambiguates colliding notebook slugs against existing user, feed, and reserved landings inside the transaction', async () => {
+      const storage = createRealSqlStorage();
+      await storage.readwrite('notes').putMany([
+        {
+          id: 'note-collision-1',
+          title: 'Collision Note',
+          rawContent: '# Collision Note\n',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: 1000,
+          type: 'note',
+          seedOrigin: 'user',
+        },
+        {
+          id: 'notebook/kettlebell-club',
+          title: 'Kettlebell Club (Feed)',
+          rawContent: '# Kettlebell Club\n',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: 1000,
+          type: 'note',
+          notebookId: 'notebook/kettlebell-club',
+          seedOrigin: 'seed',
+          feedOrigin: 'feed',
+          feedSourceId: 'test-peer-feed',
+        },
+        {
+          id: 'notebook/garage-crew',
+          title: 'Garage Crew',
+          rawContent: '# Garage Crew\n',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: 1000,
+          type: 'note',
+          notebookId: 'notebook/garage-crew',
+          seedOrigin: 'user',
+        },
+      ]);
+
+      const feedCollision = await createNotebookAndPromoteNote(storage, {
+        noteId: 'note-collision-1',
+        notebookName: 'Kettlebell Club',
+      });
+      expect(feedCollision.notebookId).toBe('notebook/kettlebell-club-2');
+      expect(isPublishableNotebookLanding(feedCollision.landing)).toBe(true);
+
+      const userCollision = await createNotebookAndPromoteNote(storage, {
+        noteId: 'note-collision-1',
+        notebookName: 'Garage Crew',
+      });
+      expect(userCollision.notebookId).toBe('notebook/garage-crew-2');
+      expect(isPublishableNotebookLanding(userCollision.landing)).toBe(true);
+
+      // Direct createUserNotebookLanding also creates canonical publishable landings and disambiguates
+      const created = await createUserNotebookLanding(storage, 'Garage Crew');
+      expect(created).toBe('notebook/garage-crew-3');
+      const createdLanding = await storage.readonly('notes').get(created);
+      expect(createdLanding?.type).toBe('note');
+      expect(createdLanding?.rawContent).toContain('---');
+
+      await storage.close();
+    });
+
+    it('persists newly created notebook landing, notes.notebookIds, and notebook_links across real IndexedDBStorage close + reopen', async () => {
+      const prevIdb = globalThis.indexedDB;
+      globalThis.indexedDB = new IDBFactory();
+      const dbName = `ww-272-membership-idb-${Date.now()}`;
+      try {
+        const storage1 = new IndexedDBStorage({ dbName });
+        const raw = '# KB Cycle Day 1\n\n```time\n100 Kettlebell Swings\n```\n';
+        const blocks = reconcileNoteBlocks(raw, { sourceRevision: 1 });
+        const wod = Object.values(blocks)[0]!;
+        const noteId = '01a27743-1111-7000-8000-000000000001';
+
+        await storage1.transaction(['notes', 'block_revisions', 'notebook_links'], 'readwrite', async (tx) => {
+          await tx.readwrite('notes').put({
+            id: 'notebook/qa-kettlebell-cycle',
+            title: 'QA Kettlebell Cycle',
+            rawContent: '---\ndescription: ""\nicon: "📓"\n---\n\n# QA Kettlebell Cycle\n',
+            sourceRevision: 1,
+            blocks: {},
+            createdAt: 1000,
+            type: 'note',
+            notebookId: 'notebook/qa-kettlebell-cycle',
+            seedOrigin: 'user',
+          });
+          await tx.readwrite('notes').put({
+            id: noteId,
+            title: 'KB Cycle Day 1',
+            rawContent: raw,
+            sourceRevision: 1,
+            blocks,
+            createdAt: 1000,
+            type: 'note',
+            notebookId: 'notebook/qa-kettlebell-cycle',
+            notebookIds: ['notebook/qa-kettlebell-cycle'],
+            seedOrigin: 'user',
+          });
+          await tx.readwrite('block_revisions').put({
+            noteId,
+            blockId: wod.id,
+            version: 1,
+            kind: 'wod',
+            rawContent: raw.slice(wod.from, wod.to),
+            savedAt: 1000,
+            dialect: 'time',
+          });
+          await tx.readwrite('notebook_links').put({
+            id: `notebook/qa-kettlebell-cycle:note:${noteId}`,
+            notebookId: 'notebook/qa-kettlebell-cycle',
+            targetKind: 'note',
+            targetId: noteId,
+            noteId,
+            createdAt: 1000,
+          });
+        });
+
+        const res = await createNotebookAndPromoteNote(storage1, {
+          noteId,
+          notebookName: 'Cycle Archive',
+        });
+        expect(res.notebookId).toBe('notebook/cycle-archive');
+        await storage1.close();
+
+        // Simulate cold reload: reopen fresh IndexedDBStorage against the same IDB database
+        const storage2 = new IndexedDBStorage({ dbName });
+        const persistedLanding = await storage2.readonly('notes').get('notebook/cycle-archive');
+        expect(persistedLanding).toBeDefined();
+        expect(isPublishableNotebookLanding(persistedLanding!)).toBe(true);
+        expect(persistedLanding?.title).toBe('Cycle Archive');
+        expect(persistedLanding?.type).toBe('note');
+
+        const persistedNote = await storage2.readonly('notes').get(noteId);
+        expect(persistedNote?.notebookIds).toEqual([
+          'notebook/qa-kettlebell-cycle',
+          'notebook/cycle-archive',
+        ]);
+
+        const persistedLinks = await storage2.readonly('notebook_links').getAllFromIndex('by-note', noteId);
+        const linkedNotebooks = persistedLinks
+          .filter((l) => l.targetKind === 'note' && l.targetId === noteId)
+          .map((l) => l.notebookId)
+          .sort();
+        expect(linkedNotebooks).toEqual([
+          'notebook/cycle-archive',
+          'notebook/qa-kettlebell-cycle',
+        ]);
+        expect(await getNoteNotebooks(storage2, noteId)).toEqual([
+          'notebook/qa-kettlebell-cycle',
+          'notebook/cycle-archive',
+        ]);
+
+        await storage2.close();
+      } finally {
+        globalThis.indexedDB = prevIdb;
+      }
+    });
   });
 });

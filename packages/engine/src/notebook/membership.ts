@@ -29,8 +29,9 @@ import {
   type NotebookLinkTargetKind,
   type Session,
 } from '@bitcobblers/wod-wiki-core';
-import type { IStorage } from '@bitcobblers/wod-wiki-storage';
+import type { IStorage, IStorageTransaction } from '@bitcobblers/wod-wiki-storage';
 import { notebooksOfItem } from '@bitcobblers/wod-wiki-wql';
+import { serializeNotebookLanding } from './lifecycle';
 
 export function makeNotebookLinkId(
   notebookId: NotebookId,
@@ -72,8 +73,35 @@ function dedupeNotebooks(ids: Iterable<string>): NotebookId[] {
   return out;
 }
 
+function buildUserNotebookLandingNote(slug: string, rawTitle: string, now: number): Note {
+  const nbId = toNotebookId(slug);
+  const title = rawTitle.trim() || slug;
+  return {
+    id: nbId,
+    title,
+    rawContent: serializeNotebookLanding(title, '', '📓'),
+    sourceRevision: 1,
+    blocks: {},
+    createdAt: now,
+    type: 'note',
+    notebookId: nbId,
+    seedOrigin: 'user',
+  };
+}
+
+async function collectTakenNotebookSlugsInTx(tx: IStorageTransaction): Promise<Set<string>> {
+  const notes = await tx.readonly('notes').getAll();
+  const taken = new Set<string>();
+  for (const n of notes) {
+    if (!n.id.startsWith('notebook/')) continue;
+    const slug = notebookSlugFromId(n.id);
+    if (slug) taken.add(slug);
+  }
+  return taken;
+}
+
 async function assertWritableTargetNotebook(
-  tx: Parameters<Parameters<IStorage['transaction']>[2]>[0],
+  tx: IStorageTransaction,
   notebookId: NotebookId,
 ): Promise<void> {
   if (isSystemReadOnlyNotebook(notebookId)) {
@@ -86,7 +114,7 @@ async function assertWritableTargetNotebook(
 }
 
 async function ensureUserNotebookLanding(
-  tx: Parameters<Parameters<IStorage['transaction']>[2]>[0],
+  tx: IStorageTransaction,
   notebookId: NotebookId,
   now: number,
 ): Promise<void> {
@@ -99,16 +127,7 @@ async function ensureUserNotebookLanding(
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ') || slug;
-  await tx.readwrite('notes').put({
-    id: notebookId,
-    title,
-    rawContent: `# ${title}\n`,
-    sourceRevision: 1,
-    blocks: {},
-    createdAt: now,
-    notebookId,
-    seedOrigin: 'user',
-  });
+  await tx.readwrite('notes').put(buildUserNotebookLandingNote(slug, title, now));
 }
 
 const RESERVED_NOTEBOOK_SLUGS: ReadonlySet<string> = new Set(
@@ -146,29 +165,52 @@ export function resolveUserNotebookSlug(
   return slug;
 }
 
+interface CreatedUserNotebookLanding {
+  notebookId: NotebookId;
+  slug: string;
+  title: string;
+  landing: Note;
+}
+
+async function createUserNotebookLandingInTx(
+  tx: IStorageTransaction,
+  rawName: string,
+  now: number,
+  opts?: { disambiguate?: boolean },
+): Promise<CreatedUserNotebookLanding> {
+  const trimmed = rawName.trim();
+  const disambiguate = opts?.disambiguate ?? true;
+  const takenSlugs = disambiguate ? await collectTakenNotebookSlugsInTx(tx) : undefined;
+  const slug = resolveUserNotebookSlug(trimmed, takenSlugs);
+  const nbId = toNotebookId(slug);
+  const existing = await tx.readonly('notes').get(nbId);
+  if (existing && !disambiguate) {
+    return {
+      notebookId: nbId,
+      slug,
+      title: existing.title || trimmed || slug,
+      landing: existing,
+    };
+  }
+  const landing = buildUserNotebookLandingNote(slug, trimmed || slug, now);
+  await tx.readwrite('notes').put(landing);
+  return {
+    notebookId: nbId,
+    slug,
+    title: landing.title,
+    landing,
+  };
+}
+
 export async function createUserNotebookLanding(
   storage: IStorage,
   rawName: string,
 ): Promise<NotebookId> {
-  const trimmed = rawName.trim();
-  const slug = resolveUserNotebookSlug(trimmed);
-  const nbId = toNotebookId(slug);
-  await storage.transaction(['notes'], 'readwrite', async (tx) => {
-    const existing = await tx.readonly('notes').get(nbId);
-    if (!existing) {
-      await tx.readwrite('notes').put({
-        id: nbId,
-        title: trimmed || slug,
-        rawContent: `# ${trimmed || slug}\n`,
-        sourceRevision: 1,
-        blocks: {},
-        createdAt: Date.now(),
-        notebookId: nbId,
-        seedOrigin: 'user',
-      });
-    }
-  });
-  return nbId;
+  const now = Date.now();
+  const created = await storage.transaction(['notes'], 'readwrite', (tx) =>
+    createUserNotebookLandingInTx(tx, rawName, now, { disambiguate: true }),
+  );
+  return created.notebookId;
 }
 
 export interface PromoteNoteToNotebooksInput {
@@ -187,6 +229,166 @@ export interface PromoteNoteResult {
   promotedSessionIds: string[];
 }
 
+export interface CreateAndPromoteInput {
+  noteId: string;
+  notebookName: string;
+  sessionIds?: readonly string[];
+  shareSessionsPublicly?: boolean;
+}
+
+export interface CreateAndPromoteResult extends PromoteNoteResult {
+  notebookId: NotebookId;
+  slug: string;
+  title: string;
+  landing: Note;
+}
+
+async function promoteNoteInTx(
+  tx: IStorageTransaction,
+  input: PromoteNoteToNotebooksInput,
+  now: number,
+): Promise<PromoteNoteResult> {
+  const requestedTargets = dedupeNotebooks(input.notebookIds);
+  const note = await tx.readonly('notes').get(input.noteId);
+  if (!note) {
+    throw new Error(`Note not found: ${input.noteId}`);
+  }
+  if (note.seedOrigin === 'seed' || note.feedOrigin === 'feed') {
+    throw new Error(`Read-only Feed Note '${input.noteId}' must be cloned before promotion.`);
+  }
+
+  for (const target of requestedTargets) {
+    if (target !== 'notebook/journal' && target !== 'notebook/playground') {
+      await assertWritableTargetNotebook(tx, target);
+      await ensureUserNotebookLanding(tx, target, now);
+    }
+  }
+
+  const existingLinks = await tx.readonly('notebook_links').getAllFromIndex('by-note', note.id);
+  const existingNoteLinks = existingLinks
+    .filter((l) => l.targetKind === 'note' && l.targetId === note.id)
+    .map((l) => toNotebookId(l.notebookId));
+
+  const merged = dedupeNotebooks([
+    ...baseUserMemberships(note),
+    ...(note.notebookIds ?? []),
+    ...(note.notebookId ? [note.notebookId] : []),
+    ...existingNoteLinks,
+    ...requestedTargets,
+  ]);
+
+  const primaryUserNb = merged.find(
+    (id) => id !== 'notebook/journal' && id !== 'notebook/playground',
+  );
+  const updatedNote: Note = {
+    ...note,
+    notebookIds: merged,
+    ...(primaryUserNb ? { notebookId: primaryUserNb } : {}),
+  };
+  await tx.readwrite('notes').put(updatedNote);
+
+  const linkRows: NotebookLink[] = merged.map((nbId) => ({
+    id: makeNotebookLinkId(nbId, 'note', note.id),
+    notebookId: nbId,
+    targetKind: 'note',
+    targetId: note.id,
+    noteId: note.id,
+    createdAt: now,
+  }));
+
+  const promotedSessionIds: string[] = [];
+  if (input.sessionIds && input.sessionIds.length > 0) {
+    const wantedSessions = new Set(input.sessionIds);
+    const sessions = await tx.readonly('sessions').getAllFromIndex('by-note', note.id);
+    for (const sess of sessions) {
+      if (!wantedSessions.has(sess.id)) continue;
+      const sessNotebooks = dedupeNotebooks([
+        ...(sess.notebookIds ?? []),
+        ...requestedTargets,
+      ]);
+      const updatedSess: Session = {
+        ...sess,
+        notebookIds: sessNotebooks,
+        ...(input.shareSessionsPublicly !== undefined ? { public: input.shareSessionsPublicly } : {}),
+      };
+      await tx.readwrite('sessions').put(updatedSess);
+      promotedSessionIds.push(sess.id);
+
+      for (const nbId of sessNotebooks) {
+        linkRows.push({
+          id: makeNotebookLinkId(nbId, 'session', sess.id),
+          notebookId: nbId,
+          targetKind: 'session',
+          targetId: sess.id,
+          noteId: note.id,
+          createdAt: now,
+        });
+      }
+    }
+  }
+
+  if (linkRows.length > 0) {
+    await tx.readwrite('notebook_links').putMany(linkRows);
+  }
+
+  return {
+    note: updatedNote,
+    notebookIds: merged,
+    promotedSessionIds,
+  };
+}
+
+/**
+ * Atomically create a new canonical user Notebook landing and promote a Note
+ * (plus optional attached Sessions) into it inside a single storage transaction.
+ *
+ * If the target Note does not exist or is read-only, the transaction aborts
+ * cleanly with zero orphan Notebook landings left behind.
+ */
+export async function createNotebookAndPromoteNote(
+  storage: IStorage,
+  input: CreateAndPromoteInput,
+): Promise<CreateAndPromoteResult> {
+  const trimmed = input.notebookName.trim();
+  if (!trimmed) {
+    throw new Error('Notebook name is required.');
+  }
+  const now = Date.now();
+  return storage.transaction(
+    ['notes', 'sessions', 'notebook_links', 'block_revisions'],
+    'readwrite',
+    async (tx) => {
+      const targetNote = await tx.readonly('notes').get(input.noteId);
+      if (!targetNote) {
+        throw new Error(`Note not found: ${input.noteId}`);
+      }
+      if (targetNote.seedOrigin === 'seed' || targetNote.feedOrigin === 'feed') {
+        throw new Error(`Read-only Feed Note '${input.noteId}' must be cloned before promotion.`);
+      }
+      const created = await createUserNotebookLandingInTx(tx, trimmed, now, {
+        disambiguate: true,
+      });
+      const promoted = await promoteNoteInTx(
+        tx,
+        {
+          noteId: input.noteId,
+          notebookIds: [created.notebookId],
+          sessionIds: input.sessionIds,
+          shareSessionsPublicly: input.shareSessionsPublicly,
+        },
+        now,
+      );
+      return {
+        ...promoted,
+        notebookId: created.notebookId,
+        slug: created.slug,
+        title: created.title,
+        landing: created.landing,
+      };
+    },
+  );
+}
+
 /**
  * Promote a Note (Journal, Playground, or regular user Note) and optional
  * attached Sessions into one or more user Notebooks without evicting the Note
@@ -196,101 +398,11 @@ export async function promoteNoteToNotebooks(
   storage: IStorage,
   input: PromoteNoteToNotebooksInput,
 ): Promise<PromoteNoteResult> {
-  const requestedTargets = dedupeNotebooks(input.notebookIds);
   const now = Date.now();
-
   return storage.transaction(
     ['notes', 'sessions', 'notebook_links', 'block_revisions'],
     'readwrite',
-    async (tx) => {
-      const note = await tx.readonly('notes').get(input.noteId);
-      if (!note) {
-        throw new Error(`Note not found: ${input.noteId}`);
-      }
-      if (note.seedOrigin === 'seed' || note.feedOrigin === 'feed') {
-        throw new Error(`Read-only Feed Note '${input.noteId}' must be cloned before promotion.`);
-      }
-
-      for (const target of requestedTargets) {
-        if (target !== 'notebook/journal' && target !== 'notebook/playground') {
-          await assertWritableTargetNotebook(tx, target);
-          await ensureUserNotebookLanding(tx, target, now);
-        }
-      }
-
-      const existingLinks = await tx.readonly('notebook_links').getAllFromIndex('by-note', note.id);
-      const existingNoteLinks = existingLinks
-        .filter((l) => l.targetKind === 'note' && l.targetId === note.id)
-        .map((l) => toNotebookId(l.notebookId));
-
-      const merged = dedupeNotebooks([
-        ...baseUserMemberships(note),
-        ...(note.notebookIds ?? []),
-        ...(note.notebookId ? [note.notebookId] : []),
-        ...existingNoteLinks,
-        ...requestedTargets,
-      ]);
-
-      const primaryUserNb = merged.find(
-        (id) => id !== 'notebook/journal' && id !== 'notebook/playground',
-      );
-      const updatedNote: Note = {
-        ...note,
-        notebookIds: merged,
-        ...(primaryUserNb ? { notebookId: primaryUserNb } : {}),
-      };
-      await tx.readwrite('notes').put(updatedNote);
-
-      const linkRows: NotebookLink[] = merged.map((nbId) => ({
-        id: makeNotebookLinkId(nbId, 'note', note.id),
-        notebookId: nbId,
-        targetKind: 'note',
-        targetId: note.id,
-        noteId: note.id,
-        createdAt: now,
-      }));
-
-      const promotedSessionIds: string[] = [];
-      if (input.sessionIds && input.sessionIds.length > 0) {
-        const wantedSessions = new Set(input.sessionIds);
-        const sessions = await tx.readonly('sessions').getAllFromIndex('by-note', note.id);
-        for (const sess of sessions) {
-          if (!wantedSessions.has(sess.id)) continue;
-          const sessNotebooks = dedupeNotebooks([
-            ...(sess.notebookIds ?? []),
-            ...requestedTargets,
-          ]);
-          const updatedSess: Session = {
-            ...sess,
-            notebookIds: sessNotebooks,
-            ...(input.shareSessionsPublicly !== undefined ? { public: input.shareSessionsPublicly } : {}),
-          };
-          await tx.readwrite('sessions').put(updatedSess);
-          promotedSessionIds.push(sess.id);
-
-          for (const nbId of sessNotebooks) {
-            linkRows.push({
-              id: makeNotebookLinkId(nbId, 'session', sess.id),
-              notebookId: nbId,
-              targetKind: 'session',
-              targetId: sess.id,
-              noteId: note.id,
-              createdAt: now,
-            });
-          }
-        }
-      }
-
-      if (linkRows.length > 0) {
-        await tx.readwrite('notebook_links').putMany(linkRows);
-      }
-
-      return {
-        note: updatedNote,
-        notebookIds: merged,
-        promotedSessionIds,
-      };
-    },
+    (tx) => promoteNoteInTx(tx, input, now),
   );
 }
 

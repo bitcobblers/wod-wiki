@@ -181,16 +181,15 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   offlineSummaryRef.current = offlineSummary
   const tentativeMissingRef = useRef(false)
   tentativeMissingRef.current = tentativeMissing
-  const handlePublicationChanged = useCallback(() => {
+  const handlePublicationChanged = useCallback(async () => {
     const lookupKey = remoteUuid ?? noteId
-    void Promise.all([
+    const [loaded, fetchedRaw] = await Promise.all([
       contentProvider.getRecord(lookupKey).catch(() => null),
       storageService.getNote(lookupKey).catch(() => undefined),
-    ]).then(([loaded, fetchedRaw]) => {
-      if (loaded) setEntry(loaded)
-      if (fetchedRaw !== undefined) setRawNote(fetchedRaw ?? null)
-      setContextVersion((v) => v + 1)
-    })
+    ])
+    if (loaded) setEntry(loaded)
+    if (fetchedRaw !== undefined) setRawNote(fetchedRaw ?? null)
+    setContextVersion((v) => v + 1)
   }, [remoteUuid, noteId])
 
   useEffect(() => {
