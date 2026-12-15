@@ -15,8 +15,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { useEffortContent, type UseEffortContentResult } from './useEffortContent';
+import { useScopedPropertyLayers } from './usePropertyNote';
 import { EffortRegistryProvider, useEffortRegistry } from '../contexts/EffortRegistryContext';
 import { saveScopedPropertyOverride } from '@bitcobblers/wod-wiki-engine';
+import { WodOverlayHost, resetToastDedupeForTests } from '@bitcobblers/wod-wiki-ui/primitives';
+import { dismissToast } from '@/hooks/use-toast';
 import { setStorageForTesting, resetStorageForTesting, storageService } from '@/services/storage';
 import { InMemoryStorage } from '@/services/storage/InMemoryStorage';
 
@@ -39,6 +42,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  dismissToast();
+  resetToastDedupeForTests();
   cleanup();
   resetStorageForTesting();
 });
@@ -270,4 +275,97 @@ describe('useEffortContent — an effort written after hydration resolves withou
     const persistedNote = await storageService.getNote('override/custom/effort/qa-fm-only');
     expect(persistedNote?.rawContent).toContain('Custom coaching cues ZZ9MARKER');
   });
+
+  it('WW-270: dismisses an active Save failed toast when the effort slug changes or the hook unmounts', async () => {
+    const userDoc = [
+      '---',
+      'id: effort-user-qa-toast',
+      'slug: qa-toast',
+      'label: QA Toast',
+      'aliases: []',
+      'baseAttributes:',
+      '  met: 6',
+      'registrySource: user',
+      '---',
+      '',
+      'Initial body.',
+    ].join('\n');
+
+    await storageService.saveEffort({
+      id: 'effort-user-qa-toast',
+      slug: 'qa-toast',
+      label: 'QA Toast',
+      aliases: [],
+      baseAttributes: { met: 6 },
+      registrySource: 'user',
+      ownerNoteId: 'effort/qa-toast',
+      sourceId: 'user',
+      sourcePath: 'effort/qa-toast',
+    });
+    await storageService.saveNoteSource({
+      noteId: 'effort/qa-toast',
+      rawContent: userDoc,
+      expectedSourceRevision: 0,
+      metadata: { title: 'QA Toast', sourceId: 'user' },
+      createdAt: Date.now(),
+    });
+
+    let latest: UseEffortContentResult | undefined;
+    const { rerender, queryByRole, queryByText } = render(
+      createElement(
+        EffortRegistryProvider,
+        null,
+        createElement(WodOverlayHost),
+        createElement(EffortProbe, { slug: 'qa-toast', expose: (r: UseEffortContentResult) => { latest = r; } }),
+      ),
+    );
+
+    await waitFor(() => expect(latest?.effort?.slug).toBe('qa-toast'), { timeout: 5000 });
+
+    // Strip `id` so commitReferenceNote throws and triggers a destructive Save failed toast.
+    const invalidDoc = userDoc.replace('id: effort-user-qa-toast\n', '');
+    await act(async () => {
+      await expect(latest!.save(invalidDoc)).rejects.toThrow(/stable `id`/i);
+    });
+
+    await waitFor(() => {
+      expect(queryByRole('alert')?.textContent).toContain('Save failed');
+    });
+
+    // Navigating to a different slug (or clearing slug) must dismiss the prior Save failed toast.
+    rerender(
+      createElement(
+        EffortRegistryProvider,
+        null,
+        createElement(WodOverlayHost),
+        createElement(EffortProbe, { slug: 'other-effort', expose: (r: UseEffortContentResult) => { latest = r; } }),
+      ),
+    );
+
+    await waitFor(() => {
+      expect(queryByText(/Save failed/i)).toBeNull();
+      expect(document.querySelector('[data-ui-sdk-announcer="assertive"]')?.textContent?.trim() ?? '').toBe('');
+      expect(document.querySelector('[data-slot="toast-list"]')?.children.length ?? 0).toBe(0);
+    });
+  });
+
+  it('WW-276: useScopedPropertyLayers with fallbackReadOnly=false never synthesizes a readOnly notebook/defaults layer for a user-owned effort', async () => {
+    let latest: ReturnType<typeof useScopedPropertyLayers> | undefined;
+    function LayersProbe() {
+      latest = useScopedPropertyLayers({
+        kind: 'effort',
+        slug: 'qa-empty-body',
+        fallbackRawContent: '---\nid: effort-user-qa-empty-body\nslug: qa-empty-body\nlabel: QA Empty Body\n---\n\n',
+        fallbackReadOnly: false,
+      });
+      return null;
+    }
+
+    render(createElement(LayersProbe));
+
+    await waitFor(() => expect(latest?.layers.length).toBeGreaterThan(0), { timeout: 5000 });
+    expect(latest?.isReadOnly).toBe(false);
+    expect(latest?.activeLayer?.readOnly).toBe(false);
+  });
 });
+

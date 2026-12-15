@@ -34,6 +34,7 @@ export {
   ToastTitle,
   WodOverlayHost,
   createToaster,
+  dismissToast,
   notifyToast,
   resetToastDedupeForTests,
   toast,

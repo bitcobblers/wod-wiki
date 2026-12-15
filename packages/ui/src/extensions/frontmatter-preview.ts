@@ -145,14 +145,44 @@ export const frontmatterSource = StateField.define<boolean>({
 const pendingFocus = new WeakMap<EditorView, { kind: "key" | "value" | "tag"; key: string }>();
 const persistedDetailed = new WeakMap<HTMLElement, boolean>();
 
+export function resolveFrontmatterBodyAnchor(state: EditorState): { pos: number; needsAppend: boolean } {
+  const { sections } = state.field(sectionField);
+  const fm = sections.find((s) => s.type === "frontmatter");
+  if (!fm) {
+    return { pos: state.doc.length, needsAppend: false };
+  }
+  if (fm.to >= state.doc.length) {
+    return { pos: fm.to + 2, needsAppend: true };
+  }
+  const fmEndLine = state.doc.lineAt(fm.to);
+  const nextLineNum = fmEndLine.number + 1;
+  if (nextLineNum <= state.doc.lines) {
+    const nextLine = state.doc.line(nextLineNum);
+    // Preserve the blank separator line after `---` by landing on the first body line below it.
+    if (nextLine.text.trim() === "" && nextLineNum + 1 <= state.doc.lines) {
+      return { pos: state.doc.line(nextLineNum + 1).from, needsAppend: false };
+    }
+    return { pos: nextLine.from, needsAppend: false };
+  }
+  return { pos: state.doc.length, needsAppend: false };
+}
+
 function exitToEditorBody(view: EditorView): void {
   const { sections } = view.state.field(sectionField);
   const fm = sections.find((s) => s.type === "frontmatter");
-  const targetPos = fm ? Math.min(view.state.doc.length, fm.to) : 0;
-  view.dispatch({
-    selection: { anchor: targetPos },
-    scrollIntoView: true,
-  });
+  const anchor = resolveFrontmatterBodyAnchor(view.state);
+  if (fm && anchor.needsAppend && !view.state.readOnly) {
+    view.dispatch({
+      changes: { from: fm.to, insert: "\n\n" },
+      selection: { anchor: anchor.pos },
+      scrollIntoView: true,
+    });
+  } else {
+    view.dispatch({
+      selection: { anchor: Math.min(view.state.doc.length, anchor.pos) },
+      scrollIntoView: true,
+    });
+  }
   view.focus();
 }
 
@@ -1321,25 +1351,19 @@ export class DefaultFrontmatterWidget extends WidgetType {
     if (!this.readOnly) {
       root.addEventListener("click", (event) => {
         const target = event.target as HTMLElement | null;
-        if (
-          target?.closest(
-            'button, input, textarea, select, a, label, [role="button"], [role="combobox"], [role="option"], [contenteditable="true"]',
-          )
-        ) {
+        const interactive = target?.closest(
+          'button, input, textarea, select, a, label, [role="button"], [role="combobox"], [role="option"], [contenteditable="true"]',
+        );
+        if (interactive && root.contains(interactive)) {
           return;
         }
-        view.dispatch({ selection: { anchor: view.state.doc.length } });
-        view.focus();
+        exitToEditorBody(view);
       });
       root.addEventListener("keydown", (event) => {
         if ((event.ctrlKey || event.metaKey) && (event.key === "End" || event.key === "ArrowDown")) {
           event.preventDefault();
           event.stopPropagation();
-          view.dispatch({
-            selection: { anchor: view.state.doc.length },
-            scrollIntoView: true,
-          });
-          view.focus();
+          exitToEditorBody(view);
         }
       });
     }
@@ -2704,20 +2728,85 @@ const frontmatterBodyClick = EditorView.domEventHandlers({
   mousedown(event, view) {
     if (view.state.readOnly) return false;
     if (view.state.field(frontmatterSource)) return false;
+    if (!view.state.facet(frontmatterVisibility)) return false;
     const target = event.target;
     if (!(target instanceof Node)) return false;
     if (target instanceof Element && target.closest('.cm-frontmatter-preview')) return false;
+
     const { sections } = view.state.field(sectionField);
     const fm = sections.find((s) => s.type === 'frontmatter');
-    if (fm && fm.to === view.state.doc.length) {
+    if (!fm) return false;
+
+    const anchor = resolveFrontmatterBodyAnchor(view.state);
+    if (anchor.needsAppend) {
+      event.preventDefault();
       view.dispatch({
         changes: { from: fm.to, insert: '\n\n' },
-        selection: { anchor: fm.to + 2 },
+        selection: { anchor: anchor.pos },
+        scrollIntoView: true,
+      });
+      view.focus();
+      return true;
+    }
+
+    const bodyIsEmpty = view.state.doc.sliceString(fm.to).trim() === '';
+    const selectionTrapped = view.state.selection.main.head <= fm.to;
+    const clickedOutsideLine = target === view.contentDOM || target === view.scrollDOM;
+    let clickedPos: number | null = null;
+    if (!bodyIsEmpty && !(selectionTrapped && clickedOutsideLine) && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+      try {
+        clickedPos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      } catch {
+        clickedPos = null;
+      }
+    }
+
+    if (bodyIsEmpty || (clickedPos !== null && clickedPos <= fm.to) || (selectionTrapped && clickedOutsideLine)) {
+      event.preventDefault();
+      view.dispatch({
+        selection: { anchor: anchor.pos },
+        scrollIntoView: true,
       });
       view.focus();
       return true;
     }
     return false;
+  },
+});
+
+const frontmatterBodyFocus = EditorView.domEventHandlers({
+  focus(event, view) {
+    if (view.state.readOnly) return false;
+    if (view.state.field(frontmatterSource)) return false;
+    if (!view.state.facet(frontmatterVisibility)) return false;
+    const target = event.target;
+    if (target instanceof Element && target.closest('.cm-frontmatter-preview')) return false;
+
+    const { sections } = view.state.field(sectionField);
+    const fm = sections.find((s) => s.type === 'frontmatter');
+    if (!fm) return false;
+    if (view.state.selection.main.head > fm.to) return false;
+
+    const anchor = resolveFrontmatterBodyAnchor(view.state);
+    if (anchor.needsAppend) {
+      view.dispatch({
+        changes: { from: fm.to, insert: '\n\n' },
+        selection: { anchor: anchor.pos },
+        scrollIntoView: true,
+      });
+    } else {
+      view.dispatch({
+        selection: { anchor: anchor.pos },
+        scrollIntoView: true,
+      });
+    }
+    return false;
+  },
+});
+
+const frontmatterBodyTheme = EditorView.baseTheme({
+  '.cm-frontmatter-preview ~ .cm-line:last-child': {
+    minHeight: '1.5em',
   },
 });
 
@@ -2729,4 +2818,6 @@ export const frontmatterPreview: Extension = [
   frontmatterDetailSync,
   frontmatterKeymap,
   frontmatterBodyClick,
+  frontmatterBodyFocus,
+  frontmatterBodyTheme,
 ];

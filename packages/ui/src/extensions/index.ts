@@ -69,7 +69,7 @@ export {
   attachmentUrlFacet,
   type AttachmentUrlResolver,
 } from './embed-preview';
-export { frontmatterPreview, frontmatterPreviewField, frontmatterKeymap, frontmatterVisibility, frontmatterDebugMode, INTERNAL_FRONTMATTER_KEYS, isInternalFrontmatterKey, frontmatterDetailed, setFrontmatterDetailed, frontmatterSource, setFrontmatterSource, DefaultFrontmatterWidget, frontmatterSuggestions, frontmatterReferenceIndex, referenceIndexReload, type FrontmatterSuggestionCatalog, type FrontmatterCatalogEntry, type FrontmatterReferenceProvider, type FrontmatterReferenceRef, type FrontmatterRefDiagnostic, type FrontmatterReferenceResolution } from './frontmatter-preview';
+export { frontmatterPreview, frontmatterPreviewField, frontmatterKeymap, frontmatterVisibility, frontmatterDebugMode, INTERNAL_FRONTMATTER_KEYS, isInternalFrontmatterKey, frontmatterDetailed, setFrontmatterDetailed, frontmatterSource, setFrontmatterSource, DefaultFrontmatterWidget, frontmatterSuggestions, frontmatterReferenceIndex, referenceIndexReload, resolveFrontmatterBodyAnchor, type FrontmatterSuggestionCatalog, type FrontmatterCatalogEntry, type FrontmatterReferenceProvider, type FrontmatterReferenceRef, type FrontmatterRefDiagnostic, type FrontmatterReferenceResolution } from './frontmatter-preview';
 export {
   createFrontmatterChipElement,
   isAliasProperty,

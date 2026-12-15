@@ -949,9 +949,40 @@ export async function resolveScopedPropertyCatalog(
 
   // Standalone user-created `-custom` / standalone definitions in global stores when `notebook/custom` is active
   const includeGlobalUserDefinitions = orderedScopes.includes(GLOBAL_OVERRIDE_SCOPE);
-  if (includeGlobalUserDefinitions && effectiveMode === 'notebook-first') {
+  const ownerRawContentById = new Map<string, string>();
+  if (includeGlobalUserDefinitions) {
+    const ownerIds = new Set<string>();
+    for (const eff of storedEfforts) {
+      if (eff.registrySource === 'user') {
+        ownerIds.add(eff.ownerNoteId ?? `effort/${eff.slug}`);
+      }
+    }
+    for (const eq of storedEquipment) {
+      if (eq.registrySource === 'user') {
+        ownerIds.add(eq.ownerNoteId ?? `equipment/${eq.slug}`);
+      }
+    }
+    if (ownerIds.size > 0) {
+      const requestedIds = [...ownerIds];
+      try {
+        const ownerNotes = await storage.readonly('notes').getMany(requestedIds);
+        for (let i = 0; i < requestedIds.length; i++) {
+          const note = ownerNotes[i];
+          if (note && typeof note.rawContent === 'string') {
+            ownerRawContentById.set(requestedIds[i]!, note.rawContent);
+          }
+        }
+      } catch {
+        // Optional on lightweight mocks
+      }
+    }
+  }
+
+  const pushGlobalUserDefinitions = () => {
     for (const eff of storedEfforts) {
       if (eff.registrySource === 'user' && !effortsBySlug.has(eff.slug)) {
+        const ownerNoteId = eff.ownerNoteId ?? `effort/${eff.slug}`;
+        const rawContent = ownerRawContentById.get(ownerNoteId) ?? effortToMarkdown(eff);
         effortsBySlug.set(eff.slug, eff);
         originByKey.set(`effort:${eff.slug}`, GLOBAL_OVERRIDE_SCOPE);
         pushLayer(`effort:${eff.slug}`, {
@@ -960,7 +991,7 @@ export async function resolveScopedPropertyCatalog(
           kind: 'effort',
           slug: eff.slug,
           label: eff.label || eff.slug,
-          rawContent: effortToMarkdown(eff),
+          rawContent,
           readOnly: false,
           ...(eff.ownerNoteId ? { ownerNoteId: eff.ownerNoteId } : {}),
         });
@@ -968,6 +999,8 @@ export async function resolveScopedPropertyCatalog(
     }
     for (const eq of storedEquipment) {
       if (eq.registrySource === 'user' && !equipmentBySlug.has(eq.slug)) {
+        const ownerNoteId = eq.ownerNoteId ?? `equipment/${eq.slug}`;
+        const rawContent = ownerRawContentById.get(ownerNoteId) ?? equipmentToMarkdown(eq);
         equipmentBySlug.set(eq.slug, eq);
         originByKey.set(`equipment:${eq.slug}`, GLOBAL_OVERRIDE_SCOPE);
         pushLayer(`equipment:${eq.slug}`, {
@@ -976,12 +1009,16 @@ export async function resolveScopedPropertyCatalog(
           kind: 'equipment',
           slug: eq.slug,
           label: eq.label || eq.slug,
-          rawContent: equipmentToMarkdown(eq),
+          rawContent,
           readOnly: false,
           ...(eq.ownerNoteId ? { ownerNoteId: eq.ownerNoteId } : {}),
         });
       }
     }
+  };
+
+  if (includeGlobalUserDefinitions && effectiveMode === 'notebook-first') {
+    pushGlobalUserDefinitions();
   }
 
   const tierForScope = (scope: string): PropertyLayerTier => {
@@ -1121,38 +1158,7 @@ export async function resolveScopedPropertyCatalog(
   }
 
   if (includeGlobalUserDefinitions && effectiveMode === 'global-first') {
-    for (const eff of storedEfforts) {
-      if (eff.registrySource === 'user' && !effortsBySlug.has(eff.slug)) {
-        effortsBySlug.set(eff.slug, eff);
-        originByKey.set(`effort:${eff.slug}`, GLOBAL_OVERRIDE_SCOPE);
-        pushLayer(`effort:${eff.slug}`, {
-          scope: GLOBAL_OVERRIDE_SCOPE,
-          tier: 'global',
-          kind: 'effort',
-          slug: eff.slug,
-          label: eff.label || eff.slug,
-          rawContent: effortToMarkdown(eff),
-          readOnly: false,
-          ...(eff.ownerNoteId ? { ownerNoteId: eff.ownerNoteId } : {}),
-        });
-      }
-    }
-    for (const eq of storedEquipment) {
-      if (eq.registrySource === 'user' && !equipmentBySlug.has(eq.slug)) {
-        equipmentBySlug.set(eq.slug, eq);
-        originByKey.set(`equipment:${eq.slug}`, GLOBAL_OVERRIDE_SCOPE);
-        pushLayer(`equipment:${eq.slug}`, {
-          scope: GLOBAL_OVERRIDE_SCOPE,
-          tier: 'global',
-          kind: 'equipment',
-          slug: eq.slug,
-          label: eq.label || eq.slug,
-          rawContent: equipmentToMarkdown(eq),
-          readOnly: false,
-          ...(eq.ownerNoteId ? { ownerNoteId: eq.ownerNoteId } : {}),
-        });
-      }
-    }
+    pushGlobalUserDefinitions();
   }
 
   const shadowedByKey = new Map<string, string[]>();

@@ -36,6 +36,45 @@ interface RecentToastEntry {
 }
 
 const recentToasts = new Map<string, RecentToastEntry>();
+const toastAnnounceMeta = new Map<string, { priority: 'assertive' | 'polite'; text: string }>();
+const announceGeneration: Record<'assertive' | 'polite', number> = {
+  assertive: 0,
+  polite: 0,
+};
+const pendingAnnouncerClears: Partial<Record<'assertive' | 'polite', ReturnType<typeof setTimeout>>> = {};
+
+function clearAnnouncerRegion(priority: 'assertive' | 'polite', expectedText?: string): void {
+  if (typeof document === 'undefined') return;
+  const selector =
+    priority === 'assertive'
+      ? '[data-ui-sdk-announcer="assertive"]'
+      : '[data-ui-sdk-announcer=""]';
+  const clearIfMatching = () => {
+    const region = document.querySelector<HTMLElement>(selector);
+    if (!region) return;
+    const current = region.textContent?.trim() ?? '';
+    if (!current) return;
+    if (!expectedText || current === expectedText || current.includes(expectedText)) {
+      region.textContent = '';
+    }
+  };
+
+  clearIfMatching();
+
+  // `@ui-sdk/core` batches toast announcements (~100ms) and schedules live-region
+  // injection (~100ms). Re-clear after that window if no newer toast of the same
+  // priority has been emitted since dismissal.
+  const gen = announceGeneration[priority];
+  if (pendingAnnouncerClears[priority] !== undefined) {
+    clearTimeout(pendingAnnouncerClears[priority]);
+  }
+  pendingAnnouncerClears[priority] = setTimeout(() => {
+    pendingAnnouncerClears[priority] = undefined;
+    if (announceGeneration[priority] === gen) {
+      clearIfMatching();
+    }
+  }, 250);
+}
 
 function primitiveToastText(node: React.ReactNode): string | null {
   if (node === undefined || node === null || node === false) return '';
@@ -61,6 +100,31 @@ function removeRecentToastById(id: string): void {
 
 export function resetToastDedupeForTests(): void {
   recentToasts.clear();
+  toastAnnounceMeta.clear();
+  for (const priority of ['assertive', 'polite'] as const) {
+    if (pendingAnnouncerClears[priority] !== undefined) {
+      clearTimeout(pendingAnnouncerClears[priority]);
+      pendingAnnouncerClears[priority] = undefined;
+    }
+  }
+}
+
+export function dismissToast(toastId?: string): void {
+  if (toastId === undefined) {
+    recentToasts.clear();
+    toastAnnounceMeta.clear();
+    uiToast.dismiss();
+    clearAnnouncerRegion('assertive');
+    clearAnnouncerRegion('polite');
+    return;
+  }
+  removeRecentToastById(toastId);
+  const meta = toastAnnounceMeta.get(toastId);
+  toastAnnounceMeta.delete(toastId);
+  uiToast.dismiss(toastId);
+  if (meta) {
+    clearAnnouncerRegion(meta.priority, meta.text || undefined);
+  }
 }
 
 export function notifyToast(input: ToastNotificationInput): { id: string; dismiss: () => void } {
@@ -78,6 +142,9 @@ export function notifyToast(input: ToastNotificationInput): { id: string; dismis
     }
   }
 
+  const priority: 'assertive' | 'polite' = input.variant === 'destructive' ? 'assertive' : 'polite';
+  announceGeneration[priority] += 1;
+
   const title = input.title ?? '';
   const options: ToastOptions<React.ReactNode> = {
     description: input.description,
@@ -91,9 +158,13 @@ export function notifyToast(input: ToastNotificationInput): { id: string; dismis
         ? uiToast.success(title, options)
         : uiToast(title, options);
 
+  const announcedText = [primitiveToastText(input.title), primitiveToastText(input.description)]
+    .filter((part): part is string => Boolean(part))
+    .join('. ');
+  toastAnnounceMeta.set(id, { priority, text: announcedText });
+
   const dismiss = () => {
-    removeRecentToastById(id);
-    uiToast.dismiss(id);
+    dismissToast(id);
   };
 
   if (dedupeKey !== null) {
@@ -109,14 +180,7 @@ export function useToast(): {
 } {
   return {
     toast: notifyToast,
-    dismiss: (toastId?: string) => {
-      if (toastId === undefined) {
-        recentToasts.clear();
-      } else {
-        removeRecentToastById(toastId);
-      }
-      uiToast.dismiss(toastId);
-    },
+    dismiss: dismissToast,
   };
 }
 
