@@ -2,9 +2,9 @@
   "generatedBy": "bun scripts/check-storybook-coverage.ts --write-plan",
   "note": "Partition of all uncovered in-scope UI components into 4 non-overlapping Wave 2 rollout batches. Entries marked wave1ExpectedOwner=\"atoms-reorg\" are expected to be covered when Wave 1 merges; re-run --write-plan post-Wave-1 to prune covered atoms automatically.",
   "summary": {
-    "totalInScope": 242,
+    "totalInScope": 241,
     "coveredCount": 77,
-    "uncoveredCount": 165,
+    "uncoveredCount": 164,
     "tierCounts": {
       "1. Atoms": {
         "total": 23,
@@ -17,9 +17,9 @@
         "uncovered": 42
       },
       "3. Organisms": {
-        "total": 131,
+        "total": 130,
         "covered": 39,
-        "uncovered": 92
+        "uncovered": 91
       },
       "4. Templates": {
         "total": 9,
@@ -34,7 +34,7 @@
     },
     "batchCounts": {
       "molecules-widgets": 37,
-      "organisms-editor-timer": 51,
+      "organisms-editor-timer": 50,
       "organisms-nav-dialogs": 48,
       "templates-pages": 29
     }
@@ -455,17 +455,6 @@
         "tier": "3. Organisms",
         "recommendedTitle": "3. Organisms/Timer & Cast/DigitalClock",
         "recommendedStoryFile": "apps/storybook/src/organisms/timer/DigitalClock.stories.tsx"
-      },
-      {
-        "file": "apps/playground/src/clock/components/TimerHarness.tsx",
-        "exports": [
-          "TimerHarness",
-          "MemoryCard",
-          "TimerControls"
-        ],
-        "tier": "3. Organisms",
-        "recommendedTitle": "3. Organisms/Timer & Cast/TimerHarness",
-        "recommendedStoryFile": "apps/storybook/src/organisms/timer/TimerHarness.stories.tsx"
       },
       {
         "file": "apps/playground/src/components/organisms/CommitGraph.tsx",

@@ -76,10 +76,11 @@ export interface ExclusionRule {
 export const EXCLUSION_RULES: readonly ExclusionRule[] = [
   {
     id: 'test-or-story',
-    reason: 'Unit tests, specs, Storybook files, and test harnesses (*.test.*, *.spec.*, *.stories.*, __tests__/*, testing/*)',
+    reason: 'Unit tests, specs, Storybook files, and test harnesses (*.test.*, *.spec.*, *.stories.*, __tests__/*, testing/*, TimerHarness.tsx)',
     match: (rel) =>
       /\.(?:test|spec|stories)\.[tj]sx?$/.test(rel) ||
-      /(?:^|\/)(?:__tests__|testing)\//.test(rel),
+      /(?:^|\/)(?:__tests__|testing)\//.test(rel) ||
+      rel === 'apps/playground/src/clock/components/TimerHarness.tsx',
   },
   {
     id: 'marketing-tour-canvas-proto',

@@ -17,10 +17,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { ReceiverTimerPanel } from '@/panels/wallclock-panel-chromecast';
 import { ChromecastRemoteControl } from '@/components/organisms/cast/ChromecastRemoteControl';
-import { useSpatialNavigation } from '@/hooks/useSpatialNavigation';
+import { useSpatialNavigation, type FocusProps } from '@/hooks/useSpatialNavigation';
 import { TEST_IDS } from '@/lib/testIds';
 import type { ClockCommand, ClockSnapshot } from '@/clock/clockCommands';
 import type { RpcSessionFrame } from '@/services/cast/rpc/RpcMessages';
+import { MatrixCell, VariantMatrix } from '../testing/workbench';
 
 const FIXED_NOW_MS = 1_790_236_800_000;
 
@@ -250,24 +251,189 @@ const TimerTvStage: React.FC<TimerStageProps> = ({
   );
 };
 
-const meta: Meta<{
-  showRemote?: boolean;
+interface ChromecastTimerStoryArgs {
+  phase: 'ready' | 'live';
+  polarity: 'work' | 'rest' | 'final5' | 'paused';
+  workoutTitle: string;
+  mainLabel: string;
+  displayMs: number;
+  stopRequested: boolean;
+  idleHidden: boolean;
+  showRemote: boolean;
   onCommand?: (cmd: ClockCommand) => void;
-}> = {
-  title: 'Components/Cast/Chromecast Timer & Remote',
+}
+
+const meta: Meta<ChromecastTimerStoryArgs> = {
+  title: '3. Organisms/Timer & Cast/Chromecast Timer & Remote',
+  tags: ['autodocs'],
   globals: { theme: 'dark' },
   parameters: {
     layout: 'fullscreen',
     viewport: { defaultViewport: 'chromecastTv' },
   },
   args: {
+    phase: 'live',
+    polarity: 'work',
+    workoutTitle: 'Helen',
+    mainLabel: '21 Kettlebell Swings',
+    displayMs: 44_000,
+    stopRequested: false,
+    idleHidden: false,
     showRemote: true,
     onCommand: fn(),
+  },
+  argTypes: {
+    phase: {
+      control: 'inline-radio',
+      options: ['ready', 'live'],
+      description: 'Pre-start ready gate vs active live timer',
+    },
+    polarity: {
+      control: 'inline-radio',
+      options: ['work', 'rest', 'final5', 'paused'],
+      description: 'Active clock polarity and accent treatment',
+    },
+    workoutTitle: { control: 'text', description: 'Workout title in TV header' },
+    mainLabel: { control: 'text', description: 'Primary movement or state label' },
+    displayMs: { control: { type: 'number', min: 0, step: 1000 }, description: 'Displayed clock time (ms)' },
+    stopRequested: { control: 'boolean', description: 'Show Stop workout confirmation dialog' },
+    idleHidden: { control: 'boolean', description: 'Spectator idle fade of bottom controls' },
+    showRemote: { control: 'boolean', description: 'Show floating ChromecastRemoteControl overlay' },
+    onCommand: { table: { disable: true } },
   },
 };
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+export const Workbench: Story = {
+  render: (args) => {
+    const isReady = args.phase === 'ready';
+    const isPaused = args.polarity === 'paused';
+    const snapshot = makeSnapshot({
+      phase: args.phase,
+      status: isReady ? 'idle' : isPaused ? 'paused' : 'running',
+      canNext: !isReady && !isPaused,
+      stopRequested: args.stopRequested,
+    });
+    const baseFrame = makeFrame({
+      mainLabel: isReady ? 'Ready to Start' : args.mainLabel,
+      displayMs: args.displayMs,
+      polarity: args.polarity,
+      basePolarity: args.polarity === 'rest' ? 'rest' : 'work',
+      isRunning: !isReady && !isPaused,
+      isPaused,
+      isNextDisabled: isReady || isPaused,
+      activeSpans: isReady || isPaused ? [] : [{ started: FIXED_NOW_MS - 16_000 }],
+    });
+    const frame: RpcSessionFrame = { ...baseFrame, workoutTitle: args.workoutTitle };
+    const focusId = args.stopRequested
+      ? 'board-stop-cancel'
+      : isReady
+        ? 'board-ready-start'
+        : isPaused
+          ? 'btn-pause'
+          : 'btn-next';
+
+    return (
+      <TimerTvStage
+        key={`${args.phase}-${args.polarity}-${args.stopRequested}-${args.idleHidden}-${args.workoutTitle}-${args.mainLabel}-${args.displayMs}`}
+        initialFocusId={focusId}
+        initialIdleHidden={args.idleHidden}
+        initialSnapshot={snapshot}
+        initialFrame={frame}
+        showRemote={args.showRemote}
+        onCommand={args.onCommand}
+      />
+    );
+  },
+};
+
+export const Matrix: Story = {
+  parameters: { layout: 'padded', controls: { disable: true } },
+  render: () => {
+    const noopFocus = (id: string): FocusProps => ({
+      'data-nav-id': id,
+      'data-nav-focused': false,
+      tabIndex: -1,
+      ref: () => {},
+      onFocus: () => {},
+    });
+    const noopCmd = () => {};
+    const variants: Array<{
+      label: string;
+      meta: string;
+      snapshot: ClockSnapshot;
+      frame: RpcSessionFrame;
+    }> = [
+      {
+        label: 'Work Running',
+        meta: 'polarity="work"',
+        snapshot: makeSnapshot(),
+        frame: makeFrame(),
+      },
+      {
+        label: 'Rest Countdown',
+        meta: 'polarity="rest"',
+        snapshot: makeSnapshot(),
+        frame: makeFrame({
+          mainLabel: 'Set 2 · Recover',
+          displayMs: 38_000,
+          polarity: 'rest',
+          basePolarity: 'rest',
+          secondaryTimers: [{ id: 'rest', label: 'Rest Timer', displayMs: 38_000, direction: 'down', spans: [] }],
+        }),
+      },
+      {
+        label: 'Final 5 Seconds',
+        meta: 'polarity="final5"',
+        snapshot: makeSnapshot(),
+        frame: makeFrame({
+          mainLabel: '12 Pull-ups',
+          displayMs: 4_000,
+          polarity: 'final5',
+          roundCurrent: 3,
+          roundLabel: 'Round 3 of 3',
+        }),
+      },
+      {
+        label: 'Paused',
+        meta: 'polarity="paused"',
+        snapshot: makeSnapshot({ status: 'paused', canNext: false }),
+        frame: makeFrame({
+          polarity: 'paused',
+          isRunning: false,
+          isPaused: true,
+          isNextDisabled: true,
+          activeSpans: [],
+        }),
+      },
+    ];
+
+    return (
+      <VariantMatrix
+        title="Chromecast Timer Polarities"
+        description="16:9 TV timer presentations across Work, Rest, Final 5s, and Paused states."
+        columns={2}
+      >
+        {variants.map((v) => (
+          <MatrixCell key={v.label} label={v.label} meta={v.meta} align="stretch">
+            <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+              <ReceiverTimerPanel
+                snapshot={v.snapshot}
+                sessionFrame={v.frame}
+                getSenderNowMs={() => FIXED_NOW_MS}
+                sendCommand={noopCmd}
+                getFocusProps={noopFocus}
+                workoutTitle={v.frame.workoutTitle}
+              />
+            </div>
+          </MatrixCell>
+        ))}
+      </VariantMatrix>
+    );
+  },
+};
 
 export const ReadyToStart: Story = {
   render: (args) => (
@@ -339,7 +505,7 @@ export const ActiveRestCountdown: Story = {
         durationMs: 54_000,
         polarity: 'rest',
         basePolarity: 'rest',
-        secondaryTimers: [{ id: 'rest', label: 'Rest Timer', displayMs: 38_000, spans: [] }],
+        secondaryTimers: [{ id: 'rest', label: 'Rest Timer', displayMs: 38_000, direction: 'down', spans: [] }],
         upNext: '400m Run',
       })}
       showRemote={args.showRemote}
