@@ -23,13 +23,13 @@ export function ShortcutBadge({ tokens, delimiter }: ShortcutBadgeProps) {
           {i > 0 && delimiter ? (
             <span
               aria-hidden="true"
-              className="px-0.5 text-[10px] font-mono text-zinc-400 dark:text-zinc-500"
+              className="px-0.5 text-[10px] font-mono text-muted-foreground"
             >
               {delimiter}
             </span>
           ) : null}
           <kbd
-            className="inline-flex items-center rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 text-[10px] font-mono text-zinc-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+            className="inline-flex items-center rounded border border-border bg-muted px-1 py-0.5 text-[10px] font-mono text-foreground"
           >
             {renderToken(token)}
           </kbd>

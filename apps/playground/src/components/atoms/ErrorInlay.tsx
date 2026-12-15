@@ -13,14 +13,14 @@ export function ErrorInlay({ message, className }: ErrorInlayProps) {
       role="alert"
       data-testid="widget-error-inlay"
       className={cn(
-        'mt-3 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive shadow-sm',
+        'mt-3 flex items-start gap-2 rounded-xl border border-destructive/50 bg-card px-3 py-2 text-sm text-foreground shadow-sm',
         className,
       )}
     >
-      <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
       <div className="space-y-1">
-        <p className="font-medium">Widget JSON error</p>
-        <p className="font-mono text-xs leading-5 text-destructive/90">{message}</p>
+        <p className="font-semibold text-foreground">Widget JSON error</p>
+        <p className="font-mono text-xs leading-5 text-muted-foreground">{message}</p>
       </div>
     </div>
   )
