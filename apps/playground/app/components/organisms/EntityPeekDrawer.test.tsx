@@ -382,11 +382,7 @@ describe('EntityPeekDrawer', () => {
         createdAt: 1_700_000_000_000 + i * 1000,
         metadata: { title: `Week ${i} Squat`, type: 'note' },
       });
-      await storageService.saveNote({
-        ...saved,
-        notebookId: nb.notebookId,
-        notebookIds: [nb.notebookId],
-      });
+      await notebookService.moveNote(saved.id, nb.notebookId);
     }
 
     render(

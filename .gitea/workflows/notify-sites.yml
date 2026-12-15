@@ -110,7 +110,7 @@ jobs:
                       commits = api("GET", f"/repos/wod-wiki/wod-wiki/commits?sha={head_sha}&limit=5") or []
                       for c in commits[:3]:
                           cmsg = (c.get("commit") or {}).get("message") or ""
-                          for m in re.findall(r"(?:Closes|Fixes|Resolves|Refs|factory/issue-|#)\s*#?(\d+)\b", cmsg, re.I):
+                          for m in re.findall(r"(?:\[Factory\s+#|(?:wod-wiki/)?dev#|factory/issue-|(?:Closes|Fixes|Resolves|Refs)\s+(?:(?:wod-wiki/)?dev)?#)(\d+)\b", cmsg, re.I):
                               if int(m) not in nums:
                                   nums.append(int(m))
                   except Exception as exc:
