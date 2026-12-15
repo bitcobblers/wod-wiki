@@ -537,3 +537,56 @@ describe('getDetailBatches — batched local transaction reads (WW-036)', () => 
     expect(counts.size).toBe(0);
   });
 });
+
+describe('StorageService empty/inverted IDBKeyRange guards (WW-274)', () => {
+  it('short-circuits inverted/empty/non-finite bounds in getPagesByDateRange, getNotesByDateRange, and getEventsByTimeRange without DataError or getAllPages scan', async () => {
+    const memory = new InMemoryStorage();
+    let getAllCalls = 0;
+    let indexRangeCalls = 0;
+    const instrumented: IStorage = {
+      readonly: (name) => {
+        const inner = memory.readonly(name);
+        return {
+          ...inner,
+          getAll: (...args: Parameters<typeof inner.getAll>) => {
+            getAllCalls += 1;
+            return inner.getAll(...args);
+          },
+          getAllFromIndex: (...args: Parameters<typeof inner.getAllFromIndex>) => {
+            indexRangeCalls += 1;
+            return inner.getAllFromIndex(...args);
+          },
+        };
+      },
+      readwrite: memory.readwrite.bind(memory),
+      transaction: memory.transaction.bind(memory),
+      wipe: memory.wipe.bind(memory),
+      close: memory.close.bind(memory),
+    };
+    const localService = new StorageService(instrumented);
+    await memory.readwrite('page').put({ id: 'page-1', date: '2026-05-05', createdAt: T0 });
+
+    globalThis.indexedDB = new IDBFactory();
+    const idbStorage = new IndexedDBStorage();
+    const idbService = new StorageService(idbStorage);
+    try {
+      await idbService.savePage({ id: 'page-1', date: '2026-05-05', createdAt: T0 });
+
+      for (const svc of [localService, idbService]) {
+        await expect(svc.getPagesByDateRange('2026-05-10', '2026-05-01')).resolves.toEqual([]);
+        await expect(svc.getNotesByDateRange(200, 100)).resolves.toEqual([]);
+        await expect(svc.getNotesByDateRange(100, 100, { endExclusive: true })).resolves.toEqual([]);
+        await expect(svc.getNotesByDateRange(Number.NaN, 100)).resolves.toEqual([]);
+        await expect(svc.getEventsByTimeRange(200, 100)).resolves.toEqual([]);
+        await expect(svc.getEventsByTimeRange(Number.NaN, 100)).resolves.toEqual([]);
+      }
+      // Must not fall back to full-store getAll() / getAllPages() scans.
+      expect(getAllCalls).toBe(0);
+      expect(indexRangeCalls).toBe(0);
+    } finally {
+      await idbService.wipe();
+      await idbStorage.close();
+      Reflect.deleteProperty(globalThis, 'indexedDB');
+    }
+  });
+});

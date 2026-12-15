@@ -483,5 +483,59 @@ describe('Note persistence projections', () => {
       expect.arrayContaining([expect.objectContaining({ field: 'id', values: ['journal-day'] })]),
     );
   });
+
+  it('WW-273: startSession and finishSession preserve noteId pointing to the originating persisted note', async () => {
+    const service = new StorageService(new InMemoryStorage());
+    const persistence = new IndexedDBNotePersistence(service);
+    const saved = await persistence.createNote({ id: 'note-origin', title: 'Origin Workout', rawContent: SOURCE, targetDate: 1 });
+    const blockId = Object.keys(saved.blocks!)[0]!;
+
+    const started = await persistence.startSession(
+      { noteId: saved.id, rawContent: SOURCE, blocks: saved.blocks!, expectedSourceRevision: 1 },
+      {
+        id: 'run-pinned',
+        noteId: saved.id,
+        blockId,
+        startTime: 100,
+        endTime: 100,
+        duration: 0,
+        completed: false,
+        createdAt: 100,
+      },
+    );
+    expect(started.session.noteId).toBe('note-origin');
+
+    await persistence.finishSession('run-pinned', {
+      startTime: 100,
+      endTime: 250,
+      duration: 150,
+      completed: true,
+      logs: [],
+    });
+    const stored = await service.getSessionById('run-pinned');
+    expect(stored?.noteId).toBe('note-origin');
+  });
+
+  it('WW-274: getRecords short-circuits inverted and non-finite dateRange without querying page or note ranges', async () => {
+    const service = new StorageService(new InMemoryStorage());
+    const persistence = new IndexedDBNotePersistence(service);
+    await persistence.createNote({ id: 'n-valid', title: 'Valid', rawContent: SOURCE, targetDate: 500 });
+
+    let pageRangeCalls = 0;
+    let noteRangeCalls = 0;
+    service.getPagesByDateRange = async () => {
+      pageRangeCalls++;
+      return [];
+    };
+    service.getNotesByDateRange = async () => {
+      noteRangeCalls++;
+      return [];
+    };
+
+    expect(await persistence.getRecords({ dateRange: { start: 200, end: 100 } })).toEqual([]);
+    expect(await persistence.getRecords({ dateRange: { start: Number.NaN, end: 100 } })).toEqual([]);
+    expect(pageRangeCalls).toBe(0);
+    expect(noteRangeCalls).toBe(0);
+  });
 });
 

@@ -4,6 +4,8 @@ import {
   civilDateAdd,
   civilDateOf,
   civilMonday,
+  inRange,
+  isEmptyRange,
   resolveWindowRange,
   zonedStartOfDay,
   type ExecutionContext,
@@ -160,3 +162,36 @@ describe('captured execution context', () => {
     expect(c.timeZone).toBe(TOKYO);
   });
 });
+
+describe('empty and inverted window ranges (WW-274)', () => {
+  it('detects empty, inverted, half-open-equal, and non-finite ranges via isEmptyRange', () => {
+    expect(isEmptyRange(undefined)).toBe(false);
+    expect(isEmptyRange({ start: 100, end: 200, endExclusive: true })).toBe(false);
+    expect(isEmptyRange({ start: 100, end: 100, endExclusive: false })).toBe(false);
+    expect(isEmptyRange({ start: 100, end: 100, endExclusive: true })).toBe(true);
+    expect(isEmptyRange({ start: 200, end: 100, endExclusive: false })).toBe(true);
+    expect(isEmptyRange({ start: Number.NaN, end: 100, endExclusive: true })).toBe(true);
+    expect(isEmptyRange({ start: 100, end: Number.POSITIVE_INFINITY, endExclusive: true })).toBe(true);
+  });
+
+  it('resolves last 0w and last 0d to a canonical empty range that excludes all instants', () => {
+    const c = ctx(SEP9_NOON_NY);
+    const zeroW = resolveWindowRange({ kind: 'relative', size: 0, unit: 'w' }, c);
+    const zeroD = resolveWindowRange({ kind: 'relative', size: 0, unit: 'd' }, c);
+    expect(zeroW).toEqual({ start: c.instant + 1, end: c.instant + 1, endExclusive: true });
+    expect(zeroD).toEqual({ start: c.instant + 1, end: c.instant + 1, endExclusive: true });
+    expect(isEmptyRange(zeroW)).toBe(true);
+    expect(isEmptyRange(zeroD)).toBe(true);
+    expect(inRange(c.instant, zeroW)).toBe(false);
+    expect(inRange(c.instant + 1, zeroW)).toBe(false);
+    expect(inRange(c.instant, zeroD)).toBe(false);
+  });
+
+  it('marks inverted explicit from/to date ranges as empty', () => {
+    const c = ctx(SEP9_NOON_NY);
+    const inv = resolveWindowRange({ kind: 'range', start: '2026-05-10', end: '2026-05-01' }, c);
+    expect(isEmptyRange(inv)).toBe(true);
+    expect(inRange(zonedStartOfDay('2026-05-05', NY), inv)).toBe(false);
+  });
+});
+

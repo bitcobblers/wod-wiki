@@ -370,4 +370,106 @@ describe('SessionResultsPage', () => {
     const snapshotPanel = await screen.findByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL);
     expect(snapshotPanel.textContent).toContain('KB Fran Benchmark v1');
   });
+
+  it('WW-273: renders From Note badge and /note/<id> source-note backlink (not Ad-hoc Session) for note-backed unscheduled session', async () => {
+    spyOn(storageService, 'getSessionById').mockResolvedValue({
+      id: 'res-fran-1',
+      noteId: 'note-fran',
+      blockId: 'wod-1',
+      blockVersion: 1,
+      startTime: T0,
+      endTime: T0 + 95_000,
+      duration: 95_000,
+      completed: true,
+      createdAt: T0,
+    });
+    spyOn(storageService, 'getNote').mockResolvedValue({
+      id: 'note-fran',
+      title: 'KB Fran Benchmark',
+      rawContent: '# KB Fran Benchmark\n',
+      blocks: {},
+      createdAt: T0,
+      sourceRevision: 1,
+    });
+    spyOn(journalScheduleModule.journalSchedule, 'findNearbyMatches').mockResolvedValue([]);
+
+    renderAt('/results/res-fran-1');
+
+    const card = await screen.findByTestId(TEST_IDS.SESSION_ATTRIBUTION_CARD);
+    const sourceLink = await within(card).findByTestId(TEST_IDS.SESSION_SOURCE_NOTE_LINK);
+    expect(sourceLink.getAttribute('href')).toBe('/note/note-fran');
+    expect(sourceLink.textContent).toContain('KB Fran Benchmark');
+    expect(card.textContent).toContain('From Note');
+    expect(card.textContent).not.toContain('Ad-hoc Session');
+  });
+
+  it('WW-273: preserves /note/<id> source-note backlink alongside Linked plan badge for scheduled session', async () => {
+    spyOn(storageService, 'getSessionById').mockResolvedValue({
+      id: 'res-fran-1',
+      noteId: 'note-fran',
+      scheduleItemId: 'sched-1',
+      sessionDate: '2026-10-24',
+      blockId: 'wod-1',
+      blockVersion: 1,
+      startTime: T0,
+      endTime: T0 + 95_000,
+      duration: 95_000,
+      completed: true,
+      createdAt: T0,
+    });
+    spyOn(storageService, 'getNote').mockResolvedValue({
+      id: 'note-fran',
+      title: 'KB Fran Benchmark',
+      rawContent: '# KB Fran Benchmark\n',
+      blocks: {},
+      createdAt: T0,
+      sourceRevision: 1,
+    });
+    spyOn(journalScheduleModule.journalSchedule, 'listForNote').mockResolvedValue([
+      {
+        id: 'sched-1',
+        noteId: 'note-fran',
+        date: '2026-10-24',
+        slot: 'AM',
+        position: 0,
+        status: 'completed',
+        createdAt: T0,
+        updatedAt: T0,
+      },
+    ]);
+
+    renderAt('/results/res-fran-1');
+
+    const card = await screen.findByTestId(TEST_IDS.SESSION_ATTRIBUTION_CARD);
+    await waitFor(() => {
+      expect(card.textContent).toContain('Linked plan: 2026-10-24 (AM)');
+    });
+    const sourceLink = within(card).getByTestId(TEST_IDS.SESSION_SOURCE_NOTE_LINK);
+    expect(sourceLink.getAttribute('href')).toBe('/note/note-fran');
+    expect(card.textContent).not.toContain('Ad-hoc Session');
+  });
+
+  it('WW-273: falls back to Ad-hoc Session without source-note backlink when originating note no longer exists', async () => {
+    spyOn(storageService, 'getSessionById').mockResolvedValue({
+      id: 'res-fran-1',
+      noteId: 'deleted-note',
+      blockId: 'wod-1',
+      blockVersion: 1,
+      startTime: T0,
+      endTime: T0 + 95_000,
+      duration: 95_000,
+      completed: true,
+      createdAt: T0,
+    });
+    spyOn(storageService, 'getNote').mockResolvedValue(undefined);
+    spyOn(journalScheduleModule.journalSchedule, 'findNearbyMatches').mockResolvedValue([]);
+
+    renderAt('/results/res-fran-1');
+
+    const card = await screen.findByTestId(TEST_IDS.SESSION_ATTRIBUTION_CARD);
+    await waitFor(() => {
+      expect(card.textContent).toContain('Ad-hoc Session');
+    });
+    expect(within(card).queryByTestId(TEST_IDS.SESSION_SOURCE_NOTE_LINK)).toBeNull();
+  });
 });

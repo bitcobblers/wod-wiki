@@ -168,3 +168,51 @@ describe('SQL additive index migration (v33 → v34, WW-001)', () => {
     await migrated.close();
   });
 });
+
+describe('SQL additive index migration (v35 → v36, WW-036)', () => {
+  it('adds and backfills notes by-seed-chunk index on an existing v35 database while preserving rows', async () => {
+    const db = libsqlDatabase(createClient({ url: ':memory:' }));
+    const initial = new SqlStorage(db);
+    await initial.readwrite('notes').put({ ...note, id: 'plain-1' });
+    await initial.readwrite('notes').put({
+      ...note,
+      id: 'canvas-1',
+      title: 'Start Guide',
+      seedOrigin: 'seed',
+      seedChunkId: 'canvas',
+      sourcePath: 'markdown/canvas/guide/start.md',
+    });
+    await initial.readwrite('notes').put({
+      ...note,
+      id: 'nb-1',
+      title: 'Fran',
+      seedOrigin: 'seed',
+      seedChunkId: 'notebook.crossfit-girls',
+      sourcePath: 'markdown/notebooks/crossfit-girls/fran.md',
+    });
+    // Rebuild the `notes` table in v35 shape (without i_by_seed_chunk_0 / notes__by_seed_chunk) and rewind schema guard to 35.
+    await db.transaction(async (tx) => {
+      await tx.exec(`DROP TRIGGER IF EXISTS "notes_revision_guard"`);
+      await tx.exec(`DROP INDEX IF EXISTS "notes__by_seed_chunk"`);
+      await tx.exec(`CREATE TABLE "notes_v35" ("k0", "i_by_date_0", "i_by_created_0", "i_by_type_0", "i_by_user_0", "data" TEXT NOT NULL, PRIMARY KEY ("k0"))`);
+      await tx.exec(`INSERT INTO "notes_v35" ("k0", "i_by_date_0", "i_by_created_0", "i_by_type_0", "i_by_user_0", "data") SELECT "k0", "i_by_date_0", "i_by_created_0", "i_by_type_0", "i_by_user_0", "data" FROM "notes"`);
+      await tx.exec(`DROP TABLE "notes"`);
+      await tx.exec(`ALTER TABLE "notes_v35" RENAME TO "notes"`);
+      await tx.exec(`CREATE INDEX IF NOT EXISTS "notes__by_date" ON "notes" ("i_by_date_0")`);
+      await tx.exec(`CREATE INDEX IF NOT EXISTS "notes__by_created" ON "notes" ("i_by_created_0")`);
+      await tx.exec(`CREATE INDEX IF NOT EXISTS "notes__by_type" ON "notes" ("i_by_type_0")`);
+      await tx.exec(`CREATE INDEX IF NOT EXISTS "notes__by_user" ON "notes" ("i_by_user_0")`);
+      await tx.exec(`INSERT INTO "${SCHEMA_TABLE}" ("key", "value") VALUES ('schema', '{"version":35}') ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value"`);
+    });
+
+    const migrated = new SqlStorage(db);
+    const canvasNotes = await migrated.readonly('notes').getAllFromIndex('by-seed-chunk', 'canvas');
+    expect(canvasNotes.map((n) => n.id)).toEqual(['canvas-1']);
+    expect(await migrated.readonly('notes').countFromIndex('by-seed-chunk', 'notebook.crossfit-girls')).toBe(1);
+    expect(await migrated.readonly('notes').get('plain-1')).toMatchObject({ id: 'plain-1', title: note.title });
+    const schemaRow = await db.query<{ value: string }>(`SELECT "value" FROM "${SCHEMA_TABLE}" WHERE "key" = 'schema'`);
+    expect(JSON.parse(schemaRow[0]!.value).version).toBe(36);
+    await migrated.close();
+  });
+});
+

@@ -8,7 +8,7 @@ import type {
 } from './IStorage';
 import { IndexedDBStorage } from '@bitcobblers/wod-wiki-storage/idb';
 import { InMemoryStorage } from './InMemoryStorage';
-import { StorageService } from './StorageService';
+import { StorageService, type IndexedNotebookStats } from './StorageService';
 import { ApiStorage, DB_VERSION } from '@bitcobblers/wod-wiki-storage';
 import type { DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-storage';
 import type { SyncMutation } from '@bitcobblers/wod-wiki-storage/sql';
@@ -36,6 +36,7 @@ export type {
   IReadWriteStore,
   IStorage,
   IStorageTransaction,
+  IndexedNotebookStats,
   StoreName,
   StoreType,
   StorageBackend,

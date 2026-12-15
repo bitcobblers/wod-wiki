@@ -181,6 +181,7 @@ export const TEST_IDS = {
   LIBRARY_ACTION_RUN: 'action-run',
   LIBRARY_ACTION_COMPARE: 'action-compare',
   LIBRARY_ACTION_DELETE_SESSION: 'library-action-delete-session',
+  LIBRARY_ROW_SOURCE_NOTE_LINK: 'library-row-source-note-link',
   LIBRARY_PUBLISH_LOCAL_FEED: 'row-publish-local-feed',
   NEW_ENTRY_PRIMARY: 'new-entry-primary',
 
@@ -466,6 +467,7 @@ export const TEST_IDS = {
   NOTE_SCHEDULES_TAB: 'note-schedules-tab',
   RUNNER_CONTEXT_PILL: 'runner-context-pill',
   SESSION_ATTRIBUTION_CARD: 'session-attribution-card',
+  SESSION_SOURCE_NOTE_LINK: 'session-source-note-link',
   SESSION_SMART_MATCH_BANNER: 'session-smart-match-banner',
   DAY_SCHEDULED_SECTION: 'day-scheduled-section',
   DAY_LOGGED_SECTION: 'day-logged-section',

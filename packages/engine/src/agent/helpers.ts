@@ -2,6 +2,8 @@ import {
   KNOWN_SECTION_WIDGETS,
   MetricType,
   blockContentId,
+  extractFrontmatterBlock,
+  hasOpeningFrontmatterDelimiter,
   isNoteEditable,
   parseDocumentSections,
   reconcileNoteBlocks,
@@ -66,8 +68,9 @@ export function mintAgentUuid(): string {
 }
 
 export function extractHeadingTitleFromMarkdown(rawContent: string): string | undefined {
-  const withoutFm = rawContent.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
-  for (const line of withoutFm.split(/\r?\n/)) {
+  const block = extractFrontmatterBlock(rawContent);
+  const withoutFm = block ? block.body : rawContent;
+  for (const line of withoutFm.split(/\r\n|[\r\n]/)) {
     const m = line.match(/^#\s+(.+)$/);
     if (m?.[1]?.trim()) return m[1].trim();
   }
@@ -79,7 +82,12 @@ export function normalizeMarkdownOrBareScript(source: string, sport?: string, ti
   if (!trimmed) return title ? `# ${title}\n` : '';
   const rewrittenFences = source.replace(/^(\s*`{3,})(?:wod|whiteboard)(?=(?::[\w-]+)?\s*$)/gim, '$1time');
   const sections = parseDocumentSections(rewrittenFences, { registeredWidgets: KNOWN_SECTION_WIDGETS });
-  if (sections.some((s) => s.scriptBlock) || /^---\r?\n/.test(rewrittenFences) || /^#\s+/m.test(rewrittenFences)) {
+  if (
+    sections.some((s) => s.scriptBlock) ||
+    extractFrontmatterBlock(rewrittenFences) !== null ||
+    hasOpeningFrontmatterDelimiter(rewrittenFences) ||
+    /^#\s+/m.test(rewrittenFences)
+  ) {
     return rewrittenFences.endsWith('\n') ? rewrittenFences : `${rewrittenFences}\n`;
   }
   let fenceLen = 3;

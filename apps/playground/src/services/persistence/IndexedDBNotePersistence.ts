@@ -478,6 +478,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           : (note.notebookIds && note.notebookIds.length > 0 ? note.notebookIds : undefined);
         const pinned: Session = {
           ...session,
+          noteId: note.id,
           blockId: block.id,
           blockVersion: revision.version,
           blockContentId: section?.scriptBlock?.contentId,
@@ -833,6 +834,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
     }
 
     if (window) {
+      if (!Number.isFinite(window.start) || !Number.isFinite(window.end) || window.start > window.end) {
+        return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+      }
       const placedNoteIds = new Set<string>();
       const startKey = localDateKey(new Date(window.start - 86_400_000));
       const endKey = localDateKey(new Date(window.end + 86_400_000));

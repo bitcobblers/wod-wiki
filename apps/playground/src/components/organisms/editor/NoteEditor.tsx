@@ -1161,6 +1161,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const languages = useMemo(() => {
     return markdown({
       codeLanguages: resolveCodeLanguage,
+      addKeymap: false,
     });
   }, []);
 

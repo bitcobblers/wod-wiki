@@ -153,6 +153,64 @@ describe('buildNotebookCatalog', () => {
     expect(local.itemCount).toBe(1);
     expect(local.description).toBe('Home-brew strength collection.');
   });
+
+  it('enriches registry and local-only notebooks from indexed notebookStats when files is null', () => {
+    const stats = new Map([
+      ['crossfit-programming', {
+        slug: 'crossfit-programming',
+        name: 'CrossFit Programming',
+        itemCount: 2,
+        installed: true,
+        firstDate: '2026-10-03',
+        latestDate: '2026-10-05',
+        description: 'README fallback copy',
+        image: '/images/covers/crossfit-programming.png',
+        categories: ['crossfit'],
+        readme: FEED_README,
+      }],
+      ['defaults', {
+        slug: 'defaults',
+        name: 'Defaults',
+        itemCount: 3,
+        installed: true,
+        categories: [],
+      }],
+      ['my-garage-gym', {
+        slug: 'my-garage-gym',
+        name: 'My Garage Gym',
+        itemCount: 4,
+        installed: true,
+        firstDate: '2026-09-01',
+        latestDate: '2026-10-04',
+        description: 'Home-brew strength collection.',
+        categories: ['strength'],
+      }],
+    ]);
+    const catalog = buildNotebookCatalog(NOTEBOOK_FIXTURES, null, undefined, undefined, stats);
+    expect(catalog.find(n => n.slug === 'defaults')).toBeUndefined();
+
+    const feed = catalog.find(n => n.slug === 'crossfit-programming')!;
+    expect(feed.installed).toBe(true);
+    expect(feed.offlineReady).toBe(true);
+    expect(feed.itemCount).toBe(2);
+    expect(feed.firstDate).toBe('2026-10-03');
+    expect(feed.latestDate).toBe('2026-10-05');
+    expect(feed.image).toBe('/images/covers/crossfit-programming.png');
+    expect(feed.categories).toEqual(['crossfit']);
+    expect(feed.description).toBe('Weekly CrossFit programming.');
+    expect(feed.readme).toContain('# CrossFit Programming');
+
+    const local = catalog.find(n => n.slug === 'my-garage-gym')!;
+    expect(local).toMatchObject({
+      sourceLabel: 'Local',
+      installed: true,
+      itemCount: 4,
+      firstDate: '2026-09-01',
+      latestDate: '2026-10-04',
+      description: 'Home-brew strength collection.',
+      categories: ['strength'],
+    });
+  });
 });
 
 describe('groupNotebooksByFeed', () => {

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { EditorView } from '@codemirror/view';
+import { keymap, type EditorView } from '@codemirror/view';
+import { markdownKeymap } from '@codemirror/lang-markdown';
 import { NoteEditor, type EditorIdentitySnapshot } from '@/components/organisms/editor/NoteEditor';
 import { EditorErrorBoundary } from '@/components/organisms/editor/EditorErrorBoundary';
 import { AgentStateScript, type AgentViewState } from '../agent/AgentStateScript';
@@ -459,7 +460,7 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
     });
   });
 
-  it('WW-266: multiline typing inside a ```time block keeps closing fence at col 0 without +2 indent drift and compiles blocks', async () => {
+  it('WW-266: multiline typing inside a ```time block stays flat without +2 drift, registers markdownKeymap once, and compiles blocks', async () => {
     const readAgentState = (): AgentViewState => {
       const script = document.getElementById('agent-view-state');
       if (!script?.textContent) throw new Error('Missing #agent-view-state script');
@@ -484,6 +485,15 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
       </MemoryRouter>,
     );
     expect(view).toBeDefined();
+
+    // markdownKeymap must be registered exactly once (markdown({ addKeymap: false })).
+    const markdownEnterRun = markdownKeymap.find((b) => b.key === 'Enter')?.run;
+    expect(markdownEnterRun).toBeDefined();
+    const markdownEnterBindings = view!.state
+      .facet(keymap)
+      .flat()
+      .filter((b) => b.key === 'Enter' && b.run === markdownEnterRun);
+    expect(markdownEnterBindings).toHaveLength(1);
 
     const typeText = (text: string) => {
       for (const ch of text) {
@@ -512,19 +522,98 @@ describe('NoteEditor editing, WOD fence resilience, and cursor navigation (Tier 
     pressEnter();
     typeText('10:00 AMRAP');
     pressEnter();
+    typeText('(3)');
+    pressEnter();
     typeText('10 Push-ups');
+    pressEnter();
+    typeText('15 Air Squats');
     pressEnter();
     typeText('```');
     pressEnter();
     typeText('Post-workout notes');
 
-    expect(view!.state.doc.toString()).toBe(
-      '# Daily\n\n```time\n10:00 AMRAP\n  10 Push-ups\n```\nPost-workout notes',
+    const doc = view!.state.doc.toString();
+    expect(doc).toBe(
+      '# Daily\n\n```time\n10:00 AMRAP\n(3)\n10 Push-ups\n15 Air Squats\n```\nPost-workout notes',
     );
+    expect(doc).not.toMatch(/^[ \t]+/m);
     expect(Object.keys(identities.at(-1)?.blocks ?? {}).length).toBe(1);
     await waitFor(() => {
       expect(readAgentState().editor?.workoutBlockIds.length).toBe(1);
     });
+  });
+
+  it('WW-261: programmatic fill replacing an active ```time block never leaks TIMER or + Line below text and compiles cleanly', async () => {
+    const readAgentState = (): AgentViewState => {
+      const script = document.getElementById('agent-view-state');
+      if (!script?.textContent) throw new Error('Missing #agent-view-state script');
+      return JSON.parse(script.textContent) as AgentViewState;
+    };
+
+    const initialDoc = '# Existing\n\n```time\n10:00 AMRAP\n10 Push-ups\n```\n';
+    const replacedDoc = '# Replaced\n\n```time\n5:00 EMOM\n12 Air Squats\n```\n';
+    let view: EditorView | undefined;
+    let latestValue = initialDoc;
+
+    function ControlledFillHarness() {
+      const [content, setContent] = useState(initialDoc);
+      latestValue = content;
+      return (
+        <MemoryRouter>
+          <AgentStateScript />
+          <NoteEditor
+            noteId="ww-261-active-timer-fill"
+            value={content}
+            onChange={(next) => {
+              latestValue = next;
+              setContent(next);
+            }}
+            onViewCreated={(v) => {
+              view = v;
+            }}
+            enablePreview
+          />
+        </MemoryRouter>
+      );
+    }
+
+    const rendered = render(<ControlledFillHarness />);
+    expect(view).toBeDefined();
+
+    // Place cursor inside the existing ```time block so both TIMER badge and + Line below mount.
+    act(() => {
+      view!.dispatch({ selection: { anchor: initialDoc.indexOf('10:00 AMRAP') } });
+      view!.focus();
+    });
+
+    await waitFor(() => {
+      expect(rendered.container.querySelector('.cm-wod-dialect-badge')).not.toBeNull();
+      expect(rendered.container.querySelector('.cm-wod-exit-block-btn')).not.toBeNull();
+    });
+
+    const badge = rendered.container.querySelector('.cm-wod-dialect-badge') as HTMLElement;
+    const exitBtn = rendered.container.querySelector('.cm-wod-exit-block-btn') as HTMLElement;
+    expect(badge.textContent).toBe('');
+    expect(exitBtn.textContent).toBe('');
+    expect(view!.contentDOM.textContent ?? '').not.toContain('TIMER');
+    expect(view!.contentDOM.textContent ?? '').not.toContain('+ Line below');
+
+    // Programmatic replacement while TIMER and + Line below widgets are actively mounted.
+    const bridge = getActiveEditorBridge();
+    expect(bridge).not.toBeNull();
+    await act(async () => {
+      await bridge!.applyEdit(replacedDoc);
+    });
+
+    await waitFor(() => {
+      expect(view!.state.doc.toString()).toBe(replacedDoc);
+      expect(readAgentState().editor?.workoutBlockIds.length).toBe(1);
+    });
+    expect(latestValue).toBe(replacedDoc);
+    expect(latestValue).not.toContain('TIMER');
+    expect(latestValue).not.toContain('+ Line below');
+    expect(await screen.findByRole('button', { name: 'Run' })).toBeTruthy();
+    expect(rendered.container.querySelector('[class*="cm-metric-underline-"]')).toBeTruthy();
   });
 
   it('WW-223: applyTimerBlockWithEditor wraps populated unwrapped body, compiles workoutBlockIds, and places caret on first body line', async () => {

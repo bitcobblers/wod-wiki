@@ -72,10 +72,14 @@ afterEach(() => {
 });
 
 describe('wodIndentKeymap', () => {
-  it('auto-indents after rounds headers, preserves indent, and resets to col 0 on double-Enter inside ```time fences', () => {
+  it('preserves exact indent after rounds headers, keeps explicit Tab indent without compounding, and resets to col 0 on double-Enter inside ```time fences', () => {
     const view = createPresetView('```time\n(3)|\n```');
     try {
       expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('```time\n(3)\n|\n```');
+
+      // Explicit Tab indentation is preserved across Enter without compounding.
+      pressKey(view, 'Tab');
       expect(docWithCaret(view)).toBe('```time\n(3)\n  |\n```');
 
       view.dispatch({ changes: { from: view.state.selection.main.head, insert: '10 Pull-ups' }, selection: { anchor: view.state.selection.main.head + 11 } });
@@ -160,7 +164,7 @@ describe('wodIndentKeymap', () => {
     const query = createPresetView('```query\n(3)|\n```');
     try {
       pressKey(query, 'Enter');
-      // Outside time/log fence bodies, default newline handler runs untouched (no rounds auto-indent).
+      // Outside time/log fence bodies, default newline handler runs untouched.
       expect(docWithCaret(query)).toBe('```query\n(3)\n|\n```');
     } finally {
       query.destroy();
@@ -183,7 +187,7 @@ describe('wodIndentKeymap', () => {
     }
   });
 
-  it('cooperates with wodCompletionKeymap so unselected Enter closes completion and indents while selected Enter accepts', async () => {
+  it('cooperates with wodCompletionKeymap so unselected Enter closes completion and inserts newline while selected Enter accepts', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     hosts.push(host);
@@ -210,7 +214,7 @@ describe('wodIndentKeymap', () => {
       await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
       pressKey(view, 'Enter');
       expect(completionStatus(view.state)).toBeNull();
-      expect(docWithCaret(view)).toBe('```time\n3 rounds\n  |\n```');
+      expect(docWithCaret(view)).toBe('```time\n3 rounds\n|\n```');
 
       view.dispatch({
         changes: { from: '```time\n'.length, to: view.state.doc.length - '\n```'.length, insert: '3 r' },
@@ -227,7 +231,7 @@ describe('wodIndentKeymap', () => {
     }
   });
 
-  it('keeps multiline typing inside an unclosed ```time block aligned, auto-dedents closing ``` to col 0, and compiles a time section (WW-266)', () => {
+  it('keeps multiline typing inside an unclosed ```time block flat with zero +2 drift and compiles a time section (WW-266)', () => {
     const typeText = (view: EditorView, text: string) => {
       for (const ch of text) {
         const head = view.state.selection.main.head;
@@ -249,23 +253,27 @@ describe('wodIndentKeymap', () => {
 
       typeText(view, '10:00 AMRAP');
       expect(pressKey(view, 'Enter')).toBe(true);
-      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  |');
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n|');
+
+      typeText(view, '(3)');
+      expect(pressKey(view, 'Enter')).toBe(true);
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n(3)\n|');
 
       typeText(view, '10 Push-ups');
       expect(pressKey(view, 'Enter')).toBe(true);
-      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  |');
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n(3)\n10 Push-ups\n|');
 
       typeText(view, '15 Air Squats');
       expect(pressKey(view, 'Enter')).toBe(true);
-      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  15 Air Squats\n  |');
+      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n(3)\n10 Push-ups\n15 Air Squats\n|');
 
-      // Typing closing fence ``` on an indented body line snaps the fence to column 0.
       typeText(view, '```');
-      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  15 Air Squats\n```|');
-
-      // Pressing Enter after the closing fence lands at column 0 with zero drift.
       expect(pressKey(view, 'Enter')).toBe(true);
-      expect(docWithCaret(view)).toBe('# Morning\n\n```time\n10:00 AMRAP\n  10 Push-ups\n  15 Air Squats\n```\n|');
+      typeText(view, 'Post-workout notes');
+
+      const doc = view.state.doc.toString();
+      expect(doc).toBe('# Morning\n\n```time\n10:00 AMRAP\n(3)\n10 Push-ups\n15 Air Squats\n```\nPost-workout notes');
+      expect(doc).not.toMatch(/^[ \t]+/m);
 
       const timeSections = view.state.field(sectionField).sections.filter((s) => s.type === 'time');
       expect(timeSections).toHaveLength(1);
@@ -284,7 +292,7 @@ describe('wodIndentKeymap', () => {
     }
   });
 
-  it('snaps closing ``` to column 0 from 4-space nested rounds indentation and leaves zero horizontal indent on any fence line', () => {
+  it('snaps typed and pasted indented closing fences (backtick and tilde) to column 0 from explicit Tab indentation', () => {
     const typeText = (view: EditorView, text: string) => {
       for (const ch of text) {
         const head = view.state.selection.main.head;
@@ -296,28 +304,56 @@ describe('wodIndentKeymap', () => {
       }
     };
 
-    const view = createPresetView('# Fence Regression\n\n|');
+    // Typed closing ``` on explicitly Tab-indented line snaps to col 0.
+    const typedBacktick = createPresetView('# Fence Regression\n\n```time\n(3)\n  10 Push-ups\n  |');
     try {
-      typeText(view, '```time');
-      expect(pressKey(view, 'Enter')).toBe(true);
-      typeText(view, '(3)');
-      expect(pressKey(view, 'Enter')).toBe(true);
-      typeText(view, '10:00 AMRAP');
-      expect(pressKey(view, 'Enter')).toBe(true);
-      typeText(view, '10 Push-ups');
-      expect(pressKey(view, 'Enter')).toBe(true);
-      expect(docWithCaret(view)).toBe('# Fence Regression\n\n```time\n(3)\n  10:00 AMRAP\n    10 Push-ups\n    |');
+      typeText(typedBacktick, '```');
+      expect(docWithCaret(typedBacktick)).toBe('# Fence Regression\n\n```time\n(3)\n  10 Push-ups\n```|');
+      expect(pressKey(typedBacktick, 'Enter')).toBe(true);
+      typeText(typedBacktick, 'Post-workout notes');
 
-      typeText(view, '```');
-      expect(pressKey(view, 'Enter')).toBe(true);
-      typeText(view, 'Post-workout notes');
-
-      const doc = view.state.doc.toString();
-      expect(doc).toBe('# Fence Regression\n\n```time\n(3)\n  10:00 AMRAP\n    10 Push-ups\n```\nPost-workout notes');
+      const doc = typedBacktick.state.doc.toString();
+      expect(doc).toBe('# Fence Regression\n\n```time\n(3)\n  10 Push-ups\n```\nPost-workout notes');
       expect(doc).not.toMatch(/^[ \t]+```/m);
-      expect(view.state.field(sectionField).sections.filter((s) => s.type === 'time')).toHaveLength(1);
+      expect(typedBacktick.state.field(sectionField).sections.filter((s) => s.type === 'time')).toHaveLength(1);
     } finally {
-      view.destroy();
+      typedBacktick.destroy();
+    }
+
+    // Pasted closing ``` on indented line snaps to col 0.
+    const pastedBacktick = createPresetView('```time\n(3)\n  10 Push-ups\n  |');
+    try {
+      const head = pastedBacktick.state.selection.main.head;
+      pastedBacktick.dispatch({
+        changes: { from: head, insert: '```' },
+        selection: { anchor: head + 3 },
+        userEvent: 'input.paste',
+      });
+      expect(docWithCaret(pastedBacktick)).toBe('```time\n(3)\n  10 Push-ups\n```|');
+    } finally {
+      pastedBacktick.destroy();
+    }
+
+    // Typed and pasted closing ~~~ on indented line snap to col 0.
+    const typedTilde = createPresetView('~~~time\n(3)\n  10 Push-ups\n  |');
+    try {
+      typeText(typedTilde, '~~~');
+      expect(docWithCaret(typedTilde)).toBe('~~~time\n(3)\n  10 Push-ups\n~~~|');
+    } finally {
+      typedTilde.destroy();
+    }
+
+    const pastedTilde = createPresetView('~~~time\n(3)\n  10 Push-ups\n  |');
+    try {
+      const head = pastedTilde.state.selection.main.head;
+      pastedTilde.dispatch({
+        changes: { from: head, insert: '~~~' },
+        selection: { anchor: head + 3 },
+        userEvent: 'input.paste',
+      });
+      expect(docWithCaret(pastedTilde)).toBe('~~~time\n(3)\n  10 Push-ups\n~~~|');
+    } finally {
+      pastedTilde.destroy();
     }
   });
 });

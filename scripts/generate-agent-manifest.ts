@@ -51,6 +51,9 @@ const manifest = exportAgentCapabilitiesManifest({ uiTools, deploymentTarget: 's
 
 const alwaysMountedUiTools = uiTools.filter((t) => t.mountScope.startsWith('always'));
 const routeScopedUiTools = uiTools.filter((t) => !t.mountScope.startsWith('always'));
+const homeMountedUiTools = uiTools.filter((t) => t.mountedOnHome === true);
+const fullUnionCount = manifest.domainTools.length + uiTools.length;
+const liveHomeCount = manifest.domainTools.length + homeMountedUiTools.length;
 
 const routeSummaryLines = Object.entries(ROUTE_PATTERNS)
   .map(([key, pattern]) => `- \`${pattern}\` (${key})`)
@@ -71,6 +74,8 @@ WOD Wiki exposes identical structured capabilities across three agent surfaces:
 - Both forms deliver arguments verbatim to the registered handler (\`(name, input)\` calls resolve the live descriptor from \`getTools()\`).
 
 ## WebMCP UI Tool Mount Scopes
+- Live Home (\`/\`): **${liveHomeCount} tools** (${manifest.domainTools.length} domain + ${homeMountedUiTools.length} UI) — ${homeMountedUiTools.map((t) => `\`${t.name}\``).join(', ')}
+- Full union (all routes): **${fullUnionCount} tools** (${manifest.domainTools.length} domain + ${uiTools.length} UI)
 - **Always-mounted (${alwaysMountedUiTools.length})**: ${alwaysMountedUiTools.map((t) => `\`${t.name}\``).join(', ')}
 - **Route/surface-scoped (${routeScopedUiTools.length}, mounted only while their view is active)**: ${routeScopedUiTools.map((t) => `\`${t.name}\` (${t.mountScope})`).join('; ')}
 
@@ -133,6 +138,8 @@ ${JSON.stringify(wqlRef, null, 2)}
 - \`const tools = await navigator.modelContext.getTools();\` then \`await navigator.modelContext.executeTool(tool, { ...input });\`
 - The single-envelope shape is also accepted: \`await navigator.modelContext.executeTool({ name: 'ui_navigate', arguments: { path: '/journal' } });\`
 - Both forms deliver arguments verbatim to the registered handler (\`(name, input)\` calls resolve the live descriptor from \`getTools()\`).
+- Live Home (\`/\`): **${liveHomeCount} tools** (${manifest.domainTools.length} domain + ${homeMountedUiTools.length} UI)
+- Full union (all routes): **${fullUnionCount} tools** (${manifest.domainTools.length} domain + ${uiTools.length} UI)
 
 ---
 

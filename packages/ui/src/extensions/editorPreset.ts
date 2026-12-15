@@ -169,7 +169,7 @@ export function editorPreset(optionsOrDialect: string | EditorPresetOptions = 'm
     };
     extensions.push(
       wodIndentKeymap,
-      markdown({ codeLanguages: resolveCodeLanguage }),
+      markdown({ codeLanguages: resolveCodeLanguage, addKeymap: false }),
       editorFocusTracker,
       sectionField,
       sectionIdentityHistory,

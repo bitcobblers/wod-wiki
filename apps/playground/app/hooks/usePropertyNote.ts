@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  extractFrontmatterBlock,
   patchFrontmatterProperty,
   toNotebookId,
   type OverridePropertyKind,
@@ -65,7 +66,8 @@ export const buildTagCategoryNoteDocument = tagCategoryRecordToDocument;
  * so CodeMirror's `frontmatterPreview` widget never traps clicks with zero `.cm-line` body rows (WW-186).
  */
 export function ensureEditableBodyLine(raw: string): string {
-  if (/^---\r?\n[\s\S]*?\r?\n---\s*$/.test(raw)) {
+  const block = extractFrontmatterBlock(raw);
+  if (block && block.body.trim() === '') {
     return `${raw.trimEnd()}\n\n`;
   }
   return raw;

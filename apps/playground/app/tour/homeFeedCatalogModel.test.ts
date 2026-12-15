@@ -100,4 +100,30 @@ describe('homeFeedCatalogModel', () => {
     })
     expect(bySource.visibleFeeds.map((e) => e.feed.feedId)).toEqual(['beta'])
   })
+
+  it('hydrates feed item counts, installed status, and latestDate from indexed notebookStats when files is null', () => {
+    const result = deriveHomeFeedCatalog({
+      notebooks: NOTEBOOKS,
+      files: null,
+      notebookStats: new Map([
+        ['beta-1', {
+          slug: 'beta-1',
+          name: 'Beta Track',
+          itemCount: 12,
+          installed: true,
+          latestDate: '2026-10-09',
+          categories: ['running'],
+        }],
+      ]),
+      feedSources: SOURCES,
+      showAll: true,
+    })
+
+    const beta = result.catalog.find((entry) => entry.feed.feedId === 'beta')!
+    expect(beta.feed.installed).toBe(true)
+    expect(beta.feed.itemCount).toBe(12)
+    expect(beta.feed.latestDate).toBe('2026-10-09')
+    // Dated installed feed sorts first under default 'updated' sort.
+    expect(result.visibleFeeds[0]!.feed.feedId).toBe('beta')
+  })
 })

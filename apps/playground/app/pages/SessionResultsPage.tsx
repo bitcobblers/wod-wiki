@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BarChart3, History, RotateCcw, Save, TriangleAlert } from 'lucide-react';
+import { BarChart3, FileText, History, RotateCcw, Save, TriangleAlert } from 'lucide-react';
 import { isFindQuery, parseQuery } from '@bitcobblers/wod-wiki-engine';
 import { computeRowsRunSummary, type RowsRun } from '@bitcobblers/wod-wiki-wql';
 import {
@@ -44,6 +44,7 @@ import { useComposerQueryState } from '../hooks/useComposerQueryState';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { Note, NoteRevision, ScheduleItem, Session } from '@bitcobblers/wod-wiki-core';
 import { dashboardsPath, dayPath, notePath, sessionDetailPath, sessionsPath } from '../lib/routes';
+import { resolveSessionProvenance } from '../lib/sessionProvenance';
 import { journalSchedule } from '../services/journalSchedule';
 import { storageService } from '@/services/storage';
 import { AddToDashboardSheet } from '../views/analytics/AddToDashboardSheet';
@@ -163,8 +164,8 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
       .then(async (sess) => {
         if (cancelled || !sess) return;
         const [parentNote, archivedRevision] = await Promise.all([
-          storageService.getNote(sess.noteId).catch(() => undefined),
-          sess.noteSourceRevision
+          sess.noteId ? storageService.getNote(sess.noteId).catch(() => undefined) : Promise.resolve(undefined),
+          sess.noteId && sess.noteSourceRevision
             ? journalSchedule.getNoteRevision(sess.noteId, sess.noteSourceRevision).catch(() => undefined)
             : Promise.resolve(undefined),
         ]);
@@ -708,7 +709,13 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
                 />
               </div>
 
-              <SessionAttributionPanel sessionId={sessionId} onAttributed={() => setRefreshTick((t) => t + 1)} />
+              <SessionAttributionPanel
+                sessionId={sessionId}
+                session={versionCtx?.session ?? null}
+                parentNote={versionCtx?.parentNote ?? null}
+                archivedRevision={versionCtx?.archivedRevision ?? null}
+                onAttributed={() => setRefreshTick((t) => t + 1)}
+              />
             </>
           )
         )}
@@ -778,59 +785,79 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
 
 function SessionAttributionPanel({
   sessionId,
+  session: parentSession,
+  parentNote,
+  archivedRevision,
   onAttributed,
 }: {
   sessionId: string;
+  session: Session | null;
+  parentNote: Note | null;
+  archivedRevision: NoteRevision | null;
   onAttributed: () => void;
 }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [sessionOverride, setSessionOverride] = useState<Session | null>(null);
   const [linkedSchedule, setLinkedSchedule] = useState<ScheduleItem | null>(null);
   const [nearbyMatches, setNearbyMatches] = useState<ScheduleItem[]>([]);
-  const [archivedRevision, setArchivedRevision] = useState<NoteRevision | null>(null);
   const [showRevision, setShowRevision] = useState(false);
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const [dateInput, setDateInput] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const session = sessionOverride ?? parentSession;
+
   useEffect(() => {
-    let cancelled = false;
+    setSessionOverride(null);
     setDismissedBanner(false);
     setShowRevision(false);
-    setArchivedRevision(null);
+  }, [sessionId, parentSession]);
+
+  useEffect(() => {
+    if (!session) {
+      setDateInput('');
+      setLinkedSchedule(null);
+      setNearbyMatches([]);
+      return;
+    }
+    let cancelled = false;
+    setDateInput(
+      session.sessionDate ??
+        new Date(session.startTime || session.createdAt).toISOString().slice(0, 10),
+    );
     setLinkedSchedule(null);
     setNearbyMatches([]);
-    storageService
-      .getSessionById(sessionId)
-      .then(async (sess) => {
-        if (cancelled || !sess) return;
-        setSession(sess);
-        setDateInput(
-          sess.sessionDate ??
-            new Date(sess.startTime || sess.createdAt).toISOString().slice(0, 10),
-        );
-        if (sess.scheduleItemId) {
-          const allForNote = await journalSchedule.listForNote(sess.noteId).catch(() => []);
-          if (!cancelled) {
-            setLinkedSchedule(allForNote.find((item) => item.id === sess.scheduleItemId) ?? null);
-          }
-        } else {
-          const matches = await journalSchedule.findNearbyMatches(sess, 2).catch(() => []);
+    if (session.scheduleItemId) {
+      if (session.noteId) {
+        journalSchedule
+          .listForNote(session.noteId)
+          .then((allForNote) => {
+            if (!cancelled) {
+              setLinkedSchedule(allForNote.find((item) => item.id === session.scheduleItemId) ?? null);
+            }
+          })
+          .catch(() => {});
+      }
+    } else {
+      journalSchedule
+        .findNearbyMatches(session, 2)
+        .then((matches) => {
           if (!cancelled) setNearbyMatches(matches);
-        }
-        if (sess.noteSourceRevision) {
-          const rev = await journalSchedule
-            .getNoteRevision(sess.noteId, sess.noteSourceRevision)
-            .catch(() => undefined);
-          if (!cancelled && rev) setArchivedRevision(rev);
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [session]);
 
   if (!session) return null;
+
+  const provenance = resolveSessionProvenance({
+    noteId: session.noteId,
+    parentNoteTitle: parentNote?.title,
+    noteExists: Boolean(parentNote),
+    scheduleItemId: linkedSchedule?.id ?? session.scheduleItemId,
+  });
 
   const handleAttributeDate = async () => {
     if (!dateInput) return;
@@ -841,7 +868,7 @@ function SessionAttributionPanel({
         sessionDate: dateInput,
         ...(session.scheduleItemId ? { scheduleItemId: session.scheduleItemId } : {}),
       });
-      setSession(updated);
+      setSessionOverride(updated);
       onAttributed();
     } finally {
       setBusy(false);
@@ -856,7 +883,7 @@ function SessionAttributionPanel({
         sessionDate: item.date,
         scheduleItemId: item.id,
       });
-      setSession(updated);
+      setSessionOverride(updated);
       setLinkedSchedule(item);
       setNearbyMatches([]);
       onAttributed();
@@ -872,7 +899,7 @@ function SessionAttributionPanel({
         sessionId: session.id,
         scheduleItemId: null,
       });
-      setSession(updated);
+      setSessionOverride(updated);
       setLinkedSchedule(null);
       const matches = await journalSchedule.findNearbyMatches(updated, 2).catch(() => []);
       setNearbyMatches(matches);
@@ -968,10 +995,28 @@ function SessionAttributionPanel({
                   Unlink
                 </Button>
               </>
+            ) : provenance.kind === 'planned' ? (
+              <span className="rounded-full bg-success/15 px-2.5 py-0.5 font-semibold text-success">
+                Linked plan
+              </span>
+            ) : provenance.kind === 'note' ? (
+              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
+                From Note
+              </span>
             ) : (
               <span className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-muted-foreground">
                 Ad-hoc Session
               </span>
+            )}
+            {provenance.sourceNoteHref && (
+              <Link
+                to={provenance.sourceNoteHref}
+                data-testid={TEST_IDS.SESSION_SOURCE_NOTE_LINK}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 font-semibold text-primary hover:bg-primary/20 transition-colors"
+              >
+                <FileText className="size-3 shrink-0" aria-hidden="true" />
+                <span>{provenance.sourceNoteLabel}</span>
+              </Link>
             )}
             {session.noteSourceRevision && (
               <button

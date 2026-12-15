@@ -47,7 +47,7 @@ import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
 import { formatDuration } from '../../lib/entryMapper'
 import type { StreamGroup } from '../../lib/entryGrouping'
-import { entryOpenHref, entryIsPlayground, entryNotebookHref, entryCanAddToToday } from '../../lib/entryActions'
+import { entryOpenHref, entryIsPlayground, entryNotebookHref, entryCanAddToToday, entrySourceNoteHref } from '../../lib/entryActions'
 import { entryCanRun } from '../../lib/entryRun'
 import { entryToPeekTarget } from '../../nav/peekUrl'
 import { MoveToNotebookMenu } from '../library/LibraryRow'
@@ -228,6 +228,7 @@ export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAd
                 : KIND_LABEL[entry.kind]
               const openHref = entryOpenHref(entry)
               const notebookHref = entryNotebookHref(entry)
+              const sourceNoteHref = entry.kind === 'result' ? entrySourceNoteHref(entry) : null
               const sendToPlayground = !entryIsPlayground(entry) && entry.kind === 'note'
               const canAdd = entryCanAddToToday(entry) && !!onAddToToday
               // Notes can be promoted (N:M) into any user-owned notebook they aren't already in (WW-146).
@@ -292,6 +293,16 @@ export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAd
                         >
                           {notebookHref ? 'Details' : 'Open'}
                         </Link>
+                        {sourceNoteHref && (
+                          <Link
+                            to={sourceNoteHref}
+                            data-testid={TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-primary/10 border border-primary/30 px-3 text-[10px] font-black uppercase tracking-widest text-primary hover:bg-primary/20 transition-colors"
+                          >
+                            <FileTextIcon className="size-3" aria-hidden="true" />
+                            Source Note
+                          </Link>
+                        )}
                         {notebookHref && (
                           <Link
                             to={notebookHref}

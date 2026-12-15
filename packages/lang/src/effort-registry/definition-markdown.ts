@@ -21,7 +21,9 @@
 
 import { v7 as uuidv7 } from 'uuid';
 import {
+  extractFrontmatterBlock,
   parseFrontmatter,
+  parseFrontmatterBody,
   getScalar,
   type ParsedFrontmatter,
 } from '@bitcobblers/wod-wiki-core';
@@ -35,9 +37,6 @@ import {
   type IntensityTier,
 } from './types';
 import { isEffortDiscipline } from './disciplines';
-
-/** Leading `---` … `---` block; body is everything after the closing delimiter. */
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 /** Canonical slug shape — shared by identity validation and slug lists. */
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -191,11 +190,11 @@ function metProblem(value: unknown): string | null {
  * becomes empty.
  */
 export function parseEffortFile(raw: string): IEffort | null {
-  const blockMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!blockMatch) return null;
-  const innerLines = blockMatch[1].split(/\r?\n/);
-
-  const { meta, body } = parseFrontmatter(raw);
+  const block = extractFrontmatterBlock(raw);
+  if (!block) return null;
+  const innerLines = block.yaml === '' ? [] : block.yaml.split('\n');
+  const meta = parseFrontmatterBody(block.yaml);
+  const body = block.body;
 
   const type = getScalar(meta, 'type');
   if (type !== undefined && type !== 'effort') return null;
@@ -316,14 +315,14 @@ function createDefaultEffort(): IEffort {
  */
 export function documentToEffort(doc: string, baseEffort?: IEffort): ParseResult {
   const errors: string[] = [];
-  const blockMatch = doc.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!blockMatch) {
+  const block = extractFrontmatterBlock(doc);
+  if (!block) {
     errors.push('Missing YAML frontmatter delimiters (---)');
     return { effort: baseEffort ?? createDefaultEffort(), errors };
   }
-  const innerLines = blockMatch[1].split(/\r?\n/);
-  const { meta, body } = parseFrontmatter(doc);
-  const bodyText = body.replace(/^\r?\n+/, '') || undefined;
+  const innerLines = block.yaml === '' ? [] : block.yaml.split('\n');
+  const meta = parseFrontmatterBody(block.yaml);
+  const bodyText = block.body.replace(/^[\r\n]+/, '') || undefined;
 
   const id = getScalar(meta, 'id');
   const slug = getScalar(meta, 'slug');
@@ -534,13 +533,13 @@ function createDefaultEquipment(): IEquipment {
  */
 export function documentToEquipment(doc: string, baseEquipment?: IEquipment): EquipmentParseResult {
   const errors: string[] = [];
-  const blockMatch = doc.match(FRONTMATTER_RE);
-  if (!blockMatch) {
+  const block = extractFrontmatterBlock(doc);
+  if (!block) {
     errors.push('Missing YAML frontmatter delimiters (---)');
     return { equipment: baseEquipment ?? createDefaultEquipment(), errors };
   }
-  const { meta, body } = parseFrontmatter(doc);
-  const bodyText = body.replace(/^\r?\n+/, '') || undefined;
+  const meta = parseFrontmatterBody(block.yaml);
+  const bodyText = block.body.replace(/^[\r\n]+/, '') || undefined;
 
   const type = getScalar(meta, 'type');
   const id = getScalar(meta, 'id');
@@ -643,8 +642,8 @@ export interface TagParseResult {
 
 export function documentToTag(doc: string, defaultCategory = 'tag'): TagParseResult {
   const errors: string[] = [];
-  const blockMatch = doc.match(FRONTMATTER_RE);
-  if (!blockMatch) {
+  const block = extractFrontmatterBlock(doc);
+  if (!block) {
     errors.push('Missing YAML frontmatter delimiters (---)');
     return {
       tag: {
@@ -661,9 +660,9 @@ export function documentToTag(doc: string, defaultCategory = 'tag'): TagParseRes
       errors,
     };
   }
-  const innerLines = blockMatch[1].split(/\r?\n/);
-  const { meta, body } = parseFrontmatter(doc);
-  const bodyText = body.replace(/^\r?\n+/, '') || undefined;
+  const innerLines = block.yaml === '' ? [] : block.yaml.split('\n');
+  const meta = parseFrontmatterBody(block.yaml);
+  const bodyText = block.body.replace(/^[\r\n]+/, '') || undefined;
 
   const id = String(getScalar(meta, 'id') ?? `tag-${uuidv7()}`);
   const labelRaw = getScalar(meta, 'label') ?? getScalar(meta, 'slug') ?? '';

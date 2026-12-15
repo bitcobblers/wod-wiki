@@ -81,16 +81,16 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
   const { theme } = useTheme()
   const isMobile = useIsMobile()
 
-  const seedFiles = useSeedContent()
-  const wodFiles = seedFiles ?? EMPTY_WOD_FILES
-  const workoutItems = useWorkoutItems()
-  const canvasRouteList = useCanvasRoutes()
-
   // Route classification + view derivation live in the pure `routeView` module;
   // `useRouteView` is its React adapter. `handleSelectWorkout` is the shared
   // navigation callback for nav onRun closures and page onSelect handlers.
   // See docs/adr/app-route-view.md.
   const view = useRouteView()
+  const isCanvasPage = view.page === 'canvas'
+  const seedFiles = useSeedContent(isCanvasPage)
+  const wodFiles = seedFiles ?? EMPTY_WOD_FILES
+  const workoutItems = useWorkoutItems(isCanvasPage)
+  const canvasRouteList = useCanvasRoutes()
   const handleSelectWorkout = useSelectWorkout()
   const { workout: currentWorkout, nav: currentNavLinks } = view
 
@@ -356,7 +356,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
     dashboardView: () => <DashboardViewPage />,
     sessionResults: () => <SessionResultsPage />,
 
-    home: () => <HomeView wodFiles={wodFiles} theme={actualTheme} />,
+    home: () => <HomeView wodFiles={EMPTY_WOD_FILES} theme={actualTheme} />,
     canvas: () =>
       view.canvasPage!.scroll ? (
         <ScrollCanvasPage

@@ -265,16 +265,18 @@ describe('NoteEditor frontmatter raw editing reachability (preview on)', () => {
 });
 
 describe('NoteEditor workout block indentation and lap-marker continuation', () => {
-  it('auto-indents rounds headers, preserves indent, resets on double-Enter, continues +/- markers, and supports Tab/Shift-Tab', () => {
+  it('preserves indent without auto-indenting rounds headers, resets on double-Enter, continues +/- markers, and supports Tab/Shift-Tab', () => {
     const doc = '```time\n(3)\n```';
     const view = editor(doc, doc.indexOf('(3)') + 3);
 
-    // 1. Enter after `(3)` -> auto-indented two spaces
+    // 1. Enter after `(3)` -> preserves current indent (column 0, zero +2 drift per WW-266)
     key(view, 'Enter');
-    expect(view.state.doc.toString()).toBe('```time\n(3)\n  \n```');
-    expect(view.state.selection.main.head).toBe('```time\n(3)\n  '.length);
+    expect(view.state.doc.toString()).toBe('```time\n(3)\n\n```');
+    expect(view.state.selection.main.head).toBe('```time\n(3)\n'.length);
 
-    // 2. Type child line and press Enter -> preserves two-space indent
+    // 2. Explicit Tab indents child line and pressing Enter preserves that two-space indent
+    key(view, 'Tab');
+    expect(view.state.doc.toString()).toBe('```time\n(3)\n  \n```');
     act(() => {
       const pos = view.state.selection.main.head;
       view.dispatch({ changes: { from: pos, insert: '10 Pull-ups' }, selection: { anchor: pos + 11 } });

@@ -9,10 +9,11 @@ import {
   bundledEfforts,
   type IEffort,
 } from '@bitcobblers/wod-wiki-lang';
-import type {
-  IStorage,
-  KeyDTO,
-  RangeDTO,
+import {
+  resolveBoundKeyRange,
+  type IStorage,
+  type KeyDTO,
+  type RangeDTO,
 } from '@bitcobblers/wod-wiki-storage';
 import {
   coalescingEventStore,
@@ -46,15 +47,20 @@ export function buildQueryServiceStoresFromStorage(
   storage: IStorage,
   options: BuildQueryServiceStoresOptions = {},
 ): QueryServiceStores {
-  const asRange = (lower: KeyDTO, upper: KeyDTO): RangeDTO =>
-    typeof IDBKeyRange !== 'undefined'
-      ? (IDBKeyRange.bound(lower, upper) as unknown as RangeDTO)
-      : ({ lower, upper } as RangeDTO);
-  const resultRows = (key: string): RangeDTO => asRange([key, ''], [`${key}\uffff`, '\uffff']);
+  const resolveRange = (lower: KeyDTO, upper: KeyDTO): IDBKeyRange | null => {
+    const res = resolveBoundKeyRange(lower, upper);
+    if (res.status === 'empty') return null;
+    if (res.status === 'ok') return res.range;
+    return { lower, upper } as RangeDTO as unknown as IDBKeyRange;
+  };
+  const resultRows = (key: string): IDBKeyRange | null => resolveRange([key, ''], [`${key}\uffff`, '\uffff']);
 
   const rawEventStore: EventStore = {
-    getEventsByTimeRange: async (start, end) =>
-      storage.readonly('events').getAllFromIndex('by-timestamp', asRange(start, end) as unknown as IDBKeyRange),
+    getEventsByTimeRange: async (start, end) => {
+      const range = resolveRange(start, end);
+      if (!range) return [];
+      return storage.readonly('events').getAllFromIndex('by-timestamp', range);
+    },
     getEventsByMetricDates: async (dates) => {
       if (dates.length === 0) return [];
       const store = storage.readonly('events');
@@ -75,10 +81,9 @@ export function buildQueryServiceStoresFromStorage(
         if (date < minDate) minDate = date;
         if (date > maxDate) maxDate = date;
       }
-      const rows = await store.getAllFromIndex(
-        'by-metric-date',
-        asRange(minDate, maxDate) as unknown as IDBKeyRange,
-      );
+      const range = resolveRange(minDate, maxDate);
+      if (!range) return [];
+      const rows = await store.getAllFromIndex('by-metric-date', range);
       for (const row of rows) {
         if (byId.has(row.id)) continue;
         if (Array.isArray(row.metricDateKeys) && row.metricDateKeys.length > 0) {
@@ -88,12 +93,18 @@ export function buildQueryServiceStoresFromStorage(
       }
       return Array.from(byId.values());
     },
-    getEventsByResult: async (resultId) =>
-      storage.readonly('events').getAllFromIndex('by-result-grain', resultRows(resultId) as unknown as IDBKeyRange),
+    getEventsByResult: async (resultId) => {
+      const range = resultRows(resultId);
+      if (!range) return [];
+      return storage.readonly('events').getAllFromIndex('by-result-grain', range);
+    },
     getEventsForNote: async (noteId) =>
       (await storage.readonly('events').getAll()).filter((row) => row.noteId === noteId),
-    getEventsByContent: async (cid) =>
-      storage.readonly('events').getAllFromIndex('by-content-grain', resultRows(cid) as unknown as IDBKeyRange),
+    getEventsByContent: async (cid) => {
+      const range = resultRows(cid);
+      if (!range) return [];
+      return storage.readonly('events').getAllFromIndex('by-content-grain', range);
+    },
     scanAll: () => storage.readonly('events').getAll(),
     appendEvents: async (rows) => {
       if (rows.length > 0) await storage.readwrite('events').putMany(rows);

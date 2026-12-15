@@ -12,6 +12,7 @@ import {
   extractNoteIdentity,
   extractTypedTags,
   injectIdentityFrontmatter,
+  readFrontmatterMeta,
   sessionToCsv,
   SESSION_CSV_HEADER,
 } from '../src/exchange';
@@ -223,5 +224,20 @@ describe('exchange equipment CSV', () => {
     const csv = equipmentToCsv(['barbell', 'kettlebell', 'pull-up, rack']);
     expect(csvToEquipmentLabels(csv)).toEqual(['barbell', 'kettlebell', 'pull-up, rack']);
     expect(csvToEquipmentLabels('barbell\nkettlebell\n')).toEqual(['barbell', 'kettlebell']);
+  });
+});
+
+describe('exchange readFrontmatterMeta delimiter normalization (WW-270)', () => {
+  it('reads authored id and fields from BOM, leading-blank-line, spaced-delimiter, and CRLF/CR drafts', () => {
+    const crlfDoc = '\uFEFF\r\n  ---  \r\nid: effort-user-sled\r\nslug: sled\r\n\t---\t\r\nBody';
+    expect(readFrontmatterMeta(crlfDoc)).toEqual({ id: 'effort-user-sled', slug: 'sled' });
+
+    const crDoc = '---\rid: effort-user-cr\rslug: cr\r---';
+    expect(readFrontmatterMeta(crDoc)).toEqual({ id: 'effort-user-cr', slug: 'cr' });
+
+    expect(readFrontmatterMeta('---\n---')).toEqual({});
+    expect(readFrontmatterMeta('----\nid: bad\n----')).toEqual({});
+    expect(readFrontmatterMeta('---\nid: unclosed')).toEqual({});
+    expect(readFrontmatterMeta('# Heading\n---\nid: mid\n---')).toEqual({});
   });
 });

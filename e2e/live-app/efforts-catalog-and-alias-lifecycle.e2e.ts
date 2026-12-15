@@ -331,4 +331,64 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
 
     app.assertCleanConsole();
   });
+
+  test('Scenario 7: /effort/new accepts valid --- YAML frontmatter drafts with whitespace/CRLF and rejects genuinely missing delimiters (WW-270)', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize({ width: 1280, height: 900 });
+    const suffix = Date.now().toString().slice(-6);
+    const slug = `frontmatter-qa-${suffix}`;
+    const label = `Frontmatter QA ${suffix}`;
+    const body = 'Heavy sandbag carry across turf.';
+
+    await app.goto('/effort/new');
+    await expect(app.page.getByTestId('effort-create-btn')).toBeVisible();
+    await expect(app.page.getByTestId('effort-create-editor')).toBeVisible();
+    await app.page.getByRole('button', { name: 'Edit YAML' }).click();
+    await expect(app.page.locator('.cm-content').first()).toContainText('registrySource');
+
+    // 1. Genuinely unclosed frontmatter preserves clear delimiter error and stays on /effort/new
+    await app.editor.replaceDocument(`---\nid: effort-user-${slug}\nslug: ${slug}\nlabel: "${label}"\n`);
+    await app.page.getByTestId('effort-create-btn').click();
+    await expect(app.page.getByText('Missing YAML frontmatter delimiters (---)')).toBeVisible();
+    await expect(app.page).toHaveURL(/\/effort\/new(?:\?.*)?$/);
+
+    // 2. Valid --- draft with leading blank line, spaces around ---, and CRLF persists cleanly
+    const paddedCrlfDraft = [
+      '',
+      '  ---  ',
+      `id: effort-user-${slug}`,
+      `slug: ${slug}`,
+      `label: "${label}"`,
+      'aliases:',
+      `  - ${slug}`,
+      'baseAttributes:',
+      '  met: 8.5',
+      '  discipline: strength',
+      '  intensityTier: high',
+      'registrySource: user',
+      '---   ',
+      '',
+      body,
+      '',
+    ].join('\r\n');
+
+    await app.editor.replaceDocument(paddedCrlfDraft);
+    await app.page.getByTestId('effort-create-btn').click();
+
+    await expect(app.page).toHaveURL(new RegExp(`/effort/${slug}$`), { timeout: 15_000 });
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText(label);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE)).toContainText('Custom');
+    await expect
+      .poll(() => app.editor.readStoredContent(`effort/${slug}`), { timeout: 15_000 })
+      .toContain(body);
+
+    // 3. Reload confirms durable persistence
+    await app.page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText(label);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR)).toContainText(body);
+
+    app.assertCleanConsole();
+  });
 });

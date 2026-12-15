@@ -187,7 +187,9 @@ describe('@bitcobblers/wod-wiki-ui/extensions and editorPreset suite', () => {
     const closeFences = container.querySelectorAll('.cm-wod-fence-close');
     expect(closeFences).toHaveLength(3);
     expect(closeFences[2].classList.contains('cm-wod-fence-close-empty')).toBe(true);
-    expect(container.querySelector('.cm-wod-dialect-log')?.textContent).toBe('LOG');
+    const logBadge = container.querySelector<HTMLElement>('.cm-wod-dialect-log');
+    expect(logBadge?.textContent).toBe('');
+    expect(logBadge?.dataset.badgeLabel).toBe('LOG');
     expect(container.querySelector('.cm-wod-insert-spacer')).toBeNull();
 
     // Moving cursor inside focused workout section marks block active without inter-line spacers
@@ -225,9 +227,10 @@ describe('@bitcobblers/wod-wiki-ui/extensions and editorPreset suite', () => {
     document.body.appendChild(container);
     const view = new EditorView({ state, parent: container });
 
-    const badges = container.querySelectorAll('.cm-wod-dialect-time');
+    const badges = container.querySelectorAll<HTMLElement>('.cm-wod-dialect-time');
     expect(badges).toHaveLength(2);
-    expect(badges[0].textContent).toBe('TIMER');
+    expect(badges[0].textContent).toBe('');
+    expect(badges[0].dataset.badgeLabel).toBe('TIMER');
     expect(container.querySelectorAll('.cm-wod-fence-open')).toHaveLength(2);
 
     // ```wod bodies highlight as Whiteboard Script, not plain markdown.

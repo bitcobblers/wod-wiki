@@ -225,9 +225,9 @@ export function OfferingTiers({ index = '04' }: { index?: string } = {}) {
   useEffect(() => {
     let cancelled = false
     storageService
-      .getAllNotes()
-      .then((notes) => {
-        if (!cancelled) setNoteCount(notes.length)
+      .countNotes()
+      .then((count) => {
+        if (!cancelled) setNoteCount(count)
       })
       .catch(() => {
         if (!cancelled) setNoteCount(null)

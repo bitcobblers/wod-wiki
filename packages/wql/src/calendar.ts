@@ -179,6 +179,14 @@ export interface ResolvedRange {
   readonly endExclusive: boolean;
 }
 
+/** True when a resolved range cannot admit any finite timestamp (inverted
+ *  bounds, empty half-open `[t, t)`, or non-finite endpoints). */
+export function isEmptyRange(range: ResolvedRange | undefined): boolean {
+  if (!range) return false;
+  if (!Number.isFinite(range.start) || !Number.isFinite(range.end)) return true;
+  return range.endExclusive ? range.start >= range.end : range.start > range.end;
+}
+
 /** Resolve a parsed query window against the captured context — the single
  *  window→range mapping every execution path shares (time contract):
  *
@@ -201,6 +209,9 @@ export function resolveWindowRange(
 ): ResolvedRange | undefined {
   if (!w || w.kind === 'param') return undefined;
   if (w.kind === 'relative') {
+    if (!Number.isFinite(w.size) || w.size <= 0) {
+      return { start: ctx.instant + 1, end: ctx.instant + 1, endExclusive: true };
+    }
     const today = civilDateOf(ctx.instant, ctx.timeZone);
     const start = w.unit === 'd'
       ? civilDateAdd(today, -(w.size - 1))
@@ -228,6 +239,7 @@ export function resolveWindowRange(
  *  Unbounded ends admit everything. */
 export function inRange(instant: number, range: ResolvedRange | undefined): boolean {
   if (!range) return true;
+  if (isEmptyRange(range)) return false;
   if (instant < range.start) return false;
   if (range.endExclusive) return instant < range.end;
   return instant <= range.end;

@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test'
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TourJumpSection, type TourJumpSectionFeedDeps } from './TourJumpSection'
 import { NOTEBOOKS, FEED_SOURCES } from '@/services/feed/feedSources'
+import { storageService } from '@/services/storage'
 import { TEST_IDS } from '@/lib/testIds'
 import { parseNotebookChunkId } from '../views/notebook-gallery/notebookGalleryModel'
 
@@ -61,12 +62,13 @@ const feedDeps: TourJumpSectionFeedDeps = {
     coreImported: true,
     libraryImported: subscribed.size > 0,
   }),
+  readNotebookCatalogStats: async () => new Map(),
 }
 
-function renderSection() {
+function renderSection(overrides?: Partial<TourJumpSectionFeedDeps>) {
   return render(
     <MemoryRouter>
-      <TourJumpSection feedDeps={feedDeps} index="01" />
+      <TourJumpSection feedDeps={{ ...feedDeps, ...overrides }} index="01" />
     </MemoryRouter>,
   )
 }
@@ -87,6 +89,7 @@ describe('TourJumpSection', () => {
   })
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
   })
 
   it('renders section 01 with journal primary CTA, notebooks & feeds secondary exits, and no dangling scroll bridge', () => {
@@ -321,5 +324,34 @@ describe('TourJumpSection', () => {
     fireEvent.click(clearBtn)
     expect(screen.queryByTestId(TEST_IDS.tour.JUMP_EMPTY)).toBeNull()
     expect(screen.getByTestId('feed-card-sport-crossfit')).toBeTruthy()
+  })
+
+  it('hydrates feed stats via indexed getNotebookCatalogStats with zero getSeedContent or getAllNotes scans', async () => {
+    const statsSpy = vi.spyOn(storageService, 'getNotebookCatalogStats').mockResolvedValue(
+      new Map([
+        ['crossfit-games', {
+          slug: 'crossfit-games',
+          name: 'CrossFit Games',
+          itemCount: 15,
+          installed: true,
+          categories: ['crossfit'],
+        }],
+      ]),
+    )
+    const seedSpy = vi.spyOn(storageService, 'getSeedContent').mockResolvedValue([])
+    const getAllSpy = vi.spyOn(storageService, 'getAllNotes').mockResolvedValue([])
+
+    const { readNotebookCatalogStats: _omit, ...depsWithoutStats } = feedDeps
+    render(
+      <MemoryRouter>
+        <TourJumpSection feedDeps={depsWithoutStats} index="01" />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(statsSpy).toHaveBeenCalled()
+    })
+    expect(seedSpy).not.toHaveBeenCalled()
+    expect(getAllSpy).not.toHaveBeenCalled()
   })
 })

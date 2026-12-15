@@ -25,8 +25,8 @@ import {
   snapshotNoteRevisionIfHasSessionsInTx,
 } from '@bitcobblers/wod-wiki-engine';
 import { parseDocumentSections, validateNoteBlocks, reconcileNoteBlocks, KNOWN_SECTION_WIDGETS, MetricType } from '@bitcobblers/wod-wiki-core';
-import { rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
-import type { DomainDetail, DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-storage';
+import { resolveBoundKeyRange, rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
+import type { BoundKeyRangeResult, DomainDetail, DomainQuery, DomainQueryResult, KeyDTO } from '@bitcobblers/wod-wiki-storage';
 import type { IStorage, IStorageTransaction, StoreName } from './IStorage';
 import { mergeCustomOverridesIntoList } from '@/services/db/mergeCustomOverrides';
 import { NotePersistenceError, type NotePersistenceStorage, type SaveNoteInput } from '../persistence/types';
@@ -40,7 +40,22 @@ import {
   notifyFieldCatalogChanged,
 } from '@/services/catalog/fieldCatalog';
 import { recordBootStoreScan } from '@/services/bootDiagnostics';
+import { parseFrontmatterCategories } from '@/lib/frontmatter';
+import { parseReadmePresentation, toDisplayName } from '@/repositories/groupings';
 const NOTE_BLOCK_OPTIONS = { registeredWidgets: KNOWN_SECTION_WIDGETS };
+
+export interface IndexedNotebookStats {
+  readonly slug: string;
+  readonly name: string;
+  readonly itemCount: number;
+  readonly installed: boolean;
+  readonly firstDate?: string;
+  readonly latestDate?: string;
+  readonly readme?: string;
+  readonly description?: string;
+  readonly image?: string;
+  readonly categories: string[];
+}
 
 function formatLocalDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -49,9 +64,12 @@ function formatLocalDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function makeBoundKeyRange(lower: IDBValidKey, upper: IDBValidKey): IDBKeyRange | undefined {
-  if (typeof IDBKeyRange === 'undefined') return undefined;
-  return IDBKeyRange.bound(lower, upper);
+function makeBoundKeyRange(
+  lower: KeyDTO,
+  upper: KeyDTO,
+  opts?: { lowerOpen?: boolean; upperOpen?: boolean },
+): BoundKeyRangeResult {
+  return resolveBoundKeyRange(lower, upper, opts);
 }
 
 const CATALOG_MUTATION_STORES: StoreName[] = ['field_catalog', 'field_sources', 'field_values'];
@@ -241,11 +259,22 @@ export class StorageService implements NotePersistenceStorage {
     return this.storage.readonly('notes').getAll();
   }
 
+  /** Indexed count of all rows in `notes` (zero full-store scan). */
+  async countNotes(): Promise<number> {
+    return this.storage.readonly('notes').count();
+  }
+
+  /** Indexed lookup of notes belonging to a specific seed chunk (`by-seed-chunk` index). */
+  async getNotesBySeedChunk(chunkId: string): Promise<Note[]> {
+    return this.storage.readonly('notes').getAllFromIndex('by-seed-chunk', chunkId);
+  }
+
   /** Indexed primary-key prefix lookup (`notes` store key range). */
   async getNotesByIdPrefix(prefix: string): Promise<Note[]> {
-    const range = makeBoundKeyRange(prefix, `${prefix}\uffff`);
-    if (range) {
-      return this.storage.readonly('notes').getAll(range);
+    const res = makeBoundKeyRange(prefix, `${prefix}\uffff`);
+    if (res.status === 'empty') return [];
+    if (res.status === 'ok') {
+      return this.storage.readonly('notes').getAll(res.range);
     }
     const all = await this.storage.readonly('notes').getAll();
     return all.filter((note) => note.id.startsWith(prefix));
@@ -276,9 +305,12 @@ export class StorageService implements NotePersistenceStorage {
       const dayStart = new Date(y, mo, d, 0, 0, 0, 0).getTime();
       const dayEnd = new Date(y, mo, d, 23, 59, 59, 999).getTime();
       const notesStore = this.storage.readonly('notes');
-      const dated = typeof IDBKeyRange !== 'undefined'
-        ? await notesStore.getAllFromIndex('by-date', IDBKeyRange.bound(dayStart, dayEnd))
-        : await notesStore.getAllFromIndex('by-type', 'journal');
+      const dayRange = makeBoundKeyRange(dayStart, dayEnd);
+      const dated = dayRange.status === 'empty'
+        ? []
+        : dayRange.status === 'ok'
+          ? await notesStore.getAllFromIndex('by-date', dayRange.range)
+          : await notesStore.getAllFromIndex('by-type', 'journal');
       for (const note of dated) {
         if (note.type === 'journal' && note.date !== undefined && note.date >= dayStart && note.date <= dayEnd) {
           ids.add(note.id);
@@ -311,9 +343,12 @@ export class StorageService implements NotePersistenceStorage {
    * the previous full-read.
    */
   async getNotesByDateRange(start: number, end: number, opts?: { endExclusive?: boolean }): Promise<Note[]> {
-    const range = opts?.endExclusive === true
-      ? IDBKeyRange.bound(start, end, false, true)
-      : IDBKeyRange.bound(start, end);
+    const upperOpen = opts?.endExclusive === true;
+    const res = makeBoundKeyRange(start, end, { upperOpen });
+    if (res.status === 'empty') return [];
+    const range = res.status === 'ok'
+      ? res.range
+      : ({ lower: start, upper: end, upperOpen } as unknown as IDBKeyRange);
     const notes = this.storage.readonly('notes');
     const [dated, undated] = await Promise.all([
       notes.getAllFromIndex('by-date', range),
@@ -595,9 +630,10 @@ export class StorageService implements NotePersistenceStorage {
   }
 
   async getPagesByDateRange(startDate: string, endDate: string): Promise<Page[]> {
-    const range = makeBoundKeyRange(startDate, endDate);
-    if (range) {
-      return this.storage.readonly('page').getAllFromIndex('by-date', range);
+    const res = makeBoundKeyRange(startDate, endDate);
+    if (res.status === 'empty') return [];
+    if (res.status === 'ok') {
+      return this.storage.readonly('page').getAllFromIndex('by-date', res.range);
     }
     const all = await this.getAllPages();
     return all.filter((p) => p.date !== undefined && p.date >= startDate && p.date <= endDate);
@@ -1235,8 +1271,12 @@ export class StorageService implements NotePersistenceStorage {
   async getEventsByTimeRange(start: number, end: number): Promise<EventRecord[]> {
     // Inclusive bounds — same >= start && <= end semantics as before, via the
     // by-timestamp index instead of a full-store scan.
-    return this.storage.readonly('events')
-      .getAllFromIndex('by-timestamp', IDBKeyRange.bound(start, end));
+    const res = makeBoundKeyRange(start, end);
+    if (res.status === 'empty') return [];
+    const range = res.status === 'ok'
+      ? res.range
+      : ({ lower: start, upper: end } as unknown as IDBKeyRange);
+    return this.storage.readonly('events').getAllFromIndex('by-timestamp', range);
   }
 
   async getEventsByMetricDates(dates: readonly string[]): Promise<EventRecord[]> {
@@ -1512,11 +1552,99 @@ export class StorageService implements NotePersistenceStorage {
   // Seed Content
   // ---------------------------------------------------------------------------
 
-  async getSeedContent(): Promise<Array<{ path: string; raw: string }>> {
+  async getSeedContent(options?: { chunkIds?: readonly string[] }): Promise<Array<{ path: string; raw: string }>> {
+    if (options?.chunkIds !== undefined) {
+      const uniqueChunkIds = Array.from(new Set(options.chunkIds.filter(Boolean)));
+      if (uniqueChunkIds.length === 0) return [];
+      const rowGroups = await this.storage.readonly('notes').getAllFromIndexMany('by-seed-chunk', uniqueChunkIds);
+      const seen = new Set<string>();
+      const out: Array<{ path: string; raw: string }> = [];
+      for (const group of rowGroups) {
+        for (const note of group) {
+          if (seen.has(note.id)) continue;
+          seen.add(note.id);
+          if (note.seedOrigin === 'seed' && note.sourcePath) {
+            out.push({ path: note.sourcePath, raw: note.rawContent });
+          }
+        }
+      }
+      return out;
+    }
+
     recordBootStoreScan('notes', 'StorageService.getSeedContent');
     const notes = await this.storage.readonly('notes').getAll();
-    return notes.filter(note => note.seedOrigin === 'seed' && note.sourcePath)
-      .map(note => ({ path: note.sourcePath!, raw: note.rawContent }));
+    return notes
+      .filter((note) => note.seedOrigin === 'seed' && note.sourcePath)
+      .map((note) => ({ path: note.sourcePath!, raw: note.rawContent }));
+  }
+
+  /**
+   * Indexed notebook catalog statistics for Home/Library cards with zero `notes.getAll()` scans.
+   * Reads `notebook/*` landing notes via bounded primary-key range, counts chunk rows via
+   * `notes.by-seed-chunk`, and counts notebook memberships via `notebook_links.by-notebook`.
+   */
+  async getNotebookCatalogStats(chunkIds?: readonly string[]): Promise<Map<string, IndexedNotebookStats>> {
+    const requestedSlugs = new Set<string>();
+    for (const chunkId of chunkIds ?? []) {
+      const match = /^notebook\.(.+)$/.exec(chunkId);
+      if (match?.[1]) requestedSlugs.add(match[1]);
+    }
+
+    const landingRange = makeBoundKeyRange('notebook/', 'notebook/\uffff');
+    const out = new Map<string, IndexedNotebookStats>();
+
+    await this.storage.transaction(['notes', 'notebook_links'], 'readonly', async (tx) => {
+      const notesStore = tx.readonly('notes');
+      const linksStore = tx.readonly('notebook_links');
+
+      const landings = landingRange.status === 'empty'
+        ? []
+        : landingRange.status === 'ok'
+          ? await notesStore.getAll(landingRange.range)
+          : (await notesStore.getAll()).filter((note) => note.id.startsWith('notebook/'));
+
+      const landingBySlug = new Map<string, Note>();
+      for (const note of landings) {
+        if (!note.id.startsWith('notebook/')) continue;
+        const slug = note.id.slice('notebook/'.length);
+        if (!slug || slug.includes('/')) continue;
+        landingBySlug.set(slug, note);
+        requestedSlugs.add(slug);
+      }
+
+      for (const slug of requestedSlugs) {
+        const landing = landingBySlug.get(slug);
+        const chunkId = `notebook.${slug}`;
+        const notebookId = `notebook/${slug}`;
+
+        const [chunkCount, linkCount] = await Promise.all([
+          notesStore.countFromIndex('by-seed-chunk', chunkId),
+          linksStore.countFromIndex('by-notebook', notebookId),
+        ]);
+
+        const installed = chunkCount > 0 || linkCount > 0 || landing !== undefined;
+        if (!installed) continue;
+
+        const seedItemCount = landing?.seedChunkId === chunkId ? Math.max(0, chunkCount - 1) : chunkCount;
+        const itemCount = Math.max(seedItemCount, linkCount);
+        const rawReadme = landing?.rawContent;
+        const presentation = rawReadme ? parseReadmePresentation(rawReadme) : {};
+        const categories = rawReadme ? parseFrontmatterCategories(rawReadme) : [];
+
+        out.set(slug, {
+          slug,
+          name: landing?.title || toDisplayName(slug),
+          itemCount,
+          installed: true,
+          ...(rawReadme !== undefined ? { readme: rawReadme } : {}),
+          ...(presentation.description ? { description: presentation.description } : {}),
+          ...(presentation.image ? { image: presentation.image } : {}),
+          categories,
+        });
+      }
+    });
+
+    return out;
   }
 
   async wipe(): Promise<void> {

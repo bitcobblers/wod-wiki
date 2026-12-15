@@ -11,6 +11,7 @@ import { useLocation, useParams } from 'react-router-dom'
 import { useWorkoutItems } from './workoutIndex'
 import { useFindCanvasPage } from '../canvas/canvasRoutes'
 import { resolveRouteView, type RouteView } from './routeView'
+import { parseNotebookSubroute } from './routes'
 import { useRecentResults } from './useRecentResults'
 import { useSelectWorkout } from './useSelectWorkout'
 import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
@@ -29,8 +30,11 @@ function extractNotebookSlug(pathname: string): string | undefined {
 export function useRouteView(): RouteView {
   const params = useParams()
   const { pathname } = useLocation()
-  const workoutItems = useWorkoutItems()
   const canvasPage = useFindCanvasPage(pathname)
+  const needsWorkoutItems = Boolean(
+    (canvasPage && /^\/notebook\//.test(pathname)) || parseNotebookSubroute(pathname)?.kind === 'item',
+  )
+  const workoutItems = useWorkoutItems(needsWorkoutItems)
   const recentResults = useRecentResults()
   const selectWorkout = useSelectWorkout()
   const notebookTitlesVersion = useNotebookTitlesVersion()

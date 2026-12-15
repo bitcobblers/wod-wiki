@@ -127,8 +127,8 @@ class BulletPointWidget extends WidgetType {
   toDOM(): HTMLElement {
     const span = document.createElement("span");
     span.className = "cm-md-bullet-marker";
+    span.contentEditable = "false";
     span.setAttribute("aria-hidden", "true");
-    span.textContent = "•";
     return span;
   }
 }
@@ -423,6 +423,9 @@ const markdownSyntaxHidingTheme = EditorView.baseTheme({
     color: "hsl(var(--muted-foreground))",
     fontWeight: "600",
     userSelect: "none",
+  },
+  ".cm-md-bullet-marker::before": {
+    content: '"•"',
   },
   ".cm-md-task-checkbox": {
     display: "inline-flex",

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TEST_IDS } from '@/lib/testIds'
+import { storageService } from '@/services/storage'
 import { HOME_EVENTS, telemetry } from '@/services/telemetry'
 import { HomeOwnershipSection } from './HomeOwnershipSection'
 
@@ -63,6 +64,30 @@ describe('HomeOwnershipSection', () => {
     expect(screen.queryByRole('button', { name: /Clear my data/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /Disconnect Turso/i })).toBeNull()
     expect(screen.queryByTestId('hosted-track-individuals')).toBeNull()
+  })
+
+  it('reads note count via indexed storageService.countNotes() by default with zero getAllNotes() calls', async () => {
+    const countSpy = vi.spyOn(storageService, 'countNotes').mockResolvedValue(42)
+    const getAllSpy = vi.spyOn(storageService, 'getAllNotes').mockResolvedValue([])
+
+    render(
+      <MemoryRouter>
+        <HomeOwnershipSection
+          index="02"
+          storageDeps={{
+            readDataSettings: () => ({ state: 'indexed-db' }),
+            storageBackend: 'indexed-db',
+          }}
+        />
+      </MemoryRouter>,
+    )
+
+    const status = screen.getByTestId(TEST_IDS.tour.OFFERINGS_STATUS)
+    await waitFor(() => {
+      expect(status.textContent).toContain('42 notes')
+    })
+    expect(countSpy).toHaveBeenCalledTimes(1)
+    expect(getAllSpy).not.toHaveBeenCalled()
   })
 
   it('records telemetry and opens the managed-hosting survey on click', () => {

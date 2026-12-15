@@ -91,17 +91,25 @@ describe('isRoundsHeaderLine', () => {
 });
 
 describe('computeWhiteboardEnterAction', () => {
-  it('auto-indents after rounds/container headers and preserves nesting level', () => {
-    expect(applyEnter('(3)')).toMatchObject({ nextText: '(3)\n  ', cursorCol: 6 });
-    expect(applyEnter('  (3)')).toMatchObject({ nextText: '  (3)\n    ', cursorCol: 10 });
-    expect(applyEnter('3 rounds')).toMatchObject({ nextText: '3 rounds\n  ', cursorCol: 11 });
-    expect(applyEnter('10:00 AMRAP')).toMatchObject({ nextText: '10:00 AMRAP\n  ', cursorCol: 14 });
-    expect(applyEnter('9-7-5')).toMatchObject({ nextText: '9-7-5\n  ', cursorCol: 8 });
+  it('preserves exact indentation after rounds/container headers without +2 drift (WW-266)', () => {
+    expect(applyEnter('(3)')).toMatchObject({ nextText: '(3)\n', cursorCol: 4 });
+    expect(applyEnter('  (3)')).toMatchObject({ nextText: '  (3)\n  ', cursorCol: 8 });
+    expect(applyEnter('3 rounds')).toMatchObject({ nextText: '3 rounds\n', cursorCol: 9 });
+    expect(applyEnter('10:00 AMRAP')).toMatchObject({ nextText: '10:00 AMRAP\n', cursorCol: 12 });
+    expect(applyEnter('5x5')).toMatchObject({ nextText: '5x5\n', cursorCol: 4 });
+    expect(applyEnter('21-15-9')).toMatchObject({ nextText: '21-15-9\n', cursorCol: 8 });
+    expect(applyEnter('For Time')).toMatchObject({ nextText: 'For Time\n', cursorCol: 9 });
+    expect(applyEnter('9-7-5')).toMatchObject({ nextText: '9-7-5\n', cursorCol: 6 });
+    expect(applyEnter('    10:00 AMRAP')).toMatchObject({ nextText: '    10:00 AMRAP\n    ', cursorCol: 20 });
 
-    // Splitting `(3)| 10 Push-ups` keeps child indented and strips leading space after split.
+    // Splitting `(3)| 10 Push-ups` keeps exact indent and strips leading space after split.
     expect(applyEnter('(3) 10 Push-ups', 3)).toMatchObject({
-      nextText: '(3)\n  10 Push-ups',
-      cursorCol: 6,
+      nextText: '(3)\n10 Push-ups',
+      cursorCol: 4,
+    });
+    expect(applyEnter('  (3) 10 Push-ups', 5)).toMatchObject({
+      nextText: '  (3)\n  10 Push-ups',
+      cursorCol: 8,
     });
   });
 
@@ -119,6 +127,7 @@ describe('computeWhiteboardEnterAction', () => {
     expect(applyEnter('```')).toMatchObject({ nextText: '```\n', cursorCol: 4 });
     expect(applyEnter('  ```')).toMatchObject({ nextText: '```\n', cursorCol: 4 });
     expect(applyEnter('    ```')).toMatchObject({ nextText: '```\n', cursorCol: 4 });
+    expect(applyEnter('  ~~~')).toMatchObject({ nextText: '~~~\n', cursorCol: 4 });
   });
 
   it('resets indentation to col 0 on blank indented lines (double-Enter) without touching col-0 blank lines', () => {
@@ -146,10 +155,10 @@ describe('computeWhiteboardEnterAction', () => {
     }
   });
 
-  it('indents child lines beneath a rounds header prefixed with a lap marker without copying the marker', () => {
-    expect(applyEnter('- (3)')).toMatchObject({ nextText: '- (3)\n  ', cursorCol: 8 });
-    expect(applyEnter('  + (3)')).toMatchObject({ nextText: '  + (3)\n    ', cursorCol: 12 });
-    expect(applyEnter('  - 3 rounds')).toMatchObject({ nextText: '  - 3 rounds\n    ', cursorCol: 17 });
+  it('preserves exact indent beneath a rounds header prefixed with a lap marker without copying the marker or adding +2 spaces', () => {
+    expect(applyEnter('- (3)')).toMatchObject({ nextText: '- (3)\n', cursorCol: 6 });
+    expect(applyEnter('  + (3)')).toMatchObject({ nextText: '  + (3)\n  ', cursorCol: 10 });
+    expect(applyEnter('  - 3 rounds')).toMatchObject({ nextText: '  - 3 rounds\n  ', cursorCol: 15 });
   });
 
   it('cleans leading whitespace above when pressing Enter before or inside leading indent', () => {

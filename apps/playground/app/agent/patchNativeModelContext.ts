@@ -1,7 +1,24 @@
 const PATCHED_MODEL_CONTEXT = Symbol('wodPatchedNativeModelContext');
+const RAW_NATIVE_TOOL_DESCRIPTOR = new WeakMap<object, unknown>();
+
+const WEBIDL_TOOL_KEYS = [
+  'name',
+  'title',
+  'description',
+  'annotations',
+  'readOnlyHint',
+  'origin',
+  'window',
+] as const;
 
 interface NativeToolEntry {
   name?: unknown;
+  title?: unknown;
+  description?: unknown;
+  annotations?: unknown;
+  readOnlyHint?: unknown;
+  origin?: unknown;
+  window?: unknown;
   inputSchema?: unknown;
   [key: string]: unknown;
 }
@@ -31,6 +48,33 @@ function normalizeToolInputSchema(raw: unknown): object {
   return { ...FALLBACK_INPUT_SCHEMA };
 }
 
+function normalizeNativeToolEntry(rawTool: NativeToolEntry): NativeToolEntry {
+  const normalized: NativeToolEntry = { ...rawTool };
+  for (const key of WEBIDL_TOOL_KEYS) {
+    if (normalized[key] === undefined && rawTool[key] !== undefined) {
+      normalized[key] = rawTool[key];
+    }
+  }
+  normalized.inputSchema = normalizeToolInputSchema(rawTool.inputSchema);
+  RAW_NATIVE_TOOL_DESCRIPTOR.set(normalized, rawTool);
+  return normalized;
+}
+
+/**
+ * Unwrap a schema-normalized native tool entry back to its authentic WebIDL
+ * `RegisteredToolDeprecated` platform object so Chromium's native `executeTool`
+ * brand check passes (WW-259).
+ */
+export function unwrapNativeToolDescriptor<T>(descriptor: T): T {
+  if (typeof descriptor === 'object' && descriptor !== null) {
+    const raw = RAW_NATIVE_TOOL_DESCRIPTOR.get(descriptor);
+    if (raw !== undefined) {
+      return raw as T;
+    }
+  }
+  return descriptor;
+}
+
 /**
  * Chrome's native `document.modelContext.getTools()` can return `inputSchema`
  * serialized as a JSON string, causing `@mcp-b/global`'s `BrowserMcpServer`
@@ -38,7 +82,8 @@ function normalizeToolInputSchema(raw: unknown): object {
  * over MCP because its input schema is malformed.` on every route mount (WW-241).
  *
  * Wrap a native `document.modelContext.getTools()` before `@mcp-b/global` runs
- * so stringified schemas are parsed into plain objects.
+ * so stringified schemas are parsed into plain objects while preserving WebIDL
+ * prototype getters and a WeakMap back-reference to the authentic native tool.
  */
 export function patchNativeModelContext(doc: Document | undefined = typeof document !== 'undefined' ? document : undefined): boolean {
   if (!doc) return false;
@@ -56,10 +101,7 @@ export function patchNativeModelContext(doc: Document | undefined = typeof docum
       if (typeof tool.inputSchema !== 'string' && typeof tool.inputSchema === 'object' && tool.inputSchema !== null && !Array.isArray(tool.inputSchema)) {
         return tool;
       }
-      return {
-        ...tool,
-        inputSchema: normalizeToolInputSchema(tool.inputSchema),
-      };
+      return normalizeNativeToolEntry(tool);
     });
   };
   mc[PATCHED_MODEL_CONTEXT] = true;

@@ -297,7 +297,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('WW-266 & WW-261: multiline ```time typing keeps closing fence unindented, compiles workoutBlockIds, and programmatic fill compiles cleanly', async ({
+  test('WW-266 & WW-261: multiline ```time typing stays flat without +2 drift, compiles workoutBlockIds, and programmatic fill alongside active TIMER widgets compiles cleanly', async ({
     app,
   }) => {
     const { page } = app;
@@ -313,7 +313,11 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('10:00 AMRAP');
     await page.keyboard.press('Enter');
+    await page.keyboard.type('(3)');
+    await page.keyboard.press('Enter');
     await page.keyboard.type('10 Push-ups');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('15 Air Squats');
     await page.keyboard.press('Enter');
     await page.keyboard.type('```');
     await page.keyboard.press('Enter');
@@ -328,21 +332,51 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
 
     await app.journal.expectNotePersisted(`journal/${DATE_FENCE_TYPING}`, 'Post-workout notes');
     const saved = await getNoteContentByRouteId(page, `journal/${DATE_FENCE_TYPING}`);
-    expect(saved).toContain('\n```time\n10:00 AMRAP\n  10 Push-ups\n```\nPost-workout notes');
-    expect(saved).not.toMatch(/^[ \t]+```/m);
+    expect(saved).toContain('\n```time\n10:00 AMRAP\n(3)\n10 Push-ups\n15 Air Squats\n```\nPost-workout notes');
+    expect(saved).not.toMatch(/^[ \t]+/m);
 
-    // WW-261: programmatic fill of a valid ```time block compiles workoutBlockIds and renders underlines + Run
+    // WW-261: direct editor.fill() WITHOUT ControlOrMeta+a while TIMER & + Line below widgets are mounted
+    await editor.getByText('10:00 AMRAP').click();
+    await expect(page.locator('.cm-wod-dialect-badge').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.cm-wod-dialect-badge').first()).toHaveText('');
+    await editor.fill('# Direct Fill\n\n```time\n8:00 AMRAP\n15 Kettlebell Swings\n```\n');
+    await page.keyboard.press('ControlOrMeta+s');
+
+    await app.journal.expectNotePersisted(`journal/${DATE_FENCE_TYPING}`, '8:00 AMRAP');
+    const directSaved = await getNoteContentByRouteId(page, `journal/${DATE_FENCE_TYPING}`);
+    expect(directSaved).not.toContain('TIMER');
+    expect(directSaved).not.toContain('+ Line below');
+    await expect
+      .poll(async () => (await readWorkoutBlockIds(page)).length, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId(TEST_IDS.EDITOR_START_WORKOUT).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[class*="cm-metric-underline-"]').first()).toBeVisible({ timeout: 10_000 });
+
+    // WW-261: programmatic fill WITH ControlOrMeta+a on an editor containing an active ```time block
     await editor.click();
     await page.keyboard.press('ControlOrMeta+a');
     await editor.fill('# Programmatic Fill\n\n```time\n5:00 EMOM\n12 Air Squats\n```\n');
     await page.keyboard.press('ControlOrMeta+s');
 
     await app.journal.expectNotePersisted(`journal/${DATE_FENCE_TYPING}`, '5:00 EMOM');
+    const selectAllSaved = await getNoteContentByRouteId(page, `journal/${DATE_FENCE_TYPING}`);
+    expect(selectAllSaved).not.toContain('TIMER');
+    expect(selectAllSaved).not.toContain('+ Line below');
     await expect
       .poll(async () => (await readWorkoutBlockIds(page)).length, { timeout: 10_000 })
       .toBeGreaterThanOrEqual(1);
     await expect(page.getByTestId(TEST_IDS.EDITOR_START_WORKOUT).first()).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('[class*="cm-metric-underline-"]').first()).toBeVisible({ timeout: 10_000 });
+
+    // Add timer alongside an existing ```time block serializes pure markdown without widget text leak
+    await openNotePageAction(page, 'Add timer');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(async () => (await readWorkoutBlockIds(page)).length, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(2);
+    const afterAddTimer = await getNoteContentByRouteId(page, `journal/${DATE_FENCE_TYPING}`);
+    expect(afterAddTimer).not.toContain('TIMER');
+    expect(afterAddTimer).not.toContain('+ Line below');
 
     await app.journal.clearDate(DATE_FENCE_TYPING);
     app.assertCleanConsole();
@@ -376,6 +410,8 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
       .toContain('```time\n10:00 AMRAP\n10 Push-ups\n15 Air Squats\n```');
     const persisted = await getNoteContentByRouteId(page, `journal/${DATE_ADD_TIMER}`);
     expect(persisted).not.toContain('```time\n10:00\n```');
+    expect(persisted).not.toContain('TIMER');
+    expect(persisted).not.toContain('+ Line below');
 
     await app.journal.clearDate(DATE_ADD_TIMER);
     app.assertCleanConsole();

@@ -82,14 +82,18 @@ export function buildWorkoutItems(
   return items
 }
 
+/** Empty workout-item list — stable reference when `useWorkoutItems` is disabled or pre-seed. */
+export const EMPTY_WORKOUT_ITEMS: WorkoutItem[] = []
+
 /**
  * Memoised index of all seeded workout markdown files. Used by `AppContent`
- * and `PlaygroundLandingPage.tsx`; leaf components still receive the result
- * as a prop (see `MarkdownCanvasPage`).
+ * and `useRouteView`; leaf components still receive the result as a prop
+ * (see `MarkdownCanvasPage`). Pass `enabled = false` on routes that do not
+ * consume seeded workout items to avoid triggering a full-store seed scan.
  */
-export function useWorkoutItems(): WorkoutItem[] {
-  const files = useSeedContent()
-  return useMemo(() => (files ? buildWorkoutItems(files) : []), [files])
+export function useWorkoutItems(enabled = true): WorkoutItem[] {
+  const files = useSeedContent(enabled)
+  return useMemo(() => (enabled && files ? buildWorkoutItems(files) : EMPTY_WORKOUT_ITEMS), [enabled, files])
 }
 
 /** Empty file map — the pre-seed snapshot for `wodFiles` consumers. */

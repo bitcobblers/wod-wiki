@@ -290,6 +290,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 - `const tools = await navigator.modelContext.getTools();` then `await navigator.modelContext.executeTool(tool, { ...input });`
 - The single-envelope shape is also accepted: `await navigator.modelContext.executeTool({ name: 'ui_navigate', arguments: { path: '/journal' } });`
 - Both forms deliver arguments verbatim to the registered handler (`(name, input)` calls resolve the live descriptor from `getTools()`).
+- Live Home (`/`): **40 tools** (29 domain + 11 UI)
+- Full union (all routes): **44 tools** (29 domain + 15 UI)
 
 ---
 
@@ -1587,7 +1589,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ### `ui_editor_draft` (Tier 1 — WebMCP UI)
 - **Title**: Read, Edit, or Undo Live Note Editor Buffer
-- **Mount Scope**: mounted Note / Journal / Playground editor surfaces
+- **Mount Scope**: mounted Note / Home (`/`) / Journal / Playground editor surfaces
 - **Description**: Inspect or edit the live CodeMirror 6 Note buffer (`read`, `replace`, `append`, `undo`) with full undo history and optional immediate persistence.
 - **Input Schema**:
 ```json
@@ -1623,7 +1625,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ### `ui_start_live_workout` (Tier 1 — WebMCP UI)
 - **Title**: Start Live Interactive Workout Timer
-- **Mount Scope**: mounted Note / Journal / Playground editor surfaces
+- **Mount Scope**: mounted Note / Home (`/`) / Journal / Playground editor surfaces
 - **Description**: Launch the live interactive workout clock on screen from a workout block in the active Note editor so the human athlete and agent can co-drive the session.
 - **Input Schema**:
 ```json
@@ -1828,7 +1830,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ### `ui_editor_inspector` (Tier 1 — WebMCP UI)
 - **Title**: Inspect or Control Whiteboard Token Inspector & Drawer
-- **Mount Scope**: mounted Note editor (NoteEditor)
+- **Mount Scope**: mounted Note editor (NoteEditor, including Home `/`)
 - **Description**: Read parsed cursor-line tokens and inline lint fixes, open or close the Option A anchored token inspector popover (`Alt+.`), or toggle the Option B right inspector drawer (`Ctrl+Alt+I` / `Cmd+Alt+I`).
 - **Input Schema**:
 ```json
@@ -1922,7 +1924,7 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 
 ### `ui_peek_entity` (Tier 1 — WebMCP UI)
 - **Title**: Inspect, Open, or Close Entity Peek Drawer
-- **Mount Scope**: mounted Playground shell / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer)
+- **Mount Scope**: mounted Playground shell / Home (`/`) / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer)
 - **Description**: Read the active URL-backed `?peek=` Entity Peek Drawer state (`status`), open a non-destructive 340px right-edge preview for an effort, equipment, tag, unrecognized term, note, notebook, day, schedule, session, or guide (`open`), or dismiss the drawer (`close`). Mutually exclusive with the Whiteboard Token Inspector drawer.
 - **Input Schema**:
 ```json
