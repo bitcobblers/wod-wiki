@@ -585,4 +585,257 @@ describe('installModelContextBridge (WW-112)', () => {
     });
     expect(await fakeNav.modelContextTesting!.getTools()).toEqual(docTools);
   });
+
+  it('negotiates string-arg mode on __isBrowserMcpServer hosts backed by Blink DOMException UnknownError across all 5 WW-259 shapes', async () => {
+    class BlinkRegisteredToolDeprecated {
+      readonly #name: string;
+      readonly #inputSchema: string;
+      constructor(name: string, inputSchema: string) {
+        this.#name = name;
+        this.#inputSchema = inputSchema;
+      }
+      get name() {
+        return this.#name;
+      }
+      get inputSchema() {
+        return this.#inputSchema;
+      }
+    }
+
+    const rawTool = new BlinkRegisteredToolDeprecated(
+      'ui_navigate',
+      '{"type":"object","properties":{"path":{"type":"string"}}}',
+    );
+    const nativeCalls: unknown[][] = [];
+    const nativeExecute = vi.fn(async function (this: unknown, ...args: unknown[]) {
+      nativeCalls.push(args);
+      const [tool, inputJson] = args;
+      if (!(tool instanceof BlinkRegisteredToolDeprecated)) {
+        throw new TypeError(
+          "Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'RegisteredToolDeprecated'.",
+        );
+      }
+      // Simulate Blink WebIDL DOMString coercion: JS object -> "[object Object]" -> JSON.parse fails -> UnknownError
+      const coerced = String(inputJson);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(coerced);
+      } catch {
+        throw new DOMException('Failed to parse input arguments', 'UnknownError');
+      }
+      const validated = uiNavigateSchema.parse(parsed);
+      return JSON.stringify({ navigatedTo: validated.path });
+    });
+
+    // Simulate @mcp-b/global BrowserMcpServer delegating to native Blink ModelContext (without stringified schema trigger)
+    const serverHost = {
+      __isBrowserMcpServer: true,
+      getTools: async () => [rawTool],
+      executeTool: nativeExecute,
+    };
+
+    installModelContextExecuteToolAdapter(serverHost);
+
+    // All 5 exact WW-259 shapes must succeed
+    await expect(
+      serverHost.executeTool('ui_navigate', { href: 'https://wod.wiki/journal' }),
+    ).resolves.toEqual({ navigatedTo: '/journal' });
+    await expect(serverHost.executeTool('ui_navigate', { path: '/notebooks' })).resolves.toEqual({
+      navigatedTo: '/notebooks',
+    });
+    await expect(
+      serverHost.executeTool({ name: 'ui_navigate', arguments: { path: '/dashboards' } }),
+    ).resolves.toEqual({ navigatedTo: '/dashboards' });
+    await expect(
+      serverHost.executeTool('ui_navigate', JSON.stringify({ path: '/efforts' })),
+    ).resolves.toEqual({ navigatedTo: '/efforts' });
+    await expect(
+      serverHost.executeTool({ name: 'ui_navigate', input: { path: '/sessions' } }),
+    ).resolves.toEqual({ navigatedTo: '/sessions' });
+
+    // Call 1 tried descriptor-object (DOMException UnknownError) -> retried descriptor-string & cached; calls 2-5 hit cache directly
+    expect(nativeExecute).toHaveBeenCalledTimes(6);
+    expect(nativeCalls[5]).toEqual([rawTool, JSON.stringify({ path: '/sessions' })]);
+  });
+
+  it('classifies cross-realm plain UnknownError/TypeError objects as protocol errors while failing fast on ZodError (WW-259)', async () => {
+    const reg = makeRegisteredTool('ui_navigate');
+    let calls = 0;
+    const crossRealmHost = {
+      __isBrowserMcpServer: true,
+      getTools: async () => [reg],
+      executeTool: async (...args: unknown[]) => {
+        calls += 1;
+        if (typeof args[1] !== 'string') {
+          // Cross-realm DOMException-like object where `err instanceof Error` is false
+          throw { name: 'UnknownError', message: 'Failed to parse input arguments' };
+        }
+        return JSON.stringify({ ok: true, parsed: JSON.parse(args[1]) });
+      },
+    };
+
+    installModelContextExecuteToolAdapter(crossRealmHost);
+    await expect(crossRealmHost.executeTool('ui_navigate', { path: '/journal' })).resolves.toEqual({
+      ok: true,
+      parsed: { path: '/journal' },
+    });
+    expect(calls).toBe(2);
+
+    // ZodError whose message mentions "Expected string" must NOT trigger retries
+    const zodExecute = vi.fn(async (..._args: unknown[]) => {
+      const err = new Error('Expected string, received undefined');
+      err.name = 'ZodError';
+      throw err;
+    });
+    const zodHost = {
+      __isBrowserMcpServer: true,
+      getTools: async () => [reg],
+      executeTool: zodExecute,
+    };
+    installModelContextExecuteToolAdapter(zodHost);
+    await expect(zodHost.executeTool('ui_navigate', {})).rejects.toThrow('Expected string');
+    expect(zodExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates cached HOST_CALL_MODE and re-probes when a host later rejects with a protocol error (WW-259)', async () => {
+    const reg = makeRegisteredTool('ui_navigate');
+    let requireStringArgs = false;
+    const rawExecute = vi.fn(async (...args: unknown[]) => {
+      if (!requireStringArgs) {
+        if (typeof args[1] !== 'object' || args[1] === null) {
+          throw new TypeError('expected object');
+        }
+        return JSON.stringify({ mode: 'object', input: args[1] });
+      }
+      if (typeof args[1] !== 'string') {
+        throw new DOMException('Failed to parse input arguments', 'UnknownError');
+      }
+      return JSON.stringify({ mode: 'string', input: JSON.parse(args[1]) });
+    });
+    const host = {
+      __isBrowserMcpServer: true,
+      getTools: async () => [reg],
+      executeTool: rawExecute,
+    };
+
+    installModelContextExecuteToolAdapter(host);
+    // Call 1 caches 'descriptor-object'
+    await expect(host.executeTool('ui_navigate', { path: '/journal' })).resolves.toEqual({
+      mode: 'object',
+      input: { path: '/journal' },
+    });
+
+    // Backing switches to Blink string-arg mode -> cached mode fails -> invalidates & re-probes 'descriptor-string'
+    requireStringArgs = true;
+    await expect(host.executeTool('ui_navigate', { path: '/notes' })).resolves.toEqual({
+      mode: 'string',
+      input: { path: '/notes' },
+    });
+    // Subsequent call uses newly cached 'descriptor-string' directly
+    const callsBefore = rawExecute.mock.calls.length;
+    await expect(host.executeTool('ui_navigate', { path: '/notebooks' })).resolves.toEqual({
+      mode: 'string',
+      input: { path: '/notebooks' },
+    });
+    expect(rawExecute.mock.calls.length).toBe(callsBefore + 1);
+  });
+
+  it('adapts native-only Navigator.prototype.modelContext when document.modelContext is absent (WW-259)', async () => {
+    const nativeEntry = makeNativeToolEntry('ui_navigate');
+    const { mc: protoNativeMc } = makeNativeChromiumHost([nativeEntry]);
+    const navProto = {};
+    Object.defineProperty(navProto, 'modelContext', {
+      configurable: true,
+      enumerable: true,
+      get: () => protoNativeMc,
+    });
+    const fakeNav = Object.create(navProto) as Navigator & {
+      modelContext?: {
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+        callTool?: (...args: unknown[]) => Promise<unknown>;
+      };
+      modelContextTesting?: {
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+      };
+    };
+    const fakeDoc = {} as unknown as Document;
+
+    installModelContextBridge({ document: fakeDoc, navigator: fakeNav });
+
+    await expect(fakeNav.modelContext!.executeTool('ui_navigate', { path: '/journal' })).resolves.toEqual({
+      nativeTool: 'ui_navigate',
+      parsed: { path: '/journal' },
+    });
+    await expect(
+      fakeNav.modelContextTesting!.executeTool({ name: 'ui_navigate', arguments: { path: '/notes' } }),
+    ).resolves.toEqual({
+      nativeTool: 'ui_navigate',
+      parsed: { path: '/notes' },
+    });
+  });
+
+  it('automatically adapts post-bootstrap replacements of document.modelContext on next navigator.modelContext read (WW-259)', async () => {
+    const initialHost = makeBrowserMcpHost([makeRegisteredTool('ui_preferences')]);
+    const fakeDoc: { modelContext: unknown } = { modelContext: initialHost.mc };
+    const fakeNav = {} as Navigator & {
+      modelContext?: { executeTool: (...args: unknown[]) => Promise<unknown> };
+    };
+
+    installModelContextBridge({ document: fakeDoc as unknown as Document, navigator: fakeNav });
+
+    // Replace document.modelContext AFTER bootstrap with an unwrapped native Chromium host
+    const replacementHost = makeNativeChromiumHost([makeNativeToolEntry('ui_navigate')]);
+    fakeDoc.modelContext = replacementHost.mc;
+
+    await expect(
+      fakeNav.modelContext!.executeTool({ name: 'ui_navigate', input: { href: 'https://wod.wiki/efforts' } }),
+    ).resolves.toEqual({
+      nativeTool: 'ui_navigate',
+      parsed: { path: '/efforts' },
+    });
+  });
+
+  it('falls back to a cached Proxy preserving this === rawHost when host.executeTool is non-configurable (WW-259)', async () => {
+    const rawHost: Record<string, unknown> = {
+      getTools: async function (this: unknown) {
+        if (this !== rawHost) throw new TypeError('Illegal invocation');
+        return [makeNativeToolEntry('ui_navigate')];
+      },
+    };
+    Object.defineProperty(rawHost, 'executeTool', {
+      configurable: false,
+      writable: false,
+      value: async function (this: unknown, toolName: unknown, inputJson: unknown) {
+        if (this !== rawHost) throw new TypeError('Illegal invocation');
+        if (typeof toolName !== 'string' || typeof inputJson !== 'string') {
+          throw new DOMException('Failed to parse input arguments', 'UnknownError');
+        }
+        return JSON.stringify({ ok: true, toolName, parsed: JSON.parse(inputJson) });
+      },
+    });
+    Object.seal(rawHost);
+
+    const adapted1 = installModelContextExecuteToolAdapter(rawHost) as {
+      getTools: () => Promise<unknown[]>;
+      executeTool: (...args: unknown[]) => Promise<unknown>;
+      callTool: (...args: unknown[]) => Promise<unknown>;
+    };
+    const adapted2 = installModelContextExecuteToolAdapter(rawHost);
+    expect(adapted1).not.toBe(rawHost);
+    expect(adapted2).toBe(adapted1);
+
+    await expect(adapted1.getTools()).resolves.toHaveLength(1);
+    await expect(adapted1.executeTool('ui_navigate', { path: '/journal' })).resolves.toEqual({
+      ok: true,
+      toolName: 'ui_navigate',
+      parsed: { path: '/journal' },
+    });
+    await expect(
+      adapted1.callTool({ name: 'ui_navigate', arguments: { href: 'https://wod.wiki/notes' } }),
+    ).resolves.toEqual({
+      ok: true,
+      toolName: 'ui_navigate',
+      parsed: { path: '/notes' },
+    });
+  });
 });

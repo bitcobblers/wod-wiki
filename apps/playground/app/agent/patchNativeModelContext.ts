@@ -1,5 +1,6 @@
-const PATCHED_MODEL_CONTEXT = Symbol('wodPatchedNativeModelContext');
+const PATCHED_HOSTS = new WeakSet<object>();
 const RAW_NATIVE_TOOL_DESCRIPTOR = new WeakMap<object, unknown>();
+const HOST_NATIVE_TOOLS = new WeakMap<object, Map<string, unknown>>();
 
 const WEBIDL_TOOL_KEYS = [
   'name',
@@ -26,7 +27,6 @@ interface NativeToolEntry {
 interface ModelContextWithGetTools {
   __isBrowserMcpServer?: boolean;
   getTools?: () => Promise<NativeToolEntry[]> | NativeToolEntry[];
-  [PATCHED_MODEL_CONTEXT]?: boolean;
 }
 
 const FALLBACK_INPUT_SCHEMA = { type: 'object', properties: {} };
@@ -61,18 +61,99 @@ function normalizeNativeToolEntry(rawTool: NativeToolEntry): NativeToolEntry {
 }
 
 /**
- * Unwrap a schema-normalized native tool entry back to its authentic WebIDL
- * `RegisteredToolDeprecated` platform object so Chromium's native `executeTool`
- * brand check passes (WW-259).
+ * Unwrap a schema-normalized (or shallow-cloned) native tool entry back to its
+ * authentic WebIDL `RegisteredToolDeprecated` platform object so Chromium's
+ * native `executeTool` brand check passes (WW-259).
  */
-export function unwrapNativeToolDescriptor<T>(descriptor: T): T {
+export function unwrapNativeToolDescriptor<T>(
+  descriptor: T,
+  host?: unknown,
+  toolName?: string,
+): T {
+  let resolvedName = toolName;
   if (typeof descriptor === 'object' && descriptor !== null) {
     const raw = RAW_NATIVE_TOOL_DESCRIPTOR.get(descriptor);
     if (raw !== undefined) {
       return raw as T;
     }
+    if (resolvedName === undefined) {
+      const candidateName = (descriptor as { name?: unknown }).name;
+      if (typeof candidateName === 'string' && candidateName.length > 0) {
+        resolvedName = candidateName;
+      }
+    }
+  }
+  if (typeof host === 'object' && host !== null && resolvedName) {
+    const byName = HOST_NATIVE_TOOLS.get(host)?.get(resolvedName);
+    if (byName !== undefined) {
+      return byName as T;
+    }
   }
   return descriptor;
+}
+
+/**
+ * Idempotently wrap any native (non-`BrowserMcpServer`) `ModelContext` host's
+ * `getTools()` so stringified `inputSchema` values parse to plain objects while
+ * recording every authentic raw native tool entry (even when `inputSchema` is
+ * already an object) for `unwrapNativeToolDescriptor` recovery (WW-241, WW-259).
+ */
+export function patchNativeModelContextHost(mc: unknown): boolean {
+  if (typeof mc !== 'object' || mc === null) return false;
+  const host = mc as ModelContextWithGetTools;
+  if (host.__isBrowserMcpServer === true) return false;
+  if (typeof host.getTools !== 'function') return false;
+  if (PATCHED_HOSTS.has(host)) return false;
+
+  const originalGetTools = host.getTools.bind(host);
+  const wrappedGetTools = async (): Promise<NativeToolEntry[]> => {
+    const tools = await originalGetTools();
+    if (!Array.isArray(tools)) return [];
+    let hostMap = HOST_NATIVE_TOOLS.get(host);
+    if (!hostMap) {
+      hostMap = new Map<string, unknown>();
+      HOST_NATIVE_TOOLS.set(host, hostMap);
+    } else {
+      hostMap.clear();
+    }
+    return tools.map((tool) => {
+      if (!tool || typeof tool !== 'object') return tool;
+      const toolName = tool.name;
+      if (typeof toolName === 'string' && toolName.length > 0) {
+        hostMap.set(toolName, tool);
+      }
+      if (
+        typeof tool.inputSchema !== 'string' &&
+        typeof tool.inputSchema === 'object' &&
+        tool.inputSchema !== null &&
+        !Array.isArray(tool.inputSchema)
+      ) {
+        return tool;
+      }
+      return normalizeNativeToolEntry(tool);
+    });
+  };
+
+  try {
+    Object.defineProperty(host, 'getTools', {
+      configurable: true,
+      writable: true,
+      value: wrappedGetTools,
+    });
+  } catch {
+    try {
+      host.getTools = wrappedGetTools;
+    } catch {
+      return false;
+    }
+  }
+
+  if (host.getTools !== wrappedGetTools) {
+    return false;
+  }
+
+  PATCHED_HOSTS.add(host);
+  return true;
 }
 
 /**
@@ -83,29 +164,14 @@ export function unwrapNativeToolDescriptor<T>(descriptor: T): T {
  *
  * Wrap a native `document.modelContext.getTools()` before `@mcp-b/global` runs
  * so stringified schemas are parsed into plain objects while preserving WebIDL
- * prototype getters and a WeakMap back-reference to the authentic native tool.
+ * prototype getters and back-references to the authentic native tool.
  */
-export function patchNativeModelContext(doc: Document | undefined = typeof document !== 'undefined' ? document : undefined): boolean {
+export function patchNativeModelContext(
+  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
+): boolean {
   if (!doc) return false;
   const mc = (doc as Document & { modelContext?: ModelContextWithGetTools }).modelContext;
-  if (!mc || mc.__isBrowserMcpServer === true) return false;
-  if (typeof mc.getTools !== 'function') return false;
-  if (mc[PATCHED_MODEL_CONTEXT]) return false;
-
-  const originalGetTools = mc.getTools.bind(mc);
-  mc.getTools = async () => {
-    const tools = await originalGetTools();
-    if (!Array.isArray(tools)) return [];
-    return tools.map((tool) => {
-      if (!tool || typeof tool !== 'object') return tool;
-      if (typeof tool.inputSchema !== 'string' && typeof tool.inputSchema === 'object' && tool.inputSchema !== null && !Array.isArray(tool.inputSchema)) {
-        return tool;
-      }
-      return normalizeNativeToolEntry(tool);
-    });
-  };
-  mc[PATCHED_MODEL_CONTEXT] = true;
-  return true;
+  return patchNativeModelContextHost(mc);
 }
 
 if (typeof document !== 'undefined') {
