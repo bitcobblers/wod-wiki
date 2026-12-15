@@ -1,0 +1,162 @@
+name: Build & Release – Prod
+
+# Production release pipeline triggered when the `prod` tag is pushed/advanced
+# (by wod-wiki/deploy after `main` E2E passes) or via manual workflow_dispatch:
+#   Slug (semver vMAJOR.MINOR.<run_number>)
+#     → [ Build Verify (packages-dist) | Build Playground (playground-dist, no S3) ]
+#     → Publish (npm @bitcobblers/* + GitHub Pages https://wod.wiki)
+#     → Create Release (vX.Y.Z tag + GitHub Release -> Helios Swarm deploy)
+
+on:
+  push:
+    tags: ["prod"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  slug:
+    name: Slug
+    runs-on: ubuntu-22.04
+    if: github.server_url == 'https://github.com'
+    outputs:
+      slug: ${{ steps.slug.outputs.slug }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set prod slug
+        id: slug
+        run: echo "slug=prod" >> "$GITHUB_OUTPUT"
+
+      - name: Compute next release version (conventional commits)
+        id: version
+        run: |
+          LATEST_TAG=$(git for-each-ref refs/tags \
+            --sort=-v:refname \
+            --format '%(refname:short)' \
+            | grep -E '^v?[0-9]+\.[0-9]+(\.[0-9]+)?$' \
+            | head -1)
+
+          if [ -n "$LATEST_TAG" ]; then
+            BASE="${LATEST_TAG#v}"
+            COMMITS=$(git log "${LATEST_TAG}..HEAD" --format="%s%n%b")
+          else
+            BASE=$(node -p "require('./package.json').version")
+            COMMITS=$(git log --format="%s%n%b")
+          fi
+
+          MAJOR=$(echo "$BASE" | cut -d. -f1)
+          MINOR=$(echo "$BASE" | cut -d. -f2)
+
+          BUMP="patch"
+          if echo "$COMMITS" | grep -qE "^(breaking[:(]|BREAKING CHANGE:)" || \
+             echo "$COMMITS" | grep -qiE "^[a-z]+(\([^)]*\))?!:"; then
+            BUMP="major"
+          elif echo "$COMMITS" | grep -qiE "^(feature[:(]|feat[:(])"; then
+            BUMP="minor"
+          fi
+
+          if [ "$BUMP" = "major" ]; then
+            MAJOR=$((MAJOR + 1)); MINOR=0
+          elif [ "$BUMP" = "minor" ]; then
+            MINOR=$((MINOR + 1))
+          fi
+
+          VERSION="${MAJOR}.${MINOR}.${{ github.run_number }}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+  build-verify:
+    name: Build Verify (packages-dist)
+    if: github.server_url == 'https://github.com'
+    needs: [slug]
+    uses: ./.github/workflows/_verify.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.slug.outputs.version }}
+      upload-packages-dist: true
+
+  build-prod-playground:
+    name: Build Playground (prod bundle)
+    if: github.server_url == 'https://github.com'
+    needs: [slug]
+    uses: ./.github/workflows/_deploy-playground.yml
+    secrets: inherit
+    with:
+      slug: ${{ needs.slug.outputs.slug }}
+      version: ${{ needs.slug.outputs.version }}
+      upload-dist: true
+      include-receiver: true
+      sync-s3: false
+
+  publish:
+    name: Publish (npm + GitHub Pages)
+    if: github.server_url == 'https://github.com'
+    needs: [slug, build-verify, build-prod-playground]
+    uses: ./.github/workflows/_publish.yml
+    secrets: inherit
+
+  create-release:
+    name: Create Release
+    runs-on: ubuntu-22.04
+    if: github.server_url == 'https://github.com'
+    needs: [slug, publish]
+    permissions:
+      contents: write
+    steps:
+      - name: Create or update GitHub release and tag
+        uses: actions/github-script@v9
+        with:
+          retries: 3
+          script: |
+            const tag = '${{ needs.slug.outputs.tag }}';
+            const sha = context.sha;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            try {
+              const ref = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
+              if (ref.data.object.sha !== sha) {
+                core.setFailed(`Tag ${tag} already exists at ${ref.data.object.sha}; refusing to move it.`);
+                return;
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha });
+            }
+
+            try {
+              const existing = await github.rest.repos.getReleaseByTag({ owner, repo, tag });
+              await github.rest.repos.updateRelease({
+                owner, repo, release_id: existing.data.id, target_commitish: sha,
+                name: tag, draft: false, prerelease: false,
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.repos.createRelease({
+                owner, repo, tag_name: tag, target_commitish: sha, name: tag,
+                generate_release_notes: true, draft: false, prerelease: false,
+              });
+            }
+
+      - name: Write release summary
+        run: |
+          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
+          ## Production release pipeline
+
+          - Version: \`${{ needs.slug.outputs.version }}\` (\`${{ needs.slug.outputs.tag }}\`)
+          - Commit: \`${{ github.sha }}\`
+          - Pages URL: ${{ needs.publish.outputs.page-url }}
+          - Storybook preview: https://main.story.wod.wiki
+          EOF

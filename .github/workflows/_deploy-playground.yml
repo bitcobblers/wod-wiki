@@ -34,6 +34,11 @@ on:
         required: false
         type: boolean
         default: true
+      sync-s3:
+        description: Sync built dist to AWS S3 preview bucket and invalidate CloudFront
+        required: false
+        type: boolean
+        default: true
     outputs:
       bundle-hash:
         value: ${{ jobs.deploy-playground.outputs.bundle-hash }}
@@ -109,6 +114,7 @@ jobs:
           retention-days: 7
 
       - name: Sync playground to S3
+        if: inputs.sync-s3
         env:
           INCLUDE_RECEIVER: ${{ inputs.include-receiver }}
         run: |
@@ -133,6 +139,7 @@ jobs:
             --exclude "assets" --exclude "assets/*"
 
       - name: Invalidate CloudFront (best-effort)
+        if: inputs.sync-s3
         continue-on-error: true
         run: |
           set -uo pipefail
