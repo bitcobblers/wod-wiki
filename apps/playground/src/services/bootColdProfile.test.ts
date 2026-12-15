@@ -269,6 +269,11 @@ describe('WW-036 Cold-profile boot scan budget & indexed read facade', () => {
     // Cold ensureNotebooks seeds custom landing + starter without getAllNotes()
     await nbService.ensureNotebooks();
     expect(await service.getNote(CUSTOM_NOTEBOOK_ID)).toBeDefined();
+    const { localCivilDateKey } = await import('@bitcobblers/wod-wiki-engine');
+    const seededStarters = await nbService.listNotes(CUSTOM_NOTEBOOK_ID);
+    expect(seededStarters).toHaveLength(1);
+    const todayKey = localCivilDateKey(seededStarters[0]!.createdAt);
+    expect(await service.getNoteIdsForJournalDate(todayKey)).toContain(seededStarters[0]!.id);
 
     // getAll discovers landings + linked notebooks without getAllNotes()
     const allUser = await nbService.getAll();
@@ -301,7 +306,10 @@ describe('WW-036 Cold-profile boot scan budget & indexed read facade', () => {
     expect(resolveNotebookDisplayTitle('journal')).toBe('Training Log');
 
     expect(overrideGetAllCalls).toBe(0);
-    expect(getBootScanMetrics().fullNotesScans).toBe(0);
+    const scanMetrics = getBootScanMetrics();
+    expect(scanMetrics.fullNotesScans).toBe(0);
+    expect(scanMetrics.fullPageScans).toBe(0);
+    expect(scanMetrics.fullPageNotesScans).toBe(0);
   });
 
   it('resolveTodayCandidateNotes resolves today notes with exact noteCivilDay parity and zero full notes/page/page_notes scans', async () => {

@@ -11,6 +11,7 @@ import { EditorDialog, WqlComposer } from '@bitcobblers/wod-wiki-ui'
 import { effortToDocument, tagRecordToDocument } from '@bitcobblers/wod-wiki-lang'
 import {
   isSystemReadOnlyNotebook,
+  isUserVisibleNotebookTarget,
   notebookSlugFromId,
   resolveNoteOwnership,
   type Note,
@@ -391,8 +392,8 @@ export function CreateJournalNoteDialog({
               nb =>
                 nb.notebookId !== 'notebook/journal' &&
                 nb.slug !== 'journal' &&
-                !isSystemReadOnlyNotebook(nb.notebookId ?? nb.id ?? nb.slug) &&
-                !isSystemReadOnlyNotebook(nb.slug) &&
+                isUserVisibleNotebookTarget(nb.notebookId ?? nb.id ?? nb.slug) &&
+                isUserVisibleNotebookTarget(nb.slug) &&
                 nb.origin !== 'feed',
             ),
           )

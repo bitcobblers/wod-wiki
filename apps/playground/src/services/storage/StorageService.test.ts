@@ -590,3 +590,60 @@ describe('StorageService empty/inverted IDBKeyRange guards (WW-274)', () => {
     }
   });
 });
+
+describe('StorageService.getNoteIdsForJournalDate journal-member fallback (WW-278)', () => {
+  it('returns dated type:note journal members without page_notes while excluding non-journal dated notes', async () => {
+    const service = new StorageService(new InMemoryStorage());
+    const dateKey = '2026-12-15';
+    const dayMs = new Date(2026, 11, 15, 10, 30, 0, 0).getTime();
+
+    await service.saveNote(
+      makeNote({
+        id: 'starter-workout',
+        title: 'My Workout',
+        type: 'note',
+        date: dayMs,
+        createdAt: dayMs,
+        notebookId: 'notebook/custom',
+        notebookIds: ['notebook/journal', 'notebook/custom'],
+      }),
+    );
+    await service.saveNote(
+      makeNote({
+        id: 'primary-journal-note',
+        title: 'Primary Journal Note',
+        type: 'note',
+        date: dayMs,
+        createdAt: dayMs,
+        notebookId: 'notebook/journal',
+      }),
+    );
+    await service.saveNote(
+      makeNote({
+        id: 'open-prep-only',
+        title: 'Open Prep Note',
+        type: 'note',
+        date: dayMs,
+        createdAt: dayMs,
+        notebookId: 'notebook/open-prep',
+        notebookIds: ['notebook/open-prep'],
+      }),
+    );
+    await service.saveNote(
+      makeNote({
+        id: 'feed-note',
+        title: 'Feed Note',
+        type: 'note',
+        date: dayMs,
+        createdAt: dayMs,
+        notebookId: 'notebook/crossfit-girls',
+        notebookIds: ['notebook/crossfit-girls'],
+        seedOrigin: 'seed',
+      }),
+    );
+
+    const ids = await service.getNoteIdsForJournalDate(dateKey);
+    expect(ids.sort()).toEqual(['primary-journal-note', 'starter-workout']);
+  });
+});
+
