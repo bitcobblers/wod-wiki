@@ -18,7 +18,24 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SEED_BROADCAST_CHANNEL, seedMetaKey } from '@/types/seed';
 import { subscribeSyncActivity } from '@/services/syncActivity';
 import { markBootMilestone } from '@/services/bootDiagnostics';
-import { adoptFeedProvenance, adoptLegacyFeedCheckpoints, adoptNotebookVocabulary, defaultFeedSources, isFeedImportEnabled, isFeedSourceSynced, readFeedCoverage, runBootFeedSync, SEED_CLAIM_TTL_MS, subscribeFeedUpdates, type FeedSyncDeps, type FeedSyncOutcome, type FeedSyncProgress } from './feedSync';
+import {
+  adoptFeedProvenance,
+  adoptLegacyFeedCheckpoints,
+  adoptNotebookVocabulary,
+  defaultFeedSources,
+  isFeedImportEnabled,
+  isFeedSourceSynced,
+  MIGRATION_FEED_PROVENANCE_KEY,
+  MIGRATION_NOTEBOOK_VOCAB_KEY,
+  readFeedCoverage,
+  runBootFeedSync,
+  SEED_CLAIM_TTL_MS,
+  subscribeFeedUpdates,
+  type FeedSyncDeps,
+  type FeedSyncOutcome,
+  type FeedSyncProgress,
+} from './feedSync';
+import type { FeedImportStorage } from './FeedImportStorage';
 import { mainThreadFeedImportStorage } from './feedStorageDefault';
 import {
   getFeedOfflinePolicy,
@@ -362,30 +379,62 @@ async function hasUnimportedAutoSyncFeed(
   return false;
 }
 
+/**
+ * Detect a brand-new, completely empty profile database (zero notes and zero
+ * meta rows) before hydration or sync writes to `meta`. Lets cold boots skip
+ * legacy migration sweeps that have nothing to migrate (WW-036).
+ */
+export async function isEmptyColdDatabase(
+  storage: Pick<FeedImportStorage, 'storageInstance'>,
+): Promise<boolean> {
+  const instance = storage.storageInstance;
+  if (!instance) return false;
+  try {
+    const [noteCount, metaCount] = await Promise.all([
+      instance.readonly('notes').count(),
+      instance.readonly('meta').count(),
+    ]);
+    return noteCount === 0 && metaCount === 0;
+  } catch {
+    return false;
+  }
+}
+
 async function runFeedBootstrap(deps: FeedSyncDeps): Promise<void> {
   const onProgress = (event: FeedSyncProgress): void => {
     markFeedSyncProgress(event);
     deps.onProgress?.(event);
   };
   const storage = deps.storage ?? mainThreadFeedImportStorage();
+  const emptyColdDb = await isEmptyColdDatabase(storage);
   if (storage.storageInstance) {
     await hydrateFeedStateFromStorage(storage.storageInstance)
       .catch((err) => console.error('[feedSync] registry hydration failed', err));
   }
   const all = deps.sources ?? defaultFeedSources();
-  // Pre-feed-unit per-notebook checkpoints fold into their feed's checkpoint
-  // first: the subscription migration below probes feed checkpoints, and the
-  // Retired collection/feed wire identities fold into the notebook
-  // vocabulary BEFORE any checkpoint adoption or sync: the migration
-  // renames chunk keys in place, and the legacy adoption below reads them.
-  await adoptNotebookVocabulary(deps)
-    .catch((err) => console.error('[feedSync] notebook vocabulary migration failed', err));
-  // folded records are what make an already-imported feed read as imported.
-  await adoptLegacyFeedCheckpoints(deps)
-    .catch((err) => console.error('[feedSync] checkpoint adoption failed', err));
-  // Prior imported feeds become subscriptions (explicit on/off wins).
-  await migrateFeedSubscriptions(all, storage)
-    .catch((err) => console.error('[feedSync] subscription migration failed', err));
+  if (emptyColdDb) {
+    if (storage.putMeta) {
+      const completedAt = Date.now();
+      await Promise.all([
+        storage.putMeta({ key: MIGRATION_NOTEBOOK_VOCAB_KEY, done: true, completedAt }).catch(() => undefined),
+        storage.putMeta({ key: MIGRATION_FEED_PROVENANCE_KEY, done: true, completedAt }).catch(() => undefined),
+      ]);
+    }
+  } else {
+    // Pre-feed-unit per-notebook checkpoints fold into their feed's checkpoint
+    // first: the subscription migration below probes feed checkpoints, and the
+    // Retired collection/feed wire identities fold into the notebook
+    // vocabulary BEFORE any checkpoint adoption or sync: the migration
+    // renames chunk keys in place, and the legacy adoption below reads them.
+    await adoptNotebookVocabulary(deps)
+      .catch((err) => console.error('[feedSync] notebook vocabulary migration failed', err));
+    // folded records are what make an already-imported feed read as imported.
+    await adoptLegacyFeedCheckpoints(deps)
+      .catch((err) => console.error('[feedSync] checkpoint adoption failed', err));
+    // Prior imported feeds become subscriptions (explicit on/off wins).
+    await migrateFeedSubscriptions(all, storage)
+      .catch((err) => console.error('[feedSync] subscription migration failed', err));
+  }
   ensurePlaygroundDefaultSubscriptions(all);
   let coreMeta;
   try {
@@ -403,12 +452,14 @@ async function runFeedBootstrap(deps: FeedSyncDeps): Promise<void> {
   } else {
     markFeedSyncSettled('current');
   }
-  // Notes imported before the feed stamp existed carry only the seed-side
-  // stamps: the checkpoints say which feed delivered them, so the repair
-  // needs no republication. It runs AFTER the gate decision — the first
-  // paint never waits for it.
-  await adoptFeedProvenance(deps)
-    .catch((err) => console.error('[feedSync] feed provenance repair failed', err));
+  if (!emptyColdDb) {
+    // Notes imported before the feed stamp existed carry only the seed-side
+    // stamps: the checkpoints say which feed delivered them, so the repair
+    // needs no republication. It runs AFTER the gate decision — the first
+    // paint never waits for it.
+    await adoptFeedProvenance(deps)
+      .catch((err) => console.error('[feedSync] feed provenance repair failed', err));
+  }
   if (fresh) {
     try {
       const outcome = await runBootFeedSync({

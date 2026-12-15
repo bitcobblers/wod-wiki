@@ -39,7 +39,20 @@ import {
   fieldSourceId,
   notifyFieldCatalogChanged,
 } from '@/services/catalog/fieldCatalog';
+import { recordBootStoreScan } from '@/services/bootDiagnostics';
 const NOTE_BLOCK_OPTIONS = { registeredWidgets: KNOWN_SECTION_WIDGETS };
+
+function formatLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function makeBoundKeyRange(lower: IDBValidKey, upper: IDBValidKey): IDBKeyRange | undefined {
+  if (typeof IDBKeyRange === 'undefined') return undefined;
+  return IDBKeyRange.bound(lower, upper);
+}
 
 const CATALOG_MUTATION_STORES: StoreName[] = ['field_catalog', 'field_sources', 'field_values'];
 
@@ -224,7 +237,18 @@ export class StorageService implements NotePersistenceStorage {
   }
 
   async getAllNotes(): Promise<Note[]> {
+    recordBootStoreScan('notes', 'StorageService.getAllNotes');
     return this.storage.readonly('notes').getAll();
+  }
+
+  /** Indexed primary-key prefix lookup (`notes` store key range). */
+  async getNotesByIdPrefix(prefix: string): Promise<Note[]> {
+    const range = makeBoundKeyRange(prefix, `${prefix}\uffff`);
+    if (range) {
+      return this.storage.readonly('notes').getAll(range);
+    }
+    const all = await this.storage.readonly('notes').getAll();
+    return all.filter((note) => note.id.startsWith(prefix));
   }
 
   /** Indexed lookup of notes carrying an explicit `Note.type` (`by-type` index). */
@@ -305,15 +329,66 @@ export class StorageService implements NotePersistenceStorage {
 
   async getNotesByIds(ids: readonly string[]): Promise<Note[]> {
     if (ids.length === 0) return [];
+    const uniqueIds = [...new Set(ids)];
     return this.storage.transaction(['notes'], 'readonly', async (tx) => {
-      const notes = tx.readonly('notes');
-      const out: Note[] = [];
-      for (const id of ids) {
-        const note = await notes.get(id);
-        if (note) out.push(note);
-      }
-      return out;
+      const rows = await tx.readonly('notes').getMany(uniqueIds);
+      return rows.filter((note): note is Note => note !== undefined);
     });
+  }
+
+  /** Indexed local YYYY-MM-DD keys for journal calendar dots (`notes.by-type('journal')` + `notebook_links.by-notebook('notebook/journal')`). */
+  async getJournalEntryDates(): Promise<Set<string>> {
+    const wanted = 'notebook/journal';
+    const [journalNotes, links] = await Promise.all([
+      this.getNotesByType('journal'),
+      this.storage.readonly('notebook_links').getAllFromIndex('by-notebook', wanted).catch(() => []),
+    ]);
+    const byId = new Map<string, Note>();
+    for (const note of journalNotes) {
+      if (note.notebookId === wanted || note.notebookIds?.includes(wanted)) {
+        byId.set(note.id, note);
+      }
+    }
+    const missingIds: string[] = [];
+    for (const link of links) {
+      if (link.targetKind !== 'note') continue;
+      if (!byId.has(link.noteId)) missingIds.push(link.noteId);
+    }
+    if (missingIds.length > 0) {
+      const linkedNotes = await this.getNotesByIds(missingIds);
+      for (const note of linkedNotes) {
+        if (note.notebookId === wanted || note.notebookIds?.includes(wanted)) {
+          byId.set(note.id, note);
+        }
+      }
+    }
+    const keys = new Set<string>();
+    for (const note of byId.values()) {
+      if (note.date !== undefined) {
+        keys.add(formatLocalDateKey(new Date(note.date)));
+      }
+    }
+    return keys;
+  }
+
+  /** Indexed local YYYY-MM-DD keys for a notebook's calendar dots (`notebook_links.by-notebook`). */
+  async getNotebookEntryDates(slug: string): Promise<Set<string>> {
+    const wanted = slug.startsWith('notebook/') ? slug : `notebook/${slug}`;
+    if (wanted === 'notebook/journal') return this.getJournalEntryDates();
+    const links = await this.storage
+      .readonly('notebook_links')
+      .getAllFromIndex('by-notebook', wanted)
+      .catch(() => []);
+    const noteIds = [...new Set(links.filter((l) => l.targetKind === 'note').map((l) => l.noteId))];
+    if (noteIds.length === 0) return new Set();
+    const notes = await this.getNotesByIds(noteIds);
+    const keys = new Set<string>();
+    for (const note of notes) {
+      if (note.date === undefined) continue;
+      if (note.notebookId !== wanted && !note.notebookIds?.includes(wanted)) continue;
+      keys.add(formatLocalDateKey(new Date(note.date)));
+    }
+    return keys;
   }
 
   /** Hydrate note metadata through one remote plan or one local transaction. */
@@ -515,7 +590,17 @@ export class StorageService implements NotePersistenceStorage {
   }
 
   async getAllPages(): Promise<Page[]> {
+    recordBootStoreScan('page', 'StorageService.getAllPages');
     return this.storage.readonly('page').getAll();
+  }
+
+  async getPagesByDateRange(startDate: string, endDate: string): Promise<Page[]> {
+    const range = makeBoundKeyRange(startDate, endDate);
+    if (range) {
+      return this.storage.readonly('page').getAllFromIndex('by-date', range);
+    }
+    const all = await this.getAllPages();
+    return all.filter((p) => p.date !== undefined && p.date >= startDate && p.date <= endDate);
   }
 
   async getPageByDate(date: string): Promise<Page | undefined> {
@@ -538,6 +623,7 @@ export class StorageService implements NotePersistenceStorage {
   // ---------------------------------------------------------------------------
 
   async getAllPageNotes(): Promise<PageNote[]> {
+    recordBootStoreScan('page_notes', 'StorageService.getAllPageNotes');
     return this.storage.readonly('page_notes').getAll();
   }
 
@@ -1427,6 +1513,7 @@ export class StorageService implements NotePersistenceStorage {
   // ---------------------------------------------------------------------------
 
   async getSeedContent(): Promise<Array<{ path: string; raw: string }>> {
+    recordBootStoreScan('notes', 'StorageService.getSeedContent');
     const notes = await this.storage.readonly('notes').getAll();
     return notes.filter(note => note.seedOrigin === 'seed' && note.sourcePath)
       .map(note => ({ path: note.sourcePath!, raw: note.rawContent }));

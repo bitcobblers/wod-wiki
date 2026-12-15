@@ -36,10 +36,11 @@ import {
   type ExecutionContext,
 } from '@bitcobblers/wod-wiki-wql';
 import { toStoredOutputStatement } from '@bitcobblers/wod-wiki-lang';
-import type { IOutputStatement } from '@bitcobblers/wod-wiki-core';
+import type { IOutputStatement, Note } from '@bitcobblers/wod-wiki-core';
+import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import { useActiveRunStore } from '@/stores/activeRunStore';
 import { getAppEffortRegistry, hydrateAppEffortRegistry } from '@/services/effortRegistry';
-import { storageService, storage } from '@/services/storage';
+import { storageService, storage, type StorageService } from '@/services/storage';
 import { mergeCustomOverridesIntoList } from '@/services/db/mergeCustomOverrides';
 import { playgroundFeedCatalogStore } from '@/services/feed/feedCatalog';
 import { isNotebookSubscribed } from '@/services/feed/feedSubscriptions';
@@ -132,38 +133,93 @@ function noteCivilDay(
   return civilDateOf(note.date ?? note.createdAt, timeZone);
 }
 
+export async function resolveTodayCandidateNotes(
+  today: string,
+  start: number,
+  end: number,
+  timeZone: string,
+  deps: { storageService: StorageService; storage: IStorage } = { storageService, storage },
+): Promise<Note[]> {
+  const { storageService: svc, storage: store } = deps;
+  const [dateRangeNotes, todayPages, scheduleItems] = await Promise.all([
+    svc.getNotesByDateRange(start, end, { endExclusive: true }),
+    store.readonly('page').getAllFromIndex('by-date', today).catch(() => []),
+    store.readonly('schedule_items').getAllFromIndex('by-date', today).catch(() => []),
+  ]);
+  const todayPage = todayPages[0];
+
+  const todayPageLinks = todayPage
+    ? await store.readonly('page_notes').getAllFromIndex('by-page', todayPage.id).catch(() => [])
+    : [];
+
+  const scheduledTodayNoteIds = new Set(scheduleItems.map((item) => item.noteId));
+  const byId = new Map<string, Note>();
+  for (const note of dateRangeNotes) byId.set(note.id, note);
+
+  const missingIds = new Set<string>();
+  for (const link of todayPageLinks) {
+    if (!byId.has(link.noteId)) missingIds.add(link.noteId);
+  }
+  for (const noteId of scheduledTodayNoteIds) {
+    if (!byId.has(noteId)) missingIds.add(noteId);
+  }
+  if (missingIds.size > 0) {
+    const extraNotes = await svc.getNotesByIds([...missingIds]);
+    for (const note of extraNotes) byId.set(note.id, note);
+  }
+
+  const candidateIds = [...byId.keys()];
+  if (candidateIds.length === 0) return [];
+
+  const allCandidateLinkGroups = await store
+    .readonly('page_notes')
+    .getAllFromIndexMany('by-note', candidateIds)
+    .catch(() => []);
+  const linksByNote = new Map<string, Array<{ pageId: string; position?: number; createdAt: number }>>();
+  const referencedPageIds = new Set<string>();
+  for (const group of allCandidateLinkGroups) {
+    for (const link of group) {
+      referencedPageIds.add(link.pageId);
+      const list = linksByNote.get(link.noteId);
+      if (list) list.push(link);
+      else linksByNote.set(link.noteId, [link]);
+    }
+  }
+
+  const pages = new Map<string, { date?: string } | undefined>();
+  if (todayPage) pages.set(todayPage.id, todayPage);
+  const missingPageIds = [...referencedPageIds].filter((id) => !pages.has(id));
+  if (missingPageIds.length > 0) {
+    const fetchedPages = await store.readonly('page').getMany(missingPageIds).catch(() => []);
+    for (const page of fetchedPages) {
+      if (page) pages.set(page.id, page);
+    }
+  }
+
+  const todays: Note[] = [];
+  for (const note of byId.values()) {
+    if (
+      scheduledTodayNoteIds.has(note.id) ||
+      noteCivilDay(note, linksByNote.get(note.id) ?? [], pages, timeZone) === today
+    ) {
+      todays.push(note);
+    }
+  }
+  return todays;
+}
+
 async function populatePageSources(ctx: ExecutionContext, gen: number): Promise<void> {
   const today = civilDateOf(ctx.instant, ctx.timeZone);
   const start = zonedStartOfDay(today, ctx.timeZone);
   const end = zonedStartOfDay(civilDateAdd(today, 1), ctx.timeZone);
 
-  const [rangeEvents, allNotes, allLinks, allPages, allScheduleItems] = await Promise.all([
+  const [rangeEvents, todays] = await Promise.all([
     storageService.getEventsByTimeRange(start, end),
-    storageService.getAllNotes(),
-    storageService.getAllPageNotes(),
-    storageService.getAllPages(),
-    storage.readonly('schedule_items').getAllFromIndex('by-date', today).catch(() => []),
+    resolveTodayCandidateNotes(today, start, end, ctx.timeZone),
   ]);
   // The store's window query treats the end as inclusive — the civil day
   // is the half-open [local midnight, next local midnight).
   const events = rangeEvents.filter((e) => e.timestamp >= start && e.timestamp < end);
-
-  const pages = new Map(allPages.map(page => [page.id, page]));
-  const scheduledTodayNoteIds = new Set(allScheduleItems.map(item => item.noteId));
-
-  const linksByNote = new Map<string, Array<{ pageId: string; position?: number; createdAt: number }>>();
-  for (const link of allLinks) {
-    const links = linksByNote.get(link.noteId);
-    if (links) links.push(link);
-    else linksByNote.set(link.noteId, [link]);
-  }
-
-  const todays: typeof allNotes = [];
-  for (const note of allNotes) {
-    if (scheduledTodayNoteIds.has(note.id) || noteCivilDay(note, linksByNote.get(note.id) ?? [], pages, ctx.timeZone) === today) {
-      todays.push(note);
-    }
-  }
 
   // A newer page context superseded this population — never let an older
   // snapshot overwrite the registry or release the gate.

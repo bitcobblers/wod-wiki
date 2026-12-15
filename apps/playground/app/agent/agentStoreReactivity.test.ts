@@ -80,4 +80,18 @@ describe('handleAgentStoresMutated (WW-250)', () => {
     expect(reconcileNotebookTitles).not.toHaveBeenCalled();
     expect(notifyNotebooks).toHaveBeenCalledTimes(1);
   });
+
+  it('uses getNotesByIdPrefix("notebook/") by default instead of full getAllNotes scan (WW-036)', async () => {
+    const { storageService } = await import('@/services/storage');
+    const getAllSpy = vi.spyOn(storageService, 'getAllNotes');
+    const prefixSpy = vi.spyOn(storageService, 'getNotesByIdPrefix').mockResolvedValue(sampleNotes);
+    try {
+      await handleAgentStoresMutated(['notes']);
+      expect(prefixSpy).toHaveBeenCalledWith('notebook/');
+      expect(getAllSpy).not.toHaveBeenCalled();
+    } finally {
+      getAllSpy.mockRestore();
+      prefixSpy.mockRestore();
+    }
+  });
 });

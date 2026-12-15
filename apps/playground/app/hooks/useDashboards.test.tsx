@@ -182,4 +182,35 @@ describe('useDashboardSource bounded resolution & slow-load escalation (WW-001)'
       pendingList.resolve([]);
     }
   });
+
+  it('WW-036: resolves dashboards via single getNotesByType read without useSeedContent, notePersistence.listNotes, or getAllNotes', async () => {
+    const useDashboardsMod = await import('./useDashboards');
+    const partitionDashboardNotes = (
+      useDashboardsMod as unknown as {
+        partitionDashboardNotes: (notes: readonly unknown[]) => {
+          vault: Array<{ slug: string }>;
+          prebuilt: Array<{ slug: string }>;
+        };
+      }
+    ).partitionDashboardNotes;
+    expect(typeof partitionDashboardNotes).toBe('function');
+
+    const getNotesByTypeSpy = spyOn(storageModule.storageService, 'getNotesByType');
+    const listNotesSpy = spyOn(persistenceModule.notePersistence, 'listNotes');
+    const useSeedContentSpy = spyOn(seedContentModule, 'useSeedContent');
+
+    const { result } = renderHook(() => useDashboardsMod.useDashboardList());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.items.map((i) => i.slug)).toEqual(['benchmark-pr-board']);
+    expect(getNotesByTypeSpy).toHaveBeenCalledTimes(1);
+    expect(listNotesSpy).toHaveBeenCalledTimes(0);
+    expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
+    expect(getAllNotesCalls).toBe(0);
+  });
 });

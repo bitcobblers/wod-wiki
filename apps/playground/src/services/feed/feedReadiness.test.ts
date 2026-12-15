@@ -17,6 +17,7 @@ import {
   useFeedLibraryMissing,
   getFeedSyncProgress,
   isBootImportPending,
+  isEmptyColdDatabase,
   markFeedFirstPaint,
   markFeedSyncProgress,
   markFeedSyncSettled,
@@ -519,5 +520,73 @@ describe('feedReadiness', () => {
       resetStorageForTesting();
       await rawStorage.close();
     }
+  });
+
+  it('WW-036: skips legacy migration sweeps and stamps migration markers on a fresh empty DB while preserving cold readiness gate', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+
+    const storage = new InMemoryFeedStorage();
+    expect(await isEmptyColdDatabase(storage)).toBe(true);
+
+    let vocabCalls = 0;
+    let provenanceCalls = 0;
+    const origVocab = storage.migrateNotebookVocabulary.bind(storage);
+    const origProv = storage.backfillFeedProvenance.bind(storage);
+    storage.migrateNotebookVocabulary = async () => {
+      vocabCalls++;
+      return origVocab();
+    };
+    storage.backfillFeedProvenance = async () => {
+      provenanceCalls++;
+      return origProv();
+    };
+
+    const coreSrc = fixture([compileSeedRow('markdown/canvas/a.md', '# A')], 1, 'canvas');
+    const sources: FeedSourceSpec[] = [
+      { source: coreSrc, id: 'core', label: 'Core', url: 'https://feed.test/core/', embeddedVersion: 1 },
+    ];
+
+    await startFeedBootstrap({ sources, storage, isEnabled: () => true });
+
+    expect(vocabCalls).toBe(0);
+    expect(provenanceCalls).toBe(0);
+    expect(await storage.getMeta<{ done?: boolean }>('migration:notebookVocabulary:v1')).toMatchObject({ done: true });
+    expect(await storage.getMeta<{ done?: boolean }>('migration:feedProvenance:v1')).toMatchObject({ done: true });
+    expect(getFeedReadiness()).toBe('ready');
+    expect(isBootImportPending()).toBe(false);
+  });
+
+  it('WW-036: runs full legacy migration chain when database is non-empty', async () => {
+    localStorage.clear();
+    resetFeedSubscriptionsForTest();
+
+    const storage = new InMemoryFeedStorage();
+    await storage.putSeedMeta({ ...emptySeedMeta(seedMetaKey('core')), seedVersion: 1, builtAt: new Date(1).toISOString() });
+    expect(await isEmptyColdDatabase(storage)).toBe(false);
+
+    let vocabCalls = 0;
+    let provenanceCalls = 0;
+    const origVocab = storage.migrateNotebookVocabulary.bind(storage);
+    const origProv = storage.backfillFeedProvenance.bind(storage);
+    storage.migrateNotebookVocabulary = async () => {
+      vocabCalls++;
+      return origVocab();
+    };
+    storage.backfillFeedProvenance = async () => {
+      provenanceCalls++;
+      return origProv();
+    };
+
+    const coreSrc = fixture([compileSeedRow('markdown/canvas/a.md', '# A')], 1, 'canvas');
+    const sources: FeedSourceSpec[] = [
+      { source: coreSrc, id: 'core', label: 'Core', url: 'https://feed.test/core/', embeddedVersion: 1 },
+    ];
+
+    await startFeedBootstrap({ sources, storage, isEnabled: () => true });
+
+    expect(vocabCalls).toBe(1);
+    expect(provenanceCalls).toBe(1);
+    expect(getFeedReadiness()).toBe('ready');
   });
 });

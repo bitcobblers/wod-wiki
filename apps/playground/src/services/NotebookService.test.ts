@@ -154,6 +154,14 @@ describe('NotebookService (notes-store backed)', () => {
 
     it('getAll includes user notebooks that have notes even if the landing note was lost', async () => {
         await saved({ id: 'w-orphan', title: 'Orphan Note', notebookId: 'notebook/orphan-gym' });
+        await store.storage.readwrite('notebook_links').put({
+            id: 'notebook/orphan-gym::note::w-orphan',
+            notebookId: 'notebook/orphan-gym',
+            targetKind: 'note',
+            targetId: 'w-orphan',
+            noteId: 'w-orphan',
+            createdAt: 1,
+        });
         const all = await service.getAll();
         expect(all.some(nb => nb.slug === 'orphan-gym')).toBe(true);
         const allNotebooks = await service.getAllNotebooks();
