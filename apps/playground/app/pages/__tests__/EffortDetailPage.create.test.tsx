@@ -2,17 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { normalizeMarkdownOrBareScript } from '@bitcobblers/wod-wiki-engine/agent';
+import { WodOverlayHost, resetToastDedupeForTests } from '@bitcobblers/wod-wiki-ui/primitives';
 import { TEST_IDS } from '@/lib/testIds';
 import * as toastModule from '@/hooks/use-toast';
 import { renderWithPlaygroundHost, type PlaygroundRenderResult } from '@/testing/host';
 import { ensureEditableBodyLine } from '../../hooks/usePropertyNote';
 import { EffortDetailPage } from '../EffortDetailPage';
 
-describe('EffortDetailPage — create mode persistence & body prose preservation (WW-090, WW-020, WW-270)', () => {
+describe('EffortDetailPage — create mode persistence & body prose preservation (WW-090, WW-020, WW-270, WW-276)', () => {
   let host: PlaygroundRenderResult | null = null;
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    toastModule.dismissToast();
+    resetToastDedupeForTests();
     cleanup();
     if (host) {
       await host.cleanup();
@@ -199,4 +202,181 @@ describe('EffortDetailPage — create mode persistence & body prose preservation
     const withBody = '---\nslug: ok\n---\n\nBody text.';
     expect(ensureEditableBodyLine(withBody)).toBe(withBody);
   });
+
+  it('WW-270: clears the Save failed alert after recovering from a missing-id draft and navigating to /effort/qa-persist-draft', async () => {
+    const slug = 'qa-persist-draft';
+    const rejectedDraft = [
+      '---',
+      `slug: ${slug}`,
+      'label: QA Persist Draft',
+      'aliases: []',
+      'baseAttributes:',
+      '  met: 6',
+      'registrySource: user',
+      '---',
+      '',
+      'Persisted draft body.',
+    ].join('\n');
+    const validDraft = [
+      '---',
+      `id: effort-user-${slug}`,
+      `slug: ${slug}`,
+      'label: QA Persist Draft',
+      'aliases: []',
+      'baseAttributes:',
+      '  met: 6',
+      'registrySource: user',
+      '---',
+      '',
+      'Persisted draft body.',
+    ].join('\n');
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <WodOverlayHost />
+        <EffortDetailPage />
+      </>,
+      {
+        route: '/effort/new',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    const createBtn = await screen.findByTestId('effort-create-btn');
+    const cmContent = host.rendered.container.querySelector('.cm-content') as HTMLElement;
+    const view = EditorView.findFromDOM(cmContent)!;
+
+    // 1. Submit rejected draft missing `id` -> alert region renders Save failed
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: rejectedDraft },
+    });
+    fireEvent.click(createBtn);
+
+    await waitFor(() => {
+      const alert = screen.queryByRole('alert');
+      expect(alert?.textContent).toContain('Save failed');
+      expect(alert?.textContent).toContain('stable `id`');
+    });
+    expect(host.getLocation().pathname).toBe('/effort/new');
+
+    // 2. Restore `id` and submit -> navigates to /effort/qa-persist-draft and clears Save failed alert
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: validDraft },
+    });
+    fireEvent.click(createBtn);
+
+    await waitFor(() => {
+      expect(host!.getLocation().pathname).toBe(`/effort/${slug}`);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/Save failed/i)).toBeNull();
+      expect(document.querySelector('[data-ui-sdk-announcer="assertive"]')?.textContent?.trim() ?? '').toBe('');
+      expect(document.querySelector('[data-slot="toast-list"]')?.children.length ?? 0).toBe(0);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR).textContent).toContain('Persisted draft body.');
+    });
+  });
+
+  it('WW-270: clicking Cancel on /effort/new dismisses an active Save failed alert', async () => {
+    host = await renderWithPlaygroundHost(
+      <>
+        <WodOverlayHost />
+        <EffortDetailPage />
+      </>,
+      {
+        route: '/effort/new',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    const createBtn = await screen.findByTestId('effort-create-btn');
+    const cmContent = host.rendered.container.querySelector('.cm-content') as HTMLElement;
+    const view = EditorView.findFromDOM(cmContent)!;
+
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: '---\nslug: qa-cancel-alert\nlabel: QA Cancel Alert\nbaseAttributes:\n  met: 6\n---\n',
+      },
+    });
+    fireEvent.click(createBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')?.textContent).toContain('Save failed');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Save failed/i)).toBeNull();
+      expect(document.querySelector('[data-ui-sdk-announcer="assertive"]')?.textContent?.trim() ?? '').toBe('');
+      expect(document.querySelector('[data-slot="toast-list"]')?.children.length ?? 0).toBe(0);
+    });
+  });
+
+  it('WW-276: frontmatter-only effort renders an editable, focusable body line below CM6 Properties and persists typed body prose', async () => {
+    const slug = 'qa-empty-body';
+    const frontmatterOnly = [
+      '---',
+      `id: effort-user-${slug}`,
+      `slug: ${slug}`,
+      'label: QA Empty Body',
+      'aliases: []',
+      'baseAttributes:',
+      '  met: 6',
+      'registrySource: user',
+      '---',
+    ].join('\n');
+
+    host = await renderWithPlaygroundHost(
+      <>
+        <WodOverlayHost />
+        <EffortDetailPage />
+      </>,
+      {
+        route: '/effort/new',
+        routePath: '/effort/:slug',
+      },
+    );
+
+    const createBtn = await screen.findByTestId('effort-create-btn');
+    const createContent = host.rendered.container.querySelector('.cm-content') as HTMLElement;
+    const createView = EditorView.findFromDOM(createContent)!;
+
+    createView.dispatch({
+      changes: { from: 0, to: createView.state.doc.length, insert: frontmatterOnly },
+    });
+    fireEvent.click(createBtn);
+
+    await waitFor(() => {
+      expect(host!.getLocation().pathname).toBe(`/effort/${slug}`);
+    });
+
+    const editorContainer = await screen.findByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR);
+    await waitFor(() => {
+      const contentEl = editorContainer.querySelector('.cm-content') as HTMLElement | null;
+      expect(contentEl).not.toBeNull();
+      expect(contentEl?.getAttribute('contenteditable')).toBe('true');
+      expect(editorContainer.querySelector('.cm-frontmatter-preview')).not.toBeNull();
+    });
+
+    const contentEl = editorContainer.querySelector('.cm-content') as HTMLElement;
+    const detailView = EditorView.findFromDOM(contentEl)!;
+    expect(detailView.state.readOnly).toBe(false);
+    expect(detailView.state.doc.toString().endsWith('\n\n')).toBe(true);
+
+    // Focusing the editor body rescues caret out of frontmatter onto the trailing editable line
+    contentEl.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
+    expect(detailView.state.selection.main.head).toBe(detailView.state.doc.length);
+
+    // Typing at the rescued caret appends body prose cleanly without corrupting YAML
+    const insertAt = detailView.state.selection.main.head;
+    detailView.dispatch({
+      changes: { from: insertAt, insert: 'Typed empty-body cues' },
+      selection: { anchor: insertAt + 'Typed empty-body cues'.length },
+    });
+    expect(detailView.state.doc.toString()).toContain('---\n\nTyped empty-body cues');
+  });
 });
+

@@ -597,4 +597,97 @@ describe('Candidate 03 — Scoped Property Note Override Inheritance & Publish P
 
     await storage.close();
   });
+
+  it('WW-270/WW-276: resolveScopedPropertyCatalog preserves canonical owning note rawContent for user-owned efforts and equipment in global-first and notebook-first modes', async () => {
+    const storage = createRealSqlStorage();
+
+    const rawEffort = [
+      '---',
+      'id: effort-user-qa-empty-body',
+      'slug: qa-empty-body',
+      'label: QA Empty Body',
+      'registrySource: user',
+      'customNoteMeta: keep-verbatim',
+      'baseAttributes:',
+      '  met: 6.5',
+      '---',
+      '',
+    ].join('\n');
+
+    const rawEquipment = [
+      '---',
+      'type: equipment',
+      'id: equipment-user-qa-sled',
+      'slug: qa-sled',
+      'label: QA Sled',
+      'registrySource: user',
+      'customEquipmentMeta: preserve-me',
+      '---',
+      '',
+    ].join('\n');
+
+    await storage.readwrite('notes').put({
+      id: 'effort/qa-empty-body',
+      title: 'QA Empty Body',
+      rawContent: rawEffort,
+      type: 'effort',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1000,
+      seedOrigin: 'user',
+    } satisfies Note);
+    await storage.readwrite('efforts').put({
+      id: 'effort-user-qa-empty-body',
+      slug: 'qa-empty-body',
+      label: 'QA Empty Body',
+      aliases: [],
+      baseAttributes: { met: 6.5 },
+      registrySource: 'user',
+      ownerNoteId: 'effort/qa-empty-body',
+      sourceId: 'efforts',
+    });
+
+    await storage.readwrite('notes').put({
+      id: 'equipment/qa-sled',
+      title: 'QA Sled',
+      rawContent: rawEquipment,
+      type: 'equipment',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1000,
+      seedOrigin: 'user',
+    } satisfies Note);
+    await storage.readwrite('equipment').put({
+      id: 'equipment-user-qa-sled',
+      slug: 'qa-sled',
+      label: 'QA Sled',
+      aliases: [],
+      registrySource: 'user',
+      ownerNoteId: 'equipment/qa-sled',
+      sourceId: 'equipment',
+    });
+
+    for (const mode of ['global-first', 'notebook-first'] as const) {
+      const resolved = await resolveScopedPropertyCatalog(storage, {
+        notebookId: 'notebook/training',
+        mode,
+      });
+
+      const effortLayers = resolved.layersByKey.get('effort:qa-empty-body') ?? [];
+      expect(effortLayers).toHaveLength(1);
+      expect(effortLayers[0]!.readOnly).toBe(false);
+      expect(effortLayers[0]!.rawContent).toBe(rawEffort);
+      expect(effortLayers[0]!.rawContent).toContain('id: effort-user-qa-empty-body');
+      expect(effortLayers[0]!.rawContent).toContain('customNoteMeta: keep-verbatim');
+
+      const eqLayers = resolved.layersByKey.get('equipment:qa-sled') ?? [];
+      expect(eqLayers).toHaveLength(1);
+      expect(eqLayers[0]!.readOnly).toBe(false);
+      expect(eqLayers[0]!.rawContent).toBe(rawEquipment);
+      expect(eqLayers[0]!.rawContent).toContain('id: equipment-user-qa-sled');
+      expect(eqLayers[0]!.rawContent).toContain('customEquipmentMeta: preserve-me');
+    }
+
+    await storage.close();
+  });
 });

@@ -213,4 +213,90 @@ describe('useDashboardSource bounded resolution & slow-load escalation (WW-001)'
     expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(getAllNotesCalls).toBe(0);
   });
+
+  it('WW-036 Slice 2: invalidateSeedContent refreshes useDashboardList via getNotesByType without triggering getSeedContent', async () => {
+    const useDashboardsMod = await import('./useDashboards');
+    const getSeedContentSpy = spyOn(storageModule.storageService, 'getSeedContent').mockResolvedValue([]);
+    const getNotesByTypeSpy = spyOn(storageModule.storageService, 'getNotesByType');
+
+    const { result } = renderHook(() => useDashboardsMod.useDashboardList());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.items.map((i) => i.slug)).toEqual(['benchmark-pr-board']);
+    expect(getNotesByTypeSpy).toHaveBeenCalledTimes(1);
+
+    await testStorage.saveNote({
+      id: 'seed-dash-2',
+      title: 'Recovery & Readiness',
+      rawContent: '---\ndashboard: true\ntitle: Recovery & Readiness\n---\n# Recovery & Readiness\n',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 2,
+      type: 'dashboard',
+      seedOrigin: 'seed',
+      sourcePath: 'markdown/dashboards/recovery-readiness.md',
+    });
+
+    await act(async () => {
+      seedContentModule.invalidateSeedContent();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.items.map((i) => i.slug).sort()).toEqual([
+      'benchmark-pr-board',
+      'recovery-readiness',
+    ]);
+    expect(getNotesByTypeSpy).toHaveBeenCalledTimes(2);
+    expect(getSeedContentSpy).toHaveBeenCalledTimes(0);
+    expect(getAllNotesCalls).toBe(0);
+  });
+
+  it('WW-036 Slice 2: usePrebuiltDashboardSeeds loads via getNotesByType and refreshes on invalidateSeedContent with 0 getSeedContent calls', async () => {
+    const { usePrebuiltDashboardSeeds } = await import('../services/dashboardNotes');
+    const getSeedContentSpy = spyOn(storageModule.storageService, 'getSeedContent').mockResolvedValue([]);
+    const getNotesByTypeSpy = spyOn(storageModule.storageService, 'getNotesByType');
+
+    const { result } = renderHook(() => usePrebuiltDashboardSeeds());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.map((s) => s.slug)).toEqual(['benchmark-pr-board']);
+    expect(getNotesByTypeSpy).toHaveBeenCalledTimes(1);
+
+    await testStorage.saveNote({
+      id: 'seed-dash-3',
+      title: 'Conditioning Trends',
+      rawContent: '---\ndashboard: true\ntitle: Conditioning Trends\n---\n# Conditioning Trends\n',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 3,
+      type: 'dashboard',
+      seedOrigin: 'seed',
+      sourcePath: 'markdown/dashboards/conditioning-trends.md',
+    });
+
+    await act(async () => {
+      seedContentModule.invalidateSeedContent();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.map((s) => s.slug).sort()).toEqual([
+      'benchmark-pr-board',
+      'conditioning-trends',
+    ]);
+    expect(getNotesByTypeSpy).toHaveBeenCalledTimes(2);
+    expect(getSeedContentSpy).toHaveBeenCalledTimes(0);
+    expect(getAllNotesCalls).toBe(0);
+  });
 });
+
+

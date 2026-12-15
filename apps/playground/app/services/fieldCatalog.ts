@@ -134,15 +134,15 @@ export function startFieldCatalogBackfill(storageInstance: IStorage = storage): 
 
             let anyChanged = false;
 
-            // 1. Backfill notes frontmatter contributions in bounded chunks
-            const allNotes = (await storageInstance.readonly('notes').getAll())
-                .sort((a, b) => a.id.localeCompare(b.id));
-            const remainingNotes = cursor.notes
-                ? allNotes.filter((n) => n.id > cursor.notes!)
-                : allNotes;
-
-            for (let i = 0; i < remainingNotes.length; i += BACKFILL_CHUNK_SIZE) {
-                const chunk = remainingNotes.slice(i, i + BACKFILL_CHUNK_SIZE);
+            // 1. Backfill notes frontmatter contributions in bounded key-range chunks
+            while (true) {
+                const range = cursor.notes
+                    ? (typeof IDBKeyRange !== 'undefined'
+                        ? IDBKeyRange.lowerBound(cursor.notes, true)
+                        : ({ lower: cursor.notes, lowerOpen: true } as unknown as IDBKeyRange))
+                    : undefined;
+                const chunk = await storageInstance.readonly('notes').getAll(range, BACKFILL_CHUNK_SIZE);
+                if (chunk.length === 0) break;
                 await storageInstance.transaction(
                     ['field_catalog', 'field_sources', 'field_values', 'field_catalog_meta'],
                     'readwrite',
@@ -166,6 +166,7 @@ export function startFieldCatalogBackfill(storageInstance: IStorage = storage): 
                         });
                     },
                 );
+                if (chunk.length < BACKFILL_CHUNK_SIZE) break;
             }
 
             // 2. Backfill persisted events grouped by resultId in bounded chunks

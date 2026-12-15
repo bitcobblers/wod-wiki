@@ -179,6 +179,16 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
   // WW-035: slugs we already re-hydrated the registry for — one storage-backed
   // refresh per slug miss, never a refresh loop.
   const refreshedForSlug = useRef<string | null>(null);
+  const activeErrorToastRef = useRef<(() => void) | null>(null);
+  const dismissActiveErrorToast = useCallback(() => {
+    activeErrorToastRef.current?.();
+    activeErrorToastRef.current = null;
+  }, []);
+  const cancelSaveRef = useRef<() => void>(() => {});
+
+  useEffect(() => () => {
+    dismissActiveErrorToast();
+  }, [dismissActiveErrorToast]);
 
   const { isSettling, settlementTick } = useColdRouteResolution();
   const isSettlingRef = useRef(isSettling);
@@ -197,6 +207,8 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       return;
     }
     if (!slug) {
+      cancelSaveRef.current();
+      dismissActiveErrorToast();
       loadedSlug.current = undefined;
       autoClonedFromSlug.current = null;
       setItem(null);
@@ -211,6 +223,8 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     const slugChanged = loadedSlug.current !== slug;
     loadedSlug.current = slug;
     if (slugChanged) {
+      cancelSaveRef.current();
+      dismissActiveErrorToast();
       autoClonedFromSlug.current = null;
     } else if (autoClonedFromSlug.current === slug) {
       // Auto-clone committed `<slug>-custom`; wait for the route effect to
@@ -287,15 +301,20 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     return () => {
       cancelled = true;
     };
-  }, [kind, slug, isReady, revision, settlementTick, isSettling, resolveDirect, resolveByAlias, toDocument, refresh]);
+  }, [kind, slug, isReady, revision, settlementTick, isSettling, resolveDirect, resolveByAlias, toDocument, refresh, dismissActiveErrorToast]);
 
   const handleSave = useCallback(
     async (value: string): Promise<T | null> => {
       if (kind === 'effort' && !slug && !item) return null;
+      dismissActiveErrorToast();
 
       const { item: parsed, errors } = fromDocument(value, item ?? undefined);
       if (errors.length > 0) {
-        toast({ title: 'Invalid YAML', description: errors.join('\n'), variant: 'destructive' });
+        activeErrorToastRef.current = toast({
+          title: 'Invalid YAML',
+          description: errors.join('\n'),
+          variant: 'destructive',
+        }).dismiss;
         throw new Error(errors.join('\n'));
       }
 
@@ -340,6 +359,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
           parsed.ownerNoteId = savedOverride.ownerNoteId;
           parsed.sourceId = targetNotebookId;
           setItem(parsed);
+          dismissActiveErrorToast();
           await refresh();
           return parsed;
         }
@@ -356,18 +376,19 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
         });
         committedNote.current = { id: saved.id, revision: saved.sourceRevision };
         setItem(parsed);
+        dismissActiveErrorToast();
         await refresh();
         return parsed;
       } catch (err) {
-        toast({
+        activeErrorToastRef.current = toast({
           title: 'Save failed',
           description: err instanceof Error ? err.message : `Failed to save ${kind}.`,
           variant: 'destructive',
-        });
+        }).dismiss;
         throw err;
       }
     },
-    [kind, slug, item, fromDocument, refresh],
+    [kind, slug, item, fromDocument, refresh, dismissActiveErrorToast],
   );
 
   const { onChange, onLineChange, onBlur, flush, cancel } = useEditorSave({
@@ -375,6 +396,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       await handleSave(value);
     },
   });
+  cancelSaveRef.current = cancel;
   const setDocument = useCallback(
     (value: string) => {
       setDocumentState(value);
@@ -389,6 +411,7 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
     const target = kind === 'effort' ? (item?.slug ?? slug) : item?.slug;
     if (!target) return;
     cancel();
+    dismissActiveErrorToast();
     try {
       const stored =
         kind === 'effort'
@@ -407,14 +430,14 @@ export function useRegistryPropertyNote<T extends RegistryEntityBase>(
       setItem(null);
       await refresh();
     } catch (err) {
-      toast({
+      activeErrorToastRef.current = toast({
         title: 'Delete failed',
         description: err instanceof Error ? err.message : `Failed to delete ${kind}.`,
         variant: 'destructive',
-      });
+      }).dismiss;
       throw err;
     }
-  }, [kind, item, slug, cancel, refresh]);
+  }, [kind, item, slug, cancel, dismissActiveErrorToast, refresh]);
 
   const cloneForEdit = useCallback(async (): Promise<T | null> => {
     if (!item || item.registrySource !== 'bundled') return null;
@@ -557,6 +580,8 @@ interface UseScopedPropertyLayersInput {
   slug: string | undefined;
   scopedNotebookId?: string | null;
   fallbackRawContent?: string;
+  /** When false, a synthesized fallback layer stays editable (user-owned notes). Defaults to true. */
+  fallbackReadOnly?: boolean;
   storageOverride?: IStorage;
   onMutated?: () => Promise<void> | void;
 }
@@ -586,6 +611,7 @@ export function useScopedPropertyLayers({
   slug,
   scopedNotebookId,
   fallbackRawContent = '',
+  fallbackReadOnly = true,
   storageOverride,
   onMutated,
 }: UseScopedPropertyLayersInput): UseScopedPropertyLayersResult {
@@ -627,20 +653,21 @@ export function useScopedPropertyLayers({
       const shadowed = resolved.shadowedByKey.get(key) ?? [];
 
       if (foundLayers.length === 0 && fallbackRawContent) {
+        const fallbackScope = fallbackReadOnly ? 'notebook/defaults' : GLOBAL_OVERRIDE_SCOPE;
         foundLayers = [
           {
-            tier: 'default',
-            scope: 'notebook/defaults',
+            tier: fallbackReadOnly ? 'default' : 'global',
+            scope: fallbackScope,
             kind,
             slug: cleanSlug,
             label: cleanSlug,
             ownerNoteId: '',
             rawContent: fallbackRawContent,
-            readOnly: true,
+            readOnly: fallbackReadOnly,
             active: true,
           },
         ];
-        win = 'notebook/defaults';
+        win = fallbackScope;
       }
 
       setRulePrecedence(mode);
@@ -663,7 +690,7 @@ export function useScopedPropertyLayers({
     } finally {
       setIsLoading(false);
     }
-  }, [activeStorage, cleanSlug, fallbackRawContent, kind, normalizedNbId]);
+  }, [activeStorage, cleanSlug, fallbackRawContent, fallbackReadOnly, kind, normalizedNbId]);
 
   useEffect(() => {
     preferredScopeRef.current = normalizedNbId;

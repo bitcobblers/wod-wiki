@@ -20,16 +20,14 @@ import {
 } from 'lucide-react';
 import {
   derivePublicationStatusLabel,
-  isPublishableNotebookLanding,
   isSystemReadOnlyNotebook,
-  notebookSlugFromId,
+  projectWritableNotebookTargets,
   resolveNoteOwnership,
-  toNotebookId,
   type Note,
-  type NotebookId,
   type NoteOwnershipInput,
   type NoteOwnershipKind,
   type ResolvedNoteOwnership,
+  type WritableNotebookTarget,
 } from '@bitcobblers/wod-wiki-core';
 import {
   createUserNotebookLanding,
@@ -271,14 +269,10 @@ export function resolveOwnershipPresentation(
   };
 }
 
-export interface WritableNotebookTarget {
-  id: NotebookId;
-  slug: string;
-  name: string;
-}
+export type { WritableNotebookTarget };
 
 /**
- * List writable user notebooks (strictly excluding read-only system & feed notebooks).
+ * List writable user notebooks (strictly excluding hidden & read-only system and feed notebooks).
  */
 export async function listWritableNotebooks(activeStorage: IStorage): Promise<WritableNotebookTarget[]> {
   let notes: Note[];
@@ -287,17 +281,7 @@ export async function listWritableNotebooks(activeStorage: IStorage): Promise<Wr
   } catch {
     notes = [];
   }
-  const byId = new Map<NotebookId, WritableNotebookTarget>();
-  byId.set('notebook/journal', { id: 'notebook/journal', slug: 'journal', name: 'Journal' });
-  byId.set('notebook/custom', { id: 'notebook/custom', slug: 'custom', name: 'My Notes' });
-  for (const n of notes) {
-    if (!isPublishableNotebookLanding(n)) continue;
-    const id = toNotebookId(n.id);
-    const slug = notebookSlugFromId(id);
-    if (isSystemReadOnlyNotebook(id) || isSystemReadOnlyNotebook(slug)) continue;
-    byId.set(id, { id, slug, name: n.title || slug });
-  }
-  return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+  return projectWritableNotebookTargets(notes);
 }
 
 export interface ForkToMyNotesDialogProps {

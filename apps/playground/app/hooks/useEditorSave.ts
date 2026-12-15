@@ -140,6 +140,9 @@ export function useEditorSave<T = string>({
   const cancel = useCallback(() => {
     clearIdle();
     draft.current = null;
+    activeLine.current = null;
+    savedKey.current = null;
+    setError(null);
   }, [clearIdle]);
 
   const hasDirtyDraft = useCallback((): boolean => {

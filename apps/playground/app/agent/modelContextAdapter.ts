@@ -7,19 +7,27 @@
  * - Mirrors `document.modelContext` onto `navigator.modelContext` without touching `Navigator.prototype.modelContext`
  */
 
-import { unwrapNativeToolDescriptor } from './patchNativeModelContext';
+import {
+  isKnownNativeToolDescriptor,
+  patchNativeModelContextHost,
+  unwrapNativeToolDescriptor,
+} from './patchNativeModelContext';
 
 const WRAPPED_EXECUTE_TOOL = Symbol('wodWrappedExecuteTool');
-const WRAPPED_PARITY_MIRROR = Symbol('wodWrappedParityMirror');
-const HOST_CALL_MODE = Symbol('wodModelContextCallMode');
+const HOST_CALL_MODES = new WeakMap<object, HostCallMode>();
+const ADAPTED_HOST_PROXIES = new WeakMap<object, ExecuteToolHost>();
+const ADAPTED_PROXY_SET = new WeakSet<object>();
+const WRAPPED_PARITY_MIRRORS = new WeakSet<object>();
+const PARITY_MIRROR_PROXIES = new WeakMap<object, ExecuteToolHost>();
+const BRIDGE_NAV_GETTERS = new WeakSet<() => unknown>();
+const BRIDGE_TESTING_MIRRORS = new WeakSet<object>();
 
-type HostCallMode = 'descriptor-object' | 'descriptor-string' | 'name-string';
+type HostCallMode = 'descriptor-object' | 'descriptor-string' | 'name-string' | 'name-object';
 
 /** Structural view of the WebMCP ModelContext pieces the adapter touches. */
 interface ExecuteToolHost {
   __isBrowserMcpServer?: boolean;
-  [HOST_CALL_MODE]?: HostCallMode;
-  [WRAPPED_PARITY_MIRROR]?: boolean;
+  native?: unknown;
   getTools?: () => Promise<unknown[]> | unknown[];
   listTools?: () => Promise<unknown[]> | unknown[];
   executeTool(...args: unknown[]): Promise<unknown>;
@@ -28,7 +36,6 @@ interface ExecuteToolHost {
 
 type ExecuteToolFn = ExecuteToolHost['executeTool'];
 type WrappedExecuteTool = ExecuteToolFn & { [WRAPPED_EXECUTE_TOOL]?: boolean };
-type GetToolsFn = () => Promise<unknown[]>;
 
 /** Normalized representation of any WebMCP/MCP `executeTool` invocation. */
 export interface NormalizedToolCall {
@@ -197,19 +204,46 @@ function normalizeMcpToolResult(raw: unknown): unknown {
   }
 }
 
+function isPlatformToolDescriptor(value: unknown): boolean {
+  if (!isToolDescriptorLike(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto !== Object.prototype && proto !== null;
+}
+
+function findMatchingTool(tools: unknown[], name: string): unknown {
+  const registeredMatch = tools.find((t) => isRegisteredToolLike(t) && t.name === name);
+  if (registeredMatch) return registeredMatch;
+  return tools.find((t) => isToolDescriptorLike(t) && t.name === name);
+}
+
 async function resolveDescriptor(
-  getTools: GetToolsFn,
+  host: ExecuteToolHost,
   name: string | undefined,
   fallback: unknown,
 ): Promise<unknown> {
   if (typeof name === 'string') {
-    const tools = await getTools();
-    const registeredMatch = tools.find((t) => isRegisteredToolLike(t) && t.name === name);
-    if (registeredMatch) return registeredMatch;
-    const looseMatch = tools.find((t) => isToolDescriptorLike(t) && t.name === name);
-    if (looseMatch) return looseMatch;
+    if (typeof host.getTools === 'function') {
+      const tools = await host.getTools();
+      if (Array.isArray(tools)) {
+        const match = findMatchingTool(tools, name);
+        if (match) return match;
+      }
+    }
+    if (typeof host.listTools === 'function') {
+      const tools = await host.listTools();
+      if (Array.isArray(tools)) {
+        const match = findMatchingTool(tools, name);
+        if (match) return match;
+      }
+    }
   }
-  if (isRegisteredToolLike(fallback)) return fallback;
+  if (
+    isRegisteredToolLike(fallback) ||
+    isKnownNativeToolDescriptor(fallback) ||
+    isPlatformToolDescriptor(fallback)
+  ) {
+    return fallback;
+  }
   throw new Error(
     typeof name === 'string'
       ? `executeTool: no registered tool named "${name}"`
@@ -217,23 +251,58 @@ async function resolveDescriptor(
   );
 }
 
-function isInvocationProtocolError(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
-  const message = err instanceof Error ? err.message : String(err);
+function getErrorNameAndMessage(err: unknown): { name: string; message: string } {
+  if (typeof err === 'object' && err !== null) {
+    const record = err as { name?: unknown; message?: unknown };
+    const name = typeof record.name === 'string' ? record.name : '';
+    const message = typeof record.message === 'string' ? record.message : String(err);
+    return { name, message };
+  }
+  return { name: '', message: String(err) };
+}
+
+function isDomainValidationError(name: string, message: string): boolean {
   return (
-    /failed to parse input arguments/i.test(message) ||
-    /parameter\s+\d+\s+is\s+not\s+of\s+type/i.test(message)
+    name === 'ZodError' ||
+    /\bZodError\b/i.test(message) ||
+    /unrecognized key/i.test(message) ||
+    /no registered tool named/i.test(message)
   );
 }
 
-function getProbeOrder(descriptor: unknown, nativeDescriptor: unknown): HostCallMode[] {
+function isInvocationProtocolError(err: unknown): boolean {
+  const { name, message } = getErrorNameAndMessage(err);
+  if (isDomainValidationError(name, message)) {
+    return false;
+  }
+  if (err instanceof TypeError || name === 'TypeError') {
+    return true;
+  }
+  return (
+    /failed to parse input arguments/i.test(message) ||
+    /parameter\s+\d+\s+is\s+not\s+of\s+type/i.test(message) ||
+    /arguments required/i.test(message) ||
+    /invalid input arguments/i.test(message) ||
+    /expected.*string/i.test(message) ||
+    /inputObject must be an object/i.test(message)
+  );
+}
+
+function getProbeOrder(
+  host: ExecuteToolHost,
+  descriptor: unknown,
+  nativeDescriptor: unknown,
+): HostCallMode[] {
   if (nativeDescriptor !== descriptor) {
-    return ['descriptor-string', 'name-string', 'descriptor-object'];
+    return ['descriptor-string', 'name-string', 'descriptor-object', 'name-object'];
+  }
+  if (host.__isBrowserMcpServer === true) {
+    return ['descriptor-object', 'descriptor-string', 'name-string', 'name-object'];
   }
   if (isRegisteredToolLike(descriptor)) {
-    return ['descriptor-object', 'name-string', 'descriptor-string'];
+    return ['descriptor-object', 'name-string', 'descriptor-string', 'name-object'];
   }
-  return ['name-string', 'descriptor-string', 'descriptor-object'];
+  return ['name-string', 'descriptor-string', 'descriptor-object', 'name-object'];
 }
 
 async function dispatchOriginalExecuteTool(
@@ -244,7 +313,7 @@ async function dispatchOriginalExecuteTool(
   input: Record<string, unknown>,
   extraArgs: unknown[],
 ): Promise<unknown> {
-  const nativeDescriptor = unwrapNativeToolDescriptor(descriptor);
+  const nativeDescriptor = unwrapNativeToolDescriptor(descriptor, host, toolName);
 
   const invoke = (mode: HostCallMode): Promise<unknown> => {
     switch (mode) {
@@ -254,28 +323,30 @@ async function dispatchOriginalExecuteTool(
         return original.call(host, nativeDescriptor, JSON.stringify(input));
       case 'name-string':
         return original.call(host, toolName, JSON.stringify(input));
+      case 'name-object':
+        return original.call(host, toolName, input, ...extraArgs);
     }
   };
 
-  if (host.__isBrowserMcpServer === true) {
-    return invoke('descriptor-object');
-  }
+  const cachedMode = HOST_CALL_MODES.get(host);
+  const probeOrder = getProbeOrder(host, descriptor, nativeDescriptor);
+  const modes = cachedMode
+    ? [cachedMode, ...probeOrder.filter((mode) => mode !== cachedMode)]
+    : probeOrder;
 
-  const cachedMode = host[HOST_CALL_MODE];
-  if (cachedMode) {
-    return invoke(cachedMode);
-  }
-
-  const modes = getProbeOrder(descriptor, nativeDescriptor);
   for (let i = 0; i < modes.length; i += 1) {
     const mode = modes[i]!;
     try {
       const res = await invoke(mode);
-      host[HOST_CALL_MODE] = mode;
+      HOST_CALL_MODES.set(host, mode);
       return res;
     } catch (err) {
+      const isProtocolErr = isInvocationProtocolError(err);
+      if (mode === cachedMode && isProtocolErr) {
+        HOST_CALL_MODES.delete(host);
+      }
       const isLastMode = i === modes.length - 1;
-      if (isLastMode || !isInvocationProtocolError(err)) {
+      if (isLastMode || !isProtocolErr) {
         throw err;
       }
     }
@@ -284,35 +355,153 @@ async function dispatchOriginalExecuteTool(
   throw new Error(`executeTool: unable to dispatch tool "${toolName}"`);
 }
 
+function tryDefineHostMethod(
+  host: ExecuteToolHost,
+  key: 'executeTool' | 'callTool' | 'getTools' | 'listTools',
+  fn: unknown,
+): boolean {
+  try {
+    Object.defineProperty(host, key, {
+      configurable: true,
+      writable: true,
+      value: fn,
+    });
+    return host[key] === fn;
+  } catch {
+    return false;
+  }
+}
+
+function createHostMethodProxy(
+  host: ExecuteToolHost,
+  overrides: Partial<Record<'executeTool' | 'callTool' | 'getTools' | 'listTools', unknown>>,
+): ExecuteToolHost {
+  const proxyTarget: ExecuteToolHost = {} as ExecuteToolHost;
+  const proxy = new Proxy(proxyTarget, {
+    get(_target, prop) {
+      if (typeof prop === 'string' && prop in overrides) {
+        return overrides[prop as keyof typeof overrides];
+      }
+      const value = Reflect.get(host, prop, host);
+      return typeof value === 'function' ? value.bind(host) : value;
+    },
+    set(_target, prop, value) {
+      return Reflect.set(host, prop, value, host);
+    },
+    has(_target, prop) {
+      return (typeof prop === 'string' && prop in overrides) || Reflect.has(host, prop);
+    },
+    ownKeys() {
+      const keys = new Set<string | symbol>(Reflect.ownKeys(host));
+      for (const key of Object.keys(overrides)) {
+        keys.add(key);
+      }
+      return Array.from(keys);
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      if (typeof prop === 'string' && prop in overrides) {
+        return {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: overrides[prop as keyof typeof overrides],
+        };
+      }
+      const desc = Reflect.getOwnPropertyDescriptor(host, prop);
+      if (!desc) return undefined;
+      return {
+        configurable: true,
+        enumerable: desc.enumerable ?? true,
+        writable: true,
+        value: Reflect.get(host, prop, host),
+      };
+    },
+    getPrototypeOf() {
+      return Reflect.getPrototypeOf(host);
+    },
+  });
+  ADAPTED_PROXY_SET.add(proxy);
+  return proxy;
+}
+
+async function dispatchNamelessDescriptor(
+  host: ExecuteToolHost,
+  original: ExecuteToolFn,
+  descriptor: unknown,
+): Promise<unknown> {
+  const nativeDescriptor = unwrapNativeToolDescriptor(descriptor, host);
+  const cachedMode = HOST_CALL_MODES.get(host);
+  const modes: Array<'descriptor-string' | 'descriptor-object'> =
+    cachedMode === 'descriptor-object'
+      ? ['descriptor-object', 'descriptor-string']
+      : ['descriptor-string', 'descriptor-object'];
+
+  for (let i = 0; i < modes.length; i += 1) {
+    const mode = modes[i]!;
+    try {
+      const res =
+        mode === 'descriptor-string'
+          ? await original.call(host, nativeDescriptor, '{}')
+          : await original.call(host, descriptor, {});
+      HOST_CALL_MODES.set(host, mode);
+      return res;
+    } catch (err) {
+      const isProtocolErr = isInvocationProtocolError(err);
+      if (mode === cachedMode && isProtocolErr) {
+        HOST_CALL_MODES.delete(host);
+      }
+      if (i === modes.length - 1 || !isProtocolErr) {
+        throw err;
+      }
+    }
+  }
+
+  return original.call(host, descriptor, {});
+}
+
 /**
  * Idempotently adapt `host.executeTool` and `host.callTool` for
- * `BrowserMcpServer` (`(descriptor, object)`), native Chromium WebIDL
- * `ModelContext` (`(RegisteredToolDeprecated, jsonString)`), and string-name
- * hosts (`(toolName: string, jsonString)`).
+ * `BrowserMcpServer` (`(descriptor, object)` or Blink-backed string args),
+ * native Chromium WebIDL `ModelContext` (`(RegisteredToolDeprecated, jsonString)`),
+ * and string-name hosts (`(toolName: string, jsonString)`).
+ *
+ * Returns `mc` itself when direct property wrapping succeeds, or a cached
+ * `Proxy` preserving `this === rawHost` when `mc.executeTool` is non-configurable.
  */
-export function installModelContextExecuteToolAdapter(mc: unknown): void {
-  if (typeof mc !== 'object' || mc === null) return;
-  const host = mc as ExecuteToolHost;
+export function installModelContextExecuteToolAdapter<T>(mc: T): T {
+  if (typeof mc !== 'object' || mc === null) return mc;
+  if (ADAPTED_PROXY_SET.has(mc) || BRIDGE_TESTING_MIRRORS.has(mc)) return mc;
+  const host = mc as unknown as ExecuteToolHost;
+  const existingProxy = ADAPTED_HOST_PROXIES.get(host);
+  if (existingProxy) return existingProxy as unknown as T;
+
+  if (!WRAPPED_PARITY_MIRRORS.has(host)) {
+    patchNativeModelContextHost(host);
+    if (host.native) {
+      patchNativeModelContextHost(host.native);
+    }
+  }
+
   const original = host.executeTool;
-  if (typeof original !== 'function') return;
+  if (typeof original !== 'function') return mc;
 
   let dispatchExecute: ExecuteToolFn;
+  let executeDefined: boolean;
+
   if ((original as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL]) {
     dispatchExecute = original;
+    executeDefined = true;
   } else {
-    const getTools: GetToolsFn = async (): Promise<unknown[]> => {
-      if (typeof host.getTools === 'function') return await host.getTools();
-      if (typeof host.listTools === 'function') return await host.listTools();
-      return [];
-    };
-
     const wrapped: ExecuteToolFn = async (...args: unknown[]): Promise<unknown> => {
       const normalized = parseExecuteToolArgs(args);
       if (!normalized.toolName) {
+        if (args.length === 1 && typeof args[0] === 'object' && args[0] !== null) {
+          return normalizeMcpToolResult(await dispatchNamelessDescriptor(host, original, args[0]));
+        }
         return normalizeMcpToolResult(await original.apply(host, args));
       }
       const descriptor = await resolveDescriptor(
-        getTools,
+        host,
         normalized.toolName,
         normalized.descriptorHint,
       );
@@ -328,17 +517,34 @@ export function installModelContextExecuteToolAdapter(mc: unknown): void {
     };
 
     (wrapped as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL] = true;
-    Object.defineProperty(host, 'executeTool', { configurable: true, writable: true, value: wrapped });
+    executeDefined = tryDefineHostMethod(host, 'executeTool', wrapped);
     dispatchExecute = wrapped;
   }
 
   // WW-112: expose MCP `callTool` alias alongside `executeTool` so clients using either verb interoperate.
-  if (typeof host.callTool !== 'function' || !(host.callTool as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL]) {
+  let callToolFn: WrappedExecuteTool;
+  let callDefined: boolean;
+  if (typeof host.callTool === 'function' && (host.callTool as WrappedExecuteTool)[WRAPPED_EXECUTE_TOOL]) {
+    callToolFn = host.callTool as WrappedExecuteTool;
+    callDefined = true;
+  } else {
     const wrappedCallTool: WrappedExecuteTool = async (...args: unknown[]): Promise<unknown> =>
       dispatchExecute.apply(host, args);
     wrappedCallTool[WRAPPED_EXECUTE_TOOL] = true;
-    Object.defineProperty(host, 'callTool', { configurable: true, writable: true, value: wrappedCallTool });
+    callToolFn = wrappedCallTool;
+    callDefined = tryDefineHostMethod(host, 'callTool', wrappedCallTool);
   }
+
+  if (executeDefined && callDefined) {
+    return mc;
+  }
+
+  const proxy = createHostMethodProxy(host, {
+    executeTool: dispatchExecute,
+    callTool: callToolFn,
+  });
+  ADAPTED_HOST_PROXIES.set(host, proxy);
+  return proxy as unknown as T;
 }
 
 function isThenable<T>(value: unknown): value is PromiseLike<T> {
@@ -349,25 +555,18 @@ function isThenable<T>(value: unknown): value is PromiseLike<T> {
   );
 }
 
-function defineHostMethod(host: ExecuteToolHost, key: keyof ExecuteToolHost, fn: unknown): void {
-  try {
-    Object.defineProperty(host, key, {
-      configurable: true,
-      writable: true,
-      value: fn,
-    });
-  } catch {
-    // Ignore non-configurable WebIDL host methods
-  }
-}
-
 /**
  * WW-112: When `navigator.modelContext` is already defined as a distinct object (e.g. an own
  * empty host or non-configurable Chromium realm), wrap its methods so an empty `navMc` (0 tools)
  * mirrors `document.modelContext` live while preserving any explicitly populated distinct `navMc`.
  */
-function installParityMirror(navMc: ExecuteToolHost, getDocMc: () => ExecuteToolHost | undefined): void {
-  if (navMc[WRAPPED_PARITY_MIRROR]) return;
+function installParityMirror(
+  navMc: ExecuteToolHost,
+  getDocMc: () => ExecuteToolHost | undefined,
+): ExecuteToolHost {
+  if (WRAPPED_PARITY_MIRRORS.has(navMc)) return navMc;
+  const cachedProxy = PARITY_MIRROR_PROXIES.get(navMc);
+  if (cachedProxy) return cachedProxy;
 
   const ownGetTools = typeof navMc.getTools === 'function' ? navMc.getTools.bind(navMc) : undefined;
   const ownListTools = typeof navMc.listTools === 'function' ? navMc.listTools.bind(navMc) : undefined;
@@ -377,8 +576,7 @@ function installParityMirror(navMc: ExecuteToolHost, getDocMc: () => ExecuteTool
   const getFallbackDocMc = (): ExecuteToolHost | undefined => {
     const liveDoc = getDocMc();
     if (!liveDoc || liveDoc === navMc) return undefined;
-    installModelContextExecuteToolAdapter(liveDoc);
-    return liveDoc;
+    return installModelContextExecuteToolAdapter(liveDoc);
   };
 
   const readOwnToolsAsync = async (): Promise<unknown[]> => {
@@ -471,11 +669,25 @@ function installParityMirror(navMc: ExecuteToolHost, getDocMc: () => ExecuteTool
   };
   mirroredCallTool[WRAPPED_EXECUTE_TOOL] = true;
 
-  defineHostMethod(navMc, 'getTools', mirroredGetTools);
-  defineHostMethod(navMc, 'listTools', mirroredListTools);
-  defineHostMethod(navMc, 'executeTool', mirroredExecuteTool);
-  defineHostMethod(navMc, 'callTool', mirroredCallTool);
-  navMc[WRAPPED_PARITY_MIRROR] = true;
+  const getOk = tryDefineHostMethod(navMc, 'getTools', mirroredGetTools);
+  const listOk = tryDefineHostMethod(navMc, 'listTools', mirroredListTools);
+  const execOk = tryDefineHostMethod(navMc, 'executeTool', mirroredExecuteTool);
+  const callOk = tryDefineHostMethod(navMc, 'callTool', mirroredCallTool);
+
+  if (getOk && listOk && execOk && callOk) {
+    WRAPPED_PARITY_MIRRORS.add(navMc);
+    return navMc;
+  }
+
+  const proxy = createHostMethodProxy(navMc, {
+    getTools: mirroredGetTools,
+    listTools: mirroredListTools,
+    executeTool: mirroredExecuteTool,
+    callTool: mirroredCallTool,
+  });
+  WRAPPED_PARITY_MIRRORS.add(proxy);
+  PARITY_MIRROR_PROXIES.set(navMc, proxy);
+  return proxy;
 }
 
 async function readToolsFromHost(mc: ExecuteToolHost | undefined, preferList: boolean): Promise<unknown[]> {
@@ -504,102 +716,164 @@ async function readToolsFromHost(mc: ExecuteToolHost | undefined, preferList: bo
 
 /**
  * Mirror `document.modelContext` onto `navigator.modelContext` (shadowing any inherited
- * `Navigator.prototype.modelContext` getter without invoking it, or installing a live
- * method-level parity fallback on own/non-configurable hosts), adapt both hosts, and
- * wire `navigator.modelContextTesting` (`listTools`, `getTools`, `executeTool`, `callTool`).
+ * `Navigator.prototype.modelContext` getter without invoking it, or adapting native-only
+ * `Navigator.prototype.modelContext` when `document.modelContext` is absent), adapt both hosts
+ * including post-bootstrap replacements, and wire `navigator.modelContextTesting`.
  */
 export function installModelContextBridge(env: { document?: Document; navigator?: Navigator }): void {
   const { document: doc, navigator: nav } = env;
   if (!doc || !nav) return;
 
   const docWithMc = doc as Document & { modelContext?: ExecuteToolHost };
+  const navWithMc = nav as Navigator & {
+    modelContext?: ExecuteToolHost;
+    modelContextTesting?: ExecuteToolHost;
+  };
   const docMc = docWithMc.modelContext;
   const ownNavDescriptor = Object.getOwnPropertyDescriptor(nav, 'modelContext');
-  const hasOwnNavMc = Boolean(ownNavDescriptor);
-  let definedNavGetter = false;
+  const hasBridgeNavGetter = Boolean(
+    ownNavDescriptor?.get && BRIDGE_NAV_GETTERS.has(ownNavDescriptor.get),
+  );
+  const hasOwnNavMc = Boolean(ownNavDescriptor) && !hasBridgeNavGetter;
+  let definedNavGetter = hasBridgeNavGetter;
 
-  // Shadow Navigator.prototype.modelContext via an own-property getter without ever reading
-  // the prototype getter (avoids Chrome's deprecation warning and empty prototype object).
-  if (docMc && !hasOwnNavMc) {
+  // Shadow Navigator.prototype.modelContext via a live-adapting own-property getter without ever
+  // reading the prototype getter (avoids Chrome's deprecation warning and empty prototype object).
+  if (docMc && !hasOwnNavMc && !hasBridgeNavGetter) {
+    const bridgeGetter = (): ExecuteToolHost | undefined => {
+      const liveDocMc = docWithMc.modelContext;
+      return liveDocMc ? installModelContextExecuteToolAdapter(liveDocMc) : liveDocMc;
+    };
     try {
       Object.defineProperty(nav, 'modelContext', {
         configurable: true,
         enumerable: true,
-        get: () => docWithMc.modelContext,
+        get: bridgeGetter,
       });
+      BRIDGE_NAV_GETTERS.add(bridgeGetter);
       definedNavGetter = true;
     } catch {
       // Fall through to method-level parity mirror for non-configurable realms
     }
   }
 
-  const shouldInspectNavMc = hasOwnNavMc || (Boolean(docMc) && !definedNavGetter);
-  const navMc = shouldInspectNavMc
-    ? (nav as Navigator & { modelContext?: ExecuteToolHost }).modelContext
-    : undefined;
+  // Only inspect navigator.modelContext when:
+  // - it is an own property (non-bridge),
+  // - shadowing failed for a non-configurable realm, or
+  // - document.modelContext is absent (native-only Navigator.prototype.modelContext).
+  const shouldInspectNavMc = hasOwnNavMc || !definedNavGetter;
+  const navMc = shouldInspectNavMc ? navWithMc.modelContext : undefined;
 
-  installModelContextExecuteToolAdapter(docMc);
-  if (navMc && navMc !== docMc) {
-    installModelContextExecuteToolAdapter(navMc);
-    installParityMirror(navMc, () => docWithMc.modelContext);
+  if (docMc) {
+    installModelContextExecuteToolAdapter(docMc);
   }
 
-  const hasOwnNavTesting = Boolean(Object.getOwnPropertyDescriptor(nav, 'modelContextTesting'));
-  if ((navMc || docMc) && !hasOwnNavTesting) {
+  if (navMc && navMc !== docMc) {
+    const adaptedNavMc = installModelContextExecuteToolAdapter(navMc);
+    const finalNavMc = docMc
+      ? installParityMirror(adaptedNavMc, () => docWithMc.modelContext)
+      : adaptedNavMc;
+    if (finalNavMc !== navMc && (!ownNavDescriptor || ownNavDescriptor.configurable)) {
+      const proxyGetter = (): ExecuteToolHost => finalNavMc;
+      try {
+        Object.defineProperty(nav, 'modelContext', {
+          configurable: true,
+          enumerable: true,
+          get: proxyGetter,
+        });
+        BRIDGE_NAV_GETTERS.add(proxyGetter);
+      } catch {
+        // Ignore non-configurable navigator realms
+      }
+    }
+  }
+
+  const ownNavTestingDesc = Object.getOwnPropertyDescriptor(nav, 'modelContextTesting');
+  if (ownNavTestingDesc) {
+    const existingTesting = navWithMc.modelContextTesting;
+    if (existingTesting && !BRIDGE_TESTING_MIRRORS.has(existingTesting)) {
+      const adaptedTesting = installModelContextExecuteToolAdapter(existingTesting);
+      if (adaptedTesting !== existingTesting && ownNavTestingDesc.configurable) {
+        try {
+          Object.defineProperty(nav, 'modelContextTesting', {
+            configurable: true,
+            enumerable: true,
+            value: adaptedTesting,
+          });
+        } catch {
+          // Ignore non-configurable navigator realms
+        }
+      }
+    }
+    return;
+  }
+
+  if (navMc || docMc) {
     const getLiveModelContext = (): ExecuteToolHost | undefined => {
       const currentOwnDesc = Object.getOwnPropertyDescriptor(nav, 'modelContext');
       const fromNav = currentOwnDesc
-        ? (nav as Navigator & { modelContext?: ExecuteToolHost }).modelContext
-        : undefined;
-      return fromNav ?? docWithMc.modelContext;
+        ? navWithMc.modelContext
+        : !docWithMc.modelContext
+          ? navWithMc.modelContext
+          : undefined;
+      const live = fromNav ?? docWithMc.modelContext;
+      return live ? installModelContextExecuteToolAdapter(live) : undefined;
     };
+
+    const getAdaptedLiveDoc = (): ExecuteToolHost | undefined => {
+      const liveDoc = docWithMc.modelContext;
+      return liveDoc ? installModelContextExecuteToolAdapter(liveDoc) : undefined;
+    };
+
+    const testingMirror = {
+      listTools: async () => {
+        const mc = getLiveModelContext();
+        const tools = await readToolsFromHost(mc, true);
+        if (tools.length > 0) return tools;
+        const liveDoc = getAdaptedLiveDoc();
+        if (liveDoc && liveDoc !== mc) {
+          return readToolsFromHost(liveDoc, true);
+        }
+        return tools;
+      },
+      getTools: async () => {
+        const mc = getLiveModelContext();
+        const tools = await readToolsFromHost(mc, false);
+        if (tools.length > 0) return tools;
+        const liveDoc = getAdaptedLiveDoc();
+        if (liveDoc && liveDoc !== mc) {
+          return readToolsFromHost(liveDoc, false);
+        }
+        return tools;
+      },
+      executeTool: async (...args: unknown[]) => {
+        const mc = getLiveModelContext();
+        if (mc && typeof mc.executeTool === 'function') {
+          return mc.executeTool(...args);
+        }
+        const liveDoc = getAdaptedLiveDoc();
+        if (liveDoc && typeof liveDoc.executeTool === 'function') {
+          return liveDoc.executeTool(...args);
+        }
+        throw new Error('navigator.modelContext.executeTool is unavailable');
+      },
+      callTool: async (...args: unknown[]) => {
+        const mc = getLiveModelContext();
+        if (mc && typeof mc.callTool === 'function') return mc.callTool(...args);
+        if (mc && typeof mc.executeTool === 'function') return mc.executeTool(...args);
+        const liveDoc = getAdaptedLiveDoc();
+        if (liveDoc && typeof liveDoc.callTool === 'function') return liveDoc.callTool(...args);
+        if (liveDoc && typeof liveDoc.executeTool === 'function') return liveDoc.executeTool(...args);
+        throw new Error('navigator.modelContext.callTool is unavailable');
+      },
+    };
+    BRIDGE_TESTING_MIRRORS.add(testingMirror);
 
     try {
       Object.defineProperty(nav, 'modelContextTesting', {
         configurable: true,
         enumerable: true,
-        value: {
-          listTools: async () => {
-            const mc = getLiveModelContext();
-            const tools = await readToolsFromHost(mc, true);
-            if (tools.length > 0) return tools;
-            const liveDoc = docWithMc.modelContext;
-            if (liveDoc && liveDoc !== mc) {
-              return readToolsFromHost(liveDoc, true);
-            }
-            return tools;
-          },
-          getTools: async () => {
-            const mc = getLiveModelContext();
-            const tools = await readToolsFromHost(mc, false);
-            if (tools.length > 0) return tools;
-            const liveDoc = docWithMc.modelContext;
-            if (liveDoc && liveDoc !== mc) {
-              return readToolsFromHost(liveDoc, false);
-            }
-            return tools;
-          },
-          executeTool: async (...args: unknown[]) => {
-            const mc = getLiveModelContext();
-            if (mc && typeof mc.executeTool === 'function') {
-              return mc.executeTool(...args);
-            }
-            const liveDoc = docWithMc.modelContext;
-            if (liveDoc && typeof liveDoc.executeTool === 'function') {
-              return liveDoc.executeTool(...args);
-            }
-            throw new Error('navigator.modelContext.executeTool is unavailable');
-          },
-          callTool: async (...args: unknown[]) => {
-            const mc = getLiveModelContext();
-            if (mc && typeof mc.callTool === 'function') return mc.callTool(...args);
-            if (mc && typeof mc.executeTool === 'function') return mc.executeTool(...args);
-            const liveDoc = docWithMc.modelContext;
-            if (liveDoc && typeof liveDoc.callTool === 'function') return liveDoc.callTool(...args);
-            if (liveDoc && typeof liveDoc.executeTool === 'function') return liveDoc.executeTool(...args);
-            throw new Error('navigator.modelContext.callTool is unavailable');
-          },
-        },
+        value: testingMirror,
       });
     } catch {
       // Ignore non-configurable navigator realms

@@ -7,6 +7,8 @@ import { TEST_IDS } from '@/lib/testIds';
 import * as queryServiceModule from '@/services/queryService';
 import * as seedContentModule from '@/services/content/seedContent';
 import * as useDashboardsModule from '../../hooks/useDashboards';
+import { buildDashboardSeeds } from '../../lib/dashboardSeeds';
+import * as dashboardNotesModule from '../../services/dashboardNotes';
 import { dashboardNotes } from '../../services/dashboardNotes';
 import { journalNotes } from '../../services/journalNotes';
 import { AddToDashboardSheet } from './AddToDashboardSheet';
@@ -67,6 +69,7 @@ describe('AddToDashboardSheet', () => {
   let createdWorkoutCalls: Array<{ title: string; rawContent: string; extraWidgets?: WidgetSpec[] }> = [];
   let clonedCalls: Array<{ slug: string; extraWidgets?: WidgetSpec[] }> = [];
   let updateCalls = 0;
+  let useSeedContentSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     appendedCalls = [];
@@ -74,9 +77,12 @@ describe('AddToDashboardSheet', () => {
     clonedCalls = [];
     updateCalls = 0;
 
-    spyOn(seedContentModule, 'useSeedContent').mockReturnValue({
-      'markdown/dashboards/strength-overview.md': PREBUILT_SEED,
-    });
+    useSeedContentSpy = spyOn(seedContentModule, 'useSeedContent');
+    spyOn(dashboardNotesModule, 'usePrebuiltDashboardSeeds').mockReturnValue(
+      buildDashboardSeeds({
+        'markdown/dashboards/strength-overview.md': PREBUILT_SEED,
+      }),
+    );
     spyOn(useDashboardsModule, 'useDashboardList').mockReturnValue({
       items: [
         { slug: 'my-training', title: 'My Training', editable: true },
@@ -151,6 +157,7 @@ describe('AddToDashboardSheet', () => {
     expect(appendedCalls[0]!.target).toBe('my-training');
     expect(appendedCalls[0]!.spec.wql).toContain('sum:totalVolume');
     expect(updateCalls).toBe(0);
+    expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onNav).toHaveBeenCalledWith('my-training');
   });
 
@@ -172,6 +179,7 @@ describe('AddToDashboardSheet', () => {
     expect(clonedCalls[0]!.slug).toBe('strength-overview');
     expect(clonedCalls[0]!.extraWidgets).toHaveLength(1);
     expect(updateCalls).toBe(0);
+    expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onNav).toHaveBeenCalledWith('strength-overview');
   });
 
@@ -198,6 +206,7 @@ describe('AddToDashboardSheet', () => {
     expect(createdWorkoutCalls[0]!.rawContent).toContain('view: summary');
     expect(createdWorkoutCalls[0]!.rawContent).toContain(':session{block:$block}');
     expect(createdWorkoutCalls[0]!.rawContent).toContain('dashboard.block: bc-fran');
+    expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onNav).toHaveBeenCalledWith('fran-block-tracker');
   });
 });

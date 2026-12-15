@@ -16,7 +16,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     const llmsBody = await llmsRes.text();
     expect(llmsBody).toContain('navigator.modelContext');
     expect(llmsBody).toContain(
-      '29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped)',
+      '29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped) (40 mounted on /, 44 union across all routes)',
     );
     expect(llmsBody).toContain('Live Home (`/`): **40 tools** (29 domain + 11 UI)');
     expect(llmsBody).toContain('Full union (all routes): **44 tools** (29 domain + 15 UI)');
@@ -487,6 +487,412 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expect(page.locator('main')).toHaveAttribute('data-agent-status', 'ready');
     expect(await page.locator('nav').count()).toBeGreaterThan(0);
+    app.assertCleanConsole();
+  });
+
+  test('Scenario 3: live Chromium navigator.modelContext.executeTool accepts all 5+ argument shapes without UnknownError (WW-259)', async ({
+    app,
+  }) => {
+    const { page } = app;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await app.goto('/');
+
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const navMc = (
+            navigator as unknown as {
+              modelContext?: { getTools(): Promise<Array<{ name: string }>> };
+            }
+          ).modelContext;
+          if (!navMc) return false;
+          const tools = await navMc.getTools();
+          return tools.some((t) => t.name === 'ui_navigate');
+        }),
+      )
+      .toBe(true);
+
+    // Shape 1: executeTool('ui_navigate', { href })
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool('ui_navigate', { href: `${window.location.origin}/journal` });
+    });
+    await expect(page).toHaveURL(/\/journal$/);
+
+    // Shape 2: executeTool('ui_navigate', { path })
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool('ui_navigate', { path: '/notebooks' });
+    });
+    await expect(page).toHaveURL(/\/notebooks$/);
+
+    // Shape 3: executeTool({ name: 'ui_navigate', arguments: ... })
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool({ name: 'ui_navigate', arguments: { path: '/dashboards' } });
+    });
+    await expect(page).toHaveURL(/\/dashboards$/);
+
+    // Shape 4: executeTool('ui_navigate', JSON.stringify({ path }))
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool('ui_navigate', JSON.stringify({ path: '/efforts' }));
+    });
+    await expect(page).toHaveURL(/\/efforts$/);
+
+    // Shape 5: executeTool({ name: 'ui_navigate', input: ... })
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool({ name: 'ui_navigate', input: { path: '/sessions' } });
+    });
+    await expect(page).toHaveURL(/\/sessions$/);
+
+    // Shape 6: executeTool(descriptor, { path })
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: {
+            getTools(): Promise<Array<{ name: string }>>;
+            executeTool(...args: unknown[]): Promise<unknown>;
+          };
+        }
+      ).modelContext;
+      const tools = await navMc.getTools();
+      const nav = tools.find((t) => t.name === 'ui_navigate');
+      if (!nav) throw new Error('ui_navigate missing');
+      await navMc.executeTool(nav, { path: '/notes' });
+    });
+    await expect(page).toHaveURL(/\/notes$/);
+
+    // Shape 7: executeTool(descriptor, JSON.stringify({ path }))
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: {
+            getTools(): Promise<Array<{ name: string }>>;
+            executeTool(...args: unknown[]): Promise<unknown>;
+          };
+        }
+      ).modelContext;
+      const tools = await navMc.getTools();
+      const nav = tools.find((t) => t.name === 'ui_navigate');
+      if (!nav) throw new Error('ui_navigate missing');
+      await navMc.executeTool(nav, JSON.stringify({ path: '/' }));
+    });
+    await expect(page).toHaveURL(/\/$/);
+
+    app.assertCleanConsole();
+  });
+
+  test('Scenario 4: Blink-faithful native ModelContext wrapped by @mcp-b/global succeeds across WW-259 & WW-279 executeTool shapes with 1-arg native execute callback', async ({
+    app,
+  }) => {
+    const { page } = app;
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await page.addInitScript(() => {
+      interface NativeToolDef {
+        name: string;
+        title?: string;
+        description?: string;
+        inputSchema?: unknown;
+        annotations?: Record<string, unknown>;
+        execute: (
+          args: Record<string, unknown>,
+          ctx?: { signal?: AbortSignal },
+        ) => Promise<unknown> | unknown;
+      }
+
+      const stats = {
+        calls: 0,
+        arityErrors: 0,
+        brandErrors: 0,
+        parseErrors: 0,
+        oneArgExecutions: 0,
+        succeeded: 0,
+      };
+      (window as unknown as { __blinkNativeStats?: typeof stats }).__blinkNativeStats = stats;
+
+      class RegisteredToolDeprecated {
+        readonly #execute: NativeToolDef['execute'];
+        readonly name: string;
+        readonly title?: string;
+        readonly description: string;
+        readonly inputSchema: string;
+        readonly annotations?: Record<string, unknown>;
+        readonly origin: string;
+        readonly window: Window;
+
+        constructor(def: NativeToolDef) {
+          this.#execute = def.execute;
+          this.name = def.name;
+          if (def.title !== undefined) this.title = def.title;
+          this.description = def.description ?? '';
+          this.inputSchema =
+            typeof def.inputSchema === 'string'
+              ? def.inputSchema
+              : JSON.stringify(def.inputSchema ?? { type: 'object', properties: {} });
+          if (def.annotations !== undefined) this.annotations = def.annotations;
+          this.origin = window.location.origin;
+          this.window = window;
+        }
+
+        invoke(args: Record<string, unknown>): Promise<unknown> | unknown {
+          // WW-279: Live Chromium Blink invokes registered execute callbacks with 1 arg
+          // (`client === undefined`), which crashes @mcp-b/global's `t.signal` read unless
+          // patchNativeModelContextHost wraps native registerTool.
+          stats.oneArgExecutions += 1;
+          return this.#execute(args);
+        }
+      }
+
+      class BlinkNativeModelContext extends EventTarget {
+        readonly #tools = new Map<string, RegisteredToolDeprecated>();
+
+        async registerTool(
+          def: NativeToolDef,
+          options?: { signal?: AbortSignal },
+        ): Promise<void> {
+          const entry = new RegisteredToolDeprecated(def);
+          this.#tools.set(def.name, entry);
+          if (options?.signal) {
+            options.signal.addEventListener(
+              'abort',
+              () => {
+                if (this.#tools.get(def.name) === entry) {
+                  this.#tools.delete(def.name);
+                  this.dispatchEvent(new Event('toolchange'));
+                }
+              },
+              { once: true },
+            );
+          }
+          this.dispatchEvent(new Event('toolchange'));
+        }
+
+        async getTools(): Promise<RegisteredToolDeprecated[]> {
+          return Array.from(this.#tools.values());
+        }
+
+        async executeTool(...args: unknown[]): Promise<string> {
+          stats.calls += 1;
+          if (args.length < 2) {
+            stats.arityErrors += 1;
+            throw new TypeError(
+              `Failed to execute 'executeTool' on 'ModelContext': 2 arguments required, but only ${args.length} present.`,
+            );
+          }
+          const [tool, inputJson] = args;
+          if (!(tool instanceof RegisteredToolDeprecated)) {
+            stats.brandErrors += 1;
+            throw new TypeError(
+              "Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'RegisteredToolDeprecated'.",
+            );
+          }
+          // Blink WebIDL DOMString coercion turns JS objects into "[object Object]"
+          const serialized = inputJson === undefined ? '{}' : String(inputJson);
+          let parsed: Record<string, unknown>;
+          try {
+            const candidate: unknown = JSON.parse(serialized);
+            if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
+              throw new SyntaxError('Expected JSON object');
+            }
+            parsed = candidate as Record<string, unknown>;
+          } catch {
+            stats.parseErrors += 1;
+            throw new DOMException('Failed to parse input arguments', 'UnknownError');
+          }
+          const result = await tool.invoke(parsed);
+          stats.succeeded += 1;
+          return typeof result === 'string' ? result : JSON.stringify(result);
+        }
+      }
+
+      const nativeMc = new BlinkNativeModelContext();
+      Object.defineProperty(document, 'modelContext', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: nativeMc,
+      });
+    });
+
+    await app.goto('/');
+
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const navMc = (
+            navigator as unknown as {
+              modelContext?: {
+                __isBrowserMcpServer?: boolean;
+                getTools(): Promise<Array<{ name: string; inputSchema?: unknown }>>;
+              };
+            }
+          ).modelContext;
+          if (!navMc) return { ready: false, isServer: false, schemaIsObject: false };
+          const tools = await navMc.getTools();
+          const nav = tools.find((t) => t.name === 'ui_navigate');
+          const viewCtx = tools.find((t) => t.name === 'ui_get_view_context');
+          const noteList = tools.find((t) => t.name === 'wod_note_list');
+          return {
+            ready: Boolean(nav && viewCtx && noteList),
+            isServer: navMc.__isBrowserMcpServer === true,
+            schemaIsObject:
+              typeof nav?.inputSchema === 'object' && nav?.inputSchema !== null,
+          };
+        }),
+      )
+      .toEqual({ ready: true, isServer: true, schemaIsObject: true });
+
+    // Exercise all 5 WW-259 executeTool shapes through BrowserMcpServer -> BlinkNativeModelContext
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool('ui_navigate', { href: `${window.location.origin}/journal` });
+    });
+    await expect(page).toHaveURL(/\/journal$/);
+
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool('ui_navigate', { path: '/notebooks' });
+    });
+    await expect(page).toHaveURL(/\/notebooks$/);
+
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool({ name: 'ui_navigate', arguments: { path: '/dashboards' } });
+    });
+    await expect(page).toHaveURL(/\/dashboards$/);
+
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool('ui_navigate', JSON.stringify({ path: '/efforts' }));
+    });
+    await expect(page).toHaveURL(/\/efforts$/);
+
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      await navMc.executeTool({ name: 'ui_navigate', input: { path: '/sessions' } });
+    });
+    await expect(page).toHaveURL(/\/sessions$/);
+
+    // WW-279: 1-arg descriptor call on ui_get_view_context (must default missing 2nd arg to '{}' and not throw arity error)
+    const viewCtxOut = await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: {
+            getTools(): Promise<Array<{ name: string }>>;
+            executeTool(...args: unknown[]): Promise<unknown>;
+          };
+        }
+      ).modelContext;
+      const tools = await navMc.getTools();
+      const viewCtx = tools.find((t) => t.name === 'ui_get_view_context');
+      if (!viewCtx) throw new Error('ui_get_view_context missing');
+      const raw = await navMc.executeTool(viewCtx);
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    });
+    const viewCtxPayload =
+      viewCtxOut?.structuredContent ??
+      (viewCtxOut?.content?.[0]?.text ? JSON.parse(viewCtxOut.content[0].text) : viewCtxOut);
+    expect(viewCtxPayload?.route?.pathname).toBe('/sessions');
+
+    // WW-279: descriptor from getTools() + JSON string argument
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: {
+            getTools(): Promise<Array<{ name: string }>>;
+            executeTool(...args: unknown[]): Promise<unknown>;
+          };
+        }
+      ).modelContext;
+      const tools = await navMc.getTools();
+      const nav = tools.find((t) => t.name === 'ui_navigate');
+      if (!nav) throw new Error('ui_navigate missing');
+      await navMc.executeTool(nav, JSON.stringify({ path: '/notes' }));
+    });
+    await expect(page).toHaveURL(/\/notes$/);
+
+    // WW-279: domain tool execution (wod_note_list) with 1-arg Blink execute callback
+    const noteListOut = await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      const raw = await navMc.executeTool('wod_note_list', '{}');
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    });
+    const noteListPayload =
+      noteListOut?.structuredContent ??
+      (noteListOut?.content?.[0]?.text ? JSON.parse(noteListOut.content[0].text) : noteListOut);
+    expect(Array.isArray(noteListPayload?.notes)).toBe(true);
+    expect(typeof noteListPayload?.totalCount).toBe('number');
+
+    const nativeStats = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __blinkNativeStats?: {
+              calls: number;
+              arityErrors: number;
+              brandErrors: number;
+              parseErrors: number;
+              oneArgExecutions: number;
+              succeeded: number;
+            };
+          }
+        ).__blinkNativeStats,
+    );
+    expect(nativeStats).toBeDefined();
+    expect(nativeStats!.arityErrors).toBe(0);
+    expect(nativeStats!.brandErrors).toBe(0);
+    expect(nativeStats!.parseErrors).toBeLessThanOrEqual(1);
+    expect(nativeStats!.oneArgExecutions).toBe(8);
+    expect(nativeStats!.succeeded).toBe(8);
+    expect(nativeStats!.calls).toBe(nativeStats!.succeeded + nativeStats!.parseErrors);
+
     app.assertCleanConsole();
   });
 });

@@ -1796,29 +1796,29 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
         case 'tag': {
           const cleanLabel = target.label.trim().replace(/^#+/, '');
           const lower = cleanLabel.toLowerCase();
-          let tag = (await storageService.getTagByLabel(cleanLabel).catch(() => undefined)) ?? null;
-          if (!tag) {
-            const allTags = await storageService.getAllTags().catch(() => [] as Tag[]);
-            tag = allTags.find((t) => t.label.trim().toLowerCase() === lower) ?? null;
-          }
+          const allTags = await storageService.getAllTags().catch(() => [] as Tag[]);
+          const matchingTags = allTags.filter((t) => t.label.trim().toLowerCase() === lower);
+          const tag = matchingTags.find((t) => t.label === cleanLabel) ?? matchingTags[0] ?? null;
           const resolvedLabel = tag?.label ?? cleanLabel;
           const category = tag?.type || target.tagType || 'general';
 
-          const [linkedNotes, allNotes] = await Promise.all([
-            storageService.getNotesForTag(resolvedLabel).catch(() => [] as Note[]),
-            storageService.getAllNotes().catch(() => [] as Note[]),
-          ]);
-
-          const byId = new Map<string, Note>();
-          for (const n of linkedNotes) byId.set(n.id, n);
-          for (const n of allNotes) {
-            if (byId.has(n.id)) continue;
-            if (n.tags?.some((t) => t.trim().toLowerCase() === lower)) {
-              byId.set(n.id, n);
-            }
+          const labelsToQuery = new Set<string>([cleanLabel, resolvedLabel]);
+          for (const matched of matchingTags) {
+            if (matched.label) labelsToQuery.add(matched.label);
           }
 
-          const allItems: RelatedNoteItem[] = [...byId.values()]
+          const noteIdLists = await Promise.all(
+            [...labelsToQuery].map((label) =>
+              storageService.getNoteIdsForTag(label).catch(() => [] as string[]),
+            ),
+          );
+          const uniqueNoteIds = [...new Set(noteIdLists.flat())];
+          const linkedNotes =
+            uniqueNoteIds.length > 0
+              ? await storageService.getNotesByIds(uniqueNoteIds).catch(() => [] as Note[])
+              : [];
+
+          const allItems: RelatedNoteItem[] = linkedNotes
             .filter((n) => !n.id.startsWith('t/'))
             .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
             .map((n) => ({
@@ -2049,17 +2049,38 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           const builtIn = builtInGuideReference(target.slug);
           let note: Note | null = null;
           if (!builtIn) {
-            const allNotes = await storageService.getAllNotes().catch(() => [] as Note[]);
             const cleanSlug = target.slug.toLowerCase().replace(/^\/?(?:page\/)?/, '');
-            note =
-              allNotes.find((n) => {
-                const slugField = (n as Note & { slug?: string }).slug;
-                return (
-                  slugField?.toLowerCase() === cleanSlug ||
-                  n.id.toLowerCase() === cleanSlug ||
-                  n.id.toLowerCase() === `guides/${cleanSlug}`
-                );
-              }) ?? null;
+            const matchesGuideSlug = (candidate: Note): boolean => {
+              const slugField = (candidate as Note & { slug?: string }).slug;
+              return (
+                slugField?.toLowerCase() === cleanSlug ||
+                candidate.id.toLowerCase() === cleanSlug ||
+                candidate.id.toLowerCase() === `guides/${cleanSlug}`
+              );
+            };
+
+            const page = await storageService.getPageBySlug(cleanSlug).catch(() => undefined);
+            if (page) {
+              const pageLinks = await storageService.getPageNotes(page.id).catch(() => []);
+              const pageNoteIds = [...new Set(pageLinks.map((link) => link.noteId))];
+              if (pageNoteIds.length > 0) {
+                const pageNotes = await storageService.getNotesByIds(pageNoteIds).catch(() => [] as Note[]);
+                note = pageNotes.find(matchesGuideSlug) ?? pageNotes[0] ?? null;
+              }
+            }
+
+            if (!note) {
+              const directIds = [
+                ...new Set([cleanSlug, `guides/${cleanSlug}`, `page/${cleanSlug}`, target.slug].filter(Boolean)),
+              ];
+              const directNotes = await storageService.getNotesByIds(directIds).catch(() => [] as Note[]);
+              note = directNotes.find(matchesGuideSlug) ?? directNotes[0] ?? null;
+            }
+
+            if (!note) {
+              const canvasNotes = await storageService.getNotesBySeedChunk('canvas').catch(() => [] as Note[]);
+              note = canvasNotes.find(matchesGuideSlug) ?? null;
+            }
           }
           const preview = extractNotePreview(note?.rawContent ?? '');
           const noteSlug = note ? (note as Note & { slug?: string }).slug : undefined;

@@ -8,9 +8,10 @@
  * one.
  */
 
+import { useEffect, useState } from 'react';
 import type { INotePersistence } from '@/services/persistence';
 import { notePersistence } from '@/services/persistence';
-import { ensureSeedContent, type SeedContentFiles } from '@/services/content/seedContent';
+import { subscribeSeedInvalidations, type SeedContentFiles } from '@/services/content/seedContent';
 import { storageService } from '@/services/storage';
 import type { HistoryRecord } from '@/types/history';
 import { parseFrontmatter } from '@/lib/frontmatter';
@@ -31,8 +32,8 @@ import {
   type WorkoutDashboardScaffoldOptions,
 } from '@bitcobblers/wod-wiki-wql';
 
-import { buildDashboardSeeds } from '../lib/dashboardSeeds';
-import { notifyDashboardsChanged } from './dashboardEvents';
+import { buildDashboardSeeds, type DashboardSeed } from '../lib/dashboardSeeds';
+import { notifyDashboardsChanged, subscribeDashboardsChanged } from './dashboardEvents';
 import { journalNotes, type JournalNotes } from './journalNotes';
 
 export interface DashboardNotesDependencies {
@@ -48,6 +49,42 @@ export interface LoadPrebuiltDashboardSlugsDeps {
 }
 
 /**
+ * Load prebuilt dashboard seeds (`markdown/dashboards/*.md`) via the indexed
+ * `notes.by-type` lookup (`storageService.getNotesByType('dashboard')`) without
+ * triggering a full-corpus `notes.getAll()` scan.
+ *
+ * Only invokes `deps.getSeedFiles` when explicitly supplied by callers/tests.
+ */
+export async function loadPrebuiltDashboardSeeds(
+  deps?: LoadPrebuiltDashboardSlugsDeps,
+): Promise<DashboardSeed[]> {
+  const getDashboardNotes =
+    deps?.getDashboardNotes ?? (() => storageService.getNotesByType('dashboard'));
+  try {
+    const rawDashboardNotes = await getDashboardNotes();
+    const files: Record<string, string> = {};
+    for (const note of rawDashboardNotes) {
+      if (note.seedOrigin === 'seed' && note.sourcePath?.startsWith('markdown/dashboards/')) {
+        files[note.sourcePath] = note.rawContent;
+      }
+    }
+    const seeds = buildDashboardSeeds(files);
+    if (seeds.length > 0) return seeds;
+  } catch {
+    // Dashboard store may be unavailable in custom test harnesses; fall through to injected override.
+  }
+  if (deps?.getSeedFiles) {
+    try {
+      const files = await deps.getSeedFiles();
+      return buildDashboardSeeds(files);
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+/**
  * Derive canonical slugs of prebuilt dashboards (`markdown/dashboards/*.md`).
  * Prebuilt seeds omit `slug:` from frontmatter and derive their slug from the
  * filename via `buildDashboardSeeds`; `IndexedDBNotePersistence.listNotes` does
@@ -57,28 +94,43 @@ export interface LoadPrebuiltDashboardSlugsDeps {
 export async function loadPrebuiltDashboardSlugs(
   deps?: LoadPrebuiltDashboardSlugsDeps,
 ): Promise<string[]> {
-  const getSeedFiles = deps?.getSeedFiles ?? ensureSeedContent;
-  const getDashboardNotes =
-    deps?.getDashboardNotes ?? (() => storageService.getNotesByType('dashboard'));
-  try {
-    const files = await getSeedFiles();
-    const seeds = buildDashboardSeeds(files);
-    if (seeds.length > 0) return seeds.map((s) => s.slug);
-  } catch {
-    // Seed content store may be uninitialized; fall through to raw dashboard notes.
-  }
-  try {
-    const rawDashboardNotes = await getDashboardNotes();
-    const files: Record<string, string> = {};
-    for (const note of rawDashboardNotes) {
-      if (note.seedOrigin === 'seed' && note.sourcePath?.startsWith('markdown/dashboards/')) {
-        files[note.sourcePath] = note.rawContent;
-      }
-    }
-    return buildDashboardSeeds(files).map((s) => s.slug);
-  } catch {
-    return [];
-  }
+  return (await loadPrebuiltDashboardSeeds(deps)).map((s) => s.slug);
+}
+
+/**
+ * React hook loading prebuilt dashboard seeds via `storageService.getNotesByType('dashboard')`.
+ * Subscribes to seed invalidations and dashboard changes without waking the full-corpus
+ * `seedContent` slot (`notes.getAll()`).
+ */
+export function usePrebuiltDashboardSeeds(): DashboardSeed[] {
+  const [seeds, setSeeds] = useState<DashboardSeed[]>([]);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1);
+    const unsubSeed = subscribeSeedInvalidations(bump);
+    const unsubDash = subscribeDashboardsChanged(bump);
+    return () => {
+      unsubSeed();
+      unsubDash();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadPrebuiltDashboardSeeds()
+      .then((next) => {
+        if (!cancelled) setSeeds(next);
+      })
+      .catch(() => {
+        if (!cancelled) setSeeds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [version]);
+
+  return seeds;
 }
 
 export type CreateDashboardOptions = Pick<DashboardScaffoldOptions, 'widgets' | 'tokens'>;

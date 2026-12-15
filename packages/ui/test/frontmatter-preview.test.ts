@@ -9,6 +9,7 @@ import {
   frontmatterDebugMode,
   frontmatterReferenceIndex,
   referenceIndexReload,
+  resolveFrontmatterBodyAnchor,
 } from '../src/extensions';
 
 const SAMPLE_NOTE = `---
@@ -1640,4 +1641,123 @@ summaries.totalWork: sum(work)
       }
     }
   });
+
+  it('WW-276: resolveFrontmatterBodyAnchor resolves editable body anchor across all frontmatter trailing shapes', () => {
+    const cases: Array<{ name: string; doc: string; expectedNeedsAppend: boolean; expectedPos: (state: EditorState) => number }> = [
+      {
+        name: 'frontmatter without trailing newline',
+        doc: '---\nslug: qa-empty\n---',
+        expectedNeedsAppend: true,
+        expectedPos: (s) => s.doc.length + 2,
+      },
+      {
+        name: 'frontmatter with single trailing newline',
+        doc: '---\nslug: qa-empty\n---\n',
+        expectedNeedsAppend: false,
+        expectedPos: (s) => s.doc.line(4).from,
+      },
+      {
+        name: 'frontmatter with blank separator and empty body line (WW-186 shape)',
+        doc: '---\nslug: qa-empty\n---\n\n',
+        expectedNeedsAppend: false,
+        expectedPos: (s) => s.doc.line(5).from,
+      },
+      {
+        name: 'frontmatter with blank separator and body text',
+        doc: '---\nslug: qa-body\n---\n\nBody text',
+        expectedNeedsAppend: false,
+        expectedPos: (s) => s.doc.line(5).from,
+      },
+      {
+        name: 'frontmatter immediately followed by body text',
+        doc: '---\nslug: qa-body\n---\nBody text',
+        expectedNeedsAppend: false,
+        expectedPos: (s) => s.doc.line(4).from,
+      },
+    ];
+
+    for (const c of cases) {
+      const state = EditorState.create({ doc: c.doc, extensions: [sectionField, frontmatterPreview] });
+      const anchor = resolveFrontmatterBodyAnchor(state);
+      expect(anchor, c.name).toEqual({
+        pos: c.expectedPos(state),
+        needsAppend: c.expectedNeedsAppend,
+      });
+    }
+  });
+
+  it('WW-276: clicking or focusing below Properties on an empty-body effort rescues caret out of frontmatter onto editable line', () => {
+    const doc = '---\nslug: qa-empty-body\nlabel: QA Empty Body\n---\n\n';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+    });
+
+    try {
+      const fm = view.state.field(sectionField).sections.find((s) => s.type === 'frontmatter')!;
+      expect(fm).toBeTruthy();
+      expect(view.state.selection.main.head).toBe(0);
+
+      // 1. Focusing editor body while selection is trapped at 0 moves caret past fm.to onto line 6 (doc.length)
+      view.contentDOM.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
+      expect(view.state.selection.main.head).toBe(view.state.doc.length);
+      expect(view.state.selection.main.head).toBeGreaterThan(fm.to);
+
+      // 2. Reset selection to 0 and click on the empty .cm-line below the Properties widget
+      view.dispatch({ selection: { anchor: 0 } });
+      const lines = container.querySelectorAll('.cm-line');
+      expect(lines.length).toBeGreaterThanOrEqual(1);
+      const lastLine = lines[lines.length - 1] as HTMLElement;
+      lastLine.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      expect(view.state.selection.main.head).toBe(view.state.doc.length);
+      expect(view.state.selection.main.head).toBeGreaterThan(fm.to);
+
+      // 3. Typing at the rescued caret inserts body markdown below frontmatter + blank separator
+      const insertAt = view.state.selection.main.head;
+      view.dispatch({
+        changes: { from: insertAt, insert: 'Body prose' },
+        selection: { anchor: insertAt + 'Body prose'.length },
+      });
+      expect(view.state.doc.toString()).toBe('---\nslug: qa-empty-body\nlabel: QA Empty Body\n---\n\nBody prose');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
+  it('WW-276: exiting frontmatter via ArrowDown or non-interactive widget click lands strictly after fm.to (never inside replaced range)', () => {
+    const doc = '---\nslug: qa-exit\nlabel: QA Exit\n---\n\n';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+    });
+
+    try {
+      openDetails(container);
+      const fm = view.state.field(sectionField).sections.find((s) => s.type === 'frontmatter')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>(
+        '.cm-frontmatter-preview input[data-frontmatter-field="value"]',
+      );
+      const lastInput = inputs[inputs.length - 1]!;
+      lastInput.focus();
+      lastInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      expect(view.state.selection.main.head).toBe(view.state.doc.length);
+      expect(view.state.selection.main.head).toBeGreaterThan(fm.to);
+
+      // Non-interactive click on widget heading also lands strictly after fm.to
+      view.dispatch({ selection: { anchor: 0 } });
+      const widgetRoot = container.querySelector<HTMLElement>('.cm-frontmatter-preview')!;
+      widgetRoot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(view.state.selection.main.head).toBe(view.state.doc.length);
+      expect(view.state.selection.main.head).toBeGreaterThan(fm.to);
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
 });
+

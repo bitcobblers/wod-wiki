@@ -1992,8 +1992,9 @@ describe('QueriableStreamView — query truth and retained state', () => {
       const dialog = await waitFor(() => screen.getByRole('dialog'))
       const select = within(dialog).getByLabelText('Destination notebook') as HTMLSelectElement
       await waitFor(() => {
-        expect(Array.from(select.options).some(o => o.value === 'notebook/custom')).toBe(true)
+        expect(Array.from(select.options).some(o => o.value === 'notebook/journal')).toBe(true)
       })
+      expect(Array.from(select.options).some(o => o.value === 'notebook/custom')).toBe(false)
       expect(Array.from(select.options).some(o => o.value === 'notebook/defaults')).toBe(false)
       expect(cloneSpy).not.toHaveBeenCalled()
 
