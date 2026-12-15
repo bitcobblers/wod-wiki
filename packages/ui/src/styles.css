@@ -15,8 +15,8 @@
 @source "./**/*.{js,mjs,cjs,ts,tsx}";
 
 @layer base {
-  :root,
-  .light {
+  .light,
+  :root {
     /* ── Mineral — earth tones, light mode ───────────────────────────
      * Inspired by geological survey palettes: slate, ochre, sienna,
      * terracotta, mossy green. Muted saturation, warm-neutral base.
@@ -249,8 +249,8 @@
 }
 
 @layer components {
-  :root,
-  .light {
+  .light,
+  :root {
     color-scheme: light;
     --ui-background: hsl(var(--card));
     --ui-foreground: hsl(var(--foreground));
