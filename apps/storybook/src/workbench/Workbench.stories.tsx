@@ -59,7 +59,12 @@ interface WorkbenchStoryArgs {
 }
 
 const meta: Meta<WorkbenchStoryArgs> = {
-  title: 'Workbench/Language Workbench',
+  title: '6. Engine Workbench/Language Workbench',
+  tags: ['autodocs'],
+  parameters: {
+    // Embedded TimerStackView, MetricInlinePanel, and CodeMirror gutters carry Wave 2 organism a11y items.
+    a11y: { test: 'todo' },
+  },
   args: {
     preset: 'fran',
     customNote: '',

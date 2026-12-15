@@ -63,7 +63,6 @@ export type ButtonProps = Omit<PartProps<'button', ButtonState>, 'type' | 'onCli
 
 function mapDataVariant(variant: ButtonVariant): string | undefined {
   if (variant === 'default' || variant === 'solid') return 'solid';
-  if (variant === 'outline') return undefined;
   return variant;
 }
 

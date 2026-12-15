@@ -29,18 +29,18 @@ import {
 import { ScenarioDialog, ScenarioPopover } from './OverlayPrimitives';
 
 const POLARITY_BADGE: Record<string, string> = {
-  work: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  rest: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  final5: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  paused: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
-  overrun: 'bg-red-500/15 text-red-700 dark:text-red-300',
+  work: 'bg-success/15 text-success',
+  rest: 'bg-metric-rest/15 text-metric-rest',
+  final5: 'bg-warning/15 text-warning',
+  paused: 'bg-muted text-muted-foreground',
+  overrun: 'bg-destructive/15 text-destructive',
 };
 
 const STATUS_BADGE: Record<string, string> = {
-  idle: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
-  running: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  paused: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  completed: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+  idle: 'bg-muted text-muted-foreground',
+  running: 'bg-success/15 text-success',
+  paused: 'bg-warning/15 text-warning',
+  completed: 'bg-primary/15 text-primary',
 };
 
 function formatClockMs(ms: number): string {
@@ -120,17 +120,17 @@ export function StepInspector({
 
   return (
     <div
-      className="space-y-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-4 text-xs"
+      className="space-y-4 rounded-xl border border-border bg-card p-4 text-xs text-card-foreground"
       data-testid="step-inspector"
     >
       {/* Hero State Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-semibold">
+            <span className="rounded bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
               #{snapshot.stepIndex} {formatActionToken(snapshot.action)}
             </span>
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
               <Clock size={12} />
               T+{formatDurationToken(snapshot.clockMs)}
             </span>
@@ -149,10 +149,10 @@ export function StepInspector({
               {snapshot.clockFrame.polarity}
             </span>
           </div>
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <div className="text-sm font-semibold text-foreground">
             {snapshot.clockFrame.mainLabel}
             {snapshot.clockFrame.subLabels && snapshot.clockFrame.subLabels.length > 0 && (
-              <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+              <span className="ml-2 text-xs font-normal text-muted-foreground">
                 · {snapshot.clockFrame.subLabels.join(' · ')}
               </span>
             )}
@@ -160,11 +160,11 @@ export function StepInspector({
         </div>
 
         <div className="text-right">
-          <div className="font-mono text-xl font-semibold tabular-nums leading-none">
+          <div className="font-mono text-xl font-semibold tabular-nums leading-none text-foreground">
             {formatClockMs(snapshot.clockFrame.displayMs)}
           </div>
           {snapshot.clockFrame.durationMs !== undefined && (
-            <div className="mt-1 font-mono text-[11px] text-slate-400">
+            <div className="mt-1 font-mono text-[11px] text-muted-foreground">
               of {formatClockMs(snapshot.clockFrame.durationMs)} ({snapshot.clockFrame.direction})
             </div>
           )}
@@ -181,10 +181,10 @@ export function StepInspector({
               onChange={(e) => onUpdateNote(e.target.value)}
               placeholder="Add a note explaining what should happen on this step…"
               aria-label="Step note"
-              className="w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950/40 px-2.5 py-1.5 text-xs placeholder:text-slate-400"
+              className="w-full rounded-md border border-field-border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-field-placeholder"
             />
           ) : (
-            <p className="text-xs italic text-slate-500 dark:text-slate-400">{snapshot.note}</p>
+            <p className="text-xs italic text-muted-foreground">{snapshot.note}</p>
           )}
         </div>
       )}
@@ -192,14 +192,14 @@ export function StepInspector({
       {/* Call Stack (Root -> Leaf) */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             <Layers size={12} />
             Call Stack (depth {snapshot.depth})
           </span>
           <button
             type="button"
             onClick={() => setOutputsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-foreground hover:bg-muted"
             data-testid="open-outputs-dialog"
           >
             <Radio size={12} />
@@ -208,7 +208,7 @@ export function StepInspector({
         </div>
 
         {snapshot.stack.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-3 py-3 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="rounded-lg border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
             Stack empty — session completed.
           </div>
         ) : (
@@ -224,29 +224,29 @@ export function StepInspector({
                   style={{ marginLeft: `${idx * 16}px` }}
                   className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 ${
                     isPushed
-                      ? 'border-emerald-400/70 bg-emerald-500/10'
+                      ? 'border-success/50 bg-success/10'
                       : isLeaf
-                        ? 'border-indigo-400/60 bg-indigo-500/5'
-                        : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'
+                        ? 'border-primary/50 bg-primary/10'
+                        : 'border-border bg-muted/40'
                   }`}
                 >
-                  <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-mono text-xs font-semibold text-foreground">
                     {block.blockType}
                   </span>
-                  <span className="text-xs text-slate-600 dark:text-slate-300">{block.label}</span>
+                  <span className="text-xs text-muted-foreground">{block.label}</span>
                   {isPushed && (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <span className="inline-flex items-center gap-0.5 rounded border border-success/40 bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-success">
                       <PlusCircle size={10} /> pushed
                     </span>
                   )}
                   {block.round && (
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                    <span className="rounded border border-metric-rounds/40 bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-metric-rounds">
                       R {block.round.current}
                       {block.round.total !== undefined ? `/${block.round.total}` : ''}
                     </span>
                   )}
                   {block.timer && (
-                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-300">
+                    <span className="rounded border border-metric-time/40 bg-card px-1.5 py-0.5 font-mono text-[10px] text-metric-time tabular-nums">
                       {formatClockMs(block.timer.elapsedMs)}
                       {block.timer.durationMs !== undefined
                         ? ` / ${formatClockMs(block.timer.durationMs)}`
@@ -268,7 +268,7 @@ export function StepInspector({
                             onClick={() => setOpenMetricBlockKey(metricsOpen ? null : block.key)}
                             aria-expanded={metricsOpen}
                             aria-haspopup="dialog"
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
                           >
                             <Tag size={10} />
                             {block.displayMetrics.length} metrics
@@ -276,14 +276,14 @@ export function StepInspector({
                         }
                       >
                         <div className="space-y-1.5">
-                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                             {block.blockType} Display Metrics
                           </div>
                           <div className="flex flex-wrap gap-1">
                             {block.displayMetrics.map((m, mi) => (
                               <span
                                 key={mi}
-                                className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px]"
+                                className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground"
                               >
                                 {m}
                               </span>
@@ -304,15 +304,15 @@ export function StepInspector({
             {snapshot.poppedBlocks.map((block) => (
               <div
                 key={block.key}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-red-300/70 dark:border-red-800/70 bg-red-500/10 px-3 py-1.5 text-[11px]"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-[11px]"
               >
-                <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-red-700 dark:text-red-300">
+                <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-destructive">
                   <MinusCircle size={10} /> popped
                 </span>
-                <span className="font-mono font-medium">{block.blockType}</span>
-                <span className="text-slate-600 dark:text-slate-300">{block.label}</span>
+                <span className="font-mono font-medium text-foreground">{block.blockType}</span>
+                <span className="text-muted-foreground">{block.label}</span>
                 {block.completionReason && (
-                  <span className="ml-auto rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[10px] text-red-800 dark:text-red-200">
+                  <span className="ml-auto rounded border border-destructive/40 bg-card px-1.5 py-0.5 font-mono text-[10px] text-destructive">
                     reason: {block.completionReason}
                   </span>
                 )}
@@ -323,8 +323,8 @@ export function StepInspector({
       </div>
 
       {/* Assertions Bar */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 dark:border-slate-700 pt-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Assertions
         </span>
 
@@ -349,19 +349,19 @@ export function StepInspector({
                   key={field}
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] ${
                     diff
-                      ? 'bg-red-500/15 text-red-700 dark:text-red-300'
-                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-destructive/15 text-destructive'
+                      : 'bg-success/15 text-success'
                   }`}
                 >
                   {diff ? <XCircle size={11} /> : <CheckCircle2 size={11} />}
                   <span className="font-semibold">{field}:</span>
                   <span>{displayVal}</span>
-                  {diff && <span className="opacity-80">(got {diff.actual})</span>}
+                  {diff && <span>(got {diff.actual})</span>}
                   {editable && (
                     <button
                       type="button"
                       onClick={() => removeField(field)}
-                      className="ml-0.5 opacity-60 hover:opacity-100"
+                      className="ml-0.5 hover:opacity-80"
                       aria-label={`Remove ${field} assertion`}
                     >
                       <X size={10} />
@@ -372,7 +372,7 @@ export function StepInspector({
             })}
           </div>
         ) : (
-          <span className="text-[11px] text-slate-400">None pinned</span>
+          <span className="text-[11px] text-muted-foreground">None pinned</span>
         )}
 
         {editable && (
@@ -388,7 +388,7 @@ export function StepInspector({
                   aria-expanded={pinMenuOpen}
                   aria-haspopup="menu"
                   data-testid="pin-assertions-trigger"
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 rounded-md border border-field-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
                 >
                   <Pin size={11} />
                   Pin assertion
@@ -401,19 +401,19 @@ export function StepInspector({
                   type="button"
                   onClick={pinAllActuals}
                   data-testid="pin-all-actuals"
-                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-medium hover:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-medium hover:bg-primary/10 text-primary"
                 >
                   <span>Pin all actuals</span>
                   <Pin size={11} />
                 </button>
-                <div className="my-1 border-t border-slate-200 dark:border-slate-700" />
+                <div className="my-1 border-t border-border" />
                 <button
                   type="button"
                   onClick={() => pinField('depth', snapshot.depth)}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-foreground hover:bg-muted"
                 >
                   <span>Depth</span>
-                  <span className="font-mono text-[11px] text-slate-500">{snapshot.depth}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{snapshot.depth}</span>
                 </button>
                 <button
                   type="button"
@@ -423,30 +423,30 @@ export function StepInspector({
                       snapshot.stack.map((b) => b.blockType),
                     )
                   }
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-foreground hover:bg-muted"
                 >
                   <span>Call stack</span>
-                  <span className="font-mono text-[10px] text-slate-500">
+                  <span className="font-mono text-[10px] text-muted-foreground">
                     {snapshot.stack.length} blocks
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => pinField('status', snapshot.clockFrame.status)}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-foreground hover:bg-muted"
                 >
                   <span>Status</span>
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-muted-foreground">
                     {snapshot.clockFrame.status}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => pinField('polarity', snapshot.clockFrame.polarity)}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-foreground hover:bg-muted"
                 >
                   <span>Polarity</span>
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-muted-foreground">
                     {snapshot.clockFrame.polarity}
                   </span>
                 </button>
@@ -462,10 +462,10 @@ export function StepInspector({
                           : {}),
                       })
                     }
-                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-foreground hover:bg-muted"
                   >
                     <span>Round</span>
-                    <span className="font-mono text-[11px] text-slate-500">
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       {firstRoundBlock.round.current}
                       {firstRoundBlock.round.total !== undefined
                         ? `/${firstRoundBlock.round.total}`
@@ -477,10 +477,10 @@ export function StepInspector({
                   <button
                     type="button"
                     onClick={() => pinField('popReason', firstPopReason)}
-                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-foreground hover:bg-muted"
                   >
                     <span>Pop reason</span>
-                    <span className="font-mono text-[11px] text-slate-500">{firstPopReason}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{firstPopReason}</span>
                   </button>
                 )}
               </div>
@@ -498,7 +498,7 @@ export function StepInspector({
         data-testid="outputs-dialog"
       >
         {snapshot.outputsAdded.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="py-6 text-center text-xs text-muted-foreground">
             No outputs were emitted on this step.
           </div>
         ) : (
@@ -506,20 +506,20 @@ export function StepInspector({
             {snapshot.outputsAdded.map((out) => (
               <div
                 key={out.id}
-                className="space-y-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-2.5 font-mono text-[11px]"
+                className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-[11px]"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 font-semibold">
+                  <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
                     {out.outputType}
                   </span>
-                  <span className="text-slate-500">@{formatDurationToken(out.elapsedMs)}</span>
+                  <span className="text-muted-foreground">@{formatDurationToken(out.elapsedMs)}</span>
                   {out.popReason && (
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-800 dark:text-amber-200">
+                    <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning">
                       pop: {out.popReason}
                     </span>
                   )}
                   {out.completionReason && (
-                    <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-indigo-700 dark:text-indigo-300">
+                    <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
                       {out.completionReason}
                     </span>
                   )}
@@ -529,7 +529,7 @@ export function StepInspector({
                     {out.metrics.map((m, mi) => (
                       <span
                         key={mi}
-                        className="rounded bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                        className="rounded bg-card px-1.5 py-0.5 text-[10px] text-foreground border border-border"
                       >
                         {m}
                       </span>

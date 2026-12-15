@@ -69,11 +69,11 @@ const OUTPUT_TYPE_FILTERS: readonly OutputTypeFilter[] = [
 ];
 
 const OUTPUT_TYPE_BADGE: Record<string, string> = {
-  segment: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
-  analytics: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  system: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
-  compiler: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
-  event: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  segment: 'bg-primary/15 text-primary',
+  analytics: 'bg-success/15 text-success',
+  system: 'bg-muted text-muted-foreground',
+  compiler: 'bg-metric-rounds/15 text-metric-rounds',
+  event: 'bg-warning/15 text-warning',
 };
 
 function normalizeOriginGroup(origin: string | undefined): 'parser' | 'runtime' | 'calculated' | 'user' | 'hinted' {
@@ -98,15 +98,15 @@ function normalizeOriginGroup(origin: string | undefined): 'parser' | 'runtime' 
 
 const ORIGIN_CHIP_CLASS: Record<'parser' | 'runtime' | 'calculated' | 'user' | 'hinted', string> = {
   parser:
-    'border-sky-300/80 dark:border-sky-700/80 bg-sky-500/10 text-sky-800 dark:text-sky-200',
+    'border-metric-time/40 bg-metric-time/15 text-metric-time',
   runtime:
-    'border-indigo-300/80 dark:border-indigo-700/80 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200',
+    'border-primary/40 bg-primary/15 text-primary',
   calculated:
-    'border-emerald-300/80 dark:border-emerald-700/80 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
+    'border-metric-effort/40 bg-metric-effort/15 text-metric-effort',
   user:
-    'border-amber-300/80 dark:border-amber-700/80 bg-amber-500/10 text-amber-800 dark:text-amber-200',
+    'border-metric-action/40 bg-metric-action/15 text-metric-action',
   hinted:
-    'border-fuchsia-300/80 dark:border-fuchsia-700/80 bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-200',
+    'border-metric-rounds/40 bg-metric-rounds/15 text-metric-rounds',
 };
 
 function formatMs(ms: number): string {
@@ -296,16 +296,16 @@ export function TraceAnalyticsPanel({
 
   return (
     <section
-      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 overflow-hidden"
+      className="rounded-xl border border-border bg-card overflow-hidden text-card-foreground"
       data-testid={testId}
     >
       {/* Header & Dual-Lens Tab Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="tablist"
             aria-label="Trace and Analytics Inspector"
-            className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-0.5 text-xs"
+            className="inline-flex rounded-lg border border-border bg-background p-0.5 text-xs"
           >
             <button
               type="button"
@@ -315,8 +315,8 @@ export function TraceAnalyticsPanel({
               data-testid="trace-tab-dev"
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
                 activeTab === 'trace'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
               <Terminal size={12} />
@@ -330,8 +330,8 @@ export function TraceAnalyticsPanel({
               data-testid="trace-tab-analytics"
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
                 activeTab === 'analytics'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-success text-success-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
               <BarChart3 size={12} />
@@ -343,7 +343,7 @@ export function TraceAnalyticsPanel({
         {/* Live Invariants Pill + Optional Pin */}
         <div className="flex flex-wrap items-center gap-1.5">
           {diagnostics.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-medium text-warning">
               <AlertTriangle size={11} />
               {diagnostics.length} diagnostic{diagnostics.length === 1 ? '' : 's'}
             </span>
@@ -354,8 +354,8 @@ export function TraceAnalyticsPanel({
             data-testid="trace-invariants-pill"
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
               violations.length === 0
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
-                : 'bg-red-500/15 text-red-700 dark:text-red-300 hover:bg-red-500/25'
+                ? 'bg-success/15 text-success hover:bg-success/20'
+                : 'bg-destructive/15 text-destructive hover:bg-destructive/20'
             }`}
           >
             {violations.length === 0 ? (
@@ -375,7 +375,7 @@ export function TraceAnalyticsPanel({
               onClick={() => onPinAssertion('invariants')}
               disabled={pinnedSet.has('invariants')}
               title="Pin invariants check to ## Assertions"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 px-2 py-0.5 text-[10px] font-medium hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md border border-field-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
             >
               {pinnedSet.has('invariants') ? <Check size={10} /> : <Pin size={10} />}
               Pin invariants
@@ -387,7 +387,7 @@ export function TraceAnalyticsPanel({
       {/* Expandable Invariant Violations Drawer */}
       {showInvariantsDetail && violations.length > 0 && (
         <div
-          className="border-b border-red-200 dark:border-red-900/60 bg-red-500/10 px-4 py-2.5 text-xs text-red-800 dark:text-red-200 space-y-1"
+          className="border-b border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive space-y-1"
           data-testid="trace-invariants-violations"
         >
           {violations.map((v, idx) => (
@@ -400,8 +400,8 @@ export function TraceAnalyticsPanel({
 
       {/* Scenario Assertion Diffs / Pinned Trace Assertions Strip */}
       {(assertionDiffs.length > 0 || pinnedAssertions.length > 0) && (
-        <div className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950/30 px-4 py-2.5 space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <div className="border-b border-border bg-muted/40 px-4 py-2.5 space-y-1.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Trace Assertions ({pinnedAssertions.length > 0 ? pinnedAssertions.length : assertionDiffs.length})
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -415,14 +415,14 @@ export function TraceAnalyticsPanel({
                   key={expr}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] ${
                     diff
-                      ? 'bg-red-500/15 text-red-700 dark:text-red-300'
-                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-destructive/15 text-destructive'
+                      : 'bg-success/15 text-success'
                   }`}
                 >
                   {diff ? <XCircle size={11} /> : <CheckCircle2 size={11} />}
                   <span>{expr}</span>
                   {diff && (
-                    <span className="opacity-80">
+                    <span>
                       (expected {diff.expected}, got {diff.actual})
                     </span>
                   )}
@@ -431,7 +431,7 @@ export function TraceAnalyticsPanel({
                       type="button"
                       onClick={() => onRemoveAssertion(expr)}
                       aria-label={`Remove assertion ${expr}`}
-                      className="ml-0.5 opacity-60 hover:opacity-100"
+                      className="ml-0.5 hover:opacity-80"
                     >
                       <X size={10} />
                     </button>
@@ -459,8 +459,8 @@ export function TraceAnalyticsPanel({
                     data-testid={`trace-filter-${kind}`}
                     className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] transition-colors ${
                       active
-                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold'
-                        : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-primary text-primary-foreground font-semibold'
+                        : 'border border-border bg-card text-foreground hover:bg-muted'
                     }`}
                   >
                     {kind} ({countsByType[kind]})
@@ -470,7 +470,7 @@ export function TraceAnalyticsPanel({
             </div>
 
             <div className="flex flex-wrap items-center gap-1 text-[10px]">
-              <span className="text-slate-400 mr-0.5">Origin:</span>
+              <span className="text-muted-foreground mr-0.5">Origin:</span>
               {(['parser', 'runtime', 'calculated', 'user', 'hinted'] as const).map((origin) => (
                 <span
                   key={origin}
@@ -483,11 +483,16 @@ export function TraceAnalyticsPanel({
           </div>
 
           {filteredOutputs.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-400">
+            <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
               No {outputFilter === 'all' ? '' : `${outputFilter} `}outputs recorded yet.
             </div>
           ) : (
-            <div className="max-h-96 space-y-2 overflow-auto pr-1">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Runtime trace outputs"
+              className="max-h-96 space-y-2 overflow-auto pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+            >
               {filteredOutputs.map((stmt) => {
                 const effort = getEffortName(stmt);
                 const round = getRoundNumber(stmt);
@@ -508,7 +513,7 @@ export function TraceAnalyticsPanel({
                 return (
                   <div
                     key={stmt.id}
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-2.5 space-y-2 text-xs"
+                    className="rounded-lg border border-border bg-background/60 p-2.5 space-y-2 text-xs"
                   >
                     {/* Statement Header Row */}
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -520,45 +525,45 @@ export function TraceAnalyticsPanel({
                         {stmt.outputType}
                       </span>
                       {stmt.blockType && (
-                        <span className="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="font-mono text-[11px] font-semibold text-foreground">
                           {stmt.blockType}
                         </span>
                       )}
                       {effort && (
-                        <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                        <span className="text-[11px] font-medium text-foreground">
                           {effort}
                         </span>
                       )}
                       {round !== undefined && (
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                        <span className="rounded bg-metric-rounds/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-metric-rounds">
                           R{round}
                         </span>
                       )}
                       {completionReason && (
-                        <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                           {completionReason}
                         </span>
                       )}
 
                       {/* Timing & Diagnostic Badges */}
-                      <div className="ml-auto flex flex-wrap items-center gap-1 font-mono text-[10px]">
+                      <div className="ml-auto flex flex-wrap items-center gap-1 font-mono text-[10px] tabular-nums">
                         {spanCount !== undefined && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 text-slate-600 dark:text-slate-300">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
                             <Layers size={9} /> Spans: {spanCount}
                           </span>
                         )}
                         {elapsedVal !== undefined && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-700 dark:text-sky-300">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-metric-time/15 px-1.5 py-0.5 text-metric-time">
                             <Clock size={9} /> Elapsed: {formatMs(elapsedVal)}
                           </span>
                         )}
                         {totalVal !== undefined && (
-                          <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-indigo-700 dark:text-indigo-300">
+                          <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
                             Total: {formatMs(totalVal)}
                           </span>
                         )}
                         {diagMetrics.length > 0 && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-200">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 font-semibold text-warning">
                             <AlertTriangle size={9} /> Diagnostic ({diagMetrics.length})
                           </span>
                         )}
@@ -584,7 +589,7 @@ export function TraceAnalyticsPanel({
                             >
                               <span className="font-semibold">{metric.type}</span>
                               {valStr && <span>{valStr}</span>}
-                              <span className="opacity-65">@{originGroup}</span>
+                              <span>@{originGroup}</span>
                               {assertionExpr && onPinAssertion && (
                                 <button
                                   type="button"
@@ -592,7 +597,7 @@ export function TraceAnalyticsPanel({
                                   disabled={isPinned}
                                   title={`Pin assertion: ${assertionExpr}`}
                                   aria-label={`Pin assertion ${assertionExpr}`}
-                                  className="ml-0.5 rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-50"
+                                  className="ml-0.5 rounded p-0.5 hover:bg-foreground/10 disabled:opacity-50"
                                 >
                                   {isPinned ? <Check size={9} /> : <Pin size={9} />}
                                 </button>
@@ -616,8 +621,8 @@ export function TraceAnalyticsPanel({
           {/* Finalized Analytics Summaries */}
           {summaries.length > 0 && (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <Activity size={12} className="text-emerald-500" />
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Activity size={12} className="text-success" />
                 Finalized Analytics Summaries ({summaries.length})
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
@@ -627,10 +632,10 @@ export function TraceAnalyticsPanel({
                   return (
                     <div
                       key={`${row.name}-${row.metricType}-${idx}`}
-                      className="rounded-lg border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-500/5 px-2.5 py-2 space-y-1"
+                      className="rounded-lg border border-success/40 bg-success/10 px-2.5 py-2 space-y-1"
                     >
                       <div className="flex items-start justify-between gap-1">
-                        <span className="truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                        <span className="truncate text-[10px] font-medium text-foreground">
                           {row.name}
                         </span>
                         {onPinAssertion && (
@@ -640,21 +645,21 @@ export function TraceAnalyticsPanel({
                             disabled={isPinned}
                             title={`Pin assertion: ${expr}`}
                             aria-label={`Pin analytics assertion ${expr}`}
-                            className="shrink-0 rounded p-0.5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 disabled:opacity-50"
+                            className="shrink-0 rounded p-0.5 text-success hover:bg-success/15 disabled:opacity-50"
                           >
                             {isPinned ? <Check size={10} /> : <Pin size={10} />}
                           </button>
                         )}
                       </div>
-                      <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                      <div className="font-mono text-sm font-semibold tabular-nums text-foreground">
                         {Number.isInteger(row.value) ? row.value : row.value.toFixed(1)}
                         {row.unit ? (
-                          <span className="ml-1 text-[11px] font-normal text-slate-500">
+                          <span className="ml-1 text-[11px] font-normal text-muted-foreground">
                             {row.unit}
                           </span>
                         ) : null}
                       </div>
-                      <div className="font-mono text-[9px] text-slate-400">
+                      <div className="font-mono text-[9px] text-muted-foreground">
                         {row.metricType} · {normalizeOriginGroup(row.origin)}
                       </div>
                     </div>
@@ -669,22 +674,22 @@ export function TraceAnalyticsPanel({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
               {telemetry.summaries.length > 0 && (
                 <div className="md:col-span-5 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Live Telemetry Summary
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {telemetry.summaries.map((m) => (
                       <div
                         key={m.key}
-                        className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 px-2.5 py-2"
+                        className="rounded-lg border border-border bg-muted/40 px-2.5 py-2"
                       >
-                        <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                        <div className="truncate text-[10px] text-muted-foreground">
                           {m.label}
                         </div>
-                        <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums">
+                        <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
                           {Number.isInteger(m.value) ? m.value : m.value.toFixed(1)}
                           {m.unit ? (
-                            <span className="ml-1 text-[11px] font-normal text-slate-500">
+                            <span className="ml-1 text-[11px] font-normal text-muted-foreground">
                               {m.unit}
                             </span>
                           ) : null}
@@ -701,12 +706,17 @@ export function TraceAnalyticsPanel({
                     telemetry.summaries.length > 0 ? 'md:col-span-7' : 'md:col-span-12'
                   } space-y-1.5`}
                 >
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Round &amp; Effort Splits
                   </div>
-                  <div className="max-h-44 overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Round and effort splits table"
+                    className="max-h-44 overflow-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-ring"
+                  >
                     <table className="w-full text-left text-[11px]">
-                      <thead className="bg-slate-50 dark:bg-slate-800/60 text-[10px] uppercase text-slate-500 dark:text-slate-400">
+                      <thead className="bg-muted/60 text-[10px] uppercase text-muted-foreground">
                         <tr>
                           <th className="px-2.5 py-1.5 font-semibold">Segment</th>
                           <th className="px-2.5 py-1.5 font-semibold">Round</th>
@@ -714,31 +724,31 @@ export function TraceAnalyticsPanel({
                           <th className="px-2.5 py-1.5 font-semibold text-right">Delta</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                      <tbody className="divide-y divide-border">
                         {telemetry.splits.map((row) => (
                           <tr key={row.id}>
-                            <td className="px-2.5 py-1.5 font-medium">{row.label}</td>
-                            <td className="px-2.5 py-1.5 font-mono text-slate-500">
+                            <td className="px-2.5 py-1.5 font-medium text-foreground">{row.label}</td>
+                            <td className="px-2.5 py-1.5 font-mono text-muted-foreground">
                               {row.round !== undefined
                                 ? `R${row.round}${row.totalRounds !== undefined ? `/${row.totalRounds}` : ''}`
                                 : '—'}
                             </td>
-                            <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
+                            <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-foreground">
                               {formatMs(row.elapsedMs)}
                             </td>
-                            <td className="px-2.5 py-1.5 text-right font-mono">
+                            <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">
                               {row.deltaLabel ? (
                                 <span
                                   className={`rounded px-1.5 py-0.5 text-[10px] ${
                                     row.deltaMs && row.deltaMs > 0
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      ? 'bg-warning/15 text-warning'
+                                      : 'bg-success/15 text-success'
                                   }`}
                                 >
                                   {row.deltaLabel}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-muted-foreground">—</span>
                               )}
                             </td>
                           </tr>
@@ -754,7 +764,7 @@ export function TraceAnalyticsPanel({
           {/* Full Session Outputs Table + WQL Filter */}
           <div>
             {outputs.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                 No session outputs emitted yet. Advance the timeline to watch outputs and analytics
                 accumulate.
               </div>

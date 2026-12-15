@@ -234,6 +234,9 @@ export function useCodeMirror(
         doc,
         extensions: [
           ...editorPreset({ dialect, isDark, whiteboardScript: WORKBENCH_WHITEBOARD_COMPLETION }),
+          EditorView.contentAttributes.of({
+            'aria-label': dialect === 'wql' ? 'WQL query editor' : 'Whiteboard Script editor',
+          }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) cb.current(u.state.doc.toString());
           }),
@@ -313,6 +316,9 @@ export function useNoteEditor(
               frontmatterPreview,
               cursorFocusExtension,
               ...gutterUnified,
+              EditorView.contentAttributes.of({
+                'aria-label': 'Workout note Markdown editor',
+              }),
             ],
           }),
           EditorView.updateListener.of((u) => {
@@ -396,6 +402,60 @@ export function statementDepth(stmt: ICodeStatement, byId: Map<number, ICodeStat
   return depth;
 }
 
+/** Format structured IMetric values cleanly without leaking raw JSON objects or duplicating units. */
+function formatMetricDisplay(metric: IMetric): { text: string; unit?: string } {
+  const val = metric.value;
+  if (val === null || val === undefined) {
+    return { text: metric.image?.trim() ?? '' };
+  }
+  if (typeof val === 'number') {
+    const text = Number.isFinite(val)
+      ? (Number.isInteger(val) ? String(val) : val.toFixed(1))
+      : String(val);
+    return { text, ...(metric.unit ? { unit: metric.unit } : {}) };
+  }
+  if (typeof val === 'string' || typeof val === 'boolean') {
+    const text = String(val);
+    const unit = metric.unit && !text.toLowerCase().endsWith(metric.unit.toLowerCase()) ? metric.unit : undefined;
+    return { text, ...(unit ? { unit } : {}) };
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return { text: 'empty' };
+    if (val.every((item) => typeof item === 'string' || typeof item === 'number')) {
+      return { text: val.join(', '), ...(metric.unit ? { unit: metric.unit } : {}) };
+    }
+    const first = val[0] as Record<string, unknown> | undefined;
+    if (first && typeof first === 'object' && 'started' in first) {
+      return { text: `${val.length} ${val.length === 1 ? 'span' : 'spans'}` };
+    }
+    return { text: `${val.length} ${val.length === 1 ? 'item' : 'items'}` };
+  }
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>;
+    const rawNum = obj.amount ?? obj.value ?? obj.count;
+    const rawUnit = obj.unit ?? obj.units ?? metric.unit;
+    if (typeof rawNum === 'number' && Number.isFinite(rawNum)) {
+      const text = Number.isInteger(rawNum) ? String(rawNum) : rawNum.toFixed(1);
+      const unit = typeof rawUnit === 'string' && rawUnit.trim() ? rawUnit.trim() : undefined;
+      return { text, ...(unit ? { unit } : {}) };
+    }
+    if (typeof obj.min === 'number' && typeof obj.max === 'number') {
+      const unit = typeof rawUnit === 'string' && rawUnit.trim() ? rawUnit.trim() : undefined;
+      return { text: `${obj.min}–${obj.max}`, ...(unit ? { unit } : {}) };
+    }
+    for (const key of ['label', 'name', 'event', 'text', 'raw'] as const) {
+      if (typeof obj[key] === 'string' && (obj[key] as string).trim()) {
+        return { text: (obj[key] as string).trim() };
+      }
+    }
+    const entries = Object.entries(obj)
+      .filter(([, v]) => v !== undefined && v !== null)
+      .map(([k, v]) => `${k}: ${typeof v === 'object' ? (Array.isArray(v) ? `${v.length} items` : 'object') : String(v)}`);
+    return { text: entries.join(', ') || (metric.image?.trim() ?? '') };
+  }
+  return { text: String(val) };
+}
+
 export function StatementStrip({
   statements,
   error,
@@ -420,22 +480,22 @@ export function StatementStrip({
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
-          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground truncate">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-foreground truncate">
             Compiled Statements
             {blockLabel && <span className="ml-1.5 normal-case font-normal text-muted-foreground">— {blockLabel}</span>}
-          </h4>
+          </h3>
         </div>
         <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono">
           <span className="rounded bg-muted/80 px-1.5 py-0.5 text-muted-foreground">
             {rows.length} total
           </span>
           {activeIds && activeIds.size > 0 && (
-            <span className="rounded bg-primary/20 px-1.5 py-0.5 font-bold text-primary">
+            <span className="rounded bg-primary/15 px-1.5 py-0.5 font-bold text-primary">
               {activeIds.size} active
             </span>
           )}
           {completedIds && completedIds.size > 0 && (
-            <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
+            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">
               {completedIds.size} done
             </span>
           )}
@@ -449,7 +509,12 @@ export function StatementStrip({
       )}
 
       {rows.length > 0 && (
-        <div className="max-h-72 overflow-y-auto flex flex-col gap-1.5 pr-1">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Compiled statements"
+          className="max-h-72 overflow-y-auto flex flex-col gap-1.5 pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+        >
           {rows.map((stmt, idx) => {
             const raw = stmt.raw ?? stmt.text ?? '';
             const isActive = activeIds?.has(stmt.id) ?? false;
@@ -463,7 +528,7 @@ export function StatementStrip({
                   isActive
                     ? 'border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30'
                     : isDone
-                      ? 'border-border/40 bg-background/20 opacity-55'
+                      ? 'border-border/50 bg-muted/40 text-muted-foreground'
                       : 'border-border/60 bg-background/50 hover:bg-background/80'
                 }`}
                 style={{ marginLeft: `${depth * 14}px` }}
@@ -473,9 +538,9 @@ export function StatementStrip({
                 </span>
                 <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{raw || `#${stmt.id}`}</span>
                 <span className="flex flex-wrap items-center gap-1 font-sans">{presentBadges(stmt.metrics)}</span>
-                {isDone && <span className="text-[11px] text-blue-500 dark:text-blue-400 font-bold">✓</span>}
+                {isDone && <span className="text-[11px] text-primary font-bold">✓</span>}
                 {isActive && (
-                  <span className="rounded-full bg-primary/20 px-1.5 py-0.2 text-[9px] font-bold text-primary uppercase tracking-wider">
+                  <span className="rounded-full border border-primary/40 bg-card px-1.5 py-0.2 text-[9px] font-bold text-primary uppercase tracking-wider">
                     active
                   </span>
                 )}
@@ -538,10 +603,10 @@ export interface RuntimeControlsProps {
 
 export const STATUS_CLASS: Record<string, string> = {
   idle: 'bg-muted text-muted-foreground border-border/70',
-  running: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 animate-pulse',
-  paused: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
-  completed: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30',
-  error: 'bg-destructive/10 text-destructive border-destructive/30',
+  running: 'bg-success/15 text-success border-success/40 animate-pulse',
+  paused: 'bg-warning/15 text-warning border-warning/40',
+  completed: 'bg-primary/15 text-primary border-primary/40',
+  error: 'bg-destructive/15 text-destructive border-destructive/40',
 };
 
 export function StatusBadge({ status }: { status: string }) {
@@ -570,18 +635,19 @@ export function WallClockHeader({
     <div className="flex items-center justify-between border-b border-border/50 pb-2">
       <div className="flex items-center gap-2">
         <span className="h-2 w-2 rounded-full bg-primary" />
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Wall Clock &amp; Timer</h4>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Wall Clock &amp; Timer</h3>
       </div>
       <div className="flex items-center gap-3">
         <StatusBadge status={status} />
         {onReset && (
           <button
+            type="button"
             onClick={onReset}
             data-testid="btn-reset-header"
             title="Reset workout to Ready to Start"
             className="rounded-lg border border-border/80 bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-accent cursor-pointer transition-all shadow-xs flex items-center gap-1 active:scale-95"
           >
-            <span>↺</span>
+            <span aria-hidden="true">↺</span>
             <span>Reset</span>
           </button>
         )}
@@ -1093,7 +1159,7 @@ export function SessionOutputsTable({
       {/* Header */}
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-border/50 pb-3">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-violet-500 dark:bg-violet-400" />
+          <span className="h-2.5 w-2.5 rounded-full bg-metric-rounds" />
           <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-foreground">
             Session Outputs &amp; Live WQL Filter
           </h3>
@@ -1147,13 +1213,16 @@ export function SessionOutputsTable({
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
+              aria-label="Filter session outputs with WQL"
               placeholder="Enter WQL query or filter (e.g. sum:rep{}, type:segment, milestone)..."
-              className="w-full rounded-lg border border-border/70 bg-background/80 px-3 py-1.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary shadow-inner"
+              className="w-full rounded-lg border border-field-border bg-background/80 px-3 py-1.5 font-mono text-xs text-foreground placeholder:text-field-placeholder focus:outline-none focus:ring-1 focus:ring-primary shadow-inner"
               data-testid="wql-filter-input"
             />
             {filterText && (
               <button
+                type="button"
                 onClick={() => setFilterText('')}
+                aria-label="Clear filter"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 ✕
@@ -1171,6 +1240,7 @@ export function SessionOutputsTable({
           />
           {filterText && (
             <button
+              type="button"
               onClick={() => setFilterText('')}
               className="text-xs text-muted-foreground hover:text-foreground cursor-pointer underline"
             >
@@ -1220,8 +1290,8 @@ export function OutputTimelineHeader({ count }: { count: number }) {
   return (
     <div className="flex items-center justify-between border-b border-border/50 pb-2">
       <div className="flex items-center gap-2">
-        <span className="h-2 w-2 rounded-full bg-cyan-500 dark:bg-cyan-400" />
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Output Stream</h4>
+        <span className="h-2 w-2 rounded-full bg-metric-distance" />
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Output Stream</h3>
       </div>
       <span className="text-[10px] font-mono rounded bg-muted/80 px-2 py-0.5 text-muted-foreground font-semibold" data-testid="output-count">
         {count} emitted
@@ -1254,7 +1324,13 @@ export function ActiveOutputTimeline() {
           No output statements yet — outputs stream live as blocks complete.
         </p>
       ) : (
-        <div ref={scrollRef} className="max-h-80 overflow-y-auto pr-1">
+        <div
+          ref={scrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label="Output timeline"
+          className="max-h-80 overflow-y-auto pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+        >
           <div className="relative ml-1 border-l-2 border-border/60">
             {rows.map((out, idx) => {
               const startedAt = out.timeSpan.started;
@@ -1329,9 +1405,9 @@ export function ParserPanel({ script, error }: { script?: IScript; error?: strin
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-parser">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           1. Parser AST &amp; Metrics
-        </h4>
+        </h3>
         <span className="text-[11px] font-mono text-muted-foreground">
           {statements.length} statement{statements.length === 1 ? '' : 's'}
         </span>
@@ -1343,7 +1419,12 @@ export function ParserPanel({ script, error }: { script?: IScript; error?: strin
         <p className="py-4 text-center text-xs text-muted-foreground">No parsed statements.</p>
       )}
 
-      <div className="max-h-64 overflow-y-auto flex flex-col gap-2 font-mono text-xs pr-1">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Parsed AST statements"
+        className="max-h-64 overflow-y-auto flex flex-col gap-2 font-mono text-xs pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+      >
         {statements.map((stmt, idx) => {
           const raw = stmt.raw ?? '';
           const metrics: IMetric[] = [...stmt.metrics];
@@ -1359,14 +1440,14 @@ export function ParserPanel({ script, error }: { script?: IScript; error?: strin
                 <span className="font-semibold text-primary">
                   Statement #{stmt.id ?? idx + 1} (Line {stmt.line ?? '?'})
                 </span>
-                {raw && <span className="truncate max-w-[200px] text-[10px] text-foreground/80">{raw}</span>}
+                {raw && <span className="truncate max-w-[200px] text-[10px] text-foreground">{raw}</span>}
               </div>
 
               {metrics.length > 0 && (
                 <div className="flex flex-wrap gap-1 mb-1">
                   {metrics.map((m, mIdx) => {
                     const type = String(m.type);
-                    const valStr = typeof m.value === 'object' ? JSON.stringify(m.value) : String(m.value ?? '');
+                    const { text: valStr, unit: unitStr } = formatMetricDisplay(m);
                     return (
                       <span
                         key={mIdx}
@@ -1375,8 +1456,8 @@ export function ParserPanel({ script, error }: { script?: IScript; error?: strin
                       >
                         <span className="text-foreground font-medium">{type}</span>
                         {valStr && <span className="text-muted-foreground">: {valStr}</span>}
-                        {m.unit && <span className="text-accent-foreground font-mono"> {m.unit}</span>}
-                        <span className="text-[9px] text-muted-foreground/70 ml-1">@{m.origin}</span>
+                        {unitStr && <span className="text-foreground font-mono"> {unitStr}</span>}
+                        <span className="text-[9px] text-muted-foreground ml-1">@{m.origin}</span>
                       </span>
                     );
                   })}
@@ -1384,10 +1465,10 @@ export function ParserPanel({ script, error }: { script?: IScript; error?: strin
               )}
 
               {hints.length > 0 && (
-                <div className="flex flex-wrap gap-1 text-[10px] text-primary/80">
+                <div className="flex flex-wrap gap-1 text-[10px] text-primary">
                   <span className="text-muted-foreground font-sans text-[9px]">hints:</span>
                   {hints.map((h, hIdx) => (
-                    <span key={hIdx} className="rounded bg-primary/10 px-1 text-primary">
+                    <span key={hIdx} className="rounded bg-primary/15 px-1 text-primary">
                       {h}
                     </span>
                   ))}
@@ -1408,13 +1489,13 @@ export function ActiveStackPanel(props: RuntimeControlsProps) {
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-stack">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           2. Runtime Stack
-        </h4>
+        </h3>
         <div className="flex items-center gap-2">
           {props.isDirty && props.status !== 'idle' && (
             <span
-              className="rounded bg-signal-caution/20 px-1.5 py-0.5 text-[10px] font-medium text-signal-caution border border-signal-caution/40 animate-pulse"
+              className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning border border-warning/40 animate-pulse"
               data-testid="dirty-badge"
             >
               ⚠️ modified
@@ -1424,7 +1505,12 @@ export function ActiveStackPanel(props: RuntimeControlsProps) {
         </div>
       </div>
 
-      <div className="max-h-52 overflow-y-auto flex flex-col gap-1 font-mono text-xs pr-1">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Runtime stack blocks"
+        className="max-h-52 overflow-y-auto flex flex-col gap-1 font-mono text-xs pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+      >
         {blocks.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted-foreground">Stack empty.</p>
         ) : (
@@ -1444,8 +1530,8 @@ export function ActiveStackPanel(props: RuntimeControlsProps) {
                   <span className="rounded bg-muted px-1 text-[9px] text-muted-foreground">{b.blockType || 'block'}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {b.isComplete && <span className="text-[10px] text-blue-500 dark:text-blue-400">✓ complete</span>}
-                  {isTop && <span className="rounded bg-primary/20 px-1.5 text-[9px] text-primary">active</span>}
+                  {b.isComplete && <span className="text-[10px] text-primary">✓ complete</span>}
+                  {isTop && <span className="rounded border border-primary/40 bg-card px-1.5 text-[9px] text-primary">active</span>}
                 </div>
               </div>
             );
@@ -1460,9 +1546,9 @@ export function IdleStackPanel(props: RuntimeControlsProps) {
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-stack">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           2. Runtime Stack
-        </h4>
+        </h3>
         <StatusBadge status={props.status} />
       </div>
       <div className="py-6 text-center text-xs text-muted-foreground">
@@ -1491,14 +1577,15 @@ export function ActiveMemoryPanel() {
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-memory">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           3. Block Memory Map
-        </h4>
+        </h3>
         {blocks.length > 0 && (
           <select
             value={selectedIdx}
             onChange={(e) => setSelectedIdx(Number(e.target.value))}
-            className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-foreground font-mono"
+            aria-label="Inspect runtime block memory"
+            className="rounded-md border border-field-border bg-background px-2 py-0.5 text-[11px] text-foreground font-mono"
             data-testid="memory-block-select"
           >
             {blocks.map((b: IRuntimeBlock, idx: number) => (
@@ -1515,9 +1602,14 @@ export function ActiveMemoryPanel() {
       ) : allMemory.length === 0 ? (
         <p className="py-4 text-center text-xs text-muted-foreground">No memory entries on selected block.</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto flex flex-col gap-1.5 font-mono text-xs pr-1">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Block memory entries"
+          className="max-h-64 overflow-y-auto flex flex-col gap-1.5 font-mono text-xs pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+        >
           {allMemory.map((m, idx) => {
-            const valStr = typeof m.value === 'object' ? JSON.stringify(m.value) : String(m.value ?? '');
+            const { text: valStr, unit: unitStr } = formatMetricDisplay(m);
             return (
               <div
                 key={idx}
@@ -1525,8 +1617,8 @@ export function ActiveMemoryPanel() {
               >
                 <div className="flex items-center gap-1.5">
                   <span className="font-semibold text-foreground">{String(m.type)}</span>
-                  <span className="text-muted-foreground">: {valStr}</span>
-                  {m.unit && <span className="text-accent-foreground font-mono">{m.unit}</span>}
+                  {valStr && <span className="text-muted-foreground">: {valStr}</span>}
+                  {unitStr && <span className="text-foreground font-mono">{unitStr}</span>}
                 </div>
                 <span className="text-[10px] text-muted-foreground">@{m.origin}</span>
               </div>
@@ -1542,9 +1634,9 @@ export function IdleMemoryPanel() {
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-memory">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           3. Block Memory Map
-        </h4>
+        </h3>
       </div>
       <p className="py-6 text-center text-xs text-muted-foreground">
         No active runtime block.
@@ -1559,9 +1651,9 @@ export function ActiveLogsPanel() {
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-logs">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           4. Output Log Stream
-        </h4>
+        </h3>
         <span className="text-[11px] font-mono text-muted-foreground" data-testid="output-log-count">
           {outputs.length} statement{outputs.length === 1 ? '' : 's'}
         </span>
@@ -1570,10 +1662,18 @@ export function ActiveLogsPanel() {
       {outputs.length === 0 ? (
         <p className="py-4 text-center text-xs text-muted-foreground">No emitted output statements.</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto flex flex-col gap-1 font-mono text-xs pr-1">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Output log stream"
+          className="max-h-64 overflow-y-auto flex flex-col gap-1 font-mono text-xs pr-1 focus-visible:outline-2 focus-visible:outline-ring"
+        >
           {outputs.slice(-200).map((out: IOutputStatement, idx: number) => {
             const metricsStr = out.metrics
-              ?.map((m) => `${String(m.type)}:${typeof m.value === 'object' ? JSON.stringify(m.value) : String(m.value ?? '')}`)
+              ?.map((m) => {
+                const { text, unit } = formatMetricDisplay(m);
+                return `${String(m.type)}:${text}${unit ? ` ${unit}` : ''}`;
+              })
               .join(' ') ?? '';
 
             return (
@@ -1586,7 +1686,7 @@ export function ActiveLogsPanel() {
                   <span className="text-primary font-medium">[{out.outputType}]</span>
                   <span>{out.sourceBlockKey || 'session'}</span>
                 </div>
-                {metricsStr && <p className="text-foreground/90">{metricsStr}</p>}
+                {metricsStr && <p className="text-foreground">{metricsStr}</p>}
               </div>
             );
           })}
@@ -1600,9 +1700,9 @@ export function IdleLogsPanel() {
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/70 bg-card/40 p-4 shadow-xs" data-testid="panel-logs">
       <div className="flex items-center justify-between border-b border-border/50 pb-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
           4. Output Log Stream
-        </h4>
+        </h3>
       </div>
       <p className="py-6 text-center text-xs text-muted-foreground">
         No emitted output statements.
@@ -1833,8 +1933,9 @@ export function DashboardQueryCard({
             type="text"
             value={segment.title}
             onChange={(e) => onUpdate({ ...segment, title: e.target.value })}
+            aria-label={`Widget title for ${segment.title || segment.id}`}
             placeholder="Widget title..."
-            className="font-bold text-xs bg-transparent text-foreground border-b border-transparent hover:border-border/60 focus:border-primary focus:outline-none px-1 py-0.5 rounded"
+            className="font-bold text-xs bg-transparent text-foreground border-b border-transparent hover:border-border/60 focus:border-primary focus:outline-none px-1 py-0.5 rounded placeholder:text-field-placeholder"
           />
         </div>
 
@@ -1853,8 +1954,8 @@ export function DashboardQueryCard({
           <select
             value={segment.dataSource}
             onChange={(e) => onUpdate({ ...segment, dataSource: e.target.value as 'corpus' | 'session' })}
-            className="rounded-lg border border-border/70 bg-background px-2 py-1 text-[10px] font-mono text-foreground cursor-pointer focus:outline-none"
-            title="Choose data source"
+            aria-label={`Data source for ${segment.title}`}
+            className="rounded-lg border border-field-border bg-background px-2 py-1 text-[10px] font-mono text-foreground cursor-pointer focus:outline-none"
           >
             <option value="corpus">📚 Corpus</option>
             <option value="session">⚡ Session</option>
@@ -1863,8 +1964,8 @@ export function DashboardQueryCard({
           <select
             value={segment.widgetType}
             onChange={(e) => onUpdate({ ...segment, widgetType: e.target.value as 'auto' | 'value' | 'timeseries' | 'bars' | 'top-list' | 'table' })}
-            className="rounded-lg border border-border/70 bg-background px-2 py-1 text-[10px] font-mono text-foreground cursor-pointer focus:outline-none"
-            title="Widget type"
+            aria-label={`Widget type for ${segment.title}`}
+            className="rounded-lg border border-field-border bg-background px-2 py-1 text-[10px] font-mono text-foreground cursor-pointer focus:outline-none"
           >
             <option value="auto">Auto</option>
             <option value="value">KPI</option>
@@ -1876,7 +1977,9 @@ export function DashboardQueryCard({
 
           {canDelete && (
             <button
+              type="button"
               onClick={onDelete}
+              aria-label={`Remove ${segment.title} widget`}
               className="text-muted-foreground hover:text-destructive text-xs p-1 rounded hover:bg-muted/40 cursor-pointer transition-colors"
               title="Remove widget"
             >
@@ -1988,7 +2091,7 @@ export function DashboardAnalyticsSection({
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/50 pb-3">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-violet-500 dark:bg-violet-400" />
+          <span className="h-2.5 w-2.5 rounded-full bg-metric-rounds" />
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wider text-foreground">
               Dashboard Analytics &amp; Query Widgets
@@ -2000,6 +2103,7 @@ export function DashboardAnalyticsSection({
         </div>
 
         <button
+          type="button"
           onClick={() => setAdding(true)}
           data-testid="btn-add-query-widget"
           className="rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 px-3.5 py-1.5 text-xs font-bold shadow-xs cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 self-start sm:self-auto"
@@ -2338,6 +2442,7 @@ export function LanguageWorkbench({
               {timeBlocks.map((b) => (
                 <button
                   key={b.section.id}
+                  type="button"
                   onClick={() => setActiveBlockId(b.section.id)}
                   data-testid={`time-block-chip-${b.index}`}
                   className={`max-w-[240px] truncate rounded-lg border px-2.5 py-1 font-mono text-[11px] cursor-pointer transition-all ${

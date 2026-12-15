@@ -71,8 +71,9 @@ function RuntimeDebugHarness({ script, mountRuntime }: DebugPanelStoryArgs) {
 }
 
 const meta: Meta<DebugPanelStoryArgs> = {
-  title: 'Workbench/Runtime Debug Panel',
+  title: '6. Engine Workbench/Runtime Debug Panel',
   component: RuntimeDebugHarness,
+  tags: ['autodocs'],
   args: {
     script: DEFAULT_SCRIPT,
     mode: 'run',
@@ -99,6 +100,9 @@ export default meta;
 type Story = StoryObj<DebugPanelStoryArgs>;
 
 export const EmbeddedDebugger: Story = {
+  parameters: {
+    a11y: { test: 'error' },
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Runtime Debugger')).toBeVisible();
@@ -109,6 +113,10 @@ export const EmbeddedDebugger: Story = {
 };
 
 export const ContextPanelModes: Story = {
+  // WorkoutContextPanel renders `text-muted-foreground/70` labels (tracked for Wave 2 organism cleanup).
+  parameters: {
+    a11y: { test: 'todo' },
+  },
   render: (args) => {
     const block = buildScriptBlock(args.script);
     return (

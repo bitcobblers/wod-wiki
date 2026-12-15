@@ -365,15 +365,15 @@ export function RuntimeScenarioBuilder({
   );
 
   return (
-    <div className="space-y-4 p-4 text-slate-900 dark:text-slate-100" data-testid={testId}>
+    <div className="space-y-4 p-4 bg-background text-foreground" data-testid={testId}>
       {/* Calm Header Bar */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5">
         {onExitRevise && (
           <button
             type="button"
             onClick={onExitRevise}
             data-testid="scenario-exit-revise"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1 rounded-md border border-field-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
           >
             <ArrowLeft size={12} /> View Mode
           </button>
@@ -384,7 +384,7 @@ export function RuntimeScenarioBuilder({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           aria-label="Scenario title"
-          className="w-60 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold"
+          className="w-60 rounded-md border border-field-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground"
         />
 
         {!onExitRevise && (
@@ -394,7 +394,7 @@ export function RuntimeScenarioBuilder({
               if (e.target.value) loadPreset(e.target.value);
             }}
             value={selectedPresetId}
-            className="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+            className="rounded-md border border-field-border bg-background px-2 py-1 text-xs text-foreground"
             data-testid="scenario-preset-select"
           >
             {PRESET_GROUPS.map((group) => (
@@ -411,7 +411,7 @@ export function RuntimeScenarioBuilder({
 
         {capability && (
           <span
-            className="rounded-full bg-indigo-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300"
+            className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-primary"
             data-testid="scenario-capability-badge"
           >
             {capability}
@@ -420,7 +420,7 @@ export function RuntimeScenarioBuilder({
 
         {!hasTimeline && (
           <span
-            className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300"
+            className="rounded-full bg-warning/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-warning"
             data-testid="scenario-parse-only-badge"
             title="This fixture has no ## Timeline section; step interactively with MockClock to build one."
           >
@@ -431,8 +431,8 @@ export function RuntimeScenarioBuilder({
         <span
           className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
             dialect === 'log'
-              ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
-              : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+              ? 'bg-metric-rounds/15 text-metric-rounds'
+              : 'bg-metric-time/15 text-metric-time'
           }`}
           data-testid="scenario-dialect-badge"
         >
@@ -442,8 +442,8 @@ export function RuntimeScenarioBuilder({
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
             result.status === 'pass'
-              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-              : 'bg-red-500/15 text-red-700 dark:text-red-300'
+              ? 'bg-success/15 text-success'
+              : 'bg-destructive/15 text-destructive'
           }`}
           data-testid="scenario-status-pill"
         >
@@ -455,7 +455,7 @@ export function RuntimeScenarioBuilder({
           <button
             type="button"
             onClick={() => setParsedDialogOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-field-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-muted"
             data-testid="open-parsed-dialog"
           >
             <Code2 size={13} />
@@ -472,7 +472,7 @@ export function RuntimeScenarioBuilder({
                 onClick={() => setOptionsOpen((o) => !o)}
                 aria-expanded={optionsOpen}
                 aria-haspopup="dialog"
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-md border border-field-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-muted"
                 data-testid="open-options-popover"
               >
                 <SlidersHorizontal size={12} />
@@ -481,11 +481,11 @@ export function RuntimeScenarioBuilder({
             }
           >
             <div className="space-y-2.5 text-xs">
-              <div className="font-semibold text-slate-700 dark:text-slate-200">
+              <div className="font-semibold text-foreground">
                 Scenario Options
               </div>
               <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-muted-foreground">
                   Capability suite
                 </span>
                 <select
@@ -493,7 +493,7 @@ export function RuntimeScenarioBuilder({
                   value={capability}
                   onChange={(e) => setCapability(e.target.value as UnifiedScenarioCapability | '')}
                   data-testid="scenario-capability-select"
-                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                  className="w-full rounded border border-field-border bg-background px-2 py-1 text-xs text-foreground"
                 >
                   <option value="">None (unscoped)</option>
                   <option value="protocols">protocols</option>
@@ -504,7 +504,7 @@ export function RuntimeScenarioBuilder({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-muted-foreground">
                   Block dialect
                 </span>
                 <select
@@ -512,21 +512,21 @@ export function RuntimeScenarioBuilder({
                   value={dialect}
                   onChange={(e) => setDialect(e.target.value as RuntimeScenarioDialect)}
                   data-testid="scenario-dialect-select"
-                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                  className="w-full rounded border border-field-border bg-background px-2 py-1 text-xs text-foreground"
                 >
                   <option value="time">time (timed workouts: wod / time)</option>
                   <option value="log">log (strength / rep logging)</option>
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-muted-foreground">
                   Sport dialect
                 </span>
                 <select
                   aria-label="Sport dialect"
                   value={sport}
                   onChange={(e) => setSport(e.target.value)}
-                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                  className="w-full rounded border border-field-border bg-background px-2 py-1 text-xs text-foreground"
                 >
                   <option value="">Default (all dialects)</option>
                   <option value="crossfit">crossfit</option>
@@ -537,7 +537,7 @@ export function RuntimeScenarioBuilder({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-muted-foreground">
                   Tags (comma-separated)
                 </span>
                 <input
@@ -547,11 +547,11 @@ export function RuntimeScenarioBuilder({
                   placeholder="e.g. strength, barbell"
                   aria-label="Scenario tags"
                   data-testid="scenario-tags-input"
-                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                  className="w-full rounded border border-field-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-field-placeholder"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-muted-foreground">
                   Description (for reviewers)
                 </span>
                 <textarea
@@ -559,7 +559,8 @@ export function RuntimeScenarioBuilder({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Describe what this scenario validates…"
-                  className="w-full rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 text-xs"
+                  aria-label="Scenario description"
+                  className="w-full rounded border border-field-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-field-placeholder"
                 />
               </label>
             </div>
@@ -568,7 +569,7 @@ export function RuntimeScenarioBuilder({
           <button
             type="button"
             onClick={handleCopyScenarioMarkdown}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-field-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
             data-testid="scenario-quick-copy-md"
             title={`Copy unified .scenario.md for ${targetFolder}/${fileName}`}
           >
@@ -579,7 +580,7 @@ export function RuntimeScenarioBuilder({
           <button
             type="button"
             onClick={() => setExportDialogOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 dark:bg-slate-100 px-2.5 py-1 text-xs font-medium text-white dark:text-slate-900 hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             data-testid="open-export-dialog"
           >
             <FileCode2 size={13} />
@@ -592,29 +593,29 @@ export function RuntimeScenarioBuilder({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Focused Script Editor + Scenario Trace Assertions */}
         <div className="lg:col-span-4 space-y-3">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900/50">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 px-3 py-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <div className="rounded-xl border border-border overflow-hidden bg-card">
+            <div className="flex items-center justify-between border-b border-border bg-muted/50 px-3 py-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 1. Whiteboard Script
               </span>
               <div className="flex items-center gap-1">
-                <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                   ```{dialect === 'log' ? 'log' : 'wod'}
                 </span>
                 {sport && (
-                  <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-700 dark:text-indigo-300">
+                  <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] text-primary">
                     :{sport}
                   </span>
                 )}
               </div>
             </div>
             <div ref={editorHost} className="min-h-[180px] text-xs" />
-            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 px-3 py-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between border-t border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
               <span>{result.parsedStatements.length} statements parsed</span>
               <button
                 type="button"
                 onClick={() => setParsedDialogOpen(true)}
-                className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                className="font-medium text-primary hover:underline"
               >
                 Inspect metrics
               </button>
@@ -622,7 +623,7 @@ export function RuntimeScenarioBuilder({
           </div>
 
           {result.parseErrors.length > 0 && (
-            <div className="rounded-lg border border-red-300 bg-red-500/10 p-2.5 font-mono text-[11px] text-red-700 dark:text-red-300">
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 font-mono text-[11px] text-destructive">
               {result.parseErrors.map((err, i) => (
                 <div key={i}>
                   Line {err.line}: {err.message}
@@ -633,18 +634,18 @@ export function RuntimeScenarioBuilder({
 
           {/* Scenario-level ## Assertions editor */}
           <div
-            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-3 space-y-2"
+            className="rounded-xl border border-border bg-card p-3 space-y-2"
             data-testid="scenario-assertions-editor"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 ## Assertions ({assertions.length})
               </span>
               {!assertions.includes('invariants') && (
                 <button
                   type="button"
                   onClick={() => pinTraceAssertion('invariants')}
-                  className="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                  className="text-[10px] font-medium text-primary hover:underline"
                 >
                   + invariants
                 </button>
@@ -652,7 +653,7 @@ export function RuntimeScenarioBuilder({
             </div>
 
             {assertions.length === 0 ? (
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-muted-foreground">
                 Pin metrics from the Trace &amp; Analytics panel below or add a trace query expression.
               </p>
             ) : (
@@ -664,8 +665,8 @@ export function RuntimeScenarioBuilder({
                       key={expr}
                       className={`flex items-start gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] ${
                         failed
-                          ? 'border-red-300 dark:border-red-800 bg-red-500/10 text-red-700 dark:text-red-300'
-                          : 'border-emerald-300/70 dark:border-emerald-800/70 bg-emerald-500/5 text-emerald-800 dark:text-emerald-200'
+                          ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                          : 'border-success/40 bg-success/10 text-success'
                       }`}
                     >
                       {failed ? (
@@ -678,7 +679,7 @@ export function RuntimeScenarioBuilder({
                         type="button"
                         onClick={() => removeTraceAssertion(expr)}
                         aria-label={`Remove ${expr}`}
-                        className="shrink-0 opacity-60 hover:opacity-100"
+                        className="shrink-0 hover:opacity-80"
                       >
                         <X size={10} />
                       </button>
@@ -702,13 +703,13 @@ export function RuntimeScenarioBuilder({
                 placeholder='e.g. analytics[metric="rep"] == 15'
                 aria-label="Add trace assertion"
                 data-testid="scenario-assertion-input"
-                className="flex-1 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 font-mono text-[11px]"
+                className="flex-1 rounded border border-field-border bg-background px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-field-placeholder"
               />
               <button
                 type="button"
                 onClick={handleAddAssertion}
                 data-testid="scenario-assertion-add"
-                className="inline-flex items-center gap-0.5 rounded bg-slate-900 dark:bg-slate-100 px-2 py-1 text-[11px] font-medium text-white dark:text-slate-900"
+                className="inline-flex items-center gap-0.5 rounded bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <Plus size={11} /> Add
               </button>
@@ -718,15 +719,15 @@ export function RuntimeScenarioBuilder({
           {/* Unified .scenario.md extra sections (## Expect Parse, ## Expect Errors, ## Queries, ## Lifecycle) */}
           {extraSections.length > 0 && (
             <div
-              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-3 space-y-2"
+              className="rounded-xl border border-border bg-card p-3 space-y-2"
               data-testid="scenario-extra-sections"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Unified Spec Sections ({extraSections.length})
                 </span>
                 {matchMode && (
-                  <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                     match: {matchMode}
                   </span>
                 )}
@@ -735,12 +736,17 @@ export function RuntimeScenarioBuilder({
                 {extraSections.map((sec) => (
                   <div
                     key={sec.name}
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-2"
+                    className="rounded-lg border border-border bg-muted/40 p-2"
                   >
-                    <div className="mb-1 font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                    <div className="mb-1 font-mono text-[10px] font-semibold text-primary">
                       ## {sec.name}
                     </div>
-                    <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-slate-700 dark:text-slate-300">
+                    <pre
+                      tabIndex={0}
+                      role="region"
+                      aria-label={`${sec.name} section source`}
+                      className="max-h-36 overflow-auto overflow-x-auto whitespace-pre-wrap break-words font-mono text-[10px] text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
                       {sec.body}
                     </pre>
                   </div>
@@ -753,14 +759,14 @@ export function RuntimeScenarioBuilder({
         {/* Right: Stepper + Timeline + Active Step Inspector */}
         <div className="lg:col-span-8 space-y-3">
           {/* Streamlined MockClock Stepper Bar */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 px-3 py-2">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               2. Step
             </span>
             <button
               type="button"
               onClick={() => appendStep({ kind: 'next' })}
-              className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               data-testid="step-btn-next"
             >
               <SkipForward size={12} /> Next
@@ -773,7 +779,7 @@ export function RuntimeScenarioBuilder({
                 key={t.label}
                 type="button"
                 onClick={() => appendStep({ kind: 'tick', ms: t.ms })}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 font-mono text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-md border border-field-border bg-background px-2.5 py-1 font-mono text-xs text-foreground hover:bg-muted"
                 data-testid={`step-btn-tick-${t.ms}`}
               >
                 <FastForward size={11} /> {t.label}
@@ -791,7 +797,7 @@ export function RuntimeScenarioBuilder({
                   onClick={() => setMoreStepsOpen((o) => !o)}
                   aria-expanded={moreStepsOpen}
                   aria-haspopup="menu"
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 rounded-md border border-field-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-muted"
                   data-testid="step-more-trigger"
                 >
                   More <ChevronDown size={11} />
@@ -800,7 +806,7 @@ export function RuntimeScenarioBuilder({
             >
               <div className="space-y-2.5 text-xs">
                 <div>
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Quick Ticks
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -816,7 +822,7 @@ export function RuntimeScenarioBuilder({
                           appendStep({ kind: 'tick', ms: t.ms });
                           setMoreStepsOpen(false);
                         }}
-                        className="rounded border border-slate-300 dark:border-slate-600 px-2 py-1 font-mono text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="rounded border border-field-border bg-card px-2 py-1 font-mono text-[11px] text-foreground hover:bg-muted"
                       >
                         {t.label}
                       </button>
@@ -825,7 +831,7 @@ export function RuntimeScenarioBuilder({
                 </div>
 
                 <div>
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Custom Tick
                   </div>
                   <div className="flex gap-1">
@@ -835,25 +841,25 @@ export function RuntimeScenarioBuilder({
                       onChange={(e) => setCustomTick(e.target.value)}
                       aria-label="Custom tick duration"
                       placeholder="e.g. 45s or 1:30"
-                      className="flex-1 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-2 py-1 font-mono text-xs"
+                      className="flex-1 rounded border border-field-border bg-background px-2 py-1 font-mono text-xs text-foreground placeholder:text-field-placeholder"
                     />
                     <button
                       type="button"
                       onClick={handleCustomTick}
-                      className="rounded bg-slate-900 dark:bg-slate-100 px-2.5 py-1 text-xs font-medium text-white dark:text-slate-900"
+                      className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                     >
                       Tick
                     </button>
                   </div>
                   {tickError && (
-                    <div className="mt-1 font-mono text-[10px] text-red-600 dark:text-red-300">
+                    <div className="mt-1 font-mono text-[10px] text-destructive">
                       {tickError}
                     </div>
                   )}
                 </div>
 
-                <div className="border-t border-slate-200 dark:border-slate-700 pt-2">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <div className="border-t border-border pt-2">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Session Actions
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -864,7 +870,7 @@ export function RuntimeScenarioBuilder({
                         setMoreStepsOpen(false);
                       }}
                       data-testid="step-btn-pause"
-                      className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="inline-flex items-center gap-1 rounded border border-field-border bg-card px-2 py-1 text-[11px] text-foreground hover:bg-muted"
                     >
                       <Pause size={10} /> Pause
                     </button>
@@ -875,7 +881,7 @@ export function RuntimeScenarioBuilder({
                         setMoreStepsOpen(false);
                       }}
                       data-testid="step-btn-resume"
-                      className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="inline-flex items-center gap-1 rounded border border-field-border bg-card px-2 py-1 text-[11px] text-foreground hover:bg-muted"
                     >
                       <Play size={10} /> Resume
                     </button>
@@ -886,7 +892,7 @@ export function RuntimeScenarioBuilder({
                         setMoreStepsOpen(false);
                       }}
                       data-testid="step-btn-abort"
-                      className="inline-flex items-center gap-1 rounded border border-red-300 dark:border-red-800 px-2 py-1 text-[11px] text-red-700 dark:text-red-300 hover:bg-red-500/10"
+                      className="inline-flex items-center gap-1 rounded border border-destructive/40 bg-card px-2 py-1 text-[11px] text-destructive hover:bg-destructive/10"
                     >
                       <Square size={10} /> Abort
                     </button>
@@ -897,7 +903,7 @@ export function RuntimeScenarioBuilder({
                         setMoreStepsOpen(false);
                       }}
                       data-testid="step-btn-finalize"
-                      className="inline-flex items-center gap-1 rounded border border-emerald-300 dark:border-emerald-800 px-2 py-1 text-[11px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                      className="inline-flex items-center gap-1 rounded border border-success/40 bg-card px-2 py-1 text-[11px] text-success hover:bg-success/10"
                     >
                       <Flag size={10} /> Finalize
                     </button>
@@ -911,7 +917,7 @@ export function RuntimeScenarioBuilder({
                 type="button"
                 onClick={undoStep}
                 disabled={steps.length <= 1}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md border border-field-border bg-card px-2 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-40"
                 title="Undo last step"
                 data-testid="step-btn-undo"
               >
@@ -920,7 +926,7 @@ export function RuntimeScenarioBuilder({
               <button
                 type="button"
                 onClick={resetSteps}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-600 px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-md border border-field-border bg-card px-2 py-1 text-xs text-foreground hover:bg-muted"
                 title="Reset timeline"
                 data-testid="step-btn-reset"
               >
@@ -932,7 +938,7 @@ export function RuntimeScenarioBuilder({
           {/* Scrubbable Step Filmstrip */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Timeline ({result.steps.length} steps)
               </span>
               <div className="flex items-center gap-1">
@@ -940,12 +946,12 @@ export function RuntimeScenarioBuilder({
                   type="button"
                   onClick={() => setSelectedStep((s) => Math.max(0, s - 1))}
                   disabled={safeSelected <= 0}
-                  className="rounded border border-slate-300 dark:border-slate-600 p-1 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                  className="rounded border border-field-border bg-card p-1 text-foreground hover:bg-muted disabled:opacity-40"
                   aria-label="Previous step"
                 >
                   <ChevronLeft size={12} />
                 </button>
-                <span className="font-mono text-[11px] px-1">
+                <span className="font-mono text-[11px] px-1 tabular-nums text-foreground">
                   {safeSelected + 1} / {Math.max(1, result.steps.length)}
                 </span>
                 <button
@@ -954,7 +960,7 @@ export function RuntimeScenarioBuilder({
                     setSelectedStep((s) => Math.min(result.steps.length - 1, s + 1))
                   }
                   disabled={safeSelected >= result.steps.length - 1}
-                  className="rounded border border-slate-300 dark:border-slate-600 p-1 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                  className="rounded border border-field-border bg-card p-1 text-foreground hover:bg-muted disabled:opacity-40"
                   aria-label="Next step"
                 >
                   <ChevronRight size={12} />
@@ -962,15 +968,21 @@ export function RuntimeScenarioBuilder({
               </div>
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto pb-1" data-testid="step-filmstrip">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Scenario timeline steps"
+              className="flex gap-1.5 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-ring"
+              data-testid="step-filmstrip"
+            >
               {result.steps.map((snap) => {
                 const isSelected = snap.stepIndex === safeSelected;
                 const statusDot =
                   snap.status === 'pass'
-                    ? 'bg-emerald-500'
+                    ? 'bg-success'
                     : snap.status === 'fail'
-                      ? 'bg-red-500'
-                      : 'bg-slate-400';
+                      ? 'bg-destructive'
+                      : 'bg-muted-foreground';
                 return (
                   <button
                     key={snap.stepIndex}
@@ -979,26 +991,26 @@ export function RuntimeScenarioBuilder({
                     data-testid={`filmstrip-step-${snap.stepIndex}`}
                     className={`flex shrink-0 flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
                       isSelected
-                        ? 'border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40'
-                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                        : 'border-border bg-card hover:bg-muted/60'
                     }`}
                   >
                     <div className="flex w-full items-center gap-1.5">
                       <span className={`h-2 w-2 rounded-full ${statusDot}`} />
-                      <span className="font-mono text-[11px] font-semibold">
+                      <span className="font-mono text-[11px] font-semibold text-foreground">
                         {snap.stepIndex}. {formatActionToken(snap.action)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground tabular-nums">
                       <span>T+{formatDurationToken(snap.clockMs)}</span>
                       <span>· d={snap.depth}</span>
                       {snap.pushedBlocks.length > 0 && (
-                        <span className="text-emerald-600 dark:text-emerald-400">
+                        <span className="text-success">
                           +{snap.pushedBlocks.length}
                         </span>
                       )}
                       {snap.poppedBlocks.length > 0 && (
-                        <span className="text-red-600 dark:text-red-400">
+                        <span className="text-destructive">
                           -{snap.poppedBlocks.length}
                         </span>
                       )}
@@ -1045,7 +1057,7 @@ export function RuntimeScenarioBuilder({
         data-testid="parsed-metrics-dialog"
       >
         {result.parsedStatements.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="py-6 text-center text-xs text-muted-foreground">
             No statements parsed yet.
           </div>
         ) : (
@@ -1053,17 +1065,17 @@ export function RuntimeScenarioBuilder({
             {result.parsedStatements.map((stmt, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 text-xs"
+                className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs"
               >
-                <div className="font-mono text-slate-800 dark:text-slate-100">
-                  <span className="mr-2 text-slate-400">L{stmt.line}</span>
+                <div className="font-mono text-foreground">
+                  <span className="mr-2 text-muted-foreground">L{stmt.line}</span>
                   {stmt.raw}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {stmt.metrics.map((m, mi) => (
                     <span
                       key={mi}
-                      className="rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 font-mono text-[10px]"
+                      className="rounded bg-card border border-border px-1.5 py-0.5 font-mono text-[10px] text-foreground"
                     >
                       {m}
                     </span>
@@ -1088,7 +1100,7 @@ export function RuntimeScenarioBuilder({
             <a
               href={`data:text/markdown;charset=utf-8,${encodeURIComponent(markdownText)}`}
               download={fileName}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-md border border-field-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
               data-testid="scenario-download-md"
             >
               <Download size={13} /> Download {fileName}
@@ -1096,7 +1108,7 @@ export function RuntimeScenarioBuilder({
             <button
               type="button"
               onClick={handleCopyScenarioMarkdown}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               data-testid="scenario-copy-md"
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -1104,7 +1116,10 @@ export function RuntimeScenarioBuilder({
             </button>
           </div>
           <pre
-            className="max-h-80 overflow-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-[11px]"
+            tabIndex={0}
+            role="region"
+            aria-label="Exported scenario markdown preview"
+            className="max-h-80 overflow-auto overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/50 p-3 font-mono text-[11px] text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             data-testid="scenario-markdown-preview"
           >
             {markdownText}
