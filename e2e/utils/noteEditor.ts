@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 
 export async function currentDocument(page: Page): Promise<string> {
+  await page.waitForFunction(
+    () => Boolean(document.querySelector('.cm-editor')?.parentElement?.__codemirrorView),
+    undefined,
+    { timeout: 15_000 },
+  );
   return page.evaluate(() => {
     const view = document.querySelector('.cm-editor')?.parentElement?.__codemirrorView;
     if (!view) throw new Error('CodeMirror view was not exposed for test automation');

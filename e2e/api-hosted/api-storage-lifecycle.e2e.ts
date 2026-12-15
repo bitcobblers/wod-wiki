@@ -202,6 +202,7 @@ test.describe('Hosted VITE_STORAGE=api + wod server SQLite lifecycle', () => {
       timeout: 20_000,
     });
     await expect(page.getByRole('heading', { name: noteTitle, level: 1 })).toBeVisible();
+    await expect(page.locator('.cm-content[contenteditable="true"]').first()).toBeVisible({ timeout: 15_000 });
 
     const reloadedDoc = await app.editor.readDocument();
     expect(reloadedDoc).toContain(noteTitle);
