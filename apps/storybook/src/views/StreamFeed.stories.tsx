@@ -193,6 +193,7 @@ export const Matrix: Story = {
                 growTo: () => {},
               }}
               stickyOffset={0}
+              onRunEntry={() => {}}
             />
           </div>
         </MatrixCell>
