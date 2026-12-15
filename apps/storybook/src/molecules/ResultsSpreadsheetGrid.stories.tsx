@@ -8,6 +8,7 @@ import {
 } from '@bitcobblers/wod-wiki-ui';
 import type { EventRecord } from '@bitcobblers/wod-wiki-core';
 import type { RowsRun } from '@bitcobblers/wod-wiki-wql';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from '../testing/workbench';
 
 const T0 = Date.parse('2026-10-24T10:00:00Z');
 
@@ -116,17 +117,26 @@ const PRIOR_RUN: RowsRun = {
 };
 
 const PR_HIGHLIGHTS = new Map<string | number, RowPrHighlight>([
-  ['split-1', { metric: 'totalVolume', improvement: 150, unit: 'lb' }],
+  ['split-1', { label: 'totalVolume', improvement: 150, unit: 'lb' }],
 ]);
 
+interface SpreadsheetWorkbenchArgs {
+  mobileViewMode: 'grid' | 'cards';
+  showCustomSummariesStrip: boolean;
+  readOnly: boolean;
+  includeComparison: boolean;
+}
+
 function WorkbookHarness({
-  initialMobileMode = 'grid',
-}: {
-  initialMobileMode?: 'grid' | 'cards';
-}) {
+  mobileViewMode: initialMobileMode = 'grid',
+  showCustomSummariesStrip = true,
+  readOnly = false,
+  includeComparison = true,
+}: Partial<SpreadsheetWorkbenchArgs>) {
   const [events, setEvents] = useState<EventRecord[]>(INITIAL_EVENTS);
   const [rpe, setRpe] = useState<number>(8);
   const [mobileMode, setMobileMode] = useState<'grid' | 'cards'>(initialMobileMode);
+  const [editsCount, setEditsCount] = useState(0);
 
   const run: RowsRun = {
     resultId: 'res-grid-1',
@@ -176,6 +186,7 @@ function WorkbookHarness({
   };
 
   const handleEditMetric = async (_resultId: string, payload: InlineMetricEditPayload) => {
+    setEditsCount((n) => n + 1);
     setEvents((prev) =>
       prev.map((ev) => {
         if (ev.sourceBlockKey !== payload.occurrence.blockKey) return ev;
@@ -199,31 +210,93 @@ function WorkbookHarness({
   };
 
   return (
-    <div className={initialMobileMode === 'cards' ? 'max-w-[375px] border border-border rounded-xl p-3' : 'max-w-5xl'}>
-      <ResultsSpreadsheetGrid
-        run={run}
-        compareRuns={[PRIOR_RUN]}
-        prHighlights={PR_HIGHLIGHTS}
-        showCustomSummariesStrip
-        mobileViewMode={mobileMode}
-        onMobileViewModeChange={setMobileMode}
-        onEditMetric={handleEditMetric}
-        onCaptureRpe={async (_id, nextRpe) => setRpe(nextRpe)}
-        onAddToDashboard={() => {}}
-      />
-    </div>
+    <WorkbenchStage
+      title="ResultsSpreadsheetGrid"
+      description="Multi-tab workout results workbook with inline keypad edits, movement rollup, comparison, and raw events."
+      maxWidth="xl"
+      footer={
+        <StateBar
+          items={[
+            { label: 'mode', value: mobileMode },
+            { label: 'readOnly', value: String(readOnly) },
+            { label: 'edits', value: editsCount, tone: editsCount > 0 ? 'primary' : 'default' },
+          ]}
+        />
+      }
+    >
+      <div className={mobileMode === 'cards' ? 'max-w-[375px] rounded-xl border border-border p-3' : 'w-full'}>
+        <ResultsSpreadsheetGrid
+          run={run}
+          compareRuns={includeComparison ? [PRIOR_RUN] : []}
+          prHighlights={PR_HIGHLIGHTS}
+          showCustomSummariesStrip={showCustomSummariesStrip}
+          readOnly={readOnly}
+          mobileViewMode={mobileMode}
+          onMobileViewModeChange={setMobileMode}
+          onEditMetric={readOnly ? undefined : handleEditMetric}
+          onCaptureRpe={readOnly ? undefined : async (_id, nextRpe) => setRpe(nextRpe)}
+          onAddToDashboard={() => {}}
+        />
+      </div>
+    </WorkbenchStage>
   );
 }
 
 const meta: Meta<typeof ResultsSpreadsheetGrid> = {
-  title: 'Components/Sessions/ResultsSpreadsheetGrid',
+  title: '2. Molecules/ResultsSpreadsheetGrid',
   component: ResultsSpreadsheetGrid,
+  tags: ['autodocs'],
   parameters: { layout: 'padded' },
 };
-export default meta;
-type Story = StoryObj<typeof ResultsSpreadsheetGrid>;
 
-export const DesktopWorkbook: Story = {
+export default meta;
+
+export const Workbench: StoryObj<SpreadsheetWorkbenchArgs> = {
+  args: {
+    mobileViewMode: 'grid',
+    showCustomSummariesStrip: true,
+    readOnly: false,
+    includeComparison: true,
+  },
+  argTypes: {
+    mobileViewMode: {
+      control: 'inline-radio',
+      options: ['grid', 'cards'],
+      description: 'Switch between desktop spreadsheet grid and 375px card stack',
+    },
+    showCustomSummariesStrip: { control: 'boolean' },
+    readOnly: { control: 'boolean' },
+    includeComparison: { control: 'boolean' },
+  },
+  render: (args) => (
+    <WorkbookHarness
+      key={`${args.mobileViewMode}-${args.readOnly}-${args.includeComparison}`}
+      {...args}
+    />
+  ),
+};
+
+export const Matrix: StoryObj = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="ResultsSpreadsheetGrid Layouts"
+      description="Desktop editable workbook alongside read-only archive and mobile cards layout."
+      columns={1}
+    >
+      <MatrixCell label="Desktop Editable Workbook" meta='mobileViewMode="grid"' align="stretch">
+        <WorkbookHarness mobileViewMode="grid" />
+      </MatrixCell>
+      <MatrixCell label="Mobile 375px Cards Preview" meta='mobileViewMode="cards"' align="stretch">
+        <WorkbookHarness mobileViewMode="cards" />
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const DesktopTabAndKeypadEditCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <WorkbookHarness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -244,7 +317,6 @@ export const DesktopWorkbook: Story = {
     await userEvent.click(canvas.getByTestId('results-tab-splits'));
     await expect(canvas.getByTestId('results-spreadsheet-table')).toBeVisible();
 
-    // Open built-in keypad edit dialog on an editable cell
     const editBtn = canvas.getAllByRole('button', { name: /21|95 lb|0:38/i })[0]!;
     await userEvent.click(editBtn);
     const input = await body.findByTestId('spreadsheet-edit-input');
@@ -254,8 +326,10 @@ export const DesktopWorkbook: Story = {
   },
 };
 
-export const MobileCardsPreview: Story = {
-  render: () => <WorkbookHarness initialMobileMode="cards" />,
+export const MobileCardsCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
+  render: () => <WorkbookHarness mobileViewMode="cards" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('results-spreadsheet-grid')).toBeVisible();

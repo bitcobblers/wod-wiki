@@ -1,13 +1,7 @@
-/**
- * Components / Timer / Workout Block Card
- *
- * Aligns fenced Whiteboard Script (`timer` / `log`) block presentation across
- * StreamFeed (`compact`), EntityPeekDrawer (`compact`), note/workout cards (`default`),
- * and Chromecast TV 16:9 surfaces (`tv`).
- */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { WodBlockCard } from '@/components/molecules/WodBlockCard';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from '../testing/workbench';
 
 const FRAN_SCRIPT = ['21-15-9', '  Thrusters 95lb', '  Pull-ups'].join('\n');
 
@@ -38,7 +32,18 @@ interface WodBlockStoryArgs {
 }
 
 const meta: Meta<WodBlockStoryArgs> = {
-  title: 'Components/Timer/Workout Block Card',
+  title: '2. Molecules/WodBlockCard',
+  component: WodBlockCard as Meta<WodBlockStoryArgs>['component'],
+  tags: ['autodocs'],
+  parameters: {
+    layout: 'padded',
+  },
+};
+
+export default meta;
+type Story = StoryObj<WodBlockStoryArgs>;
+
+export const Workbench: Story = {
   args: {
     dialect: 'time',
     title: 'Fran',
@@ -50,48 +55,101 @@ const meta: Meta<WodBlockStoryArgs> = {
   },
   argTypes: {
     dialect: {
-      control: 'select',
+      control: 'inline-radio',
       options: ['time', 'log'],
+      description: 'Whiteboard fence dialect',
     },
     size: {
-      control: 'select',
+      control: 'inline-radio',
       options: ['compact', 'default', 'tv'],
+      description: 'Surface scale (compact stream/peek, default card, or 10-foot TV)',
     },
     title: { control: 'text' },
     timerHint: { control: 'text' },
     statementCount: { control: { type: 'number', min: 0, step: 1 } },
     content: { control: 'text' },
   },
+  render: (args) => (
+    <WorkbenchStage
+      title="WodBlockCard"
+      description="Fenced Whiteboard Script block card across stream, note, and Chromecast TV scales."
+      maxWidth="md"
+      footer={
+        <StateBar
+          items={[
+            { label: 'dialect', value: args.dialect },
+            { label: 'size', value: args.size },
+            { label: 'statements', value: args.statementCount },
+          ]}
+        />
+      }
+    >
+      <WodBlockCard
+        dialect={args.dialect}
+        title={args.title}
+        timerHint={args.timerHint || undefined}
+        statementCount={args.statementCount}
+        size={args.size}
+        content={args.content}
+        onClick={args.onClick}
+      />
+    </WorkbenchStage>
+  ),
 };
 
-export default meta;
-type Story = StoryObj<WodBlockStoryArgs>;
-
-export const CompactStreamAndPeek: Story = {
+export const Matrix: StoryObj = {
+  parameters: { controls: { disable: true } },
   render: () => (
-    <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
-      <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          StreamFeed / EntityPeekDrawer — Timer Block
-        </div>
+    <VariantMatrix
+      title="WodBlockCard Variants & Dialects"
+      description="Compact stream/peek cards alongside default timer and log workout blocks."
+      columns={2}
+    >
+      <MatrixCell label="Compact Timer Block" meta='dialect="time" size="compact"' align="stretch">
+        <WodBlockCard dialect="time" size="compact" maxLines={8} content={EMOM_SCRIPT} />
+      </MatrixCell>
+      <MatrixCell label="Compact Log Block" meta='dialect="log" size="compact"' align="stretch">
+        <WodBlockCard dialect="log" size="compact" maxLines={8} content={STRENGTH_LOG_SCRIPT} />
+      </MatrixCell>
+      <MatrixCell label="Benchmark Metcon" meta='dialect="time" size="default"' align="stretch">
+        <WodBlockCard dialect="time" title="Fran" statementCount={3} content={FRAN_SCRIPT} />
+      </MatrixCell>
+      <MatrixCell label="Kettlebell EMOM" meta='timerHint="10:00"' align="stretch">
         <WodBlockCard
           dialect="time"
-          size="compact"
-          maxLines={8}
+          title="Kettlebell EMOM"
+          timerHint="10:00"
+          statementCount={4}
           content={EMOM_SCRIPT}
         />
-      </div>
-      <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          StreamFeed / EntityPeekDrawer — Log Block
-        </div>
+      </MatrixCell>
+      <MatrixCell label="Mixed Modal Intervals" meta='dialect="time"' align="stretch">
+        <WodBlockCard
+          dialect="time"
+          title="Mixed Modal Intervals"
+          statementCount={4}
+          content={CARDIO_LOG_SCRIPT}
+        />
+      </MatrixCell>
+      <MatrixCell label="Heavy Strength Log" meta='dialect="log"' align="stretch">
         <WodBlockCard
           dialect="log"
-          size="compact"
-          maxLines={8}
+          title="Heavy Squat Work"
+          statementCount={2}
           content={STRENGTH_LOG_SCRIPT}
         />
-      </div>
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const CompactMetricHighlightingCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
+      <WodBlockCard dialect="time" size="compact" maxLines={8} content={EMOM_SCRIPT} />
+      <WodBlockCard dialect="log" size="compact" maxLines={8} content={STRENGTH_LOG_SCRIPT} />
     </div>
   ),
   play: async ({ canvasElement }) => {
@@ -104,15 +162,12 @@ export const CompactStreamAndPeek: Story = {
   },
 };
 
-export const DefaultWorkoutBlocks: Story = {
+export const DefaultBlocksRenderCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
     <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
-      <WodBlockCard
-        dialect="time"
-        title="Fran"
-        statementCount={3}
-        content={FRAN_SCRIPT}
-      />
+      <WodBlockCard dialect="time" title="Fran" statementCount={3} content={FRAN_SCRIPT} />
       <WodBlockCard
         dialect="time"
         title="Kettlebell EMOM"
@@ -144,11 +199,13 @@ export const DefaultWorkoutBlocks: Story = {
   },
 };
 
-export const ChromecastTvBlocks: Story = {
+export const ChromecastTvFocusInteraction: Story = {
+  tags: ['!dev'],
   globals: { theme: 'dark' },
   parameters: {
     layout: 'fullscreen',
     viewport: { defaultViewport: 'chromecastTv' },
+    controls: { disable: true },
   },
   args: {
     onClick: fn(),

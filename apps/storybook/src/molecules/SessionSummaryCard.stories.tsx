@@ -7,6 +7,7 @@ import {
 } from '@bitcobblers/wod-wiki-ui';
 import type { EventRecord } from '@bitcobblers/wod-wiki-core';
 import type { RowsRun } from '@bitcobblers/wod-wiki-wql';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from '../testing/workbench';
 
 const T0 = Date.parse('2026-10-24T10:00:00Z');
 
@@ -78,7 +79,7 @@ const SAMPLE_EVENTS: EventRecord[] = [
   },
 ] as EventRecord[];
 
-function buildRun(rpe?: number): RowsRun {
+function buildRun(rpe?: number, completed = true): RowsRun {
   return {
     resultId: 'res-story-1',
     noteId: 'note-fran',
@@ -102,7 +103,7 @@ function buildRun(rpe?: number): RowsRun {
       roundsCompleted: 3,
       splitCount: 3,
       efforts: ['thruster', 'pull-up'],
-      completed: true,
+      completed,
       movementRollup: [
         {
           effortSlug: 'thruster',
@@ -131,48 +132,145 @@ function buildRun(rpe?: number): RowsRun {
 }
 
 const PR_HIGHLIGHTS = new Map<string | number, RowPrHighlight>([
-  ['ev-story-1', { metric: 'totalVolume', improvement: 250, unit: 'lb' }],
+  ['ev-story-1', { label: 'totalVolume', improvement: 250, unit: 'lb' }],
 ]);
 
-function InteractiveSummaryHarness({ readOnly = false }: { readOnly?: boolean }) {
-  const [rpe, setRpe] = useState<number | undefined>(7);
-  const [status, setStatus] = useState('');
+interface SessionSummaryWorkbenchArgs {
+  readOnly: boolean;
+  showPrHighlight: boolean;
+  completed: boolean;
+  initialRpe: number;
+  showActions: boolean;
+}
+
+function InteractiveSummaryHarness({
+  readOnly = false,
+  showPrHighlight = true,
+  completed = true,
+  initialRpe = 7,
+  showActions = true,
+}: Partial<SessionSummaryWorkbenchArgs>) {
+  const [rpe, setRpe] = useState<number | undefined>(initialRpe || undefined);
+  const [status, setStatus] = useState('Ready');
 
   return (
-    <div className="max-w-3xl space-y-3">
-      <SessionSummaryCard
-        run={buildRun(rpe)}
-        prHighlights={PR_HIGHLIGHTS}
-        readOnly={readOnly}
-        onCaptureRpe={
-          readOnly
-            ? undefined
-            : async (_id, nextRpe) => {
-                setRpe(nextRpe);
-                setStatus(`Captured RPE ${nextRpe}/10`);
-              }
-        }
-        onOpenResults={() => setStatus('Opened /results/res-story-1')}
-        onAddToDashboard={() => setStatus('Opened Add to Dashboard sheet')}
-      />
-      {status && (
-        <p data-testid="story-summary-status" className="text-xs font-mono text-muted-foreground">
-          {status}
-        </p>
-      )}
-    </div>
+    <WorkbenchStage
+      title="SessionSummaryCard"
+      description="Authoritative session completion KPIs, movement rollups, PR badges, and RPE capture."
+      maxWidth="lg"
+      footer={
+        <StateBar
+          items={[
+            { label: 'rpe', value: rpe !== undefined ? `${rpe}/10` : 'unrated' },
+            { label: 'readOnly', value: String(readOnly) },
+            { label: 'lastAction', value: status, tone: status !== 'Ready' ? 'primary' : 'default' },
+          ]}
+        />
+      }
+    >
+      <div className="space-y-3">
+        <SessionSummaryCard
+          run={buildRun(rpe, completed)}
+          prHighlights={showPrHighlight ? PR_HIGHLIGHTS : undefined}
+          readOnly={readOnly}
+          onCaptureRpe={
+            readOnly
+              ? undefined
+              : async (_id, nextRpe) => {
+                  setRpe(nextRpe);
+                  setStatus(`Captured RPE ${nextRpe}/10`);
+                }
+          }
+          onOpenResults={showActions ? () => setStatus('Opened /results/res-story-1') : undefined}
+          onAddToDashboard={showActions ? () => setStatus('Opened Add to Dashboard sheet') : undefined}
+          onEditSource={showActions && !readOnly ? () => setStatus('Opened source note editor') : undefined}
+        />
+        {status !== 'Ready' && (
+          <p data-testid="story-summary-status" className="font-mono text-xs text-muted-foreground">
+            {status}
+          </p>
+        )}
+      </div>
+    </WorkbenchStage>
   );
 }
 
 const meta: Meta<typeof SessionSummaryCard> = {
-  title: 'Components/Sessions/SessionSummaryCard',
+  title: '2. Molecules/SessionSummaryCard',
   component: SessionSummaryCard,
+  tags: ['autodocs'],
   parameters: { layout: 'padded' },
 };
-export default meta;
-type Story = StoryObj<typeof SessionSummaryCard>;
 
-export const CompletedWithPrsAndInteractiveRpe: Story = {
+export default meta;
+
+export const Workbench: StoryObj<SessionSummaryWorkbenchArgs> = {
+  args: {
+    readOnly: false,
+    showPrHighlight: true,
+    completed: true,
+    initialRpe: 7,
+    showActions: true,
+  },
+  argTypes: {
+    readOnly: { control: 'boolean', description: 'Disable inline RPE capture and source edits' },
+    showPrHighlight: { control: 'boolean', description: 'Highlight PR rows in the summary' },
+    completed: { control: 'boolean', description: 'Completed vs partial session state' },
+    initialRpe: { control: { type: 'range', min: 0, max: 10, step: 1 }, description: 'Initial RPE (0 = unrated)' },
+    showActions: { control: 'boolean', description: 'Show Results / Dashboard / Edit actions' },
+  },
+  render: (args) => (
+    <InteractiveSummaryHarness
+      key={`${args.initialRpe}-${args.readOnly}-${args.completed}`}
+      {...args}
+    />
+  ),
+};
+
+export const Matrix: StoryObj = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="SessionSummaryCard Configurations"
+      description="Interactive completed session, read-only archive summary, and unrated partial session."
+      columns={1}
+    >
+      <MatrixCell label="Interactive with PR Highlight" meta="readOnly=false rpe=7" align="stretch">
+        <SessionSummaryCard
+          run={buildRun(7, true)}
+          prHighlights={PR_HIGHLIGHTS}
+          onCaptureRpe={async () => {}}
+          onOpenResults={() => {}}
+          onAddToDashboard={() => {}}
+          onEditSource={() => {}}
+        />
+      </MatrixCell>
+      <MatrixCell label="Read-Only Archive" meta="readOnly=true rpe=8" align="stretch">
+        <SessionSummaryCard
+          run={buildRun(8, true)}
+          prHighlights={PR_HIGHLIGHTS}
+          readOnly
+          onOpenResults={() => {}}
+        />
+      </MatrixCell>
+      <MatrixCell label="Unrated Partial Session (375px Mobile)" meta="width=375px" align="stretch">
+        <div className="w-[375px] max-w-full overflow-x-hidden rounded-lg border border-border p-3">
+          <SessionSummaryCard
+            run={buildRun(undefined, false)}
+            onCaptureRpe={async () => {}}
+            onEditSource={() => {}}
+            onAddToDashboard={() => {}}
+            onOpenResults={() => {}}
+          />
+        </div>
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const InteractiveRpeCaptureCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <InteractiveSummaryHarness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -189,7 +287,9 @@ export const CompletedWithPrsAndInteractiveRpe: Story = {
   },
 };
 
-export const ReadOnlySummary: Story = {
+export const ReadOnlySummaryCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <InteractiveSummaryHarness readOnly />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -198,9 +298,14 @@ export const ReadOnlySummary: Story = {
   },
 };
 
-export const Mobile375AllActionsNoOverflow: Story = {
+export const Mobile375AllActionsNoOverflow: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
-    <div data-testid="mobile-375-summary-shell" className="w-[375px] max-w-full overflow-x-hidden p-4 border border-border rounded-lg">
+    <div
+      data-testid="mobile-375-summary-shell"
+      className="w-[375px] max-w-full overflow-x-hidden rounded-lg border border-border p-4"
+    >
       <SessionSummaryCard
         run={buildRun(undefined)}
         prHighlights={PR_HIGHLIGHTS}

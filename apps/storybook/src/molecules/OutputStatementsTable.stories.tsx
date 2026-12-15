@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within, userEvent } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import {
-  OutputStatementsTable,
-  OutputFilterPills,
   DEFAULT_OUTPUT_FILTERS,
   normalizeOutputFilter,
+  OutputFilterPills,
+  OutputStatementsTable,
+  type OutputStatementRow,
 } from '@bitcobblers/wod-wiki-ui';
-import type { IOutputStatement } from '@bitcobblers/wod-wiki-engine';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from '../testing/workbench';
 
 const T0 = 1790000000000;
 
-const SAMPLE_OUTPUTS: IOutputStatement[] = [
+const SAMPLE_OUTPUTS: OutputStatementRow[] = [
   {
     id: 1,
     outputType: 'segment',
@@ -24,7 +25,7 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
       { type: 'effort', value: 'Thrusters', origin: 'parser' },
       { type: 'resistance', value: 95, unit: 'lb', origin: 'parser' },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
   {
     id: 2,
     outputType: 'segment',
@@ -36,7 +37,7 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
       { type: 'rep', value: 21, origin: 'parser' },
       { type: 'effort', value: 'Pull-ups', origin: 'parser' },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
   {
     id: 3,
     outputType: 'milestone',
@@ -49,7 +50,7 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
       { type: 'effort', value: 'Thrusters', origin: 'parser' },
       { type: 'resistance', value: 95, unit: 'lb', origin: 'parser' },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
   {
     id: 4,
     outputType: 'completion',
@@ -61,7 +62,7 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
       { type: 'rounds', value: 3, origin: 'runtime' },
       { type: 'rep', value: 90, origin: 'runtime' },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
   {
     id: 5,
     outputType: 'segment',
@@ -75,7 +76,7 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
       { type: 'work', value: 240, unit: 'kg', image: '240 kg', origin: 'analyzed', metadata: { canonicalKey: 'work' } },
       { type: 'power', value: 8, unit: 'kg/s', image: '8 kg/s', origin: 'analyzed', metadata: { canonicalKey: 'power' } },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
   {
     id: 6,
     outputType: 'analytics',
@@ -92,7 +93,7 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
         metadata: { canonicalKey: 'totalWork' },
       },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
   {
     id: 7,
     outputType: 'segment',
@@ -110,39 +111,64 @@ const SAMPLE_OUTPUTS: IOutputStatement[] = [
         metadata: { metricKey: 'work', missing: ['resistance'] },
       },
     ],
-  } as unknown as IOutputStatement,
+  } as unknown as OutputStatementRow,
 ];
 
 interface OutputTableStoryArgs {
   filter: string;
   showFilterPills: boolean;
+  empty: boolean;
 }
 
-function OutputTableHarness({ filter: initialFilter, showFilterPills }: OutputTableStoryArgs) {
+function OutputTableHarness({ filter: initialFilter, showFilterPills, empty }: OutputTableStoryArgs) {
   const [filter, setFilter] = useState(initialFilter);
   const presets = DEFAULT_OUTPUT_FILTERS.map(normalizeOutputFilter);
+  const rows = empty ? [] : SAMPLE_OUTPUTS;
 
   return (
-    <div className="max-w-5xl space-y-3" data-testid="output-statements-story">
-      {showFilterPills && (
-        <OutputFilterPills presets={presets} filter={filter} onChange={setFilter} />
-      )}
-      <OutputStatementsTable
-        outputs={SAMPLE_OUTPUTS}
-        filter={filter}
-        timeOrigin={T0}
-        onClearFilter={() => setFilter('')}
-      />
-    </div>
+    <WorkbenchStage
+      title="OutputStatementsTable"
+      description="Filterable runtime output statements with segment metrics, analyzed summaries, and dependency diagnostics."
+      maxWidth="xl"
+      footer={
+        <StateBar
+          items={[
+            { label: 'rows', value: rows.length },
+            { label: 'filter', value: filter || '(none)', tone: filter ? 'primary' : 'default' },
+            { label: 'pills', value: showFilterPills ? 'visible' : 'hidden' },
+          ]}
+        />
+      }
+    >
+      <div className="space-y-3" data-testid="output-statements-story">
+        {showFilterPills && (
+          <OutputFilterPills presets={presets} filter={filter} onChange={setFilter} />
+        )}
+        <OutputStatementsTable
+          outputs={rows}
+          filter={filter}
+          timeOrigin={T0}
+          onClearFilter={() => setFilter('')}
+        />
+      </div>
+    </WorkbenchStage>
   );
 }
 
-const meta: Meta<OutputTableStoryArgs> = {
-  title: 'Components/Sessions/OutputStatementsTable',
-  component: OutputTableHarness,
+const meta: Meta<typeof OutputStatementsTable> = {
+  title: '2. Molecules/OutputStatementsTable',
+  component: OutputStatementsTable,
+  tags: ['autodocs'],
+  parameters: { layout: 'padded' },
+};
+
+export default meta;
+
+export const Workbench: StoryObj<OutputTableStoryArgs> = {
   args: {
     filter: '',
     showFilterPills: true,
+    empty: false,
   },
   argTypes: {
     filter: {
@@ -153,39 +179,47 @@ const meta: Meta<OutputTableStoryArgs> = {
       control: 'boolean',
       description: 'Show preset filter pills above the table',
     },
+    empty: {
+      control: 'boolean',
+      description: 'Render empty session state',
+    },
   },
-};
-
-export default meta;
-type Story = StoryObj<OutputTableStoryArgs>;
-
-export const Default: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('output-statements-story')).toBeVisible();
-    const segmentsPill = canvas.getByTestId('output-filter-preset-segments');
-    await userEvent.click(segmentsPill);
-  },
-};
-
-export const EmptySession: Story = {
-  render: () => (
-    <div className="max-w-5xl">
-      <OutputStatementsTable outputs={[]} filter="" />
-    </div>
+  render: (args) => (
+    <OutputTableHarness key={`${args.filter}-${args.empty}`} {...args} />
   ),
 };
 
-export const PropertyNoteMetricsAndSummaries: Story = {
-  name: 'Property Note Metrics, totalWork Summary & Skipped Dependency',
-  args: {
-    filter: '',
-    showFilterPills: true,
-  },
+export const Matrix: StoryObj = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="OutputStatementsTable States"
+      description="Full stream with analyzed metrics, filtered completion view, and empty session fallback."
+      columns={1}
+    >
+      <MatrixCell label="Full Stream + Analyzed Metrics" meta="7 statements" align="stretch">
+        <OutputStatementsTable outputs={SAMPLE_OUTPUTS} filter="" timeOrigin={T0} />
+      </MatrixCell>
+      <MatrixCell label="Filtered (type:completion)" meta='filter="type:completion"' align="stretch">
+        <OutputStatementsTable outputs={SAMPLE_OUTPUTS} filter="type:completion" timeOrigin={T0} />
+      </MatrixCell>
+      <MatrixCell label="Empty Session" meta="outputs=[]" align="stretch">
+        <OutputStatementsTable outputs={[]} filter="" />
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const FilterPresetInteraction: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
+  render: () => <OutputTableHarness filter="" showFilterPills empty={false} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('output-statements-story')).toBeVisible();
     await expect(canvas.getAllByText('480 kg').length).toBeGreaterThan(0);
     await expect(canvas.getAllByText('Skipped work: missing resistance').length).toBeGreaterThan(0);
+    const segmentsPill = canvas.getByTestId('output-filter-preset-segments');
+    await userEvent.click(segmentsPill);
   },
 };
