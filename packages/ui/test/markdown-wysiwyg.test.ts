@@ -130,14 +130,71 @@ describe('slashBlockCompletion, dialect toggle & pinned query preview', () => {
 
     const badge = container.querySelector('.cm-wod-dialect-badge') as HTMLButtonElement;
     expect(badge).not.toBeNull();
-    expect(badge.textContent).toBe('TIMER');
+    expect(badge.textContent).toBe('');
+    expect(badge.contentEditable).toBe('false');
+    expect(badge.dataset.dialect).toBe('time');
+    expect(badge.dataset.badgeLabel).toBe('TIMER');
+    expect(badge.getAttribute('aria-label')).toBe('Switch timer block to log');
 
     badge.click();
     expect(view.state.doc.line(1).text).toBe('```log');
-    expect(container.querySelector('.cm-wod-dialect-badge')?.textContent).toBe('LOG');
+    const updatedBadge = container.querySelector('.cm-wod-dialect-badge') as HTMLButtonElement;
+    expect(updatedBadge).not.toBeNull();
+    expect(updatedBadge.textContent).toBe('');
+    expect(updatedBadge.dataset.dialect).toBe('log');
+    expect(updatedBadge.dataset.badgeLabel).toBe('LOG');
+    expect(updatedBadge.getAttribute('aria-label')).toBe('Switch log block to timer');
 
     view.destroy();
     container.remove();
+  });
+
+  it('WW-261: renders dialect badge, exit-block button, and bullet widgets with zero DOM text so .cm-content.textContent never leaks widget labels', () => {
+    const doc = '# Note\n\n- Warmup\n\n```time\n10:00 AMRAP\n10 Push-ups\n```\n';
+    const state = EditorState.create({
+      doc,
+      extensions: [sectionField, editorFocusTracker, previewDecorations, markdownSyntaxHiding()],
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({ state, parent: container });
+    try {
+      // Place cursor inside the time block so badge, active exit button, and blurred bullet marker all mount.
+      view.dispatch({
+        selection: { anchor: doc.indexOf('10:00 AMRAP') },
+        effects: setEditorFocused.of(true),
+      });
+
+      const badge = container.querySelector('.cm-wod-dialect-badge') as HTMLButtonElement;
+      const exitBtn = container.querySelector('.cm-wod-exit-block-btn') as HTMLButtonElement;
+      const bullet = container.querySelector('.cm-md-bullet-marker') as HTMLSpanElement;
+
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toBe('');
+      expect(badge.contentEditable).toBe('false');
+      expect(badge.dataset.badgeLabel).toBe('TIMER');
+      expect(badge.dataset.dialect).toBe('time');
+      expect(badge.getAttribute('aria-label')).toBe('Switch timer block to log');
+
+      expect(exitBtn).not.toBeNull();
+      expect(exitBtn.textContent).toBe('');
+      expect(exitBtn.contentEditable).toBe('false');
+      expect(exitBtn.dataset.label).toBe('+ Line below');
+      expect(exitBtn.getAttribute('aria-label')).toBe('Insert line below block');
+
+      expect(bullet).not.toBeNull();
+      expect(bullet.textContent).toBe('');
+      expect(bullet.contentEditable).toBe('false');
+
+      const domText = view.contentDOM.textContent ?? '';
+      expect(domText).not.toContain('TIMER');
+      expect(domText).not.toContain('LOG');
+      expect(domText).not.toContain('+ Line below');
+      expect(domText).not.toContain('•');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
   });
 
   it('keeps query block preview mounted on cursor entry until Source is clicked, then restores on exit', async () => {

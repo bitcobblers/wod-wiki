@@ -45,8 +45,9 @@ class DialectBadgeWidget extends WidgetType {
     badge.className = isTime
       ? "cm-wod-dialect-badge cm-wod-dialect-time"
       : "cm-wod-dialect-badge cm-wod-dialect-log";
-    badge.textContent = isTime ? "TIMER" : "LOG";
     badge.dataset.dialect = this.dialect;
+    badge.dataset.badgeLabel = isTime ? "TIMER" : "LOG";
+    badge.contentEditable = "false";
     badge.title = this.readOnly
       ? isTime
         ? "Timer block"
@@ -115,7 +116,8 @@ class AppendLineAfterFenceWidget extends WidgetType {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cm-wod-exit-block-btn";
-    btn.textContent = "+ Line below";
+    btn.dataset.label = "+ Line below";
+    btn.contentEditable = "false";
     btn.title = "Insert a new Markdown line below this block";
     btn.setAttribute("aria-label", "Insert line below block");
 
@@ -397,6 +399,7 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
     fontFamily: 'var(--font-sans, "Geist Sans", system-ui, sans-serif)',
     border: "1px solid transparent",
     cursor: "pointer",
+    userSelect: "none",
     verticalAlign: "middle",
     transition: "background-color 150ms ease, border-color 150ms ease",
   },
@@ -408,6 +411,9 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
     backgroundColor: "currentColor",
     opacity: "0.85",
     flexShrink: "0",
+  },
+  ".cm-wod-dialect-badge::after": {
+    content: "attr(data-badge-label)",
   },
   ".cm-wod-dialect-badge:focus-visible": {
     outline: "2px solid hsl(var(--ring))",
@@ -476,8 +482,12 @@ const scriptBlockBaseTheme = EditorView.baseTheme({
     backgroundColor: "transparent",
     border: "1px dashed hsl(var(--border))",
     cursor: "pointer",
+    userSelect: "none",
     verticalAlign: "middle",
     transition: "background-color 150ms ease, color 150ms ease, border-color 150ms ease",
+  },
+  ".cm-wod-exit-block-btn::after": {
+    content: "attr(data-label)",
   },
   ".cm-wod-exit-block-btn:hover": {
     color: "hsl(var(--foreground))",

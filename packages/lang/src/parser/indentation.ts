@@ -210,7 +210,7 @@ export function computeWhiteboardEnterAction(
   lineText: string,
   fromCol: number,
   toCol = fromCol,
-  unit = '  ',
+  _unit = '  ',
 ): WhiteboardEnterAction {
   const indent = /^[ \t]*/.exec(lineText)![0];
   const before = lineText.slice(0, fromCol);
@@ -287,7 +287,7 @@ export function computeWhiteboardEnterAction(
     const contentBefore = markerMatch[4].trim();
     const nextPrefix = contentBefore.length > 0
       ? isRoundsHeaderLine(contentBefore)
-        ? `${indent}${unit}`
+        ? indent
         : `${indent}${marker} `
       : indent;
     return {
@@ -298,13 +298,11 @@ export function computeWhiteboardEnterAction(
     };
   }
 
-  // 5. Regular line: indent after rounds/container headers, otherwise preserve indent.
-  const beforeContent = before.slice(indent.length).trim();
-  const nextPrefix = isRoundsHeaderLine(beforeContent) ? `${indent}${unit}` : indent;
+  // 5. Regular line: preserve exact leading whitespace without auto-inserting indent units.
   return {
     replaceFromCol: fromCol,
     replaceToCol: toCol + leadingAfterSpaces,
-    insert: `\n${nextPrefix}`,
-    cursorOffset: 1 + nextPrefix.length,
+    insert: `\n${indent}`,
+    cursorOffset: 1 + indent.length,
   };
 }
