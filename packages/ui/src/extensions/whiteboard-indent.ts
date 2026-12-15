@@ -1,25 +1,56 @@
-import { EditorSelection, Prec, type EditorState, type Extension } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { indentUnit } from "@codemirror/language";
-import { computeWhiteboardEnterAction, whiteboardScriptLanguage } from "@bitcobblers/wod-wiki-lang";
-import { sectionAtPos, sectionField } from "./section-state";
+import { matchDialectFence } from "@bitcobblers/wod-wiki-core";
+import {
+  computeWhiteboardEnterAction,
+  isFenceDelimiterLine,
+  whiteboardScriptLanguage,
+} from "@bitcobblers/wod-wiki-lang";
+import { sectionAtPos, sectionField, type EditorSection } from "./section-state";
+
+const INDENTED_CLOSING_BACKTICK_FENCE_RE = /^([ \t]+)(`{3,})[ \t]*$/;
+
+function findDialectSection(state: EditorState, pos: number): EditorSection | null {
+  const sections = state.field(sectionField, false);
+  if (!sections) return null;
+  const section = sectionAtPos(state, pos);
+  if (!section) return null;
+  if (section.type === "time" || section.type === "log") return section;
+  if (section.type === "code") {
+    const openingLine = state.doc.line(section.startLine);
+    if (matchDialectFence(openingLine.text.trim())) {
+      return section;
+    }
+  }
+  return null;
+}
+
+function isDialectFenceDelimiter(state: EditorState, pos: number): boolean {
+  const section = findDialectSection(state, pos);
+  if (!section) return false;
+  const line = state.doc.lineAt(pos);
+  if (line.number !== section.startLine && line.number !== section.endLine) {
+    return false;
+  }
+  return isFenceDelimiterLine(line.text);
+}
 
 /**
  * True when `pos` sits inside an editable Whiteboard Script body line
- * (inside a `time`/`log`/`wod` fence body in Markdown, or in a standalone
- * Whiteboard Script editor without `sectionField`). Never matches opening or
- * closing fence delimiter lines, prose, frontmatter, or `query`/`wql` blocks.
+ * (inside a closed or unclosed `time`/`log`/`wod` fence body in Markdown,
+ * or in a standalone Whiteboard Script editor without `sectionField`).
+ * Never matches opening or closing fence delimiter lines, prose, frontmatter,
+ * or `query`/`wql` blocks.
  */
 export function isWhiteboardScriptBody(state: EditorState, pos: number): boolean {
   const sections = state.field(sectionField, false);
   if (sections) {
-    const section = sectionAtPos(state, pos);
-    if (!section || (section.type !== "time" && section.type !== "log")) {
-      return false;
-    }
+    const section = findDialectSection(state, pos);
+    if (!section) return false;
     const line = state.doc.lineAt(pos);
     if (line.number <= section.startLine) return false;
-    if (line.number === section.endLine && /^\s*`{3,}\s*$/.test(line.text)) return false;
+    if (/^\s*`{3,}\s*$/.test(line.text)) return false;
     return line.number <= section.endLine;
   }
   return (
@@ -29,17 +60,21 @@ export function isWhiteboardScriptBody(state: EditorState, pos: number): boolean
 }
 
 /**
- * Handles Enter / Shift-Enter inside Whiteboard Script blocks:
+ * Handles Enter / Shift-Enter inside Whiteboard Script blocks (and on their
+ * opening/closing fence delimiters):
  * - Auto-indents after rounds/container headers (`(3)`, `3 rounds`, `10:00 AMRAP`, `5x5`, `9-7-5`)
  * - Preserves current indentation across lines
  * - Resets indentation to column 0 on double-Enter (blank indented line)
  * - Auto-continues `-` and `+` lap markers and clears them cleanly on double-Enter
+ * - Keeps opening and closing fence delimiters aligned at column 0
  */
 export function insertWhiteboardNewline(view: EditorView): boolean {
   if (view.state.readOnly) return false;
   const { state } = view;
+  const handlesRange = (pos: number) =>
+    isWhiteboardScriptBody(state, pos) || isDialectFenceDelimiter(state, pos);
   const inWhiteboard = state.selection.ranges.every(
-    (range) => isWhiteboardScriptBody(state, range.from) && isWhiteboardScriptBody(state, range.to),
+    (range) => handlesRange(range.from) && handlesRange(range.to),
   );
   if (!inWhiteboard) return false;
 
@@ -91,17 +126,53 @@ export function insertWhiteboardNewline(view: EditorView): boolean {
 }
 
 /**
- * High-precedence Enter binding for Whiteboard Script blocks.
+ * When the user types a closing triple-backtick fence on an indented line
+ * inside a `time`/`log` block (for example after typing movements under a
+ * rounds header), snap the closing fence to column 0 immediately so the fence
+ * never stays indented or corrupts subsequent lines.
+ */
+const closingFenceDedentFilter: Extension = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !tr.isUserEvent("input") || tr.startState.readOnly) {
+    return tr;
+  }
+  const nextState = tr.state;
+  const sel = nextState.selection.main;
+  if (!sel.empty) return tr;
+
+  const line = nextState.doc.lineAt(sel.head);
+  const match = INDENTED_CLOSING_BACKTICK_FENCE_RE.exec(line.text);
+  if (!match) return tr;
+
+  const section = findDialectSection(nextState, sel.head);
+  if (!section || line.number <= section.startLine) return tr;
+
+  const indentLen = match[1].length;
+  return [
+    tr,
+    {
+      changes: { from: line.from, to: line.from + indentLen, insert: "" },
+      selection: EditorSelection.cursor(Math.max(line.from, sel.head - indentLen)),
+      sequential: true,
+    },
+  ];
+});
+
+/**
+ * High-precedence Enter binding + closing-fence column-0 alignment for
+ * Whiteboard Script blocks.
  * Sits below `wodCompletionKeymap` (`Prec.highest`) so active arrow-selected
  * completions commit first, and above `markdownKeymap` (`Prec.high`) when mounted
  * before `markdown(...)`. Returns `false` outside workout fence bodies.
  */
-export const wodIndentKeymap: Extension = Prec.high(
-  keymap.of([
-    {
-      key: "Enter",
-      run: insertWhiteboardNewline,
-      shift: insertWhiteboardNewline,
-    },
-  ]),
-);
+export const wodIndentKeymap: Extension = [
+  Prec.high(
+    keymap.of([
+      {
+        key: "Enter",
+        run: insertWhiteboardNewline,
+        shift: insertWhiteboardNewline,
+      },
+    ]),
+  ),
+  closingFenceDedentFilter,
+];

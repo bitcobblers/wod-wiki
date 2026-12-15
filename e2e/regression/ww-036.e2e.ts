@@ -130,4 +130,22 @@ test.describe('WW-036 — unfiltered /notes ready gate', () => {
       `unfiltered /notes ready gate took ${elapsedMs}ms on a ${total}-note corpus (budget ${READY_GATE_BUDGET_MS}ms; defect measured 7.8–14.7s)`,
     ).toBeLessThan(READY_GATE_BUDGET_MS);
   });
+
+  test('WW-036: cold-profile boot to ready on /journal and /dashboards executes zero full notes store scans', async ({
+    app,
+  }) => {
+    test.setTimeout(120_000);
+    const { page } = app;
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await app.goto('/journal');
+    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', { timeout: 30_000 });
+    const journalScans = await page.evaluate(() => Number(document.documentElement.dataset.bootFullNotesScans ?? '0'));
+    expect(journalScans, 'cold /journal boot should not execute full notes.getAll() scans').toBe(0);
+
+    await app.goto('/dashboards');
+    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', { timeout: 30_000 });
+    const dashboardScans = await page.evaluate(() => Number(document.documentElement.dataset.bootFullNotesScans ?? '0'));
+    expect(dashboardScans, 'cold /dashboards boot should not execute full notes.getAll() scans').toBe(0);
+  });
 });

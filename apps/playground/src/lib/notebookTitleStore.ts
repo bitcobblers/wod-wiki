@@ -3,6 +3,7 @@ import {
   BUILTIN_NOTEBOOKS,
   isNotebookLanding,
   notebookSlugFromId,
+  resolveNotebookName,
   type Note,
 } from '@bitcobblers/wod-wiki-core';
 import { toDisplayName } from '@/repositories/groupings';
@@ -28,8 +29,9 @@ function applyNotebookTitle(slug: string, title: string | null | undefined): boo
   if (!clean) return false;
   const trimmed = title?.trim();
   if (trimmed) {
-    if (resolvedNotebookTitles.get(clean) === trimmed) return false;
-    resolvedNotebookTitles.set(clean, trimmed);
+    const normalized = resolveNotebookName(clean, trimmed);
+    if (resolvedNotebookTitles.get(clean) === normalized) return false;
+    resolvedNotebookTitles.set(clean, normalized);
     return true;
   }
   if (!resolvedNotebookTitles.has(clean)) return false;

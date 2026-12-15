@@ -1430,4 +1430,95 @@ describe('rowsRunToEntry — WW-212 volume, reps, and ownership ledger', () => {
     expect(entry.subtitle).toContain('18 reps')
     expect(entry.subtitle).toContain('Volume: 765 kg')
   })
+
+  it('WW-267: rowsRunToEntry matches computeRowsRunSummary for TIS (171.0), Load (165.8 AU), and Volume (1,939.1 kg) when workout + per-effort summary rows coexist', () => {
+    const franRun: RowsRun = {
+      resultId: 'res-fran-w16',
+      noteId: 'sample-fran-w16',
+      timestamp: t0,
+      durationMs: 330_000,
+      events: [
+        {
+          id: 'res-fran-w16:0',
+          resultId: 'res-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'thruster',
+          timeSpan: { started: t0, ended: t0 + 180_000 },
+          metrics: [
+            { type: 'effort', value: 'Thrusters', origin: 'parser' },
+            { type: 'rep', value: 45, origin: 'runtime' },
+            { type: 'resistance', value: { amount: 43.09, unit: 'kg' }, unit: 'kg', origin: 'parser' },
+          ],
+        } as unknown as EventRecord,
+        {
+          id: 'res-fran-w16:1',
+          resultId: 'res-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 180_000,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'pull-up',
+          timeSpan: { started: t0 + 180_000, ended: t0 + 330_000 },
+          metrics: [
+            { type: 'effort', value: 'Pull-ups', origin: 'parser' },
+            { type: 'rep', value: 45, origin: 'runtime' },
+          ],
+        } as unknown as EventRecord,
+        {
+          id: 'res-fran-w16:summary:workout',
+          resultId: 'res-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 330_000,
+          grain: 'summary',
+          outputType: 'analytics',
+          summaryCoverage: { scope: 'workout' },
+          metrics: [
+            { type: 'totalVolume', value: 1939.1, unit: 'kg', origin: 'analyzed', metadata: { canonicalKey: 'totalVolume' } },
+            { type: 'tis', value: 171.0, origin: 'analyzed', metadata: { canonicalKey: 'tis' } },
+            { type: 'sessionLoad', value: 165.8, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad' } },
+          ],
+        } as unknown as EventRecord,
+        {
+          id: 'res-fran-w16:summary:effort:thruster',
+          resultId: 'res-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 330_000,
+          grain: 'summary',
+          outputType: 'analytics',
+          effortSlug: 'thruster',
+          summaryCoverage: { scope: 'effort', effortSlug: 'thruster' },
+          metrics: [
+            { type: 'totalVolume', value: 1939.1, unit: 'kg', origin: 'analyzed', metadata: { canonicalKey: 'totalVolume', effortSlug: 'thruster' } },
+            { type: 'tis', value: 99.0, origin: 'analyzed', metadata: { canonicalKey: 'tis', effortSlug: 'thruster' } },
+            { type: 'sessionLoad', value: 97.7, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad', effortSlug: 'thruster' } },
+          ],
+        } as unknown as EventRecord,
+        {
+          id: 'res-fran-w16:summary:effort:pull-up',
+          resultId: 'res-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 330_000,
+          grain: 'summary',
+          outputType: 'analytics',
+          effortSlug: 'pull-up',
+          summaryCoverage: { scope: 'effort', effortSlug: 'pull-up' },
+          metrics: [
+            { type: 'tis', value: 72.0, origin: 'analyzed', metadata: { canonicalKey: 'tis', effortSlug: 'pull-up' } },
+            { type: 'sessionLoad', value: 52.2, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad', effortSlug: 'pull-up' } },
+          ],
+        } as unknown as EventRecord,
+      ],
+    }
+
+    const entry = rowsRunToEntry(franRun)
+    expect(entry.execution?.tis).toBeCloseTo(171.0, 1)
+    expect(entry.execution?.sessionLoadAu).toBeCloseTo(165.8, 1)
+    expect(entry.execution?.loadLbs).toBeCloseTo(1939.1, 1)
+    expect(entry.subtitle).toContain('TIS Score: 171.0')
+    expect(entry.subtitle).toContain('Volume: 1,939.1 kg')
+    expect(entry.subtitle).toContain('Load: 165.8 AU')
+  })
 })

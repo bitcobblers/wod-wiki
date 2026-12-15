@@ -1,7 +1,7 @@
 ---
 domain: journal
 specFile: e2e/live-app/agent-readiness.e2e.ts
-routes: [/journal, /note/:noteId, /dashboards]
+routes: [/journal, /note/:noteId, /notebooks, /dashboards]
 personas: [Browser AI Agent, Athlete]
 viewports: [desktop, mobile-375]
 priority: P0-gate
@@ -16,13 +16,15 @@ The Playground exposes static discovery manifests (`/llms.txt` and `/.well-known
 Given a hydrated Playground workspace with core Seed data:
 
 1. Browser AI Agent fetches `/llms.txt` and `/.well-known/agent-capabilities.json` from the Playground origin and opens `/journal`.
-2. Browser AI Agent inspects `navigator.modelContext` on `/journal`, toggles dark theme via `ui_preferences`, invokes `wod_note_upsert` to author a workout `Note`, and navigates to `/note/:noteId` via `ui_navigate`.
+2. Browser AI Agent verifies `navigator.modelContext.getTools()` mirrors `document.modelContext.getTools()` on `/journal`, exercises `navigator.modelContext.executeTool` across `RegisteredTool`, JSON-string, string-name, and envelope argument shapes via `ui_preferences`, invokes `wod_note_upsert` to author a workout `Note`, and navigates to `/note/:noteId` via `ui_navigate`.
 3. Browser AI Agent invokes `ui_start_live_workout` to launch the live workout clock, then invokes `ui_clock_control` (`status`).
+4. Browser AI Agent navigates to `/notebooks`, creates a notebook via `wod_notebook_save { action: 'create' }` on `navigator.modelContext.executeTool`, and deletes it via `wod_notebook_delete` with `confirmId`.
 - expect: `/llms.txt` returns HTTP 200 advertising 29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped), and `/.well-known/agent-capabilities.json` lists 29 `domainTools` and 15 `uiTools`.
 - expect: `document.body.dataset.appHydrated` is `"true"`, `<main>` carries `data-agent-status="ready"` and `aria-busy="false"`, and `<script id="agent-view-state">` parses as valid JSON reflecting `/journal` and `build` provenance metadata.
-- expect: On `/journal`, `ui_preferences` and `ui_set_stream_query` are registered on `navigator.modelContext` and `navigator.modelContextTesting` while `ui_set_explorer_query`, `ui_editor_draft`, and `ui_clock_control` are unmounted; `ui_preferences` (`executeTool` and `callTool`) switches `<html>` to `dark`.
+- expect: On `/journal`, `navigator.modelContext.getTools()` returns a non-empty list matching `document.modelContext.getTools()`, `ui_preferences` and `ui_set_stream_query` are registered on `navigator.modelContext` and `navigator.modelContextTesting` while `ui_set_explorer_query`, `ui_editor_draft`, and `ui_clock_control` are unmounted; `ui_preferences` (`executeTool` across descriptor/object, descriptor/JSON-string, string-name, and envelope shapes, plus `callTool`) switches `<html>` to `dark`.
 - expect: After `ui_navigate` to `/note/:noteId`, `ui_editor_draft` and `ui_start_live_workout` dynamically register on `navigator.modelContext`.
 - expect: While the live timer is active, `ui_clock_control` dynamically registers on `navigator.modelContext` and returns a live `ClockSnapshot` with `runId`.
+- expect: On `/notebooks`, creating and deleting a notebook via `navigator.modelContext.executeTool` updates the rendered notebook list immediately without manual reload.
 - expect: the browser console stays clean.
 
 ### Scenario 2: Tier 2 human-in-the-loop confirmation modal blocks destructive WebMCP deletion until approved

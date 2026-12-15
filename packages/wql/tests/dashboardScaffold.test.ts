@@ -3,6 +3,7 @@ import {
   buildDashboardScaffold,
   buildWorkoutDashboardScaffold,
   normalizeDashboardTitle,
+  validateDashboardTitle,
 } from '../src/dashboard/scaffold';
 import { parseFrontmatter } from '../src/dashboard/frontmatter';
 import { parseDashboardNote } from '../src/dashboard/parser';
@@ -13,6 +14,19 @@ describe('normalizeDashboardTitle', () => {
   it('trims leading/trailing whitespace and collapses internal runs', () => {
     expect(normalizeDashboardTitle('  Spring   Strength\tBlock \n ')).toBe('Spring Strength Block');
     expect(normalizeDashboardTitle('   ')).toBe('');
+  });
+});
+
+describe('validateDashboardTitle (WW-254)', () => {
+  it('returns an inline validation message for empty or whitespace-only titles', () => {
+    expect(validateDashboardTitle('')).toBe('Dashboard title cannot be empty.');
+    expect(validateDashboardTitle('   ')).toBe('Dashboard title cannot be empty.');
+    expect(validateDashboardTitle('\t\n  ')).toBe('Dashboard title cannot be empty.');
+  });
+
+  it('returns null for non-empty titles', () => {
+    expect(validateDashboardTitle('My Board')).toBeNull();
+    expect(validateDashboardTitle('  Spring Volume  ')).toBeNull();
   });
 });
 

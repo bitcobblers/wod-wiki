@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SEED_SCHEMA, resolvePublishTargets, type PublishFeedReport } from '@bitcobblers/wod-wiki-engine';
 import { TEST_IDS } from '@/lib/testIds';
+import * as toastModule from '@/hooks/use-toast';
 import type { OutboundFeedStatus } from '@/services/ExportImportService';
 import { PublishFeedDialog } from './PublishFeedDialog';
 
@@ -263,5 +264,85 @@ describe('PublishFeedDialog (Three-Plane Feed Publishing)', () => {
         }),
       );
     });
+  });
+
+  it('WW-265: renders visible inline error without role="alert" and emits one canonical destructive toast on zip/folder/server failure', async () => {
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+    const getStatus = vi.fn(async (): Promise<OutboundFeedStatus> => ({
+      mode: 'browser-repo',
+      activeTarget: 'github-zip',
+      targets: resolvePublishTargets({
+        activeKind: 'github-zip',
+        origin: 'https://wod.wiki',
+        hasApiBackend: false,
+      }),
+      hasPublicContent: true,
+      publishedVersion: null,
+      builtAt: null,
+      dirty: true,
+      publicNotebooks: 1,
+      publicNotes: 2,
+      publicSessions: 0,
+      changes: [{ notebookId: 'notebook.benchmarks', status: 'added' }],
+    }));
+
+    const exportZip = vi.fn(async () => {
+      throw new Error('Zip write failed');
+    });
+    const exportFolder = vi.fn(async () => {
+      throw new Error('Directory permission denied');
+    });
+
+    try {
+      render(
+        <PublishFeedDialog
+          open={true}
+          onOpenChange={() => {}}
+          deps={{
+            getOutboundFeedStatus: getStatus,
+            exportFeedRepositoryZip: exportZip,
+            exportFeedRepositoryToDirectory: exportFolder,
+            supportsDirectoryPicker: () => true,
+          }}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId(TEST_IDS.PUBLISH_FEED_ZIP_EXPORT_BTN)).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_ZIP_EXPORT_BTN));
+      const inlineError = await screen.findByTestId('publish-dialog-error');
+      expect(inlineError.textContent).toContain('Zip write failed');
+      expect(inlineError.getAttribute('role')).toBeNull();
+      expect(screen.queryAllByRole('alert')).toHaveLength(0);
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Publish / Export failed',
+          description: 'Zip write failed',
+          variant: 'destructive',
+          dedupeKey: 'publish-feed-error',
+        }),
+      );
+
+      toastSpy.mockClear();
+      fireEvent.click(screen.getByTestId(TEST_IDS.PUBLISH_FEED_FOLDER_EXPORT_BTN));
+      await waitFor(() => {
+        expect(screen.getByTestId('publish-dialog-error').textContent).toContain('Directory permission denied');
+      });
+      expect(screen.queryAllByRole('alert')).toHaveLength(0);
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Publish / Export failed',
+          description: 'Directory permission denied',
+          variant: 'destructive',
+          dedupeKey: 'publish-feed-error',
+        }),
+      );
+    } finally {
+      toastSpy.mockRestore();
+    }
   });
 });

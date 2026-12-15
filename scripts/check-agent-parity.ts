@@ -12,6 +12,9 @@
  *   bun scripts/check-agent-parity.ts
  */
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { agentTools } from '@ui-sdk/react/agent';
 import {
   DOMAIN_AGENT_TOOLS,
   exportAgentCapabilitiesManifest,
@@ -19,6 +22,7 @@ import {
 import { parseCliArgs } from '../packages/tools/src/cli/runner';
 import { exportPlaygroundUiToolsManifest } from '../apps/playground/app/agent/uiToolSpecs';
 
+const ROOT = join(import.meta.dirname, '..');
 const issues: string[] = [];
 
 // 1. Validate every Domain Tool Spec has complete tri-surface metadata & valid CLI equivalent
@@ -79,6 +83,45 @@ for (const uiTool of uiTools) {
   }
 }
 
+// 2b. Statically verify 1:1 parity between live Playground useWebMCP / agentTools registrations
+//     in apps/playground/app/agent/*.tsx and exportPlaygroundUiToolsManifest() (WW-153)
+const agentDir = join(ROOT, 'apps', 'playground', 'app', 'agent');
+const registeredUiNames = new Set<string>();
+const useWebMcpNamePattern = /useWebMCP\s*\(\s*\{[^{}]*?\bname\s*:\s*['"]([a-z0-9_]+)['"]/g;
+for (const entry of readdirSync(agentDir)) {
+  if (!entry.endsWith('.tsx') || entry.endsWith('.test.tsx')) continue;
+  const source = readFileSync(join(agentDir, entry), 'utf8');
+  for (const match of source.matchAll(useWebMcpNamePattern)) {
+    const toolName = match[1];
+    if (toolName) {
+      if (registeredUiNames.has(toolName)) {
+        issues.push(`Duplicate literal useWebMCP registration for '${toolName}' in ${entry}`);
+      }
+      registeredUiNames.add(toolName);
+    }
+  }
+}
+const providerSource = readFileSync(join(agentDir, 'PlaygroundAgentProvider.tsx'), 'utf8');
+if (/\bregisterTools\s*\(\s*uiSdkAgent\b/.test(providerSource)) {
+  for (const tool of agentTools) {
+    registeredUiNames.add(tool.name);
+  }
+}
+for (const liveName of registeredUiNames) {
+  if (!seenUiNames.has(liveName)) {
+    issues.push(
+      `Live Playground WebMCP tool '${liveName}' is registered in apps/playground/app/agent/*.tsx but missing from exportPlaygroundUiToolsManifest()`,
+    );
+  }
+}
+for (const specName of seenUiNames) {
+  if (!registeredUiNames.has(specName)) {
+    issues.push(
+      `Manifest UI tool '${specName}' in uiToolSpecs.ts has no matching useWebMCP/agentTools registration in apps/playground/app/agent/*.tsx`,
+    );
+  }
+}
+
 // 3. Validate capabilities manifest serializes all domain + UI tools cleanly
 const manifest = exportAgentCapabilitiesManifest({ uiTools });
 if (manifest.domainTools.length !== DOMAIN_AGENT_TOOLS.length) {
@@ -113,5 +156,5 @@ if (issues.length > 0) {
 }
 
 console.log(
-  `[check-agent-parity] Verified ${DOMAIN_AGENT_TOOLS.length} tri-surface domain tools, ${uiTools.length} Playground WebMCP UI tools, CLI subcommand mappings, and static discovery manifests.`,
+  `[check-agent-parity] Verified ${DOMAIN_AGENT_TOOLS.length} tri-surface domain tools, ${uiTools.length} Playground WebMCP UI tools (1:1 with live registrations), CLI subcommand mappings, and static discovery manifests.`,
 );

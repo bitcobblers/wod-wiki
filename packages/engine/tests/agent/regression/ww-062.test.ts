@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { countNotesByNotebook, getNotebookCapabilities, isNotebookLanding } from '@bitcobblers/wod-wiki-core';
-import { MemoryFeedTree, deleteUserNotebook } from '../../../src';
+import {
+  MemoryFeedTree,
+  buildQueryServiceStoresFromStorage,
+  deleteUserNotebook,
+  extractNotebookLandingBody,
+  setNotebookPublic,
+  updateNotebookMetadata,
+} from '../../../src';
 import {
   wodNotebookDeleteTool,
   wodNotebookListTool,
@@ -10,7 +17,7 @@ import {
   type AgentDomainContext,
 } from '../../../src/agent';
 
-describe('WW-062 / WW-037 / WW-101 — Notebook capabilities, listing counts, and atomic deletion', () => {
+describe('WW-062 / WW-037 / WW-101 / WW-176 — Notebook capabilities, listing counts, editable journal, and atomic deletion', () => {
   it('returns /notebook/:slug rather than /notebooks/:slug for every notebook', async () => {
     const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
     const ctx: AgentDomainContext = {
@@ -31,7 +38,7 @@ describe('WW-062 / WW-037 / WW-101 — Notebook capabilities, listing counts, an
   it('enforces shared notebook capability policy, deduplicates member counts, and deletes user notebooks atomically', async () => {
     expect(getNotebookCapabilities({ slug: 'journal', origin: 'default' })).toMatchObject({
       isBuiltIn: true,
-      canEdit: false,
+      canEdit: true,
       canDelete: false,
       canTogglePublic: true,
     });
@@ -105,5 +112,100 @@ describe('WW-062 / WW-037 / WW-101 — Notebook capabilities, listing counts, an
     const memberAfter = await storage.readonly('notes').get('member-1');
     expect(memberAfter?.notebookId).toBeUndefined();
     expect(memberAfter?.notebookIds).toEqual(['notebook/journal']);
+  });
+
+  it('WW-176: allows editing built-in journal metadata & README while preserving public flag, origin=default, and delete rejection', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const ctx: AgentDomainContext = {
+      storage,
+      baseUrl: 'https://wod.wiki',
+      feedTree: new MemoryFeedTree(),
+    };
+
+    // Upserting journal from unpersisted state via updateNotebookMetadata
+    const first = await updateNotebookMetadata(storage, 'notebook/journal', {
+      name: 'Training Log',
+      description: 'Daily sessions and PRs',
+      icon: '🔥',
+      readme: '## Goals\nStay consistent.',
+    });
+    expect(first).toMatchObject({
+      notebookId: 'notebook/journal',
+      slug: 'journal',
+      name: 'Training Log',
+      description: 'Daily sessions and PRs',
+      icon: '🔥',
+      origin: 'default',
+    });
+
+    const storedAfterFirst = await storage.readonly('notes').get('notebook/journal');
+    expect(storedAfterFirst?.id).toBe('notebook/journal');
+    expect(storedAfterFirst?.notebookId).toBe('notebook/journal');
+    expect(storedAfterFirst?.seedOrigin).toBe('user');
+    expect(storedAfterFirst?.title).toBe('Training Log');
+    expect(extractNotebookLandingBody(storedAfterFirst!.rawContent)).toBe('## Goals\nStay consistent.');
+
+    // Toggle public, then update metadata via wod_notebook_save — public flag, createdAt, and README must survive
+    await setNotebookPublic(storage, 'notebook/journal', true);
+    const createdAtBefore = (await storage.readonly('notes').get('notebook/journal'))!.createdAt;
+
+    const saveRes = await wodNotebookSaveTool.execute(
+      {
+        action: 'update',
+        notebookId: 'notebook/journal',
+        name: 'Season Log',
+        description: '',
+        icon: '📓',
+      },
+      ctx,
+    );
+    expect(saveRes).toMatchObject({
+      action: 'update',
+      notebookId: 'notebook/journal',
+      slug: 'journal',
+      name: 'Season Log',
+    });
+
+    const storedAfterSave = await storage.readonly('notes').get('notebook/journal');
+    expect(storedAfterSave?.public).toBe(true);
+    expect(storedAfterSave?.createdAt).toBe(createdAtBefore);
+    expect(extractNotebookLandingBody(storedAfterSave!.rawContent)).toBe('## Goals\nStay consistent.');
+
+    // wod_notebook_list reflects edited journal name, cleared description, chosen icon, and origin: 'default'
+    const listed = await wodNotebookListTool.execute({}, ctx);
+    const journalEntry = listed.notebooks.find((nb) => nb.slug === 'journal');
+    expect(journalEntry).toMatchObject({
+      notebookId: 'notebook/journal',
+      slug: 'journal',
+      name: 'Season Log',
+      description: '',
+      icon: '📓',
+      origin: 'default',
+      public: true,
+    });
+
+    // QueryServiceStores catalog reflects edited journal title
+    const stores = buildQueryServiceStoresFromStorage(storage);
+    const catalogRows = await stores.feedCatalogStore!.getAllNotebooks();
+    expect(catalogRows.find((r) => r.slug === 'journal')?.label).toBe('Season Log');
+
+    // Bare lowercase 'journal' title heals back to 'Journal'
+    const healed = await updateNotebookMetadata(storage, 'journal', { name: 'journal' });
+    expect(healed.name).toBe('Journal');
+    expect((await storage.readonly('notes').get('notebook/journal'))?.title).toBe('Journal');
+
+    // Non-editable built-in notebooks still reject update
+    for (const slug of ['playground', 'custom', 'defaults', 'guides']) {
+      await expect(updateNotebookMetadata(storage, slug, { name: 'Hacked' })).rejects.toThrow();
+      await expect(
+        wodNotebookSaveTool.execute({ action: 'update', notebookId: `notebook/${slug}`, name: 'Hacked' }, ctx),
+      ).rejects.toThrow();
+    }
+
+    // Built-in journal still strictly rejects delete via both engine and WebMCP tool
+    await expect(deleteUserNotebook(storage, 'notebook/journal')).rejects.toThrow(/always present/);
+    await expect(
+      wodNotebookDeleteTool.execute({ notebookId: 'notebook/journal', confirmId: 'journal' }, ctx),
+    ).rejects.toThrow(/always present|cannot be deleted/i);
   });
 });

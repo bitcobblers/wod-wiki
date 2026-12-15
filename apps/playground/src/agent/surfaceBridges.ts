@@ -99,14 +99,40 @@ export interface ActiveResultsBridge {
 
 let currentEditor: ActiveEditorBridge | null = null;
 const editorListeners = new Set<() => void>();
+let editorStateVersion = 0;
+const editorStateListeners = new Set<() => void>();
+
+export function notifyActiveEditorStateChanged(): void {
+  editorStateVersion += 1;
+  for (const l of editorStateListeners) l();
+}
+
+function subscribeActiveEditorVersion(listener: () => void): () => void {
+  editorStateListeners.add(listener);
+  return () => {
+    editorStateListeners.delete(listener);
+  };
+}
+
+function getActiveEditorVersion(): number {
+  return editorStateVersion;
+}
+
+export function useActiveEditorVersion(): number {
+  return useSyncExternalStore(subscribeActiveEditorVersion, getActiveEditorVersion, () => 0);
+}
 
 export function registerActiveEditorBridge(bridge: ActiveEditorBridge): () => void {
   currentEditor = bridge;
+  editorStateVersion += 1;
   for (const l of editorListeners) l();
+  for (const l of editorStateListeners) l();
   return () => {
     if (currentEditor === bridge) {
       currentEditor = null;
+      editorStateVersion += 1;
       for (const l of editorListeners) l();
+      for (const l of editorStateListeners) l();
     }
   };
 }

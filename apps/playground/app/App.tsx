@@ -22,9 +22,8 @@ import { useZipProcessor } from './hooks/useZipProcessor'
 import { isFeedImportEnabled, runFeedSync } from '@/services/feed/feedSync'
 import { startFeedBootstrap, useFeedReadiness, useFeedSyncProgress } from '@/services/feed/feedReadiness'
 import { feedProgressDetail, feedProgressLabel } from '@/services/feed/feedProgress'
-import { profileService, storageService } from '@/services/storage'
-import { subscribeNotebooks } from '@/services/NotebookService'
-import { hydrateNotebookTitlesFromNotes } from '@/lib/notebookTitleStore'
+import { profileService } from '@/services/storage'
+import { notebookService, subscribeNotebooks } from '@/services/NotebookService'
 import { initSeedContentBroadcast, invalidateSeedContent } from '@/services/content/seedContent'
 import { loadTagIndex } from '@/services/tags/tagCatalogue'
 import { startFieldCatalogBackfill } from './services/fieldCatalog'
@@ -91,7 +90,7 @@ function GlobalState() {
       void startFieldCatalogBackfill().catch(() => { /* Field catalog backfill is best-effort. */ })
     }, 1500)
     const hydrateTitles = () => {
-      void storageService.getAllNotes().then(hydrateNotebookTitlesFromNotes).catch(() => {})
+      void notebookService.hydrateNotebookTitles().catch(() => {})
     }
     hydrateTitles()
     const unsubNotebooks = subscribeNotebooks(hydrateTitles)

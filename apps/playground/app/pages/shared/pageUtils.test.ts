@@ -4,8 +4,29 @@ import { mapIndexToL3, applyTemplate, extractPageIndex, appendTimerBlock } from 
 import type { PageNavLink } from '@/components/organisms/layout/PageNavDropdown'
 
 describe('appendTimerBlock', () => {
-  it('appends one runnable timer without disturbing the note', () => {
+  it('appends one runnable timer when note only has a title', () => {
     expect(appendTimerBlock('# Note\n')).toBe('# Note\n\n```time\n10:00\n```\n')
+  })
+
+  it('wraps populated unwrapped workout body instead of appending empty 10:00 block (WW-223)', () => {
+    const raw = '# Tuesday\n\n10:00 AMRAP\n10 Push-ups\n15 Air Squats\n'
+    expect(appendTimerBlock(raw)).toBe('# Tuesday\n\n```time\n10:00 AMRAP\n10 Push-ups\n15 Air Squats\n```\n')
+  })
+
+  it('wraps explicit selection inside unwrapped markdown body', () => {
+    const raw = '# Session\n\nWarmup jog\n\n10:00 AMRAP\n10 Push-ups\n'
+    const from = raw.indexOf('10:00 AMRAP')
+    const to = raw.indexOf('10 Push-ups') + '10 Push-ups'.length
+    expect(appendTimerBlock(raw, { from, to })).toBe(
+      '# Session\n\nWarmup jog\n\n```time\n10:00 AMRAP\n10 Push-ups\n```\n',
+    )
+  })
+
+  it('appends starter 10:00 block when all workout content is already fenced', () => {
+    const raw = '# Done\n\n```time\n5:00 EMOM\n10 Burpees\n```\n'
+    expect(appendTimerBlock(raw)).toBe(
+      '# Done\n\n```time\n5:00 EMOM\n10 Burpees\n```\n\n```time\n10:00\n```\n',
+    )
   })
 })
 

@@ -48,3 +48,15 @@ Given an athlete who creates and opens a custom notebook on `/notebooks`:
 1. Athlete creates 'QA Kettlebell Cycle 2099', opens '/notebook/qa-kettlebell-cycle-2099', and returns to '/notebooks'.
 - expect: the sidebar 'Recent' list (`conditions-nav-recent`) promotes 'QA Kettlebell Cycle 2099' to its top entries rather than displaying only a static built-in list.
 - expect: after deleting 'qa-kettlebell-cycle-2099', the browser console stays clean.
+
+### Scenario 5: Built-in /notebook/journal allows editing metadata and README while keeping delete disabled (WW-176)
+
+Given an athlete viewing `/notebook/journal` and `/notebooks`:
+1. Athlete opens `/notebook/journal`.
+- expect: the header shows the `Built-in` badge without `Fixed name`, exposes `Edit notebook` (`notebook-detail-edit`) and README editing (`notebook-readme-edit-btn`), and omits `Delete notebook` (`notebook-detail-delete`).
+2. Athlete edits the built-in Journal title to 'Training Log 2099' and description to 'Daily training notes', saves a README body, and reloads `/notebook/journal`.
+- expect: the URL remains `/notebook/journal`, the heading shows 'Training Log 2099', the description and README persist across reload, and `Delete notebook` stays absent.
+3. Athlete checks `/notebooks` overflow for `journal` and visits `/notebook/playground`.
+- expect: `/notebooks` lists 'Training Log 2099' with `notebook-edit-journal` available and `notebook-delete-journal` absent; `/notebook/playground` remains non-editable (`notebook-detail-edit` and `notebook-detail-delete` absent) with `Fixed name`.
+4. Athlete restores `/notebook/journal` title back to 'Journal' and clears the test description/README.
+- expect: `/notebook/journal` shows 'Journal' again and the browser console stays clean.

@@ -130,20 +130,29 @@ function freshClaimIsOther(meta: SeedMetaRecord | undefined, owner: string, now:
   return !!claim && claim.owner !== owner && now - claim.at < SEED_CLAIM_TTL_MS;
 }
 
-interface StoredNotebookIndexMeta {
+export interface StoredNotebookIndexMeta {
   key: string;
   feedId: string;
   notebookId: string;
   index: NotebookIndex;
+  /** Chunk/manifest SHA from `manifest.notebooks[i].sha256` for hash-domain reconciliation when `head.json` is absent or stale. */
+  manifestSha256?: string;
   updatedAt: number;
 }
 
-interface StoredFeedHeadMeta {
+export interface StoredFeedHeadMeta {
   key: string;
   feedId: string;
   etag?: string;
   head: FeedHeadManifest;
   updatedAt: number;
+}
+
+export interface IndexFreshnessTarget {
+  notebookId: string;
+  version: number;
+  indexSha256?: string;
+  manifestSha256?: string;
 }
 
 interface FeedHeadHookSource {
@@ -171,14 +180,96 @@ function isNotFoundError(err: unknown): boolean {
   return false;
 }
 
-function normalizeNotebookChunkId(digestOrId: string, slug?: string): string {
+export function normalizeNotebookChunkId(digestOrId: string, slug?: string): string {
   if (digestOrId.startsWith('notebook.')) return digestOrId;
   if (digestOrId.startsWith('notebook/')) return `notebook.${digestOrId.slice('notebook/'.length)}`;
   return slug ? `notebook.${slug}` : `notebook.${digestOrId}`;
 }
 
-async function tryFetchFeedHead(
-  input: SourceSyncCoreInput,
+/**
+ * Single source of truth for comparing a remote notebook index target against a cached IDB entry.
+ *
+ * Hash-domain invariant:
+ * - When `target.indexSha256` is known (from `head.json`), compare against `cached.index.sha256`.
+ * - Otherwise (`head.json` absent/404 or stale vs `manifest.version`), compare `target.manifestSha256`
+ *   against `cached.manifestSha256` when persisted, falling back to `cached.index.sha256` for legacy v9 feeds.
+ */
+export function isNotebookIndexFresh(
+  target: IndexFreshnessTarget,
+  cached: StoredNotebookIndexMeta | undefined,
+): boolean {
+  if (!cached?.index) return false;
+  if (target.version > (cached.index.version ?? 0)) return false;
+  if (target.indexSha256) {
+    return cached.index.sha256 === target.indexSha256;
+  }
+  if (target.manifestSha256) {
+    return cached.manifestSha256
+      ? cached.manifestSha256 === target.manifestSha256
+      : cached.index.sha256 === target.manifestSha256;
+  }
+  return true;
+}
+
+export function evaluateIndexOnlyFreshness(params: {
+  manifest: SeedManifest | undefined;
+  head?: FeedHeadManifest | null;
+  subscribedNotebookIds?: string[] | null;
+  cachedByNotebookId: ReadonlyMap<string, StoredNotebookIndexMeta | undefined>;
+}): { targetCount: number; cachedCount: number; upToDate: boolean } {
+  const manifestNotebooks = params.manifest?.notebooks;
+  if (!Array.isArray(manifestNotebooks) || manifestNotebooks.length === 0) {
+    return { targetCount: 0, cachedCount: 0, upToDate: false };
+  }
+
+  const normalizedSubSet =
+    params.subscribedNotebookIds !== undefined && params.subscribedNotebookIds !== null
+      ? new Set(params.subscribedNotebookIds.map((id) => normalizeNotebookChunkId(id)))
+      : null;
+
+  const headMatchesManifest = Boolean(
+    params.head && params.manifest && params.head.feedVersion === params.manifest.version,
+  );
+  const headDigestsByNbId = new Map<string, FeedHeadNotebookDigest>();
+  if (headMatchesManifest && params.head) {
+    for (const digest of Object.values(params.head.notebooks)) {
+      headDigestsByNbId.set(normalizeNotebookChunkId(digest.notebookId, digest.slug), digest);
+    }
+  }
+
+  let targetCount = 0;
+  let cachedCount = 0;
+  let allFresh = true;
+
+  for (const nb of manifestNotebooks) {
+    const normalizedId = normalizeNotebookChunkId(nb.notebookId);
+    if (normalizedSubSet !== null && !normalizedSubSet.has(normalizedId)) continue;
+
+    targetCount += 1;
+    const cached = params.cachedByNotebookId.get(normalizedId) ?? params.cachedByNotebookId.get(nb.notebookId);
+    if (cached?.index) cachedCount += 1;
+
+    const digest = headMatchesManifest ? headDigestsByNbId.get(normalizedId) : undefined;
+    const target: IndexFreshnessTarget = {
+      notebookId: normalizedId,
+      version: digest ? digest.version : nb.version,
+      ...(digest?.indexSha256 ? { indexSha256: digest.indexSha256 } : {}),
+      ...(nb.sha256 ? { manifestSha256: nb.sha256 } : {}),
+    };
+    if (!isNotebookIndexFresh(target, cached)) {
+      allFresh = false;
+    }
+  }
+
+  return {
+    targetCount,
+    cachedCount,
+    upToDate: targetCount > 0 && allFresh,
+  };
+}
+
+export async function tryFetchFeedHead(
+  input: Pick<SourceSyncCoreInput, 'source' | 'url' | 'fetchImpl'>,
   prevEtag: string | undefined,
   force: boolean,
 ): Promise<{ notModified: boolean; head?: FeedHeadManifest; etag?: string } | null> {
@@ -310,7 +401,8 @@ interface IndexTargetNotebook {
   slug: string;
   label: string;
   version: number;
-  indexSha256: string;
+  indexSha256?: string;
+  manifestSha256?: string;
   indexPath: string;
   commit: string;
   builtAt: string;
@@ -455,11 +547,16 @@ export async function runSourceSyncCore(
       manifestNbsById.set(normalizeNotebookChunkId(nb.notebookId), nb);
     }
 
+    const normalizedInputNotebookIds =
+      input.notebookIds !== undefined && input.notebookIds !== null
+        ? new Set(input.notebookIds.map((id) => normalizeNotebookChunkId(id)))
+        : null;
+
     const targetNotebooks: IndexTargetNotebook[] = [];
     if (headDigestsByNbId.size > 0) {
       for (const [nbId, digest] of headDigestsByNbId) {
-        if (input.notebookIds !== undefined && input.notebookIds !== null) {
-          if (input.notebookIds.length === 0 || !input.notebookIds.includes(nbId)) continue;
+        if (normalizedInputNotebookIds !== null) {
+          if (normalizedInputNotebookIds.size === 0 || !normalizedInputNotebookIds.has(nbId)) continue;
         }
         const summary = manifestNbsById.get(nbId);
         targetNotebooks.push({
@@ -468,6 +565,7 @@ export async function runSourceSyncCore(
           label: summary?.label ?? digest.slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
           version: digest.version,
           indexSha256: digest.indexSha256,
+          ...(summary?.sha256 ? { manifestSha256: summary.sha256 } : {}),
           indexPath: summary?.indexPath ?? `indexes/${digest.slug}/meta.json`,
           commit: summary?.commit ?? '',
           builtAt: digest.updatedAt ?? summary?.builtAt ?? head!.builtAt,
@@ -478,16 +576,17 @@ export async function runSourceSyncCore(
       }
     } else if (Array.isArray(manifest.notebooks) && manifest.notebooks.length > 0) {
       for (const nb of manifest.notebooks) {
-        if (input.notebookIds !== undefined && input.notebookIds !== null) {
-          if (input.notebookIds.length === 0 || !input.notebookIds.includes(nb.notebookId)) continue;
+        const nbId = normalizeNotebookChunkId(nb.notebookId);
+        if (normalizedInputNotebookIds !== null) {
+          if (normalizedInputNotebookIds.size === 0 || !normalizedInputNotebookIds.has(nbId)) continue;
         }
-        const slug = notebookSlugFromTarget(nb.notebookId);
+        const slug = notebookSlugFromTarget(nbId);
         targetNotebooks.push({
-          notebookId: nb.notebookId,
+          notebookId: nbId,
           slug,
           label: nb.label,
           version: nb.version,
-          indexSha256: nb.sha256,
+          ...(nb.sha256 ? { manifestSha256: nb.sha256 } : {}),
           indexPath: nb.indexPath,
           commit: nb.commit,
           builtAt: nb.builtAt,
@@ -505,24 +604,31 @@ export async function runSourceSyncCore(
         ),
       );
       if (deps.background && !input.autoSyncOn) {
-        const hasPending = targetNotebooks.some((nb, i) => {
-          const cached = existingIndexes[i];
-          if (!cached?.index) return true;
-          if (nb.version > (cached.index.version ?? 0)) return true;
-          return Boolean(nb.indexSha256 && cached.index.sha256 !== nb.indexSha256);
-        });
+        const hasPending = targetNotebooks.some((nb, i) => !isNotebookIndexFresh(nb, existingIndexes[i]));
         result.outcome = hasPending ? 'update-pending' : 'current';
         return result;
       }
 
       const staleEntries = targetNotebooks
-        .map((nb, i) => ({ nb, cached: existingIndexes[i]?.index }))
-        .filter(({ nb, cached }) => (
-          deps.force === true ||
-          !cached ||
-          nb.version > (cached.version ?? 0) ||
-          Boolean(nb.indexSha256 && cached.sha256 !== nb.indexSha256)
-        ));
+        .map((nb, i) => ({ nb, cachedRecord: existingIndexes[i], cached: existingIndexes[i]?.index }))
+        .filter(({ nb, cachedRecord }) => deps.force === true || !isNotebookIndexFresh(nb, cachedRecord));
+
+      // Self-heal pre-fix IDB caches that lack `manifestSha256` on a no-op sync
+      if (staleEntries.length === 0 && storage.putMeta) {
+        await Promise.all(
+          targetNotebooks.map((nb, i) => {
+            const cachedRecord = existingIndexes[i];
+            if (!cachedRecord?.index || cachedRecord.manifestSha256 || !nb.manifestSha256) {
+              return Promise.resolve();
+            }
+            return storage.putMeta!({
+              ...cachedRecord,
+              manifestSha256: nb.manifestSha256,
+              updatedAt: now(),
+            }).catch(() => undefined);
+          }),
+        );
+      }
 
       if (staleEntries.length === 0 && headNotModified && (!Array.isArray(input.offlineNotebookIds) || input.offlineNotebookIds.length === 0)) {
         result.outcome = 'current';
@@ -624,7 +730,7 @@ export async function runSourceSyncCore(
             const nextIndex: NotebookIndex = {
               ...cached!,
               version: nb.version,
-              sha256: nb.indexSha256,
+              sha256: nb.indexSha256 ?? cached!.sha256,
               count: nb.count,
               builtAt: nb.builtAt,
               ...(nb.commit ? { commit: nb.commit } : {}),
@@ -636,6 +742,7 @@ export async function runSourceSyncCore(
               feedId: input.id,
               notebookId: nb.notebookId,
               index: nextIndex,
+              ...(nb.manifestSha256 ? { manifestSha256: nb.manifestSha256 } : {}),
               updatedAt: now(),
             });
             if (!latestOverrides?.length) {
@@ -740,6 +847,7 @@ export async function runSourceSyncCore(
               feedId: input.id,
               notebookId: nb.notebookId,
               index: consolidatedIndex,
+              ...(nb.manifestSha256 ? { manifestSha256: nb.manifestSha256 } : {}),
               updatedAt: now(),
             });
             const liveUuids = new Set(allRecords.map((r) => r.uuid));
@@ -754,6 +862,7 @@ export async function runSourceSyncCore(
               feedId: input.id,
               notebookId: nb.notebookId,
               index: nbIndex,
+              ...(nb.manifestSha256 ? { manifestSha256: nb.manifestSha256 } : {}),
               updatedAt: now(),
             });
             if (nbIndex.overrides && nbIndex.overrides.length > 0) {
@@ -830,10 +939,13 @@ export async function runSourceSyncCore(
       }
 
       // Per-notebook offline downloads when feed-wide policy is `'index-only'`
-      const explicitOfflineIds = Array.isArray(input.offlineNotebookIds)
+      const normalizedOfflineIds = Array.isArray(input.offlineNotebookIds)
+        ? new Set(input.offlineNotebookIds.map((id) => normalizeNotebookChunkId(id)))
+        : null;
+      const explicitOfflineIds = normalizedOfflineIds
         ? targetNotebooks
             .map((nb) => nb.notebookId)
-            .filter((id) => input.offlineNotebookIds!.includes(id))
+            .filter((id) => normalizedOfflineIds.has(id))
         : [];
       if (explicitOfflineIds.length > 0) {
         const appliedOffline = await new FeedImporter(storage, input.source, input.id, now).applyAll({

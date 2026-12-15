@@ -65,11 +65,11 @@ const urlQuery = (loc: Location): string => new URLSearchParams(loc.search).get(
  * note's notebook aggregates its member notes' rows so `tags:` facets
  * resolve on notebook results too. */
 async function loadTagMembership(): Promise<TagMembership> {
-  const [byNote, allNotes] = await Promise.all([
-    storageService.getNoteTagLabelsBatch(),
-    storageService.getAllNotes(),
-  ])
-  for (const note of allNotes) {
+  const byNote = await storageService.getNoteTagLabelsBatch()
+  const taggedIds = [...byNote.keys()]
+  if (taggedIds.length === 0) return byNote
+  const taggedNotes = await storageService.getNotesByIds(taggedIds)
+  for (const note of taggedNotes) {
     const labels = byNote.get(note.id)
     const slug = notebookSlugOfSourceId(note.sourceId)
     if (!slug || !labels?.length) continue

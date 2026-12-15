@@ -29,7 +29,7 @@ import { buildNoteHelpfulActionsForEntry, useNoteActions } from './shared/useNot
 import { NoteCardActions } from './shared/NoteCardActions';
 import { PublicationPill } from '@/components/molecules/PublicationPill';
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider';
-import { canGoBack, extractPageIndex, mapIndexToL3, appendTimerBlock } from './shared/pageUtils';
+import { canGoBack, extractPageIndex, mapIndexToL3, applyTimerBlockWithEditor } from './shared/pageUtils';
 import type { NavItemL3 } from '../nav/navTypes';
 import { SavedNoteEditor } from './shared/SavedNoteEditor';
 import { captureRun, captureStoredRun, type CapturedRun } from '@/services/runCapture';
@@ -652,7 +652,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
         id: 'helpful-add-timer',
         label: 'Add timer',
         group: 'author',
-        onRun: () => handleNoteActionMutate(multiNoteFirst.id, appendTimerBlock(multiNoteFirst.rawContent)),
+        onRun: () => applyTimerBlockWithEditor(multiNoteFirst.rawContent, (next) => handleNoteActionMutate(multiNoteFirst.id, next), multiNoteFirst.id),
       },
     ];
     setL3Actions?.(multiActions);

@@ -40,7 +40,6 @@ import {
   indentWithTab,
   undo,
 } from "@codemirror/commands";
-import { indentOnInput } from "@codemirror/language";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { completionKeymap, completionStatus, closeCompletion, closeBrackets, closeBracketsKeymap, selectedCompletionIndex, startCompletion } from "@codemirror/autocomplete";
 import { EFFORT_DISCIPLINES, slugifyRefLabel } from "@bitcobblers/wod-wiki-lang";
@@ -165,6 +164,7 @@ import type { ScriptBlock } from "@/components/Editor/types";
 import { Play, Plus, ExternalLink, Copy, Check } from "lucide-react";
 import { buildHomeShareUrl, buildPlaygroundUrl } from "@/components/atoms/WhiteboardPlaygroundButton";
 import {
+  notifyActiveEditorStateChanged,
   registerActiveEditorBridge,
   registerActivePeekBridge,
   type EditorInspectorSnapshot,
@@ -934,6 +934,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         view.dispatch({
           changes: { from: 0, to: currentLen, insert: nextDoc },
         });
+        notifyActiveEditorStateChanged();
         onChange(nextDoc);
         if (commit) {
           await (onSaveRequest ?? onCommitChange)?.();
@@ -992,7 +993,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }
         : {}),
     });
-  }, [noteId, readonly, sourceRevision, value, onChange, onSaveRequest, onCommitChange, handleRun, effectiveOnPeekEntity]);
+  }, [noteId, readonly, sourceRevision, value, viewInstance, onChange, onSaveRequest, onCommitChange, handleRun, effectiveOnPeekEntity]);
 
   useEffect(() => {
     if (!effectiveOnPeekEntity) return;
@@ -1187,7 +1188,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       dropCursor(),
       ...(initialLineWrapping ? [EditorView.lineWrapping] : []),
       EditorState.allowMultipleSelections.of(true),
-      indentOnInput(),
       // bracketMatching(),
       closeBrackets(),
       highlightActiveLine(),
@@ -1464,6 +1464,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             update.transactions.every(
               (t) => t.annotation(externalValueSyncAnnotation) === true,
             ));
+        const sectionStateChanged =
+          update.startState.field(sectionField, false) !== update.state.field(sectionField, false);
         if (update.docChanged) {
           const identity = update.state.field(sectionField);
           if (!isExternalValueSync) {
@@ -1472,7 +1474,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             callbacksRef.current.onChange(identity.rawContent);
           }
           callbacksRef.current.onDocUpdate?.(update);
-          notifyBlockChanges(update.state, callbacksRef.current.onBlocksChange, lastBlocksJsonRef);
           if (!isExternalValueSync) {
             // Typing-like transactions stay coalesced; everything else (widget
             // commits, query-block inserts, undo) is a deliberate commit — save now.
@@ -1486,6 +1487,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
         }
+        if (update.docChanged || sectionStateChanged) {
+          notifyBlockChanges(update.state, callbacksRef.current.onBlocksChange, lastBlocksJsonRef);
+          notifyActiveEditorStateChanged();
+        }
         const prevCompStatus = completionStatus(update.startState);
         const nextCompStatus = completionStatus(update.state);
         const compChanged =
@@ -1494,10 +1499,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         if (prevCompStatus !== "active" && nextCompStatus === "active") {
           setPopoverOpen(false);
         }
-        if (!update.selectionSet && !update.docChanged && compChanged) {
+        if (!update.selectionSet && !update.docChanged && !sectionStateChanged && compChanged) {
           setCursorVersion((version) => version + 1);
         }
-        if (update.selectionSet || update.docChanged) {
+        if (update.selectionSet || update.docChanged || sectionStateChanged) {
           setCursorVersion((version) => version + 1);
           if (update.transactions.some((transaction) => transaction.isUserEvent("delete.backward")) &&
               completionStatus(update.startState) !== null && completionStatus(update.state) === null &&
@@ -1668,6 +1673,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const initialIdentity = view.state.field(sectionField);
     onIdentityChange?.({ rawContent: initialIdentity.rawContent, blocks: initialIdentity.noteBlocks, sourceRevision: initialIdentity.sourceRevision });
     notifyBlockChanges(view.state, onBlocksChange, lastBlocksJsonRef);
+    notifyActiveEditorStateChanged();
 
     return () => {
       cancelAnimationFrame(keyboardScrollFrame);

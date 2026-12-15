@@ -281,11 +281,38 @@ describe('LibraryRow — field projection adaptation', () => {
     )
 
     expect(screen.getByTestId('library-row-visibility-journal').textContent).toContain('Private')
-    // WW-128: Journal exposes Make Public / Make Private while keeping Edit & Delete gated
+    // WW-128 / WW-176: Journal exposes Make Public and Edit while keeping Delete strictly disabled
     fireEvent.click(screen.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW))
     expect(screen.getByTestId('row-toggle-public-journal')).toBeDefined()
-    expect(screen.queryByTestId('notebook-edit-journal')).toBeNull()
+    expect(screen.getByTestId('notebook-edit-journal')).toBeDefined()
     expect(screen.queryByTestId('notebook-delete-journal')).toBeNull()
+
+    cleanup()
+
+    const playgroundNotebook: Entry = {
+      id: 'notebook:playground',
+      kind: 'notebook',
+      feedId: 'local',
+      sourceNotebook: 'playground',
+      sourceNote: 'playground',
+      title: 'Playground',
+      date: null,
+      isPublic: false,
+    }
+    render(
+      <MemoryRouter>
+        <LibraryRow
+          entry={playgroundNotebook}
+          onTogglePublicNotebook={() => {}}
+          onEditNotebook={() => {}}
+          onDeleteNotebook={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByTestId(TEST_IDS.LIBRARY_ROW_OVERFLOW))
+    expect(screen.getByTestId('row-toggle-public-playground')).toBeDefined()
+    expect(screen.queryByTestId('notebook-edit-playground')).toBeNull()
+    expect(screen.queryByTestId('notebook-delete-playground')).toBeNull()
 
     cleanup()
 

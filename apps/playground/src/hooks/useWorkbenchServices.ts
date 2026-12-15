@@ -34,6 +34,14 @@ export {
   type OutboundFeedStatus,
   type ServerFeedPublishResult,
 } from '@/services/ExportImportService';
+export {
+  PUBLISH_FEED_ERROR_DEDUPE_KEY,
+  formatPublishFailureToast,
+  formatPublishSuccessToast,
+  type PublishActionKind,
+  type PublishSuccessSummary,
+  type PublishToastDescriptor,
+} from '@/services/feed/publishFeedback';
 
 // ── Unload session durability ─────────────────────────────────────────────
 export {

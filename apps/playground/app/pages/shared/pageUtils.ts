@@ -8,6 +8,8 @@
 import type { PageNavLink } from '@/components/organisms/layout/PageNavDropdown'
 import type { NavItemL3 } from '../../nav/navTypes'
 import { ArrowTopRightOnSquareIcon, PlayIcon, PencilSquareIcon } from '@heroicons/react/20/solid'
+import { applyAddTimerToNote, type TimerTransformSelection } from '@bitcobblers/wod-wiki-core'
+import { getActiveEditorBridge } from '@/agent/surfaceBridges'
 
 // ── Runtime-category constants ───────────────────────────────────────────────
 
@@ -36,9 +38,62 @@ export function applyTemplate(raw: string): { content: string; cursorOffset: num
   }
 }
 
-/** Append a runnable timer through the page's normal editor change path. */
-export function appendTimerBlock(content: string): string {
-  return `${content.trimEnd()}\n\n\`\`\`time\n10:00\n\`\`\`\n`
+/**
+ * Wrap the active/selected unwrapped workout body in a runnable ```time fence,
+ * or append a starter 10:00 block when no unwrapped body exists (WW-223).
+ */
+export function appendTimerBlock(content: string, selection?: TimerTransformSelection): string {
+  return applyAddTimerToNote(content, selection).content
+}
+
+/**
+ * Invoke "Add timer" against a live note: reads the active CM6 selection when
+ * the mounted editor matches `noteId`, applies `applyAddTimerToNote`, and
+ * schedules placing the caret on the first body line so MetricInlinePanel
+ * pills appear immediately.
+ */
+export function applyTimerBlockWithEditor(
+  content: string,
+  applyContent: (nextContent: string) => void,
+  noteId?: string,
+): string {
+  const bridge = getActiveEditorBridge()
+  const matchedBridge = bridge && (!noteId || !bridge.noteId || bridge.noteId === noteId) ? bridge : null
+  const view = matchedBridge?.getView() ?? null
+  const docMatches = view !== null && view.state.doc.toString() === content
+  const selection: TimerTransformSelection | undefined = docMatches
+    ? { from: view.state.selection.main.from, to: view.state.selection.main.to }
+    : undefined
+  const hadFocus = docMatches && view.hasFocus
+
+  const result = applyAddTimerToNote(content, selection)
+  applyContent(result.content)
+
+  if (matchedBridge) {
+    const placeCaret = (): boolean => {
+      const activeView = matchedBridge.getView()
+      if (!activeView || activeView.state.doc.toString() !== result.content) return false
+      const anchor = Math.max(0, Math.min(result.cursorPos, activeView.state.doc.length))
+      activeView.dispatch({ selection: { anchor } })
+      if (hadFocus) activeView.focus()
+      return true
+    }
+
+    queueMicrotask(() => {
+      if (placeCaret()) return
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          placeCaret()
+        })
+      } else {
+        setTimeout(() => {
+          placeCaret()
+        }, 0)
+      }
+    })
+  }
+
+  return result.content
 }
 
 // ── Page index helpers ───────────────────────────────────────────────────────

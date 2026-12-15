@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_NOTEBOOKS,
+  EDITABLE_BUILTIN_NOTEBOOK_SLUGS,
   PROPERTY_NOTE_KINDS,
   SYSTEM_CONTENT_NOTE_KINDS,
   derivePublicationStatusLabel,
   derivePublicationVisibility,
+  getNotebookCapabilities,
+  isEditableBuiltInNotebook,
   isHiddenSystemNotebook,
   isNonPublishableNotebook,
   isNoteEditable,
@@ -14,6 +17,7 @@ import {
   isSystemReadOnlyNotebook,
   isUserStreamNoteKind,
   resolveNoteOwnership,
+  resolveNotebookName,
   type Note,
   type NoteKind,
 } from '../src/index';
@@ -352,5 +356,81 @@ describe('Note authorship, retention & publication helpers', () => {
       });
       expect(isNoteEditable(userOverride)).toBe(true);
     }
+  });
+
+  it('WW-176: allows editing built-in journal while keeping delete disabled and other built-ins non-editable', () => {
+    expect(EDITABLE_BUILTIN_NOTEBOOK_SLUGS).toEqual(['journal']);
+    expect(isEditableBuiltInNotebook('journal')).toBe(true);
+    expect(isEditableBuiltInNotebook('notebook/journal')).toBe(true);
+    for (const slug of ['playground', 'custom', 'defaults', 'guides', 'efforts', 'equipment', 'dashboards', 'my-wods']) {
+      expect(isEditableBuiltInNotebook(slug)).toBe(false);
+      expect(isEditableBuiltInNotebook(`notebook/${slug}`)).toBe(false);
+    }
+
+    // Journal with origin: 'default' or local feedId is editable but non-deletable
+    expect(getNotebookCapabilities({ slug: 'journal', origin: 'default' })).toEqual({
+      slug: 'journal',
+      isBuiltIn: true,
+      isSystem: false,
+      canEdit: true,
+      canDelete: false,
+      canTogglePublic: true,
+    });
+    expect(getNotebookCapabilities({ notebookId: 'notebook/journal', feedId: 'local' })).toEqual({
+      slug: 'journal',
+      isBuiltIn: true,
+      isSystem: false,
+      canEdit: true,
+      canDelete: false,
+      canTogglePublic: true,
+    });
+    // Subscribed feed notebook cannot be edited even if slug happens to match
+    expect(getNotebookCapabilities({ slug: 'journal', origin: 'feed', feedId: 'peer-kb' })).toEqual({
+      slug: 'journal',
+      isBuiltIn: true,
+      isSystem: false,
+      canEdit: false,
+      canDelete: false,
+      canTogglePublic: false,
+    });
+
+    // Non-editable built-ins remain non-editable and non-deletable
+    for (const slug of ['playground', 'custom', 'defaults', 'guides', 'efforts', 'equipment', 'dashboards']) {
+      const caps = getNotebookCapabilities({ slug, origin: 'default' });
+      expect(caps.canEdit).toBe(false);
+      expect(caps.canDelete).toBe(false);
+    }
+
+    // User notebooks remain editable and deletable
+    expect(getNotebookCapabilities({ slug: 'my-wods', origin: 'user' })).toEqual({
+      slug: 'my-wods',
+      isBuiltIn: false,
+      isSystem: false,
+      canEdit: true,
+      canDelete: true,
+      canTogglePublic: true,
+    });
+  });
+
+  it('WW-176: resolves custom journal title while healing bare lowercase slug and keeping other built-ins canonical', () => {
+    expect(resolveNotebookName('journal', 'Training Log')).toBe('Training Log');
+    expect(resolveNotebookName('notebook/journal', '  My Journal  ')).toBe('My Journal');
+    // WW-170 self-heal: bare lowercase 'journal' or empty falls back to canonical 'Journal'
+    expect(resolveNotebookName('journal', 'journal')).toBe('Journal');
+    expect(resolveNotebookName('journal', '  journal  ')).toBe('Journal');
+    expect(resolveNotebookName('journal', '')).toBe('Journal');
+    expect(resolveNotebookName('journal', undefined)).toBe('Journal');
+    expect(resolveNotebookName('journal', null)).toBe('Journal');
+
+    // Non-editable built-ins always return canonical built-in name
+    expect(resolveNotebookName('playground', 'Custom Playground')).toBe('Playground');
+    expect(resolveNotebookName('notebook/custom', 'Renamed Custom')).toBe('Custom');
+    expect(resolveNotebookName('defaults', 'Renamed Defaults')).toBe('Defaults');
+    expect(resolveNotebookName('guides', 'Renamed Guides')).toBe('Guides');
+
+    // User notebooks preserve stored title or fall back to slug
+    expect(resolveNotebookName('benchmarks', 'Hero WODs')).toBe('Hero WODs');
+    expect(resolveNotebookName('notebook/benchmarks', '   ')).toBe('benchmarks');
+    expect(resolveNotebookName('benchmarks', undefined)).toBe('benchmarks');
   });
 });

@@ -13,32 +13,71 @@
  */
 
 import { v7 as uuidv7 } from 'uuid';
-import type { Note, NotebookId } from '@bitcobblers/wod-wiki-core';
+import type { Note, NotebookCapabilities, NotebookId } from '@bitcobblers/wod-wiki-core';
 import {
     BUILTIN_NOTEBOOKS,
+    getNotebookCapabilities,
+    isEditableBuiltInNotebook,
     isHiddenSystemNotebook,
     isNotebookLanding,
     isSystemReadOnlyNotebook,
     reconcileNoteBlocks,
+    resolveNotebookName,
 } from '@bitcobblers/wod-wiki-core';
 import {
     buildNoteProvenance,
     deleteUserNotebook,
+    extractNotebookLandingBody,
     getNoteNotebooks as engineGetNoteNotebooks,
     makeNotebookLinkId,
     notebooksOfItem,
+    parseNotebookLandingMeta,
     promoteNoteToNotebooks as enginePromoteNote,
     removeNoteFromNotebook as engineRemoveFromNotebook,
+    resolveNotebookMetadataUpdate,
     resolveUserNotebookSlug,
     seedNoteId,
+    serializeNotebookLanding,
     setNoteNotebooks as engineSetNoteNotebooks,
     type PromoteNoteResult,
 } from '@bitcobblers/wod-wiki-engine';
 import { notebookSlugFromId, toNotebookId, type Notebook } from '@/types/notebook';
-import { registerNotebookTitle } from '@/lib/notebookTitleStore';
+import {
+    hydrateNotebookTitlesFromNotes,
+    reconcileNotebookTitlesFromNotes,
+    registerNotebookTitle,
+} from '@/lib/notebookTitleStore';
 import { StorageService } from './storage/StorageService';
 import { storageService } from './storage';
-import { listNotebooks } from './feed/feedSources';
+import { canonicalNotebookSlug, listNotebooks } from './feed/feedSources';
+
+export interface NotebookProbeCatalogRow {
+    slug: string;
+    label?: string;
+    description?: string;
+    feedId?: string;
+    chunkId?: string;
+    subscribed?: boolean;
+    offlineReady?: boolean;
+}
+
+export interface NotebookProbeResult {
+    notebookId: NotebookId;
+    slug: string;
+    title: string;
+    icon?: string;
+    description?: string;
+    readmeBody?: string;
+    overrideCount: number;
+    isPublic: boolean;
+    notebook: Notebook | null;
+    caps: NotebookCapabilities;
+    feedId: string | null;
+    chunkId: string | null;
+    subscribed: boolean;
+    offlineReady: boolean;
+    isRemoteFeed: boolean;
+}
 
 /** Read-only base primitives notebook (`DEFAULT_NOTEBOOK_SLUGS`). */
 export const DEFAULTS_NOTEBOOK_ID = 'notebook/defaults';
@@ -152,28 +191,53 @@ export class NotebookService {
 
     /** The user's own notebooks — one landing note each, registry order = creation. */
     async getAll(): Promise<Notebook[]> {
-        const notes = await this.store.getAllNotes();
-        const landings = notes.filter(isNotebookLanding);
+        const prefixNotes = await this.store.getNotesByIdPrefix('notebook/');
+        const landings = prefixNotes.filter(isNotebookLanding);
         const landingSlugs = new Set(landings.map((n) => n.id.slice('notebook/'.length)));
         const userNotebooks = landings.map(landingToNotebook);
         const feedSlugs = new Set(this.getFeedNotebooks().map((n) => n.slug));
 
-        for (const note of notes) {
-            if (
-                note.feedOrigin === 'feed' ||
-                note.seedOrigin === 'seed' ||
-                note.retention === 'cached' ||
-                note.retention === 'session-pinned' ||
-                note.retention === 'indexed'
-            ) {
-                continue;
+        const extraBySlug = new Map<string, string[]>();
+        try {
+            const links = await this.store.storage.readonly('notebook_links').getAll();
+            for (const link of links) {
+                if (link.targetKind !== 'note' || !link.notebookId?.startsWith('notebook/')) continue;
+                const slug = link.notebookId.slice('notebook/'.length);
+                if (!slug || RESERVED_SLUGS.has(slug) || feedSlugs.has(slug) || landingSlugs.has(slug)) continue;
+                let noteIds = extraBySlug.get(slug);
+                if (!noteIds) {
+                    noteIds = [];
+                    extraBySlug.set(slug, noteIds);
+                }
+                if (!noteIds.includes(link.noteId)) noteIds.push(link.noteId);
             }
-            if (note.notebookId?.startsWith('notebook/')) {
-                const slug = note.notebookId.slice('notebook/'.length);
-                if (slug && !RESERVED_SLUGS.has(slug) && !feedSlugs.has(slug) && !landingSlugs.has(slug)) {
+        } catch {
+            // Optional store on minimal mocks
+        }
+
+        if (extraBySlug.size > 0) {
+            const candidateIds = new Set<string>();
+            for (const ids of extraBySlug.values()) {
+                for (const id of ids) candidateIds.add(id);
+            }
+            const loaded = await this.store.getNotesByIds([...candidateIds]);
+            const byId = new Map(loaded.map((n) => [n.id, n]));
+            for (const [slug, noteIds] of extraBySlug) {
+                for (const noteId of noteIds) {
+                    const note = byId.get(noteId);
+                    if (!note) continue;
+                    if (
+                        note.feedOrigin === 'feed' ||
+                        note.seedOrigin === 'seed' ||
+                        note.retention === 'cached' ||
+                        note.retention === 'session-pinned' ||
+                        note.retention === 'indexed'
+                    ) {
+                        continue;
+                    }
                     landingSlugs.add(slug);
                     userNotebooks.push({
-                        id: note.notebookId,
+                        id: toNotebookId(slug),
                         slug,
                         notebookId: toNotebookId(slug),
                         name: slug,
@@ -182,6 +246,7 @@ export class NotebookService {
                         origin: 'user',
                         createdAt: note.createdAt,
                     });
+                    break;
                 }
             }
         }
@@ -224,9 +289,10 @@ export class NotebookService {
         expectedSourceRevision?: number,
         scopedStore?: StorageService,
         readmeBody?: string,
+        preserve?: { public?: boolean; createdAt?: number },
     ): Promise<Note> {
         const write = async (txStore: StorageService): Promise<Note> => {
-            const rawContent = landingRawContent(name, description, icon, readmeBody);
+            const rawContent = serializeNotebookLanding(name, description, icon, readmeBody);
             const saved = await txStore.saveNoteSource({
                 noteId: notebookId,
                 rawContent,
@@ -239,8 +305,13 @@ export class NotebookService {
                 notebookId,
                 type: 'note',
                 seedOrigin: 'user',
+                ...(preserve?.public !== undefined ? { public: preserve.public } : {}),
+                ...(preserve?.createdAt !== undefined
+                    ? { createdAt: preserve.createdAt }
+                    : expectedSourceRevision === undefined
+                      ? { createdAt: Date.now() }
+                      : {}),
             };
-            if (expectedSourceRevision === undefined) stamped.createdAt = Date.now();
             await txStore.saveNote(stamped);
             return stamped;
         };
@@ -251,26 +322,26 @@ export class NotebookService {
         );
     }
 
-    /** Renames / redescribes / re-icons a user notebook via its landing note (preserving README body).
-     *  Reserved always-present slugs are refused at the service boundary. */
+    /** Renames / redescribes / re-icons a user notebook or editable built-in notebook (`notebook/journal`)
+     *  via its landing note (preserving README body and publication state).
+     *  Non-editable built-in slugs are refused at the service boundary. */
     update(id: string, patch: Partial<Pick<Notebook, 'name' | 'description' | 'icon'>> & { readme?: string }): Promise<Notebook> {
         return this.enqueue(async () => {
             const notebookId = toNotebookId(id);
-            assertUserNotebook(notebookId);
-            const note = await this.store.getNote(notebookId);
-            if (!note || !isNotebookLanding(note)) throw new Error(`Notebook not found: ${id}`);
-            const meta = readLandingMeta(note);
-            const existingBody = readLandingBody(note);
+            const raw = await this.store.getNote(notebookId);
+            const existing = raw && isNotebookLanding(raw) ? raw : undefined;
+            const resolved = resolveNotebookMetadataUpdate(existing, notebookId, patch);
             const next = await this.saveLanding(
-                note.id,
-                patch.name ?? note.title,
-                patch.description ?? meta.description,
-                patch.icon ?? meta.icon,
-                note.sourceRevision,
+                resolved.notebookId,
+                resolved.name,
+                resolved.description,
+                resolved.icon,
+                existing?.sourceRevision,
                 undefined,
-                patch.readme !== undefined ? patch.readme : existingBody,
+                resolved.readme,
+                { public: resolved.public, createdAt: resolved.createdAt },
             );
-            registerNotebookTitle(notebookSlugFromId(note.id), next.title);
+            registerNotebookTitle(resolved.slug, next.title);
             return landingToNotebook(next);
         }, true);
     }
@@ -288,17 +359,20 @@ export class NotebookService {
     /** Notes currently linked to a notebook (many-to-many). */
     async listNotes(notebookId: string, store: StorageService = this.store): Promise<Note[]> {
         const wanted = toNotebookId(notebookId);
-        const notes = await store.getAllNotes();
-        let linkedIds = new Set<string>();
+        let linkedIds: string[];
         try {
             const links = await store.storage.readonly('notebook_links').getAllFromIndex('by-notebook', wanted);
-            linkedIds = new Set(links.filter((l) => l.targetKind === 'note').map((l) => l.noteId));
+            linkedIds = [...new Set(links.filter((l) => l.targetKind === 'note').map((l) => l.noteId))];
         } catch {
-            // Optional index on mocks
+            // Optional index on minimal mocks
+            const notes = await store.getAllNotes();
+            return notes.filter(
+                (n) => !isNotebookLanding(n) && (n.notebookId === wanted || notebooksOfItem(n).includes(wanted)),
+            );
         }
-        return notes.filter(
-            (n) => !isNotebookLanding(n) && (linkedIds.has(n.id) || n.notebookId === wanted || notebooksOfItem(n).includes(wanted)),
-        );
+        if (linkedIds.length === 0) return [];
+        const notes = await store.getNotesByIds(linkedIds);
+        return notes.filter((n) => !isNotebookLanding(n));
     }
 
     /** Promotes a note (and optional attached sessions) to one or more user notebooks (many-to-many) while keeping it in `notebook/journal`. */
@@ -438,8 +512,12 @@ export class NotebookService {
             await this.store.withTransaction(
                 ['notes', 'block_revisions', 'note_revisions', 'sessions', 'block_index', 'block_efforts', 'block_equipment', 'efforts', 'equipment', 'notebook_links', 'meta'],
                 async (scoped) => {
-                    const notes = await scoped.getAllNotes();
-                    if (!notes.some((n) => isNotebookLanding(n) && n.id === CUSTOM_NOTEBOOK_ID)) {
+                    const [customLanding, templateNotes, seededMeta] = await Promise.all([
+                        scoped.getNote(CUSTOM_NOTEBOOK_ID),
+                        scoped.getNotesByType('template').catch(() => [] as Note[]),
+                        scoped.storage.readonly('meta').get('onboarding:starterSeeded'),
+                    ]);
+                    if (!customLanding || !isNotebookLanding(customLanding)) {
                         await this.saveLanding(
                             CUSTOM_NOTEBOOK_ID,
                             'Custom',
@@ -449,23 +527,25 @@ export class NotebookService {
                             scoped,
                         );
                     }
-                    for (const note of notes) {
-                        if (note.type === 'template') {
-                            await scoped.saveNote({
-                                ...note,
-                                type: 'note',
-                                notebookId: note.notebookId ?? CUSTOM_NOTEBOOK_ID,
-                                seedOrigin: note.seedOrigin ?? 'user',
-                            });
-                        }
+                    for (const note of templateNotes) {
+                        await scoped.saveNote({
+                            ...note,
+                            type: 'note',
+                            notebookId: note.notebookId ?? CUSTOM_NOTEBOOK_ID,
+                            seedOrigin: note.seedOrigin ?? 'user',
+                        });
                     }
 
-                    const seededMeta = await scoped.storage.readonly('meta').get('onboarding:starterSeeded');
                     if ((seededMeta as { value?: unknown } | undefined)?.value) return;
 
-                    const customNotes = await this.listNotes(CUSTOM_NOTEBOOK_ID, scoped);
-                    const existingStarter = notes.some((n) => n.id === starterId);
-                    if (!existingStarter && customNotes.length === 0) {
+                    const [existingStarter, customLinkCount] = await Promise.all([
+                        scoped.getNote(starterId),
+                        scoped.storage
+                            .readonly('notebook_links')
+                            .countFromIndex('by-notebook', CUSTOM_NOTEBOOK_ID)
+                            .catch(() => 0),
+                    ]);
+                    if (!existingStarter && customLinkCount === 0) {
                         const now = Date.now();
                         const rawContent = '# My Workout\n\n```time\n10 Push-ups\n```\n';
                         const starter = await scoped.saveNoteSource({
@@ -503,66 +583,150 @@ export class NotebookService {
             );
         });
     }
-}
 
-/** The always-present notebooks are app-owned: user CRUD must not touch them,
- *  regardless of what a surface passes in (the service is the boundary). */
-function assertUserNotebook(notebookId: string): void {
-    if (RESERVED_SLUGS.has(notebookSlugFromId(notebookId))) {
-        throw new Error(`Notebook ${notebookId} is always present and cannot be changed.`);
+    /**
+     * O(1)/indexed notebook probe for route/header resolution.
+     * Replaces full `getAllNotebooks()` + `property_overrides.getAll()` scans
+     * while honoring WW-176 `resolveNotebookName` and `isEditableBuiltInNotebook`.
+     */
+    async probeNotebook(
+        slug: string,
+        options?: {
+            hasEntries?: boolean;
+            catalogNotebooks?: ReadonlyArray<NotebookProbeCatalogRow>;
+        },
+    ): Promise<NotebookProbeResult | null> {
+        const cleanSlug = canonicalNotebookSlug(slug);
+        if (!cleanSlug) return null;
+        const builtinSpec = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug || b.slug === cleanSlug);
+        const isBuiltin = Boolean(builtinSpec) || RESERVED_SLUGS.has(slug) || RESERVED_SLUGS.has(cleanSlug);
+        const feedMatch = this.getFeedNotebooks({ includeHidden: true }).find(
+            (nb) => nb.slug === slug || nb.slug === cleanSlug,
+        );
+
+        const [landingClean, landingRaw, catalog] = await Promise.all([
+            this.store.getNote(`notebook/${cleanSlug}`).catch(() => undefined),
+            cleanSlug !== slug
+                ? this.store.getNote(`notebook/${slug}`).catch(() => undefined)
+                : Promise.resolve(undefined),
+            options?.catalogNotebooks !== undefined
+                ? Promise.resolve(options.catalogNotebooks)
+                : import('./feed/feedCatalog')
+                      .then((m) => m.playgroundFeedCatalogStore.getAllNotebooks())
+                      .catch(() => [] as NotebookProbeCatalogRow[]),
+        ]);
+
+        const landing = landingClean ?? landingRaw;
+        const catMatch = catalog.find((row) => row.slug === slug || row.slug === cleanSlug);
+        let regMatch: Notebook | null =
+            landing && isNotebookLanding(landing)
+                ? landingToNotebook(landing)
+                : isBuiltin
+                  ? (this.getDefaultNotebooks({ includeHidden: true }).find(
+                        (nb) => nb.slug === slug || nb.slug === cleanSlug,
+                    ) ?? null)
+                  : (feedMatch ?? null);
+
+        const candidateNbId = toNotebookId(regMatch?.notebookId ?? landing?.id ?? `notebook/${cleanSlug}`);
+        if (!isBuiltin && !regMatch && !catMatch && !landing && !options?.hasEntries) {
+            const linkCount = await this.store.storage
+                .readonly('notebook_links')
+                .countFromIndex('by-notebook', candidateNbId)
+                .catch(() => 0);
+            if (linkCount > 0) {
+                regMatch = {
+                    id: candidateNbId,
+                    slug: cleanSlug,
+                    notebookId: candidateNbId,
+                    name: cleanSlug,
+                    description: '',
+                    icon: '📓',
+                    origin: 'user',
+                    createdAt: 0,
+                };
+            }
+        }
+
+        const exists = Boolean(isBuiltin || regMatch || catMatch || landing || options?.hasEntries);
+        if (!exists) return null;
+
+        const title = resolveNotebookName(cleanSlug, regMatch?.name || landing?.title || catMatch?.label);
+        const resolvedNbId = toNotebookId(regMatch?.notebookId ?? landing?.id ?? `notebook/${cleanSlug}`);
+        const caps = getNotebookCapabilities({
+            slug: cleanSlug,
+            notebookId: resolvedNbId,
+            origin:
+                regMatch?.origin ??
+                (landing && !landing.feedOrigin && !landing.seedOrigin ? 'user' : undefined),
+            feedId: regMatch?.feedEntryId ?? landing?.feedSourceId ?? 'local',
+        });
+        const overrideCount = await this.store.storage
+            .readonly('property_overrides')
+            .countFromIndex('by-notebook', resolvedNbId)
+            .catch(() => 0);
+        const readmeBody = landing ? readLandingBody(landing) : '';
+        const feedId = catMatch?.feedId ?? regMatch?.feedEntryId ?? landing?.feedSourceId ?? null;
+        const chunkId = catMatch?.chunkId ?? (catMatch ? `notebook.${cleanSlug}` : null);
+        const isRemoteFeed = Boolean(
+            feedId && feedId !== 'core' && feedId !== 'local' && !isBuiltin && regMatch?.origin !== 'user',
+        );
+
+        return {
+            notebookId: resolvedNbId,
+            slug: cleanSlug,
+            title,
+            icon: regMatch?.icon ?? builtinSpec?.icon,
+            description: regMatch?.description ?? builtinSpec?.description ?? catMatch?.description,
+            readmeBody,
+            overrideCount,
+            isPublic: landing?.public === true,
+            notebook: regMatch,
+            caps,
+            feedId,
+            chunkId,
+            subscribed: Boolean(catMatch?.subscribed),
+            offlineReady: Boolean(catMatch?.offlineReady),
+            isRemoteFeed,
+        };
     }
-}
 
-function landingRawContent(name: string, description: string, icon: string, readmeBody?: string): string {
-    const trimmedBody = readmeBody?.trim();
-    const bodySuffix = trimmedBody ? `\n${trimmedBody}\n` : '';
-    return `---\ndescription: ${description ? JSON.stringify(description.replace(/\n/g, ' ')) : ''}\nicon: ${icon ? JSON.stringify(icon.replace(/\n/g, ' ')) : ''}\n---\n\n# ${name}\n${bodySuffix}`;
+    /** Hydrate reactive notebook title store from bounded `notebook/` prefix range (zero full notes scan). */
+    async hydrateNotebookTitles(store: StorageService = this.store): Promise<void> {
+        const landings = await store.getNotesByIdPrefix('notebook/');
+        hydrateNotebookTitlesFromNotes(landings);
+    }
+
+    /** Reconcile reactive notebook title store from bounded `notebook/` prefix range (zero full notes scan). */
+    async reconcileNotebookTitles(store: StorageService = this.store): Promise<void> {
+        const landings = await store.getNotesByIdPrefix('notebook/');
+        reconcileNotebookTitlesFromNotes(landings);
+    }
 }
 
 /** Extracts the editable markdown README body below the frontmatter and `# Title` heading. */
 export function readLandingBody(note: Pick<Note, 'rawContent'>): string {
-    const withoutFm = note.rawContent.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '');
-    const withoutHeading = withoutFm.replace(/^\s*#\s+[^\r\n]+\r?\n*/, '');
-    return withoutHeading.trim();
-}
-
-function readLandingMeta(note: Note): { description: string; icon: string } {
-    const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(note.rawContent);
-    let description = '';
-    let icon = '📓';
-    const unquote = (value: string): string => {
-        if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-            try {
-                return JSON.parse(value) as string;
-            } catch {
-                return value;
-            }
-        }
-        return value;
-    };
-    if (block) {
-        for (const line of block[1].split(/\r?\n/)) {
-            const kv = line.match(/^(description|icon):\s*(.*)$/);
-            if (!kv) continue;
-            if (kv[1] === 'description') description = unquote(kv[2]!.trim());
-            else icon = unquote(kv[2]!.trim()) || icon;
-        }
-    }
-    return { description, icon };
+    return extractNotebookLandingBody(note.rawContent);
 }
 
 function landingToNotebook(note: Note): Notebook {
-    const { description, icon } = readLandingMeta(note);
+    const meta = parseNotebookLandingMeta(note.rawContent);
     const slug = note.id.slice('notebook/'.length);
     const builtin = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug);
+    const allowCustomMeta = !builtin || isEditableBuiltInNotebook(slug);
     return {
         id: note.id,
         slug,
         notebookId: toNotebookId(note.id),
-        name: builtin ? builtin.name : note.title,
-        description: description || builtin?.description || '',
-        icon: (icon && icon !== '📓' ? icon : builtin?.icon) || icon,
+        name: resolveNotebookName(slug, note.title),
+        description: allowCustomMeta
+            ? (meta.hasDescription ? meta.description : (builtin?.description ?? ''))
+            : (builtin?.description ?? meta.description),
+        icon: allowCustomMeta
+            ? (meta.hasIcon && meta.icon ? meta.icon : (builtin?.icon ?? '📓'))
+            : (builtin?.icon ?? (meta.icon || '📓')),
         origin: builtin ? 'default' : 'user',
+        ...(builtin?.feedEntryId ? { feedEntryId: builtin.feedEntryId } : {}),
+        ...(builtin?.seedChunkId ? { seedChunkId: builtin.seedChunkId } : {}),
         createdAt: note.createdAt,
     };
 }

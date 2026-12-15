@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { EditorState, type StateField } from "@codemirror/state";
-import { sectionField } from "@bitcobblers/wod-wiki-ui/extensions";
+import { sectionField, sectionRestore } from "@bitcobblers/wod-wiki-ui/extensions";
+import { reconcileNoteBlocks } from "@bitcobblers/wod-wiki-core";
 import {
   cursorFocusExtension,
   getCursorFocusState,
@@ -240,5 +241,36 @@ describe("cursorFocusExtension", () => {
     }
 
     expect(classes).toContain("cm-tag-unresolved");
+  });
+
+  it("recomputes focus state and decorations when sectionField updates via sectionRestore without docChanged (WW-261)", () => {
+    const doc = ["# Session", "", "```time", "10:00 AMRAP", "10 Pushups", "```", ""].join("\n");
+    const state = EditorState.create({
+      doc,
+      extensions: [sectionField, cursorFocusExtension],
+    });
+
+    const activeState = state.update({
+      selection: { anchor: doc.indexOf("Pushups") + 1 },
+    }).state;
+
+    const initialSection = activeState.field(sectionField).sections.find((s) => s.type === "time");
+    expect(initialSection).toBeDefined();
+    expect(getCursorFocusState(activeState)?.sectionId).toBe(initialSection!.id);
+
+    const restoredBlocks = reconcileNoteBlocks(doc, {
+      sourceRevision: 2,
+      createId: () => "restored-block-1",
+    });
+
+    const restoredState = activeState.update({
+      effects: sectionRestore.of({
+        rawContent: doc,
+        sourceRevision: 2,
+        blocks: restoredBlocks,
+      }),
+    }).state;
+
+    expect(getCursorFocusState(restoredState)?.sectionId).toBe("restored-block-1");
   });
 });

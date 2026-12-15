@@ -328,9 +328,20 @@ describe('Candidate 02 — Many-to-many Notebook Membership & Private Journal', 
     expect(slugs).toContain('swimming-results');
     expect(slugs).not.toContain('unsubscribed-feed');
 
+    const updatedJournal = await wodNotebookSaveTool.execute(
+      { action: 'update', notebookId: 'notebook/journal', name: 'Training Log' },
+      { storage },
+    );
+    expect(updatedJournal).toMatchObject({
+      action: 'update',
+      notebookId: 'notebook/journal',
+      slug: 'journal',
+      name: 'Training Log',
+    });
+
     await expect(
       wodNotebookSaveTool.execute(
-        { action: 'update', notebookId: 'notebook/journal', name: 'Training Log' },
+        { action: 'update', notebookId: 'notebook/playground', name: 'Scratch' },
         { storage },
       ),
     ).rejects.toThrow(/fixed system name.*action="create".*action="promote"/);

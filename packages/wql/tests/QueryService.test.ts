@@ -760,6 +760,162 @@ describe('the notebook plane (ticket 08)', () => {
     expect(summary.volumeUnit).toBe('kg');
   });
 
+  it('WW-267: computeRowsRunSummary prefers workout-level TIS and sessionLoad over per-effort grouped rows without double-counting', () => {
+    const t0 = 1_700_000_000_000;
+    const summary = computeRowsRunSummary({
+      resultId: 'run-fran-w16',
+      noteId: 'sample-fran-w16',
+      timestamp: t0,
+      durationMs: 330_000,
+      events: [
+        {
+          id: 'run-fran-w16:seg:0',
+          resultId: 'run-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'thruster',
+          metrics: [
+            { type: 'effort', value: 'thruster', origin: 'parser' },
+            { type: 'rep', value: 45, unit: 'reps', origin: 'runtime' },
+            { type: 'resistance', value: 43.09, unit: 'kg', origin: 'parser' },
+          ],
+        },
+        {
+          id: 'run-fran-w16:seg:1',
+          resultId: 'run-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 180_000,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'pull-up',
+          metrics: [
+            { type: 'effort', value: 'pull-up', origin: 'parser' },
+            { type: 'rep', value: 45, unit: 'reps', origin: 'runtime' },
+          ],
+        },
+        // Workout-level summary rows (canonical)
+        {
+          id: 'run-fran-w16:summary:workout',
+          resultId: 'run-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 330_000,
+          grain: 'summary',
+          outputType: 'analytics',
+          summaryCoverage: { scope: 'workout' },
+          metrics: [
+            { type: 'totalVolume', value: 1939.1, unit: 'kg', origin: 'analyzed', metadata: { canonicalKey: 'totalVolume' } },
+            { type: 'tis', value: 171.0, origin: 'analyzed', metadata: { canonicalKey: 'tis' } },
+            { type: 'sessionLoad', value: 165.8, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad' } },
+          ],
+        },
+        // Per-effort grouped summary rows (must NOT be added on top of workout-level totals)
+        {
+          id: 'run-fran-w16:summary:effort:thruster',
+          resultId: 'run-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 330_000,
+          grain: 'summary',
+          outputType: 'analytics',
+          effortSlug: 'thruster',
+          summaryCoverage: { scope: 'effort', effortSlug: 'thruster', groupTags: { effort: 'thruster' } },
+          metrics: [
+            { type: 'totalVolume', value: 1939.1, unit: 'kg', origin: 'analyzed', metadata: { canonicalKey: 'totalVolume', effortSlug: 'thruster' } },
+            { type: 'tis', value: 99.0, origin: 'analyzed', metadata: { canonicalKey: 'tis', effortSlug: 'thruster' } },
+            { type: 'sessionLoad', value: 97.7, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad', effortSlug: 'thruster' } },
+          ],
+        },
+        {
+          id: 'run-fran-w16:summary:effort:pull-up',
+          resultId: 'run-fran-w16',
+          noteId: 'sample-fran-w16',
+          timestamp: t0 + 330_000,
+          grain: 'summary',
+          outputType: 'analytics',
+          effortSlug: 'pull-up',
+          summaryCoverage: { scope: 'effort', effortSlug: 'pull-up', groupTags: { effort: 'pull-up' } },
+          metrics: [
+            { type: 'tis', value: 72.0, origin: 'analyzed', metadata: { canonicalKey: 'tis', effortSlug: 'pull-up' } },
+            { type: 'sessionLoad', value: 52.2, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad', effortSlug: 'pull-up' } },
+          ],
+        },
+      ],
+    });
+
+    expect(summary.totalVolume).toBeCloseTo(1939.1, 1);
+    expect(summary.tis).toBeCloseTo(171.0, 1);
+    expect(summary.sessionLoad).toBeCloseTo(165.8, 1);
+  });
+
+  it('WW-267: computeRowsRunSummary falls back to summing per-effort grouped TIS/sessionLoad when workout-level rows are absent', () => {
+    const t0 = 1_700_000_000_000;
+    const summary = computeRowsRunSummary({
+      resultId: 'run-grouped-only',
+      noteId: 'n-grouped',
+      timestamp: t0,
+      events: [
+        {
+          id: 'run-grouped-only:summary:thruster',
+          resultId: 'run-grouped-only',
+          noteId: 'n-grouped',
+          timestamp: t0,
+          grain: 'summary',
+          outputType: 'analytics',
+          effortSlug: 'thruster',
+          summaryCoverage: { scope: 'effort', effortSlug: 'thruster' },
+          metrics: [
+            { type: 'tis', value: 99.0, origin: 'analyzed', metadata: { canonicalKey: 'tis', effortSlug: 'thruster' } },
+            { type: 'sessionLoad', value: 97.7, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad', effortSlug: 'thruster' } },
+          ],
+        },
+        {
+          id: 'run-grouped-only:summary:pull-up',
+          resultId: 'run-grouped-only',
+          noteId: 'n-grouped',
+          timestamp: t0,
+          grain: 'summary',
+          outputType: 'analytics',
+          effortSlug: 'pull-up',
+          summaryCoverage: { scope: 'effort', effortSlug: 'pull-up' },
+          metrics: [
+            { type: 'tis', value: 72.0, origin: 'analyzed', metadata: { canonicalKey: 'tis', effortSlug: 'pull-up' } },
+            { type: 'sessionLoad', value: 52.2, unit: 'AU', origin: 'analyzed', metadata: { canonicalKey: 'sessionLoad', effortSlug: 'pull-up' } },
+          ],
+        },
+      ],
+    });
+
+    expect(summary.tis).toBeCloseTo(171.0, 1);
+    expect(summary.sessionLoad).toBeCloseTo(149.9, 1);
+  });
+
+  it('WW-267: computeRowsRunSummary falls back to segment-level TIS when no summary rows exist', () => {
+    const t0 = 1_700_000_000_000;
+    const summary = computeRowsRunSummary({
+      resultId: 'run-seg-tis',
+      noteId: 'n-seg',
+      timestamp: t0,
+      events: [
+        {
+          id: 'run-seg-tis:0',
+          resultId: 'run-seg-tis',
+          noteId: 'n-seg',
+          timestamp: t0,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'pull-up',
+          metrics: [
+            { type: 'rep', value: 21 },
+            { type: 'tis', value: 12.5 },
+          ],
+        },
+      ],
+    });
+
+    expect(summary.tis).toBeCloseTo(12.5, 2);
+  });
+
   it('WW-051: computeRowsRunSummary splitCount excludes waiting-to-start, session-root, and container segments while preserving roundsCompleted', () => {
     const t0 = 1_700_000_000_000;
     const summary = computeRowsRunSummary({

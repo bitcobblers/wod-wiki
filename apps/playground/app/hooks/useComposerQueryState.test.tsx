@@ -180,4 +180,87 @@ describe('useComposerQueryState', () => {
     await waitFor(() => expect(screen.getByTestId('salvaged-query').textContent).toBe(':note{text:kettlebell}'))
     expect(screen.getByTestId('salvaged-error').textContent).toBe('')
   })
+
+  it('WW-264: typing invalid draft ":note{bad" char-by-char never leaks truncated "?q=:note" into the URL', async () => {
+    let state!: ComposerQueryState
+    function JournalProbe() {
+      state = useComposerQueryState({ defaultQuery: ':note{owner:user}' })
+      const location = useLocation()
+      return (
+        <div>
+          <output data-testid="j-search">{location.search}</output>
+          <output data-testid="j-query">{state.query}</output>
+        </div>
+      )
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <JournalProbe />
+      </MemoryRouter>,
+    )
+
+    const steps = [':', ':n', ':no', ':not', ':note', ':note{', ':note{b', ':note{ba', ':note{bad']
+    for (const draft of steps) {
+      act(() => state.setQuery(draft))
+    }
+
+    // Wait past the 150ms URL sync debounce to ensure no deferred write leaks ?q=:note
+    await new Promise((r) => setTimeout(r, 220))
+
+    expect(screen.getByTestId('j-query').textContent).toBe(':note{bad')
+    expect(new URLSearchParams(screen.getByTestId('j-search').textContent ?? '').get('q')).toBeNull()
+  })
+
+  it('WW-264: slow-typing ":note" (after debounce commit) then continuing ":note{bad" rolls back scratch "?q=:note" to origin search', async () => {
+    let state!: ComposerQueryState
+    function JournalProbe() {
+      state = useComposerQueryState({ defaultQuery: ':note{owner:user}' })
+      const location = useLocation()
+      return (
+        <div>
+          <output data-testid="j-search">{location.search}</output>
+          <output data-testid="j-query">{state.query}</output>
+        </div>
+      )
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal']}>
+        <JournalProbe />
+      </MemoryRouter>,
+    )
+
+    act(() => state.setQuery(':note'))
+    await waitFor(() =>
+      expect(new URLSearchParams(screen.getByTestId('j-search').textContent ?? '').get('q')).toBe(':note'),
+    )
+
+    // Still inside the active editing burst (<1000ms): extending the transient prefix into an invalid draft rolls back ?q=:note
+    act(() => state.setQuery(':note{bad'))
+
+    await waitFor(() =>
+      expect(new URLSearchParams(screen.getByTestId('j-search').textContent ?? '').get('q')).toBeNull(),
+    )
+    expect(screen.getByTestId('j-query').textContent).toBe(':note{bad')
+  })
+
+  it('WW-262: cold invalid deep-link surfaces non-duplicated parse error without "Couldn\'t parse ... — Cannot parse ..."', () => {
+    let state!: ComposerQueryState
+    function ColdErrorProbe() {
+      state = useComposerQueryState({ defaultQuery: ':note{owner:user}' })
+      return <output data-testid="cold-error">{state.urlQueryError ?? ''}</output>
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/notes?q=%3Anote%7Bbad']}>
+        <ColdErrorProbe />
+      </MemoryRouter>,
+    )
+
+    const err = screen.getByTestId('cold-error').textContent ?? ''
+    expect(err).toContain('Cannot parse ":note{bad"')
+    expect(err).not.toContain("Couldn't parse")
+    expect(err.match(/:note\{bad/g)?.length).toBe(1)
+  })
 })

@@ -302,7 +302,11 @@ const cursorFocusInternal = StateField.define<InternalState>({
     if (tr.effects.some((e) => e.is(referenceIndexReload) || e.is(catalogueReload))) {
       return computeFocusState(tr.state);
     }
-    if (!tr.docChanged && tr.startState.selection.eq(tr.state.selection)) return prev;
+    const sectionStateChanged =
+      tr.startState.field(sectionField, false) !== tr.state.field(sectionField, false);
+    if (!tr.docChanged && !sectionStateChanged && tr.startState.selection.eq(tr.state.selection)) {
+      return prev;
+    }
     return computeFocusState(tr.state);
   },
   provide: (f) =>

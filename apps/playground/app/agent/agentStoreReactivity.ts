@@ -12,7 +12,7 @@ export interface AgentStoreReactivityDeps {
 }
 
 const DEFAULT_DEPS: AgentStoreReactivityDeps = {
-  getAllNotes: () => storageService.getAllNotes(),
+  getAllNotes: () => storageService.getNotesByIdPrefix('notebook/'),
   reconcileNotebookTitles: reconcileNotebookTitlesFromNotes,
   notifyNotebooks: () => notebookService.notify(),
 };
