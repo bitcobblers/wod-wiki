@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { IDBFactory } from 'fake-indexeddb';
 import { reconcileNoteBlocks, type Note, type Session } from '@bitcobblers/wod-wiki-core';
+import { makeNotebookLinkId } from '@bitcobblers/wod-wiki-engine';
+import type { IStorage } from '@bitcobblers/wod-wiki-storage';
+import { IndexedDBStorage } from '@bitcobblers/wod-wiki-storage/idb';
 import { SqlStorage, libsqlDatabase } from '@bitcobblers/wod-wiki-storage/sql';
 import { createClient } from '@libsql/client';
 import { PublicationPill } from '@/components/molecules/PublicationPill';
+import { NotePromotionSheet } from '@/components/organisms/notebook/NotePromotionSheet';
+import * as toastModule from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
 
 describe('NotePromotionSheet', () => {
@@ -244,5 +250,318 @@ describe('NotePromotionSheet', () => {
     });
 
     await storage.close();
+  });
+
+  it('WW-272: Create & Promote persists landing and membership across real IndexedDB close/reopen and awaits async onChanged before toast', async () => {
+    const prevIndexedDB = globalThis.indexedDB;
+    globalThis.indexedDB = new IDBFactory();
+    const dbName = `ww272-sheet-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const noteId = '01a27743-0000-7000-8000-000000000272';
+    const events: string[] = [];
+    const toastSpy = vi.spyOn(toastModule, 'toast').mockImplementation((input) => {
+      events.push(`toast:${String(input.title)}`);
+      return { id: 'mock-toast', dismiss: () => {}, update: () => {} };
+    });
+
+    const storage1 = new IndexedDBStorage({ dbName });
+    let storage2: IndexedDBStorage | null = null;
+    try {
+      const now = 1_700_000_000_000;
+      await storage1.transaction(['notes', 'notebook_links'], 'readwrite', async (tx) => {
+        await tx.readwrite('notes').put({
+          id: 'notebook/qa-kettlebell-cycle',
+          title: 'QA Kettlebell Cycle',
+          rawContent: '---\ntitle: QA Kettlebell Cycle\n---\n\n# QA Kettlebell Cycle\n',
+          sourceRevision: 1,
+          blocks: {},
+          type: 'note',
+          notebookId: 'notebook/qa-kettlebell-cycle',
+          notebookIds: ['notebook/qa-kettlebell-cycle'],
+          seedOrigin: 'user',
+          createdAt: now,
+        });
+        await tx.readwrite('notes').put({
+          id: noteId,
+          title: 'Kettlebell Day 1',
+          rawContent: '# Kettlebell Day 1\n\n```time\n100 Swings\n```\n',
+          sourceRevision: 1,
+          blocks: reconcileNoteBlocks('# Kettlebell Day 1\n\n```time\n100 Swings\n```\n', {
+            sourceRevision: 1,
+          }),
+          type: 'note',
+          notebookId: 'notebook/qa-kettlebell-cycle',
+          notebookIds: ['notebook/qa-kettlebell-cycle'],
+          seedOrigin: 'user',
+          createdAt: now,
+        });
+        await tx.readwrite('notebook_links').put({
+          id: makeNotebookLinkId('notebook/qa-kettlebell-cycle', 'note', noteId),
+          notebookId: 'notebook/qa-kettlebell-cycle',
+          targetKind: 'note',
+          targetId: noteId,
+          noteId,
+          createdAt: now,
+        });
+      });
+
+      const { unmount } = render(
+        <MemoryRouter>
+          <PublicationPill
+            noteId={noteId}
+            storageOverride={storage1}
+            onChanged={async () => {
+              events.push('onChanged:start');
+              await new Promise((resolve) => setTimeout(resolve, 25));
+              events.push('onChanged:end');
+            }}
+          />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(screen.getByTestId('publication-pill'));
+      await waitFor(() => {
+        expect(screen.getByTestId('promotion-notebook-chip-notebook/qa-kettlebell-cycle')).toBeDefined();
+      });
+
+      fireEvent.change(screen.getByTestId('promotion-new-notebook-input'), {
+        target: { value: 'Cycle Archive' },
+      });
+      fireEvent.click(screen.getByTestId('promotion-new-notebook-submit'));
+
+      await waitFor(() => {
+        expect(events).toContain('toast:Added to Notebook');
+      });
+
+      // Async parent onChanged must finish before success toast fires.
+      expect(events.indexOf('onChanged:end')).toBeGreaterThan(-1);
+      expect(events.indexOf('onChanged:end')).toBeLessThan(events.indexOf('toast:Added to Notebook'));
+
+      const archiveChip = screen.getByTestId('promotion-notebook-chip-notebook/cycle-archive');
+      expect(archiveChip.querySelector('button[role="checkbox"]')?.getAttribute('aria-checked')).toBe('true');
+
+      unmount();
+      await storage1.close();
+
+      // Cold reopen against fresh IndexedDBStorage instance on the same DB.
+      storage2 = new IndexedDBStorage({ dbName });
+      const reopenedLanding = await storage2.readonly('notes').get('notebook/cycle-archive');
+      const reopenedNote = await storage2.readonly('notes').get(noteId);
+      const reopenedLinks = await storage2.readonly('notebook_links').getAllFromIndex('by-note', noteId);
+
+      expect(reopenedLanding).toBeDefined();
+      expect(reopenedLanding?.type).toBe('note');
+      expect(reopenedLanding?.notebookId).toBe('notebook/cycle-archive');
+      expect(reopenedLanding?.seedOrigin).toBe('user');
+      expect(reopenedNote?.notebookIds).toEqual([
+        'notebook/qa-kettlebell-cycle',
+        'notebook/cycle-archive',
+      ]);
+      expect(reopenedLinks.map((l) => l.notebookId).sort()).toEqual([
+        'notebook/cycle-archive',
+        'notebook/qa-kettlebell-cycle',
+      ]);
+
+      render(
+        <MemoryRouter>
+          <PublicationPill noteId={noteId} storageOverride={storage2} />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByTestId('publication-pill'));
+      await waitFor(() => {
+        const kbRow = screen.getByTestId('promotion-notebook-chip-notebook/qa-kettlebell-cycle');
+        const archiveRow = screen.getByTestId('promotion-notebook-chip-notebook/cycle-archive');
+        expect(kbRow.querySelector('button[role="checkbox"]')?.getAttribute('aria-checked')).toBe('true');
+        expect(archiveRow.querySelector('button[role="checkbox"]')?.getAttribute('aria-checked')).toBe('true');
+      });
+    } finally {
+      toastSpy.mockRestore();
+      await storage2?.close().catch(() => {});
+      await storage1.close().catch(() => {});
+      globalThis.indexedDB = prevIndexedDB;
+    }
+  });
+
+  it('WW-272: surfaces destructive error toast and never reports Added to Notebook when commit or post-commit readback fails', async () => {
+    const baseStorage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const noteId = 'note-ww272-fail';
+    await baseStorage.readwrite('notes').put({
+      id: noteId,
+      title: 'Failure Path WOD',
+      rawContent: '# Failure Path WOD\n',
+      sourceRevision: 1,
+      blocks: {},
+      type: 'journal',
+      seedOrigin: 'user',
+      createdAt: 1000,
+    });
+
+    let failTransactions = true;
+    let failNextReadback = false;
+    const flakyStorage: IStorage = {
+      readonly: (storeName) => {
+        const store = baseStorage.readonly(storeName);
+        if (storeName === 'notes') {
+          return new Proxy(store, {
+            get(target, prop, receiver) {
+              if (prop === 'getAll') {
+                return async () => {
+                  if (failNextReadback) {
+                    failNextReadback = false;
+                    throw new Error('IDB readback unavailable');
+                  }
+                  return target.getAll();
+                };
+              }
+              const value = Reflect.get(target, prop, receiver);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          }) as typeof store;
+        }
+        return store;
+      },
+      readwrite: (storeName) => baseStorage.readwrite(storeName),
+      transaction: async (stores, mode, fn) => {
+        if (failTransactions && mode === 'readwrite') {
+          throw new Error('IDB quota exceeded');
+        }
+        return baseStorage.transaction(stores, mode, fn);
+      },
+      close: () => baseStorage.close(),
+      wipe: () => baseStorage.wipe(),
+    };
+
+    const toastCalls: Array<{ title?: unknown; variant?: unknown }> = [];
+    const toastSpy = vi.spyOn(toastModule, 'toast').mockImplementation((input) => {
+      toastCalls.push({ title: input.title, variant: input.variant });
+      return { id: 'mock-toast', dismiss: () => {}, update: () => {} };
+    });
+
+    try {
+      render(
+        <MemoryRouter>
+          <PublicationPill noteId={noteId} storageOverride={flakyStorage} />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(screen.getByTestId('publication-pill'));
+      await waitFor(() => {
+        expect(screen.getByTestId('publication-pill-popover')).toBeDefined();
+      });
+
+      // Case 1: transaction failure -> destructive toast, never Added to Notebook.
+      fireEvent.change(screen.getByTestId('promotion-new-notebook-input'), {
+        target: { value: 'Quota Fail' },
+      });
+      fireEvent.click(screen.getByTestId('promotion-new-notebook-submit'));
+
+      await waitFor(() => {
+        expect(toastCalls).toContainEqual({
+          title: 'Could not create Notebook',
+          variant: 'destructive',
+        });
+      });
+      expect(toastCalls.some((c) => c.title === 'Added to Notebook')).toBe(false);
+      expect(await baseStorage.readonly('notes').get('notebook/quota-fail')).toBeUndefined();
+
+      // Case 2: transaction commits, but post-commit readback throws -> destructive toast, never Added to Notebook.
+      toastCalls.length = 0;
+      failTransactions = false;
+      failNextReadback = true;
+
+      fireEvent.change(screen.getByTestId('promotion-new-notebook-input'), {
+        target: { value: 'Readback Fail' },
+      });
+      fireEvent.click(screen.getByTestId('promotion-new-notebook-submit'));
+
+      await waitFor(() => {
+        expect(toastCalls).toContainEqual({
+          title: 'Could not create Notebook',
+          variant: 'destructive',
+        });
+      });
+      expect(toastCalls.some((c) => c.title === 'Added to Notebook')).toBe(false);
+    } finally {
+      toastSpy.mockRestore();
+      await baseStorage.close();
+    }
+  });
+
+  it('WW-272: awaits ensureReady before writing inside Create & Promote', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const noteId = 'note-ww272-ready';
+    await storage.readwrite('notes').put({
+      id: noteId,
+      title: 'Ready Gate WOD',
+      rawContent: '# Ready Gate WOD\n',
+      sourceRevision: 1,
+      blocks: {},
+      type: 'journal',
+      seedOrigin: 'user',
+      createdAt: 1000,
+    });
+
+    const ensureReady = vi.fn(() => Promise.resolve());
+    const txSpy = vi.spyOn(storage, 'transaction');
+    const toastSpy = vi.spyOn(toastModule, 'toast').mockImplementation(() => ({
+      id: 'mock-toast',
+      dismiss: () => {},
+      update: () => {},
+    }));
+
+    try {
+      render(
+        <MemoryRouter>
+          <NotePromotionSheet
+            open={true}
+            onOpenChange={() => {}}
+            noteId={noteId}
+            storageInstance={storage}
+            ensureReady={ensureReady}
+            summary={{
+              notebookId: 'notebook/journal',
+              notebookPublic: false,
+              publicSessions: 0,
+              totalSessions: 0,
+              visibility: 'Private',
+            }}
+            noteSessions={[]}
+            onRefresh={async () => {}}
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('promotion-new-notebook-input')).toBeDefined();
+        expect(ensureReady).toHaveBeenCalled();
+      });
+
+      // Arm a deferred ensureReady gate for the Create & Promote mutation itself.
+      let resolveMutationReady!: () => void;
+      ensureReady.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveMutationReady = resolve;
+          }),
+      );
+      txSpy.mockClear();
+
+      fireEvent.change(screen.getByTestId('promotion-new-notebook-input'), {
+        target: { value: 'Gated Notebook' },
+      });
+      fireEvent.click(screen.getByTestId('promotion-new-notebook-submit'));
+
+      // Give microtasks a turn: transaction must NOT run while ensureReady is pending.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(txSpy).not.toHaveBeenCalled();
+
+      resolveMutationReady();
+      await waitFor(() => {
+        expect(screen.getByTestId('promotion-notebook-chip-notebook/gated-notebook')).toBeDefined();
+      });
+      expect(txSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      toastSpy.mockRestore();
+      await storage.close();
+    }
   });
 });

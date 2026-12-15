@@ -1,8 +1,9 @@
 // spec: e2e/specs/notebooks/nm-promotion-and-note-provenance.md
 import { test, expect, TEST_IDS, openL3Action } from '../fixtures/playgroundActor';
-import { getNoteContentByRouteId } from '../helpers/wodwikiDb';
+import { WOD_DB, getNoteContentByRouteId } from '../helpers/wodwikiDb';
 
 const PROMO_NOTE_ID = '01950000-0000-7000-8000-000000000902';
+const WW272_NOTE_ID = '01a27743-0000-7000-8000-000000000272';
 const PROMO_MD = '# N:M Promotion WOD\n\n```time\n21-15-9\n  Air Squats\n  Push-ups\n```\n';
 const PEER_BASE = 'https://peer.example.org/nbk-02-provenance/';
 const CINDY_MD = '# Benchmark Cindy\n\n```time\n20:00 AMRAP\n  5 Pull-ups\n  10 Push-ups\n  15 Air Squats\n```\n';
@@ -209,6 +210,138 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     await expect(page.getByText(/Feed · Read-only/i).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start / Log Workout', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Fork to My Notes', exact: true })).toBeVisible();
+
+    app.assertCleanConsole();
+  });
+
+  test('WW-272: Create & Promote from /notebook/:slug/:noteId persists new notebook landing and membership across cold reload', async ({
+    app,
+  }) => {
+    const { page } = app;
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await app.seed.world({
+      notes: [
+        {
+          id: 'notebook/qa-kettlebell-cycle',
+          title: 'QA Kettlebell Cycle',
+          rawContent: '---\ntitle: QA Kettlebell Cycle\n---\n\n# QA Kettlebell Cycle\n',
+          type: 'note',
+          notebookId: 'notebook/qa-kettlebell-cycle',
+          notebookIds: ['notebook/qa-kettlebell-cycle'],
+          seedOrigin: 'user',
+        },
+        {
+          id: WW272_NOTE_ID,
+          title: 'QA Kettlebell Day 1',
+          rawContent: KB_DAY1_MD,
+          type: 'note',
+          notebookId: 'notebook/qa-kettlebell-cycle',
+          notebookIds: ['notebook/qa-kettlebell-cycle'],
+          seedOrigin: 'user',
+        },
+      ],
+    });
+
+    await app.goto(`/notebook/qa-kettlebell-cycle/${WW272_NOTE_ID}`);
+    await expect(page.getByTestId(TEST_IDS.PUBLICATION_PILL)).toBeVisible({ timeout: 15_000 });
+    await app.feeds.openPromotionPopover();
+
+    const popover = page.getByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER);
+    await expect(
+      popover
+        .getByTestId('promotion-notebook-chip-notebook/qa-kettlebell-cycle')
+        .getByRole('checkbox', { name: /QA Kettlebell Cycle/i }),
+    ).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByTestId(TEST_IDS.PROMOTION_NEW_NOTEBOOK_INPUT).fill('Cycle Archive');
+    await page.getByTestId(TEST_IDS.PROMOTION_NEW_NOTEBOOK_SUBMIT).click();
+
+    await expect(page.getByText('Added to Notebook').first()).toBeVisible({ timeout: 10_000 });
+    await expect(
+      popover
+        .getByTestId('promotion-notebook-chip-notebook/cycle-archive')
+        .getByRole('checkbox', { name: /Cycle Archive/i }),
+    ).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+
+    // Full browser cold reload on the same /notebook/:slug/:noteId route.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId(TEST_IDS.PUBLICATION_PILL)).toBeVisible({ timeout: 15_000 });
+    await app.feeds.openPromotionPopover();
+
+    const reloadedPopover = page.getByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER);
+    await expect(
+      reloadedPopover
+        .getByTestId('promotion-notebook-chip-notebook/qa-kettlebell-cycle')
+        .getByRole('checkbox', { name: /QA Kettlebell Cycle/i }),
+    ).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+    await expect(
+      reloadedPopover
+        .getByTestId('promotion-notebook-chip-notebook/cycle-archive')
+        .getByRole('checkbox', { name: /Cycle Archive/i }),
+    ).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+
+    // Verify IndexedDB ground truth after reload: canonical landing + notes.notebookIds + notebook_links.
+    const groundTruth = await page.evaluate(
+      async ({ dbName, noteId }) => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const req = indexedDB.open(dbName);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        try {
+          return await new Promise<{
+            landing?: { id: string; type?: string; notebookId?: string; seedOrigin?: string };
+            noteNotebookIds: string[];
+            linkNotebookIds: string[];
+          }>((resolve, reject) => {
+            const tx = db.transaction(['notes', 'notebook_links'], 'readonly');
+            const notesStore = tx.objectStore('notes');
+            const linksStore = tx.objectStore('notebook_links');
+            const landingReq = notesStore.get('notebook/cycle-archive');
+            const noteReq = notesStore.get(noteId);
+            const linksReq = linksStore.index('by-note').getAll(IDBKeyRange.only(noteId));
+            tx.oncomplete = () => {
+              const landing = landingReq.result as
+                | { id: string; type?: string; notebookId?: string; seedOrigin?: string }
+                | undefined;
+              const note = noteReq.result as { notebookIds?: string[] } | undefined;
+              const links = (linksReq.result as Array<{ notebookId: string }>) ?? [];
+              resolve({
+                landing: landing
+                  ? {
+                      id: landing.id,
+                      type: landing.type,
+                      notebookId: landing.notebookId,
+                      seedOrigin: landing.seedOrigin,
+                    }
+                  : undefined,
+                noteNotebookIds: [...(note?.notebookIds ?? [])],
+                linkNotebookIds: links.map((row) => row.notebookId).sort(),
+              });
+            };
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+          });
+        } finally {
+          db.close();
+        }
+      },
+      { dbName: WOD_DB, noteId: WW272_NOTE_ID },
+    );
+
+    expect(groundTruth.landing).toEqual({
+      id: 'notebook/cycle-archive',
+      type: 'note',
+      notebookId: 'notebook/cycle-archive',
+      seedOrigin: 'user',
+    });
+    expect(groundTruth.noteNotebookIds).toEqual(
+      expect.arrayContaining(['notebook/qa-kettlebell-cycle', 'notebook/cycle-archive']),
+    );
+    expect(groundTruth.linkNotebookIds).toEqual(
+      expect.arrayContaining(['notebook/qa-kettlebell-cycle', 'notebook/cycle-archive']),
+    );
 
     app.assertCleanConsole();
   });
