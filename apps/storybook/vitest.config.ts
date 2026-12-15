@@ -30,9 +30,11 @@ export default defineConfig({
           include: [
             'nuqs/adapters/testing',
             '@codemirror/search',
+            '@heroicons/react/16/solid',
             '@ui-sdk/react/alert-dialog',
             '@ui-sdk/react/button',
             '@ui-sdk/react/calendar',
+            '@ui-sdk/react/checkbox',
             '@ui-sdk/react/collapsible',
             '@ui-sdk/react/combobox',
             '@ui-sdk/react/dialog',

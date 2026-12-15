@@ -71,7 +71,7 @@ const preview: Preview = {
         items: [
           { value: 'single', icon: 'browser', title: 'Single' },
           { value: 'theme-split', icon: 'sidebyside', title: 'Light vs Dark' },
-          { value: 'viewport-split', icon: 'mobile', title: 'Phone 375 vs Desktop' },
+          { value: 'viewport-split', icon: 'mobile', title: '375 vs Desktop' },
         ],
         dynamicTitle: true,
       },
