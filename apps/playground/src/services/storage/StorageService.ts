@@ -312,7 +312,11 @@ export class StorageService implements NotePersistenceStorage {
           ? await notesStore.getAllFromIndex('by-date', dayRange.range)
           : await notesStore.getAllFromIndex('by-type', 'journal');
       for (const note of dated) {
-        if (note.type === 'journal' && note.date !== undefined && note.date >= dayStart && note.date <= dayEnd) {
+        const isJournalMember =
+          note.type === 'journal' ||
+          note.notebookId === 'notebook/journal' ||
+          Boolean(note.notebookIds?.includes('notebook/journal'));
+        if (isJournalMember && note.date !== undefined && note.date >= dayStart && note.date <= dayEnd) {
           ids.add(note.id);
         }
       }
