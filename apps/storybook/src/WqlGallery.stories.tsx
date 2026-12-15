@@ -1,29 +1,88 @@
 /**
- * WQL Example Gallery — the canonical live WQL showcase (wayfinder map:
- * analytics-widget-gallery).
+ * 3. Organisms / Analytics & WQL / WQL Example Gallery
  *
- * One story per section: every card executes its query live through
- * QueryService over the seeded corpus journals
- * (`inMemoryEventStore` → QueryService → renderer), rendered the way the
- * query defines it. The manifest driving the sections lives in
- * `./gallery/galleryManifest.ts` with a mechanical coverage guard in
- * `test/galleryManifest.test.ts`.
+ * Canonical live WQL showcase executing every query card through QueryService
+ * over the seeded corpus journals (`inMemoryEventStore` -> QueryService -> renderer).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-
 import { GallerySectionView } from './gallery/GalleryCard';
-import type { GallerySection } from './gallery/galleryManifest';
+import { SECTION_ORDER, type GallerySection } from './gallery/galleryManifest';
+import {
+  MatrixCell,
+  StateBar,
+  VariantMatrix,
+  WorkbenchStage,
+} from './testing/workbench';
 
-const meta: Meta = {
-  title: 'Components/Analytics & WQL/WQL Example Gallery',
+interface WqlGalleryWorkbenchArgs {
+  section: GallerySection;
+}
+
+const meta: Meta<WqlGalleryWorkbenchArgs> = {
+  title: '3. Organisms/Analytics & WQL/WQL Example Gallery',
+  tags: ['autodocs'],
   parameters: { layout: 'padded' },
+  args: {
+    section: 'auto',
+  },
+  argTypes: {
+    section: {
+      control: 'select',
+      options: [...SECTION_ORDER],
+      description: 'WQL gallery section to execute live against seeded journals',
+    },
+  },
 };
-export default meta;
-type Story = StoryObj;
 
-/** One story per section — the Storybook sidebar is the gallery index. */
+export default meta;
+type Story = StoryObj<WqlGalleryWorkbenchArgs>;
+
+export const Workbench: Story = {
+  render: (args) => (
+    <WorkbenchStage
+      title="WQL Example Gallery"
+      description="Live-executed WQL gallery cards across all widget types, aggregators, and query families."
+      maxWidth="full"
+      footer={
+        <StateBar
+          items={[
+            { label: 'section', value: args.section, tone: 'primary' },
+            { label: 'sections', value: SECTION_ORDER.length },
+          ]}
+        />
+      }
+    >
+      <GallerySectionView section={args.section} />
+    </WorkbenchStage>
+  ),
+};
+
+export const Matrix: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="WQL Gallery Highlights"
+      description="Representative live query cards spanning auto-inference, KPI values, timeseries, and edge states."
+      columns={1}
+    >
+      <MatrixCell label="Auto Inference" meta="section=auto" align="stretch">
+        <GallerySectionView section="auto" />
+      </MatrixCell>
+      <MatrixCell label="KPI Value" meta="section=value" align="stretch">
+        <GallerySectionView section="value" />
+      </MatrixCell>
+      <MatrixCell label="Edge States" meta="section=edge" align="stretch">
+        <GallerySectionView section="edge" />
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
 function sectionStory(section: GallerySection): Story {
-  return { render: () => <GallerySectionView section={section} /> };
+  return {
+    parameters: { controls: { disable: true } },
+    render: () => <GallerySectionView section={section} />,
+  };
 }
 
 export const AutoInference: Story = sectionStory('auto');

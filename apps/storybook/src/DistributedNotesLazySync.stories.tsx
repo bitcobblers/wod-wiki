@@ -1,29 +1,13 @@
 /**
- * Components / Distributed Notes & Lazy Sync
+ * 3. Organisms / Navigation, Streams & Dialogs / Distributed Notes & Lazy Sync
  *
- * Deterministic Storybook 10 stories for the Distributed Notes & Lazy Sync UI:
- * 1. `FeedNotebookAvailabilityBadges`: `FeedDetailPage` notebook list showing
- *    `Offline Ready` vs `WQL Ready · Lazy Body` (`TEST_IDS.FEED_NOTEBOOK_AVAILABILITY_BADGE`)
- *    and per-notebook offline cache toggles.
- * 2. `SubscribedLazyNoteStreamBadge`: `QueriableStreamView` showing
- *    `TEST_IDS.LAZY_BODY_PILL` (`Lazy Body`) on subscribed indexed notes and
- *    `WQL Ready · Lazy Body` on subscribed feed notebooks without preview banners.
- * 3. `OfflineIndexedSummaryRecovery`: `OfflineIndexedSummaryCard` (E3) showing
- *    title, tags, efforts, statement metrics, `Retry Download`
- *    (`TEST_IDS.RETRY_LAZY_BODY_BTN`), and `Queue Sync` (`TEST_IDS.QUEUE_LAZY_SYNC_BTN`).
- * 4. `OfflineIndexedSummaryStaleVersion`: `OfflineIndexedSummaryCard` when a cached
- *    body version lags behind `sourceRevision`, plus `retrying` feedback.
- * 5. `ChangedSinceRunSnapshotInspection`: `ChangedSinceRunBanner` backed by
- *    `note_revisions` in `domainState`, asserting `TEST_IDS.CHANGED_SINCE_RUN_PILL`
- *    and toggling `TEST_IDS.CHANGED_SINCE_RUN_INSPECT_BTN` /
- *    `TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL`.
- * 6. `ClearLazyBodyCacheFlow`: `DataSection` (E4) showing
- *    `TEST_IDS.CLEAR_LAZY_CACHE_BTN`, inline cancel/confirm flow
- *    (`TEST_IDS.CLEAR_LAZY_CACHE_CONFIRM_BTN`), and post-clear preservation of
- *    pinned and user-owned notes.
+ * Interactive Workbench & Matrix for OfflineIndexedSummaryCard and
+ * ChangedSinceRunBanner, plus full cache/sync flow regression stories tagged
+ * `tags: ['!dev']`.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { reconcileNoteBlocks, type NoteRevision } from '@bitcobblers/wod-wiki-core';
 import type { DomainWorldInput } from '@bitcobblers/wod-wiki-core/testing';
@@ -51,16 +35,230 @@ import {
 } from '@/services/feed/feedSubscriptions';
 import type { Note } from '@/types/storage';
 import { storyActions } from './testing/storyActions';
+import {
+  MatrixCell,
+  StateBar,
+  VariantMatrix,
+  WorkbenchStage,
+} from './testing/workbench';
 
-const meta: Meta = {
-  title: 'Components/Distributed Notes & Lazy Sync',
-  parameters: { layout: 'padded' },
+const SAMPLE_INDEXED_SUMMARY: IndexedSummaryData = {
+  noteId: 'lazy-note-helen',
+  title: 'Helen',
+  tags: ['benchmark', 'girls', 'kettlebell'],
+  efforts: ['Run', 'Kettlebell Swing', 'Pull-up'],
+  statementMetrics: [
+    { id: 'stmt-0', label: 'Block 1', metrics: ['3 rounds', 'For Time'] },
+    { id: 'stmt-1', label: 'Run', metrics: ['400 m'] },
+    { id: 'stmt-2', label: 'Kettlebell Swing', metrics: ['21 reps', '24 kg'] },
+    { id: 'stmt-3', label: 'Pull-up', metrics: ['12 reps'] },
+  ],
+  sourceRevision: 3,
+  retention: 'indexed',
+  errorMessage: 'Offline — full workout body could not be fetched from feed.',
 };
+
+const SAMPLE_PINNED_REVISION: NoteRevision = {
+  noteId: 'note-fran-v3',
+  version: 1,
+  title: 'Fran (Benchmark v1)',
+  rawContent: '# Fran (Benchmark v1)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n',
+  tags: ['benchmark'],
+  notebookIds: ['notebook/journal'],
+  blocks: reconcileNoteBlocks('# Fran (Benchmark v1)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n', {
+    sourceRevision: 1,
+  }),
+  savedAt: 1790236800000,
+};
+
+interface DistributedSyncWorkbenchArgs {
+  retention: 'indexed' | 'cached';
+  retrying: boolean;
+  showSnapshot: boolean;
+  sessionsCount: number;
+}
+
+function DistributedSyncWorkbenchHarness({
+  retention,
+  retrying: initialRetrying,
+  showSnapshot: initialShowSnapshot,
+  sessionsCount,
+}: DistributedSyncWorkbenchArgs) {
+  const [retrying, setRetrying] = useState(initialRetrying);
+  const [showSnapshot, setShowSnapshot] = useState(initialShowSnapshot);
+  const [retryCount, setRetryCount] = useState(0);
+  const [queuedCount, setQueuedCount] = useState(0);
+
+  useEffect(() => {
+    setRetrying(initialRetrying);
+  }, [initialRetrying]);
+
+  useEffect(() => {
+    setShowSnapshot(initialShowSnapshot);
+  }, [initialShowSnapshot]);
+
+  const summary: IndexedSummaryData =
+    retention === 'cached'
+      ? {
+          ...SAMPLE_INDEXED_SUMMARY,
+          title: 'Helen (Stale Cached v1)',
+          bodyVersion: 1,
+          sourceRevision: 3,
+          retention: 'cached',
+          errorMessage: 'Network unavailable while refreshing latest body revision.',
+        }
+      : SAMPLE_INDEXED_SUMMARY;
+
+  return (
+    <MemoryRouter>
+      <WorkbenchStage
+        title="Distributed Notes & Lazy Sync"
+        description="Offline indexed summary recovery card and version-continuity banner for pinned session runs."
+        maxWidth="xl"
+        footer={
+          <StateBar
+            items={[
+              { label: 'retention', value: retention, tone: retention === 'cached' ? 'warning' : 'primary' },
+              { label: 'retrying', value: String(retrying) },
+              { label: 'retries', value: retryCount },
+              { label: 'queued', value: queuedCount },
+              { label: 'snapshot', value: showSnapshot ? 'open' : 'collapsed' },
+            ]}
+          />
+        }
+      >
+        <div className="space-y-6">
+          <ChangedSinceRunBanner
+            currentRevision={3}
+            pinnedRevision={1}
+            snapshot={SAMPLE_PINNED_REVISION}
+            showSnapshot={showSnapshot}
+            onToggleSnapshot={() => setShowSnapshot((s) => !s)}
+            latestHref="/note/note-fran-v3"
+            latestLabel="View latest (v3)"
+            sessionsCount={sessionsCount}
+          />
+          <OfflineIndexedSummaryCard
+            summary={summary}
+            retrying={retrying}
+            onRetry={() => {
+              setRetrying(true);
+              setRetryCount((c) => c + 1);
+              setTimeout(() => setRetrying(false), 150);
+            }}
+            onQueueSync={() => setQueuedCount((c) => c + 1)}
+            onBrowseFeeds={() => {}}
+          />
+        </div>
+      </WorkbenchStage>
+    </MemoryRouter>
+  );
+}
+
+const meta: Meta<DistributedSyncWorkbenchArgs> = {
+  title: '3. Organisms/Navigation, Streams & Dialogs/Distributed Notes & Lazy Sync',
+  component: DistributedSyncWorkbenchHarness,
+  tags: ['autodocs'],
+  parameters: { layout: 'padded' },
+  args: {
+    retention: 'indexed',
+    retrying: false,
+    showSnapshot: false,
+    sessionsCount: 2,
+  },
+  argTypes: {
+    retention: {
+      control: 'inline-radio',
+      options: ['indexed', 'cached'],
+      description: 'Compare uncached lazy-body indexed notes vs. stale cached body revisions',
+    },
+    retrying: {
+      control: 'boolean',
+      description: 'Show in-flight retry download feedback',
+    },
+    showSnapshot: {
+      control: 'boolean',
+      description: 'Expand the pinned v1 revision snapshot in ChangedSinceRunBanner',
+    },
+    sessionsCount: {
+      control: { type: 'number', min: 1, max: 10 },
+      description: 'Recorded sessions pinned to the older revision',
+    },
+  },
+};
+
 export default meta;
-type Story = StoryObj;
+type Story = StoryObj<DistributedSyncWorkbenchArgs>;
+
+export const Workbench: Story = {
+  render: (args) => <DistributedSyncWorkbenchHarness {...args} />,
+};
+
+export const Matrix: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <MemoryRouter>
+      <VariantMatrix
+        title="Lazy Sync & Version Continuity States"
+        description="Indexed-only offline recovery, stale cached body warning, and collapsed vs. expanded snapshot inspection."
+        columns={2}
+      >
+        <MatrixCell label="Offline Indexed Summary" meta="retention=indexed · v3" align="stretch">
+          <OfflineIndexedSummaryCard
+            summary={SAMPLE_INDEXED_SUMMARY}
+            retrying={false}
+            onRetry={() => {}}
+            onQueueSync={() => {}}
+            onBrowseFeeds={() => {}}
+          />
+        </MatrixCell>
+        <MatrixCell label="Stale Cached Revision" meta="retention=cached · v1 behind v3" align="stretch">
+          <OfflineIndexedSummaryCard
+            summary={{
+              ...SAMPLE_INDEXED_SUMMARY,
+              title: 'Helen (Stale Cached v1)',
+              bodyVersion: 1,
+              sourceRevision: 3,
+              retention: 'cached',
+              errorMessage: 'Network unavailable while refreshing latest body revision.',
+            }}
+            retrying={false}
+            onRetry={() => {}}
+            onQueueSync={() => {}}
+            onBrowseFeeds={() => {}}
+          />
+        </MatrixCell>
+        <MatrixCell label="Changed Since Run (Collapsed)" meta="v1 -> v3 · 2 sessions" align="stretch">
+          <ChangedSinceRunBanner
+            currentRevision={3}
+            pinnedRevision={1}
+            snapshot={SAMPLE_PINNED_REVISION}
+            showSnapshot={false}
+            onToggleSnapshot={() => {}}
+            latestHref="/note/note-fran-v3"
+            latestLabel="View latest (v3)"
+            sessionsCount={2}
+          />
+        </MatrixCell>
+        <MatrixCell label="Changed Since Run (Snapshot Open)" meta="showSnapshot={true}" align="stretch">
+          <ChangedSinceRunBanner
+            currentRevision={3}
+            pinnedRevision={1}
+            snapshot={SAMPLE_PINNED_REVISION}
+            showSnapshot
+            onToggleSnapshot={() => {}}
+            latestHref="/note/note-fran-v3"
+            latestLabel="View latest (v3)"
+            sessionsCount={2}
+          />
+        </MatrixCell>
+      </VariantMatrix>
+    </MemoryRouter>
+  ),
+};
 
 // ---------------------------------------------------------------------------
-// 1. Lazy Body / Offline Availability — FeedDetailPage
+// Regression & Cache/Sync Flow Stories (!dev)
 // ---------------------------------------------------------------------------
 
 function FeedAvailabilityHarness() {
@@ -167,7 +365,8 @@ function FeedAvailabilityHarness() {
 }
 
 export const FeedNotebookAvailabilityBadges: Story = {
-  parameters: { domainState: 'empty', layout: 'fullscreen' },
+  tags: ['!dev'],
+  parameters: { domainState: 'empty', layout: 'fullscreen', controls: { disable: true } },
   render: () => <FeedAvailabilityHarness />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
@@ -193,10 +392,6 @@ export const FeedNotebookAvailabilityBadges: Story = {
     ).toHaveTextContent('Save offline');
   },
 };
-
-// ---------------------------------------------------------------------------
-// 2. Lazy Body Pill in Stream — QueriableStreamView
-// ---------------------------------------------------------------------------
 
 function createStubStreamEngine(entries: Entry[]): StreamQueryEngine {
   const engine = new StreamQueryEngine({
@@ -317,7 +512,8 @@ function SubscribedLazyStreamHarness() {
 }
 
 export const SubscribedLazyNoteStreamBadge: Story = {
-  parameters: { domainState: 'empty', route: '/notes', layout: 'fullscreen' },
+  tags: ['!dev'],
+  parameters: { domainState: 'empty', route: '/notes', layout: 'fullscreen', controls: { disable: true } },
   render: () => <SubscribedLazyStreamHarness />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
@@ -329,26 +525,6 @@ export const SubscribedLazyNoteStreamBadge: Story = {
     await expect(canvas.queryByTestId(TEST_IDS.REMOTE_NOTEBOOK_PREVIEW_BANNER)).toBeNull();
     await expect(await canvas.findByText('WQL Ready · Lazy Body')).toBeVisible();
   },
-};
-
-// ---------------------------------------------------------------------------
-// 3. Offline Indexed Summary Recovery (E3) — OfflineIndexedSummaryCard
-// ---------------------------------------------------------------------------
-
-const SAMPLE_INDEXED_SUMMARY: IndexedSummaryData = {
-  noteId: 'lazy-note-helen',
-  title: 'Helen',
-  tags: ['benchmark', 'girls', 'kettlebell'],
-  efforts: ['Run', 'Kettlebell Swing', 'Pull-up'],
-  statementMetrics: [
-    { id: 'stmt-0', label: 'Block 1', metrics: ['3 rounds', 'For Time'] },
-    { id: 'stmt-1', label: 'Run', metrics: ['400 m'] },
-    { id: 'stmt-2', label: 'Kettlebell Swing', metrics: ['21 reps', '24 kg'] },
-    { id: 'stmt-3', label: 'Pull-up', metrics: ['12 reps'] },
-  ],
-  sourceRevision: 3,
-  retention: 'indexed',
-  errorMessage: 'Offline — full workout body could not be fetched from feed.',
 };
 
 function OfflineSummaryInteractiveHarness({ summary }: { summary: IndexedSummaryData }) {
@@ -380,6 +556,8 @@ function OfflineSummaryInteractiveHarness({ summary }: { summary: IndexedSummary
 }
 
 export const OfflineIndexedSummaryRecovery: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <OfflineSummaryInteractiveHarness summary={SAMPLE_INDEXED_SUMMARY} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -410,6 +588,8 @@ export const OfflineIndexedSummaryRecovery: Story = {
 };
 
 export const OfflineIndexedSummaryStaleVersion: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
     <OfflineSummaryInteractiveHarness
       summary={{
@@ -431,10 +611,6 @@ export const OfflineIndexedSummaryStaleVersion: Story = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// 4. Version Continuity — ChangedSinceRunBanner
-// ---------------------------------------------------------------------------
-
 const VERSION_CONTINUITY_WORLD: DomainWorldInput = {
   notes: [
     {
@@ -446,20 +622,7 @@ const VERSION_CONTINUITY_WORLD: DomainWorldInput = {
       tags: ['benchmark'],
     },
   ],
-  noteRevisions: [
-    {
-      noteId: 'note-fran-v3',
-      version: 1,
-      title: 'Fran (Benchmark v1)',
-      rawContent: '# Fran (Benchmark v1)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n',
-      tags: ['benchmark'],
-      notebookIds: ['notebook/journal'],
-      blocks: reconcileNoteBlocks('# Fran (Benchmark v1)\n\n```time\n21-15-9\n  Thrusters 95lb\n  Pull-ups\n```\n', {
-        sourceRevision: 1,
-      }),
-      savedAt: 1790236800000,
-    },
-  ],
+  noteRevisions: [SAMPLE_PINNED_REVISION],
 };
 
 function ChangedSinceRunHarness() {
@@ -504,7 +667,8 @@ function ChangedSinceRunHarness() {
 }
 
 export const ChangedSinceRunSnapshotInspection: Story = {
-  parameters: { domainState: VERSION_CONTINUITY_WORLD },
+  tags: ['!dev'],
+  parameters: { domainState: VERSION_CONTINUITY_WORLD, controls: { disable: true } },
   render: () => <ChangedSinceRunHarness />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
@@ -530,10 +694,6 @@ export const ChangedSinceRunSnapshotInspection: Story = {
     await expect(canvas.queryByTestId(TEST_IDS.CHANGED_SINCE_RUN_SNAPSHOT_PANEL)).toBeNull();
   },
 };
-
-// ---------------------------------------------------------------------------
-// 5. E4 Clear Lazy Body Cache — DataSection
-// ---------------------------------------------------------------------------
 
 function ClearLazyBodyCacheHarness() {
   const [ready, setReady] = useState(false);
@@ -645,7 +805,8 @@ function ClearLazyBodyCacheHarness() {
 }
 
 export const ClearLazyBodyCacheFlow: Story = {
-  parameters: { domainState: 'empty', route: '/settings/storage' },
+  tags: ['!dev'],
+  parameters: { domainState: 'empty', route: '/settings/storage', controls: { disable: true } },
   render: () => <ClearLazyBodyCacheHarness />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
@@ -657,7 +818,6 @@ export const ClearLazyBodyCacheFlow: Story = {
       await expect(clearBtn).toBeEnabled();
     });
 
-    // Inline confirmation + cancel leaves cached bodies intact
     await userEvent.click(clearBtn);
     const cancelBtn = await canvas.findByTestId(TEST_IDS.CLEAR_LAZY_CACHE_CANCEL_BTN);
     await expect(canvas.getByTestId(TEST_IDS.CLEAR_LAZY_CACHE_CONFIRM_BTN)).toBeVisible();
@@ -668,7 +828,6 @@ export const ClearLazyBodyCacheFlow: Story = {
     const stillCached = await storage.readonly('notes').get('cached-feed-1');
     await expect(stillCached?.retention).toBe('cached');
 
-    // Confirm clear resets only retention === 'cached' feed notes
     await userEvent.click(afterCancelBtn);
     const confirmBtn = await canvas.findByTestId(TEST_IDS.CLEAR_LAZY_CACHE_CONFIRM_BTN);
     await userEvent.click(confirmBtn);

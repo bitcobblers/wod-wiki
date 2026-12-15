@@ -1,12 +1,12 @@
 /**
- * Components / Navigation & Surfaces / Navigation & Menus
+ * 3. Organisms / Navigation, Streams & Dialogs / Navigation & Menus
  *
- * Documents the 4-role navigation and shell architecture of WOD.wiki using the
- * exact Playground container constraints, widths, borders, and shell components:
- * - Zone 1 (`AppRail`): Fixed `w-14` (56px) primary icon rail with `border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm`.
+ * Documents the 4-zone navigation and shell architecture of WOD.wiki using
+ * semantic Mineral / Arctic Frost tokens:
+ * - Zone 1 (`AppRail`): Fixed `w-14` (56px) primary icon rail with `border-r border-border/60 bg-background/72 backdrop-blur-sm`.
  * - Zone 2 (`NavSidebar` / `Sidebar` / `SidebarHeader` / `SidebarBody`): Fixed `w-60` (240px) steady L2 sidebar column.
- * - Center Content Surface: `PAGE_SHELL_CONTAINER_CLASS` (`xl:max-w-[984px] 2xl:max-w-none lg:rounded-[2.5rem]`) + `PAGE_SHELL_CONTENT_SURFACE_CLASS` (`bg-background ring-1 ring-zinc-950/5 shadow-sm lg:shadow-[-18px_0_36px_-28px_rgba(15,23,42,0.16),18px_0_36px_-28px_rgba(15,23,42,0.16)] dark:ring-white/10`) with `StickyPageHeader` and `PageActions`.
- * - Zone 4 (`SecondaryNav`): Fixed `w-60` (240px) right-hand L3 rail (`px-3 py-4 gap-4`) on detail/board routes (`AnalyticsControlsNav`, "On this page", "Connections", grouped "Actions"); 0px at rest on stream routes.
+ * - Center Content Surface: `PAGE_SHELL_CONTAINER_CLASS` + `PAGE_SHELL_CONTENT_SURFACE_CLASS` with `StickyPageHeader` and `PageActions`.
+ * - Zone 4 (`SecondaryNav`): Fixed `w-60` (240px) right-hand L3 rail (`AnalyticsControlsNav`, "On this page", "Connections", grouped "Actions").
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -42,6 +42,7 @@ import { groupEntriesByDimension } from '@app/lib/entryGrouping';
 import { CalendarCard } from '@/components/atoms/CalendarCard';
 import { TEST_IDS } from '@/lib/testIds';
 import { ALL_ENTRY_FLAVORS, SAMPLE_NOTEBOOK_TARGETS } from './entryFixtures';
+import { MatrixCell, VariantMatrix } from '../testing/workbench';
 
 const SAMPLE_MENU_ENTRIES: MenuEntry[] = [
   {
@@ -136,6 +137,26 @@ const SAMPLE_MENU_ENTRIES: MenuEntry[] = [
   },
 ];
 
+const SAMPLE_L3_CONNECTIONS: MenuSpec = [
+  {
+    kind: 'section',
+    id: 'conn-efforts',
+    label: 'Efforts',
+    entries: [
+      { kind: 'link', id: 'eff-thruster', label: 'Thruster', to: '/effort/thruster' },
+      { kind: 'link', id: 'eff-pullup', label: 'Pull-up', to: '/effort/pull-up' },
+    ],
+  },
+  {
+    kind: 'section',
+    id: 'conn-notebooks',
+    label: 'Notebooks',
+    entries: [
+      { kind: 'link', id: 'nb-benchmarks', label: 'Benchmarks', to: '/notebook/benchmarks' },
+    ],
+  },
+];
+
 interface NavigationStoryArgs {
   activeSectionId: string;
   layout: LayoutMode;
@@ -146,7 +167,8 @@ interface NavigationStoryArgs {
 }
 
 const meta: Meta<NavigationStoryArgs> = {
-  title: 'Components/Navigation & Surfaces/Navigation & Menus',
+  title: '3. Organisms/Navigation, Streams & Dialogs/Navigation & Menus',
+  tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
   },
@@ -203,34 +225,6 @@ const meta: Meta<NavigationStoryArgs> = {
 export default meta;
 type Story = StoryObj<NavigationStoryArgs>;
 
-const SAMPLE_L3_CONNECTIONS: MenuSpec = [
-  {
-    kind: 'section',
-    id: 'conn-efforts',
-    label: 'Efforts',
-    entries: [
-      { kind: 'link', id: 'eff-thruster', label: 'Thruster', to: '/effort/thruster' },
-      { kind: 'link', id: 'eff-pullup', label: 'Pull-up', to: '/effort/pull-up' },
-    ],
-  },
-  {
-    kind: 'section',
-    id: 'conn-notebooks',
-    label: 'Notebooks',
-    entries: [
-      { kind: 'link', id: 'nb-benchmarks', label: 'Benchmarks', to: '/notebook/benchmarks' },
-    ],
-  },
-];
-
-/**
- * Full 4-Zone Playground Shell (`SidebarLayout`) — mounts the exact production
- * shell with:
- * - Zone 1: `w-14` (56px) `AppRail`
- * - Zone 2: `w-60` (240px) `NavSidebar` (`Sidebar` + `SidebarHeader` + `SidebarBody`)
- * - Center: `PAGE_SHELL_CONTAINER_CLASS` (`xl:max-w-[984px] 2xl:max-w-none lg:rounded-[2.5rem]`) + `PAGE_SHELL_CONTENT_SURFACE_CLASS` + `StickyPageHeader` + `PageActions`
- * - Zone 4: `w-60` (240px) `SecondaryNav` (`AnalyticsControlsNav` + "On this page" + "Connections" + grouped "Actions")
- */
 function FullShellHarness({
   layout: initialLayout,
   level,
@@ -239,8 +233,8 @@ function FullShellHarness({
 }: NavigationStoryArgs) {
   const { setAnalyticsControls, setL3Items, setL3Connections, setL3Actions } = useNav();
   const [layout, setLayout] = useState<LayoutMode>(initialLayout);
-  const [weeks, setWeeks] = useState<4 | 8 | 16>(8);
-  const [visibleFields] = useState<string[]>(() => [...getDefaultVisibleFieldIds(level)]);
+  const [weeks, setWeeks] = useState<4 | 8 | 16 | 'all'>(8);
+  const visibleFields = useMemo(() => [...getDefaultVisibleFieldIds(level)], [level]);
 
   useEffect(() => {
     setLayout(initialLayout);
@@ -275,10 +269,7 @@ function FullShellHarness({
   }, [weeks, setAnalyticsControls, setL3Items, setL3Connections, setL3Actions]);
 
   const entries = ALL_ENTRY_FLAVORS.slice(0, 6);
-  const streamGroups = useMemo(
-    () => groupEntriesByDimension(entries, ['day']),
-    [entries],
-  );
+  const streamGroups = useMemo(() => groupEntriesByDimension(entries, ['day']), [entries]);
 
   return (
     <div data-testid="full-shell-story">
@@ -311,7 +302,9 @@ function FullShellHarness({
                       data-testid={`story-layout-${mode}`}
                       onClick={() => setLayout(mode)}
                       className={`rounded-md px-2 py-1 capitalize transition-colors ${
-                        layout === mode ? 'bg-card font-semibold text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                        layout === mode
+                          ? 'bg-card font-semibold text-foreground shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       {mode}
@@ -347,7 +340,13 @@ function FullShellHarness({
             <div data-testid="shell-center-feed">
               <StreamFeed
                 groups={streamGroups}
-                batch={{ visible: entries, total: entries.length }}
+                batch={{
+                  visible: entries,
+                  total: entries.length,
+                  hasMore: false,
+                  sentinelRef: { current: null },
+                  growTo: () => {},
+                }}
                 stickyOffset={0}
                 onRunEntry={() => {}}
                 onAddToToday={() => {}}
@@ -381,7 +380,7 @@ function FullShellHarness({
               />
             </div>
           )}
-          {(layout === 'cards' || (!['rows', 'feed', 'agenda', 'planner'].includes(layout))) && (
+          {(layout === 'cards' || !['rows', 'feed', 'agenda', 'planner'].includes(layout)) && (
             <div className="divide-y divide-border/60" data-testid="shell-center-cards">
               {entries.map((entry) => (
                 <LibraryRow
@@ -403,35 +402,6 @@ function FullShellHarness({
   );
 }
 
-export const FullPlaygroundShellLayout: Story = {
-  render: (args) => <FullShellHarness {...args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('full-shell-story')).toBeVisible();
-    await expect(canvas.getByTestId('shell-center-cards')).toBeVisible();
-
-    // Parity gate: clicking each layout option mounts the corresponding real center view
-    await userEvent.click(canvas.getByTestId('story-layout-feed'));
-    await expect(canvas.getByTestId('shell-center-feed')).toBeVisible();
-    await expect(canvas.getByTestId('stream-feed')).toBeVisible();
-
-    await userEvent.click(canvas.getByTestId('story-layout-rows'));
-    await expect(canvas.getByTestId('shell-center-rows')).toBeVisible();
-    await expect(canvas.getByTestId('property-table')).toBeVisible();
-
-    await userEvent.click(canvas.getByTestId('story-layout-agenda'));
-    await expect(canvas.getByTestId('shell-center-agenda')).toBeVisible();
-
-    await userEvent.click(canvas.getByTestId('story-layout-planner'));
-    await expect(canvas.getByTestId('shell-center-planner')).toBeVisible();
-  },
-};
-
-/**
- * L1 + L2 Sidebar Columns (`w-14` AppRail + `w-60` NavSidebar) — renders the
- * exact desktop `<nav aria-label="Main">` container from `SidebarLayout.tsx`
- * with `Sidebar`, `SidebarHeader`, `SidebarBody`, and `MenuList`.
- */
 function ShellMenuListHarness({
   activeSectionId,
   includeCalendarWidget,
@@ -440,6 +410,11 @@ function ShellMenuListHarness({
   includeCalendarWidget: boolean;
 }) {
   const [active, setActive] = useState(activeSectionId);
+
+  useEffect(() => {
+    setActive(activeSectionId);
+  }, [activeSectionId]);
+
   const entries: MenuEntry[] = includeCalendarWidget
     ? [
         {
@@ -456,15 +431,13 @@ function ShellMenuListHarness({
     : SAMPLE_MENU_ENTRIES;
 
   return (
-    <div className="flex min-h-[640px] bg-background p-4" data-testid="menu-list-story">
+    <div className="flex min-h-[540px] bg-background" data-testid="menu-list-story">
       <nav aria-label="Main" className="flex rounded-2xl border border-border/60 overflow-hidden shadow-sm">
-        {/* Zone 1: Exact w-14 (56px) AppRail */}
-        <div className="w-14 shrink-0 flex flex-col items-center border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm py-3">
+        <div className="w-14 shrink-0 flex flex-col items-center border-r border-border/60 bg-background/72 backdrop-blur-sm py-3">
           <AppRail onSearch={() => {}} onCreate={() => {}} />
         </div>
 
-        {/* Zone 2: Exact w-60 (240px) L2 Sidebar */}
-        <div className="w-60 shrink-0 min-h-0 overflow-hidden border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm flex flex-col">
+        <div className="w-60 shrink-0 min-h-0 overflow-hidden border-r border-border/60 bg-background/72 backdrop-blur-sm flex flex-col">
           <Sidebar>
             <SidebarHeader>
               <div className="px-2 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
@@ -487,26 +460,9 @@ function ShellMenuListHarness({
   );
 }
 
-export const ShellMenuList: Story = {
-  name: 'L1 AppRail (56px) + L2 Sidebar (240px)',
-  render: (args) => (
-    <ShellMenuListHarness
-      activeSectionId={args.activeSectionId}
-      includeCalendarWidget={args.includeCalendarWidget}
-    />
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('menu-list-story')).toBeVisible();
-    await expect(canvas.getByText('Benchmark PRs & Girls')).toBeVisible();
-    const kbItem = canvas.getByText('Kettlebell Ballistics');
-    await userEvent.click(kbItem);
-  },
-};
-
 function SecondaryRailHarness() {
   const { setAnalyticsControls, setL3Items, setL3Connections, setL3Actions } = useNav();
-  const [weeks, setWeeks] = useState<4 | 8 | 16>(8);
+  const [weeks, setWeeks] = useState<4 | 8 | 16 | 'all'>(8);
 
   useEffect(() => {
     setAnalyticsControls?.({
@@ -539,8 +495,7 @@ function SecondaryRailHarness() {
   }, [weeks, setAnalyticsControls, setL3Items, setL3Connections, setL3Actions]);
 
   return (
-    <div className="flex min-h-[640px] bg-background p-4" data-testid="secondary-rail-story">
-      {/* Zone 4: Exact w-60 (240px) SecondaryNav rail container */}
+    <div className="flex min-h-[540px] bg-background" data-testid="secondary-rail-story">
       <aside
         aria-label="Page outline and actions"
         className="w-60 shrink-0 flex flex-col overflow-y-auto rounded-2xl border border-border/60 bg-background/72 backdrop-blur-sm shadow-sm"
@@ -551,14 +506,117 @@ function SecondaryRailHarness() {
   );
 }
 
-/**
- * L3 Secondary Rail (`w-60` / 240px `SecondaryNav`) — rendered inside its exact
- * 240px container with Analytics Controls, "On this page" outline,
- * "Connections", and grouped "Actions" (`primary` / collapsible disclosures / `danger`).
- */
-export const L3SecondaryRail: Story = {
-  name: 'L3 Secondary Rail (240px)',
-  render: () => <SecondaryRailHarness />,
+export const Workbench: Story = {
+  render: (args) => <FullShellHarness {...args} />,
+};
+
+export const Matrix: Story = {
+  parameters: { layout: 'padded', controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="Navigation Zones & Page Header Chrome"
+      description="Zone 1+2 AppRail + NavSidebar, Zone 4 SecondaryNav, and Page Shell Header with PageActions."
+      columns={2}
+    >
+      <MatrixCell label="L1 AppRail (56px) + L2 Sidebar (240px)" meta="AppRail + MenuList" align="stretch">
+        <ShellMenuListHarness activeSectionId="benchmarks" includeCalendarWidget={false} />
+      </MatrixCell>
+      <MatrixCell label="L3 Secondary Rail (240px)" meta="SecondaryNav" align="stretch">
+        <SecondaryRailHarness />
+      </MatrixCell>
+      <MatrixCell
+        label="Page Shell Header & PageActions (984px Cap)"
+        meta="StickyPageHeader + PageActions"
+        align="stretch"
+        className="md:col-span-2"
+      >
+        <div className="flex items-stretch gap-0 rounded-2xl border border-border/60 overflow-hidden shadow-sm">
+          <nav
+            aria-label="Primary"
+            className="w-14 shrink-0 flex flex-col items-center border-r border-border/60 bg-background/72 backdrop-blur-sm py-3"
+          >
+            <AppRail onSearch={() => {}} onCreate={() => {}} />
+          </nav>
+          <div className={`${PAGE_SHELL_CONTAINER_CLASS} ${PAGE_SHELL_CONTENT_SURFACE_CLASS} !min-h-[280px]`}>
+            <StickyPageHeader
+              title="Morning Benchmark — Fran"
+              subtitle="Journal › Thursday, Nov 2 · Page Shell Container"
+              actions={
+                <PageActions
+                  mode="journal-active"
+                  showCreate
+                  currentWorkout={{
+                    name: 'Benchmark — Fran',
+                    content: '# Benchmark — Fran\n\n```time\n(21-15-9)\n  Thrusters @95lb\n  Pull-ups\n```',
+                  }}
+                  index={[
+                    { id: 'sec-1', label: 'Warm-up & Mobility', type: 'heading' },
+                    { id: 'sec-2', label: 'Main Metcon — Fran', type: 'time' },
+                  ]}
+                />
+              }
+            />
+            <div className="p-6 text-xs text-muted-foreground font-mono">
+              Content surface constrained by PAGE_SHELL_CONTAINER_CLASS and PAGE_SHELL_CONTENT_SURFACE_CLASS.
+            </div>
+          </div>
+        </div>
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const FullPlaygroundShellLayoutTest: Story = {
+  tags: ['!dev'],
+  render: (args) => <FullShellHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('full-shell-story')).toBeVisible();
+    await expect(canvas.getByTestId('shell-center-cards')).toBeVisible();
+
+    await userEvent.click(canvas.getByTestId('story-layout-feed'));
+    await expect(canvas.getByTestId('shell-center-feed')).toBeVisible();
+    await expect(canvas.getByTestId('stream-feed')).toBeVisible();
+
+    await userEvent.click(canvas.getByTestId('story-layout-rows'));
+    await expect(canvas.getByTestId('shell-center-rows')).toBeVisible();
+    await expect(canvas.getByTestId('property-table')).toBeVisible();
+
+    await userEvent.click(canvas.getByTestId('story-layout-agenda'));
+    await expect(canvas.getByTestId('shell-center-agenda')).toBeVisible();
+
+    await userEvent.click(canvas.getByTestId('story-layout-planner'));
+    await expect(canvas.getByTestId('shell-center-planner')).toBeVisible();
+  },
+};
+
+export const ShellMenuListTest: Story = {
+  tags: ['!dev'],
+  render: (args) => (
+    <div className="p-4">
+      <ShellMenuListHarness
+        activeSectionId={args.activeSectionId}
+        includeCalendarWidget={args.includeCalendarWidget}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByTestId('menu-list-story')).toBeVisible();
+    await expect(canvas.getByText('Benchmark PRs & Girls')).toBeVisible();
+    const kbItem = canvas.getByText('Kettlebell Ballistics');
+    await userEvent.click(kbItem);
+  },
+};
+
+export const L3SecondaryRailTest: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <div className="p-4">
+      <SecondaryRailHarness />
+    </div>
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId(TEST_IDS.L3_ANALYTICS_CONTROLS)).toBeVisible();
@@ -567,52 +625,5 @@ export const L3SecondaryRail: Story = {
     const fourWeeksBtn = canvas.getByTestId('l3-range-4w');
     await userEvent.click(fourWeeksBtn);
     await expect(fourWeeksBtn).toHaveAttribute('aria-pressed', 'true');
-  },
-};
-
-/**
- * StickyPageHeader & PageActions inside `PAGE_SHELL_CONTAINER_CLASS`
- * (`xl:max-w-[984px] lg:rounded-[2.5rem]`) — demonstrates the exact page
- * header, shadow ring, and action bar (`NewEntryCombo`, `CastButtonRpc`, `⋯` `ActionsMenu`).
- */
-export const AppRailAndHeaderActions: Story = {
-  name: 'Page Shell Header & PageActions (984px Cap)',
-  render: (args) => (
-    <div className="p-4 bg-background" data-testid="app-rail-story">
-      <div className="flex items-stretch gap-0 rounded-2xl border border-border/60 overflow-hidden shadow-sm">
-        <nav aria-label="Primary" className="w-14 shrink-0 flex flex-col items-center border-r border-zinc-950/5 dark:border-white/5 bg-background/72 backdrop-blur-sm py-3">
-          <AppRail onSearch={() => {}} onCreate={() => {}} />
-        </nav>
-
-        <div className={`${PAGE_SHELL_CONTAINER_CLASS} ${PAGE_SHELL_CONTENT_SURFACE_CLASS} !min-h-[360px]`}>
-          <StickyPageHeader
-            title="Morning Benchmark — Fran"
-            subtitle="Journal › Thursday, Nov 2 · Page Shell Container (xl:max-w-[984px] lg:rounded-[2.5rem])"
-            actions={
-              <PageActions
-                mode="journal-active"
-                showCreate={args.showCreateButton}
-                currentWorkout={{
-                  name: 'Benchmark — Fran',
-                  content: '# Benchmark — Fran\n\n```time\n(21-15-9)\n  Thrusters @95lb\n  Pull-ups\n```',
-                }}
-                index={[
-                  { id: 'sec-1', label: 'Warm-up & Mobility', type: 'heading' },
-                  { id: 'sec-2', label: 'Main Metcon — Fran', type: 'time' },
-                  { id: 'sec-3', label: 'Session Results', type: 'query' },
-                ]}
-              />
-            }
-          />
-          <div className="p-6 text-xs text-muted-foreground font-mono">
-            Content surface constrained by PAGE_SHELL_CONTAINER_CLASS (xl:max-w-[984px] 2xl:max-w-none lg:rounded-[2.5rem]) and PAGE_SHELL_CONTENT_SURFACE_CLASS.
-          </div>
-        </div>
-      </div>
-    </div>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('app-rail-story')).toBeVisible();
   },
 };

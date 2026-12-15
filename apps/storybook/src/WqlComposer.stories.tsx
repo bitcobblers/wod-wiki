@@ -1,34 +1,10 @@
 /**
- * Components / Analytics & WQL / WQL Composer
+ * 3. Organisms / Analytics & WQL / WQL Composer
  *
  * Renders the shared WqlComposer organism exported from @bitcobblers/wod-wiki-ui.
- *
- * Shared omni command bar — the WQL row activates a compact contextual writer
- * below the active segment. Arrows move through rendered options, Enter
- * selects an explicitly active option, Escape dismisses one level, and
- * Tab/Shift+Tab traverse segments. External commands use segmentEditRequest.
- * Run/Apply/Save actions consume the synchronously resolved draft.
- *
- * Stories — interaction model:
- *  1. Default — uncontrolled, seeded from an initial WQL string
- *  2. Controlled — WQL string + validation / AST surfaced live
- *  3. CustomSlots — consumer-supplied extension content inside the bar
- *  4. RegisteredSlot — ComposerRegistry date-range picker plugin (issue #830)
- *  5. LiveDiagnostics — diagnostics strip with debounced stage counts (issue #832)
- *  6. AnalyticsComposition — metrics-plane pivot with aggregate chips (issue #838)
- *
- * Stories — host configurations (one per production embedding; the review
- * surface for "the composer as used across the app". Each mirrors the exact
- * prop configuration of its host, with live stage counts over the seeded
- * corpus journals via the gallery's inMemoryEventStore → QueryService):
- *  7. HostLibraryPage — controlled + execute + hidden where-stored clause (/library)
- *  8. HostEffortsCatalog — effort plane, hidden where-stored clause (/efforts)
- *  9. HostAnalyticsExplorer — run-on-submit split, diagnostics off, composer-owned Run
- * 10. HostQueryToDashboard — uncontrolled seed + key remount per subset
- * 11. HostDashboardWidgetEditor — controlled editor whose validity gates Save
- * 12. HostCommandPalette — per-open remount, palette wiring
- * 13. HostQueryInspectorModal — the ui-package modal embedder (QueryBlockView)
- * 14. HostWorkbenchFilter — the minimal query/onQueryChange embedding
+ * Visible stories provide a live-controlled Workbench and a multi-variant Matrix;
+ * host-configuration and interaction regression harnesses remain testable under
+ * `tags: ['!dev']`.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -45,29 +21,14 @@ import {
 } from '@bitcobblers/wod-wiki-ui';
 import type { AnyParsedQuery, FindQueryResult, QueryResult } from '@bitcobblers/wod-wiki-engine';
 import { isFindQuery } from '@bitcobblers/wod-wiki-engine';
-
 import { JOURNALS, buildServiceForJournal } from './gallery/journals';
+import {
+  MatrixCell,
+  StateBar,
+  VariantMatrix,
+  WorkbenchStage,
+} from './testing/workbench';
 
-const meta: Meta<typeof WqlComposer> = {
-  title: 'Components/Analytics & WQL/WQL Composer',
-  component: WqlComposer,
-  parameters: { layout: 'padded', domainState: 'populatedJournal' },
-  args: {
-    initialQuery: ':note{tags:benchmark} last 8w',
-    showDiagnostics: true,
-    compact: false,
-  },
-  argTypes: {
-    initialQuery: { control: 'text', description: 'Initial WQL query string' },
-    showDiagnostics: { control: 'boolean', description: 'Show the live stage-count diagnostics strip' },
-    compact: { control: 'boolean', description: 'Compact single-row composer styling' },
-  },
-};
-export default meta;
-type Story = StoryObj<typeof WqlComposer>;
-// ── Live corpus executor ─────────────────────────────────────────────────────
-// The gallery's round trip (journal fixtures → inMemoryEventStore →
-// QueryService) drives stage counts, so every host story shows real numbers.
 const journalService = buildServiceForJournal(JOURNALS.crossfit);
 
 const anchoredExecutor: QueryExecutor = {
@@ -81,14 +42,155 @@ const liveExecute: WqlExecutor = async (ast: AnyParsedQuery) => {
   return journalService.runQuery(ast.raw);
 };
 
-// ── Interaction model ────────────────────────────────────────────────────────
-export const Default: Story = {
-  render: (args) => (
-    <div className="max-w-3xl">
-      <WqlComposer {...args} execute={liveExecute} />
-    </div>
+interface WqlComposerWorkbenchArgs {
+  initialQuery: string;
+  showDiagnostics: boolean;
+  compact: boolean;
+  surface: 'inline' | 'popover' | 'sheet';
+  diagnosticsPosition: 'bottom' | 'top';
+  defaultExpanded: boolean;
+}
+
+function WqlComposerWorkbenchHarness(args: WqlComposerWorkbenchArgs) {
+  const [liveWql, setLiveWql] = useState(args.initialQuery);
+  const [validation, setValidation] = useState<WqlValidationState>({ valid: true });
+
+  useEffect(() => {
+    setLiveWql(args.initialQuery);
+  }, [args.initialQuery]);
+
+  return (
+    <WorkbenchStage
+      title="WQL Composer"
+      description="Shared omni WQL command bar with segment traversal, live stage diagnostics, and surface variants."
+      maxWidth="lg"
+      footer={
+        <StateBar
+          items={[
+            { label: 'status', value: validation.valid ? 'valid' : 'invalid', tone: validation.valid ? 'success' : 'destructive' },
+            { label: 'surface', value: args.surface, tone: 'primary' },
+            { label: 'compact', value: String(args.compact) },
+            { label: 'query', value: liveWql || '(empty)' },
+          ]}
+        />
+      }
+    >
+      <WqlComposer
+        key={`${args.initialQuery}|${args.surface}|${String(args.defaultExpanded)}`}
+        initialQuery={args.initialQuery}
+        showDiagnostics={args.showDiagnostics}
+        compact={args.compact}
+        surface={args.surface}
+        diagnosticsPosition={args.diagnosticsPosition}
+        defaultExpanded={args.defaultExpanded}
+        onQueryChange={setLiveWql}
+        onValidationChange={setValidation}
+        execute={liveExecute}
+      />
+    </WorkbenchStage>
+  );
+}
+
+const meta: Meta<WqlComposerWorkbenchArgs> = {
+  title: '3. Organisms/Analytics & WQL/WQL Composer',
+  component: WqlComposerWorkbenchHarness,
+  tags: ['autodocs'],
+  parameters: { layout: 'padded' },
+  args: {
+    initialQuery: ':note{tags:benchmark} last 8w',
+    showDiagnostics: true,
+    compact: false,
+    surface: 'inline',
+    diagnosticsPosition: 'bottom',
+    defaultExpanded: false,
+  },
+  argTypes: {
+    initialQuery: { control: 'text', description: 'Initial WQL query string' },
+    showDiagnostics: { control: 'boolean', description: 'Show the live stage-count diagnostics strip' },
+    compact: { control: 'boolean', description: 'Compact single-row composer styling' },
+    surface: {
+      control: 'inline-radio',
+      options: ['inline', 'popover', 'sheet'],
+      description: 'Surface geometry for dropdown / scope map presentation',
+    },
+    diagnosticsPosition: {
+      control: 'inline-radio',
+      options: ['bottom', 'top'],
+      description: 'Placement of the diagnostics strip relative to the query bar',
+    },
+    defaultExpanded: {
+      control: 'boolean',
+      description: 'Expand the scope map by default on mount',
+    },
+  },
+};
+
+export default meta;
+type Story = StoryObj<WqlComposerWorkbenchArgs>;
+
+export const Workbench: Story = {
+  render: (args) => <WqlComposerWorkbenchHarness {...args} />,
+};
+
+export const Matrix: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="WQL Composer Surface & Plane Configurations"
+      description="Find vs. Measure planes, compact popover mode, custom action slots, and mobile sheet framing."
+      columns={1}
+    >
+      <MatrixCell label="Default Inline Find Composer" meta="surface=inline · diagnostics=on" align="stretch">
+        <WqlComposer initialQuery=":note{tags:benchmark} last 8w" execute={liveExecute} />
+      </MatrixCell>
+      <MatrixCell label="Compact Stream Popover" meta="compact · surface=popover · hidden source" align="stretch">
+        <WqlComposer
+          initialQuery=":note last 2w"
+          compact
+          surface="popover"
+          showDiagnostics={false}
+          hiddenClauseTypes={['source']}
+          execute={liveExecute}
+        />
+      </MatrixCell>
+      <MatrixCell label="Analytics Measure Composition" meta="aggregate plane · actionLabel=Run" align="stretch">
+        <WqlComposer
+          initialQuery="sum:totalVolume{} by {week}"
+          surface="inline"
+          actionLabel="Run"
+          showDiagnostics
+          execute={liveExecute}
+        />
+      </MatrixCell>
+      <MatrixCell label="Custom Trailing Slot" meta="customSlots" align="stretch">
+        <WqlComposer
+          initialQuery=":effort{discipline:strength}"
+          execute={liveExecute}
+          customSlots={
+            <button
+              type="button"
+              className="ml-auto rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              Run ▶
+            </button>
+          }
+        />
+      </MatrixCell>
+      <MatrixCell label="Palette Sheet Container" meta="surface=sheet · diagnosticsPosition=top" align="stretch">
+        <div className="rounded-lg border border-border bg-background px-3 py-2 shadow-sm">
+          <WqlComposer
+            initialQuery=":note last 2w"
+            execute={liveExecute}
+            diagnosticsPosition="top"
+            surface="sheet"
+          />
+        </div>
+      </MatrixCell>
+    </VariantMatrix>
   ),
 };
+
+// ── Host & Behavioral Regression Tests (!dev) ────────────────────────────────
 
 const ControlledHarness: React.FC = () => {
   const [wql, setWql] = useState(':note last 2w');
@@ -118,10 +220,14 @@ const ControlledHarness: React.FC = () => {
 };
 
 export const Controlled: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <ControlledHarness />,
 };
 
 export const CustomSlots: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
     <div className="max-w-3xl">
       <WqlComposer
@@ -142,7 +248,6 @@ const RegisteredSlotHarness: React.FC = () => {
   const [wql, setWql] = useState('');
   const [validation, setValidation] = useState<WqlValidationState>({ valid: true });
 
-  // Pages register their custom slots during initialization; unregister on teardown.
   useEffect(() => composerRegistry.registerSlot(dateRangeSlot), []);
 
   return (
@@ -155,22 +260,17 @@ const RegisteredSlotHarness: React.FC = () => {
         {' — '}
         {wql}
       </div>
-      <p className="text-[10px] text-muted-foreground">
-        The “Date Range” entry in Add Filter comes from the ComposerRegistry demo
-        slot (dateRangeSlot). Pick start + end, Set Range — the clause serializes
-        the range and the composer emits a parseable `daterange:` fragment.
-      </p>
     </div>
   );
 };
 
 export const RegisteredSlot: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <RegisteredSlotHarness />,
 };
 
 const LiveDiagnosticsHarness: React.FC = () => {
-  // Deterministic stand-in for queryService: counts scale with the number of
-  // active filter clauses so edits visibly move the numbers.
   const execute: WqlExecutor = async (ast: AnyParsedQuery) => {
     if (isFindQuery(ast)) {
       return {
@@ -178,80 +278,55 @@ const LiveDiagnosticsHarness: React.FC = () => {
         notes: [],
         blocks: [],
         stages: { selected: 128, matched: Math.max(0, 128 - ast.filters.length * 37) },
-      } as FindQueryResult
+      } as FindQueryResult;
     }
     return {
       parsed: ast as QueryResult['parsed'],
       series: [],
       stages: { selected: 0, buckets: 0, aggregated: 0, groups: 0 },
       matched: [],
-    }
-  }
+    };
+  };
 
   return (
     <div className="max-w-3xl space-y-2">
       <WqlComposer execute={execute} />
-      <p className="text-[10px] text-muted-foreground">
-        The strip under the bar re-parses on every clause change: green/red
-        validity badge (red names the offending clause), AST summary
-        (target · window · join), and debounced (150ms) matched/selected
-        stage counts. Type “garbage” into a Metric Join slot to see the error
-        attribution; add Tag filters to move the counts.
-      </p>
     </div>
   );
 };
 
 export const LiveDiagnostics: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <LiveDiagnosticsHarness />,
 };
 
 const AnalyticsCompositionHarness: React.FC = () => {
   const [wql, setWql] = useState('sum:totalVolume{} by {week}');
 
-  const execute: WqlExecutor = async (ast: AnyParsedQuery) => {
-    return {
-      parsed: ast as QueryResult['parsed'],
-      series: [],
-      stages: { selected: 12, buckets: 4, aggregated: 4, groups: 2 },
-      matched: [],
-    };
-  };
+  const execute: WqlExecutor = async (ast: AnyParsedQuery) => ({
+    parsed: ast as QueryResult['parsed'],
+    series: [],
+    stages: { selected: 12, buckets: 4, aggregated: 4, groups: 2 },
+    matched: [],
+  });
 
   return (
     <div className="max-w-3xl space-y-2">
       <WqlComposer query={wql} onQueryChange={setWql} execute={execute} />
-      <p className="text-[10px] text-muted-foreground">
-        Analytics composition (issue #838): the Kind control pivots to the
-        Measure plane, revealing the aggregate head (agg · metric · groupby ·
-        rollup). The diagnostics strip shows aggregate chips and the aggregate
-        stage counts (selected · buckets · aggregated · groups).
-      </p>
     </div>
   );
 };
 
 export const AnalyticsComposition: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <AnalyticsCompositionHarness />,
 };
 
-// ── Host configurations ──────────────────────────────────────────────────────
-// One story per production embedding, mirroring the exact prop configuration
-// of the host. Captions name the host file; the composer props are the point.
-
-/** Canonical Where-stored scopes (WQL_SOURCE_VALUES); "all" is no scope
- *  filter at all — the bare `:note` head. */
 const LIBRARY_SCOPES = ['journal', 'feeds', 'guides'] as const;
 type LibraryScope = (typeof LIBRARY_SCOPES)[number] | 'all';
 
-/**
- * HostLibraryPage — apps/playground/app/views/stream/QueriableStreamView.tsx
- * (`/library`): controlled composer + live `execute`, with the Where-stored
- * scope clause kept in the query model but hidden — the scope picker above
- * the bar owns its UI and re-writes the `source:` filter. "All" emits no
- * source filter; scopes are the canonical WQL_SOURCE_VALUES storage
- * locations (never plural-noun targets).
- */
 const LibraryHarness: React.FC = () => {
   const [wql, setWql] = useState(':note last 2w');
   const [scope, setScope] = useState<LibraryScope>('all');
@@ -291,25 +366,16 @@ const LibraryHarness: React.FC = () => {
         showDiagnostics={false}
         hiddenClauseTypes={['source']}
       />
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors the library stream: the scope picker owns the Where-stored
-        clause (kept in the model, hidden from the chip row); edits flow back
-        through onQueryChange and stage counts run live over the seeded corpus.
-      </p>
     </div>
   );
 };
 
 export const HostLibraryPage: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <LibraryHarness />,
 };
 
-/**
- * HostEffortsCatalog — apps/playground/app/views/stream/QueriableStreamView.tsx
- * (`/efforts`): same shape as the library but on the effort plane —
- * `:effort{…}`, with text/discipline/intensity/origin filters
- * applied engine-side (QueryService.runFindEffort vocabulary).
- */
 const EffortsHarness: React.FC = () => {
   const [wql, setWql] = useState(':effort');
 
@@ -324,16 +390,13 @@ const EffortsHarness: React.FC = () => {
         showDiagnostics={false}
         hiddenClauseTypes={['source']}
       />
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors the efforts stream: the effort find plane over the bundled
-        registry. Try the Add Filter → Intensity / Discipline entries — counts
-        move without any host-side filtering.
-      </p>
     </div>
   );
 };
 
 export const HostEffortsCatalog: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <EffortsHarness />,
 };
 
@@ -343,15 +406,6 @@ const EXPLORER_EXAMPLES = [
   'avg:heartRate{} by {day}',
 ];
 
-/**
- * HostAnalyticsExplorer — apps/playground/app/views/analytics/
- * AnalyticsExplorerPage.tsx (`/analytics/explorer`): the run-on-submit
- * split. The composer only reports the draft (`query`/`onQueryChange`);
- * execution happens on Enter (`onSubmit`) or the composer-owned Run button
- * (`actionLabel`) — both receive the resolved valid draft on the first
- * action; the strip is suppressed (`showDiagnostics={false}`) in favor of
- * the page's meta line, and the Save action rides diagnosticsActions.
- */
 const ExplorerHarness: React.FC = () => {
   const [draft, setDraft] = useState(EXPLORER_EXAMPLES[0]);
   const [lastRun, setLastRun] = useState<string | null>(null);
@@ -396,17 +450,13 @@ const ExplorerHarness: React.FC = () => {
       <div className="font-mono text-[10px] text-muted-foreground">
         last run: {lastRun ?? '—'}
       </div>
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors AnalyticsExplorerPage: Run and Enter submit the current
-        resolved draft immediately — no debounce between typing and the first
-        action, and invalid drafts never run. Save is disabled while the draft
-        is invalid.
-      </p>
     </div>
   );
 };
 
 export const HostAnalyticsExplorer: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <ExplorerHarness />,
 };
 
@@ -415,13 +465,6 @@ const DASHBOARD_SUBSETS = [
   { label: 'effort:fran', seed: 'sum:totalVolume{effort:fran} by {week}' },
 ];
 
-/**
- * HostQueryToDashboard — apps/playground/app/views/analytics/
- * QueryToDashboardDialog.tsx (step 2, “Calculation — over the subset”):
- * uncontrolled usage. The seed query arrives from the parent (the store
- * subset picked in step 1) and a `key` on the seed remounts a fresh composer
- * rather than mutating clause state in place.
- */
 const QueryToDashboardHarness: React.FC = () => {
   const [subset, setSubset] = useState(DASHBOARD_SUBSETS[0]);
   const [combined, setCombined] = useState('');
@@ -445,9 +488,6 @@ const QueryToDashboardHarness: React.FC = () => {
           </button>
         ))}
       </div>
-      <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-        2 · Calculation — over the subset
-      </div>
       <WqlComposer
         key={subset.label}
         initialQuery={subset.seed}
@@ -460,24 +500,16 @@ const QueryToDashboardHarness: React.FC = () => {
       >
         {combined || subset.seed}
       </div>
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors QueryToDashboardDialog: switching subsets re-keys the composer
-        — internal clause state rebuilds from the new seed; onQueryChange
-        feeds the combined-query preview.
-      </p>
     </div>
   );
 };
 
 export const HostQueryToDashboard: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <QueryToDashboardHarness />,
 };
 
-/**
- * HostDashboardWidgetEditor — apps/playground/app/views/dashboards/
- * DashboardViewPage.tsx (inline widget query editor): controlled composer
- * whose validity gates the Save button, with live stage counts while editing.
- */
 const WidgetEditorHarness: React.FC = () => {
   const [editWql, setEditWql] = useState('sum:totalVolume{} by {week}');
   const [isValid, setIsValid] = useState(true);
@@ -485,9 +517,6 @@ const WidgetEditorHarness: React.FC = () => {
 
   return (
     <div className="max-w-3xl space-y-2">
-      <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-        Edit widget query
-      </div>
       <WqlComposer
         query={editWql}
         onQueryChange={setEditWql}
@@ -514,26 +543,16 @@ const WidgetEditorHarness: React.FC = () => {
           Save
         </button>
       </div>
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors DashboardViewPage: onValidationChange drives the save gate —
-        type a broken query and Save disables; stage counts stay live.
-      </p>
     </div>
   );
 };
 
 export const HostDashboardWidgetEditor: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <WidgetEditorHarness />,
 };
 
-/**
- * HostCommandPalette — apps/playground/src/components/organisms/
- * command-palette/PaletteShell.tsx: the palette embeds the composer in its
- * dialog header — per-open remount (`key` on a request sequence), seed query
- * from the palette mode config, and configurable diagnostics/
- * customSlots/execute supplied by the opening command. No autoFocus: focus
- * starts on a non-input heading so mobile keyboards stay closed.
- */
 const PaletteHarness: React.FC = () => {
   const [seq, setSeq] = useState(0);
   const [wql, setWql] = useState('');
@@ -550,7 +569,7 @@ const PaletteHarness: React.FC = () => {
         </button>
         <span className="font-mono text-[10px] text-muted-foreground">open #{seq + 1}</span>
       </div>
-      <div className="rounded-lg border border-zinc-200 px-3 py-2 shadow-sm dark:border-zinc-700">
+      <div className="rounded-lg border border-border bg-card px-3 py-2 shadow-sm">
         <WqlComposer
           key={seq}
           initialQuery=":note last 2w"
@@ -562,24 +581,16 @@ const PaletteHarness: React.FC = () => {
         />
       </div>
       <div className="font-mono text-[10px] text-muted-foreground">{wql || '—'}</div>
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors PaletteShell: each “open” re-keys the composer (fresh clause
-        state from the seed); the dialog opens without forcing the keyboard.
-      </p>
     </div>
   );
 };
 
 export const HostCommandPalette: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <PaletteHarness />,
 };
 
-/**
- * HostQueryInspectorModal — packages/ui/src/blocks/WqlQueryInspectorModal.tsx
- * (opened from QueryBlockView's ```query fences): the ui-package embedder.
- * The modal owns the string state; Apply is validity-gated; live counts go
- * through the injected QueryExecutor (anchored here to the corpus).
- */
 const InspectorModalHarness: React.FC = () => {
   const [open, setOpen] = useState(true);
   const [applied, setApplied] = useState<string | null>(null);
@@ -608,25 +619,16 @@ const InspectorModalHarness: React.FC = () => {
         }}
         executor={anchoredExecutor}
       />
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors WqlQueryInspectorModal over QueryBlockView: the composer lives
-        inside the modal body; Cancel/Apply-to-Block close it and Apply is
-        disabled while the query is invalid.
-      </p>
     </div>
   );
 };
 
 export const HostQueryInspectorModal: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <InspectorModalHarness />,
 };
 
-/**
- * HostWorkbenchFilter — apps/storybook/src/workbench/LanguageWorkbench.tsx
- * (session filter, line ~1039; per-segment widget composer, line ~1794): the
- * minimal embedding — just `query`/`onQueryChange`, defaults for everything
- * else.
- */
 const WorkbenchFilterHarness: React.FC = () => {
   const [filterText, setFilterText] = useState('');
 
@@ -636,20 +638,19 @@ const WorkbenchFilterHarness: React.FC = () => {
         <WqlComposer query={filterText} onQueryChange={setFilterText} />
       </div>
       <div className="font-mono text-[10px] text-muted-foreground">{filterText || '—'}</div>
-      <p className="text-[10px] text-muted-foreground">
-        Mirrors LanguageWorkbench's two embeddings (session filter and widget
-        segments): the default diagnostics strip stays on; the host only
-        round-trips the WQL string.
-      </p>
     </div>
   );
 };
 
 export const HostWorkbenchFilter: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <WorkbenchFilterHarness />,
 };
 
 export const SegmentTraversalInteraction: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
     <div className="max-w-3xl" data-testid="wql-segment-traversal-story">
       <WqlComposer initialQuery=":note{tags:benchmark} last 8w" compact execute={liveExecute} />
@@ -680,6 +681,8 @@ export const SegmentTraversalInteraction: Story = {
 };
 
 export const SingleBarScopeMapFlow: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
     <div className="max-w-3xl pb-80" data-testid="wql-single-bar-flow-story">
       <WqlComposer
@@ -729,19 +732,30 @@ export const SingleBarScopeMapFlow: Story = {
 const MobileSheetHideHarness: React.FC = () => {
   const [view, setView] = useState<'results' | 'edit'>('results');
   return (
-    <div className="w-[375px] max-w-full space-y-2 rounded-xl border border-border bg-card p-3" data-testid="wql-mobile-sheet-story">
-      <div className="inline-flex rounded-lg border border-border bg-muted/60 p-0.5" role="group" aria-label="Sheet view">
+    <div
+      className="w-[375px] max-w-full space-y-2 rounded-xl border border-border bg-card p-3"
+      data-testid="wql-mobile-sheet-story"
+    >
+      <div
+        className="inline-flex rounded-lg border border-border bg-muted/60 p-0.5"
+        role="group"
+        aria-label="Sheet view"
+      >
         <button
           type="button"
           onClick={() => setView('edit')}
-          className={`min-h-11 rounded-md px-2.5 text-xs font-semibold ${view === 'edit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+          className={`min-h-11 rounded-md px-2.5 text-xs font-semibold ${
+            view === 'edit' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+          }`}
         >
           Edit filter
         </button>
         <button
           type="button"
           onClick={() => setView('results')}
-          className={`min-h-11 rounded-md px-2.5 text-xs font-semibold ${view === 'results' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+          className={`min-h-11 rounded-md px-2.5 text-xs font-semibold ${
+            view === 'results' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+          }`}
         >
           Results
         </button>
@@ -759,6 +773,8 @@ const MobileSheetHideHarness: React.FC = () => {
 };
 
 export const MobileSheetHideScopeMap: Story = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => <MobileSheetHideHarness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
