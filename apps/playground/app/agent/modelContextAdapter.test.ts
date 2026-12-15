@@ -838,4 +838,170 @@ describe('installModelContextBridge (WW-112)', () => {
       parsed: { path: '/notes' },
     });
   });
+
+  it('executes @mcp-b/global-wrapped tools on Blink native ModelContext that invokes execute(parsedArgs) with undefined client, including 1-arg descriptor and descriptor+jsonString shapes (WW-279)', async () => {
+    interface NativeToolRegistration {
+      name: string;
+      inputSchema?: unknown;
+      execute: (args: Record<string, unknown>, client?: { signal?: AbortSignal }) => Promise<unknown> | unknown;
+    }
+
+    class BlinkRegisteredToolDeprecated {
+      readonly #name: string;
+      readonly #inputSchema: string;
+      readonly #execute: NativeToolRegistration['execute'];
+
+      constructor(def: NativeToolRegistration) {
+        this.#name = def.name;
+        this.#inputSchema =
+          typeof def.inputSchema === 'string'
+            ? def.inputSchema
+            : JSON.stringify(def.inputSchema ?? { type: 'object', properties: {} });
+        this.#execute = def.execute;
+      }
+
+      get name() {
+        return this.#name;
+      }
+
+      get inputSchema() {
+        return this.#inputSchema;
+      }
+
+      invokeOneArg(parsedArgs: Record<string, unknown>) {
+        // Blink live Chromium calls registered execute with 1 arg (`client === undefined`)
+        return this.#execute(parsedArgs);
+      }
+    }
+
+    const nativeTools = new Map<string, BlinkRegisteredToolDeprecated>();
+    const nativeMc = {
+      async registerTool(def: NativeToolRegistration) {
+        nativeTools.set(def.name, new BlinkRegisteredToolDeprecated(def));
+      },
+      async getTools() {
+        return Array.from(nativeTools.values());
+      },
+      async executeTool(...args: unknown[]) {
+        if (args.length < 2) {
+          throw new TypeError(
+            "Failed to execute 'executeTool' on 'ModelContext': 2 arguments required, but only 1 present.",
+          );
+        }
+        const [tool, inputJson] = args;
+        if (!(tool instanceof BlinkRegisteredToolDeprecated)) {
+          throw new TypeError(
+            "Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'RegisteredToolDeprecated'.",
+          );
+        }
+        const coerced = String(inputJson);
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(coerced) as Record<string, unknown>;
+        } catch {
+          throw new DOMException('Failed to parse input arguments', 'UnknownError');
+        }
+        const res = await tool.invokeOneArg(parsed);
+        return typeof res === 'string' ? res : JSON.stringify(res);
+      },
+    };
+
+    // Simulate @mcp-b/global@6.2.0 BrowserMcpServer wrapping nativeMc BEFORE registerTool runs
+    const serverHost = {
+      __isBrowserMcpServer: true,
+      native: nativeMc,
+      async registerTool(def: NativeToolRegistration) {
+        // Exact @mcp-b/global@6.2.0 wrapper pattern: `c = (e, t) => oy(() => s(e, t), t.signal)`
+        const wrappedExecute = (args: Record<string, unknown>, client?: { signal?: AbortSignal }) => {
+          const sig = client!.signal!;
+          sig.throwIfAborted();
+          return def.execute(args, client);
+        };
+        await nativeMc.registerTool({ ...def, execute: wrappedExecute });
+      },
+      getTools: () => nativeMc.getTools(),
+      executeTool: (...args: unknown[]) => nativeMc.executeTool(...args),
+    };
+
+    // installModelContextExecuteToolAdapter must also patch serverHost.native (getTools + registerTool)
+    installModelContextExecuteToolAdapter(serverHost);
+
+    await serverHost.registerTool({
+      name: 'ui_get_view_context',
+      inputSchema: { type: 'object', properties: {} },
+      execute: async (args) => ({ route: '/journal', args }),
+    });
+    await serverHost.registerTool({
+      name: 'ui_navigate',
+      inputSchema: { type: 'object', properties: { path: { type: 'string' } } },
+      execute: async (args) => ({ navigatedTo: args.path }),
+    });
+
+    const tools = await serverHost.getTools();
+    const viewCtxDesc = tools.find((t) => t.name === 'ui_get_view_context')!;
+    const navDesc = tools.find((t) => t.name === 'ui_navigate')!;
+
+    // 1-arg descriptor call: defaults input to {} so Blink never sees 1 argument
+    await expect(serverHost.executeTool(viewCtxDesc)).resolves.toEqual({
+      route: '/journal',
+      args: {},
+    });
+
+    // 2-arg descriptor + jsonString call with descriptor from getTools()
+    await expect(
+      serverHost.executeTool(navDesc, JSON.stringify({ path: '/notebooks' })),
+    ).resolves.toEqual({
+      navigatedTo: '/notebooks',
+    });
+
+    // Cloned descriptor from listTools() still unwraps to authentic RegisteredToolDeprecated via serverHost.native
+    const clonedNavDesc = { name: navDesc.name, inputSchema: navDesc.inputSchema };
+    await expect(
+      serverHost.executeTool(clonedNavDesc, JSON.stringify({ path: '/dashboards' })),
+    ).resolves.toEqual({
+      navigatedTo: '/dashboards',
+    });
+  });
+
+  it('resolves descriptor from getTools() even if host.getTools() is stale or empty, while rejecting unknown plain envelopes, and defaults 1-arg nameless descriptors to {} (WW-279)', async () => {
+    class NativeRegisteredTool {
+      readonly name = 'ui_get_view_context';
+    }
+    const nativeDesc = new NativeRegisteredTool();
+    const listOnlyTool = { name: 'wod_note_list', description: 'List notes' };
+    const calls: unknown[][] = [];
+
+    const host = {
+      getTools: async () => [] as unknown[],
+      listTools: () => [listOnlyTool],
+      executeTool: async (...args: unknown[]) => {
+        calls.push(args);
+        if (args.length < 2) {
+          throw new TypeError(
+            "Failed to execute 'executeTool' on 'ModelContext': 2 arguments required, but only 1 present.",
+          );
+        }
+        return JSON.stringify({ ok: true, arg0: args[0], arg1: args[1] });
+      },
+    };
+
+    installModelContextExecuteToolAdapter(host);
+
+    // Authentic native RegisteredTool instance from prior getTools() resolves without throwing "no registered tool named ..."
+    await expect(host.executeTool(nativeDesc, '{}')).resolves.toMatchObject({ ok: true });
+
+    // Tool present only in listTools() when getTools() returns [] still resolves
+    await expect(host.executeTool('wod_note_list', '{}')).resolves.toMatchObject({ ok: true });
+
+    // Unknown plain call envelope still rejects with "no registered tool named ..."
+    await expect(host.executeTool({ name: 'does_not_exist', arguments: {} })).rejects.toThrow(
+      'no registered tool named "does_not_exist"',
+    );
+
+    // 1-arg nameless descriptor object defaults 2nd arg instead of letting Blink throw "2 arguments required"
+    const opaqueDescriptor = { handle: 'opaque-native-tool' };
+    await expect(host.executeTool(opaqueDescriptor)).resolves.toMatchObject({ ok: true });
+    expect(calls[calls.length - 1]!.length).toBe(2);
+  });
 });
+

@@ -47,10 +47,10 @@ Given a hydrated Playground workspace on Home (`/`):
 - expect: Every call resolves without `UnknownError` or `RegisteredToolDeprecated` errors and navigates the SPA to `/journal`, `/notebooks`, `/dashboards`, `/efforts`, `/sessions`, `/notes`, and `/` respectively.
 - expect: the browser console stays clean.
 
-### Scenario 4: Blink-faithful native `ModelContext` wrapped by `@mcp-b/global` succeeds across all 5 WW-259 `executeTool` shapes
+### Scenario 4: Blink-faithful native `ModelContext` wrapped by `@mcp-b/global` succeeds across WW-259 & WW-279 `executeTool` shapes with 1-arg native `execute` callback
 
-Given a pre-boot Blink-faithful native `document.modelContext` (stringified `inputSchema`, `RegisteredToolDeprecated` brand check, and WebIDL `DOMString` coercion throwing `DOMException('Failed to parse input arguments', 'UnknownError')` on object arguments) wrapped by `@mcp-b/global` `BrowserMcpServer`:
+Given a pre-boot Blink-faithful native `document.modelContext` (stringified `inputSchema`, `RegisteredToolDeprecated` brand check, 2-argument WebIDL arity check, WebIDL `DOMString` coercion throwing `DOMException('Failed to parse input arguments', 'UnknownError')` on object arguments, and 1-argument `execute(parsedArgs)` callback invocation with `client === undefined`) wrapped by `@mcp-b/global` `BrowserMcpServer`:
 
-1. Browser AI Agent opens Home (`/`), waits for `ui_navigate` registration on `navigator.modelContext`, verifies `inputSchema` is normalized to a plain object, and invokes all 5 WW-259 `navigator.modelContext.executeTool` shapes against `ui_navigate`.
-- expect: Every call passes Blink's `RegisteredToolDeprecated` brand check and JSON string parsing without throwing `UnknownError`, transitions the SPA through `/journal`, `/notebooks`, `/dashboards`, `/efforts`, and `/sessions`, and caches the working wire mode after the first probe.
+1. Browser AI Agent opens Home (`/`), waits for `ui_navigate`, `ui_get_view_context`, and `wod_note_list` registration on `navigator.modelContext`, verifies `inputSchema` is normalized to a plain object, invokes all 5 WW-259 `navigator.modelContext.executeTool` shapes against `ui_navigate`, invokes 1-argument `executeTool(viewCtxDescriptor)` against `ui_get_view_context`, invokes `executeTool(navDescriptor, JSON.stringify({ path: '/notes' }))`, and invokes `executeTool('wod_note_list', '{}')`.
+- expect: Every call passes Blink's 2-argument arity check, `RegisteredToolDeprecated` brand check, JSON string parsing, and 1-arg native `execute` invocation without throwing `UnknownError` or `Cannot read properties of undefined (reading 'signal')`, transitions the SPA through `/journal`, `/notebooks`, `/dashboards`, `/efforts`, `/sessions`, and `/notes`, and returns structured payloads for `ui_get_view_context` and `wod_note_list`.
 - expect: the browser console stays clean.

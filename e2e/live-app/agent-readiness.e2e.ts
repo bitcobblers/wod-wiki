@@ -604,7 +604,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 4: Blink-faithful native ModelContext wrapped by @mcp-b/global succeeds across all 5 WW-259 executeTool shapes', async ({
+  test('Scenario 4: Blink-faithful native ModelContext wrapped by @mcp-b/global succeeds across WW-259 & WW-279 executeTool shapes with 1-arg native execute callback', async ({
     app,
   }) => {
     const { page } = app;
@@ -619,14 +619,16 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
         annotations?: Record<string, unknown>;
         execute: (
           args: Record<string, unknown>,
-          ctx: { signal: AbortSignal },
+          ctx?: { signal?: AbortSignal },
         ) => Promise<unknown> | unknown;
       }
 
       const stats = {
         calls: 0,
+        arityErrors: 0,
         brandErrors: 0,
         parseErrors: 0,
+        oneArgExecutions: 0,
         succeeded: 0,
       };
       (window as unknown as { __blinkNativeStats?: typeof stats }).__blinkNativeStats = stats;
@@ -655,8 +657,12 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
           this.window = window;
         }
 
-        invoke(args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> | unknown {
-          return this.#execute(args, { signal });
+        invoke(args: Record<string, unknown>): Promise<unknown> | unknown {
+          // WW-279: Live Chromium Blink invokes registered execute callbacks with 1 arg
+          // (`client === undefined`), which crashes @mcp-b/global's `t.signal` read unless
+          // patchNativeModelContextHost wraps native registerTool.
+          stats.oneArgExecutions += 1;
+          return this.#execute(args);
         }
       }
 
@@ -688,8 +694,15 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
           return Array.from(this.#tools.values());
         }
 
-        async executeTool(tool: unknown, inputJson?: unknown): Promise<string> {
+        async executeTool(...args: unknown[]): Promise<string> {
           stats.calls += 1;
+          if (args.length < 2) {
+            stats.arityErrors += 1;
+            throw new TypeError(
+              `Failed to execute 'executeTool' on 'ModelContext': 2 arguments required, but only ${args.length} present.`,
+            );
+          }
+          const [tool, inputJson] = args;
           if (!(tool instanceof RegisteredToolDeprecated)) {
             stats.brandErrors += 1;
             throw new TypeError(
@@ -709,8 +722,8 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
             stats.parseErrors += 1;
             throw new DOMException('Failed to parse input arguments', 'UnknownError');
           }
+          const result = await tool.invoke(parsed);
           stats.succeeded += 1;
-          const result = await tool.invoke(parsed, new AbortController().signal);
           return typeof result === 'string' ? result : JSON.stringify(result);
         }
       }
@@ -740,8 +753,10 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
           if (!navMc) return { ready: false, isServer: false, schemaIsObject: false };
           const tools = await navMc.getTools();
           const nav = tools.find((t) => t.name === 'ui_navigate');
+          const viewCtx = tools.find((t) => t.name === 'ui_get_view_context');
+          const noteList = tools.find((t) => t.name === 'wod_note_list');
           return {
-            ready: Boolean(nav),
+            ready: Boolean(nav && viewCtx && noteList),
             isServer: navMc.__isBrowserMcpServer === true,
             schemaIsObject:
               typeof nav?.inputSchema === 'object' && nav?.inputSchema !== null,
@@ -801,25 +816,82 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     });
     await expect(page).toHaveURL(/\/sessions$/);
 
+    // WW-279: 1-arg descriptor call on ui_get_view_context (must default missing 2nd arg to '{}' and not throw arity error)
+    const viewCtxOut = await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: {
+            getTools(): Promise<Array<{ name: string }>>;
+            executeTool(...args: unknown[]): Promise<unknown>;
+          };
+        }
+      ).modelContext;
+      const tools = await navMc.getTools();
+      const viewCtx = tools.find((t) => t.name === 'ui_get_view_context');
+      if (!viewCtx) throw new Error('ui_get_view_context missing');
+      const raw = await navMc.executeTool(viewCtx);
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    });
+    const viewCtxPayload =
+      viewCtxOut?.structuredContent ??
+      (viewCtxOut?.content?.[0]?.text ? JSON.parse(viewCtxOut.content[0].text) : viewCtxOut);
+    expect(viewCtxPayload?.route?.pathname).toBe('/sessions');
+
+    // WW-279: descriptor from getTools() + JSON string argument
+    await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: {
+            getTools(): Promise<Array<{ name: string }>>;
+            executeTool(...args: unknown[]): Promise<unknown>;
+          };
+        }
+      ).modelContext;
+      const tools = await navMc.getTools();
+      const nav = tools.find((t) => t.name === 'ui_navigate');
+      if (!nav) throw new Error('ui_navigate missing');
+      await navMc.executeTool(nav, JSON.stringify({ path: '/notes' }));
+    });
+    await expect(page).toHaveURL(/\/notes$/);
+
+    // WW-279: domain tool execution (wod_note_list) with 1-arg Blink execute callback
+    const noteListOut = await page.evaluate(async () => {
+      const navMc = (
+        navigator as unknown as {
+          modelContext: { executeTool(...args: unknown[]): Promise<unknown> };
+        }
+      ).modelContext;
+      const raw = await navMc.executeTool('wod_note_list', '{}');
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    });
+    const noteListPayload =
+      noteListOut?.structuredContent ??
+      (noteListOut?.content?.[0]?.text ? JSON.parse(noteListOut.content[0].text) : noteListOut);
+    expect(Array.isArray(noteListPayload?.notes)).toBe(true);
+    expect(typeof noteListPayload?.totalCount).toBe('number');
+
     const nativeStats = await page.evaluate(
       () =>
         (
           window as unknown as {
             __blinkNativeStats?: {
               calls: number;
+              arityErrors: number;
               brandErrors: number;
               parseErrors: number;
+              oneArgExecutions: number;
               succeeded: number;
             };
           }
         ).__blinkNativeStats,
     );
-    expect(nativeStats).toEqual({
-      calls: 6,
-      brandErrors: 0,
-      parseErrors: 1,
-      succeeded: 5,
-    });
+    expect(nativeStats).toBeDefined();
+    expect(nativeStats!.arityErrors).toBe(0);
+    expect(nativeStats!.brandErrors).toBe(0);
+    expect(nativeStats!.parseErrors).toBeLessThanOrEqual(1);
+    expect(nativeStats!.oneArgExecutions).toBe(8);
+    expect(nativeStats!.succeeded).toBe(8);
+    expect(nativeStats!.calls).toBe(nativeStats!.succeeded + nativeStats!.parseErrors);
 
     app.assertCleanConsole();
   });

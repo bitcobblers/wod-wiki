@@ -7,7 +7,11 @@
  * - Mirrors `document.modelContext` onto `navigator.modelContext` without touching `Navigator.prototype.modelContext`
  */
 
-import { patchNativeModelContextHost, unwrapNativeToolDescriptor } from './patchNativeModelContext';
+import {
+  isKnownNativeToolDescriptor,
+  patchNativeModelContextHost,
+  unwrapNativeToolDescriptor,
+} from './patchNativeModelContext';
 
 const WRAPPED_EXECUTE_TOOL = Symbol('wodWrappedExecuteTool');
 const HOST_CALL_MODES = new WeakMap<object, HostCallMode>();
@@ -23,6 +27,7 @@ type HostCallMode = 'descriptor-object' | 'descriptor-string' | 'name-string' | 
 /** Structural view of the WebMCP ModelContext pieces the adapter touches. */
 interface ExecuteToolHost {
   __isBrowserMcpServer?: boolean;
+  native?: unknown;
   getTools?: () => Promise<unknown[]> | unknown[];
   listTools?: () => Promise<unknown[]> | unknown[];
   executeTool(...args: unknown[]): Promise<unknown>;
@@ -31,7 +36,6 @@ interface ExecuteToolHost {
 
 type ExecuteToolFn = ExecuteToolHost['executeTool'];
 type WrappedExecuteTool = ExecuteToolFn & { [WRAPPED_EXECUTE_TOOL]?: boolean };
-type GetToolsFn = () => Promise<unknown[]>;
 
 /** Normalized representation of any WebMCP/MCP `executeTool` invocation. */
 export interface NormalizedToolCall {
@@ -200,19 +204,46 @@ function normalizeMcpToolResult(raw: unknown): unknown {
   }
 }
 
+function isPlatformToolDescriptor(value: unknown): boolean {
+  if (!isToolDescriptorLike(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto !== Object.prototype && proto !== null;
+}
+
+function findMatchingTool(tools: unknown[], name: string): unknown {
+  const registeredMatch = tools.find((t) => isRegisteredToolLike(t) && t.name === name);
+  if (registeredMatch) return registeredMatch;
+  return tools.find((t) => isToolDescriptorLike(t) && t.name === name);
+}
+
 async function resolveDescriptor(
-  getTools: GetToolsFn,
+  host: ExecuteToolHost,
   name: string | undefined,
   fallback: unknown,
 ): Promise<unknown> {
   if (typeof name === 'string') {
-    const tools = await getTools();
-    const registeredMatch = tools.find((t) => isRegisteredToolLike(t) && t.name === name);
-    if (registeredMatch) return registeredMatch;
-    const looseMatch = tools.find((t) => isToolDescriptorLike(t) && t.name === name);
-    if (looseMatch) return looseMatch;
+    if (typeof host.getTools === 'function') {
+      const tools = await host.getTools();
+      if (Array.isArray(tools)) {
+        const match = findMatchingTool(tools, name);
+        if (match) return match;
+      }
+    }
+    if (typeof host.listTools === 'function') {
+      const tools = await host.listTools();
+      if (Array.isArray(tools)) {
+        const match = findMatchingTool(tools, name);
+        if (match) return match;
+      }
+    }
   }
-  if (isRegisteredToolLike(fallback)) return fallback;
+  if (
+    isRegisteredToolLike(fallback) ||
+    isKnownNativeToolDescriptor(fallback) ||
+    isPlatformToolDescriptor(fallback)
+  ) {
+    return fallback;
+  }
   throw new Error(
     typeof name === 'string'
       ? `executeTool: no registered tool named "${name}"`
@@ -250,6 +281,7 @@ function isInvocationProtocolError(err: unknown): boolean {
   return (
     /failed to parse input arguments/i.test(message) ||
     /parameter\s+\d+\s+is\s+not\s+of\s+type/i.test(message) ||
+    /arguments required/i.test(message) ||
     /invalid input arguments/i.test(message) ||
     /expected.*string/i.test(message) ||
     /inputObject must be an object/i.test(message)
@@ -392,6 +424,41 @@ function createHostMethodProxy(
   return proxy;
 }
 
+async function dispatchNamelessDescriptor(
+  host: ExecuteToolHost,
+  original: ExecuteToolFn,
+  descriptor: unknown,
+): Promise<unknown> {
+  const nativeDescriptor = unwrapNativeToolDescriptor(descriptor, host);
+  const cachedMode = HOST_CALL_MODES.get(host);
+  const modes: Array<'descriptor-string' | 'descriptor-object'> =
+    cachedMode === 'descriptor-object'
+      ? ['descriptor-object', 'descriptor-string']
+      : ['descriptor-string', 'descriptor-object'];
+
+  for (let i = 0; i < modes.length; i += 1) {
+    const mode = modes[i]!;
+    try {
+      const res =
+        mode === 'descriptor-string'
+          ? await original.call(host, nativeDescriptor, '{}')
+          : await original.call(host, descriptor, {});
+      HOST_CALL_MODES.set(host, mode);
+      return res;
+    } catch (err) {
+      const isProtocolErr = isInvocationProtocolError(err);
+      if (mode === cachedMode && isProtocolErr) {
+        HOST_CALL_MODES.delete(host);
+      }
+      if (i === modes.length - 1 || !isProtocolErr) {
+        throw err;
+      }
+    }
+  }
+
+  return original.call(host, descriptor, {});
+}
+
 /**
  * Idempotently adapt `host.executeTool` and `host.callTool` for
  * `BrowserMcpServer` (`(descriptor, object)` or Blink-backed string args),
@@ -410,6 +477,9 @@ export function installModelContextExecuteToolAdapter<T>(mc: T): T {
 
   if (!WRAPPED_PARITY_MIRRORS.has(host)) {
     patchNativeModelContextHost(host);
+    if (host.native) {
+      patchNativeModelContextHost(host.native);
+    }
   }
 
   const original = host.executeTool;
@@ -422,19 +492,16 @@ export function installModelContextExecuteToolAdapter<T>(mc: T): T {
     dispatchExecute = original;
     executeDefined = true;
   } else {
-    const getTools: GetToolsFn = async (): Promise<unknown[]> => {
-      if (typeof host.getTools === 'function') return await host.getTools();
-      if (typeof host.listTools === 'function') return await host.listTools();
-      return [];
-    };
-
     const wrapped: ExecuteToolFn = async (...args: unknown[]): Promise<unknown> => {
       const normalized = parseExecuteToolArgs(args);
       if (!normalized.toolName) {
+        if (args.length === 1 && typeof args[0] === 'object' && args[0] !== null) {
+          return normalizeMcpToolResult(await dispatchNamelessDescriptor(host, original, args[0]));
+        }
         return normalizeMcpToolResult(await original.apply(host, args));
       }
       const descriptor = await resolveDescriptor(
-        getTools,
+        host,
         normalized.toolName,
         normalized.descriptorHint,
       );
