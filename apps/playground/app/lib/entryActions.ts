@@ -26,6 +26,7 @@
 import type { Entry } from './entryMapper'
 import { tagRowSegments } from './entryMapper'
 import { notePath, sessionDetailPath, analyticsExplorerPath } from './routes'
+import { resolveSessionProvenance } from './sessionProvenance'
 
 /** Per-path-segment encoding — slashes stay separators. */
 function encodePath(path: string): string {
@@ -184,4 +185,11 @@ export function entryCanAddToToday(entry: Entry): boolean {
     return true
   }
   return false
+}
+
+/** Source-note provenance backlink (`/note/<noteId>`) for execution rows
+ *  (Results and Segments) that originated from a Note (WW-273). */
+export function entrySourceNoteHref(entry: Entry): string | null {
+  if (entry.kind !== 'result' && entry.kind !== 'segment') return null
+  return resolveSessionProvenance({ noteId: entry.execution?.noteId }).sourceNoteHref
 }

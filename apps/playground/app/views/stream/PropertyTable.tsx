@@ -6,12 +6,12 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowUpRight, ChevronRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, FileText } from 'lucide-react'
 import { TEST_IDS } from '@/lib/testIds'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import type { Entry } from '../../lib/entryMapper'
 import type { StreamGroup } from '../../lib/entryGrouping'
-import { entryOpenHref, entryNotebookHref } from '../../lib/entryActions'
+import { entryOpenHref, entryNotebookHref, entrySourceNoteHref } from '../../lib/entryActions'
 import { entryToPeekTarget } from '../../nav/peekUrl'
 import { effortPath } from '../../lib/routes'
 import {
@@ -156,6 +156,7 @@ export function PropertyTable({
   const renderEntryRow = (entry: Entry) => {
     const notebookHref = entryNotebookHref(entry)
     const openHref = entryOpenHref(entry)
+    const sourceNoteHref = entry.kind === 'result' ? entrySourceNoteHref(entry) : null
     const canPeekRow = Boolean(onPeekRow && entryToPeekTarget(entry, { browseOnly: true }))
     return (
       <tr
@@ -260,6 +261,19 @@ export function PropertyTable({
                       {formatted}
                     </button>
                   )}
+                  {sourceNoteHref && (
+                    <Link
+                      to={sourceNoteHref}
+                      onClick={e => e.stopPropagation()}
+                      onKeyDown={e => e.stopPropagation()}
+                      data-testid={TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK}
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors shrink-0"
+                      title="Open source note"
+                    >
+                      <FileText className="size-3 shrink-0" aria-hidden="true" />
+                      <span>Source Note</span>
+                    </Link>
+                  )}
                   {notebookHref && (
                     <div className="flex items-center gap-1.5 ml-auto" onClick={e => e.stopPropagation()}>
                       <Link
@@ -299,6 +313,7 @@ export function PropertyTable({
     const renderMobileCard = (entry: Entry) => {
       const primaryRaw = primaryField ? primaryField.getValue(entry) : entry.title
       const primaryText = primaryField ? primaryField.formatValue(primaryRaw, entry) : entry.title
+      const sourceNoteHref = entry.kind === 'result' ? entrySourceNoteHref(entry) : null
       const metaParts = secondaryFields
         .map(field => {
           const val = field.getValue(entry)
@@ -308,13 +323,13 @@ export function PropertyTable({
         })
         .filter((item): item is { field: FieldDefinition; formatted: string } => item !== null)
 
-      return (
+      const rowButton = (
         <button
-          key={entry.id}
+          key={sourceNoteHref ? undefined : entry.id}
           type="button"
           onClick={() => handleRowClick(entry)}
-          data-testid={`property-table-row-${entry.id}`}
-          className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+          data-testid={sourceNoteHref ? undefined : `property-table-row-${entry.id}`}
+          className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
         >
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -350,6 +365,27 @@ export function PropertyTable({
           </div>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
+      )
+
+      if (!sourceNoteHref) return rowButton
+
+      return (
+        <div
+          key={entry.id}
+          data-testid={`property-table-row-${entry.id}`}
+          className="flex items-center gap-1 pr-3"
+        >
+          {rowButton}
+          <Link
+            to={sourceNoteHref}
+            data-testid={TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 text-[11px] font-semibold text-primary hover:bg-primary/20 transition-colors"
+            title="Open source note"
+          >
+            <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Note</span>
+          </Link>
+        </div>
       )
     }
 

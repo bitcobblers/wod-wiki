@@ -88,6 +88,7 @@ import {
   civilMonthAdd,
   civilMonthStart,
   inRange,
+  isEmptyRange,
   resolveWindowRange,
   zonedNoon,
   zonedStartOfDay,
@@ -2159,6 +2160,7 @@ export class QueryService {
 
   /** Windowed flat-fact fetch — the projected view over the event store. */
   async getFactsByTimeRange(start: number, end: number): Promise<AnalyticsDataPoint[]> {
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return [];
     const rows = await this.store.getEventsByTimeRange(start, end);
     return rows.flatMap((row) => projectEventToFacts(row));
   }
@@ -2270,15 +2272,17 @@ export class QueryService {
 
     if (resultIds.length + blockIds.length + noteIds.length === 0) {
       const range = parsed.window ? resolveWindowRange(parsed.window, ctx) : (options.range ? options.range : undefined);
-      const eventRows = range
-        ? await this.store.getEventsByTimeRange(range.start, range.end)
-        : await this.store.scanAll();
-      collect(eventRows);
-      if (range && allSessions.length > 0) {
-        for (const s of allSessions) {
-          if (byResult.has(s.id) || !s.sessionDate) continue;
-          if (inRange(zonedNoon(s.sessionDate, ctx.timeZone), range)) {
-            collect(await this.store.getEventsByResult(s.id));
+      if (!isEmptyRange(range)) {
+        const eventRows = range
+          ? await this.store.getEventsByTimeRange(range.start, range.end)
+          : await this.store.scanAll();
+        collect(eventRows);
+        if (range && allSessions.length > 0) {
+          for (const s of allSessions) {
+            if (byResult.has(s.id) || !s.sessionDate) continue;
+            if (inRange(zonedNoon(s.sessionDate, ctx.timeZone), range)) {
+              collect(await this.store.getEventsByResult(s.id));
+            }
           }
         }
       }
@@ -2523,27 +2527,31 @@ export class QueryService {
     let eventRows: EventRecord[] = [];
     if (resultIds.length + blockIds.length + noteIds.length === 0) {
       const range = parsed.window ? resolveWindowRange(parsed.window, ctx) : (options.range ? options.range : undefined);
-      // Complete fetch mirrors run(): bounded windows fetch through
-      // by-timestamp and union by-metric-date candidates over EVERY covered
-      // civil date; an unbounded side (sentinel bounds) scans — the all-store
-      // scan IS the complete fetch. The anchorTs membership filter below
-      // keeps either fetch exact.
-      const boundedRange =
-        range && range.start > 0 && range.end < Number.MAX_SAFE_INTEGER ? range : undefined;
-      if (boundedRange) {
-        eventRows = await this.store.getEventsByTimeRange(boundedRange.start, boundedRange.end);
-        if (this.store.getEventsByMetricDates) {
-          const civilDates = civilDatesCoveredByRange(boundedRange.start, boundedRange.end, ctx.timeZone);
-          if (civilDates.length > 0) {
-            const byDate = await this.store.getEventsByMetricDates(civilDates);
-            if (byDate.length > 0) {
-              const seen = new Set(eventRows.map((r) => r.id));
-              eventRows = [...eventRows, ...byDate.filter((r) => !seen.has(r.id))];
+      if (isEmptyRange(range)) {
+        eventRows = [];
+      } else {
+        // Complete fetch mirrors run(): bounded windows fetch through
+        // by-timestamp and union by-metric-date candidates over EVERY covered
+        // civil date; an unbounded side (sentinel bounds) scans — the all-store
+        // scan IS the complete fetch. The anchorTs membership filter below
+        // keeps either fetch exact.
+        const boundedRange =
+          range && range.start > 0 && range.end < Number.MAX_SAFE_INTEGER ? range : undefined;
+        if (boundedRange) {
+          eventRows = await this.store.getEventsByTimeRange(boundedRange.start, boundedRange.end);
+          if (this.store.getEventsByMetricDates) {
+            const civilDates = civilDatesCoveredByRange(boundedRange.start, boundedRange.end, ctx.timeZone);
+            if (civilDates.length > 0) {
+              const byDate = await this.store.getEventsByMetricDates(civilDates);
+              if (byDate.length > 0) {
+                const seen = new Set(eventRows.map((r) => r.id));
+                eventRows = [...eventRows, ...byDate.filter((r) => !seen.has(r.id))];
+              }
             }
           }
+        } else {
+          eventRows = await this.store.scanAll();
         }
-      } else {
-        eventRows = await this.store.scanAll();
       }
     } else {
       const seen = new Set<string>();
@@ -2919,6 +2927,12 @@ export class QueryService {
     }
     if (parsed.target === 'feed') {
       return this.runFindFeed(parsed, options);
+    }
+    const noteRange = parsed.window
+      ? resolveWindowRange(parsed.window, runContext(options))
+      : options.range;
+    if (isEmptyRange(noteRange)) {
+      return { parsed, notes: [], blocks: [], stages: { selected: 0, matched: 0 } };
     }
     // Domain candidate read: selection (source clauses + the explicit source
     // fence) narrows before the wire's selectedCount; compiled positive
@@ -3724,6 +3738,9 @@ export class QueryService {
     // Resolution uses the one captured execution context (half-open bounds).
     const ctx = runContext(options);
     const range = resolveAggregateRange(parsed, options, ctx);
+    if (isEmptyRange(range)) {
+      return this.aggregateEventRows(parsed, [], options, range);
+    }
     // The store fetch bound is an upper cutoff, not the membership test —
     // pass the resolved end through unchanged (MAX_SAFE_INTEGER for the
     // unbounded side).
@@ -3758,6 +3775,9 @@ export class QueryService {
   ): Promise<QueryResult> {
     const ctx = runContext(options);
     const range = resolveAggregateRange(parsed, options, ctx);
+    if (isEmptyRange(range)) {
+      return this.buildResult([], parsed, options, new Map(), range);
+    }
     const findQuery: ParsedFindQuery = {
       family: 'find',
       raw: parsed.raw,

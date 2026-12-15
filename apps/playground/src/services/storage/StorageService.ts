@@ -25,8 +25,8 @@ import {
   snapshotNoteRevisionIfHasSessionsInTx,
 } from '@bitcobblers/wod-wiki-engine';
 import { parseDocumentSections, validateNoteBlocks, reconcileNoteBlocks, KNOWN_SECTION_WIDGETS, MetricType } from '@bitcobblers/wod-wiki-core';
-import { rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
-import type { DomainDetail, DomainQuery, DomainQueryResult } from '@bitcobblers/wod-wiki-storage';
+import { resolveBoundKeyRange, rowsEqual, userDeletedSeedKey } from '@bitcobblers/wod-wiki-storage';
+import type { BoundKeyRangeResult, DomainDetail, DomainQuery, DomainQueryResult, KeyDTO } from '@bitcobblers/wod-wiki-storage';
 import type { IStorage, IStorageTransaction, StoreName } from './IStorage';
 import { mergeCustomOverridesIntoList } from '@/services/db/mergeCustomOverrides';
 import { NotePersistenceError, type NotePersistenceStorage, type SaveNoteInput } from '../persistence/types';
@@ -49,9 +49,12 @@ function formatLocalDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function makeBoundKeyRange(lower: IDBValidKey, upper: IDBValidKey): IDBKeyRange | undefined {
-  if (typeof IDBKeyRange === 'undefined') return undefined;
-  return IDBKeyRange.bound(lower, upper);
+function makeBoundKeyRange(
+  lower: KeyDTO,
+  upper: KeyDTO,
+  opts?: { lowerOpen?: boolean; upperOpen?: boolean },
+): BoundKeyRangeResult {
+  return resolveBoundKeyRange(lower, upper, opts);
 }
 
 const CATALOG_MUTATION_STORES: StoreName[] = ['field_catalog', 'field_sources', 'field_values'];
@@ -243,9 +246,10 @@ export class StorageService implements NotePersistenceStorage {
 
   /** Indexed primary-key prefix lookup (`notes` store key range). */
   async getNotesByIdPrefix(prefix: string): Promise<Note[]> {
-    const range = makeBoundKeyRange(prefix, `${prefix}\uffff`);
-    if (range) {
-      return this.storage.readonly('notes').getAll(range);
+    const res = makeBoundKeyRange(prefix, `${prefix}\uffff`);
+    if (res.status === 'empty') return [];
+    if (res.status === 'ok') {
+      return this.storage.readonly('notes').getAll(res.range);
     }
     const all = await this.storage.readonly('notes').getAll();
     return all.filter((note) => note.id.startsWith(prefix));
@@ -276,9 +280,12 @@ export class StorageService implements NotePersistenceStorage {
       const dayStart = new Date(y, mo, d, 0, 0, 0, 0).getTime();
       const dayEnd = new Date(y, mo, d, 23, 59, 59, 999).getTime();
       const notesStore = this.storage.readonly('notes');
-      const dated = typeof IDBKeyRange !== 'undefined'
-        ? await notesStore.getAllFromIndex('by-date', IDBKeyRange.bound(dayStart, dayEnd))
-        : await notesStore.getAllFromIndex('by-type', 'journal');
+      const dayRange = makeBoundKeyRange(dayStart, dayEnd);
+      const dated = dayRange.status === 'empty'
+        ? []
+        : dayRange.status === 'ok'
+          ? await notesStore.getAllFromIndex('by-date', dayRange.range)
+          : await notesStore.getAllFromIndex('by-type', 'journal');
       for (const note of dated) {
         if (note.type === 'journal' && note.date !== undefined && note.date >= dayStart && note.date <= dayEnd) {
           ids.add(note.id);
@@ -311,9 +318,12 @@ export class StorageService implements NotePersistenceStorage {
    * the previous full-read.
    */
   async getNotesByDateRange(start: number, end: number, opts?: { endExclusive?: boolean }): Promise<Note[]> {
-    const range = opts?.endExclusive === true
-      ? IDBKeyRange.bound(start, end, false, true)
-      : IDBKeyRange.bound(start, end);
+    const upperOpen = opts?.endExclusive === true;
+    const res = makeBoundKeyRange(start, end, { upperOpen });
+    if (res.status === 'empty') return [];
+    const range = res.status === 'ok'
+      ? res.range
+      : ({ lower: start, upper: end, upperOpen } as unknown as IDBKeyRange);
     const notes = this.storage.readonly('notes');
     const [dated, undated] = await Promise.all([
       notes.getAllFromIndex('by-date', range),
@@ -595,9 +605,10 @@ export class StorageService implements NotePersistenceStorage {
   }
 
   async getPagesByDateRange(startDate: string, endDate: string): Promise<Page[]> {
-    const range = makeBoundKeyRange(startDate, endDate);
-    if (range) {
-      return this.storage.readonly('page').getAllFromIndex('by-date', range);
+    const res = makeBoundKeyRange(startDate, endDate);
+    if (res.status === 'empty') return [];
+    if (res.status === 'ok') {
+      return this.storage.readonly('page').getAllFromIndex('by-date', res.range);
     }
     const all = await this.getAllPages();
     return all.filter((p) => p.date !== undefined && p.date >= startDate && p.date <= endDate);
@@ -1235,8 +1246,12 @@ export class StorageService implements NotePersistenceStorage {
   async getEventsByTimeRange(start: number, end: number): Promise<EventRecord[]> {
     // Inclusive bounds — same >= start && <= end semantics as before, via the
     // by-timestamp index instead of a full-store scan.
-    return this.storage.readonly('events')
-      .getAllFromIndex('by-timestamp', IDBKeyRange.bound(start, end));
+    const res = makeBoundKeyRange(start, end);
+    if (res.status === 'empty') return [];
+    const range = res.status === 'ok'
+      ? res.range
+      : ({ lower: start, upper: end } as unknown as IDBKeyRange);
+    return this.storage.readonly('events').getAllFromIndex('by-timestamp', range);
   }
 
   async getEventsByMetricDates(dates: readonly string[]): Promise<EventRecord[]> {

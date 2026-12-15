@@ -1274,4 +1274,70 @@ describe('WW-036: :note{} N+1-free execution and queryDomain fast path', () => {
     expect(result.placements?.['n-0']).toHaveLength(1);
     expect(result.placements?.['n-1']).toEqual([]);
   });
+
+  it('WW-274: short-circuits empty/inverted date windows (last 0w, last 0d, inverted from/to) without calling getEventsByTimeRange', async () => {
+    let rangeCalls = 0;
+    const strictStore: EventStore = {
+      getEventsByTimeRange: async (start, end) => {
+        rangeCalls += 1;
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
+          throw new DOMException("Failed to execute 'bound' on 'IDBKeyRange': The lower key is greater than the upper key.", 'DataError');
+        }
+        return FACTS;
+      },
+      getEventsByResult: async () => [],
+      getEventsForNote: async () => [],
+      getEventsByContent: async () => [],
+      scanAll: async () => FACTS,
+      appendEvents: async () => {},
+      finalizeSummaries: async () => {},
+      deleteEvents: async () => {},
+    };
+    const svc = new QueryService({
+      eventStore: strictStore,
+      noteStore: {
+        getAllNotes: async () => [
+          {
+            id: 'n-1',
+            title: 'Fran',
+            rawContent: '',
+            sourceRevision: 1,
+            blocks: {},
+            date: day0,
+            createdAt: day0,
+          },
+        ],
+        getNoteIdsForTag: async () => new Set(),
+        getNoteTagLabels: async () => [],
+      },
+    });
+
+    expect(await svc.getFactsByTimeRange(200, 100)).toEqual([]);
+    const aggZeroW = await svc.runQuery('sum:totalVolume{} last 0w');
+    expect(aggZeroW.error).toBeUndefined();
+    expect(aggZeroW.series).toEqual([]);
+
+    const aggZeroD = await svc.runQuery('sum:totalVolume{} last 0d');
+    expect(aggZeroD.error).toBeUndefined();
+    expect(aggZeroD.series).toEqual([]);
+
+    const aggInverted = await svc.runQuery('sum:totalVolume{} from 2026-05-10 to 2026-05-01');
+    expect(aggInverted.error).toBeUndefined();
+    expect(aggInverted.series).toEqual([]);
+
+    const findSession = await svc.runQuery(':session{} last 0w');
+    expect(findSession.error).toBeUndefined();
+    expect(findSession.find?.runs ?? []).toEqual([]);
+
+    const findSegment = await svc.runQuery(':segment{} last 0w');
+    expect(findSegment.error).toBeUndefined();
+    expect(findSegment.find?.table?.rows ?? []).toEqual([]);
+
+    const countNote = await svc.runQuery('count:note{} last 0w');
+    expect(countNote.error).toBeUndefined();
+    expect(countNote.series).toEqual([]);
+
+    expect(rangeCalls).toBe(0);
+  });
 });
+

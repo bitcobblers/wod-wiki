@@ -129,3 +129,53 @@ export function keyInRange(key: KeyDTO, range: RangeDTO): boolean {
   }
   return true;
 }
+
+export type BoundKeyRangeResult =
+  | { status: 'ok'; range: IDBKeyRange }
+  | { status: 'empty' }
+  | { status: 'unavailable' };
+
+function hasNonFiniteKeyPart(key: KeyDTO): boolean {
+  if (Array.isArray(key)) {
+    return key.some((part) => hasNonFiniteKeyPart(part));
+  }
+  return typeof key === 'number' && !Number.isFinite(key);
+}
+
+/**
+ * True when `[lower, upper]` (respecting open flags) represents an empty or
+ * invalid IndexedDB bound (non-finite numeric component, `lower > upper`, or
+ * `lower === upper` with either bound open).
+ */
+export function isEmptyKeyBound(
+  lower: KeyDTO,
+  upper: KeyDTO,
+  lowerOpen = false,
+  upperOpen = false,
+): boolean {
+  if (hasNonFiniteKeyPart(lower) || hasNonFiniteKeyPart(upper)) return true;
+  const cmp = compareKeys(lower, upper);
+  return cmp > 0 || (cmp === 0 && (lowerOpen || upperOpen));
+}
+
+/**
+ * Construct a real `IDBKeyRange.bound(lower, upper, lowerOpen, upperOpen)`
+ * without throwing `DataError` on empty/inverted bounds, while distinguishing
+ * an empty window (`'empty'`) from a non-IDB runtime (`'unavailable'`).
+ */
+export function resolveBoundKeyRange(
+  lower: KeyDTO,
+  upper: KeyDTO,
+  opts?: { lowerOpen?: boolean; upperOpen?: boolean },
+): BoundKeyRangeResult {
+  const lowerOpen = Boolean(opts?.lowerOpen);
+  const upperOpen = Boolean(opts?.upperOpen);
+  if (isEmptyKeyBound(lower, upper, lowerOpen, upperOpen)) {
+    return { status: 'empty' };
+  }
+  if (typeof IDBKeyRange === 'undefined') {
+    return { status: 'unavailable' };
+  }
+  return { status: 'ok', range: IDBKeyRange.bound(lower, upper, lowerOpen, upperOpen) };
+}
+

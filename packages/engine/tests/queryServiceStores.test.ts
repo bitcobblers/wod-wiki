@@ -225,4 +225,55 @@ describe('buildQueryServiceStoresFromStorage — bulk relation batching (WW-036)
     const efforts = await stores.effortStore!.getAllEfforts();
     expect(efforts.find((e) => e.slug === 'qa-cascade-effort')).toBeUndefined();
   });
+
+  it('WW-274: getEventsByTimeRange short-circuits inverted and non-finite bounds without calling IDBKeyRange.bound', async () => {
+    const client = createClient({ url: ':memory:' });
+    const storage = new SqlStorage(libsqlDatabase(client));
+
+    const prevKeyRange = (globalThis as { IDBKeyRange?: unknown }).IDBKeyRange;
+    (globalThis as { IDBKeyRange?: unknown }).IDBKeyRange = {
+      bound(lower: number, upper: number) {
+        if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower > upper) {
+          throw new DOMException(
+            "Failed to execute 'bound' on 'IDBKeyRange': The lower key is greater than the upper key.",
+            'DataError',
+          );
+        }
+        return { lower, upper, lowerOpen: false, upperOpen: false };
+      },
+    };
+
+    try {
+      let indexReads = 0;
+      const instrumented = {
+        readonly: (storeName: string) => {
+          const inner = storage.readonly(storeName as never);
+          if (storeName !== 'events') return inner;
+          return {
+            ...inner,
+            getAllFromIndex: (index: string, query?: unknown, count?: number) => {
+              indexReads += 1;
+              return inner.getAllFromIndex(index, query as never, count);
+            },
+          };
+        },
+        readwrite: storage.readwrite.bind(storage),
+        transaction: storage.transaction.bind(storage),
+        wipe: storage.wipe.bind(storage),
+        close: storage.close.bind(storage),
+      };
+
+      const stores = buildQueryServiceStoresFromStorage(instrumented as never, { coalesce: false });
+      await expect(stores.eventStore!.getEventsByTimeRange(200, 100)).resolves.toEqual([]);
+      await expect(stores.eventStore!.getEventsByTimeRange(Number.NaN, 100)).resolves.toEqual([]);
+      await expect(stores.eventStore!.getEventsByTimeRange(100, Number.POSITIVE_INFINITY)).resolves.toEqual([]);
+      expect(indexReads).toBe(0);
+    } finally {
+      if (prevKeyRange === undefined) {
+        delete (globalThis as { IDBKeyRange?: unknown }).IDBKeyRange;
+      } else {
+        (globalThis as { IDBKeyRange?: unknown }).IDBKeyRange = prevKeyRange;
+      }
+    }
+  });
 });

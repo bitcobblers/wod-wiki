@@ -23,7 +23,7 @@ import {
 } from '@bitcobblers/wod-wiki-ui/primitives'
 import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
-import { entryOpenHref, entryCompareHref, entryCanAddToToday, entryNotebookHref } from '../../lib/entryActions'
+import { entryOpenHref, entryCompareHref, entryCanAddToToday, entryNotebookHref, entrySourceNoteHref } from '../../lib/entryActions'
 import { entryCanRun } from '../../lib/entryRun'
 import { effortPath } from '../../lib/routes'
 
@@ -308,6 +308,22 @@ export function LibraryRow({
               {entry.sessionCount} run{entry.sessionCount === 1 ? '' : 's'}
             </span>
           )}
+          {entry.kind === 'result' && (() => {
+            const sourceNoteHref = entrySourceNoteHref(entry)
+            return sourceNoteHref ? (
+              <Link
+                to={sourceNoteHref}
+                onClick={e => e.stopPropagation()}
+                onKeyDown={e => e.stopPropagation()}
+                data-testid={TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK}
+                className="relative z-10 inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide text-primary bg-primary/10 hover:bg-primary/20 border border-primary/25 rounded-full px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 transition-colors shrink-0"
+                title="Open source note"
+              >
+                <FileTextIcon className="size-3 shrink-0" aria-hidden="true" />
+                <span>Source Note</span>
+              </Link>
+            ) : null
+          })()}
           {entry.kind === 'result' && entry.execution?.rpe != null && (
             <span className="text-[11px] font-mono font-semibold tabular-nums rounded-full border border-border bg-muted/60 px-2 py-0.5 text-foreground">
               RPE {entry.execution.rpe}/10
@@ -484,6 +500,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
   const isPublishing = Boolean(publishing || publishAction.pending)
   const compareHref = entryCompareHref(entry)
   const notebookHref = entryNotebookHref(entry)
+  const sourceNoteHref = entry.kind === 'result' ? entrySourceNoteHref(entry) : null
   const canAdd = entryCanAddToToday(entry) && !!onAddToToday
   const canRun = entryCanRun(entry) && !!onRunStart
   // Notes can be promoted (N:M) into any user-owned notebook they aren't already in (WW-146).
@@ -519,6 +536,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
   const hasOverflowActions =
     !hasPrimaryOpen
     || !!notebookHref
+    || !!sourceNoteHref
     || (canRun && hasCloneRemote)
     || canAdd
     || !!compareHref
@@ -604,6 +622,15 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
                 >
                   <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
                   <span>{notebookHref ? 'Details' : 'Open'}</span>
+                </MenuItem>
+              )}
+              {sourceNoteHref && (
+                <MenuItem
+                  value="source-note"
+                  onClick={() => navigate(sourceNoteHref)}
+                >
+                  <FileTextIcon className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Open Source Note</span>
                 </MenuItem>
               )}
               {notebookHref && (

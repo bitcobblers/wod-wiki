@@ -582,5 +582,62 @@ describe('LibraryRow — field projection adaptation', () => {
     })
     expect(calls).toBe(1)
   })
+
+  it('WW-273: renders stop-propagated /note/<id> source-note backlink for result entries with execution.noteId', () => {
+    const resultEntry: Entry = {
+      id: 'res-fran-1',
+      kind: 'result',
+      sourceNotebook: 'results',
+      sourceNote: 'res-fran-1',
+      title: 'KB Fran Benchmark',
+      date: '2026-10-24',
+      execution: {
+        resultId: 'res-fran-1',
+        noteId: 'note-fran',
+        timestamp: 1700000000000,
+        outputType: 'result',
+      },
+    }
+
+    render(
+      <MemoryRouter>
+        <LibraryRow entry={resultEntry} />
+      </MemoryRouter>,
+    )
+
+    const sourceLink = screen.getByTestId(TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK)
+    expect(sourceLink.getAttribute('href')).toBe('/note/note-fran')
+
+    let stopped = false
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    event.stopPropagation = () => { stopped = true }
+    sourceLink.dispatchEvent(event)
+    expect(stopped).toBe(true)
+  })
+
+  it('WW-273: omits source-note backlink when result entry has no execution.noteId', () => {
+    const adHocResult: Entry = {
+      id: 'res-adhoc-1',
+      kind: 'result',
+      sourceNotebook: 'results',
+      sourceNote: 'res-adhoc-1',
+      title: 'Quick Timer',
+      date: '2026-10-24',
+      execution: {
+        resultId: 'res-adhoc-1',
+        noteId: '',
+        timestamp: 1700000000000,
+        outputType: 'result',
+      },
+    }
+
+    render(
+      <MemoryRouter>
+        <LibraryRow entry={adHocResult} />
+      </MemoryRouter>,
+    )
+
+    expect(screen.queryByTestId(TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK)).toBeNull()
+  })
 })
 
