@@ -671,4 +671,38 @@ describe('CreateJournalNoteDialog unified wizard', () => {
       `# ${expectedTitle}\n\n\`\`\`time\n${updatedBody}\n\`\`\``,
     )
   })
+
+  it('WW-281: excludes hidden/read-only system notebooks (Custom, Defaults, Guides) and feed notebooks from Place in', async () => {
+    spyOn(NotebookServiceModule.notebookService, 'getAll').mockImplementation(async () => [
+      { id: 'notebook/custom', notebookId: 'notebook/custom', slug: 'custom', name: 'Custom', icon: 'C', origin: 'user', createdAt: 1, updatedAt: 1 },
+      { id: 'notebook/defaults', notebookId: 'notebook/defaults', slug: 'defaults', name: 'Defaults', icon: 'D', origin: 'default', createdAt: 1, updatedAt: 1 },
+      { id: 'notebook/guides', notebookId: 'notebook/guides', slug: 'guides', name: 'Guides', icon: 'G', origin: 'default', createdAt: 1, updatedAt: 1 },
+      { id: 'notebook/journal', notebookId: 'notebook/journal', slug: 'journal', name: 'Journal', icon: 'J', origin: 'default', createdAt: 1, updatedAt: 1 },
+      { id: 'notebook/crossfit-girls', notebookId: 'notebook/crossfit-girls', slug: 'crossfit-girls', name: 'CrossFit Girls', icon: '🏋️', origin: 'feed', createdAt: 1, updatedAt: 1 },
+      { id: 'notebook/strength', notebookId: 'notebook/strength', slug: 'strength', name: 'Strength', icon: '🏋️', origin: 'user', createdAt: 1, updatedAt: 1 },
+    ] as unknown as Notebook[])
+
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog
+          open={true}
+          onOpenChange={() => {}}
+          defaultKind="note"
+          defaultDate="2026-12-15"
+        />
+      </MemoryRouter>,
+    )
+
+    const select = screen.getByTestId('journal-create-target-notebook') as HTMLSelectElement
+    await waitFor(() => {
+      const values = Array.from(select.options).map(o => o.value)
+      expect(values).toContain('notebook/strength')
+    })
+
+    const optionValues = Array.from(select.options).map(o => o.value)
+    const optionLabels = Array.from(select.options).map(o => o.textContent?.trim())
+    expect(optionValues).toEqual(['notebook/journal', '', 'notebook/strength'])
+    expect(optionLabels).toEqual(['Journal (default)', 'Unfiled (no notebook)', '🏋️ Strength'])
+  })
 })
+

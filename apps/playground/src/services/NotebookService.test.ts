@@ -4,6 +4,7 @@ import { StorageService } from './storage/StorageService';
 import { InMemoryStorage } from './storage/InMemoryStorage';
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
 import type { Note } from '@bitcobblers/wod-wiki-core';
+import { localCivilDateKey } from '@bitcobblers/wod-wiki-engine';
 
 describe('NotebookService (notes-store backed)', () => {
     let service: NotebookService;
@@ -38,6 +39,35 @@ describe('NotebookService (notes-store backed)', () => {
 
         // Read-only defaults rejects user note moves
         await expect(service.moveNote(starters[0]!.id, DEFAULTS_NOTEBOOK_ID)).rejects.toThrow(/read-only/);
+    });
+
+    it('places seeded starter note on today civil date page and indexes it for /day/:date and calendar dots without duplicates (WW-278)', async () => {
+        await service.ensureNotebooks();
+
+        const starters = await service.listNotes(CUSTOM_NOTEBOOK_ID);
+        expect(starters).toHaveLength(1);
+        const starter = starters[0]!;
+        expect(starter.type).toBe('note');
+        expect(starter.date).toBe(starter.createdAt);
+
+        const todayKey = localCivilDateKey(starter.createdAt);
+        const page = await store.getPageByDate(todayKey);
+        expect(page).toBeDefined();
+        const placements = await store.getPageNotes(page!.id);
+        expect(placements.map((p) => p.noteId)).toEqual([starter.id]);
+
+        const dayIds = await store.getNoteIdsForJournalDate(todayKey);
+        expect(dayIds).toContain(starter.id);
+
+        const entryDates = await store.getJournalEntryDates();
+        expect(entryDates.has(todayKey)).toBe(true);
+
+        // Idempotency: a second ensureNotebooks call must not duplicate page or page_notes rows
+        await service.ensureNotebooks();
+        const pagesAfter = await store.getPagesByDateRange(todayKey, todayKey);
+        expect(pagesAfter).toHaveLength(1);
+        const placementsAfter = await store.getPageNotes(page!.id);
+        expect(placementsAfter).toHaveLength(1);
     });
 
     it('migrates retired template notes into custom as ordinary notes', async () => {

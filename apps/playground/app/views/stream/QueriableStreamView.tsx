@@ -52,6 +52,7 @@ import {
 import {
   BUILTIN_NOTEBOOKS,
   isSystemReadOnlyNotebook,
+  isUserVisibleNotebookTarget,
   type NotebookCapabilities,
   type NotebookId,
   type ScopedPropertyOverride,
@@ -1134,7 +1135,7 @@ export function QueriableStreamView({
       if (cancelled) return
       setMoveNotebookTargets(all
         .filter(nb => nb.origin === 'user' || nb.origin === 'default')
-        .filter(nb => nb.slug !== 'playground' && !isSystemReadOnlyNotebook(nb.notebookId) && !isSystemReadOnlyNotebook(nb.slug))
+        .filter(nb => nb.slug !== 'playground' && isUserVisibleNotebookTarget(nb.notebookId) && isUserVisibleNotebookTarget(nb.slug))
         .map(nb => ({ id: nb.notebookId, name: nb.name, icon: nb.icon })))
     }).catch(() => undefined)
     return () => {

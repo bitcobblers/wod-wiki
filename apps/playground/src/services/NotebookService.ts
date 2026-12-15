@@ -29,6 +29,7 @@ import {
     deleteUserNotebook,
     extractNotebookLandingBody,
     getNoteNotebooks as engineGetNoteNotebooks,
+    localCivilDateKey,
     makeNotebookLinkId,
     notebooksOfItem,
     parseNotebookLandingMeta,
@@ -510,7 +511,7 @@ export class NotebookService {
             // native IndexedDB never auto-commits across WebCrypto microtasks.
             const starterId = await seedNoteId('onboarding/my-workout');
             await this.store.withTransaction(
-                ['notes', 'block_revisions', 'note_revisions', 'sessions', 'block_index', 'block_efforts', 'block_equipment', 'efforts', 'equipment', 'notebook_links', 'meta'],
+                ['notes', 'block_revisions', 'note_revisions', 'sessions', 'block_index', 'block_efforts', 'block_equipment', 'efforts', 'equipment', 'notebook_links', 'page', 'page_notes', 'meta'],
                 async (scoped) => {
                     const [customLanding, templateNotes, seededMeta] = await Promise.all([
                         scoped.getNote(CUSTOM_NOTEBOOK_ID),
@@ -554,7 +555,7 @@ export class NotebookService {
                             blocks: reconcileNoteBlocks(rawContent, { sourceRevision: 1 }),
                             expectedSourceRevision: 0,
                             createdAt: now,
-                            metadata: { title: 'My Workout', type: 'note' },
+                            metadata: { title: 'My Workout', type: 'note', targetDate: now },
                         });
                         const memberships: NotebookId[] = ['notebook/journal', CUSTOM_NOTEBOOK_ID];
                         await scoped.saveNote({
@@ -576,6 +577,13 @@ export class NotebookService {
                             );
                         } catch {
                             // Optional store on minimal mocks
+                        }
+                        try {
+                            const todayKey = localCivilDateKey(now);
+                            const page = await scoped.getOrCreatePageForDate(todayKey);
+                            await scoped.addNoteToPage(starterId, page.id);
+                        } catch {
+                            // Optional stores (`page`/`page_notes`) on minimal mocks
                         }
                     }
                     await scoped.storage.readwrite('meta').put({ key: 'onboarding:starterSeeded', value: true });
