@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_NOTEBOOKS,
   EDITABLE_BUILTIN_NOTEBOOK_SLUGS,
+  HIDDEN_SYSTEM_NOTEBOOK_SLUGS,
   PROPERTY_NOTE_KINDS,
   SYSTEM_CONTENT_NOTE_KINDS,
   derivePublicationStatusLabel,
@@ -16,6 +17,9 @@ import {
   isSystemNoteKind,
   isSystemReadOnlyNotebook,
   isUserStreamNoteKind,
+  isUserVisibleNotebookTarget,
+  projectPromotionNotebookRows,
+  projectWritableNotebookTargets,
   resolveNoteOwnership,
   resolveNotebookName,
   type Note,
@@ -432,5 +436,83 @@ describe('Note authorship, retention & publication helpers', () => {
     expect(resolveNotebookName('benchmarks', 'Hero WODs')).toBe('Hero WODs');
     expect(resolveNotebookName('notebook/benchmarks', '   ')).toBe('benchmarks');
     expect(resolveNotebookName('benchmarks', undefined)).toBe('benchmarks');
+  });
+
+  it('WW-277: excludes all hidden system notebooks from promotion rows and writable notebook targets', () => {
+    const now = 1_700_000_000_000;
+    const makeLanding = (
+      slug: string,
+      overrides: Partial<Note> = {},
+    ): Note => ({
+      id: `notebook/${slug}`,
+      title: slug.charAt(0).toUpperCase() + slug.slice(1),
+      rawContent: `# ${slug}\n`,
+      sourceRevision: 1,
+      blocks: {},
+      type: 'note',
+      notebookId: `notebook/${slug}`,
+      notebookIds: [`notebook/${slug}`],
+      seedOrigin: 'user',
+      createdAt: now,
+      ...overrides,
+    });
+
+    for (const slug of HIDDEN_SYSTEM_NOTEBOOK_SLUGS) {
+      expect(isUserVisibleNotebookTarget(slug)).toBe(false);
+      expect(isUserVisibleNotebookTarget(`notebook/${slug}`)).toBe(false);
+    }
+    expect(isUserVisibleNotebookTarget('journal')).toBe(true);
+    expect(isUserVisibleNotebookTarget('notebook/journal')).toBe(true);
+    expect(isUserVisibleNotebookTarget('playground')).toBe(true);
+    expect(isUserVisibleNotebookTarget('notebook/barbell-club')).toBe(true);
+
+    // Core invariant remains untouched: notebook/custom is not non-publishable at the core ownership layer
+    expect(isNonPublishableNotebook('notebook/custom')).toBe(false);
+
+    const hiddenLandings = HIDDEN_SYSTEM_NOTEBOOK_SLUGS.map((slug) => makeLanding(slug));
+    const userLanding = makeLanding('barbell-club', { title: 'Barbell Club', public: true });
+    const feedLanding = makeLanding('crossfit-girls', {
+      title: 'CrossFit Girls',
+      seedOrigin: 'seed',
+      feedOrigin: 'feed',
+    });
+
+    const allNotes: Note[] = [...hiddenLandings, userLanding, feedLanding];
+    const linkedIds = [
+      'notebook/journal' as const,
+      ...HIDDEN_SYSTEM_NOTEBOOK_SLUGS.map((slug) => `notebook/${slug}` as const),
+      'notebook/playground' as const,
+      'notebook/barbell-club' as const,
+    ];
+
+    const promotionRows = projectPromotionNotebookRows(allNotes, linkedIds);
+    expect(promotionRows).toEqual([
+      {
+        id: 'notebook/barbell-club',
+        slug: 'barbell-club',
+        title: 'Barbell Club',
+        isPublic: true,
+        canPublish: true,
+      },
+      {
+        id: 'notebook/playground',
+        slug: 'playground',
+        title: 'Playground',
+        isPublic: false,
+        canPublish: true,
+      },
+    ]);
+    for (const slug of HIDDEN_SYSTEM_NOTEBOOK_SLUGS) {
+      expect(promotionRows.some((row) => row.id === `notebook/${slug}`)).toBe(false);
+    }
+
+    const writableTargets = projectWritableNotebookTargets(allNotes);
+    expect(writableTargets).toEqual([
+      { id: 'notebook/journal', slug: 'journal', name: 'Journal' },
+      { id: 'notebook/barbell-club', slug: 'barbell-club', name: 'Barbell Club' },
+    ]);
+    for (const slug of HIDDEN_SYSTEM_NOTEBOOK_SLUGS) {
+      expect(writableTargets.some((target) => target.id === `notebook/${slug}`)).toBe(false);
+    }
   });
 });

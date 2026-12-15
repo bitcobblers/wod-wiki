@@ -14,14 +14,14 @@ import { X } from 'lucide-react';
 import {
   derivePublicationStatusLabel,
   isNonPublishableNotebook,
-  isNotebookLanding,
-  isPublishableNotebookLanding,
-  isSystemReadOnlyNotebook,
+  isUserVisibleNotebookTarget,
   notebookSlugFromId,
+  projectPromotionNotebookRows,
   toNotebookId,
   type Note,
   type NotebookId,
   type NoteOwnershipInput,
+  type PromotionNotebookRow,
   type PublicationVisibilitySummary,
   type Session,
 } from '@bitcobblers/wod-wiki-core';
@@ -77,15 +77,6 @@ export interface NotePromotionSheetProps {
   onForked?: (forked: Note) => void;
 }
 
-interface UserNotebookRow {
-  id: NotebookId;
-  slug: string;
-  title: string;
-  isPublic: boolean;
-  canPublish: boolean;
-}
-
-
 export function NotePromotionSheet({
   open,
   onOpenChange,
@@ -105,7 +96,7 @@ export function NotePromotionSheet({
 }: NotePromotionSheetProps) {
   const inRouter = useInRouterContext();
   const navigate = useNavigate();
-  const [userNotebooks, setUserNotebooks] = useState<UserNotebookRow[]>([]);
+  const [userNotebooks, setUserNotebooks] = useState<PromotionNotebookRow[]>([]);
   const [writableForkTargets, setWritableForkTargets] = useState<WritableNotebookTarget[]>([]);
   const [forkTargetNotebookId, setForkTargetNotebookId] = useState<string>('notebook/journal');
   const [forking, setForking] = useState(false);
@@ -156,41 +147,7 @@ export function NotePromotionSheet({
       );
       setProvenance(nextProvenance);
 
-      const landingById = new Map<NotebookId, Note>();
-      const byId = new Map<NotebookId, UserNotebookRow>();
-      for (const n of allNotes) {
-        if (isNotebookLanding(n)) {
-          landingById.set(toNotebookId(n.id), n);
-        }
-        if (isPublishableNotebookLanding(n)) {
-          const nbId = toNotebookId(n.id);
-          byId.set(nbId, {
-            id: nbId,
-            slug: notebookSlugFromId(nbId),
-            title: n.title || notebookSlugFromId(nbId),
-            isPublic: n.public === true,
-            canPublish: true,
-          });
-        }
-      }
-      // Include every linked non-Journal user notebook (including `notebook/custom`
-      // and `notebook/playground`) so the sheet's membership list always matches
-      // the note's actual `notebookIds` and allows viewing/removing membership.
-      for (const linked of currentLinks) {
-        if (linked === 'notebook/journal' || isSystemReadOnlyNotebook(linked)) continue;
-        if (!byId.has(linked)) {
-          const landing = landingById.get(linked);
-          const slug = notebookSlugFromId(linked);
-          byId.set(linked, {
-            id: linked,
-            slug,
-            title: landing?.title || (slug.charAt(0).toUpperCase() + slug.slice(1)),
-            isPublic: landing?.public === true,
-            canPublish: !isNonPublishableNotebook(linked),
-          });
-        }
-      }
-      setUserNotebooks([...byId.values()]);
+      setUserNotebooks(projectPromotionNotebookRows(allNotes, currentLinks));
       setLinkedIds(currentLinks);
       setHydrated(true);
     } catch (err) {
@@ -214,7 +171,9 @@ export function NotePromotionSheet({
   const activeUserNotebooks = userNotebooks.filter((nb) => linkedIds.includes(nb.id));
   const primaryUserNotebook =
     activeUserNotebooks[0] ??
-    (summary.notebookId && !isNonPublishableNotebook(summary.notebookId)
+    (summary.notebookId &&
+    isUserVisibleNotebookTarget(summary.notebookId) &&
+    !isNonPublishableNotebook(summary.notebookId)
       ? {
           id: toNotebookId(summary.notebookId),
           slug: notebookSlugFromId(summary.notebookId),

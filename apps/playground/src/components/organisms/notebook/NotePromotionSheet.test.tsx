@@ -172,18 +172,18 @@ describe('NotePromotionSheet', () => {
     await storage.close();
   });
 
-  it('lists existing notebook/custom membership in the sheet and allows removing it', async () => {
+  it('WW-215: lists active user notebook membership in the sheet and detaches cleanly via explicit Remove button', async () => {
     const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
     const now = Date.now();
     await storage.readwrite('notes').put({
-      id: 'notebook/custom',
-      title: 'Custom',
-      rawContent: '# Custom',
+      id: 'notebook/barbell-club',
+      title: 'Barbell Club',
+      rawContent: '# Barbell Club',
       sourceRevision: 1,
       blocks: {},
       type: 'note',
-      notebookId: 'notebook/custom',
-      notebookIds: ['notebook/custom'],
+      notebookId: 'notebook/barbell-club',
+      notebookIds: ['notebook/barbell-club'],
       seedOrigin: 'user',
       createdAt: now,
     });
@@ -200,14 +200,14 @@ describe('NotePromotionSheet', () => {
       createdAt: now,
     });
     await storage.readwrite('notes').put({
-      id: 'note-with-custom',
-      title: 'My Custom Note',
-      rawContent: '# My Custom Note',
+      id: 'note-with-memberships',
+      title: 'My Barbell Note',
+      rawContent: '# My Barbell Note',
       sourceRevision: 1,
       blocks: {},
       type: 'journal',
       notebookId: 'notebook/qa-kettlebell',
-      notebookIds: ['notebook/qa-kettlebell', 'notebook/custom'],
+      notebookIds: ['notebook/qa-kettlebell', 'notebook/barbell-club'],
       seedOrigin: 'user',
       createdAt: now,
     });
@@ -215,41 +215,172 @@ describe('NotePromotionSheet', () => {
     render(
       <MemoryRouter>
         <PublicationPill
-          noteId="note-with-custom"
+          noteId="note-with-memberships"
           storageOverride={storage}
         />
       </MemoryRouter>,
     );
 
     fireEvent.click(screen.getByTestId('publication-pill'));
-    const customRow = await waitFor(() => screen.getByTestId('promotion-notebook-chip-notebook/custom'));
-    expect(customRow.textContent).toContain('Custom');
-    expect(customRow.textContent).toContain('Private');
-    // WW-128: notebook/custom is now publishable (public toggle available) and clicking the row removes membership.
-    expect(customRow.querySelector('input[type="checkbox"]')).not.toBeNull();
+    const barbellRow = await waitFor(() => screen.getByTestId('promotion-notebook-chip-notebook/barbell-club'));
+    expect(barbellRow.textContent).toContain('Barbell Club');
+    expect(barbellRow.textContent).toContain('Private');
+    expect(barbellRow.querySelector('input[type="checkbox"]')).not.toBeNull();
 
-    const toggleBtn = customRow.querySelector('button[role="checkbox"]')!;
+    const toggleBtn = barbellRow.querySelector('button[role="checkbox"]')!;
     expect(toggleBtn).not.toBeNull();
     expect(toggleBtn.getAttribute('aria-checked')).toBe('true');
 
     // WW-215: explicit Remove button is rendered on member rows and detaches cleanly.
-    const removeBtn = screen.getByTestId(`${TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX}custom`);
+    const removeBtn = screen.getByTestId(`${TEST_IDS.PROMOTION_NOTEBOOK_REMOVE_PREFIX}barbell-club`);
     expect(removeBtn.textContent).toContain('Remove');
     fireEvent.click(removeBtn);
     await waitFor(async () => {
-      const updated = await storage.readonly('notes').get('note-with-custom');
-      expect(updated?.notebookIds ?? []).not.toContain('notebook/custom');
+      const updated = await storage.readonly('notes').get('note-with-memberships');
+      expect(updated?.notebookIds ?? []).not.toContain('notebook/barbell-club');
       expect(updated?.notebookIds ?? []).toContain('notebook/qa-kettlebell');
     });
 
     // After removal, row flips back to unchecked + Promote affordance
     await waitFor(() => {
-      const updatedRow = screen.getByTestId('promotion-notebook-chip-notebook/custom');
+      const updatedRow = screen.getByTestId('promotion-notebook-chip-notebook/barbell-club');
       expect(updatedRow.querySelector('button[role="checkbox"]')?.getAttribute('aria-checked')).toBe('false');
-      expect(screen.getByTestId('promotion-notebook-promote-custom')).toBeDefined();
+      expect(screen.getByTestId('promotion-notebook-promote-barbell-club')).toBeDefined();
     });
 
     await storage.close();
+  });
+
+  it('WW-277: hides hidden system notebooks (custom, defaults, guides) from promotion rows, primary fallback, and read-only fork picker', async () => {
+    const storage = new SqlStorage(libsqlDatabase(createClient({ url: ':memory:' })));
+    const now = Date.now();
+    await storage.transaction(['notes'], 'readwrite', async (tx) => {
+      const store = tx.readwrite('notes');
+      for (const [slug, title] of [
+        ['custom', 'Custom'],
+        ['defaults', 'Defaults'],
+        ['guides', 'Guides'],
+        ['barbell-club', 'Barbell Club'],
+      ] as const) {
+        await store.put({
+          id: `notebook/${slug}`,
+          title,
+          rawContent: `# ${title}`,
+          sourceRevision: 1,
+          blocks: {},
+          type: 'note',
+          notebookId: `notebook/${slug}`,
+          notebookIds: [`notebook/${slug}`],
+          seedOrigin: 'user',
+          createdAt: now,
+        });
+      }
+      // Starter note with legacy notebook/custom link alongside notebook/journal
+      await store.put({
+        id: 'note-legacy-custom',
+        title: 'My Workout',
+        rawContent: '# My Workout\n',
+        sourceRevision: 1,
+        blocks: {},
+        type: 'journal',
+        notebookId: 'notebook/custom',
+        notebookIds: ['notebook/journal', 'notebook/custom'],
+        seedOrigin: 'user',
+        createdAt: now,
+      });
+      await store.put({
+        id: 'feed-fran',
+        title: 'Fran',
+        rawContent: '# Fran\n',
+        sourceRevision: 1,
+        blocks: {},
+        type: 'note',
+        seedOrigin: 'seed',
+        feedOrigin: 'feed',
+        feedSourceId: 'sport-crossfit',
+        sourceId: 'notebook:crossfit-girls/fran',
+        createdAt: now,
+      });
+    });
+
+    try {
+      // 1. User note with seeded notebook/custom landing + legacy link + summary.notebookId = 'notebook/custom'
+      const firstRender = render(
+        <MemoryRouter>
+          <NotePromotionSheet
+            open={true}
+            onOpenChange={() => {}}
+            noteId="note-legacy-custom"
+            storageInstance={storage}
+            summary={{
+              notebookId: 'notebook/custom',
+              notebookPublic: false,
+              publicSessions: 0,
+              totalSessions: 0,
+              visibility: 'Private',
+            }}
+            noteSessions={[]}
+            onRefresh={async () => {}}
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('promotion-notebook-chip-notebook/barbell-club')).toBeDefined();
+      });
+      expect(screen.queryByTestId('promotion-notebook-chip-notebook/custom')).toBeNull();
+      expect(screen.queryByTestId('promotion-notebook-chip-notebook/defaults')).toBeNull();
+      expect(screen.queryByTestId('promotion-notebook-chip-notebook/guides')).toBeNull();
+      // primaryUserNotebook fallback must NOT surface notebook/custom toggle
+      expect(screen.queryByTestId('publication-notebook-public-toggle')).toBeNull();
+      expect(screen.queryByText('notebook/custom')).toBeNull();
+
+      // Visible user notebook still promotes normally
+      fireEvent.click(screen.getByTestId('promotion-notebook-promote-barbell-club'));
+      await waitFor(async () => {
+        const updated = await storage.readonly('notes').get('note-legacy-custom');
+        expect(updated?.notebookIds).toContain('notebook/barbell-club');
+      });
+
+      firstRender.unmount();
+
+      // 2. Read-only feed note fork picker must include Journal + Barbell Club, never notebook/custom/defaults/guides
+      render(
+        <MemoryRouter>
+          <NotePromotionSheet
+            open={true}
+            onOpenChange={() => {}}
+            noteId="feed-fran"
+            storageInstance={storage}
+            isReadOnlyFeedNote={true}
+            summary={{
+              notebookPublic: false,
+              publicSessions: 0,
+              totalSessions: 0,
+              visibility: 'Private',
+              displayLabel: 'Subscribed Feed',
+            }}
+            noteSessions={[]}
+            onRefresh={async () => {}}
+          />
+        </MemoryRouter>,
+      );
+
+      const forkSelect = (await waitFor(() =>
+        screen.getByLabelText('Fork to editable personal notebook'),
+      )) as HTMLSelectElement;
+      await waitFor(() => {
+        const values = Array.from(forkSelect.options).map((o) => o.value);
+        expect(values).toContain('notebook/journal');
+        expect(values).toContain('notebook/barbell-club');
+      });
+      const optionValues = Array.from(forkSelect.options).map((o) => o.value);
+      expect(optionValues).not.toContain('notebook/custom');
+      expect(optionValues).not.toContain('notebook/defaults');
+      expect(optionValues).not.toContain('notebook/guides');
+    } finally {
+      await storage.close();
+    }
   });
 
   it('WW-272: Create & Promote persists landing and membership across real IndexedDB close/reopen and awaits async onChanged before toast', async () => {
