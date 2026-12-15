@@ -1692,8 +1692,8 @@ export async function adoptLegacyFeedCheckpoints(deps: Pick<FeedSyncDeps, 'stora
  * and without touching a note the user owns. Idempotent: a stamped note is
  * never stamped again. Returns the number of notes stamped.
  */
-const MIGRATION_FEED_PROVENANCE_KEY = 'migration:feedProvenance:v1';
-const MIGRATION_NOTEBOOK_VOCAB_KEY = 'migration:notebookVocabulary:v1';
+export const MIGRATION_FEED_PROVENANCE_KEY = 'migration:feedProvenance:v1';
+export const MIGRATION_NOTEBOOK_VOCAB_KEY = 'migration:notebookVocabulary:v1';
 
 export async function adoptFeedProvenance(deps: Pick<FeedSyncDeps, 'storage'> = {}): Promise<number> {
   const storage = deps.storage ?? mainThreadFeedImportStorage();

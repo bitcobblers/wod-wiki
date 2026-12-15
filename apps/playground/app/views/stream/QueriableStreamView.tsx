@@ -51,10 +51,7 @@ import {
 } from "@bitcobblers/wod-wiki-ui/primitives";
 import {
   BUILTIN_NOTEBOOKS,
-  getNotebookCapabilities,
   isSystemReadOnlyNotebook,
-  resolveNotebookName,
-  toNotebookId,
   type NotebookCapabilities,
   type NotebookId,
   type ScopedPropertyOverride,
@@ -84,7 +81,7 @@ import { getSyncActivity, subscribeSyncActivity } from '@/services/syncActivity'
 import { CreateNotebookDialog } from '@/components/organisms/notebook/CreateNotebookDialog'
 import type { Notebook } from '@/types/notebook'
 import { notebookService } from '@/hooks/useBrowserServices'
-import { readLandingBody, subscribeNotebooks } from '@/services/NotebookService'
+import { subscribeNotebooks } from '@/services/NotebookService'
 import {
   NotebookLandingHeader,
   experienceModeDefaultLayout,
@@ -146,7 +143,7 @@ import { entryToPeekTarget, withPeekSearch } from '../../nav/peekUrl'
 import type { EntityPeekTarget } from '../../nav/navTypes'
 import { entryOpenHref } from '../../lib/entryActions'
 import { ResponsiveActions } from '../../nav/ResponsiveActions'
-import { cloneRemotePreviewNoteToNotebook, loadRemoteRecordDetail, playgroundFeedCatalogStore } from '@/services/feed/feedCatalog'
+import { cloneRemotePreviewNoteToNotebook, loadRemoteRecordDetail } from '@/services/feed/feedCatalog'
 import {
   downloadNotebookOffline,
   removeNotebookOffline,
@@ -1591,8 +1588,23 @@ export function QueriableStreamView({
         })
         .catch(() => {})
     }
-    if (needsIndexedNotes || needsCalendarOverlay) {
-      void storageService.getAllNotes().then((notes) => {
+    if (needsCalendarOverlay) {
+      void Promise.all([
+        journalSchedule.listAll().catch(() => [] as ScheduleItem[]),
+        storage.readonly('sessions').getAll().catch(() => [] as StoredSession[]),
+      ]).then(async ([sched, sess]) => {
+        if (cancelled) return
+        setAllScheduleItems(sched)
+        setOverlaySessions(sess)
+        const neededIds = new Set<string>()
+        if (needsIndexedNotes) {
+          for (const e of entries) neededIds.add(e.id)
+        }
+        for (const item of sched) neededIds.add(item.noteId)
+        for (const s of sess) neededIds.add(s.noteId)
+        const notes = neededIds.size > 0
+          ? await storageService.getNotesByIds([...neededIds]).catch(() => [] as StoredNote[])
+          : []
         if (cancelled) return
         if (needsIndexedNotes) {
           const nextIndexed = new Set<string>()
@@ -1601,25 +1613,27 @@ export function QueriableStreamView({
           }
           setIndexedNoteIds(nextIndexed)
         }
-        if (needsCalendarOverlay) {
-          setOverlayNotesById(new Map(notes.map((n) => [n.id, n])))
-        }
-      }).catch(() => {})
-    }
-    if (needsCalendarOverlay) {
-      void Promise.all([
-        journalSchedule.listAll().catch(() => [] as ScheduleItem[]),
-        storage.readonly('sessions').getAll().catch(() => [] as StoredSession[]),
-      ]).then(([sched, sess]) => {
-        if (cancelled) return
-        setAllScheduleItems(sched)
-        setOverlaySessions(sess)
+        setOverlayNotesById(new Map(notes.map((n) => [n.id, n])))
       })
+    } else if (needsIndexedNotes) {
+      const entryIds = entries.map((e) => e.id)
+      if (entryIds.length === 0) {
+        setIndexedNoteIds(new Set())
+      } else {
+        void storageService.getNotesByIds(entryIds).then((notes) => {
+          if (cancelled) return
+          const nextIndexed = new Set<string>()
+          for (const n of notes) {
+            if (n.retention === 'indexed') nextIndexed.add(n.id)
+          }
+          setIndexedNoteIds(nextIndexed)
+        }).catch(() => {})
+      }
     }
     return () => {
       cancelled = true
     }
-  }, [profile.route, profile.target, profile.notebookSlug, profile.calendarCapable, location.pathname, layout, savedTick, loading, hasSettledRun])
+  }, [profile.route, profile.target, profile.notebookSlug, profile.calendarCapable, location.pathname, layout, savedTick, loading, hasSettledRun, entries])
 
   const prefetchedIdsRef = useRef<Set<string>>(new Set())
   const prefetchLazyEntry = useCallback(
@@ -1788,66 +1802,27 @@ export function QueriableStreamView({
     if (entries.length === 0 && !isBuiltin) {
       setNotebookProbeState('probing')
     }
-    void Promise.all([
-      notebookService.getAllNotebooks().catch(() => [] as Notebook[]),
-      playgroundFeedCatalogStore.getAllNotebooks().catch(() => []),
-      storage.readonly('notes').get(`notebook/${cleanSlug}`).catch(() => undefined),
-      cleanSlug !== notebookSlugParam
-        ? storage.readonly('notes').get(`notebook/${notebookSlugParam}`).catch(() => undefined)
-        : Promise.resolve(undefined),
-      storage.readonly('property_overrides').getAll().catch(() => []),
-    ]).then(([registered, catalog, landingClean, landingRaw, allOverrides]) => {
-      if (cancelled) return
-      const landing = landingClean ?? landingRaw
-      const regMatch = registered.find(nb => nb.slug === notebookSlugParam || nb.slug === cleanSlug)
-      const catMatch = catalog.find(row => row.slug === notebookSlugParam || row.slug === cleanSlug)
-      const exists = Boolean(isBuiltin || regMatch || catMatch || landing || entries.length > 0)
-      if (!exists) {
-        registerNotebookTitle(notebookSlugParam, null)
-        setResolvedNotebookTitle(null)
-        setActiveNotebookMeta(null)
-        if (hasSettledRun && !feedImportPending && feedReadiness !== 'preparing') {
-          setNotebookProbeState('not-found')
-        } else {
-          setNotebookProbeState('idle')
+    void notebookService
+      .probeNotebook(notebookSlugParam, { hasEntries: entries.length > 0 })
+      .catch(() => null)
+      .then((probed) => {
+        if (cancelled) return
+        if (!probed) {
+          registerNotebookTitle(notebookSlugParam, null)
+          setResolvedNotebookTitle(null)
+          setActiveNotebookMeta(null)
+          if (hasSettledRun && !feedImportPending && feedReadiness !== 'preparing') {
+            setNotebookProbeState('not-found')
+          } else {
+            setNotebookProbeState('idle')
+          }
+          return
         }
-        return
-      }
-      const name = resolveNotebookName(cleanSlug, regMatch?.name || landing?.title || catMatch?.label)
-      registerNotebookTitle(notebookSlugParam, name)
-      setResolvedNotebookTitle(name)
-      const resolvedNbId = toNotebookId(regMatch?.notebookId ?? landing?.id ?? `notebook/${cleanSlug}`)
-      const caps = getNotebookCapabilities({
-        slug: cleanSlug,
-        notebookId: resolvedNbId,
-        origin: regMatch?.origin ?? (landing && !landing.feedOrigin && !landing.seedOrigin ? 'user' : undefined),
-        feedId: regMatch?.feedEntryId ?? landing?.feedSourceId ?? 'local',
-      })
-      const overrideCount = allOverrides.filter(o => o.notebookId === resolvedNbId).length
-      const readmeBody = landing ? readLandingBody(landing) : ''
-      const feedId = catMatch?.feedId ?? regMatch?.feedEntryId ?? landing?.feedSourceId ?? null
-      const chunkId = catMatch?.chunkId ?? (catMatch ? `notebook.${cleanSlug}` : null)
-      const isRemoteFeed = Boolean(
-        feedId && feedId !== 'core' && feedId !== 'local' && !isBuiltin && regMatch?.origin !== 'user',
-      )
-      setActiveNotebookMeta({
-        notebookId: resolvedNbId,
-        slug: cleanSlug,
-        title: name,
-        icon: regMatch?.icon ?? builtinSpec?.icon,
-        description: regMatch?.description ?? builtinSpec?.description ?? catMatch?.description,
-        readmeBody,
-        overrideCount,
-        isPublic: landing?.public === true,
-        notebook: regMatch ?? null,
-        caps,
-        feedId,
-        chunkId,
-        subscribed: Boolean(catMatch?.subscribed),
-        offlineReady: Boolean(catMatch?.offlineReady),
-        isRemoteFeed,
-      })
-      setNotebookProbeState('found')
+        registerNotebookTitle(notebookSlugParam, probed.title)
+        setResolvedNotebookTitle(probed.title)
+        setActiveNotebookMeta(probed)
+        setNotebookProbeState('found')
+        const resolvedNbId = probed.notebookId
 
       void Promise.all([
         listScopedPropertyOverrides(storage, { notebookId: resolvedNbId }).catch(() => [] as ScopedPropertyOverride[]),

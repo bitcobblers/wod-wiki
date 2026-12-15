@@ -136,7 +136,7 @@ describe('Note persistence projections', () => {
     expect(getAllNotesCalls).toBe(0);
     expect(hydratedBatches).toEqual([]);
 
-    // 2. Populated journal date: hydrates ONLY the matching date's journal note, never corpus or other days.
+    // 2. Populated journal date: hydrates ONLY the matching date's journal note without 5-store detail joins.
     const targetDay = await persistence.listNotes({
       journalDate: '2026-04-17',
       kind: 'journal',
@@ -144,7 +144,7 @@ describe('Note persistence projections', () => {
     });
     expect(targetDay.map((e) => e.id)).toEqual(['journal-target']);
     expect(getAllNotesCalls).toBe(0);
-    expect(hydratedBatches).toEqual([['journal-target']]);
+    expect(hydratedBatches).toEqual([]);
 
     // 3. Kind-filtered dashboard lookup: uses by-type index with summary-first default (zero detail hydration).
     hydratedBatches.length = 0;
@@ -379,4 +379,109 @@ describe('Note persistence projections', () => {
       persistence.finishSession('sess-never-existed', { startTime: 1, endTime: 2, duration: 1, completed: false, logs: [] }),
     ).rejects.toMatchObject({ code: 'RESULT_NOT_FOUND' });
   });
+
+  it('WW-036: separates candidate selection from summary projection across journalDate, ids, dateRange, and remote queryDomain', async () => {
+    const raw = new InMemoryStorage();
+    const service = new StorageService(raw);
+    const persistence = new IndexedDBNotePersistence(service);
+
+    for (let i = 0; i < 30; i++) {
+      await persistence.createNote({
+        id: `bulk-${i}`,
+        title: `Bulk ${i}`,
+        rawContent: SOURCE,
+        targetDate: Date.UTC(2026, 2, 1) + i * 1_000,
+      });
+    }
+    const dayTs = new Date(2026, 3, 17, 12, 0, 0).getTime();
+    await persistence.createNote({
+      id: 'journal-day',
+      title: 'April 17 Run',
+      rawContent: SOURCE,
+      type: 'journal',
+      journalDate: '2026-04-17',
+      targetDate: dayTs,
+      tags: ['metcon'],
+    });
+
+    let getAllNotesCalls = 0;
+    let getAllPagesCalls = 0;
+    let getDetailBatchesCalls = 0;
+    const origGetAllNotes = service.getAllNotes.bind(service);
+    service.getAllNotes = async () => {
+      getAllNotesCalls++;
+      return origGetAllNotes();
+    };
+    const origGetAllPages = service.getAllPages.bind(service);
+    service.getAllPages = async () => {
+      getAllPagesCalls++;
+      return origGetAllPages();
+    };
+    const origGetDetailBatches = service.getDetailBatches.bind(service);
+    service.getDetailBatches = async (ids) => {
+      getDetailBatchesCalls++;
+      return origGetDetailBatches(ids);
+    };
+
+    // 1. Populated journalDate with summary projection: 0 getAllNotes, 0 getDetailBatches, 0 getAllPages.
+    const populatedDay = await persistence.listNotes({
+      journalDate: '2026-04-17',
+      kind: 'journal',
+      projection: 'summary',
+    });
+    expect(populatedDay.map((e) => e.id)).toEqual(['journal-day']);
+    expect(populatedDay[0]?.journalDate).toBe('2026-04-17');
+    expect(getAllNotesCalls).toBe(0);
+    expect(getDetailBatchesCalls).toBe(0);
+    expect(getAllPagesCalls).toBe(0);
+
+    // 2. Empty future date (/day/2099-08-03): short-circuits with 0 scans/hydrations.
+    const emptyDay = await persistence.listNotes({
+      journalDate: '2099-08-03',
+      kind: 'journal',
+      projection: 'summary',
+    });
+    expect(emptyDay).toEqual([]);
+    expect(getAllNotesCalls).toBe(0);
+    expect(getDetailBatchesCalls).toBe(0);
+    expect(getAllPagesCalls).toBe(0);
+
+    // 3. listNotes({ ids, projection: 'summary' }) hydrates from notes store only (0 getDetailBatches).
+    const byIds = await persistence.listNotes({
+      ids: ['journal-day', 'bulk-0'],
+      projection: 'summary',
+    });
+    expect(byIds.map((e) => e.id)).toEqual(['journal-day', 'bulk-0']);
+    expect(getDetailBatchesCalls).toBe(0);
+
+    // 4. Date-range query uses indexed page.by-date instead of getAllPages().
+    const ranged = await persistence.getRecords({
+      dateRange: {
+        start: new Date(2026, 3, 16, 0, 0, 0).getTime(),
+        end: new Date(2026, 3, 18, 23, 59, 59).getTime(),
+      },
+      projection: 'summary',
+    });
+    expect(ranged.map((e) => e.id)).toEqual(['journal-day']);
+    expect(getAllPagesCalls).toBe(0);
+    expect(getDetailBatchesCalls).toBe(0);
+
+    // 5. Remote queryDomain with journalDate narrows by candidate IDs (or short-circuits) — never unfiltered plan:'detail'.
+    const seenRemoteQueries: Array<{ plan: string; selection?: unknown[] }> = [];
+    service.queryDomain = async (q) => {
+      seenRemoteQueries.push({ plan: q.plan, selection: q.selection });
+      return undefined;
+    };
+
+    await persistence.getRecords({ journalDate: '2099-08-03', projection: 'summary' });
+    expect(seenRemoteQueries).toEqual([]);
+
+    await persistence.getRecords({ journalDate: '2026-04-17', projection: 'summary' });
+    expect(seenRemoteQueries).toHaveLength(1);
+    expect(seenRemoteQueries[0]?.plan).toBe('notes');
+    expect(seenRemoteQueries[0]?.selection).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'id', values: ['journal-day'] })]),
+    );
+  });
 });
+

@@ -255,13 +255,14 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
     if (query.ids && query.ids.length > 0) {
       const projection = query.projection ?? 'summary';
       if (projection === 'summary') {
-        const bundles = await this.storage.getDetailBatches(query.ids);
+        const notes = await this.storage.getNotesByIds(query.ids);
+        const byId = new Map(notes.map((n) => [n.id, n]));
         return query.ids.map((id) => {
-          const bundle = bundles.get(id);
-          if (!bundle) {
+          const note = byId.get(id);
+          if (!note) {
             throw new NotePersistenceError('NOTE_NOT_FOUND', `Note not found: id=${id}`);
           }
-          return { ...entryFromDomainRow(bundle), sections: undefined };
+          return { ...entryFromNoteSummary(note), sections: undefined };
         });
       }
       return Promise.all(
@@ -780,9 +781,15 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
   private async selectLocalCandidateIds(
     query: SelectiveRecordQuery | undefined,
     window: { start: number; end: number } | undefined,
-  ): Promise<{ candidateIds: string[]; loadedNotes: Map<string, Note> | null }> {
+    preselectedJournalIds?: string[],
+  ): Promise<{
+    candidateIds: string[];
+    loadedNotes: Map<string, Note> | null;
+    placedDatesByNoteId: Map<string, string>;
+  }> {
     let candidateIds: Set<string> | null = null;
     let loadedNotes: Map<string, Note> | null = null;
+    const placedDatesByNoteId = new Map<string, string>();
 
     const intersect = (ids: Iterable<string>): void => {
       if (candidateIds === null) {
@@ -797,14 +804,20 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
     };
 
     if (query?.journalDate) {
-      intersect(await this.storage.getNoteIdsForJournalDate(query.journalDate));
-      if (candidateIds!.size === 0) return { candidateIds: [], loadedNotes };
+      const journalIds =
+        preselectedJournalIds ?? (await this.storage.getNoteIdsForJournalDate(query.journalDate));
+      intersect(journalIds);
+      if (candidateIds!.size === 0) {
+        return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+      }
     }
 
     if (query?.tags && query.tags.length > 0) {
       for (const tag of query.tags) {
         intersect(await this.storage.getNoteIdsForTag(tag));
-        if (candidateIds!.size === 0) return { candidateIds: [], loadedNotes };
+        if (candidateIds!.size === 0) {
+          return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+        }
       }
     }
 
@@ -812,13 +825,17 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       const typedNotes = await this.storage.getNotesByType(query.kind);
       loadedNotes = new Map(typedNotes.map((n) => [n.id, n]));
       intersect(typedNotes.map((n) => n.id));
-      if (candidateIds!.size === 0) return { candidateIds: [], loadedNotes };
+      if (candidateIds!.size === 0) {
+        return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+      }
     }
 
     if (window) {
       const placedNoteIds = new Set<string>();
-      const allPages = await this.storage.getAllPages();
-      const inWindowPages = allPages.filter((p) => {
+      const startKey = localDateKey(new Date(window.start - 86_400_000));
+      const endKey = localDateKey(new Date(window.end + 86_400_000));
+      const rangedPages = await this.storage.getPagesByDateRange(startKey, endKey);
+      const inWindowPages = rangedPages.filter((p) => {
         if (!p.date) return false;
         const ts = localNoon(p.date);
         return Number.isFinite(ts) && ts >= window.start && ts <= window.end;
@@ -827,8 +844,14 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
         const linkGroups = await Promise.all(
           inWindowPages.map((p) => this.storage.getPageNotes(p.id)),
         );
-        for (const group of linkGroups) {
-          for (const link of group) placedNoteIds.add(link.noteId);
+        for (let i = 0; i < inWindowPages.length; i++) {
+          const pageDate = inWindowPages[i]!.date;
+          for (const link of linkGroups[i]!) {
+            placedNoteIds.add(link.noteId);
+            if (pageDate && !placedDatesByNoteId.has(link.noteId)) {
+              placedDatesByNoteId.set(link.noteId, pageDate);
+            }
+          }
         }
       }
 
@@ -840,7 +863,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           loadedNotes = new Map(ranged.map((n) => [n.id, n]));
         }
         intersect([...unionIds]);
-        if (candidateIds!.size === 0) return { candidateIds: [], loadedNotes };
+        if (candidateIds!.size === 0) {
+          return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+        }
       } else {
         const currentIds: string[] = [...(candidateIds as Set<string>)];
         if (!loadedNotes) {
@@ -857,7 +882,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           }
         }
         intersect(inWindow);
-        if (candidateIds!.size === 0) return { candidateIds: [], loadedNotes };
+        if (candidateIds!.size === 0) {
+          return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+        }
       }
     }
 
@@ -865,7 +892,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       const all = await this.storage.getAllNotes();
       loadedNotes = new Map(all.map((n) => [n.id, n]));
       intersect(all.map((n) => n.id));
-      if (candidateIds!.size === 0) return { candidateIds: [], loadedNotes };
+      if (candidateIds!.size === 0) {
+        return { candidateIds: [], loadedNotes, placedDatesByNoteId };
+      }
     }
 
     const survivingIds: string[] = [...(candidateIds as Set<string>)];
@@ -890,25 +919,53 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
         }
         filtered.push(id);
       }
-      return { candidateIds: filtered, loadedNotes };
+      return { candidateIds: filtered, loadedNotes, placedDatesByNoteId };
     }
 
-    return { candidateIds: survivingIds, loadedNotes };
+    return { candidateIds: survivingIds, loadedNotes, placedDatesByNoteId };
   }
 
   async getRecords(query?: SelectiveRecordQuery): Promise<HistoryRecord[]> {
     const window = entryDateWindow(query);
     const selection: DomainPredicate[] = [];
+    let preselectedJournalIds: string[] | undefined;
+    if (query?.journalDate) {
+      preselectedJournalIds = await this.storage.getNoteIdsForJournalDate(query.journalDate);
+      if (preselectedJournalIds.length === 0) return [];
+      selection.push({ field: 'id', values: preselectedJournalIds });
+    }
     if (window) selection.push({ field: 'date', start: window.start, end: window.end });
     for (const tag of query?.tags ?? []) selection.push({ field: 'tags', values: [tag] });
     if (query?.kind && query.kind !== 'note') selection.push({ field: 'type', values: [query.kind] });
     if (query?.search?.trim()) selection.push({ field: 'text', value: query.search.trim() });
 
     const requestedDetail = query?.projection === 'history-detail' || query?.projection === 'workbench';
-    const requiresDetailJoin = Boolean(query?.journalDate) || Boolean(query?.tags?.length) || Boolean(window);
-    const useSummaryPlan = !requestedDetail && !requiresDetailJoin;
+    const useSummaryPlan = !requestedDetail;
     const canBoundWindow = query?.limit !== undefined && !query?.journalDate && query?.kind !== 'note' && !window && !(query?.tags?.length);
     const boundedLimit = canBoundWindow ? (query?.offset ?? 0) + query.limit! : undefined;
+
+    const enrichSummary = (
+      note: Note,
+      placedDatesByNoteId?: Map<string, string>,
+    ): HistoryRecord => {
+      const entry = entryFromNoteSummary(note);
+      if (note.date === undefined) {
+        const placedDate = placedDatesByNoteId?.get(note.id);
+        if (placedDate) {
+          const ts = localNoon(placedDate);
+          if (Number.isFinite(ts)) entry.targetDate = ts;
+        }
+      }
+      if (query?.journalDate) {
+        entry.journalDate = query.journalDate;
+      }
+      if (query?.tags?.length) {
+        const merged = new Set(entry.tags);
+        for (const tag of query.tags) merged.add(tag);
+        if (merged.size !== entry.tags.length) entry.tags = [...merged];
+      }
+      return entry;
+    };
 
     const domainQuery: DomainQuery = {
       plan: useSummaryPlan ? 'notes' : 'detail',
@@ -921,9 +978,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
     if (result?.plan === 'detail') {
       entries = result.rows.map(entryFromDomainRow);
     } else if (result?.plan === 'notes') {
-      entries = result.rows.map(entryFromNoteSummary);
+      entries = result.rows.map((note) => enrichSummary(note));
     } else {
-      const selected = await this.selectLocalCandidateIds(query, window);
+      const selected = await this.selectLocalCandidateIds(query, window, preselectedJournalIds);
       let candidateIds = selected.candidateIds;
       let loadedNotes = selected.loadedNotes;
       if (candidateIds.length === 0) return [];
@@ -945,7 +1002,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
         const notes = loadedNotes
           ? candidateIds.map((id) => loadedNotes!.get(id)).filter((n): n is Note => n !== undefined)
           : await this.storage.getNotesByIds(candidateIds);
-        entries = notes.map(entryFromNoteSummary);
+        entries = notes.map((note) => enrichSummary(note, selected.placedDatesByNoteId));
       } else {
         const bundles = await this.storage.getDetailBatches(candidateIds);
         entries = [...bundles.values()].map(entryFromDomainRow);

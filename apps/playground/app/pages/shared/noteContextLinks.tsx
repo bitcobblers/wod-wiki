@@ -60,7 +60,6 @@ import {
   tagPath,
 } from '../../lib/routes'
 import { playgroundRouteName } from '../../lib/entryMapper'
-import { formatDateKey } from '../../services/dateUtils'
 import {
   hydrateNotebookTitlesFromNotes,
   resolveNotebookDisplayTitle,
@@ -1138,27 +1137,14 @@ export function NoteContextNav(props: NoteContextNavProps) {
 
 // ── L2 calendars ─────────────────────────────────────────────────────────────
 
-/** Local YYYY-MM-DD keys of notes that belong to the journal (or, with a
- *  slug, to that notebook) and carry a domain date — CalendarCard dots. */
-function noteDates(notes: Note[], notebookSlug?: string): Set<string> {
-  const keys = new Set<string>()
-  for (const note of notes) {
-    if (note.date === undefined) continue
-    const wanted = notebookSlug === undefined ? 'notebook/journal' : `notebook/${notebookSlug}`
-    if (note.notebookId !== wanted && !note.notebookIds?.includes(wanted)) continue
-    keys.add(formatDateKey(new Date(note.date)))
-  }
-  return keys
-}
-
 /** Journal entry dates for the note L2 calendar ("journal calendar when
  *  applicable"). */
 export function useJournalEntryDates(): Set<string> {
   const [dates, setDates] = useState<Set<string>>(() => new Set())
   useEffect(() => {
     let cancelled = false
-    storageService.getAllNotes().then((notes) => {
-      if (!cancelled) setDates(noteDates(notes))
+    storageService.getJournalEntryDates().then((nextDates) => {
+      if (!cancelled) setDates(nextDates)
     }).catch(() => {})
     return () => {
       cancelled = true
@@ -1172,8 +1158,8 @@ export function useNotebookEntryDates(slug: string): Set<string> {
   const [dates, setDates] = useState<Set<string>>(() => new Set())
   useEffect(() => {
     let cancelled = false
-    storageService.getAllNotes().then((notes) => {
-      if (!cancelled) setDates(noteDates(notes, slug))
+    storageService.getNotebookEntryDates(slug).then((nextDates) => {
+      if (!cancelled) setDates(nextDates)
     }).catch(() => {})
     return () => {
       cancelled = true

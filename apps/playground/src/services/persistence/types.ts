@@ -187,6 +187,8 @@ export interface NotePersistenceStorage {
   getNote(id: string): Promise<Note | undefined>;
   saveNote(note: Note): Promise<string>;
   getAllNotes(): Promise<Note[]>;
+  getNotesByIdPrefix?(prefix: string): Promise<Note[]>;
+  getNotesByIds?(ids: readonly string[]): Promise<Note[]>;
   saveNoteSource(input: SaveNoteInput): Promise<Note>;
   getBlockRevision(noteId: string, blockId: string, version: number): Promise<BlockRevision | undefined>;
   getBlockHistory(noteId: string, blockId: string): Promise<BlockRevision[]>;
