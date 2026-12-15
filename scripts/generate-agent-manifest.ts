@@ -64,7 +64,7 @@ const llmsTxt = `# WOD Wiki
 > Local-first workout authoring, live timer execution, and WQL analytics powered by the Whiteboard Language.
 
 WOD Wiki exposes identical structured capabilities across three agent surfaces:
-1. **Browser WebMCP (\`navigator.modelContext\`)**: ${manifest.domainTools.length} portable domain tools + ${uiTools.length} live React UI/Clock tools (${alwaysMountedUiTools.length} always-mounted + ${routeScopedUiTools.length} route-scoped) registered dynamically via \`@mcp-b/react-webmcp\`.
+1. **Browser WebMCP (\`navigator.modelContext\`)**: ${manifest.domainTools.length} portable domain tools + ${uiTools.length} live React UI/Clock tools (${alwaysMountedUiTools.length} always-mounted + ${routeScopedUiTools.length} route-scoped) (${liveHomeCount} mounted on /, ${fullUnionCount} union across all routes) registered dynamically via \`@mcp-b/react-webmcp\`.
 2. **Stdio & Self-Hosted MCP Server (\`wod mcp\`; HTTP \`/api/mcp\` on self-hosted \`wod server\` only)**: Official \`@modelcontextprotocol/sdk\` server exposing all ${manifest.domainTools.length} domain tools, \`wod://*\` resources, and guided prompts.
 3. **Local CLI (\`wod --json\`)**: Non-interactive CLI with JSON envelopes, noun-verb parity, and exit code \`4\` confirmation gates for Tier 2 destructive mutations.
 

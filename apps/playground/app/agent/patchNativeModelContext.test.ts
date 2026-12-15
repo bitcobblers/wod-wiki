@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { patchNativeModelContext, unwrapNativeToolDescriptor } from './patchNativeModelContext';
+import {
+  patchNativeModelContext,
+  patchNativeModelContextHost,
+  unwrapNativeToolDescriptor,
+} from './patchNativeModelContext';
 
 describe('patchNativeModelContext (WW-241, WW-259)', () => {
   it('parses stringified inputSchema values from native document.modelContext.getTools()', async () => {
@@ -124,5 +128,46 @@ describe('patchNativeModelContext (WW-241, WW-259)', () => {
 
     expect(patchNativeModelContext(doc)).toBe(false);
     expect((doc as Document & { modelContext: { getTools: unknown } }).modelContext.getTools).toBe(originalGetTools);
+  });
+
+  it('recovers authentic RegisteredToolDeprecated via (descriptor, host, toolName) even for cloned descriptors or object inputSchema (WW-259)', async () => {
+    class FakeRegisteredToolDeprecated {
+      readonly name: string;
+      readonly inputSchema: unknown;
+      constructor(name: string, inputSchema: unknown) {
+        this.name = name;
+        this.inputSchema = inputSchema;
+      }
+    }
+
+    const rawStringSchemaTool = new FakeRegisteredToolDeprecated(
+      'ui_navigate',
+      '{"type":"object","properties":{"path":{"type":"string"}}}',
+    );
+    const rawObjectSchemaTool = new FakeRegisteredToolDeprecated('ui_preferences', {
+      type: 'object',
+      properties: { action: { type: 'string' } },
+    });
+
+    const nativeNavMc = {
+      async getTools() {
+        return [rawStringSchemaTool, rawObjectSchemaTool];
+      },
+    };
+
+    expect(patchNativeModelContextHost(nativeNavMc)).toBe(true);
+    expect(patchNativeModelContextHost(nativeNavMc)).toBe(false);
+
+    const [normNav, normPrefs] = await nativeNavMc.getTools();
+    expect(normNav).not.toBe(rawStringSchemaTool);
+    expect(normPrefs).toBe(rawObjectSchemaTool);
+
+    // Shallow-cloned descriptors defeat WeakMap(descriptor) lookup but still recover authentic raw instance via (host, toolName)
+    const clonedNav = { ...normNav };
+    const clonedPrefs = { ...normPrefs };
+    expect(unwrapNativeToolDescriptor(clonedNav, nativeNavMc, 'ui_navigate')).toBe(rawStringSchemaTool);
+    expect(unwrapNativeToolDescriptor(clonedPrefs, nativeNavMc, 'ui_preferences')).toBe(rawObjectSchemaTool);
+    // Also infers toolName from descriptor.name when omitted
+    expect(unwrapNativeToolDescriptor(clonedPrefs, nativeNavMc)).toBe(rawObjectSchemaTool);
   });
 });

@@ -131,10 +131,10 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
         .sort(),
     ).toEqual(homeUiNames);
 
-    // 2. /llms.txt advertises exact full-union and live Home (`/`) counts and tool names
+    // 2. /llms.txt advertises exact full-union and live Home (`/`) counts and tool names (WW-275)
     const llmsTxt = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
     expect(llmsTxt).toContain(
-      `${domainNames.length} portable domain tools + ${uiNames.length} live React UI/Clock tools (${alwaysNames.length} always-mounted + ${routeScopedNames.length} route-scoped)`,
+      `${domainNames.length} portable domain tools + ${uiNames.length} live React UI/Clock tools (${alwaysNames.length} always-mounted + ${routeScopedNames.length} route-scoped) (${liveHomeCount} mounted on /, ${fullUnionCount} union across all routes)`,
     );
     expect(llmsTxt).toContain(
       `Live Home (\`/\`): **${liveHomeCount} tools** (${domainNames.length} domain + ${homeUiNames.length} UI)`,
