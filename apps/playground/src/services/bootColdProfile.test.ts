@@ -382,4 +382,90 @@ describe('WW-036 Cold-profile boot scan budget & indexed read facade', () => {
     expect(metrics.fullPageScans).toBe(0);
     expect(metrics.fullPageNotesScans).toBe(0);
   });
+
+  it('countNotes, getNotesBySeedChunk, chunk-scoped getSeedContent, and getNotebookCatalogStats execute zero full notes scans', async () => {
+    await rawStorage.transaction(['notes'], 'readwrite', async (tx) => {
+      await tx.readwrite('notes').putMany([
+        makeNote({
+          id: 'canvas/start',
+          title: 'Start Guide',
+          rawContent: '---\nroute: /guide/start\n---\n# Start\n',
+          seedOrigin: 'seed',
+          seedChunkId: 'canvas',
+          sourcePath: 'markdown/canvas/guide/start.md',
+        }),
+        makeNote({
+          id: 'canvas/syntax',
+          title: 'Syntax Guide',
+          rawContent: '---\nroute: /guide/syntax\n---\n# Syntax\n',
+          seedOrigin: 'seed',
+          seedChunkId: 'canvas',
+          sourcePath: 'markdown/canvas/guide/syntax.md',
+        }),
+        makeNote({
+          id: 'notebook/crossfit-girls',
+          title: 'CrossFit Girls',
+          rawContent: '---\ndescription: "Benchmark workouts"\nimage: /images/girls.png\ncategory:\n  - crossfit\n---\n# CrossFit Girls\n',
+          notebookId: 'notebook/crossfit-girls',
+          seedOrigin: 'seed',
+          seedChunkId: 'notebook.crossfit-girls',
+          sourcePath: 'markdown/notebooks/crossfit-girls/README.md',
+        }),
+        makeNote({
+          id: 'seed-fran',
+          title: 'Fran',
+          rawContent: '# Fran\n',
+          notebookId: 'notebook/crossfit-girls',
+          seedOrigin: 'seed',
+          seedChunkId: 'notebook.crossfit-girls',
+          sourcePath: 'markdown/notebooks/crossfit-girls/fran.md',
+        }),
+        makeNote({
+          id: 'seed-grace',
+          title: 'Grace',
+          rawContent: '# Grace\n',
+          notebookId: 'notebook/crossfit-girls',
+          seedOrigin: 'seed',
+          seedChunkId: 'notebook.crossfit-girls',
+          sourcePath: 'markdown/notebooks/crossfit-girls/grace.md',
+        }),
+      ]);
+    });
+
+    resetBootDiagnosticsForTest();
+
+    expect(await service.countNotes()).toBe(505);
+
+    const canvasNotes = await service.getNotesBySeedChunk('canvas');
+    expect(canvasNotes.map((n) => n.id).sort()).toEqual(['canvas/start', 'canvas/syntax']);
+
+    const canvasSeed = await service.getSeedContent({ chunkIds: ['canvas', 'canvas'] });
+    expect(canvasSeed.map((e) => e.path).sort()).toEqual([
+      'markdown/canvas/guide/start.md',
+      'markdown/canvas/guide/syntax.md',
+    ]);
+    expect(await service.getSeedContent({ chunkIds: [] })).toEqual([]);
+
+    const stats = await service.getNotebookCatalogStats([
+      'notebook.crossfit-girls',
+      'notebook.uninstalled-feed',
+    ]);
+    expect(stats.get('crossfit-girls')).toMatchObject({
+      slug: 'crossfit-girls',
+      installed: true,
+      itemCount: 2,
+      description: 'Benchmark workouts',
+      image: '/images/girls.png',
+      categories: ['crossfit'],
+    });
+    expect(stats.get('open-prep')).toMatchObject({
+      slug: 'open-prep',
+      installed: true,
+      itemCount: 2,
+    });
+    expect(stats.get('uninstalled-feed')).toBeUndefined();
+
+    expect(getBootScanMetrics().fullNotesScans).toBe(0);
+  });
 });
+

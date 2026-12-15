@@ -198,6 +198,25 @@ describe.each(adapters)('Storage Conformance: $name', ({ create, supportsQueryDo
       expect(multi[0].map(n => n.id)).toEqual(['b']);
       expect(multi[1]).toEqual([]);
       expect(multi[2].map(n => n.id)).toEqual(['e']);
+
+      // 8. by-seed-chunk index (V36, WW-036)
+      await store.putMany([
+        makeNote('chunk-canvas-1', 60, { seedChunkId: 'canvas' }),
+        makeNote('chunk-canvas-2', 70, { seedChunkId: 'canvas' }),
+        makeNote('chunk-nb-1', 80, { seedChunkId: 'notebook.open-prep' }),
+      ]);
+      expect(await store.count()).toBe(8);
+      expect((await store.getAllFromIndex('by-seed-chunk', 'canvas')).map(n => n.id).sort()).toEqual([
+        'chunk-canvas-1',
+        'chunk-canvas-2',
+      ]);
+      expect(await store.countFromIndex('by-seed-chunk', 'canvas')).toBe(2);
+      expect(await store.countFromIndex('by-seed-chunk', 'notebook.open-prep')).toBe(1);
+      expect(await store.countFromIndex('by-seed-chunk', 'missing-chunk')).toBe(0);
+      const multiChunks = await store.getAllFromIndexMany('by-seed-chunk', ['canvas', 'missing-chunk', 'notebook.open-prep']);
+      expect(multiChunks[0].map(n => n.id).sort()).toEqual(['chunk-canvas-1', 'chunk-canvas-2']);
+      expect(multiChunks[1]).toEqual([]);
+      expect(multiChunks[2].map(n => n.id)).toEqual(['chunk-nb-1']);
     } finally {
       await cleanup();
     }

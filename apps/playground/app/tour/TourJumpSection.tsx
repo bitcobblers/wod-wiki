@@ -30,7 +30,8 @@ import {
 } from '@/services/feed/feedSubscriptions'
 import { syncFeedSource, readFeedCoverage } from '@/services/feed/feedSync'
 import { feedProgressLabel } from '@/services/feed/feedProgress'
-import { useSeedContent } from '@/services/content/seedContent'
+import { subscribeSeedInvalidations } from '@/services/content/seedContent'
+import { storageService, type IndexedNotebookStats } from '@/services/storage'
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
 import { TaglineHeader } from './TaglineHeader'
@@ -86,6 +87,9 @@ function BoxFace(props: {
   )
 }
 
+const defaultReadNotebookCatalogStats = (chunkIds?: readonly string[]) =>
+  storageService.getNotebookCatalogStats(chunkIds)
+
 /** Test seams — production defaults use the real feed subscription/sync services. */
 export interface TourJumpSectionFeedDeps {
   isNotebookSubscribed: typeof isNotebookSubscribed
@@ -94,6 +98,7 @@ export interface TourJumpSectionFeedDeps {
   subscribeFeedSubscriptions: typeof subscribeFeedSubscriptions
   syncFeedSource: typeof syncFeedSource
   readFeedCoverage: typeof readFeedCoverage
+  readNotebookCatalogStats?: (chunkIds?: readonly string[]) => Promise<Map<string, IndexedNotebookStats>>
 }
 
 export const TourJumpSection = memo(function TourJumpSection({
@@ -110,6 +115,7 @@ export const TourJumpSection = memo(function TourJumpSection({
     subscribeFeedSubscriptions,
     syncFeedSource,
     readFeedCoverage,
+    readNotebookCatalogStats: defaultReadNotebookCatalogStats,
     ...feedDeps,
   }), [feedDeps])
 
@@ -123,14 +129,36 @@ export const TourJumpSection = memo(function TourJumpSection({
   const [subscribedOnly, setSubscribedOnly] = useState(false)
   const [selectedFeedId, setSelectedFeedId] = useState<string | undefined>()
   const [subTick, setSubTick] = useState(0)
+  const [seedTick, setSeedTick] = useState(0)
+  const [notebookStats, setNotebookStats] = useState<ReadonlyMap<string, IndexedNotebookStats> | null>(null)
 
   useEffect(() => {
     return deps.subscribeFeedSubscriptions(() => setSubTick((t) => t + 1))
   }, [deps])
 
+  useEffect(() => {
+    return subscribeSeedInvalidations(() => setSeedTick((t) => t + 1))
+  }, [])
+
   const anyBusy = importingFeedId !== null
-  const files = useSeedContent()
+  const notebooks = useMemo(() => listNotebooks(), [])
   const feedSources = useMemo(() => listFeedSources(), [])
+  const notebookChunkIds = useMemo(() => notebooks.map((nb) => nb.chunkId), [notebooks])
+
+  useEffect(() => {
+    let cancelled = false
+    const readStats = deps.readNotebookCatalogStats ?? defaultReadNotebookCatalogStats
+    readStats(notebookChunkIds)
+      .then((stats) => {
+        if (!cancelled) setNotebookStats(stats)
+      })
+      .catch(() => {
+        // Keep last good snapshot if IndexedDB is temporarily unavailable.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [deps, notebookChunkIds, subTick, seedTick, anyBusy])
 
   const {
     matchedFeeds,
@@ -141,8 +169,9 @@ export const TourJumpSection = memo(function TourJumpSection({
   } = useMemo(
     () =>
       deriveHomeFeedCatalog({
-        notebooks: listNotebooks(),
-        files,
+        notebooks,
+        files: null,
+        notebookStats,
         feedSources,
         isNotebookSubscribed: (feedId, chunkId) => deps.isNotebookSubscribed(feedId, chunkId),
         search,
@@ -151,7 +180,7 @@ export const TourJumpSection = memo(function TourJumpSection({
         sort,
         showAll,
       }),
-    [files, feedSources, subTick, deps, search, selectedFeedId, subscribedOnly, sort, showAll],
+    [notebooks, notebookStats, feedSources, subTick, deps, search, selectedFeedId, subscribedOnly, sort, showAll],
   )
 
   const handleLibrary = useCallback(() => {

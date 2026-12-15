@@ -40,7 +40,22 @@ import {
   notifyFieldCatalogChanged,
 } from '@/services/catalog/fieldCatalog';
 import { recordBootStoreScan } from '@/services/bootDiagnostics';
+import { parseFrontmatterCategories } from '@/lib/frontmatter';
+import { parseReadmePresentation, toDisplayName } from '@/repositories/groupings';
 const NOTE_BLOCK_OPTIONS = { registeredWidgets: KNOWN_SECTION_WIDGETS };
+
+export interface IndexedNotebookStats {
+  readonly slug: string;
+  readonly name: string;
+  readonly itemCount: number;
+  readonly installed: boolean;
+  readonly firstDate?: string;
+  readonly latestDate?: string;
+  readonly readme?: string;
+  readonly description?: string;
+  readonly image?: string;
+  readonly categories: string[];
+}
 
 function formatLocalDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -242,6 +257,16 @@ export class StorageService implements NotePersistenceStorage {
   async getAllNotes(): Promise<Note[]> {
     recordBootStoreScan('notes', 'StorageService.getAllNotes');
     return this.storage.readonly('notes').getAll();
+  }
+
+  /** Indexed count of all rows in `notes` (zero full-store scan). */
+  async countNotes(): Promise<number> {
+    return this.storage.readonly('notes').count();
+  }
+
+  /** Indexed lookup of notes belonging to a specific seed chunk (`by-seed-chunk` index). */
+  async getNotesBySeedChunk(chunkId: string): Promise<Note[]> {
+    return this.storage.readonly('notes').getAllFromIndex('by-seed-chunk', chunkId);
   }
 
   /** Indexed primary-key prefix lookup (`notes` store key range). */
@@ -1527,11 +1552,97 @@ export class StorageService implements NotePersistenceStorage {
   // Seed Content
   // ---------------------------------------------------------------------------
 
-  async getSeedContent(): Promise<Array<{ path: string; raw: string }>> {
+  async getSeedContent(options?: { chunkIds?: readonly string[] }): Promise<Array<{ path: string; raw: string }>> {
+    if (options?.chunkIds !== undefined) {
+      const uniqueChunkIds = Array.from(new Set(options.chunkIds.filter(Boolean)));
+      if (uniqueChunkIds.length === 0) return [];
+      const rowGroups = await this.storage.readonly('notes').getAllFromIndexMany('by-seed-chunk', uniqueChunkIds);
+      const seen = new Set<string>();
+      const out: Array<{ path: string; raw: string }> = [];
+      for (const group of rowGroups) {
+        for (const note of group) {
+          if (seen.has(note.id)) continue;
+          seen.add(note.id);
+          if (note.seedOrigin === 'seed' && note.sourcePath) {
+            out.push({ path: note.sourcePath, raw: note.rawContent });
+          }
+        }
+      }
+      return out;
+    }
+
     recordBootStoreScan('notes', 'StorageService.getSeedContent');
     const notes = await this.storage.readonly('notes').getAll();
-    return notes.filter(note => note.seedOrigin === 'seed' && note.sourcePath)
-      .map(note => ({ path: note.sourcePath!, raw: note.rawContent }));
+    return notes
+      .filter((note) => note.seedOrigin === 'seed' && note.sourcePath)
+      .map((note) => ({ path: note.sourcePath!, raw: note.rawContent }));
+  }
+
+  /**
+   * Indexed notebook catalog statistics for Home/Library cards with zero `notes.getAll()` scans.
+   * Reads `notebook/*` landing notes via bounded primary-key range, counts chunk rows via
+   * `notes.by-seed-chunk`, and counts notebook memberships via `notebook_links.by-notebook`.
+   */
+  async getNotebookCatalogStats(chunkIds?: readonly string[]): Promise<Map<string, IndexedNotebookStats>> {
+    const requestedSlugs = new Set<string>();
+    for (const chunkId of chunkIds ?? []) {
+      const match = /^notebook\.(.+)$/.exec(chunkId);
+      if (match?.[1]) requestedSlugs.add(match[1]);
+    }
+
+    const landingRange = makeBoundKeyRange('notebook/', 'notebook/\uffff');
+    const out = new Map<string, IndexedNotebookStats>();
+
+    await this.storage.transaction(['notes', 'notebook_links'], 'readonly', async (tx) => {
+      const notesStore = tx.readonly('notes');
+      const linksStore = tx.readonly('notebook_links');
+
+      const landings = landingRange
+        ? await notesStore.getAll(landingRange)
+        : (await notesStore.getAll()).filter((note) => note.id.startsWith('notebook/'));
+
+      const landingBySlug = new Map<string, Note>();
+      for (const note of landings) {
+        if (!note.id.startsWith('notebook/')) continue;
+        const slug = note.id.slice('notebook/'.length);
+        if (!slug || slug.includes('/')) continue;
+        landingBySlug.set(slug, note);
+        requestedSlugs.add(slug);
+      }
+
+      for (const slug of requestedSlugs) {
+        const landing = landingBySlug.get(slug);
+        const chunkId = `notebook.${slug}`;
+        const notebookId = `notebook/${slug}`;
+
+        const [chunkCount, linkCount] = await Promise.all([
+          notesStore.countFromIndex('by-seed-chunk', chunkId),
+          linksStore.countFromIndex('by-notebook', notebookId),
+        ]);
+
+        const installed = chunkCount > 0 || linkCount > 0 || landing !== undefined;
+        if (!installed) continue;
+
+        const seedItemCount = landing?.seedChunkId === chunkId ? Math.max(0, chunkCount - 1) : chunkCount;
+        const itemCount = Math.max(seedItemCount, linkCount);
+        const rawReadme = landing?.rawContent;
+        const presentation = rawReadme ? parseReadmePresentation(rawReadme) : {};
+        const categories = rawReadme ? parseFrontmatterCategories(rawReadme) : [];
+
+        out.set(slug, {
+          slug,
+          name: landing?.title || toDisplayName(slug),
+          itemCount,
+          installed: true,
+          ...(rawReadme !== undefined ? { readme: rawReadme } : {}),
+          ...(presentation.description ? { description: presentation.description } : {}),
+          ...(presentation.image ? { image: presentation.image } : {}),
+          categories,
+        });
+      }
+    });
+
+    return out;
   }
 
   async wipe(): Promise<void> {

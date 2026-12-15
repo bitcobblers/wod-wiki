@@ -10,6 +10,7 @@ import {
   filterFeeds,
   sortFeeds,
   type FeedSummary,
+  type IndexedNotebookStats,
   type NotebookSort,
 } from '../views/notebook-gallery/notebookGalleryModel'
 
@@ -25,6 +26,7 @@ export interface HomeFeedEntry {
 export interface HomeFeedCatalogInput {
   readonly notebooks: readonly NotebookDef[]
   readonly files: Record<string, string> | null
+  readonly notebookStats?: ReadonlyMap<string, IndexedNotebookStats> | null
   readonly feedSources: readonly FeedSource[]
   readonly isNotebookSubscribed?: (feedId: string, chunkId: string) => boolean
   readonly search?: string
@@ -77,6 +79,8 @@ export function deriveHomeFeedCatalog(input: HomeFeedCatalogInput): HomeFeedCata
     input.files,
     input.feedSources,
     input.isNotebookSubscribed,
+    undefined,
+    input.notebookStats,
   )
   const entryBySlug = new Map<string, HomeFeedEntry>()
   const catalog = rawCatalog.map((feed) => {

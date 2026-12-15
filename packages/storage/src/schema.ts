@@ -35,7 +35,11 @@ import type { StoreName } from './contract';
 // `note_revisions` (immutable Note snapshots whenever a Session-bearing Note
 // is edited), and additive `sessions` indexes (`by-session-date`,
 // `by-schedule-item`) for Journal Session overlays and attribution.
-export const DB_VERSION = 35;
+//
+// V36 adds the `by-seed-chunk` index (`seedChunkId`) on `notes` so small seed
+// chunks (such as `canvas`) and per-notebook counts resolve via O(k) index
+// lookups instead of full-corpus scans (WW-036).
+export const DB_VERSION = 36;
 
 /**
  * Typed field metadata — column type per extracted field path, shared with
@@ -125,6 +129,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-date', keyPath: ['date'] },
     { name: 'by-created', keyPath: ['createdAt'] },
     { name: 'by-type', keyPath: ['type'] },
+    { name: 'by-seed-chunk', keyPath: ['seedChunkId'] },
     { name: 'by-user', keyPath: ['userId'] },
   ] },
   // 2. page

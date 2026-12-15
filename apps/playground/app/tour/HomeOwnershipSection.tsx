@@ -26,6 +26,8 @@ import {
 export interface HomeOwnershipStorageDeps {
   readDataSettings?: typeof readDataSettings
   storageBackend?: typeof storageBackend
+  countNotes?: () => Promise<number>
+  /** Legacy test seam fallback; production defaults to indexed `storageService.countNotes()`. */
   getAllNotes?: () => Promise<readonly unknown[]>
 }
 
@@ -134,7 +136,7 @@ function OwnershipTierCard({
   )
 }
 
-const defaultGetAllNotes = () => storageService.getAllNotes()
+const defaultCountNotes = () => storageService.countNotes()
 
 export function HomeOwnershipSection({
   index = '02',
@@ -146,7 +148,8 @@ export function HomeOwnershipSection({
   const [noteCount, setNoteCount] = useState<number | null>(null)
   const readSettingsFn = storageDeps?.readDataSettings ?? readDataSettings
   const activeBackend = storageDeps?.storageBackend ?? storageBackend
-  const getNotesFn = storageDeps?.getAllNotes ?? defaultGetAllNotes
+  const countNotesDep = storageDeps?.countNotes
+  const getAllNotesDep = storageDeps?.getAllNotes
 
   const [dataSettings] = useState(() => readSettingsFn())
 
@@ -166,9 +169,14 @@ export function HomeOwnershipSection({
 
   useEffect(() => {
     let cancelled = false
-    getNotesFn()
-      .then((notes) => {
-        if (!cancelled) setNoteCount(notes.length)
+    const loadCount = countNotesDep
+      ? countNotesDep()
+      : getAllNotesDep
+        ? getAllNotesDep().then((notes) => notes.length)
+        : defaultCountNotes()
+    loadCount
+      .then((count) => {
+        if (!cancelled) setNoteCount(count)
       })
       .catch(() => {
         if (!cancelled) setNoteCount(null)
@@ -176,7 +184,7 @@ export function HomeOwnershipSection({
     return () => {
       cancelled = true
     }
-  }, [getNotesFn])
+  }, [countNotesDep, getAllNotesDep])
 
   const model = useMemo(
     () =>
