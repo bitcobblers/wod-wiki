@@ -1,7 +1,7 @@
 ---
 domain: notebooks
 specFile: e2e/live-app/nm-promotion-and-note-provenance.e2e.ts
-routes: [/note/:noteId, /notebooks, /notebook/:slug, /subscribe, /effort/:slug]
+routes: [/note/:noteId, /notebooks, /notebook/:slug, /notebook/:slug/:noteId, /subscribe, /effort/:slug]
 personas: [Athlete, Coach]
 viewports: [desktop, mobile-375]
 priority: P0-gate
@@ -42,3 +42,12 @@ Given a peer Feed ('Peer Kettlebell Feed') publishing Notebook 'Kettlebell Club'
 2. Athlete opens '/notebook/kettlebell-club?feed=peer-kettlebell-feed', clicks the row clone button (`row-clone-remote-*`) and confirms the `Clone to My Notes` dialog (`#clone-target-notebook` -> `Clone to Notebook`), then clicks 'KB Day 1' to view it on demand.
 - expect: Step 1 redirects to `/notebooks?q=:notebook{feed:peer-kettlebell-feed}` without bulk-importing chunks (`notes` store holds `KB Day 1` only as an `indexed` stub with empty `rawContent` `''`).
 - expect: Step 2 displays `WQL Ready · Lazy Body` and `Lazy Body`, confirms `Clone to My Notes` (`Cloned "KB Day 1"`), loads `/notebook/kettlebell-club/day-1` on demand showing `'100 Kettlebell Swings'`, `'Feed · Read-only'`, `'Start / Log Workout'`, and `'Fork to My Notes'`, and keeps the browser console clean.
+
+### Scenario 4: Create & Promote from /notebook/:slug/:noteId persists new Notebook landing and membership across cold reload (WW-272)
+
+Given a user-owned Note inside user Notebook 'QA Kettlebell Cycle' (`notebook/qa-kettlebell-cycle`):
+
+1. Athlete opens `/notebook/qa-kettlebell-cycle/:noteId`, opens `NotePromotionSheet`, enters `'Cycle Archive'` into `promotion-new-notebook-input`, and clicks `promotion-new-notebook-submit`.
+2. Athlete performs a full cold reload (`page.reload()`) of `/notebook/qa-kettlebell-cycle/:noteId` and reopens `NotePromotionSheet`.
+- expect: Step 1 renders the `'Added to Notebook'` toast and displays checked chip `promotion-notebook-chip-notebook/cycle-archive`.
+- expect: Step 2 retains both `promotion-notebook-chip-notebook/qa-kettlebell-cycle` and `promotion-notebook-chip-notebook/cycle-archive` with `aria-checked="true"`, persists canonical landing note `notebook/cycle-archive` (`type: 'note'`, `seedOrigin: 'user'`), `notes.notebookIds`, and `notebook_links` rows in IndexedDB, and keeps the browser console clean.

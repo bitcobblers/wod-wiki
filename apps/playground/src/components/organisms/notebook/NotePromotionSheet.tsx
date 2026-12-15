@@ -26,7 +26,7 @@ import {
   type Session,
 } from '@bitcobblers/wod-wiki-core';
 import {
-  createUserNotebookLanding,
+  createNotebookAndPromoteNote,
   forkNoteToUserNotebook,
   getNoteNotebooks,
   parseRemoteNoteId,
@@ -64,6 +64,7 @@ export interface NotePromotionSheetProps {
   onOpenChange: (open: boolean) => void;
   noteId: string;
   storageInstance: IStorage;
+  ensureReady?: () => Promise<void>;
   summary: PublicationVisibilitySummary;
   noteSessions: readonly Session[];
   isReadOnlyFeedNote?: boolean;
@@ -90,6 +91,7 @@ export function NotePromotionSheet({
   onOpenChange,
   noteId,
   storageInstance,
+  ensureReady,
   summary,
   noteSessions,
   isReadOnlyFeedNote = false,
@@ -114,8 +116,16 @@ export function NotePromotionSheet({
   const [newNotebookName, setNewNotebookName] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
   const [hydrated, setHydrated] = useState(false);
   const [localSessions, setLocalSessions] = useState<Session[]>(() => [...noteSessions]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setLocalSessions([...noteSessions]);
@@ -124,8 +134,9 @@ export function NotePromotionSheet({
   const parsedRemote = parseRemoteNoteId(noteId);
   const canonicalNoteId = parsedRemote.isRemote ? parsedRemote.uuid : noteId;
 
-  const loadSheetState = useCallback(async () => {
+  const loadSheetState = useCallback(async (options?: { rethrow?: boolean }) => {
     try {
+      await ensureReady?.();
       const [allNotes, currentLinks, writable] = await Promise.all([
         storageInstance.readonly('notes').getAll(),
         getNoteNotebooks(storageInstance, canonicalNoteId),
@@ -134,16 +145,16 @@ export function NotePromotionSheet({
       const currentNote =
         allNotes.find((n) => n.id === canonicalNoteId) ??
         allNotes.find((n) => n.id === noteId);
+      const nextProvenance = currentNote
+        ? await resolveUpstreamProvenance(storageInstance, currentNote)
+        : null;
+      if (!mountedRef.current) return;
       setLoadedNote(currentNote ?? null);
       setWritableForkTargets(writable);
       setForkTargetNotebookId((prev) =>
         writable.some((nb) => nb.id === prev) ? prev : (writable[0]?.id ?? 'notebook/journal'),
       );
-      if (currentNote) {
-        setProvenance(await resolveUpstreamProvenance(storageInstance, currentNote));
-      } else {
-        setProvenance(null);
-      }
+      setProvenance(nextProvenance);
 
       const landingById = new Map<NotebookId, Note>();
       const byId = new Map<NotebookId, UserNotebookRow>();
@@ -182,11 +193,16 @@ export function NotePromotionSheet({
       setUserNotebooks([...byId.values()]);
       setLinkedIds(currentLinks);
       setHydrated(true);
-    } catch {
-      // Ignore transient unmount/storage errors
-      setHydrated(true);
+    } catch (err) {
+      if (options?.rethrow) {
+        throw err;
+      }
+      // Ignore transient unmount/storage errors on passive open
+      if (mountedRef.current) {
+        setHydrated(true);
+      }
     }
-  }, [storageInstance, noteId, canonicalNoteId]);
+  }, [storageInstance, ensureReady, noteId, canonicalNoteId]);
 
   useEffect(() => {
     if (open) {
@@ -214,18 +230,19 @@ export function NotePromotionSheet({
     busyRef.current = true;
     setBusy(true);
     try {
+      await ensureReady?.();
       if (wasMember) {
         await removeNoteFromNotebook(storageInstance, canonicalNoteId, nbId);
       } else {
         await promoteNoteToNotebooks(storageInstance, {
           noteId: canonicalNoteId,
           notebookIds: [nbId],
-          sessionIds: noteSessions.map((s) => s.id),
+          sessionIds: localSessions.map((s) => s.id),
         });
       }
       notebookService.notify();
       await onRefresh();
-      await loadSheetState();
+      await loadSheetState({ rethrow: true });
       toast({
         title: wasMember ? 'Removed from Notebook' : 'Added to Notebook',
         description: wasMember ? `Removed from ${nbTitle}.` : `Promoted to ${nbTitle}.`,
@@ -238,7 +255,9 @@ export function NotePromotionSheet({
       });
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -249,20 +268,22 @@ export function NotePromotionSheet({
     busyRef.current = true;
     setBusy(true);
     try {
-      const nbId = await createUserNotebookLanding(storageInstance, trimmed);
-      registerNotebookTitle(notebookSlugFromId(nbId), trimmed);
-      await promoteNoteToNotebooks(storageInstance, {
+      await ensureReady?.();
+      const result = await createNotebookAndPromoteNote(storageInstance, {
         noteId: canonicalNoteId,
-        notebookIds: [nbId],
-        sessionIds: noteSessions.map((s) => s.id),
+        notebookName: trimmed,
+        sessionIds: localSessions.map((s) => s.id),
       });
-      setNewNotebookName('');
+      registerNotebookTitle(result.slug, result.title);
+      if (mountedRef.current) {
+        setNewNotebookName('');
+      }
       notebookService.notify();
       await onRefresh();
-      await loadSheetState();
+      await loadSheetState({ rethrow: true });
       toast({
         title: 'Added to Notebook',
-        description: `Promoted to ${trimmed}.`,
+        description: `Promoted to ${result.title}.`,
       });
     } catch (err) {
       toast({
@@ -272,7 +293,9 @@ export function NotePromotionSheet({
       });
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 

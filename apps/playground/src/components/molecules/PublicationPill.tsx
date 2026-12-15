@@ -65,7 +65,7 @@ export interface PublicationPillProps {
   onOpenChange?: (open: boolean) => void;
   onCloneRequest?: () => void;
   onForked?: (forked: Note) => void;
-  onChanged?: () => void;
+  onChanged?: () => void | Promise<void>;
 }
 
 const PILL_STYLES: Record<PublicationVisibility, string> = {
@@ -683,9 +683,12 @@ export function PublicationPill({
       setNoteSessions(loadedSessions);
       setLoadedNote(fetchedNote ?? null);
       if (notifyParent) {
-        onChangedRef.current?.();
+        await onChangedRef.current?.();
       }
-    } catch {
+    } catch (err) {
+      if (notifyParent) {
+        throw err;
+      }
       // Ignore transient uninitialized storage during cold mount
     }
   }, [activeStorage, storageOverride, canonicalLookupId, noteId, externalSessions]);
@@ -767,6 +770,7 @@ export function PublicationPill({
         onOpenChange={setOpen}
         noteId={noteId}
         storageInstance={activeStorage}
+        ensureReady={storageOverride ? undefined : whenStorageReady}
         summary={summary}
         noteSessions={noteSessions}
         isReadOnlyFeedNote={ownershipMeta.isNonOwned}
