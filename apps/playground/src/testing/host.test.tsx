@@ -175,6 +175,7 @@ const POPULATED_WORLD: DomainWorldInput = {
       id: 'canvas-ai-first',
       title: 'AI-First Workouts',
       seedOrigin: 'seed',
+      seedChunkId: 'canvas',
       sourcePath: 'markdown/canvas/ai-first/README.md',
       rawContent:
         '---\nsearch: hidden\ntemplate: canvas\nroute: /ai-first\ntype: syntax\n---\n\n# AI-First Workouts {sticky dark full-bleed}\n\nText-based workout scripts are the perfect interface for AI.\n',

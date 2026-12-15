@@ -1597,9 +1597,11 @@ export class StorageService implements NotePersistenceStorage {
       const notesStore = tx.readonly('notes');
       const linksStore = tx.readonly('notebook_links');
 
-      const landings = landingRange
-        ? await notesStore.getAll(landingRange)
-        : (await notesStore.getAll()).filter((note) => note.id.startsWith('notebook/'));
+      const landings = landingRange.status === 'empty'
+        ? []
+        : landingRange.status === 'ok'
+          ? await notesStore.getAll(landingRange.range)
+          : (await notesStore.getAll()).filter((note) => note.id.startsWith('notebook/'));
 
       const landingBySlug = new Map<string, Note>();
       for (const note of landings) {

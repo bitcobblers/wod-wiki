@@ -47,6 +47,7 @@ export interface TestNoteInput {
   createdAt?: number;
   sourceRevision?: number;
   seedOrigin?: 'seed' | 'user';
+  seedChunkId?: string;
   feedOrigin?: FeedOrigin;
   sourceId?: string;
   sourcePath?: string;
@@ -269,6 +270,7 @@ export function buildTestNote(input: TestNoteInput): BuiltTestNote {
     ...(input.provenance ? { provenance: input.provenance } : {}),
     ...(input.tags?.length ? { tags: input.tags } : {}),
     ...(effectiveSeedOrigin ? { seedOrigin: effectiveSeedOrigin } : {}),
+    ...(input.seedChunkId ? { seedChunkId: input.seedChunkId } : {}),
     ...(effectiveFeedOrigin ? { feedOrigin: effectiveFeedOrigin } : {}),
     ...(input.feedSourceId ? { feedSourceId: input.feedSourceId } : {}),
     ...(input.sourcePath ? { sourcePath: input.sourcePath } : {}),
