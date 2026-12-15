@@ -83,3 +83,26 @@ Given a hydrated workspace:
 - expect: Step 1 surfaces `"Missing YAML frontmatter delimiters (---)"` and stays on `/effort/new`.
 - expect: Step 2 persists the Custom Effort Note without frontmatter delimiter errors, navigates to `/effort/:slug`, and displays the Effort label, 'Custom' badge, and stored Markdown body.
 - expect: Step 3 preserves the persisted Custom Effort label and Markdown prose across reload with a clean browser console.
+
+### Scenario 8: Recovering from a rejected missing-`id` draft on `/effort/new` clears the `Save failed` alert across navigation and reload
+
+Given a hydrated workspace:
+
+1. Coach opens `/effort/new`, switches to 'Edit YAML', pastes a Custom Effort draft missing frontmatter `id`, and clicks 'Create Effort'.
+2. Coach patches a stable `id` back into the frontmatter, clicks 'Create Effort', and inspects the resulting `/effort/:slug` page and alert regions.
+3. Coach reloads `/effort/:slug` and inspects the persisted detail surface and alert regions.
+- expect: Step 1 displays the `'Save failed'` alert citing `'stable `id`'` and keeps the Coach on `/effort/new`.
+- expect: Step 2 commits the Custom Effort Note, navigates to `/effort/:slug` with the saved label and body visible, and clears `'Save failed'` from both the toast stack and assertive alert live region.
+- expect: Step 3 preserves the Custom Effort Note across hard reload with zero `'Save failed'` alert residue and a clean browser console.
+
+### Scenario 9: Opening a frontmatter-only Custom Effort provides a focusable editable body line below CM6 Properties
+
+Given a hydrated workspace:
+
+1. Coach opens `/effort/new`, switches to 'Edit YAML', pastes a frontmatter-only Custom Effort draft with no body lines after closing `---`, and clicks 'Create Effort'.
+2. On the resulting `/effort/:slug` page, Coach clicks the editable body line below the CM6 `Properties` widget, types Markdown body prose, and blurs the editor to save.
+3. Coach reloads `/effort/:slug`.
+- expect: Step 1 commits the frontmatter-only Custom Effort and navigates to `/effort/:slug` with source `'Custom'`, `.cm-frontmatter-preview` rendered, and `.cm-content` editable (`contenteditable="true"`).
+- expect: Step 2 focuses the editable body line below `.cm-frontmatter-preview`, inserts the typed body prose into the document without corrupting frontmatter, and persists it to storage.
+- expect: Step 3 preserves the typed Markdown body across reload with a clean browser console.
+

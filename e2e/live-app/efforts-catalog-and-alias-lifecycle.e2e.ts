@@ -391,4 +391,138 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
 
     app.assertCleanConsole();
   });
+
+  test('Scenario 8: clears Save failed alert after recovering from missing-id draft across SPA navigation and reload (WW-270)', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize({ width: 1280, height: 900 });
+    const suffix = Date.now().toString().slice(-6);
+    const slug = `qa-persist-draft-${suffix}`;
+    const label = `QA Persist Draft ${suffix}`;
+    const body = 'Recovered effort body after missing-id rejection.';
+
+    await app.goto('/effort/new');
+    await expect(app.page.getByTestId('effort-create-btn')).toBeVisible();
+    await expect(app.page.getByTestId('effort-create-editor')).toBeVisible();
+    await app.page.getByRole('button', { name: 'Edit YAML' }).click();
+    await expect(app.page.locator('.cm-content').first()).toContainText('registrySource');
+
+    // 1. Submit rejected draft missing stable `id` -> alert region shows Save failed
+    const missingIdDraft = [
+      '---',
+      `slug: ${slug}`,
+      `label: "${label}"`,
+      'aliases: []',
+      'baseAttributes:',
+      '  met: 6',
+      'registrySource: user',
+      '---',
+      '',
+      body,
+      '',
+    ].join('\n');
+
+    await app.editor.replaceDocument(missingIdDraft);
+    await app.page.getByTestId('effort-create-btn').click();
+    await expect(app.page.getByText(/Save failed/i).first()).toBeVisible();
+    await expect(app.page.getByText(/stable `id`/i).first()).toBeVisible();
+    await expect(app.page).toHaveURL(/\/effort\/new(?:\?.*)?$/);
+
+    // 2. Patch `id` back in and create -> navigates to /effort/:slug and clears Save failed alert
+    const validDraft = buildCustomEffortYaml(slug, label, body);
+    await app.editor.replaceDocument(validDraft);
+    await app.page.getByTestId('effort-create-btn').click();
+
+    await expect(app.page).toHaveURL(new RegExp(`/effort/${slug}$`), { timeout: 15_000 });
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText(label);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR)).toContainText(body);
+
+    const readAlertTexts = () =>
+      app.page.locator('[role="alert"]').evaluateAll((els) =>
+        els.map((el) => (el.textContent ?? '').trim()).filter(Boolean),
+      );
+
+    await expect
+      .poll(async () => (await readAlertTexts()).some((text) => /Save failed/i.test(text)), {
+        timeout: 10_000,
+      })
+      .toBe(false);
+    await expect(app.page.locator('[data-slot="toast-list"]').getByText(/Save failed/i)).toHaveCount(0);
+
+    // 3. Hard reload confirms no Save failed residue re-appears
+    await app.page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText(label);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR)).toContainText(body);
+    await expect
+      .poll(async () => (await readAlertTexts()).some((text) => /Save failed/i.test(text)), {
+        timeout: 10_000,
+      })
+      .toBe(false);
+
+    app.assertCleanConsole();
+  });
+
+  test('Scenario 9: frontmatter-only effort provides focusable editable body line below CM6 Properties and persists typed prose (WW-276)', async ({
+    app,
+  }) => {
+    await app.page.setViewportSize({ width: 1280, height: 900 });
+    const suffix = Date.now().toString().slice(-6);
+    const slug = `qa-empty-body-${suffix}`;
+    const label = `QA Empty Body ${suffix}`;
+    const typedBody = 'Typed body line below properties.';
+
+    await app.goto('/effort/new');
+    await expect(app.page.getByTestId('effort-create-btn')).toBeVisible();
+    await expect(app.page.getByTestId('effort-create-editor')).toBeVisible();
+    await app.page.getByRole('button', { name: 'Edit YAML' }).click();
+    await expect(app.page.locator('.cm-content').first()).toContainText('registrySource');
+
+    // 1. Create frontmatter-only effort with no trailing body content
+    const frontmatterOnlyDraft = [
+      '---',
+      `id: effort-user-${slug}`,
+      `slug: ${slug}`,
+      `label: "${label}"`,
+      'aliases: []',
+      'baseAttributes:',
+      '  met: 6',
+      'registrySource: user',
+      '---',
+    ].join('\n');
+
+    await app.editor.replaceDocument(frontmatterOnlyDraft);
+    await app.page.getByTestId('effort-create-btn').click();
+
+    await expect(app.page).toHaveURL(new RegExp(`/effort/${slug}$`), { timeout: 15_000 });
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText(label);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_SOURCE)).toContainText('Custom');
+
+    const editorContainer = app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR);
+    await expect(editorContainer.locator('.cm-frontmatter-preview')).toBeVisible();
+    await expect(editorContainer.locator('.cm-content')).toHaveAttribute('contenteditable', 'true');
+
+    // 2. Click editable body line below CM6 Properties widget, type prose, and blur to save
+    const lastLine = editorContainer.locator('.cm-line').last();
+    await expect(lastLine).toBeVisible();
+    await lastLine.click();
+    await app.page.keyboard.type(typedBody);
+    await app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL).click();
+
+    await expect
+      .poll(() => app.editor.readStoredContent(`effort/${slug}`), { timeout: 15_000 })
+      .toContain(typedBody);
+    await expect
+      .poll(() => app.editor.readStoredContent(`effort/${slug}`), { timeout: 15_000 })
+      .toContain(`id: effort-user-${slug}`);
+
+    // 3. Reload confirms typed body prose persists
+    await app.page.reload({ waitUntil: 'domcontentloaded' });
+    await app.feeds.waitForReady();
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_LABEL)).toHaveText(label);
+    await expect(app.page.getByTestId(TEST_IDS.EFFORT_DETAIL_NOTEBOOK_EDITOR)).toContainText(typedBody);
+
+    app.assertCleanConsole();
+  });
 });
+

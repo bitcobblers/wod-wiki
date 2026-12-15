@@ -269,4 +269,51 @@ describe('@bitcobblers/wod-wiki-ui/primitives', () => {
       cleanup();
     }
   });
+
+  test('WW-270: dismissToast removes an active destructive toast and clears its dedupe entry for subsequent identical alerts', async () => {
+    const { act, cleanup, waitFor } = await import('@testing-library/react');
+    const { dismissToast, resetToastDedupeForTests } = await import('./index');
+    resetToastDedupeForTests();
+    try {
+      render(<WodOverlayHost />);
+
+      let first!: { id: string; dismiss: () => void };
+      act(() => {
+        first = notifyToast({
+          title: 'Save failed',
+          description: 'Frontmatter must declare a stable id',
+          variant: 'destructive',
+        });
+      });
+      expect(screen.getByText('Save failed')).toBeTruthy();
+      await waitFor(() => {
+        const announcer = document.querySelector('[data-ui-sdk-announcer="assertive"]');
+        expect(announcer?.textContent).toContain('Save failed');
+      });
+
+      act(() => {
+        dismissToast(first.id);
+      });
+      await waitFor(() => {
+        expect(screen.queryByText('Save failed')).toBeNull();
+        const announcer = document.querySelector('[data-ui-sdk-announcer="assertive"]');
+        expect(announcer?.textContent?.trim() ?? '').toBe('');
+      });
+
+      let second!: { id: string; dismiss: () => void };
+      act(() => {
+        second = notifyToast({
+          title: 'Save failed',
+          description: 'Frontmatter must declare a stable id',
+          variant: 'destructive',
+        });
+      });
+      expect(second.id).not.toBe(first.id);
+      expect(screen.getByText('Save failed')).toBeTruthy();
+    } finally {
+      dismissToast();
+      resetToastDedupeForTests();
+      cleanup();
+    }
+  });
 });

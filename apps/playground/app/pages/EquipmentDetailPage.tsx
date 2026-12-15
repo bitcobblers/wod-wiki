@@ -196,6 +196,7 @@ export function EquipmentDetailPage() {
     slug: equipment?.slug ?? slug,
     scopedNotebookId,
     fallbackRawContent: document,
+    fallbackReadOnly: !isEditable,
     onMutated: refresh,
   });
 
@@ -335,21 +336,43 @@ export function EquipmentDetailPage() {
   const [createDocument, setCreateDocument] = useState(() => readCreateDraft('equipment', slug) ?? initialCreateDocRef.current);
   const createDocumentRef = useRef(createDocument);
   const createEditorViewRef = useRef<EditorView | null>(null);
-  const createSeedSlugRef = useRef<string | undefined>(slug);
+  const createErrorToastRef = useRef<(() => void) | null>(null);
+  const dismissCreateErrorToast = useCallback(() => {
+    createErrorToastRef.current?.();
+    createErrorToastRef.current = null;
+  }, []);
+  const showCreateErrorToast = useCallback(
+    (title: string, description: string) => {
+      dismissCreateErrorToast();
+      createErrorToastRef.current = toast({
+        title,
+        description,
+        variant: 'destructive',
+      }).dismiss;
+    },
+    [dismissCreateErrorToast],
+  );
+  useEffect(() => () => dismissCreateErrorToast(), [dismissCreateErrorToast]);
+
+  const createSeedSlugRef = useRef<string | null>(isCreateMode ? (slug ?? 'new') : null);
   useEffect(() => {
     if (!isCreateMode) {
       createEditorViewRef.current = null;
+      createSeedSlugRef.current = null;
+      dismissCreateErrorToast();
       return;
     }
-    if (createSeedSlugRef.current !== slug) {
-      createSeedSlugRef.current = slug;
+    const nextSeedSlug = slug ?? 'new';
+    if (createSeedSlugRef.current !== nextSeedSlug) {
+      dismissCreateErrorToast();
+      createSeedSlugRef.current = nextSeedSlug;
       const fresh = buildBlankCreateDoc(slug);
       initialCreateDocRef.current = fresh;
       const restored = readCreateDraft('equipment', slug) ?? fresh;
       createDocumentRef.current = restored;
       setCreateDocument(restored);
     }
-  }, [isCreateMode, slug, buildBlankCreateDoc]);
+  }, [isCreateMode, slug, buildBlankCreateDoc, dismissCreateErrorToast]);
   const isCreateDirty = isCreateMode && createDocument !== initialCreateDocRef.current;
   useEffect(() => {
     if (!isCreateDirty) return;
@@ -366,25 +389,25 @@ export function EquipmentDetailPage() {
   }, [slug]);
 
   const handleCreateSubmit = useCallback(async () => {
+    dismissCreateErrorToast();
     const activeCreateDoc = createEditorViewRef.current?.state.doc.toString() ?? createDocumentRef.current;
     const { equipment: parsed, errors } = documentToEquipment(activeCreateDoc);
     if (errors.length > 0) {
-      toast({ title: 'Invalid YAML', description: errors.join('\n'), variant: 'destructive' });
+      showCreateErrorToast('Invalid YAML', errors.join('\n'));
       return;
     }
     // The slug in the document IS the projection identity — validate it, never
     // silently commit a normalized rewrite that diverges from the source.
     const slugValue = parsed.slug.trim();
     if (!slugValue) {
-      toast({ title: 'Missing slug', description: 'A unique slug is required.', variant: 'destructive' });
+      showCreateErrorToast('Missing slug', 'A unique slug is required.');
       return;
     }
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugValue)) {
-      toast({
-        title: 'Invalid slug',
-        description: `Slug must be lowercase and hyphenated — fix "slug: ${slugValue}" in the document.`,
-        variant: 'destructive',
-      });
+      showCreateErrorToast(
+        'Invalid slug',
+        `Slug must be lowercase and hyphenated — fix "slug: ${slugValue}" in the document.`,
+      );
       return;
     }
     try {
@@ -396,18 +419,18 @@ export function EquipmentDetailPage() {
         expectedSourceRevision: 0,
       });
       await refresh();
+      dismissCreateErrorToast();
       clearCreateDraft('equipment', slug);
       clearCreateDraft('equipment', slugValue);
       void navigate(equipmentPath(slugValue), { replace: true });
     } catch (err) {
       // Draft state is untouched — the document stays editable in the editor.
-      toast({
-        title: 'Save failed',
-        description: err instanceof Error ? err.message : 'Failed to save equipment.',
-        variant: 'destructive',
-      });
+      showCreateErrorToast(
+        'Save failed',
+        err instanceof Error ? err.message : 'Failed to save equipment.',
+      );
     }
-  }, [slug, refresh, navigate]);
+  }, [slug, refresh, navigate, dismissCreateErrorToast, showCreateErrorToast]);
 
   // ── L3 nav from document content (display-only links — equipment bodies
   // are reference material, not runnable workouts) ──────────────────────────
@@ -589,6 +612,7 @@ export function EquipmentDetailPage() {
         <Button
           variant="outline"
           onClick={() => {
+            dismissCreateErrorToast();
             clearCreateDraft('equipment', slug);
             void navigate(ROUTE_PATTERNS.equipment);
           }}
@@ -748,7 +772,7 @@ export function EquipmentDetailPage() {
               />
             </div>
             <NoteEditor
-              key={`equipment-detail-${ownerNoteId}-${scopedLayers.inspectedScope ?? 'default'}`}
+              key={`equipment-detail-${ownerNoteId}-${scopedNotebookId ?? (inspectedReadOnlyLayer ? scopedLayers.inspectedScope ?? 'readonly' : 'editable')}`}
               noteId={ownerNoteId}
               value={activeDocument}
               onChange={activeSetDocument}
