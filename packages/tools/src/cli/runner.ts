@@ -107,6 +107,7 @@ export interface CliParsedArgs {
     | 'tag'
     | 'feed'
     | 'mcp'
+    | 'graph'
     | 'tools'
     | 'doctor'
     | 'help'
@@ -209,6 +210,14 @@ export interface CliParsedArgs {
   sources: string[];
   /** `wod build`: scaffold markdown stubs for newly discovered efforts. */
   scaffold?: boolean;
+  /** Extra positional arguments beyond target3. */
+  extraPositionals: string[];
+  /** Graph query options (`wod graph`). */
+  graphPath?: string;
+  level?: string;
+  levels?: string;
+  direction?: string;
+  hops?: number;
   /** `wod build`: content repo root (alias for the positional directory). */
   dir?: string;
 }
@@ -263,6 +272,10 @@ type CliValueFlagArgs = Pick<
   | 'color'
   | 'url'
   | 'feedId'
+  | 'graphPath'
+  | 'level'
+  | 'levels'
+  | 'direction'
 >;
 
 const VALUE_FLAGS: ReadonlyArray<readonly [flag: string, key: keyof CliValueFlagArgs]> = [
@@ -309,6 +322,10 @@ const VALUE_FLAGS: ReadonlyArray<readonly [flag: string, key: keyof CliValueFlag
   ['--color', 'color'],
   ['--url', 'url'],
   ['--feed-id', 'feedId'],
+  ['--graph', 'graphPath'],
+  ['--level', 'level'],
+  ['--levels', 'levels'],
+  ['--direction', 'direction'],
 ];
 
 function readValueFlag(args: string[], i: number, flag: string): { value: string; next: number } {
@@ -331,6 +348,7 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
     tags: [],
     aliases: [],
     setPairs: [],
+    extraPositionals: [],
   };
   const valueArgs: CliValueFlagArgs = result;
 
@@ -487,6 +505,14 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
       const v = Number(arg.slice('--limit='.length));
       if (Number.isSafeInteger(v) && v > 0) result.limit = v;
       i++;
+    } else if (arg === '--hops') {
+      const v = Number(args[++i]);
+      if (Number.isSafeInteger(v) && v > 0) result.hops = v;
+      i++;
+    } else if (arg.startsWith('--hops=')) {
+      const v = Number(arg.slice('--hops='.length));
+      if (Number.isSafeInteger(v) && v > 0) result.hops = v;
+      i++;
     } else if (arg === '--met') {
       const raw = args[++i];
       const v = Number(raw);
@@ -552,6 +578,7 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
         arg === 'tag' ||
         arg === 'feed' ||
         arg === 'mcp' ||
+        arg === 'graph' ||
         arg === 'tools' ||
         arg === 'doctor' ||
         arg === 'help' ||
@@ -572,6 +599,7 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
       result.target3 = arg;
       i++;
     } else {
+      result.extraPositionals.push(arg);
       i++;
     }
   }
@@ -696,6 +724,8 @@ DB OPTIONS (for 'wod db'):
                       Serve the local playground (browser IndexedDB build + WebMCP)
   wod mcp [--readonly] [--server <url>]
                       Start the official MCP server over stdio for Claude/Cursor/Codex
+  wod graph <stats|search|trace|impact|orphans> [args] [--hops N] [--level <lvl>] [--graph <path>] [--json]
+                      Query the 5-level architecture & impact graph (Idea -> Process -> View -> Test -> Code)
 
 AGENT NOUN-VERB COMMANDS (all support --json and --server <url>):
   wod note <list|get|create|update|clone|delete> [args]
@@ -1568,6 +1598,15 @@ export async function cliMain(
         database: parsed.serverUrl ? undefined : cliDb(),
         serverUrl: parsed.serverUrl,
         readonly: parsed.mcpReadonly === true || cliEnv().WOD_MCP_READONLY === '1',
+        writeErr,
+      });
+    }
+
+    if (parsed.subcommand === 'graph') {
+      const { runGraphCommand } = await import('./graphCommands');
+      return runGraphCommand({
+        parsed,
+        writeOut,
         writeErr,
       });
     }

@@ -11,6 +11,15 @@ import {
   renderAgentPrompt,
   type AgentDomainContext,
 } from '@bitcobblers/wod-wiki-engine/agent';
+import {
+  computeImpact,
+  findOrphans,
+  getGraphStats,
+  loadGraphIndex,
+  searchNodes,
+  traceNode,
+  type GraphLevel,
+} from '../graph/graphQuery';
 import { VERSION } from '../version';
 
 export interface CreateWodMcpServerOptions {
@@ -92,6 +101,83 @@ export function createWodMcpServer(options: CreateWodMcpServerOptions): McpServe
       },
     );
   }
+
+  server.registerTool(
+    'wod_graph_query',
+    {
+      title: 'Query 5-Level Architecture Graph',
+      description:
+        'Search, trace multi-hop dependencies, compute file/route impact, check orphans, or inspect stats across the 5-level WOD Wiki graph (Idea -> Process -> View -> Test -> Code).',
+      inputSchema: z.strictObject({
+        action: z.enum(['search', 'trace', 'impact', 'orphans', 'stats']),
+        query: z.string().optional().describe('Search text for action="search".'),
+        nodeId: z.string().optional().describe('Root node ID for action="trace" (e.g. "idea:note", "view:day").'),
+        targets: z
+          .array(z.string())
+          .optional()
+          .describe('Node IDs, route patterns, or repo file paths for action="impact".'),
+        level: z.enum(['idea', 'process', 'view', 'test', 'code']).optional(),
+        levels: z.array(z.enum(['idea', 'process', 'view', 'test', 'code'])).optional(),
+        direction: z.enum(['in', 'out', 'both']).optional(),
+        hops: z.number().int().min(1).max(5).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        graphPath: z.string().optional().describe('Optional explicit path to graph-index.json.'),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args: unknown) => {
+      try {
+        const input = args as {
+          action: 'search' | 'trace' | 'impact' | 'orphans' | 'stats';
+          query?: string;
+          nodeId?: string;
+          targets?: string[];
+          level?: GraphLevel;
+          levels?: GraphLevel[];
+          direction?: 'in' | 'out' | 'both';
+          hops?: number;
+          limit?: number;
+          graphPath?: string;
+        };
+        const { graph } = loadGraphIndex({ graphPath: input.graphPath });
+        let result: unknown;
+        if (input.action === 'stats') {
+          result = getGraphStats(graph);
+        } else if (input.action === 'orphans') {
+          result = findOrphans(graph, { level: input.level });
+        } else if (input.action === 'search') {
+          result = searchNodes(graph, input.query ?? '', { level: input.level, limit: input.limit });
+        } else if (input.action === 'trace') {
+          if (!input.nodeId) throw new Error('nodeId is required when action="trace"');
+          const traced = traceNode(graph, input.nodeId, {
+            hops: input.hops,
+            direction: input.direction,
+            levels: input.levels,
+          });
+          if (!traced) throw new Error(`Node not found: ${input.nodeId}`);
+          result = traced;
+        } else {
+          const targets = input.targets ?? [];
+          if (targets.length === 0) throw new Error('targets is required when action="impact"');
+          result = computeImpact(graph, targets, { hops: input.hops });
+        }
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result as Record<string, unknown>,
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: 'text' as const, text: err instanceof Error ? err.message : String(err) }],
+        };
+      }
+    },
+  );
 
   for (const resource of AGENT_STATIC_RESOURCES) {
     server.registerResource(

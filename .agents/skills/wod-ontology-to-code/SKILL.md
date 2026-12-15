@@ -1,54 +1,44 @@
 ---
 name: wod-ontology-to-code
-description: 'Triggered whenever canonical ontology schemas in serge/wod-wiki-ontology change or an ontology changeset is applied. Guides agents through aligning wod-wiki TypeScript types/validators, package subpath boundaries, workflows, TEST_IDS, WebMCP tools, and packages/lang metrics with the 4-kind sys: System Meta-Ontology.'
+description: 'Triggered when the 5-level TypeScript graph in sibling wod-wiki-ontology changes. Guides agents through aligning domain models, VIEW_REGISTRY, ROUTE_PATTERNS, TEST_IDS, WebMCP tools, package boundaries, and Tier 1-3 tests.'
 license: MIT
 ---
 
-# Ontology-to-Code Alignment (`wod-ontology-to-code`)
-
-WOD Wiki's canonical 4-kind `sys:` ontology lives in sibling repository **`serge/wod-wiki-ontology`** (`../wod-wiki-ontology` locally, `https://git.golos.casa/serge/wod-wiki-ontology`, live Explorer `https://pages.golos.casa/serge/wod-wiki-ontology/`). QA/dogfooding vocabularies and journeys stay synchronized with **`serge/wod-wiki-qa`** (`../wod-wiki-qa`).
+# Graph-to-Code Alignment (`wod-ontology-to-code`)
 
 ## When to Trigger
 
 Load and follow this skill whenever:
-- Any schema or changeset in `serge/wod-wiki-ontology` (`ontology/system/`, `patterns/`, `workflow/`, `core/`, `lang/`, `qa/`, `architecture/`, `bridge/`, `shapes/`) is modified.
-- `factory/ontologist-factory` files an impact ticket into `serge/wod-wiki`.
-- You are reviewing drift reported by `bun run --cwd ../wod-wiki-ontology ontology:scan`.
+- Any curated graph file (`graph/ideas.ts`, `graph/processes.ts`, `graph/views.ts`) or schema rule in sibling `../wod-wiki-ontology` is modified.
+- You are reviewing an impact report from `wod graph impact` or `ontologist-factory`.
 
-## 4-Kind `sys:` System Meta-Ontology Overview
+## Five-Level Spine (`Idea → Process → View → Test → Code`)
 
-`../wod-wiki-ontology/ontology/system/registry.ttl` is the single source of truth:
-- **`Meta` (`:system`)**: Slice registry, `sys:NodeKind`s, `sys:GraphBridge`s, `sys:LinkContract`s.
-- **`Global` (`:patterns`)**: UFO stereotypes & OTTR design patterns.
-- **`Local` (`:workflow`, `:domain`, `:qa`, `:architecture`)**: Bounded slices connected by explicit `sys:GraphBridge` rules.
-- **`Generated` (`:code`)**: Build-derived files, symbols, routes, `TEST_IDS`, WebMCP tools, and stories indexed from `serge/wod-wiki` via `bun run --cwd ../wod-wiki-ontology ontology:build`.
+See [ADR 0012](../../docs/adrs/0012-five-level-typescript-graph-schema.md):
+1. **`idea`**: `GLOSSARY.md` domain concepts and `docs/adrs/*.md` architectural decisions.
+2. **`process`**: End-to-end user/agent workflows and actors.
+3. **`view`**: First-class UI screens binding `ROUTE_PATTERNS`, `VIEW_REGISTRY` (`apps/playground/src/lib/viewRegistry.ts`), `TEST_IDS`, and WebMCP tools.
+4. **`test`**: Unified Tiers 1–3 (`packages/*/tests`, `*.stories.tsx`, `e2e/specs/**`).
+5. **`code`**: Workspace packages, subpath boundaries (`package.json` `exports`), and owning modules.
 
 ## Alignment Workflow
 
-1. **Inspect ontology state & regenerate types / drift report from `../wod-wiki-ontology`**:
+1. **Query the graph & validate parity**:
    ```bash
-   bun run --cwd ../wod-wiki-ontology ontology:validate
-   bun run --cwd ../wod-wiki-ontology ontology:scan -- --dev-repo "$(pwd)"
-   bun run --cwd ../wod-wiki-ontology ontology:query -- --slice list
-   bun run --cwd ../wod-wiki-ontology ontology:query -- --chains
+   bun run wod -- graph stats --json
+   bun run wod -- graph trace idea:note --hops 4 --json
+   bun run --cwd ../wod-wiki-ontology graph:validate -- --dev-repo "$(pwd)"
    ```
-   Verify `wod-wiki` parity gates locally after edits:
+   Verify local parity gates:
    - `bun run check:test-ids`
    - `bun run check:agent-parity`
    - `bun scripts/check-e2e-specs.ts`
 
-2. **Align Domain Models & Validators (`../wod-wiki-ontology/ontology/core/`, `ontology/shapes/`)**:
-   - Update TypeScript domain interfaces and runtime models in `packages/core/src/models/**` to match `:domain` (`wod:`) classes, properties, and UFO stereotypes.
+2. **Align Domain Models (`idea` → `code`)**:
+   - Keep `packages/core/src/models/**`, `packages/engine/src/**`, `packages/wql/src/**`, and `packages/lang/src/metrics/**` aligned with `GLOSSARY.md` and `graph/ideas.ts`.
 
-3. **Align Architecture & Subpath Boundaries (`../wod-wiki-ontology/ontology/architecture/`)**:
-   - Keep `packages/*/package.json` `exports` subpaths and `docs/adrs/*.md` aligned with `arch:WorkspacePackage`, `arch:SubpathBoundary`, `arch:HostSurface`, `arch:StorageAdapter`, and `arch:ArchitectureDecision`.
+3. **Align `View` Registry (`view`)**:
+   - Keep `apps/playground/src/lib/routePatterns.ts`, `apps/playground/src/lib/viewRegistry.ts`, `apps/playground/src/lib/testIds.ts`, `packages/engine/src/agent/manifest.ts`, and `apps/playground/app/agent/uiToolSpecs.ts` in 1:1 parity (`apps/playground/src/lib/viewRegistry.test.ts` enforces this).
 
-4. **Align Language Metrics & Dialects (`../wod-wiki-ontology/ontology/lang/`)**:
-   - Update metric definitions, origins, and unit compatibility rules in `packages/lang/src/metrics/**` and `packages/lang/src/dialects/**`, and verify with `bun run test:package`.
-
-5. **Align `TEST_IDS`, Routes, & WebMCP Tools (`../wod-wiki-ontology/ontology/code/`, `ontology/app/`)**:
-   - Update `TEST_IDS` (`apps/playground/src/lib/testIds.ts`, `e2e/contracts/TestIdContract.ts`), routes (`apps/playground/src/lib/routePatterns.ts`), and WebMCP tools (`packages/engine/src/agent/manifest.ts`, `apps/playground/app/agent/uiToolSpecs.ts`).
-   - Run `bun run sync:agent-manifest && bun run check:agent-parity`.
-
-6. **Align Workflows & QA Journeys (`../wod-wiki-ontology/ontology/workflow/`, `ontology/qa/`)**:
-   - Update `e2e/specs/**` and `e2e/live-app/**` when `wf:Workflow`, `qa:Journey`, or 5-beat chains change, keeping journey IDs aligned with `serge/wod-wiki-qa` (`../wod-wiki-qa/assets/domains.md`).
+4. **Align Tests (`test`)**:
+   - Keep Tier 1 suites, Tier 2 Storybook stories (`*.stories.tsx`), and Tier 3 E2E Markdown specs (`e2e/specs/**`) wired to canonical views and owning code packages.

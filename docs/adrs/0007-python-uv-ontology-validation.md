@@ -1,6 +1,6 @@
 # ADR 0007: Python/uv (`rdflib` + `pyshacl`) Stack Exception for Ontology Validation
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0012](./0012-five-level-typescript-graph-schema.md) (2026-12-15)
 **Date:** 2026-11-14
 
 ## Context
