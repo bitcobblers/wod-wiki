@@ -3,13 +3,13 @@
   "note": "Partition of all uncovered in-scope UI components into 4 non-overlapping Wave 2 rollout batches. Entries marked wave1ExpectedOwner=\"atoms-reorg\" are expected to be covered when Wave 1 merges; re-run --write-plan post-Wave-1 to prune covered atoms automatically.",
   "summary": {
     "totalInScope": 242,
-    "coveredCount": 64,
-    "uncoveredCount": 178,
+    "coveredCount": 77,
+    "uncoveredCount": 165,
     "tierCounts": {
       "1. Atoms": {
         "total": 23,
-        "covered": 8,
-        "uncovered": 15
+        "covered": 21,
+        "uncovered": 2
       },
       "2. Molecules": {
         "total": 53,
@@ -33,7 +33,7 @@
       }
     },
     "batchCounts": {
-      "molecules-widgets": 50,
+      "molecules-widgets": 37,
       "organisms-editor-timer": 51,
       "organisms-nav-dialogs": 48,
       "templates-pages": 29
@@ -41,16 +41,6 @@
   },
   "batches": {
     "molecules-widgets": [
-      {
-        "file": "apps/playground/app/components/atoms/ProgressBar.tsx",
-        "exports": [
-          "ProgressBar"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/ProgressBar",
-        "recommendedStoryFile": "apps/storybook/src/atoms/ProgressBar.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
       {
         "file": "apps/playground/app/components/molecules/AttentionWidget.tsx",
         "exports": [
@@ -97,66 +87,6 @@
         "recommendedStoryFile": "apps/storybook/src/molecules/SampleDataPrompt.stories.tsx"
       },
       {
-        "file": "apps/playground/src/components/atoms/AppVersion.tsx",
-        "exports": [
-          "AppVersion"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/AppVersion",
-        "recommendedStoryFile": "apps/storybook/src/atoms/AppVersion.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/AudioToggle.tsx",
-        "exports": [
-          "AudioToggle"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/AudioToggle",
-        "recommendedStoryFile": "apps/storybook/src/atoms/AudioToggle.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/EditableMarkdown.tsx",
-        "exports": [
-          "EditableMarkdown"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/EditableMarkdown",
-        "recommendedStoryFile": "apps/storybook/src/atoms/EditableMarkdown.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/ErrorInlay.tsx",
-        "exports": [
-          "ErrorInlay"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/ErrorInlay",
-        "recommendedStoryFile": "apps/storybook/src/atoms/ErrorInlay.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/ShortcutBadge.tsx",
-        "exports": [
-          "ShortcutBadge"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/ShortcutBadge",
-        "recommendedStoryFile": "apps/storybook/src/atoms/ShortcutBadge.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/VisibilityBadge.tsx",
-        "exports": [
-          "VisibilityBadge"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/VisibilityBadge",
-        "recommendedStoryFile": "apps/storybook/src/atoms/VisibilityBadge.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
         "file": "apps/playground/src/components/atoms/VisualStateComponents.tsx",
         "exports": [
           "HistorySummaryView",
@@ -166,36 +96,6 @@
         "tier": "1. Atoms",
         "recommendedTitle": "1. Atoms/VisualStateComponents",
         "recommendedStoryFile": "apps/storybook/src/atoms/VisualStateComponents.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/WhiteboardPlaygroundButton.tsx",
-        "exports": [
-          "WhiteboardPlaygroundButton"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/WhiteboardPlaygroundButton",
-        "recommendedStoryFile": "apps/storybook/src/atoms/WhiteboardPlaygroundButton.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/WidgetEditButton.tsx",
-        "exports": [
-          "WidgetEditButton"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/WidgetEditButton",
-        "recommendedStoryFile": "apps/storybook/src/atoms/WidgetEditButton.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "apps/playground/src/components/atoms/primitives/link.tsx",
-        "exports": [
-          "Link"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/Link",
-        "recommendedStoryFile": "apps/storybook/src/atoms/Link.stories.tsx",
         "wave1ExpectedOwner": "atoms-reorg"
       },
       {
@@ -304,16 +204,6 @@
         "recommendedStoryFile": "apps/storybook/src/molecules/TimerPolarityBadges.stories.tsx"
       },
       {
-        "file": "packages/lang/src/react/components/BlockTimerDisplay.tsx",
-        "exports": [
-          "BlockTimerDisplay"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/BlockTimerDisplay",
-        "recommendedStoryFile": "apps/storybook/src/atoms/BlockTimerDisplay.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
         "file": "packages/ui/src/blocks/RowsResultsChrome.tsx",
         "exports": [
           "RowsResultsChrome"
@@ -385,27 +275,6 @@
         "tier": "3. Organisms",
         "recommendedTitle": "3. Organisms/Analytics & WQL/WqlTextEditor",
         "recommendedStoryFile": "apps/storybook/src/organisms/analytics/WqlTextEditor.stories.tsx"
-      },
-      {
-        "file": "packages/ui/src/primitives/RadioCardGroup.tsx",
-        "exports": [
-          "RadioCardGroup"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/RadioCardGroup",
-        "recommendedStoryFile": "apps/storybook/src/atoms/RadioCardGroup.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
-      },
-      {
-        "file": "packages/ui/src/primitives/dialog.tsx",
-        "exports": [
-          "DialogHeader",
-          "DialogFooter"
-        ],
-        "tier": "1. Atoms",
-        "recommendedTitle": "1. Atoms/DialogHeader",
-        "recommendedStoryFile": "apps/storybook/src/atoms/DialogHeader.stories.tsx",
-        "wave1ExpectedOwner": "atoms-reorg"
       },
       {
         "file": "packages/ui/src/widgets/DashboardTokenControls.tsx",
