@@ -89,7 +89,7 @@
     "sync:agent-manifest": "bun scripts/generate-agent-manifest.ts",
     "check:agent-parity": "bun scripts/check-agent-parity.ts",
     "check:test-ids": "bun scripts/check-test-ids.ts",
-    "check:storybook-coverage": "bun scripts/check-storybook-coverage.ts --check-contracts",
+    "check:storybook-coverage": "bun scripts/check-storybook-coverage.ts --strict",
     "test:seed": "bun scripts/sync-seed.ts",
     "test:db:containers": "bun scripts/test-db-containers.ts",
     "docs:check": "node scripts/check-docs-links.cjs",
