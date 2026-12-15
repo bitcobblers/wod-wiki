@@ -108,13 +108,13 @@ describe('JournalDatePage empty day L3 Page options (WW-059)', () => {
 
     await waitFor(async () => {
       const updated = await setup.storage.readonly('notes').get(created.id);
-      expect(updated?.rawContent).toContain('```time\n10:00\n```');
+      expect(updated?.rawContent).toContain('```time\nLight warmup.\n```');
       expect((updated?.sourceRevision ?? 0)).toBeGreaterThanOrEqual(2);
     });
 
     await waitFor(() => {
       const editors = screen.getAllByRole('textbox', { name: 'Note editor' });
-      expect(editors.some((el) => el.textContent?.includes('10:00'))).toBe(true);
+      expect(editors.some((el) => el.textContent?.includes('Light warmup.'))).toBe(true);
     });
   });
 

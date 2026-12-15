@@ -40,7 +40,7 @@ import type {
   NoteSaveInput,
 } from '@/types/content-provider';
 import type { HistoryQuery, HistoryRecord, ProviderCapabilities } from '@/types/history';
-import type { Attachment, BlockRevision, EventRecord, Note, NoteBlock, Page, Session } from '@/types/storage';
+import type { Attachment, BlockRevision, EventRecord, Note, NoteBlock, Page, PageNote, Session } from '@/types/storage';
 
 import { resolveAttachmentInput } from './attachmentInput';
 import { unmarkNoteDeleting } from './noteDeletionGuard';
@@ -257,13 +257,15 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       if (projection === 'summary') {
         const notes = await this.storage.getNotesByIds(query.ids);
         const byId = new Map(notes.map((n) => [n.id, n]));
-        return query.ids.map((id) => {
+        const summaries = query.ids.map((id) => {
           const note = byId.get(id);
           if (!note) {
             throw new NotePersistenceError('NOTE_NOT_FOUND', `Note not found: id=${id}`);
           }
           return { ...entryFromNoteSummary(note), sections: undefined };
         });
+        await this.hydrateSummaryPlacements(summaries);
+        return summaries;
       }
       return Promise.all(
         query.ids.map(id => this.getNote(id, {
@@ -979,6 +981,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       entries = result.rows.map(entryFromDomainRow);
     } else if (result?.plan === 'notes') {
       entries = result.rows.map((note) => enrichSummary(note));
+      await this.hydrateSummaryPlacements(entries);
     } else {
       const selected = await this.selectLocalCandidateIds(query, window, preselectedJournalIds);
       let candidateIds = selected.candidateIds;
@@ -1003,6 +1006,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           ? candidateIds.map((id) => loadedNotes!.get(id)).filter((n): n is Note => n !== undefined)
           : await this.storage.getNotesByIds(candidateIds);
         entries = notes.map((note) => enrichSummary(note, selected.placedDatesByNoteId));
+        await this.hydrateSummaryPlacements(entries);
       } else {
         const bundles = await this.storage.getDetailBatches(candidateIds);
         entries = [...bundles.values()].map(entryFromDomainRow);
@@ -1012,6 +1016,48 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       (!window || (entry.targetDate >= window.start && entry.targetDate <= window.end))
       && (query?.tags ?? []).every(tag => entry.tags.includes(tag)));
     return entries.sort((a, b) => b.targetDate - a.targetDate);
+  }
+
+  /** Hydrate slug, pageId, journalDate, and placements onto summary entries without scanning notes.getAll(). */
+  async hydrateSummaryPlacements(entries: HistoryRecord[]): Promise<void> {
+    if (entries.length === 0) return;
+    const noteIds = entries.map((e) => e.id);
+    const linkGroups = await this.storage.storage
+      .readonly('page_notes')
+      .getAllFromIndexMany('by-note', noteIds)
+      .catch(() => []);
+    const pageIds = new Set<string>();
+    const linksByNote = new Map<string, PageNote[]>();
+    for (let i = 0; i < noteIds.length; i++) {
+      const group = linkGroups[i] ?? [];
+      if (group.length === 0) continue;
+      linksByNote.set(noteIds[i]!, group);
+      for (const link of group) {
+        if (link.pageId) pageIds.add(link.pageId);
+      }
+    }
+    if (pageIds.size === 0) return;
+    const rawPages = await this.storage.storage
+      .readonly('page')
+      .getMany([...pageIds])
+      .catch(() => []);
+    const pages = rawPages.filter((p): p is Page => p !== undefined);
+    const pagesById = new Map(pages.map((p) => [p.id, p]));
+    for (const entry of entries) {
+      const noteLinks = linksByNote.get(entry.id);
+      if (!noteLinks || noteLinks.length === 0) continue;
+      const notePages: Page[] = [];
+      for (const l of noteLinks) {
+        const p = pagesById.get(l.pageId);
+        if (p) notePages.push(p);
+      }
+      const placements = resolvePlacements(noteLinks, notePages);
+      const projection = projectPlacements(placements);
+      if (placements.length > 0) entry.placements = placements;
+      if (projection.pageSlug && !entry.slug) entry.slug = projection.pageSlug;
+      if (projection.pageId && !entry.pageId) entry.pageId = projection.pageId;
+      if (projection.journalDate && !entry.journalDate) entry.journalDate = projection.journalDate;
+    }
   }
 
   async getRecord(id: string): Promise<HistoryRecord | null> {
