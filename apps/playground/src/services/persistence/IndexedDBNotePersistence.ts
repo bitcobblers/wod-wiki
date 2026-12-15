@@ -40,7 +40,7 @@ import type {
   NoteSaveInput,
 } from '@/types/content-provider';
 import type { HistoryQuery, HistoryRecord, ProviderCapabilities } from '@/types/history';
-import type { Attachment, BlockRevision, EventRecord, Note, NoteBlock, Page, Session } from '@/types/storage';
+import type { Attachment, BlockRevision, EventRecord, Note, NoteBlock, Page, PageNote, Session } from '@/types/storage';
 
 import { resolveAttachmentInput } from './attachmentInput';
 import { unmarkNoteDeleting } from './noteDeletionGuard';
@@ -264,7 +264,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           }
           return { ...entryFromNoteSummary(note), sections: undefined };
         });
-        await this.provider.hydrateSummaryPlacements(summaries);
+        await this.hydrateSummaryPlacements(summaries);
         return summaries;
       }
       return Promise.all(
@@ -1027,7 +1027,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       .getAllFromIndexMany('by-note', noteIds)
       .catch(() => []);
     const pageIds = new Set<string>();
-    const linksByNote = new Map<string, PageTarget[]>();
+    const linksByNote = new Map<string, PageNote[]>();
     for (let i = 0; i < noteIds.length; i++) {
       const group = linkGroups[i] ?? [];
       if (group.length === 0) continue;
