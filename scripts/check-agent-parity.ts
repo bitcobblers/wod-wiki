@@ -78,9 +78,19 @@ for (const uiTool of uiTools) {
   if (!uiTool.mountScope) {
     issues.push(`Playground UI tool '${uiTool.name}' must document its mountScope`);
   }
+  if (uiTool.mountScope.startsWith('always') && uiTool.mountedOnHome !== true) {
+    issues.push(
+      `Always-mounted Playground UI tool '${uiTool.name}' must set mountedOnHome = true`,
+    );
+  }
   if (uiTool.tier === 0 && uiTool.annotations.readOnlyHint !== true) {
     issues.push(`Tier 0 UI tool '${uiTool.name}' must set annotations.readOnlyHint = true`);
   }
+}
+
+const homeMountedUiTools = uiTools.filter((t) => t.mountedOnHome === true);
+if (homeMountedUiTools.length === 0) {
+  issues.push('At least one Playground UI tool must set mountedOnHome = true for live Home (/) parity');
 }
 
 // 2b. Statically verify 1:1 parity between live Playground useWebMCP / agentTools registrations
@@ -156,5 +166,5 @@ if (issues.length > 0) {
 }
 
 console.log(
-  `[check-agent-parity] Verified ${DOMAIN_AGENT_TOOLS.length} tri-surface domain tools, ${uiTools.length} Playground WebMCP UI tools (1:1 with live registrations), CLI subcommand mappings, and static discovery manifests.`,
+  `[check-agent-parity] Verified ${DOMAIN_AGENT_TOOLS.length} tri-surface domain tools, ${uiTools.length} Playground WebMCP UI tools (${homeMountedUiTools.length} mounted on Home \`/\`; 1:1 with live registrations), CLI subcommand mappings, and static discovery manifests.`,
 );

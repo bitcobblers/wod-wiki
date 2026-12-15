@@ -29,7 +29,7 @@ const PUBLIC_DIR = resolve(import.meta.dirname, '../../public');
 
 interface CapabilitiesJson {
   domainTools: Array<{ name: string }>;
-  uiTools: Array<{ name: string; mountScope: string }>;
+  uiTools: Array<{ name: string; mountScope: string; mountedOnHome?: boolean }>;
 }
 
 function createTrackingModelContext() {
@@ -90,7 +90,7 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
     delete navAny.modelContextTesting;
   });
 
-  it('keeps static discovery files 1:1 with DOMAIN_AGENT_TOOLS and exportPlaygroundUiToolsManifest()', () => {
+  it('keeps static discovery files 1:1 with DOMAIN_AGENT_TOOLS, exportPlaygroundUiToolsManifest(), and live Home (/) inventory', () => {
     const domainNames = DOMAIN_AGENT_TOOLS.map((t) => t.name).sort();
     const uiSpecs = exportPlaygroundUiToolsManifest();
     const uiNames = uiSpecs.map((t) => t.name).sort();
@@ -102,24 +102,45 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
       .filter((t) => !t.mountScope.startsWith('always'))
       .map((t) => t.name)
       .sort();
+    const homeUiNames = uiSpecs
+      .filter((t) => t.mountedOnHome === true)
+      .map((t) => t.name)
+      .sort();
+    const fullUnionCount = domainNames.length + uiNames.length;
+    const liveHomeCount = domainNames.length + homeUiNames.length;
 
-    // Canonical counts (29 domain + 15 UI = 44 total; 7 always-mounted + 8 route-scoped)
+    // Canonical counts (29 domain + 15 UI = 44 full union; 7 always-mounted + 8 route-scoped; 11 UI / 40 total on live Home `/`)
     expect(domainNames).toHaveLength(29);
     expect(uiNames).toHaveLength(15);
     expect(alwaysNames).toHaveLength(7);
     expect(routeScopedNames).toHaveLength(8);
+    expect(homeUiNames).toHaveLength(11);
+    expect(fullUnionCount).toBe(44);
+    expect(liveHomeCount).toBe(40);
 
-    // 1. /.well-known/agent-capabilities.json matches 1:1
+    // 1. /.well-known/agent-capabilities.json matches 1:1 including mountedOnHome flags
     const capabilities = JSON.parse(
       readFileSync(resolve(PUBLIC_DIR, '.well-known/agent-capabilities.json'), 'utf8'),
     ) as CapabilitiesJson;
     expect(capabilities.domainTools.map((t) => t.name).sort()).toEqual(domainNames);
     expect(capabilities.uiTools.map((t) => t.name).sort()).toEqual(uiNames);
+    expect(
+      capabilities.uiTools
+        .filter((t) => t.mountedOnHome === true)
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual(homeUiNames);
 
-    // 2. /llms.txt advertises exact counts and exact always-mounted vs route-scoped names
+    // 2. /llms.txt advertises exact full-union and live Home (`/`) counts and tool names
     const llmsTxt = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
     expect(llmsTxt).toContain(
       `${domainNames.length} portable domain tools + ${uiNames.length} live React UI/Clock tools (${alwaysNames.length} always-mounted + ${routeScopedNames.length} route-scoped)`,
+    );
+    expect(llmsTxt).toContain(
+      `Live Home (\`/\`): **${liveHomeCount} tools** (${domainNames.length} domain + ${homeUiNames.length} UI)`,
+    );
+    expect(llmsTxt).toContain(
+      `Full union (all routes): **${fullUnionCount} tools** (${domainNames.length} domain + ${uiNames.length} UI)`,
     );
     expect(llmsTxt).toContain(`Always-mounted (${alwaysNames.length})`);
     expect(llmsTxt).toContain(`Route/surface-scoped (${routeScopedNames.length}`);
@@ -127,23 +148,28 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
       expect(llmsTxt).toContain(`\`${uiName}\``);
     }
 
-    // 3. /llms-full.txt documents every single domain and UI tool with exact heading counts
+    // 3. /llms-full.txt documents every single domain and UI tool with exact heading and live Home counts
     const llmsFull = readFileSync(resolve(PUBLIC_DIR, 'llms-full.txt'), 'utf8');
     expect(llmsFull).toContain(`Portable Domain Tools (${domainNames.length} tools`);
     expect(llmsFull).toContain(`Live Browser UI Tools (${uiNames.length} tools`);
+    expect(llmsFull).toContain(
+      `Live Home (\`/\`): **${liveHomeCount} tools** (${domainNames.length} domain + ${homeUiNames.length} UI)`,
+    );
     for (const name of [...domainNames, ...uiNames]) {
       expect(llmsFull).toContain(`### \`${name}\``);
     }
   });
 
-  it('registers exact 36 baseline tools on navigator.modelContext and exact 44-tool union across all route bridges', async () => {
+  it('registers exact 36 baseline, 40 live Home (/), and 44 full-union tools on navigator.modelContext', async () => {
     const mc = createTrackingModelContext();
     (document as unknown as Record<string, unknown>).modelContext = mc;
 
     const domainNames = DOMAIN_AGENT_TOOLS.map((t) => t.name);
     const uiSpecs = exportPlaygroundUiToolsManifest();
     const alwaysNames = uiSpecs.filter((t) => t.mountScope.startsWith('always')).map((t) => t.name);
+    const homeUiNames = uiSpecs.filter((t) => t.mountedOnHome === true).map((t) => t.name);
     const expectedBaseline = [...domainNames, ...alwaysNames].sort();
+    const expectedHomeLive = [...domainNames, ...homeUiNames].sort();
     const expectedFullUnion = [...domainNames, ...uiSpecs.map((t) => t.name)].sort();
 
     let host: PlaygroundRenderResult | undefined;
@@ -163,14 +189,41 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
       }).modelContext;
       expect(navMc).toBeDefined();
 
-      // Baseline (no route-scoped bridges mounted): exact 36 tools (29 domain + 7 always-mounted)
+      // 1. Baseline (no route-scoped bridges mounted): exact 36 tools (29 domain + 7 always-mounted)
       await waitFor(async () => {
         const live = (await navMc!.getTools()).map((t) => t.name).sort();
         expect(live).toEqual(expectedBaseline);
       });
       expect(expectedBaseline).toHaveLength(36);
 
-      // Mount every route/surface bridge simultaneously -> all 8 route-scoped tools appear (44 total)
+      // 2. Live Home (`/`) bridges (AppContent peek + HomeTour NoteEditor): exact 40 tools matching llms.txt
+      act(() => {
+        cleanups.push(
+          registerActiveEditorBridge({
+            noteId: 'home-tour-note',
+            readonly: false,
+            getValue: () => '',
+            getView: () => null,
+            getBlocks: () => [],
+            applyEdit: async () => {},
+            undoEdit: () => false,
+            startLiveWorkout: async () => ({ started: false }),
+          }),
+          registerActivePeekBridge({
+            getTarget: () => null,
+            openPeek: () => {},
+            closePeek: () => {},
+          }),
+        );
+      });
+
+      await waitFor(async () => {
+        const live = (await navMc!.getTools()).map((t) => t.name).sort();
+        expect(live).toEqual(expectedHomeLive);
+      });
+      expect(expectedHomeLive).toHaveLength(40);
+
+      // 3. Mount remaining route/surface bridges simultaneously -> all 8 route-scoped tools appear (44 total)
       act(() => {
         setClockActive?.(true);
         cleanups.push(
@@ -196,21 +249,6 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
             setWeeks: () => {},
             openSaveDialog: () => {},
             openQuerySettings: () => {},
-          }),
-          registerActiveEditorBridge({
-            noteId: 'parity-note',
-            readonly: false,
-            getValue: () => '',
-            getView: () => null,
-            getBlocks: () => [],
-            applyEdit: async () => {},
-            undoEdit: () => false,
-            startLiveWorkout: async () => ({ started: false }),
-          }),
-          registerActivePeekBridge({
-            getTarget: () => null,
-            openPeek: () => {},
-            closePeek: () => {},
           }),
           registerActiveResultsBridge({
             resultId: 'parity-res',

@@ -8,9 +8,9 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     const { page } = app;
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await app.goto('/journal');
+    await app.goto('/');
 
-    // Static Layer 4 discovery documents
+    // Static Layer 4 discovery documents (WW-153: live Home `/` + full-union parity)
     const llmsRes = await page.request.get('/llms.txt');
     expect(llmsRes.status()).toBe(200);
     const llmsBody = await llmsRes.text();
@@ -18,15 +18,52 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     expect(llmsBody).toContain(
       '29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped)',
     );
+    expect(llmsBody).toContain('Live Home (`/`): **40 tools** (29 domain + 11 UI)');
+    expect(llmsBody).toContain('Full union (all routes): **44 tools** (29 domain + 15 UI)');
 
     const capRes = await page.request.get('/.well-known/agent-capabilities.json');
     expect(capRes.status()).toBe(200);
     const capJson = (await capRes.json()) as {
       domainTools: unknown[];
-      uiTools: unknown[];
+      uiTools: Array<{ name: string; mountedOnHome?: boolean }>;
     };
     expect(capJson.domainTools).toHaveLength(29);
     expect(capJson.uiTools).toHaveLength(15);
+    const expectedHomeUiCount = capJson.uiTools.filter((t) => t.mountedOnHome === true).length;
+    expect(expectedHomeUiCount).toBe(11);
+
+    // On Home (/), navigator.modelContext.getTools() mirrors document.modelContext.getTools() with exact 40 live tools (WW-112, WW-153)
+    await expect
+      .poll(async () => {
+        return page.evaluate(async () => {
+          const navMc = (navigator as unknown as {
+            modelContext: { getTools(): Promise<Array<{ name: string }>> };
+          }).modelContext;
+          const docMc = (document as unknown as {
+            modelContext: { getTools(): Promise<Array<{ name: string }>> };
+          }).modelContext;
+          const [navTools, docTools] = await Promise.all([navMc.getTools(), docMc.getTools()]);
+          const navNames = navTools.map((t) => t.name).sort();
+          const docNames = docTools.map((t) => t.name).sort();
+          return {
+            navCount: navNames.length,
+            docCount: docNames.length,
+            exactMatch: JSON.stringify(navNames) === JSON.stringify(docNames),
+          };
+        });
+      })
+      .toEqual({ navCount: 40, docCount: 40, exactMatch: true });
+
+    // WW-259: ui_navigate accepts same-origin { href } alias without Zod strictObject unrecognized-key failure
+    await page.evaluate(async () => {
+      const navMc = (navigator as unknown as {
+        modelContext: {
+          executeTool(tool: unknown, input?: Record<string, unknown> | string): Promise<unknown>;
+        };
+      }).modelContext;
+      await navMc.executeTool('ui_navigate', { href: `${window.location.origin}/journal` });
+    });
+    await expect(page).toHaveURL(/\/journal$/);
 
     // Layer 2 hydration, landmark busy state, and embedded view-state script
     await expect(page.locator('body')).toHaveAttribute('data-app-hydrated', 'true');

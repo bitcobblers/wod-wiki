@@ -139,13 +139,12 @@ describe('installModelContextExecuteToolAdapter (WW-025)', () => {
     await expect(mc.executeTool('no_such_tool', {})).rejects.toThrow('no registered tool named "no_such_tool"');
   });
 
-  it('normalizes ui_navigate { href } alias (relative or full URL) into { path }', async () => {
+  it('normalizes ui_navigate { href } alias (relative or full URL) into { path } without leaking href (WW-259)', async () => {
     const { mc, calls } = makeFakeModelContext([makeRegisteredTool('ui_navigate')]);
     installModelContextExecuteToolAdapter(mc);
 
     await mc.executeTool({ name: 'ui_navigate', arguments: { href: 'https://wod.wiki/journal?q=test#top' } });
     expect(calls[0].args[1]).toEqual({
-      href: 'https://wod.wiki/journal?q=test#top',
       path: '/journal?q=test#top',
     });
   });

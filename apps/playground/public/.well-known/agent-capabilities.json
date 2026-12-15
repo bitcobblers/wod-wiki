@@ -1548,6 +1548,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -1575,6 +1576,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1610,6 +1612,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1697,7 +1700,8 @@
       "surfaces": [
         "webmcp"
       ],
-      "mountScope": "mounted Note / Journal / Playground editor surfaces",
+      "mountScope": "mounted Note / Home (`/`) / Journal / Playground editor surfaces",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1741,7 +1745,8 @@
       "surfaces": [
         "webmcp"
       ],
-      "mountScope": "mounted Note / Journal / Playground editor surfaces",
+      "mountScope": "mounted Note / Home (`/`) / Journal / Playground editor surfaces",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1852,6 +1857,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1978,7 +1984,8 @@
       "surfaces": [
         "webmcp"
       ],
-      "mountScope": "mounted Note editor (NoteEditor)",
+      "mountScope": "mounted Note editor (NoteEditor, including Home `/`)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2088,7 +2095,8 @@
       "surfaces": [
         "webmcp"
       ],
-      "mountScope": "mounted Playground shell / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer)",
+      "mountScope": "mounted Playground shell / Home (`/`) / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2177,6 +2185,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell via @ui-sdk/react/agent)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -2197,6 +2206,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell via @ui-sdk/react/agent)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -2243,6 +2253,7 @@
         "webmcp"
       ],
       "mountScope": "always (Playground shell via @ui-sdk/react/agent)",
+      "mountedOnHome": true,
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,

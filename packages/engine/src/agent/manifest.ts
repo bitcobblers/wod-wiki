@@ -96,6 +96,7 @@ export interface AgentUiToolManifestEntry {
   tier: AgentRiskTier;
   surfaces: Array<'webmcp'>;
   mountScope: string;
+  mountedOnHome?: boolean;
   annotations: AgentToolAnnotations;
   inputSchema: Record<string, unknown>;
 }

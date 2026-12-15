@@ -4,6 +4,8 @@ import {
   installModelContextExecuteToolAdapter,
   parseExecuteToolArgs,
 } from './modelContextAdapter';
+import { patchNativeModelContext } from './patchNativeModelContext';
+import { uiNavigateSchema } from './uiToolSpecs';
 
 interface FakeRegisteredTool {
   name: string;
@@ -91,14 +93,17 @@ describe('parseExecuteToolArgs (WW-259)', () => {
       extraArgs: [],
     });
 
-    expect(parseExecuteToolArgs([nativeEntry, { href: 'https://wod.wiki/notebooks?layout=rows#top' }])).toEqual({
+    const navCall = parseExecuteToolArgs([nativeEntry, { href: 'https://wod.wiki/notebooks?layout=rows#top' }]);
+    expect(navCall).toEqual({
       toolName: 'ui_navigate',
       descriptorHint: nativeEntry,
       input: {
-        href: 'https://wod.wiki/notebooks?layout=rows#top',
         path: '/notebooks?layout=rows#top',
       },
       extraArgs: [],
+    });
+    expect(uiNavigateSchema.parse(navCall.input)).toEqual({
+      path: '/notebooks?layout=rows#top',
     });
 
     expect(parseExecuteToolArgs(['ui_preferences', { action: 'get' }])).toEqual({
@@ -248,6 +253,147 @@ describe('installModelContextExecuteToolAdapter (WW-259)', () => {
     );
     expect(calls).toHaveLength(0);
   });
+
+  it('unwraps patchNativeModelContext descriptors and negotiates (RegisteredToolDeprecated, jsonString) on native Chromium hosts (WW-259)', async () => {
+    class FakeRegisteredToolDeprecated {
+      readonly #name: string;
+      readonly #description: string;
+      readonly #inputSchema: string;
+
+      constructor(name: string, description: string, inputSchema: string) {
+        this.#name = name;
+        this.#description = description;
+        this.#inputSchema = inputSchema;
+      }
+
+      get name() {
+        return this.#name;
+      }
+
+      get description() {
+        return this.#description;
+      }
+
+      get inputSchema() {
+        return this.#inputSchema;
+      }
+    }
+
+    const rawTool = new FakeRegisteredToolDeprecated(
+      'ui_navigate',
+      'Navigate Playground route',
+      '{"type":"object","properties":{"path":{"type":"string"}}}',
+    );
+    const rawCalls: unknown[][] = [];
+    const rawExecute = vi.fn(async function (this: unknown, ...args: unknown[]) {
+      rawCalls.push(args);
+      const [tool, inputJson] = args;
+      if (!(tool instanceof FakeRegisteredToolDeprecated)) {
+        throw new TypeError(
+          "Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'RegisteredToolDeprecated'.",
+        );
+      }
+      if (typeof inputJson !== 'string') {
+        throw new Error('Failed to parse input arguments');
+      }
+      const parsed = uiNavigateSchema.parse(JSON.parse(inputJson));
+      return JSON.stringify({ navigatedTo: parsed.path, tool: tool.name });
+    });
+
+    const nativeMc = {
+      getTools: async () => [rawTool],
+      executeTool: rawExecute,
+    };
+    const fakeDoc = { modelContext: nativeMc } as unknown as Document;
+
+    // 1. patchNativeModelContext parses stringified inputSchema and records rawTool WeakMap mapping
+    expect(patchNativeModelContext(fakeDoc)).toBe(true);
+    // 2. Adapter wraps executeTool
+    installModelContextExecuteToolAdapter(nativeMc);
+
+    const [normalizedDescriptor] = await nativeMc.getTools();
+    expect(normalizedDescriptor).not.toBe(rawTool);
+
+    // All 6 call shapes + ui_navigate { href } alias succeed via ('descriptor-string') with the authentic WebIDL instance
+    const r1 = await nativeMc.executeTool(normalizedDescriptor, { path: '/journal' });
+    const r2 = await nativeMc.executeTool(normalizedDescriptor, JSON.stringify({ path: '/notes' }));
+    const r3 = await nativeMc.executeTool('ui_navigate', { path: '/notebooks' });
+    const r4 = await nativeMc.executeTool('ui_navigate', JSON.stringify({ path: '/dashboards' }));
+    const r5 = await nativeMc.executeTool({ name: 'ui_navigate', arguments: { path: '/efforts' } });
+    const r6 = await nativeMc.executeTool({
+      name: 'ui_navigate',
+      arguments: { href: 'https://wod.wiki/sessions?layout=rows#top' },
+    });
+
+    expect(r1).toEqual({ navigatedTo: '/journal', tool: 'ui_navigate' });
+    expect(r2).toEqual({ navigatedTo: '/notes', tool: 'ui_navigate' });
+    expect(r3).toEqual({ navigatedTo: '/notebooks', tool: 'ui_navigate' });
+    expect(r4).toEqual({ navigatedTo: '/dashboards', tool: 'ui_navigate' });
+    expect(r5).toEqual({ navigatedTo: '/efforts', tool: 'ui_navigate' });
+    expect(r6).toEqual({ navigatedTo: '/sessions?layout=rows#top', tool: 'ui_navigate' });
+
+    // Every single call used descriptor-string on try #1 (zero wasted retries) and passed the authentic rawTool
+    expect(rawExecute).toHaveBeenCalledTimes(6);
+    for (const callArgs of rawCalls) {
+      expect(callArgs[0]).toBe(rawTool);
+      expect(typeof callArgs[1]).toBe('string');
+    }
+  });
+
+  it('negotiates (RegisteredToolDeprecated, jsonString) for unpatched native descriptors and does not retry domain/Zod errors (WW-259)', async () => {
+    class FakeRegisteredToolDeprecated {
+      readonly name: string;
+      readonly inputSchema = { type: 'object', properties: { path: { type: 'string' } } };
+      constructor(name: string) {
+        this.name = name;
+      }
+    }
+
+    const rawTool = new FakeRegisteredToolDeprecated('ui_navigate');
+    const rawExecute = vi.fn(async function (this: unknown, ...args: unknown[]) {
+      const [tool, inputJson] = args;
+      if (!(tool instanceof FakeRegisteredToolDeprecated)) {
+        throw new TypeError(
+          "Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'RegisteredToolDeprecated'.",
+        );
+      }
+      if (typeof inputJson !== 'string') {
+        throw new Error('Failed to parse input arguments');
+      }
+      const parsed = uiNavigateSchema.parse(JSON.parse(inputJson));
+      return JSON.stringify({ navigatedTo: parsed.path });
+    });
+
+    const nativeMc = {
+      getTools: async () => [rawTool],
+      executeTool: rawExecute,
+    };
+    installModelContextExecuteToolAdapter(nativeMc);
+
+    // First call probes name-string (TypeError) -> descriptor-string (succeeds and caches)
+    await expect(nativeMc.executeTool('ui_navigate', { path: '/journal' })).resolves.toEqual({
+      navigatedTo: '/journal',
+    });
+    expect(rawExecute).toHaveBeenCalledTimes(2);
+
+    // Second call uses cached descriptor-string directly (1 call)
+    await expect(nativeMc.executeTool('ui_navigate', { path: '/notes' })).resolves.toEqual({
+      navigatedTo: '/notes',
+    });
+    expect(rawExecute).toHaveBeenCalledTimes(3);
+
+    // Domain/Zod validation errors rethrow immediately without retrying alternate modes
+    const domainErrExecute = vi.fn(async (..._args: unknown[]) => {
+      throw new Error('ZodError: path is required');
+    });
+    const domainMc = {
+      getTools: async () => [rawTool],
+      executeTool: domainErrExecute,
+    };
+    installModelContextExecuteToolAdapter(domainMc);
+    await expect(domainMc.executeTool('ui_navigate', {})).rejects.toThrow('ZodError: path is required');
+    expect(domainErrExecute).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('installModelContextBridge (WW-112)', () => {
@@ -350,5 +496,93 @@ describe('installModelContextBridge (WW-112)', () => {
       input: { path: '/notebooks' },
     });
     expect(await fakeNav.modelContextTesting!.getTools()).toEqual(navTools);
+  });
+
+  it('mirrors document.modelContext live when navigator already has an own empty modelContext (0 tools) (WW-112)', async () => {
+    const docTools = [makeRegisteredTool('ui_preferences'), makeRegisteredTool('wod_notebook_save')];
+    const docHost = makeBrowserMcpHost(docTools);
+    const emptyNavHost = makeBrowserMcpHost([]);
+
+    const fakeDoc = { modelContext: docHost.mc } as unknown as Document;
+    const fakeNav = {} as Navigator & {
+      modelContext?: typeof emptyNavHost.mc & { callTool?: (...args: unknown[]) => Promise<unknown> };
+      modelContextTesting?: {
+        getTools: () => Promise<unknown[]>;
+        listTools: () => Promise<unknown[]>;
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+        callTool: (...args: unknown[]) => Promise<unknown>;
+      };
+    };
+    Object.defineProperty(fakeNav, 'modelContext', {
+      configurable: true,
+      enumerable: true,
+      value: emptyNavHost.mc,
+    });
+
+    installModelContextBridge({ document: fakeDoc, navigator: fakeNav });
+    // Idempotent re-install
+    installModelContextBridge({ document: fakeDoc, navigator: fakeNav });
+
+    expect(await fakeNav.modelContext!.getTools()).toEqual(docTools);
+    expect(fakeNav.modelContext!.listTools().map((t) => t.name)).toEqual([
+      'ui_preferences',
+      'wod_notebook_save',
+    ]);
+    await expect(fakeNav.modelContext!.executeTool('ui_preferences', { action: 'get' })).resolves.toEqual({
+      tool: 'ui_preferences',
+      input: { action: 'get' },
+    });
+    await expect(fakeNav.modelContext!.callTool!('wod_notebook_save', { action: 'create', name: 'A' })).resolves.toEqual({
+      tool: 'wod_notebook_save',
+      input: { action: 'create', name: 'A' },
+    });
+    expect(await fakeNav.modelContextTesting!.getTools()).toEqual(docTools);
+    expect((await fakeNav.modelContextTesting!.listTools()).map((t) => (t as { name: string }).name)).toEqual([
+      'ui_preferences',
+      'wod_notebook_save',
+    ]);
+    // Dynamic additions to document.modelContext are reflected live
+    docTools.push(makeRegisteredTool('ui_editor_draft'));
+    expect((await fakeNav.modelContext!.getTools()).map((t) => t.name)).toEqual([
+      'ui_preferences',
+      'wod_notebook_save',
+      'ui_editor_draft',
+    ]);
+  });
+
+  it('mirrors document.modelContext live when navigator.modelContext is non-configurable (0 tools) (WW-112)', async () => {
+    const docTools = [makeRegisteredTool('ui_preferences')];
+    const docHost = makeBrowserMcpHost(docTools);
+    const emptyNavMc = {
+      getTools: async () => [] as FakeRegisteredTool[],
+      listTools: () => [] as FakeRegisteredTool[],
+      executeTool: async (..._args: unknown[]) => {
+        throw new Error('empty nav host should not be called');
+      },
+    };
+
+    const fakeDoc = { modelContext: docHost.mc } as unknown as Document;
+    const fakeNav = {} as Navigator & {
+      modelContext?: typeof emptyNavMc;
+      modelContextTesting?: {
+        getTools: () => Promise<unknown[]>;
+        executeTool: (...args: unknown[]) => Promise<unknown>;
+      };
+    };
+    Object.defineProperty(fakeNav, 'modelContext', {
+      configurable: false,
+      enumerable: true,
+      get: () => emptyNavMc,
+    });
+
+    installModelContextBridge({ document: fakeDoc, navigator: fakeNav });
+
+    expect(await fakeNav.modelContext!.getTools()).toEqual(docTools);
+    expect(fakeNav.modelContext!.listTools().map((t) => t.name)).toEqual(['ui_preferences']);
+    await expect(fakeNav.modelContext!.executeTool('ui_preferences', { action: 'get' })).resolves.toEqual({
+      tool: 'ui_preferences',
+      input: { action: 'get' },
+    });
+    expect(await fakeNav.modelContextTesting!.getTools()).toEqual(docTools);
   });
 });
