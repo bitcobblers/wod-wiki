@@ -26,7 +26,7 @@
     "version:stamp": "bun scripts/stamp-version.ts",
     "version:prerelease": "bun scripts/stamp-version.ts --prerelease",
     "playground": "bun run build:packages && bun run lint:playground && bun run --filter '@bitcobblers/wod-wiki-playground' dev",
-    "storybook": "bun run build:packages && bun run lint:storybook && bun run --filter '@bitcobblers/wod-wiki-storybook' storybook",
+    "storybook": "bun run --filter '@bitcobblers/wod-wiki-storybook' storybook",
     "server": "bun run build:server && bun run start:server",
     "start:server": "bun run --cwd apps/api start",
     "package": "bun run lint:packages && bun run typecheck:packages && bun run build:packages",
