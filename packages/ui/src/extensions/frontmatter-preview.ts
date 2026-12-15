@@ -3,7 +3,7 @@ import type { DecorationSet } from "@codemirror/view";
 import { StateField, StateEffect, EditorState, RangeSetBuilder, Facet, Prec } from "@codemirror/state";
 import type { Extension, Transaction } from "@codemirror/state";
 import { parseFrontmatterBody, type ParsedFrontmatter } from "@bitcobblers/wod-wiki-wql";
-import { patchFrontmatterProperty } from "@bitcobblers/wod-wiki-core";
+import { extractFrontmatterBlock, patchFrontmatterProperty } from "@bitcobblers/wod-wiki-core";
 import { EFFORT_DISCIPLINES } from "@bitcobblers/wod-wiki-lang";
 import { sectionField } from "./section-state";
 import { SuggestionPanel } from "./frontmatter-suggestions";
@@ -381,7 +381,7 @@ function patchPropertyInView(
     return;
   }
   const currentAnchor = view.state.selection.main.anchor;
-  const fmEnd = next.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)?.[0].length ?? 0;
+  const fmEnd = extractFrontmatterBlock(next)?.bodyFrom ?? 0;
   const safeAnchor = currentAnchor <= fmEnd ? fmEnd : Math.min(currentAnchor, next.length);
   view.dispatch({
     changes: { from: 0, to: wholeDoc.length, insert: next },
@@ -407,7 +407,7 @@ function renamePropertyInView(
   );
   if (next === wholeDoc) return;
   const currentAnchor = view.state.selection.main.anchor;
-  const fmEnd = next.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)?.[0].length ?? 0;
+  const fmEnd = extractFrontmatterBlock(next)?.bodyFrom ?? 0;
   const safeAnchor = currentAnchor <= fmEnd ? fmEnd : Math.min(currentAnchor, next.length);
   view.dispatch({
     changes: { from: 0, to: wholeDoc.length, insert: next },
@@ -1370,7 +1370,9 @@ export class DefaultFrontmatterWidget extends WidgetType {
     box.className = "rounded-lg border border-border/80 bg-background/50 text-xs shadow-xs";
     root.appendChild(box);
 
-    const body = this.rawContent.replace(/^---\r?\n?/, "").replace(/\r?\n?---\r?$/, "");
+    const body =
+      extractFrontmatterBlock(this.rawContent)?.yaml ??
+      this.rawContent.replace(/^---\r?\n?/, "").replace(/\r?\n?---\r?$/, "");
     const meta = parseFrontmatterBody(body);
     const showInternal = this.debugMode || view.state.facet(frontmatterDebugMode);
     const entries = Object.entries(meta).filter(([key]) => showInternal || !isInternalFrontmatterKey(key));

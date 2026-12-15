@@ -4,6 +4,8 @@ import {
   parseEquipmentFile,
   effortToDocument,
   documentToEffort,
+  documentToEquipment,
+  documentToTag,
 } from '../../src/effort-registry/definition-markdown';
 import { patchFrontmatterProperty } from '@bitcobblers/wod-wiki-core';
 import type { IEffort } from '../../src/effort-registry/types';
@@ -360,5 +362,81 @@ describe('effort document conversion', () => {
     const { effort: parsed, errors } = documentToEffort(withUnknown);
     expect(errors).toEqual([]);
     expect(Object.keys(parsed)).not.toContain('custom-note');
+  });
+
+  it('WW-270: accepts valid --- drafts with BOM, leading blank lines, spaced delimiters, and CRLF/CR endings across effort/equipment/tag parsers', () => {
+    const effortDoc = [
+      '\uFEFF  ',
+      '',
+      '  ---  ',
+      'id: effort-user-sled-drive',
+      'slug: sled-drive',
+      'label: Sled Drive',
+      'aliases:',
+      '  - prowler push',
+      'baseAttributes:',
+      '  met: 7.5',
+      '  discipline: strength',
+      '  intensityTier: high',
+      'registrySource: user',
+      '\t---\t',
+      '',
+      'Heavy sled drive.',
+    ].join('\r\n');
+
+    const effortResult = documentToEffort(effortDoc);
+    expect(effortResult.errors).toEqual([]);
+    expect(effortResult.effort.slug).toBe('sled-drive');
+    expect(effortResult.effort.label).toBe('Sled Drive');
+    expect(effortResult.effort.baseAttributes.met).toBe(7.5);
+    expect(effortResult.effort.body).toBe('Heavy sled drive.');
+
+    const parsedFile = parseEffortFile(effortDoc);
+    expect(parsedFile).not.toBeNull();
+    expect(parsedFile!.slug).toBe('sled-drive');
+
+    const crEffort = '---\rslug: cr-push\rlabel: CR Push\rbaseAttributes:\r  met: 6\r---\rCR body';
+    const crResult = documentToEffort(crEffort);
+    expect(crResult.errors).toEqual([]);
+    expect(crResult.effort.slug).toBe('cr-push');
+    expect(crResult.effort.body).toBe('CR body');
+
+    const equipmentDoc = '\n  --- \r\ntype: equipment\r\nid: eq-1\r\nslug: sled\r\nlabel: Sled\r\naliases: []\r\n---\r\n';
+    const eqResult = documentToEquipment(equipmentDoc);
+    expect(eqResult.errors).toEqual([]);
+    expect(eqResult.equipment.slug).toBe('sled');
+
+    const tagDoc = '\uFEFF\n---  \nslug: conditioning\nlabel: Conditioning\ncategory: domain\n  ---\nNotes.';
+    const tagResult = documentToTag(tagDoc);
+    expect(tagResult.errors).toEqual([]);
+    expect(tagResult.tag.label).toBe('Conditioning');
+    expect(tagResult.tag.body).toBe('Notes.');
+  });
+
+  it('WW-270: empty frontmatter block reports missing fields rather than missing delimiters', () => {
+    const emptyEffort = documentToEffort('---\n---');
+    expect(emptyEffort.errors).not.toContain('Missing YAML frontmatter delimiters (---)');
+    expect(emptyEffort.errors.join('\n')).toContain('baseAttributes.met');
+
+    const emptyEquipment = documentToEquipment('---\n---');
+    expect(emptyEquipment.errors).not.toContain('Missing YAML frontmatter delimiters (---)');
+
+    const emptyTag = documentToTag('---\n---');
+    expect(emptyTag.errors).not.toContain('Missing YAML frontmatter delimiters (---)');
+  });
+
+  it('WW-270: genuinely missing, unclosed, mid-body, or malformed delimiters still fail with clear delimiter error', () => {
+    for (const bad of [
+      'slug: sled-drive\nlabel: Sled Drive',
+      '---\nslug: unclosed\nlabel: Unclosed',
+      '# Heading\n---\nslug: mid\nlabel: Mid\nbaseAttributes:\n  met: 5\n---',
+      '```time\n---\nslug: fenced\nlabel: Fenced\nbaseAttributes:\n  met: 5\n---\n```',
+      '----\nslug: four\nlabel: Four\nbaseAttributes:\n  met: 5\n----',
+      '---foo\nslug: extra\nlabel: Extra\nbaseAttributes:\n  met: 5\n---',
+    ]) {
+      expect(documentToEffort(bad).errors).toEqual(['Missing YAML frontmatter delimiters (---)']);
+      expect(documentToEquipment(bad).errors).toEqual(['Missing YAML frontmatter delimiters (---)']);
+      expect(documentToTag(bad).errors).toEqual(['Missing YAML frontmatter delimiters (---)']);
+    }
   });
 });

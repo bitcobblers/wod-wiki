@@ -72,3 +72,14 @@ Given bundled Effort fixtures are seeded in the workspace:
 - expect: Step 1 renders `effort-detail-resolved-panel` with no unsupported-tab notice, and preserves the resolved panel across reload.
 - expect: Step 2 renders the definition editor without `effort-detail-resolved-panel` or `effort-detail-unsupported-tab-notice`.
 - expect: Step 3 renders `effort-detail-unsupported-tab-notice` (`role="alert"`) citing `?tab=history` and supported views (`definition`, `resolved`), keeps 'Burpee' loaded, and transitions to `?tab=resolved` with `effort-detail-resolved-panel` visible when 'Show Resolved' is clicked, keeping the browser console clean.
+
+### Scenario 7: `/effort/new` accepts valid `---` YAML frontmatter drafts with whitespace/CRLF and rejects genuinely missing delimiters
+
+Given a hydrated workspace:
+
+1. Coach opens `/effort/new`, switches to 'Edit YAML', pastes an unclosed frontmatter draft missing its closing `---`, and clicks 'Create Effort'.
+2. Coach replaces the editor document with a valid `---`-delimited Custom Effort draft containing a leading blank line, horizontal whitespace around `---`, and CRLF line endings, then clicks 'Create Effort'.
+3. Coach reloads the resulting `/effort/:slug` page.
+- expect: Step 1 surfaces `"Missing YAML frontmatter delimiters (---)"` and stays on `/effort/new`.
+- expect: Step 2 persists the Custom Effort Note without frontmatter delimiter errors, navigates to `/effort/:slug`, and displays the Effort label, 'Custom' badge, and stored Markdown body.
+- expect: Step 3 preserves the persisted Custom Effort label and Markdown prose across reload with a clean browser console.

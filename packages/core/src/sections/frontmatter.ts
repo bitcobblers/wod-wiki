@@ -19,7 +19,135 @@ export type FrontmatterPatchValue = string | number | readonly string[] | null;
 /** Keys are explicit segments; anything outside this shape is refused (no-op). */
 const KEY_RE = /^[A-Za-z][\w.-]*$/;
 
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---/;
+export interface FrontmatterBlock {
+  /** YAML content strictly between opening/closing `---` lines, line endings normalized to `\n`. */
+  yaml: string;
+  /** Raw YAML substring inside the original input (byte-exact for source-preserving patching). */
+  rawYaml: string;
+  /** Markdown body following the closing `---` line and at most one immediate line break. */
+  body: string;
+  /** Character offset of the opening `---` line start (after BOM / leading blank lines). */
+  from: number;
+  /** Character offset immediately after the closing `---` line (before its trailing line break). */
+  to: number;
+  /** Character offset where `body` starts (after closing `---` + optional single line break). */
+  bodyFrom: number;
+  /** Detected line ending (`'\r\n' | '\r' | '\n'`). */
+  eol: '\r\n' | '\r' | '\n';
+}
+
+interface ScannedLine {
+  start: number;
+  end: number;
+  next: number;
+  eol: '\r\n' | '\r' | '\n' | '';
+}
+
+function readLineAt(raw: string, start: number): ScannedLine {
+  let end = start;
+  const len = raw.length;
+  while (end < len) {
+    const ch = raw.charCodeAt(end);
+    if (ch === 10 || ch === 13) break;
+    end++;
+  }
+  if (end >= len) {
+    return { start, end, next: len, eol: '' };
+  }
+  if (raw.charCodeAt(end) === 13) {
+    if (end + 1 < len && raw.charCodeAt(end + 1) === 10) {
+      return { start, end, next: end + 2, eol: '\r\n' };
+    }
+    return { start, end, next: end + 1, eol: '\r' };
+  }
+  return { start, end, next: end + 1, eol: '\n' };
+}
+
+function isHorizontalBlank(raw: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    const ch = raw.charCodeAt(i);
+    if (ch !== 32 && ch !== 9) return false;
+  }
+  return true;
+}
+
+function isFrontmatterDelimiterLine(raw: string, start: number, end: number): boolean {
+  let s = start;
+  let e = end;
+  while (s < e && (raw.charCodeAt(s) === 32 || raw.charCodeAt(s) === 9)) s++;
+  while (e > s && (raw.charCodeAt(e - 1) === 32 || raw.charCodeAt(e - 1) === 9)) e--;
+  return (
+    e - s === 3 &&
+    raw.charCodeAt(s) === 45 &&
+    raw.charCodeAt(s + 1) === 45 &&
+    raw.charCodeAt(s + 2) === 45
+  );
+}
+
+function scanOpeningDelimiter(raw: string): ScannedLine | null {
+  let pos = raw.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const len = raw.length;
+  while (pos < len) {
+    const line = readLineAt(raw, pos);
+    if (isHorizontalBlank(raw, line.start, line.end)) {
+      if (line.eol === '') return null;
+      pos = line.next;
+      continue;
+    }
+    return isFrontmatterDelimiterLine(raw, line.start, line.end) ? line : null;
+  }
+  return null;
+}
+
+/**
+ * True when `raw` begins (after optional UTF-8 BOM and blank lines) with an
+ * opening `---` YAML frontmatter delimiter line, whether closed or unclosed.
+ */
+export function hasOpeningFrontmatterDelimiter(raw: string): boolean {
+  return scanOpeningDelimiter(raw) !== null;
+}
+
+/**
+ * Linear-time canonical YAML frontmatter envelope scanner.
+ *
+ * Accepts optional leading UTF-8 BOM, leading horizontal-whitespace blank lines,
+ * horizontal spaces/tabs around `---`, LF/CRLF/CR (and mixed) line endings,
+ * closing `---` at EOF without a trailing newline, and empty `---\n---` blocks.
+ * Rejects missing/unclosed delimiters, non-whitespace content before opening `---`,
+ * and delimiter lines with extra characters (`----`, `---foo`, `--`, `--- k: v`).
+ */
+export function extractFrontmatterBlock(raw: string): FrontmatterBlock | null {
+  const open = scanOpeningDelimiter(raw);
+  if (!open || open.eol === '') return null;
+
+  const contentStart = open.next;
+  let pos = contentStart;
+  let prevEol: '\r\n' | '\r' | '\n' | '' = '';
+  const len = raw.length;
+
+  while (pos < len) {
+    const line = readLineAt(raw, pos);
+    if (isFrontmatterDelimiterLine(raw, line.start, line.end)) {
+      const yamlEnd = line.start === contentStart ? contentStart : line.start - prevEol.length;
+      const rawYaml = raw.slice(contentStart, yamlEnd);
+      const yaml = rawYaml.includes('\r') ? rawYaml.replace(/\r\n|\r/g, '\n') : rawYaml;
+      return {
+        yaml,
+        rawYaml,
+        body: raw.slice(line.next),
+        from: open.start,
+        to: line.end,
+        bodyFrom: line.next,
+        eol: open.eol,
+      };
+    }
+    if (line.eol === '') return null;
+    prevEol = line.eol;
+    pos = line.next;
+  }
+
+  return null;
+}
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -152,17 +280,17 @@ export function patchFrontmatterProperty(
 ): string {
   if (path.length === 0 || !path.every((k) => typeof k === 'string' && KEY_RE.test(k))) return raw;
 
-  const eol: '\r\n' | '\n' = raw.includes('\r\n') ? '\r\n' : '\n';
-  const m = raw.match(FRONTMATTER_RE);
+  const block = extractFrontmatterBlock(raw);
+  const eol = block?.eol ?? (raw.includes('\r\n') ? '\r\n' : raw.includes('\r') && !raw.includes('\n') ? '\r' : '\n');
 
-  if (!m) {
+  if (!block) {
     if (value === null) return raw;
     const inner = missingChainLines(path, 0, value, 0);
-    const block = `---${eol}${inner.join(eol)}${eol}---${eol}`;
-    return raw.length ? block + raw : block;
+    const created = `---${eol}${inner.join(eol)}${eol}---${eol}`;
+    return raw.length ? created + raw : created;
   }
 
-  const lines: string[] = m[1] === '' ? [] : m[1].split(/\r?\n/);
+  const lines: string[] = block.yaml === '' ? [] : block.yaml.split('\n');
 
   // If a single dotted key (`metrics.met`, `summaries.totalWork`) is absent
   // at top level but its root map (`metrics:`, `summaries:`) exists as a
@@ -231,7 +359,7 @@ export function patchFrontmatterProperty(
       doomed.add(idx);
     }
     const next = lines.filter((_, i) => !doomed.has(i));
-    return `---${eol}${next.length ? next.join(eol) + eol : ''}---` + raw.slice(m[0].length);
+    return `${raw.slice(0, block.from)}---${eol}${next.length ? next.join(eol) + eol : ''}---${raw.slice(block.to)}`;
   }
 
   // ── Replace / insert ──────────────────────────────────────────────────
@@ -262,7 +390,7 @@ export function patchFrontmatterProperty(
 
   const next = [...lines];
   next.splice(spliceIndex, removeCount, ...replacement);
-  return `---${eol}${next.length ? next.join(eol) + eol : ''}---` + raw.slice(m[0].length);
+  return `${raw.slice(0, block.from)}---${eol}${next.length ? next.join(eol) + eol : ''}---${raw.slice(block.to)}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -285,8 +413,6 @@ export interface LinkWidget {
   label: string;
   videoId?: string;
 }
-
-const FRONTMATTER_BODY_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 function unquoteScalar(value: string): string {
   return value.replace(/^(['"])(.*)\1$/, (_match, quote: string, inner: string) =>
@@ -367,16 +493,19 @@ function parseMetaLines(lines: string[]): ParsedFrontmatter['meta'] {
  * Parse the leading YAML frontmatter block of a markdown string.
  */
 export function parseFrontmatter(raw: string): ParsedFrontmatter {
-  const match = raw.match(FRONTMATTER_BODY_RE);
-  if (!match) return { meta: {}, body: raw };
-  return { meta: parseMetaLines(match[1].split(/\r?\n/)), body: raw.slice(match[0].length) };
+  const block = extractFrontmatterBlock(raw);
+  if (!block) return { meta: {}, body: raw };
+  return {
+    meta: parseMetaLines(block.yaml === '' ? [] : block.yaml.split('\n')),
+    body: block.body,
+  };
 }
 
 /**
  * Parse frontmatter body content (the lines between the `---` delimiters).
  */
 export function parseFrontmatterBody(innerContent: string): ParsedFrontmatter['meta'] {
-  return parseMetaLines(innerContent.split(/\r?\n/));
+  return parseMetaLines(innerContent === '' ? [] : innerContent.split(/\r\n|[\r\n]/));
 }
 
 /**
@@ -430,9 +559,8 @@ export function parseFrontmatterCategories(raw: string): string[] {
 
 /** Extract the `tags` (or fallback `category`) list from frontmatter raw content. */
 export function extractFrontmatterTags(raw: string): string[] {
-  const meta = FRONTMATTER_BODY_RE.test(raw)
-    ? parseFrontmatter(raw).meta
-    : parseFrontmatterBody(raw);
+  const block = extractFrontmatterBlock(raw);
+  const meta = block ? parseFrontmatterBody(block.yaml) : parseFrontmatterBody(raw);
   const tags = meta['tags'] ?? meta['category'];
   const list = Array.isArray(tags)
     ? tags
@@ -452,9 +580,8 @@ export function extractTypedFrontmatterTags(
   raw: string,
   knownTypeNames: string[] = [],
 ): TypedTagItem[] {
-  const meta = FRONTMATTER_BODY_RE.test(raw)
-    ? parseFrontmatter(raw).meta
-    : parseFrontmatterBody(raw);
+  const block = extractFrontmatterBlock(raw);
+  const meta = block ? parseFrontmatterBody(block.yaml) : parseFrontmatterBody(raw);
 
   const results: TypedTagItem[] = [];
   for (const tag of extractFrontmatterTags(raw)) {
@@ -497,7 +624,7 @@ export function extractTypedFrontmatterTags(
 
 /** Parse flat scalar key-value pairs from raw inner content (no delimiters). */
 export function parseFlatProperties(innerContent: string): Record<string, string> {
-  return parseFrontmatterProps(innerContent.split(/\r?\n/));
+  return parseFrontmatterProps(innerContent.split(/\r\n|[\r\n]/));
 }
 
 /** Parse scalar key-value pairs from an array of lines. */

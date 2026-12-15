@@ -17,6 +17,7 @@
 import { WQL_TYPED_TAG_KEYS, toNotebookId, notebookSlugFromId } from '@bitcobblers/wod-wiki-wql';
 import {
   KNOWN_SECTION_WIDGETS,
+  extractFrontmatterBlock,
   parseNoteBundleFromJsonl,
   reconcileNoteBlocks,
   serializeNoteBundleToJsonl,
@@ -65,14 +66,14 @@ function unquoteYamlScalar(raw: string): string {
 
 /** Read the stamped note identity from the leading frontmatter block, if any. */
 export function extractNoteIdentity(markdown: string): NoteIdentity | undefined {
-  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
+  const block = extractFrontmatterBlock(markdown);
   if (!block) return undefined;
   let noteId: string | undefined;
   let title: string | undefined;
   let date: string | undefined;
   let notebook: string | undefined;
   let isPublic: boolean | undefined;
-  for (const line of block[1].split(/\r?\n/)) {
+  for (const line of block.yaml ? block.yaml.split('\n') : []) {
     const kv = line.match(/^([^:]+):\s*(.*)$/);
     if (!kv) continue;
     const key = kv[1].trim();
@@ -154,11 +155,11 @@ export function injectIdentityFrontmatter(markdown: string, identity: NoteIdenti
     return lines;
   };
 
-  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
+  const block = extractFrontmatterBlock(markdown);
   if (block) {
-    const newline = markdown.startsWith('---\r\n') ? '\r\n' : '\n';
-    const lines = stamp(block[1].split(/\r?\n/));
-    return `---${newline}${lines.join(newline)}${newline}---${markdown.slice(block[0].length)}`;
+    const newline = block.eol;
+    const lines = stamp(block.yaml === '' ? [] : block.yaml.split('\n'));
+    return `${markdown.slice(0, block.from)}---${newline}${lines.join(newline)}${newline}---${markdown.slice(block.to)}`;
   }
   const lines = stamp([]);
   return `---\n${lines.join('\n')}\n---\n\n${markdown}`;
@@ -206,9 +207,9 @@ export function parseNoteMarkdown(
   const typedTags = extractTypedTags(markdown);
 
   let rawContent = markdown;
-  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?(?:\r?\n)?/.exec(markdown);
-  if (fmMatch) {
-    const fmLines = fmMatch[1].split(/\r?\n/);
+  const block = extractFrontmatterBlock(markdown);
+  if (block) {
+    const fmLines = block.yaml === '' ? [] : block.yaml.split('\n');
     const nonIdentityLines = fmLines.filter((line) => {
       const kv = line.match(/^([^:]+):/);
       if (!kv) return true;
@@ -218,15 +219,13 @@ export function parseNoteMarkdown(
     const onlyTitleLeft =
       nonIdentityLines.length === 1 &&
       nonIdentityLines[0].trim().toLowerCase().startsWith('title:');
-    const body = markdown.slice(fmMatch[0].length);
+    const body = markdown.slice(block.bodyFrom).replace(/^(?:\r\n|[\r\n])/, '');
     if (nonIdentityLines.length === 0 || (onlyTitleLeft && /^#\s+.+/m.test(body))) {
       rawContent = body;
     } else if (nonIdentityLines.length !== fmLines.length) {
-      const nl = markdown.startsWith('---\r\n') ? '\r\n' : '\n';
-      const rest = markdown.slice(
-        (/^---\r?\n[\s\S]*?\r?\n---/.exec(markdown)?.[0].length ?? fmMatch[0].length),
-      );
-      rawContent = `---${nl}${nonIdentityLines.join(nl)}${nl}---${rest}`;
+      const nl = block.eol;
+      const rest = markdown.slice(block.to);
+      rawContent = `${markdown.slice(0, block.from)}---${nl}${nonIdentityLines.join(nl)}${nl}---${rest}`;
     }
   }
 
@@ -277,18 +276,16 @@ export function parseNoteMarkdown(
 
 export interface TypedTagItem { label: string; type?: string }
 
-const FRONTMATTER_BLOCK_RE = /^---\r?\n([\s\S]*?)\r?\n---/;
-
 /**
  * Minimal frontmatter reader (the corpus subset): `key: scalar`, `key:` +
  * `- item` lists, and inline `[a, b]` lists. Keys are lowercased. Returns {}
  * when no leading block exists.
  */
 export function readFrontmatterMeta(markdown: string): Record<string, string | string[]> {
-  const match = FRONTMATTER_BLOCK_RE.exec(markdown);
-  if (!match) return {};
+  const block = extractFrontmatterBlock(markdown);
+  if (!block) return {};
   const meta: Record<string, string | string[]> = {};
-  const lines = match[1].split(/\r?\n/);
+  const lines = block.yaml === '' ? [] : block.yaml.split('\n');
   let currentListKey: string | undefined;
   for (const rawLine of lines) {
     const line = rawLine.trimEnd();

@@ -724,3 +724,46 @@ describe('@bitcobblers/wod-wiki-engine/agent — 29 portable domain tools', () =
     }
   });
 });
+
+describe('normalizeMarkdownOrBareScript & extractHeadingTitleFromMarkdown (WW-270)', () => {
+  it('passes valid and unclosed --- frontmatter drafts through without ```time wrapping while still wrapping bare workout scripts', async () => {
+    const { normalizeMarkdownOrBareScript, extractHeadingTitleFromMarkdown } = await import('../../src/agent/helpers');
+
+    const spacedCrlfDraft = [
+      '\uFEFF',
+      '  ---  ',
+      'id: effort-user-sled-drive',
+      'slug: sled-drive',
+      'label: Sled Drive',
+      'baseAttributes:',
+      '  met: 7.5',
+      '  ---  ',
+      '',
+      'Heavy sled push.',
+    ].join('\r\n');
+
+    const normalized = normalizeMarkdownOrBareScript(spacedCrlfDraft);
+    expect(normalized).not.toContain('```time');
+    expect(normalized).toContain('slug: sled-drive');
+
+    const leadingNewlineDraft = '\n---\nid: effort-user-x\nslug: x\nlabel: X\n---\n';
+    expect(normalizeMarkdownOrBareScript(leadingNewlineDraft)).not.toContain('```time');
+
+    const crDraft = '---\rslug: cr\rlabel: CR\r---';
+    expect(normalizeMarkdownOrBareScript(crDraft)).not.toContain('```time');
+
+    const unclosedDraft = '\n  ---\nslug: missing-close\nlabel: Missing Close';
+    const normalizedUnclosed = normalizeMarkdownOrBareScript(unclosedDraft);
+    expect(normalizedUnclosed).not.toContain('```time');
+    expect(normalizedUnclosed).toContain('slug: missing-close');
+
+    // Bare workout script still gets fenced in ```time
+    const bareScript = normalizeMarkdownOrBareScript('21-15-9\n  Thrusters @95lb\n  Pull-ups');
+    expect(bareScript).toContain('```time\n');
+
+    // Heading extraction strips BOM/spaced/CRLF frontmatter
+    expect(
+      extractHeadingTitleFromMarkdown('\uFEFF\n  ---  \r\nslug: sled\r\n  ---\r\n\r\n# Sled Drive\r\n'),
+    ).toBe('Sled Drive');
+  });
+});

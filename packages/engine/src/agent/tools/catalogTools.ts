@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { patchFrontmatterProperty } from '@bitcobblers/wod-wiki-core';
+import { extractFrontmatterBlock, patchFrontmatterProperty } from '@bitcobblers/wod-wiki-core';
 import { bundledEfforts, type IEffort } from '@bitcobblers/wod-wiki-lang';
 import { effortToMarkdown, equipmentToMarkdown, readFrontmatterMeta } from '../../exchange';
 import {
@@ -236,8 +236,8 @@ function mergeMarkdownWithArgs(args: z.infer<typeof catalogUpsertInputSchema>): 
       doc = patchFrontmatterProperty(doc, ['discipline'], args.discipline.trim().toLowerCase());
     }
     const fmAfter = readFrontmatterMeta(doc);
-    const blockMatch = doc.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-    const fmLines = blockMatch ? blockMatch[1].split(/\r?\n/) : [];
+    const block = extractFrontmatterBlock(doc);
+    const fmLines = block && block.yaml !== '' ? block.yaml.split('\n') : [];
     const hasFlatMetricsMet = fmAfter['metrics.met'] !== undefined && String(fmAfter['metrics.met']).trim() !== '';
     const hasNestedMetricsMet = hasNestedMet(fmLines, 'metrics');
     const hasNestedBaseMet = hasNestedMet(fmLines, 'baseAttributes');
