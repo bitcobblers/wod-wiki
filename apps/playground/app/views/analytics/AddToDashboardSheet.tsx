@@ -31,14 +31,12 @@ import {
   type QueryBlockObject,
   type WidgetSpec,
 } from '@bitcobblers/wod-wiki-wql';
-import { buildDashboardSeeds } from '../../lib/dashboardSeeds';
 import { parseFrontmatter } from '@/lib/frontmatter';
 import { analyticsExplorerPath, dashboardViewPath } from '../../lib/routes';
 import { TEST_IDS } from '@/lib/testIds';
 import { queryService, setContextualPageSources } from '@/services/queryService';
-import { useSeedContent } from '@/services/content/seedContent';
 import { useDashboardList } from '../../hooks/useDashboards';
-import { dashboardNotes } from '../../services/dashboardNotes';
+import { dashboardNotes, usePrebuiltDashboardSeeds } from '../../services/dashboardNotes';
 
 type WorkoutMeasureId =
   | 'totalVolume'
@@ -223,8 +221,7 @@ function AddToDashboardSheetInner({
   const navigate = useOptionalNavigate();
 
   const { items: dashboards, loading: loadingDashboards } = useDashboardList();
-  const seedFiles = useSeedContent();
-  const seeds = useMemo(() => (seedFiles ? buildDashboardSeeds(seedFiles) : []), [seedFiles]);
+  const seeds = usePrebuiltDashboardSeeds();
 
   const editableDashboards = useMemo(() => dashboards.filter((d) => d.editable), [dashboards]);
   const prebuiltDashboards = useMemo(() => dashboards.filter((d) => !d.editable), [dashboards]);

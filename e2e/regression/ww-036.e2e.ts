@@ -131,21 +131,18 @@ test.describe('WW-036 — unfiltered /notes ready gate', () => {
     ).toBeLessThan(READY_GATE_BUDGET_MS);
   });
 
-  test('WW-036: cold-profile boot to ready on /journal and /dashboards executes zero full notes store scans', async ({
-    app,
-  }) => {
-    test.setTimeout(120_000);
-    const { page } = app;
-    await page.setViewportSize({ width: 1280, height: 900 });
+  for (const route of ['/', '/journal', '/dashboards'] as const) {
+    test(`WW-036: cold-profile boot to ready on ${route} executes zero full notes store scans`, async ({
+      app,
+    }) => {
+      test.setTimeout(120_000);
+      const { page } = app;
+      await page.setViewportSize({ width: 1280, height: 900 });
 
-    await app.goto('/journal');
-    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', { timeout: 30_000 });
-    const journalScans = await page.evaluate(() => Number(document.documentElement.dataset.bootFullNotesScans ?? '0'));
-    expect(journalScans, 'cold /journal boot should not execute full notes.getAll() scans').toBe(0);
-
-    await app.goto('/dashboards');
-    await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', { timeout: 30_000 });
-    const dashboardScans = await page.evaluate(() => Number(document.documentElement.dataset.bootFullNotesScans ?? '0'));
-    expect(dashboardScans, 'cold /dashboards boot should not execute full notes.getAll() scans').toBe(0);
-  });
+      await app.goto(route);
+      await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', { timeout: 30_000 });
+      const scans = await page.evaluate(() => Number(document.documentElement.dataset.bootFullNotesScans ?? '0'));
+      expect(scans, `cold ${route} boot should not execute full notes.getAll() scans`).toBe(0);
+    });
+  }
 });

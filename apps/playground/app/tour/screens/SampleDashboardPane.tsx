@@ -9,14 +9,12 @@ import { getHomeExampleQueryService } from '../homeAnalyticsData'
 import { RangeSelector, DashboardView } from '@bitcobblers/wod-wiki-ui'
 import { parseDashboardNote, buildDashboardDocument, defaultTokenValues, type DashboardWidget as ModelWidget } from '@bitcobblers/wod-wiki-wql'
 import { useAnalyticsRange } from '../../hooks/useAnalyticsRange'
-import { buildDashboardSeeds } from '../../lib/dashboardSeeds'
-import { useSeedContent } from '@/services/content/seedContent'
+import { usePrebuiltDashboardSeeds } from '../../services/dashboardNotes'
 import { WidgetComposerDialog } from '../../views/dashboards/WidgetComposerDialog'
 
 export function SampleDashboardPane({ boardSlug }: { boardSlug: string }) {
   const exampleExecutor = getHomeExampleQueryService()
-  const files = useSeedContent()
-  const seeds = useMemo(() => (files ? buildDashboardSeeds(files) : []), [files])
+  const seeds = usePrebuiltDashboardSeeds()
   const seed = useMemo(
     () => seeds.find((s) => s.slug === boardSlug) ?? seeds[0],
     [seeds, boardSlug],

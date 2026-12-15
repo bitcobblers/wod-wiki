@@ -709,6 +709,34 @@ function shouldExcludeEntityCatalog(parsed: ParsedFindQuery): boolean {
   return true;
 }
 
+/**
+ * Resolve positive literal `type:` filter values that can be safely pushed down
+ * to `NoteQueryStore.getNotesByType()`. Returns `null` when no safe positive
+ * literal `type:` clause exists (caller must fall back to `getAllNotes()`).
+ * Returns `[]` when multiple positive `type:` clauses have an empty intersection.
+ *
+ * Excludes `'notebook-readme'` because `isNotebookLanding(n)` matches notes
+ * whose stored `type` differs from `'notebook-readme'`.
+ */
+function resolvePushdownNoteTypes(filters: TagFilter[]): string[] | null {
+  let candidates: Set<string> | null = null;
+  for (const filter of filters) {
+    if (filter.key !== 'type' || filter.negate || filter.values.length === 0) continue;
+    if (filter.values.some((v) => v.wildcard || v.value === 'notebook-readme')) continue;
+    const clauseValues = new Set(filter.values.map((v) => v.value));
+    if (candidates === null) {
+      candidates = clauseValues;
+    } else {
+      const next = new Set<string>();
+      for (const candidate of candidates) {
+        if (clauseValues.has(candidate)) next.add(candidate);
+      }
+      candidates = next;
+    }
+  }
+  return candidates === null ? null : [...candidates];
+}
+
 /** Compile a plane's content filters for the domain candidate read — only
  *  clauses whose semantics match the storage wire exactly. Wildcards,
  *  negations, tags/effort/notebook/date/page, and `journal`/`all` source
@@ -2957,7 +2985,32 @@ export class QueryService {
         })
       : undefined;
     const domainNotes = fetchedNotes && fetchedNotes.plan === 'notes' ? fetchedNotes : undefined;
-    let notes = domainNotes ? domainNotes.rows : await this.noteStore.getAllNotes();
+    let notes: Note[];
+    if (domainNotes) {
+      notes = domainNotes.rows;
+    } else {
+      const pushdownTypes = this.noteStore.getNotesByType
+        ? resolvePushdownNoteTypes(parsed.filters)
+        : null;
+      if (pushdownTypes !== null) {
+        if (pushdownTypes.length === 0) {
+          notes = [];
+        } else {
+          const fetched = await Promise.all(
+            pushdownTypes.map((type) => this.noteStore.getNotesByType!(type)),
+          );
+          const byId = new Map<string, Note>();
+          for (const group of fetched) {
+            for (const note of group) {
+              if (!byId.has(note.id)) byId.set(note.id, note);
+            }
+          }
+          notes = Array.from(byId.values()).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        }
+      } else {
+        notes = await this.noteStore.getAllNotes();
+      }
+    }
     const selectedFromDomain = domainNotes ? domainNotes.selectedCount : undefined;
     const notesPaged = !!domainNotes && paging.paged;
     const selectionStage = applyNoteSelectionStagesWithStats(notes, parsed);
@@ -3549,8 +3602,16 @@ export class QueryService {
 
     // Time window: parent note's date, falling back to note createdAt, falling back to block createdAt
     if (parsed.window || options.range) {
-      const allNotes = await this.noteStore.getAllNotes();
-      const noteTimeMap = new Map<string, number>(allNotes.map((n) => [n.id, n.date ?? n.createdAt]));
+      const noteTimeMap = new Map<string, number>();
+      if (blocks.length > 0) {
+        const noteIds = [...new Set(blocks.map((b) => b.noteId))];
+        const parentNotes = this.noteStore.getNotesByIds
+          ? await this.noteStore.getNotesByIds(noteIds)
+          : await this.noteStore.getAllNotes();
+        for (const n of parentNotes) {
+          noteTimeMap.set(n.id, n.date ?? n.createdAt);
+        }
+      }
       blocks = blocks.filter(b => effectiveTimeWindow(noteTimeMap.get(b.noteId) ?? b.createdAt, parsed.window, options.range, ctx));
     }
 

@@ -133,6 +133,7 @@ export function buildQueryServiceStoresFromStorage(
       const rows = await storage.readonly('notes').getMany([...ids]);
       return rows.filter((row): row is Note => row !== undefined);
     },
+    getNotesByType: (type) => storage.readonly('notes').getAllFromIndex('by-type', type),
     getNoteIdsForTag: async (label) => {
       const ids = new Set<string>();
       for (const tag of await storage.readonly('tags').getAllFromIndex('by-label', label)) {

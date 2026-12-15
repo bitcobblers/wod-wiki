@@ -59,6 +59,8 @@ export interface NoteQueryStore {
   getAllNotes(): Promise<Note[]>;
   /** Scoped hydration of actionable block parents. */
   getNotesByIds?(noteIds: readonly string[]): Promise<Note[]>;
+  /** Indexed lookup of notes by canonical type (e.g. 'dashboard', 'wod'). */
+  getNotesByType?(type: string): Promise<Note[]>;
   getNoteIdsForTag(label: string): Promise<Set<string>>;
   /** Note-tags label set of one note (moved here from FactQueryStore — it
    *  reads note tags, not facts). */

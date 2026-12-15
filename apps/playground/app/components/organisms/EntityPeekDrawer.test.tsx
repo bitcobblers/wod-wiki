@@ -958,4 +958,66 @@ describe('EntityPeekDrawer', () => {
     });
     opener.remove();
   });
+
+  it('WW-036: tag peek resolves case-insensitive tag variants via indexed lookups without getAllNotes()', async () => {
+    await storageService.saveNoteSource({
+      noteId: 'tag-ci-lower',
+      rawContent: '# Lower Strength\n',
+      expectedSourceRevision: 0,
+      createdAt: 1_700_000_010_000,
+      metadata: { title: 'Lower Strength', type: 'note', tags: ['strength'] },
+    });
+    await storageService.setNoteTags('tag-ci-lower', [{ label: 'strength', type: 'domain' }]);
+
+    await storageService.saveNoteSource({
+      noteId: 'tag-ci-upper',
+      rawContent: '# Upper Strength\n',
+      expectedSourceRevision: 0,
+      createdAt: 1_700_000_020_000,
+      metadata: { title: 'Upper Strength', type: 'note', tags: ['STRENGTH'] },
+    });
+    await storageService.setNoteTags('tag-ci-upper', [{ label: 'STRENGTH', type: 'domain' }]);
+
+    const getAllNotesSpy = vi.spyOn(storageService, 'getAllNotes');
+
+    render(
+      <EntityPeekDrawer
+        target={{ kind: 'tag', tagType: 'domain', label: 'Strength' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Upper Strength');
+      expect(drawer.textContent).toContain('Lower Strength');
+    });
+    expect(getAllNotesSpy).not.toHaveBeenCalled();
+  });
+
+  it('WW-036: non-builtin guide peek resolves via page/id/canvas-chunk indexed lookups without getAllNotes()', async () => {
+    await storageService.saveNoteSource({
+      noteId: 'guides/custom-pacing',
+      rawContent: '---\nslug: custom-pacing\n---\n# Custom Pacing Guide\n\nKeep steady cadence.\n',
+      expectedSourceRevision: 0,
+      createdAt: 1_700_000_030_000,
+      metadata: { title: 'Custom Pacing Guide', type: 'note', slug: 'custom-pacing' },
+    });
+
+    const getAllNotesSpy = vi.spyOn(storageService, 'getAllNotes');
+
+    render(
+      <EntityPeekDrawer
+        target={{ kind: 'guide', slug: 'custom-pacing' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Custom Pacing Guide');
+      expect(drawer.textContent).toContain('Keep steady cadence.');
+    });
+    expect(getAllNotesSpy).not.toHaveBeenCalled();
+  });
 });

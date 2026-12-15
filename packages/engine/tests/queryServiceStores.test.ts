@@ -276,4 +276,64 @@ describe('buildQueryServiceStoresFromStorage — bulk relation batching (WW-036)
       }
     }
   });
+
+  it('WW-036 Slice 2: noteStore.getNotesByType queries notes by-type index and returns matching notes only', async () => {
+    const client = createClient({ url: ':memory:' });
+    const storage = new SqlStorage(libsqlDatabase(client));
+
+    await storage.transaction(['notes'], 'readwrite', async (tx) => {
+      await tx.readwrite('notes').putMany([
+        {
+          id: 'dash-1',
+          title: 'Overview',
+          type: 'dashboard',
+          rawContent: '# Overview',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: 1000,
+        },
+        {
+          id: 'wod-1',
+          title: 'Fran',
+          type: 'wod',
+          rawContent: '# Fran',
+          sourceRevision: 1,
+          blocks: {},
+          createdAt: 1000,
+        },
+      ]);
+    });
+
+    let byTypeIndexCalls = 0;
+    let getAllNotesCalls = 0;
+    const instrumented = {
+      readonly: (storeName: string) => {
+        const inner = storage.readonly(storeName as never);
+        if (storeName !== 'notes') return inner;
+        return {
+          ...inner,
+          getAll: (...args: unknown[]) => {
+            getAllNotesCalls += 1;
+            return inner.getAll(...(args as []));
+          },
+          getAllFromIndex: (index: string, query?: unknown, count?: number) => {
+            if (index === 'by-type') byTypeIndexCalls += 1;
+            return inner.getAllFromIndex(index, query as never, count);
+          },
+        };
+      },
+      readwrite: storage.readwrite.bind(storage),
+      transaction: storage.transaction.bind(storage),
+      wipe: storage.wipe.bind(storage),
+      close: storage.close.bind(storage),
+    };
+
+    const stores = buildQueryServiceStoresFromStorage(instrumented as never, { coalesce: false });
+    expect(typeof stores.noteStore?.getNotesByType).toBe('function');
+    const dashboards = await stores.noteStore!.getNotesByType!('dashboard');
+    expect(dashboards.map((n) => n.id)).toEqual(['dash-1']);
+    expect(byTypeIndexCalls).toBe(1);
+    expect(getAllNotesCalls).toBe(0);
+  });
 });
+
