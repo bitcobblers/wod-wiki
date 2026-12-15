@@ -571,4 +571,64 @@ describe('dashboardNotes real IndexedDBNotePersistence integration (prebuilt slu
   });
 });
 
+describe('WW-036 Slice 2: prebuilt dashboard loader avoids full notes scan', () => {
+  const SAMPLE_SEED = [
+    '---',
+    'dashboard: true',
+    'title: Recovery & Readiness',
+    '---',
+    '# Recovery & Readiness',
+  ].join('\n');
+
+  it('loadPrebuiltDashboardSeeds & loadPrebuiltDashboardSlugs read getNotesByType first with 0 getSeedContent/getAllNotes calls', async () => {
+    const dashboardNotesMod = await import('./dashboardNotes');
+    const loadPrebuiltDashboardSeeds = (
+      dashboardNotesMod as unknown as {
+        loadPrebuiltDashboardSeeds: () => Promise<Array<{ slug: string; title: string; rawContent: string }>>;
+      }
+    ).loadPrebuiltDashboardSeeds;
+    expect(typeof loadPrebuiltDashboardSeeds).toBe('function');
+
+    const getSeedContentSpy = spyOn(storageService, 'getSeedContent').mockResolvedValue([]);
+    const getAllNotesSpy = spyOn(storageService, 'getAllNotes').mockResolvedValue([]);
+    const getNotesByTypeSpy = spyOn(storageService, 'getNotesByType').mockResolvedValue([
+      {
+        id: 'seed-recovery',
+        title: 'Recovery & Readiness',
+        rawContent: SAMPLE_SEED,
+        sourceRevision: 1,
+        blocks: {},
+        createdAt: 1,
+        type: 'dashboard',
+        sourceId: 'dashboards',
+        sourcePath: 'markdown/dashboards/recovery-readiness.md',
+        seedOrigin: 'seed',
+      },
+    ]);
+
+    try {
+      const seeds = await loadPrebuiltDashboardSeeds();
+      expect(seeds.map((s) => s.slug)).toEqual(['recovery-readiness']);
+      const slugs = await loadPrebuiltDashboardSlugs();
+      expect(slugs).toEqual(['recovery-readiness']);
+      expect(getNotesByTypeSpy).toHaveBeenCalledTimes(2);
+      expect(getSeedContentSpy).toHaveBeenCalledTimes(0);
+      expect(getAllNotesSpy).toHaveBeenCalledTimes(0);
+
+      // Cold empty DB returns [] without falling back to getSeedContent/getAllNotes.
+      getNotesByTypeSpy.mockResolvedValue([]);
+      expect(await loadPrebuiltDashboardSeeds()).toEqual([]);
+      expect(await loadPrebuiltDashboardSlugs()).toEqual([]);
+      expect(getSeedContentSpy).toHaveBeenCalledTimes(0);
+      expect(getAllNotesSpy).toHaveBeenCalledTimes(0);
+    } finally {
+      getSeedContentSpy.mockRestore();
+      getAllNotesSpy.mockRestore();
+      getNotesByTypeSpy.mockRestore();
+    }
+  });
+});
+
+
+
 

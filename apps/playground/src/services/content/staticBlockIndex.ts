@@ -65,11 +65,23 @@ export function staticTagIndexFromNotes(notes: readonly Pick<Note, 'id' | 'rawCo
     return index;
 }
 
-/** Memoized tag vocabulary over static whole Notes. */
+/** Memoized tag vocabulary from the indexed `tags` store + script notebooks (zero `notes` scan). */
 export function loadStaticTagIndex(): Promise<Map<string, Set<string>>> {
     if (!staticTagIndexPromise) {
-        staticTagIndexPromise = storageService.getAllNotes().then(async (notes) => {
-            const index = staticTagIndexFromNotes(notes.filter(note => note.seedOrigin === 'seed'));
+        staticTagIndexPromise = (async () => {
+            const index = new Map<string, Set<string>>();
+            try {
+                const tags = await storageService.getAllTags();
+                for (const tag of tags) {
+                    const label = tag.label?.trim();
+                    if (!label) continue;
+                    const set = index.get(label);
+                    if (set) set.add(tag.id);
+                    else index.set(label, new Set([tag.id]));
+                }
+            } catch {
+                // test environment
+            }
             try {
                 const notebooks = await getScriptNotebooks();
                 for (const notebook of notebooks) {
@@ -83,6 +95,9 @@ export function loadStaticTagIndex(): Promise<Map<string, Set<string>>> {
                 // test environment
             }
             return index;
+        })().catch((err) => {
+            staticTagIndexPromise = null;
+            throw err;
         });
     }
     return staticTagIndexPromise;

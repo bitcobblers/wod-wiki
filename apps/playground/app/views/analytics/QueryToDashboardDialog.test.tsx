@@ -6,6 +6,8 @@ import { TEST_IDS } from '@/lib/testIds';
 import * as queryServiceModule from '@/services/queryService';
 import * as seedContentModule from '@/services/content/seedContent';
 import * as useDashboardsModule from '../../hooks/useDashboards';
+import { buildDashboardSeeds } from '../../lib/dashboardSeeds';
+import * as dashboardNotesModule from '../../services/dashboardNotes';
 import { dashboardNotes } from '../../services/dashboardNotes';
 import { journalNotes } from '../../services/journalNotes';
 import { QueryToDashboardDialog } from './QueryToDashboardDialog';
@@ -40,6 +42,7 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
   let clonedCalls: Array<{ slug: string; rawContent: string; extraWidgets?: WidgetSpec[] }> = [];
   let appendedCalls: Array<{ target: string; spec: WidgetSpec }> = [];
   let updateCalls = 0;
+  let useSeedContentSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     createdCalls = [];
@@ -47,9 +50,12 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
     appendedCalls = [];
     updateCalls = 0;
 
-    spyOn(seedContentModule, 'useSeedContent').mockReturnValue({
-      'markdown/dashboards/conditioning-trends.md': PREBUILT_RAW,
-    });
+    useSeedContentSpy = spyOn(seedContentModule, 'useSeedContent');
+    spyOn(dashboardNotesModule, 'usePrebuiltDashboardSeeds').mockReturnValue(
+      buildDashboardSeeds({
+        'markdown/dashboards/conditioning-trends.md': PREBUILT_RAW,
+      }),
+    );
     spyOn(useDashboardsModule, 'useDashboardList').mockReturnValue({
       items: [{ slug: 'conditioning-trends', title: 'Conditioning Trends', editable: false }],
       loading: false,
@@ -109,6 +115,7 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
     expect(createdCalls[0]?.options?.widgets?.[0]?.title).toBe('Saved Volume');
     expect(createdCalls[0]?.options?.widgets?.[0]?.wql).toBe('sum:totalVolume{} by {week}');
     expect(updateCalls).toBe(0);
+    expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -135,6 +142,7 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
     expect(clonedCalls[0]?.extraWidgets).toHaveLength(1);
     expect(clonedCalls[0]?.extraWidgets?.[0]?.wql).toBe('sum:totalVolume{} by {week}');
     expect(updateCalls).toBe(0);
+    expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

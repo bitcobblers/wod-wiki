@@ -12,16 +12,14 @@
  * successful save lands on the dashboard. The outer component gates on
  * `open` so every opening remounts a fresh flow — no stale drafts.
  */
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Copy, Plus } from 'lucide-react'
 import { dashboardSlug, DEFAULT_DASHBOARD_TITLE, type WidgetSpec } from '@bitcobblers/wod-wiki-wql'
 import { parseFrontmatter } from '@/lib/frontmatter'
 import { queryService } from '@/services/queryService'
-import { useSeedContent } from '@/services/content/seedContent'
 import { TEST_IDS } from '@/lib/testIds'
-import { buildDashboardSeeds } from '../../lib/dashboardSeeds'
-import { dashboardNotes } from '../../services/dashboardNotes'
+import { dashboardNotes, usePrebuiltDashboardSeeds } from '../../services/dashboardNotes'
 import { useDashboardList } from '../../hooks/useDashboards'
 import { dashboardViewPath } from '../../lib/routes'
 import {
@@ -77,8 +75,7 @@ function SaveFlow({
 }: QueryToDashboardDialogProps) {
   const navigate = useNavigate()
   const { items, loading } = useDashboardList()
-  const seedFiles = useSeedContent()
-  const seeds = useMemo(() => (seedFiles ? buildDashboardSeeds(seedFiles) : []), [seedFiles])
+  const seeds = usePrebuiltDashboardSeeds()
   const editable = items.filter((d) => d.editable)
   const prebuilt = items.filter((d) => !d.editable)
   const [destination, setDestination] = useState<string>(

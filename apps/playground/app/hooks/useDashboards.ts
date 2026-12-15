@@ -17,7 +17,7 @@ import { storageService } from '@/services/storage'
 import { parseFrontmatter } from '@/lib/frontmatter'
 import { buildDashboardSeeds, type DashboardSeed } from '../lib/dashboardSeeds'
 import { subscribeDashboardsChanged } from '../services/dashboardEvents'
-import { subscribeSeedContent } from '@/services/content/seedContent'
+import { subscribeSeedInvalidations } from '@/services/content/seedContent'
 
 export interface DashboardSource {
   slug: string
@@ -100,7 +100,7 @@ export function useDashboardSource(
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1)
     const unsubDash = subscribeDashboardsChanged(bump)
-    const unsubSeed = subscribeSeedContent(bump)
+    const unsubSeed = subscribeSeedInvalidations(bump)
     return () => {
       unsubDash()
       unsubSeed()
@@ -173,7 +173,7 @@ export function useDashboardList(): { items: DashboardListItem[]; loading: boole
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1)
     const unsubDash = subscribeDashboardsChanged(bump)
-    const unsubSeed = subscribeSeedContent(bump)
+    const unsubSeed = subscribeSeedInvalidations(bump)
     return () => {
       unsubDash()
       unsubSeed()

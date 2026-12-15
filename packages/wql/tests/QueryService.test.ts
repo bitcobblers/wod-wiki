@@ -1341,3 +1341,215 @@ describe('WW-036: :note{} N+1-free execution and queryDomain fast path', () => {
   });
 });
 
+describe('QueryService — WW-036 Slice 2 type: pushdown & block parent batching', () => {
+  const makeNote = (id: string, type: string, extra: Partial<import('@bitcobblers/wod-wiki-core').Note> = {}): import('@bitcobblers/wod-wiki-core').Note => ({
+    id,
+    title: id,
+    type,
+    rawContent: '',
+    sourceRevision: 1,
+    blocks: {},
+    createdAt: day0,
+    ...extra,
+  });
+
+  it('pushes down :dashboard{} and literal type: filters to getNotesByType with 0 getAllNotes() calls', async () => {
+    const notes = [
+      makeNote('dash-b', 'dashboard', { sourceId: 'dashboards' }),
+      makeNote('dash-a', 'dashboard', { sourceId: 'dashboards' }),
+      makeNote('wod-1', 'wod'),
+      makeNote('note-1', 'note'),
+    ];
+    let getAllCalls = 0;
+    const byTypeCalls: string[] = [];
+    const svc = new QueryService({
+      noteStore: {
+        getAllNotes: async () => {
+          getAllCalls += 1;
+          return notes;
+        },
+        getNotesByType: async (type) => {
+          byTypeCalls.push(type);
+          return notes.filter((n) => n.type === type);
+        },
+        getNoteIdsForTag: async () => new Set(),
+        getNoteTagLabels: async () => [],
+      },
+    });
+
+    const dashRes = await svc.runQuery(':dashboard{}');
+    expect(dashRes.error).toBeUndefined();
+    expect(dashRes.find?.notes.map((n) => n.id)).toEqual(['dash-a', 'dash-b']);
+    expect(byTypeCalls).toEqual(['dashboard']);
+    expect(getAllCalls).toBe(0);
+
+    byTypeCalls.length = 0;
+    const explicitRes = await svc.runQuery(':note{type:dashboard}');
+    expect(explicitRes.error).toBeUndefined();
+    expect(explicitRes.find?.notes.map((n) => n.id)).toEqual(['dash-a', 'dash-b']);
+    expect(byTypeCalls).toEqual(['dashboard']);
+    expect(getAllCalls).toBe(0);
+  });
+
+  it('deduplicates and sorts multi-type pushdown (type:a|b) and short-circuits contradictory type filters with 0 reads', async () => {
+    const dup = makeNote('n-2', 'wod');
+    const n1 = makeNote('n-1', 'note');
+    let getAllCalls = 0;
+    const byTypeCalls: string[] = [];
+    const svc = new QueryService({
+      noteStore: {
+        getAllNotes: async () => {
+          getAllCalls += 1;
+          return [dup, n1];
+        },
+        getNotesByType: async (type) => {
+          byTypeCalls.push(type);
+          if (type === 'wod') return [dup, dup];
+          if (type === 'note') return [n1];
+          return [];
+        },
+        getNoteIdsForTag: async () => new Set(),
+        getNoteTagLabels: async () => [],
+      },
+    });
+
+    const multiRes = await svc.runQuery(':note{type:wod|note}');
+    expect(multiRes.error).toBeUndefined();
+    expect(multiRes.find?.notes.map((n) => n.id)).toEqual(['n-1', 'n-2']);
+    expect(byTypeCalls.sort()).toEqual(['note', 'wod']);
+    expect(getAllCalls).toBe(0);
+
+    byTypeCalls.length = 0;
+    const emptyRes = await svc.runQuery(':note{type:wod, type:note}');
+    expect(emptyRes.error).toBeUndefined();
+    expect(emptyRes.find?.notes).toEqual([]);
+    expect(byTypeCalls).toEqual([]);
+    expect(getAllCalls).toBe(0);
+  });
+
+  it('falls back to getAllNotes() for negated, wildcard, and notebook-readme type filters', async () => {
+    const notes = [
+      makeNote('dash-1', 'dashboard', { sourceId: 'dashboards' }),
+      makeNote('wod-1', 'wod'),
+      makeNote('nb-readme', 'page', { sourcePath: 'markdown/notebooks/open/README.md' }),
+    ];
+    let getAllCalls = 0;
+    let byTypeCalls = 0;
+    const svc = new QueryService({
+      noteStore: {
+        getAllNotes: async () => {
+          getAllCalls += 1;
+          return notes;
+        },
+        getNotesByType: async (type) => {
+          byTypeCalls += 1;
+          return notes.filter((n) => n.type === type);
+        },
+        getNoteIdsForTag: async () => new Set(),
+        getNoteTagLabels: async () => [],
+      },
+    });
+
+    const negRes = await svc.runQuery(':note{!type:dashboard}');
+    expect(negRes.error).toBeUndefined();
+    expect(getAllCalls).toBe(1);
+    expect(byTypeCalls).toBe(0);
+
+    const wildRes = await svc.runQuery(':note{type:dash*}');
+    expect(wildRes.error).toBeUndefined();
+    expect(getAllCalls).toBe(2);
+    expect(byTypeCalls).toBe(0);
+
+    const readmeRes = await svc.runQuery(':note{type:notebook-readme}');
+    expect(readmeRes.error).toBeUndefined();
+    expect(getAllCalls).toBe(3);
+    expect(byTypeCalls).toBe(0);
+  });
+
+  it('batches windowed runFindBlock parent lookups via getNotesByIds with 0 getAllNotes() calls and skips reads when blocks empty', async () => {
+    const blocks = [
+      {
+        id: 'n-1:b1',
+        noteId: 'n-1',
+        blockId: 'b1',
+        noteTitle: 'Wod 1',
+        dataType: 'wod',
+        rawContent: 'Fran',
+        sourceRevision: 1,
+        createdAt: day0,
+        position: 0,
+      },
+      {
+        id: 'n-1:b2',
+        noteId: 'n-1',
+        blockId: 'b2',
+        noteTitle: 'Wod 1',
+        dataType: 'wod',
+        rawContent: 'Grace',
+        sourceRevision: 1,
+        createdAt: day0,
+        position: 1,
+      },
+      {
+        id: 'n-2:b1',
+        noteId: 'n-2',
+        blockId: 'b1',
+        noteTitle: 'Wod 2',
+        dataType: 'wod',
+        rawContent: 'Helen',
+        sourceRevision: 1,
+        createdAt: day0 - 30 * DAY,
+        position: 0,
+      },
+    ];
+    const parentNotes = [
+      makeNote('n-1', 'wod', { date: day0 + HOUR, retention: 'indexed' }),
+      makeNote('n-2', 'wod', { date: day0 - 30 * DAY, retention: 'indexed' }),
+    ];
+    let getAllCalls = 0;
+    const getByIdsCalls: string[][] = [];
+
+    const svc = new QueryService({
+      noteStore: {
+        getAllNotes: async () => {
+          getAllCalls += 1;
+          return parentNotes;
+        },
+        getNotesByIds: async (ids) => {
+          getByIdsCalls.push([...ids]);
+          const wanted = new Set(ids);
+          return parentNotes.filter((n) => wanted.has(n.id));
+        },
+        getNoteIdsForTag: async () => new Set(),
+        getNoteTagLabels: async () => [],
+      },
+      blockStore: {
+        getAllBlocks: async () => blocks as never,
+      },
+    });
+
+    const parsed = parseQuery(':block{}');
+    if (parsed.family !== 'find') throw new Error('expected find query');
+    const res = await svc.runFindBlock(parsed, {
+      range: { start: day0, end: day0 + DAY },
+    });
+    expect(res.blocks.map((b) => b.id)).toEqual(['n-1:b1', 'n-1:b2']);
+    expect(getAllCalls).toBe(0);
+    // hydrateBlocks + windowed parent lookup both batch unique note IDs via getNotesByIds.
+    expect(getByIdsCalls).toEqual([['n-1', 'n-2'], ['n-1', 'n-2']]);
+
+    // When all blocks are filtered out before the window stage, the window stage performs 0 note reads.
+    getByIdsCalls.length = 0;
+    const emptyParsed = parseQuery(':block{note:missing-note}');
+    if (emptyParsed.family !== 'find') throw new Error('expected find query');
+    const emptyRes = await svc.runFindBlock(emptyParsed, {
+      range: { start: day0, end: day0 + DAY },
+    });
+    expect(emptyRes.blocks).toEqual([]);
+    expect(getAllCalls).toBe(0);
+    // Only the initial hydrateBlocks call runs; windowed lookup is skipped when blocks is empty.
+    expect(getByIdsCalls).toEqual([['n-1', 'n-2']]);
+  });
+});
+
+

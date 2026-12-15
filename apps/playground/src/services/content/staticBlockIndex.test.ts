@@ -99,3 +99,33 @@ describe('composer suggestion bindings (vault/canonical normalization)', () => {
     expect((await loadSuggestions('type')).map((item) => item.value)).toEqual(['wod', 'query', 'widget', 'embed']);
   });
 });
+
+describe('loadStaticTagIndex (WW-036 Slice 2)', () => {
+  it('hydrates tag vocabulary from getAllTags() without calling storageService.getAllNotes()', async () => {
+    const { loadStaticTagIndex } = await import('./staticBlockIndex');
+    invalidateCorpusBlocks();
+
+    let getAllNotesCalls = 0;
+    const origGetAllNotes = storageService.getAllNotes;
+    const origGetAllTags = storageService.getAllTags;
+    try {
+      storageService.getAllNotes = async () => {
+        getAllNotesCalls += 1;
+        return [];
+      };
+      storageService.getAllTags = async () => [
+        { id: 'tag-1', label: 'conditioning', type: 'domain', createdAt: 1 } as never,
+        { id: 'tag-2', label: 'benchmark', type: 'intent', createdAt: 2 } as never,
+      ];
+
+      const index = await loadStaticTagIndex();
+      expect(getAllNotesCalls).toBe(0);
+      expect(index.has('conditioning')).toBe(true);
+      expect(index.has('benchmark')).toBe(true);
+    } finally {
+      storageService.getAllNotes = origGetAllNotes;
+      storageService.getAllTags = origGetAllTags;
+      invalidateCorpusBlocks();
+    }
+  });
+});
