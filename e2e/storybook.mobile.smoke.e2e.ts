@@ -22,7 +22,7 @@ const STORIES = [
   'components-analytics-wql-wql-example-gallery--value-section',
   // Workbench story — covered since #997: the Session Outputs Table renders
   // its Card List below sm, so this previously-overflowing story holds.
-  'workbench-language-workbench--runtime-pipeline-tour',
+  '6-engine-workbench-language-workbench--runtime-pipeline-tour',
   'components-editor-noteeditor--universal-note-editor',
   // rows cards (inventory 008 measured 815px cards / 472px overflow here),
   // and GalleryCardView roots carry min-w-0 against grid blowout.

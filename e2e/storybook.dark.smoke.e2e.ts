@@ -13,7 +13,7 @@ import { test, expect, type Page } from '@playwright/test';
 const STORIES = [
   'components-analytics-wql-wql-composer--default',
   'components-analytics-wql-wql-example-gallery--value-section',
-  'workbench-language-workbench--runtime-pipeline-tour',
+  '6-engine-workbench-language-workbench--runtime-pipeline-tour',
   'components-editor-noteeditor--universal-note-editor',
 ];
 

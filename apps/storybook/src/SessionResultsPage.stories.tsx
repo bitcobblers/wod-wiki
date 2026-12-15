@@ -1,12 +1,22 @@
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
 import type { DomainWorldInput } from '@bitcobblers/wod-wiki-core/testing';
+import { NavProvider } from '@app/nav/NavContext';
+import { buildAppNavTree } from '@app/nav/appNavTree';
 import { SecondaryNav } from '@app/nav/SecondaryNav';
 import { SessionResultsPage } from '@app/pages/SessionResultsPage';
 import { TEST_IDS } from '@/lib/testIds';
 import sessionDetailFixture from './screens/data/session-detail';
 import { storyActions } from './testing/storyActions';
+import {
+  MatrixCell,
+  StateBar,
+  VariantMatrix,
+  WorkbenchStage,
+} from './testing/workbench';
 
 const versionContinuityWorld: DomainWorldInput = {
   propertyNotes: [
@@ -84,33 +94,155 @@ const versionContinuityWorld: DomainWorldInput = {
   ],
 };
 
-const meta: Meta = {
-  title: 'Components/Sessions/SessionResultsPage',
-  component: SessionResultsPage,
-  parameters: { layout: 'fullscreen' },
-  decorators: [
-    (Story) => (
-      <div className="flex min-h-screen w-full">
-        <div className="min-w-0 flex-1">
-          <Story />
-        </div>
+function IsolatedNav({ children }: { children: ReactNode }) {
+  const tree = useMemo(() => buildAppNavTree(() => {}, []), []);
+  return <NavProvider tree={tree}>{children}</NavProvider>;
+}
+
+function RouteSync({ to, children }: { to: string; children: ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const current = `${location.pathname}${location.search}`;
+    if (current !== to) {
+      void navigate(to, { replace: true });
+    }
+  }, [location.pathname, location.search, navigate, to]);
+
+  return <>{children}</>;
+}
+
+function ResultsShell({
+  showSecondaryNav = true,
+}: {
+  showSecondaryNav?: boolean;
+}) {
+  return (
+    <div className="flex min-h-[600px] w-full bg-background">
+      <div className="min-w-0 flex-1">
+        <SessionResultsPage />
+      </div>
+      {showSecondaryNav && (
         <aside className="w-60 shrink-0 border-l border-border/50 bg-background/72">
           <SecondaryNav />
         </aside>
-      </div>
-    ),
-  ],
+      )}
+    </div>
+  );
+}
+
+interface SessionResultsWorkbenchArgs {
+  sessionId: string;
+  showSecondaryNav: boolean;
+  showStateBar: boolean;
+}
+
+const meta: Meta<SessionResultsWorkbenchArgs> = {
+  title: '5. Pages/Session Results',
+  component: SessionResultsPage,
+  tags: ['autodocs'],
+  parameters: {
+    layout: 'fullscreen',
+    domainState: 'populatedJournal',
+    route: `/results/${sessionDetailFixture.session.id}`,
+    routePath: '/results/:sessionId',
+  },
 };
 export default meta;
-type Story = StoryObj;
 
-export const PopulatedMurphResults: Story = {
+export const Workbench: StoryObj<SessionResultsWorkbenchArgs> = {
+  args: {
+    sessionId: sessionDetailFixture.session.id,
+    showSecondaryNav: true,
+    showStateBar: true,
+  },
+  argTypes: {
+    sessionId: {
+      control: 'select',
+      options: [sessionDetailFixture.session.id, 'missing-session-story'],
+      description: 'Session ID routed to `/results/:sessionId`',
+    },
+    showSecondaryNav: {
+      control: 'boolean',
+      description: 'Toggle the right-hand SecondaryNav L3 rail',
+    },
+    showStateBar: {
+      control: 'boolean',
+      description: 'Show the route readout bar in the stage footer',
+    },
+  },
+  render: ({ sessionId, showSecondaryNav, showStateBar }) => {
+    const route = `/results/${sessionId}`;
+    return (
+      <RouteSync to={route}>
+        <div className="min-h-screen bg-background p-4">
+          <WorkbenchStage
+            title="Session Results Page"
+            description="Inspect KPI strips, movement rollups, source drawer, and missing-session recovery."
+            maxWidth="full"
+            padding="none"
+            footer={
+              showStateBar ? (
+                <StateBar
+                  items={[
+                    { label: 'route', value: route, tone: 'primary' },
+                    { label: 'secondaryNav', value: showSecondaryNav ? 'visible' : 'hidden' },
+                  ]}
+                />
+              ) : undefined
+            }
+          >
+            <ResultsShell showSecondaryNav={showSecondaryNav} />
+          </WorkbenchStage>
+        </div>
+      </RouteSync>
+    );
+  },
+};
+
+export const Matrix: StoryObj = {
   parameters: {
+    controls: { disable: true },
+    layout: 'padded',
+    domainState: 'populatedJournal',
+    route: `/results/${sessionDetailFixture.session.id}`,
+    routePath: '/results/:sessionId',
+  },
+  render: () => (
+    <VariantMatrix
+      title="Session Results — Shell Modes"
+      description="Compare desktop 2-column layout with the SecondaryNav rail against a compact rail-free frame."
+      columns={2}
+    >
+      <MatrixCell label="With SecondaryNav Rail" meta="Desktop · L3 rail mounted" align="stretch">
+        <div className="max-h-[540px] overflow-auto rounded-md border border-border">
+          <IsolatedNav>
+            <ResultsShell showSecondaryNav={true} />
+          </IsolatedNav>
+        </div>
+      </MatrixCell>
+      <MatrixCell label="Compact Focus Layout" meta="No L3 rail" align="stretch">
+        <div className="max-h-[540px] overflow-auto rounded-md border border-border">
+          <IsolatedNav>
+            <ResultsShell showSecondaryNav={false} />
+          </IsolatedNav>
+        </div>
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const PopulatedMurphResults: StoryObj = {
+  tags: ['!dev'],
+  parameters: {
+    controls: { disable: true },
     domainState: 'populatedJournal',
     route: `/results/${sessionDetailFixture.session.id}`,
     routePath: '/results/:sessionId',
     layout: 'fullscreen',
   },
+  render: () => <ResultsShell showSecondaryNav />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
     const canvas = within(canvasElement);
@@ -129,13 +261,16 @@ export const PopulatedMurphResults: Story = {
   },
 };
 
-export const MissingSessionRecovery: Story = {
+export const MissingSessionRecovery: StoryObj = {
+  tags: ['!dev'],
   parameters: {
+    controls: { disable: true },
     domainState: 'populatedJournal',
     route: '/results/missing-session-story',
     routePath: '/results/:sessionId',
     layout: 'fullscreen',
   },
+  render: () => <ResultsShell showSecondaryNav />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
     const canvas = within(canvasElement);
@@ -145,13 +280,16 @@ export const MissingSessionRecovery: Story = {
   },
 };
 
-export const ChangedSinceRunOnSessionResults: Story = {
+export const ChangedSinceRunOnSessionResults: StoryObj = {
+  tags: ['!dev'],
   parameters: {
+    controls: { disable: true },
     domainState: versionContinuityWorld,
     route: '/results/sess-fran-versioned-v1',
     routePath: '/results/:sessionId',
     layout: 'fullscreen',
   },
+  render: () => <ResultsShell showSecondaryNav />,
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
     const canvas = within(canvasElement);

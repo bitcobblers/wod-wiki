@@ -26,7 +26,7 @@ test('Storybook manager loads', async ({ page }) => {
 });
 
 test('Language Workbench story renders live parse and wall clock panel', async ({ page }) => {
-  await page.goto(storyUrl('workbench-language-workbench--interactive-scratchpad'), { waitUntil: 'domcontentloaded' });
+  await page.goto(storyUrl('6-engine-workbench-language-workbench--interactive-scratchpad'), { waitUntil: 'domcontentloaded' });
 
   // Compiled statements strip and wall clock panel render on workbench boot
   await expect(page.getByTestId('statement-strip')).toBeVisible({ timeout: 15_000 });
