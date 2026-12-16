@@ -123,7 +123,7 @@ function DesignTokensShowcase({
           Design Tokens — Mineral &amp; Arctic Frost
         </h1>
         <p className="text-xs text-muted-foreground mt-1">
-          Canonical tokens from <code>packages/ui/src/styles.css</code> and <code>DESIGN.md</code>. Switch the <strong>Theme</strong> toolbar between Mineral (Light) and Arctic Frost (Dark) to inspect live CSS custom property resolution on <code>&lt;html&gt;</code>.
+          Canonical tokens from <code>packages/ui/src/styles.css</code> and <code>DESIGN.md</code>. Switch the <strong>Theme</strong> toolbar between Mineral (Light) and Arctic Frost (Dark), or choose <strong>Compare → Light vs Dark</strong> to inspect both palettes side-by-side.
         </p>
       </header>
 
@@ -238,8 +238,9 @@ function DesignTokensShowcase({
 }
 
 const meta: Meta<typeof DesignTokensShowcase> = {
-  title: 'Design System/Design Tokens',
+  title: '0. Foundations/Design Tokens',
   component: DesignTokensShowcase,
+  tags: ['autodocs'],
   parameters: {
     a11y: { test: 'error' },
   },

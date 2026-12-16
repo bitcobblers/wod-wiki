@@ -3,22 +3,36 @@ import { expect, waitFor, within } from 'storybook/test';
 import { QueryBlockView, type QueryExecutor } from '@bitcobblers/wod-wiki-ui';
 import { captureContext } from '@bitcobblers/wod-wiki-wql';
 import { JOURNALS, buildServiceForJournal } from './gallery/journals';
+import {
+  MatrixCell,
+  StateBar,
+  VariantMatrix,
+  WorkbenchStage,
+} from './testing/workbench';
 
 const journalService = buildServiceForJournal(JOURNALS.crossfit);
 const corpusNewest = Math.max(...JOURNALS.crossfit.records.map((r) => r.timestamp));
 const corpusContext = captureContext(corpusNewest, 'UTC');
 
 const executor: QueryExecutor = {
-  runQuery: (query, options) => journalService.runQuery(query, { ...options, rangeEnd: corpusNewest, context: corpusContext }),
-  runFind: (parsed, options) => journalService.runFind(parsed, { ...options, anchorNow: corpusNewest, context: corpusContext }),
-  runRows: (parsed, options) => journalService.runRows(parsed, { ...options, anchorNow: corpusNewest, context: corpusContext }),
-  runPipeline: (query, options) => journalService.runPipeline(query, { ...options, rangeEnd: corpusNewest, anchorNow: corpusNewest, context: corpusContext }),
+  runQuery: (query, options) =>
+    journalService.runQuery(query, { ...options, rangeEnd: corpusNewest, context: corpusContext }),
+  runFind: (parsed, options) =>
+    journalService.runFind(parsed, { ...options, anchorNow: corpusNewest, context: corpusContext }),
+  runRows: (parsed, options) =>
+    journalService.runRows(parsed, { ...options, anchorNow: corpusNewest, context: corpusContext }),
+  runPipeline: (query, options) =>
+    journalService.runPipeline(query, {
+      ...options,
+      rangeEnd: corpusNewest,
+      context: corpusContext,
+    }),
 };
 
 const meta: Meta<typeof QueryBlockView> = {
-  title: 'Components/Analytics & WQL/QueryBlockView',
+  title: '3. Organisms/Analytics & WQL/QueryBlockView',
   component: QueryBlockView,
-  parameters: { domainState: 'populatedJournal' },
+  tags: ['autodocs'],
   args: {
     query: 'sum:totalVolume{effort:fran} by {week} in lb last 8w',
     widgetType: 'timeseries',
@@ -40,20 +54,97 @@ const meta: Meta<typeof QueryBlockView> = {
     },
   },
   render: (args) => (
-    <div className="max-w-3xl" data-testid="query-block-story">
+    <WorkbenchStage
+      title="QueryBlockView"
+      description="Embedded ```query fence renderer executing WQL live against the deterministic CrossFit corpus."
+      maxWidth="lg"
+      data-testid="query-block-story"
+      footer={
+        <StateBar
+          items={[
+            { label: 'widgetType', value: args.widgetType || 'auto', tone: 'primary' },
+            { label: 'readOnly', value: String(Boolean(args.readOnly)) },
+            { label: 'query', value: args.query },
+          ]}
+        />
+      }
+    >
       <QueryBlockView
         {...args}
         executor={executor}
         onSaveQuery={!args.readOnly ? () => {} : undefined}
       />
-    </div>
+    </WorkbenchStage>
   ),
 };
 
 export default meta;
 type Story = StoryObj<typeof QueryBlockView>;
 
-export const AggregateTimeseries: Story = {
+export const Workbench: Story = {};
+
+export const Matrix: Story = {
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="QueryBlockView Widget Renderers"
+      description="Aggregate charts, KPI cards, note find lists, tabular rows, and session summary inlays."
+      columns={2}
+    >
+      <MatrixCell label="Aggregate Timeseries" meta="query:timeseries" align="stretch">
+        <QueryBlockView
+          query="sum:totalVolume{effort:fran} by {week} in lb last 8w"
+          widgetType="timeseries"
+          executor={executor}
+          onSaveQuery={() => {}}
+        />
+      </MatrixCell>
+      <MatrixCell label="Discipline Bar Chart" meta="query:bar" align="stretch">
+        <QueryBlockView
+          query="sum:sessionLoad{} by {discipline} last 8w"
+          widgetType="bar"
+          executor={executor}
+          onSaveQuery={() => {}}
+        />
+      </MatrixCell>
+      <MatrixCell label="KPI Value Card" meta="query:value" align="stretch">
+        <QueryBlockView
+          query="sum:rep{} last 8w"
+          widgetType="value"
+          executor={executor}
+          readOnly
+        />
+      </MatrixCell>
+      <MatrixCell label="Note Find Query" meta="auto (:note)" align="stretch">
+        <QueryBlockView
+          query=":note{tags:benchmark} last 12w"
+          widgetType=""
+          executor={executor}
+          onSaveQuery={() => {}}
+        />
+      </MatrixCell>
+      <MatrixCell label="Table Query Inlay" meta="query:table" align="stretch">
+        <QueryBlockView
+          query=":segment{}"
+          widgetType="table"
+          executor={executor}
+          onSaveQuery={() => {}}
+        />
+      </MatrixCell>
+      <MatrixCell label="Session Summary Block" meta="query:summary" align="stretch">
+        <QueryBlockView
+          query=":session{result:res-fran-w0}"
+          widgetType="summary"
+          executor={executor}
+          readOnly
+        />
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
+export const AggregateTimeseriesTest: Story = {
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const root = canvas.getByTestId('query-block-story');
@@ -71,28 +162,8 @@ export const AggregateTimeseries: Story = {
   },
 };
 
-export const DisciplineBarChart: Story = {
-  args: {
-    query: 'sum:sessionLoad{} by {discipline} last 8w',
-    widgetType: 'bar',
-  },
-};
-
-export const KpiValueCard: Story = {
-  args: {
-    query: 'sum:rep{} last 8w',
-    widgetType: 'value',
-  },
-};
-
-export const NoteFindQuery: Story = {
-  args: {
-    query: ':note{tags:benchmark} last 12w',
-    widgetType: '',
-  },
-};
-
-export const TableQueryInlay: Story = {
+export const TableQueryInlayTest: Story = {
+  tags: ['!dev'],
   args: {
     query: ':segment{}',
     widgetType: 'table',
@@ -110,7 +181,8 @@ export const TableQueryInlay: Story = {
   },
 };
 
-export const SessionSummaryBlock: Story = {
+export const SessionSummaryBlockTest: Story = {
+  tags: ['!dev'],
   args: {
     query: ':session{result:res-fran-w0}',
     widgetType: 'summary',

@@ -9,11 +9,20 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MinimalTimerSurface } from '@/components/organisms/workout/MinimalTimerSurface';
 import { GeneralTimerSurface } from '@/components/organisms/workout/GeneralTimerSurface';
 import type { TimerSurfaceModel } from '@/components/organisms/workout/useTimerSurfaceModel';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from './testing/workbench';
 
-const meta: Meta<TimerSurfaceModel & { workoutTitle?: string; showPrompts?: boolean }> = {
-  title: 'Components/Timer/Timer Surfaces',
+type TimerSurfaceStoryArgs = TimerSurfaceModel & {
+  surface: 'minimal' | 'general';
+  workoutTitle?: string;
+  showPrompts?: boolean;
+};
+
+const meta: Meta<TimerSurfaceStoryArgs> = {
+  title: '3. Organisms/Timer & Cast/Timer Surfaces',
+  tags: ['autodocs'],
   parameters: { layout: 'fullscreen', domainState: 'activeSession' },
   args: {
+    surface: 'minimal',
     mainLabel: 'Rest',
     displayMs: 38_000,
     sessionElapsedMs: 767_000,
@@ -25,14 +34,21 @@ const meta: Meta<TimerSurfaceModel & { workoutTitle?: string; showPrompts?: bool
     isPaused: false,
     isNextDisabled: false,
     workoutTitle: 'Helen',
+    showPrompts: false,
   },
   argTypes: {
+    surface: {
+      control: 'inline-radio',
+      options: ['minimal', 'general'],
+      description: 'Surface tier: Minimal (phone) or General (Chromecast TV 16:9)',
+    },
     mainLabel: { control: 'text', description: 'Primary active movement or state label' },
     displayMs: { control: { type: 'number', min: 0, step: 1000 }, description: 'Clock time in ms' },
     roundLabel: { control: 'text', description: 'Round badge caption' },
     upNext: { control: 'text', description: 'Up next movement cue' },
     isRunning: { control: 'boolean' },
     isPaused: { control: 'boolean' },
+    showPrompts: { control: 'boolean', description: 'Render live-metric prompt slot' },
     workoutTitle: { control: 'text', description: 'Workout title (General TV surface)' },
   },
 };
@@ -70,6 +86,78 @@ const handlers = {
   onPause: () => {},
   onStop: () => {},
   onNext: () => {},
+};
+
+export const Workbench: StoryObj<typeof meta> = {
+  parameters: { layout: 'padded' },
+  render: (args) => {
+    const model: TimerSurfaceModel = { ...restModel, ...args };
+    const slot = args.showPrompts ? promptRow : undefined;
+    return (
+      <WorkbenchStage
+        title="Timer Surfaces"
+        description="Switch between Minimal (phone) and General (TV 16:9) timer tiers with live Controls."
+        maxWidth="xl"
+        padding="sm"
+        footer={
+          <StateBar
+            items={[
+              { label: 'Tier', value: args.surface, tone: 'primary' },
+              { label: 'State', value: args.isPaused ? 'paused' : args.isRunning ? 'running' : 'idle' },
+              { label: 'Prompts', value: args.showPrompts ? 'shown' : 'hidden' },
+            ]}
+          />
+        }
+      >
+        {args.surface === 'general' ? (
+          <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+            <GeneralTimerSurface
+              model={model}
+              workoutTitle={args.workoutTitle ?? 'Helen'}
+              promptRow={slot}
+              {...handlers}
+            />
+          </div>
+        ) : (
+          <div className="mx-auto h-[640px] w-[375px] max-w-full overflow-hidden rounded-lg border border-border bg-background">
+            <MinimalTimerSurface model={model} promptRow={slot} {...handlers} />
+          </div>
+        )}
+      </WorkbenchStage>
+    );
+  },
+};
+
+export const Matrix: StoryObj<typeof meta> = {
+  parameters: { layout: 'padded', controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="Timer Surface Matrix (Minimal & General)"
+      description="Work vs Rest states across Minimal Phone and General TV 16:9 surfaces."
+      columns={2}
+    >
+      <MatrixCell label="Minimal — Work" meta="375px · active" align="center">
+        <div className="h-[520px] w-[320px] max-w-full overflow-hidden rounded-lg border border-border bg-background">
+          <MinimalTimerSurface model={workModel} {...handlers} />
+        </div>
+      </MatrixCell>
+      <MatrixCell label="Minimal — Rest + Prompts" meta="375px · rest" align="center">
+        <div className="h-[520px] w-[320px] max-w-full overflow-hidden rounded-lg border border-border bg-background">
+          <MinimalTimerSurface model={restModel} promptRow={promptRow} {...handlers} />
+        </div>
+      </MatrixCell>
+      <MatrixCell label="General TV — Work" meta="16:9 · active" align="stretch">
+        <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+          <GeneralTimerSurface model={workModel} workoutTitle="Helen" {...handlers} />
+        </div>
+      </MatrixCell>
+      <MatrixCell label="General TV — Rest + Prompts" meta="16:9 · rest" align="stretch">
+        <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+          <GeneralTimerSurface model={restModel} workoutTitle="Helen" promptRow={promptRow} {...handlers} />
+        </div>
+      </MatrixCell>
+    </VariantMatrix>
+  ),
 };
 
 export const MinimalRest: StoryObj<typeof meta> = {

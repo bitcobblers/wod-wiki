@@ -16,21 +16,21 @@ async function renderedContent(page: Page) {
 
 
 const STORIES = [
-  'components-analytics-wql-wql-composer--default',
-  'components-analytics-wql-wql-example-gallery--bar-section',
-  'components-analytics-wql-wql-example-gallery--table-section',
-  'components-analytics-wql-wql-example-gallery--value-section',
+  '3-organisms-analytics-wql-wql-composer--workbench',
+  '3-organisms-analytics-wql-wql-example-gallery--bar-section',
+  '3-organisms-analytics-wql-wql-example-gallery--table-section',
+  '3-organisms-analytics-wql-wql-example-gallery--value-section',
   // Workbench story — covered since #997: the Session Outputs Table renders
   // its Card List below sm, so this previously-overflowing story holds.
-  'workbench-language-workbench--runtime-pipeline-tour',
-  'components-editor-noteeditor--universal-note-editor',
+  '6-engine-workbench-language-workbench--runtime-pipeline-tour',
+  '3-organisms-editor-authoring-noteeditor--universal-note-editor',
   // rows cards (inventory 008 measured 815px cards / 472px overflow here),
   // and GalleryCardView roots carry min-w-0 against grid blowout.
-  'components-analytics-wql-wql-example-gallery--rows-find-section',
+  '3-organisms-analytics-wql-wql-example-gallery--rows-find-section',
   // Timer surfaces — Minimal tier is the 375px-first surface; the viewport
   // fills cleanly without overflow.
-  'components-timer-timer-surfaces--minimal-rest',
-  'components-timer-timer-surfaces--minimal-prompts',
+  '3-organisms-timer-cast-timer-surfaces--minimal-rest',
+  '3-organisms-timer-cast-timer-surfaces--minimal-prompts',
 ];
 
 for (const storyId of STORIES) {
@@ -46,8 +46,8 @@ for (const storyId of STORIES) {
   });
 }
 
-test('components-editor-noteeditor--universal-note-editor completion menu uses 48px coarse-pointer touch targets at 375px', async ({ page }) => {
-  await page.goto('/iframe.html?id=components-editor-noteeditor--universal-note-editor&viewMode=story', { waitUntil: 'networkidle' });
+test('3-organisms-editor-authoring-noteeditor--universal-note-editor completion menu uses 48px coarse-pointer touch targets at 375px', async ({ page }) => {
+  await page.goto('/iframe.html?id=3-organisms-editor-authoring-noteeditor--universal-note-editor&viewMode=story', { waitUntil: 'networkidle' });
   const host = page.getByTestId('note-editor-host');
   await expect(host.locator('.cm-content')).toBeVisible({ timeout: 15_000 });
 

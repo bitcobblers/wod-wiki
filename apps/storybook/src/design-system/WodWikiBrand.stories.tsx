@@ -54,7 +54,7 @@ function BrandIdentityShowcase({
           Wordmark Scale (Active Theme)
         </h2>
         <p className="text-xs text-muted-foreground">
-          Switch the Storybook <strong>Theme</strong> toolbar between Mineral (Light) and Arctic Frost (Dark) to verify semantic token contrast on <code>&lt;html&gt;</code>.
+          Switch the Storybook <strong>Theme</strong> toolbar between Mineral (Light) and Arctic Frost (Dark), or enable <strong>Compare → Light vs Dark</strong> to inspect both palettes side-by-side.
         </p>
         <div className="flex flex-wrap items-baseline gap-8">
           <div className="space-y-1">
@@ -76,8 +76,9 @@ function BrandIdentityShowcase({
 }
 
 const meta: Meta<typeof BrandIdentityShowcase> = {
-  title: 'Design System/Brand & Identity',
+  title: '0. Foundations/Brand & Identity',
   component: BrandIdentityShowcase,
+  tags: ['autodocs'],
   parameters: {
     layout: 'padded',
     a11y: { test: 'error' },

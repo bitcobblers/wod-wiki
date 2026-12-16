@@ -1,0 +1,48 @@
+{
+  "generatedBy": "bun scripts/check-storybook-coverage.ts --write-plan",
+  "note": "Partition of all uncovered in-scope UI components into 4 non-overlapping Wave 2 rollout batches. Entries marked wave1ExpectedOwner=\"atoms-reorg\" are expected to be covered when Wave 1 merges; re-run --write-plan post-Wave-1 to prune covered atoms automatically.",
+  "summary": {
+    "totalInScope": 241,
+    "coveredCount": 241,
+    "uncoveredCount": 0,
+    "tierCounts": {
+      "1. Atoms": {
+        "total": 23,
+        "covered": 23,
+        "uncovered": 0
+      },
+      "2. Molecules": {
+        "total": 53,
+        "covered": 53,
+        "uncovered": 0
+      },
+      "3. Organisms": {
+        "total": 130,
+        "covered": 130,
+        "uncovered": 0
+      },
+      "4. Templates": {
+        "total": 9,
+        "covered": 9,
+        "uncovered": 0
+      },
+      "5. Pages": {
+        "total": 26,
+        "covered": 26,
+        "uncovered": 0
+      }
+    },
+    "batchCounts": {
+      "molecules-widgets": 0,
+      "organisms-editor-timer": 0,
+      "organisms-nav-dialogs": 0,
+      "templates-pages": 0
+    }
+  },
+  "batches": {
+    "molecules-widgets": [],
+    "organisms-editor-timer": [],
+    "organisms-nav-dialogs": [],
+    "templates-pages": []
+  }
+}

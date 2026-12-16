@@ -11,7 +11,7 @@
  *  - Level 4: Workout summary (`ReceiverReviewPanel`)
  *  - End-to-End Interactive Remote Flow (`Level 1 ↔ Level 2 ↔ Level 3`)
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { ReceiverLibraryPanel } from '@/panels/library-panel-chromecast';
@@ -19,7 +19,7 @@ import { ReceiverPreviewPanel } from '@/panels/preview-panel-chromecast';
 import { ReceiverReviewPanel } from '@/panels/review-panel-chromecast';
 import { ReceiverTimerPanel } from '@/panels/wallclock-panel-chromecast';
 import { ChromecastRemoteControl } from '@/components/organisms/cast/ChromecastRemoteControl';
-import { useSpatialNavigation } from '@/hooks/useSpatialNavigation';
+import { useSpatialNavigation, type FocusProps } from '@/hooks/useSpatialNavigation';
 import { TEST_IDS } from '@/lib/testIds';
 import type { ClockCommand, ClockSnapshot } from '@/clock/clockCommands';
 import {
@@ -35,6 +35,7 @@ import type {
   RpcSessionFrame,
   WorkbenchDisplayState,
 } from '@/services/cast/rpc/RpcMessages';
+import { MatrixCell, VariantMatrix } from '../testing/workbench';
 
 const ARCHIVE_WODS = [
   {
@@ -805,21 +806,28 @@ function InteractiveRemoteHarness({
   );
 }
 
-const meta: Meta<{
-  showRemoteOverlay?: boolean;
+interface ChromecastLibraryStoryArgs {
+  view: 'notebooks' | 'notebook' | 'preview' | 'review' | 'interactive';
+  notebookId: 'crossfit-open-archive' | 'girls' | 'journal' | 'olympic-lifting';
+  showRemoteOverlay: boolean;
   onOpenNotebook?: (href: string) => void;
   onLibraryBrowse?: (payload: LibraryBrowseEventPayload) => void;
   onBlockSelect?: (blockId: string, index: number) => void;
   onBack?: () => void;
   onDismiss?: () => void;
-}> = {
-  title: 'Components/Cast/Chromecast Library & Views',
+}
+
+const meta: Meta<ChromecastLibraryStoryArgs> = {
+  title: '3. Organisms/Timer & Cast/Chromecast Library & Views',
+  tags: ['autodocs'],
   globals: { theme: 'dark' },
   parameters: {
     layout: 'fullscreen',
     viewport: { defaultViewport: 'chromecastTv' },
   },
   args: {
+    view: 'interactive',
+    notebookId: 'crossfit-open-archive',
     showRemoteOverlay: true,
     onOpenNotebook: fn(),
     onLibraryBrowse: fn(),
@@ -827,10 +835,143 @@ const meta: Meta<{
     onBack: fn(),
     onDismiss: fn(),
   },
+  argTypes: {
+    view: {
+      control: 'select',
+      options: ['interactive', 'notebooks', 'notebook', 'preview', 'review'],
+      description: 'TV receiver screen level to render',
+    },
+    notebookId: {
+      control: 'select',
+      options: ['crossfit-open-archive', 'girls', 'journal', 'olympic-lifting'],
+      description: 'Notebook shown when view="notebook"',
+    },
+    showRemoteOverlay: {
+      control: 'boolean',
+      description: 'Show floating ChromecastRemoteControl silhouette in interactive flow',
+    },
+    onOpenNotebook: { table: { disable: true } },
+    onLibraryBrowse: { table: { disable: true } },
+    onBlockSelect: { table: { disable: true } },
+    onBack: { table: { disable: true } },
+    onDismiss: { table: { disable: true } },
+  },
 };
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+export const Workbench: Story = {
+  render: (args) => {
+    if (args.view === 'notebooks') {
+      return (
+        <TvStage
+          library={makeState(null)}
+          initialFocusId="library-0"
+          onOpenNotebook={args.onOpenNotebook}
+          onLibraryBrowse={args.onLibraryBrowse}
+        />
+      );
+    }
+    if (args.view === 'notebook') {
+      return (
+        <TvStage
+          library={makeState(args.notebookId)}
+          initialFocusId="lib-note-0"
+          onOpenNotebook={args.onOpenNotebook}
+          onLibraryBrowse={args.onLibraryBrowse}
+        />
+      );
+    }
+    if (args.view === 'preview') {
+      return (
+        <PreviewTvStage
+          initialFocusId="preview-block-0"
+          onBlockSelect={args.onBlockSelect}
+          onBack={args.onBack}
+        />
+      );
+    }
+    if (args.view === 'review') {
+      return <ReviewTvStage onDismiss={args.onDismiss} />;
+    }
+    return <InteractiveRemoteHarness showRemoteOverlay={args.showRemoteOverlay} />;
+  },
+};
+
+export const Matrix: Story = {
+  parameters: { layout: 'padded', controls: { disable: true } },
+  render: () => {
+    const noopFocus = (id: string): FocusProps => ({
+      'data-nav-id': id,
+      'data-nav-focused': false,
+      tabIndex: -1,
+      ref: () => {},
+      onFocus: () => {},
+    });
+    return (
+      <VariantMatrix
+        title="Chromecast Receiver Navigation Levels"
+        description="Levels 1 through 4 of the 16:9 TV receiver flow: Library, Notebook Browse, Block Preview, and Workout Complete Review."
+        columns={2}
+      >
+        <MatrixCell label="Level 1 — Subscribed Notebooks" meta="ReceiverLibraryPanel" align="stretch">
+          <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+            <ReceiverLibraryPanel
+              library={makeState(null)}
+              focusedId="library-0"
+              getFocusProps={noopFocus}
+              onOpenNotebook={() => {}}
+            />
+          </div>
+        </MatrixCell>
+        <MatrixCell label="Level 2 — Benchmarks A–Z" meta="ReceiverLibraryPanel" align="stretch">
+          <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+            <ReceiverLibraryPanel
+              library={makeState('girls')}
+              focusedId="lib-note-6"
+              getFocusProps={noopFocus}
+              onOpenNotebook={() => {}}
+            />
+          </div>
+        </MatrixCell>
+        <MatrixCell label="Level 3 — Block Preview" meta="ReceiverPreviewPanel" align="stretch">
+          <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+            <ReceiverPreviewPanel
+              previewData={PREVIEW_DATA}
+              focusedId="preview-block-1"
+              getFocusProps={noopFocus}
+              backLabel="The Girls Benchmarks"
+            />
+          </div>
+        </MatrixCell>
+        <MatrixCell label="Level 4 — Workout Review" meta="ReceiverReviewPanel" align="stretch">
+          <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+            <ReceiverReviewPanel
+              reviewData={{
+                totalDurationMs: 245_000,
+                completedSegments: 6,
+                rows: [
+                  { label: 'Total Time', value: '04:05' },
+                  { label: 'Reps', value: '90' },
+                ],
+              }}
+              analyticsSummary={{
+                totalDurationMs: 245_000,
+                completedSegments: 6,
+                projections: [
+                  { name: 'Reps', value: 90, unit: 'reps', metricType: 'rep' },
+                  { name: 'Volume', value: 4275, unit: 'lb', metricType: 'volume' },
+                ],
+              }}
+              getFocusProps={noopFocus}
+            />
+          </div>
+        </MatrixCell>
+      </VariantMatrix>
+    );
+  },
+};
 
 export const Level1SubscribedNotebooks: Story = {
   render: (args) => (

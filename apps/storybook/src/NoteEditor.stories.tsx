@@ -9,6 +9,7 @@ import type { WidgetRegistry } from '@/components/Editor/widgets/types';
 import { createAttentionWidgetWrapper } from '@app/components/widgets/widgetWrappers';
 import { useNoteEditor } from './workbench/LanguageWorkbench';
 import { MetricInlinePanel } from '@/components/organisms/editor/MetricInlinePanel';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from './testing/workbench';
 
 /**
  * Editable completion sample: frontmatter, a nested ```query body, and
@@ -102,18 +103,17 @@ function UniversalNoteEditorHarness({ initialDoc, mode: initialMode }: NoteEdito
   const [mode, setMode] = useState<'read' | 'edit'>(initialMode);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
-      <header className="flex items-center justify-between border-b border-border pb-3">
-        <div>
-          <div className="text-xs font-mono uppercase text-muted-foreground">Components / Editor / NoteEditor</div>
-          <h1 className="text-lg font-bold text-foreground">Universal Note Editor</h1>
-        </div>
-        <div className="flex border border-border rounded-lg p-0.5 bg-muted/40 text-xs font-medium">
+    <WorkbenchStage
+      title="Universal Note Editor"
+      description="CodeMirror 6 Markdown + Whiteboard Script + WQL surface with live preview and completions."
+      maxWidth="lg"
+      toolbar={
+        <div className="flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs font-medium">
           <button
             type="button"
             onClick={() => setMode('read')}
-            className={`px-2.5 py-1 rounded-md transition-colors ${
-              mode === 'read' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'
+            className={`rounded-md px-2.5 py-1 transition-colors ${
+              mode === 'read' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'
             }`}
           >
             Read
@@ -121,25 +121,31 @@ function UniversalNoteEditorHarness({ initialDoc, mode: initialMode }: NoteEdito
           <button
             type="button"
             onClick={() => setMode('edit')}
-            className={`px-2.5 py-1 rounded-md transition-colors ${
-              mode === 'edit' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'
+            className={`rounded-md px-2.5 py-1 transition-colors ${
+              mode === 'edit' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'
             }`}
           >
             Edit
           </button>
         </div>
-      </header>
-
-      <div className="border border-border rounded-xl bg-card p-6 shadow-sm">
-        {mode === 'edit' ? (
-          <NoteEditorSurface doc={initialDoc} />
-        ) : (
-          <pre className="font-mono text-sm leading-relaxed whitespace-pre-wrap text-foreground/90">
-            {initialDoc}
-          </pre>
-        )}
-      </div>
-    </div>
+      }
+      footer={
+        <StateBar
+          items={[
+            { label: 'Mode', value: mode, tone: mode === 'edit' ? 'primary' : 'default' },
+            { label: 'Lines', value: initialDoc.split('\n').length },
+          ]}
+        />
+      }
+    >
+      {mode === 'edit' ? (
+        <NoteEditorSurface doc={initialDoc} />
+      ) : (
+        <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground/90">
+          {initialDoc}
+        </pre>
+      )}
+    </WorkbenchStage>
   );
 }
 
@@ -273,8 +279,9 @@ async function requestCompletion(view: CodeMirrorTarget) {
 }
 
 const meta: Meta<NoteEditorStoryArgs> = {
-  title: 'Components/Editor/NoteEditor',
+  title: '3. Organisms/Editor & Authoring/NoteEditor',
   component: UniversalNoteEditorHarness,
+  tags: ['autodocs'],
   parameters: {
     domainState: 'populatedJournal',
   },
@@ -298,8 +305,44 @@ const meta: Meta<NoteEditorStoryArgs> = {
 export default meta;
 type Story = StoryObj<NoteEditorStoryArgs>;
 
+export const Workbench: Story = {
+  name: 'Workbench',
+  render: (args) => (
+    <UniversalNoteEditorHarness
+      key={`${args.mode}:${args.initialDoc.length}`}
+      initialDoc={args.initialDoc}
+      mode={args.mode}
+    />
+  ),
+};
+
+export const Matrix: Story = {
+  name: 'Matrix',
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <VariantMatrix
+      title="NoteEditor Modes & Note Types"
+      description="Comparison of live edit mode, raw Markdown read mode, and structured property notes."
+      columns={2}
+    >
+      <MatrixCell label="Edit Mode (Workout + Query Fences)" meta='mode="edit"' align="stretch">
+        <NoteEditorSurface doc={NOTE_COMPLETION_SAMPLE} testId="note-editor-matrix-edit" />
+      </MatrixCell>
+      <MatrixCell label="Read Mode (Raw Source)" meta='mode="read"' align="stretch">
+        <pre className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-relaxed text-foreground">
+          {NOTE_COMPLETION_SAMPLE}
+        </pre>
+      </MatrixCell>
+      <MatrixCell label="Property Note (Effort Aliases & Formulas)" meta="frontmatter" align="stretch" className="md:col-span-2">
+        <NoteEditorSurface doc={THRUSTER_EFFORT_PROPERTY_NOTE} testId="note-editor-matrix-property" />
+      </MatrixCell>
+    </VariantMatrix>
+  ),
+};
+
 export const UniversalNoteEditor: Story = {
   name: 'Universal Note Editor',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('note-editor-host')).toBeVisible();
@@ -315,6 +358,7 @@ export const UniversalNoteEditor: Story = {
 
 export const UniversalNoteEditorDialog: Story = {
   name: 'Universal Note Editor Dialog',
+  tags: ['!dev'],
   render: (args) => <NoteEditorDialogHarness initialDoc={args.initialDoc} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -374,6 +418,7 @@ export const UniversalNoteEditorDialog: Story = {
 
 export const CompletionNestedWqlQuery: Story = {
   name: 'Completion: Nested WQL in ```query',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
     openBodyLine(LINE.queryBody, host);
@@ -410,6 +455,7 @@ export const CompletionNestedWqlQuery: Story = {
 
 export const CompletionNestedWqlWql: Story = {
   name: 'Completion: Nested WQL in ```wql',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
     openBodyLine(LINE.wqlBody, host);
@@ -446,6 +492,7 @@ export const CompletionNestedWqlWql: Story = {
 
 export const CompletionTimeBodyStructureAndUnits: Story = {
   name: 'Completion: Time Body Structure, Unit, and Property',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
 
@@ -497,6 +544,7 @@ export const CompletionTimeBodyStructureAndUnits: Story = {
 
 export const CompletionTimeBodyEffort: Story = {
   name: 'Completion: Time Body Effort Canonical Detail',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
     openBodyLine(LINE.timeBodyRest, host);
@@ -520,6 +568,7 @@ export const CompletionTimeBodyEffort: Story = {
 
 export const CompletionChoiceDeduplication: Story = {
   name: 'Completion: Deduplication and Choice Slot Persistence',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
     const view = getCmView(host);
@@ -595,6 +644,7 @@ export const CompletionChoiceDeduplication: Story = {
 
 export const CompletionKeyboardNavigation: Story = {
   name: 'Completion: Arrow Key Navigation and Escape Dismissal',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
     openBodyLine(LINE.queryBody, host);
@@ -627,6 +677,7 @@ export const CompletionKeyboardNavigation: Story = {
 
 export const CompletionSectionIsolation: Story = {
   name: 'Completion: Section Isolation across Frontmatter, Prose, and Fences',
+  tags: ['!dev'],
   play: async ({ canvasElement }) => {
     const host = canvasElement.querySelector<HTMLElement>('[data-testid="note-editor-host"]') ?? canvasElement;
     const view = getCmView(host);
@@ -682,6 +733,7 @@ export const EffortPropertyNoteWithAliases: Story = {
     initialDoc: THRUSTER_EFFORT_PROPERTY_NOTE,
     mode: 'edit',
   },
+  render: (args) => <UniversalNoteEditorHarness initialDoc={args.initialDoc} mode={args.mode} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('note-editor-host')).toBeVisible();
@@ -738,6 +790,8 @@ function getFullCmView(root: HTMLElement): CodeMirrorTarget & {
 
 export const WodFenceEditingAndLinting: Story = {
   name: 'WOD Fence Editing, Frontmatter Hiding & Lint Markers',
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => (
     <FullNoteEditorStorySurface
       testId="wod-fence-edit-story"
@@ -782,8 +836,10 @@ export const WodFenceEditingAndLinting: Story = {
 
 export const NoteReferenceMetricsAndPropertyA11y: Story = {
   name: 'Property Preview A11y, Floating Suggestions & Metric Line Panel',
+  tags: ['!dev'],
   parameters: {
     domainState: 'populatedJournal',
+    controls: { disable: true },
   },
   render: () => (
     <FullNoteEditorStorySurface
@@ -855,6 +911,8 @@ export const NoteReferenceMetricsAndPropertyA11y: Story = {
 
 export const NoteEditorVisualNavigation: Story = {
   name: 'Visual Row Caret Navigation across Wrapped Prose & Fences',
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => {
     const paragraph =
       'This deliberately long paragraph line exists to soft wrap across several ' +
@@ -922,6 +980,8 @@ export const NoteEditorVisualNavigation: Story = {
 
 export const WidgetBlockEditAndErrorInlay: Story = {
   name: 'Widget Block Inline Edit, Blur Save, Error Inlay & Keyboard Flow',
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   render: () => {
     const config = JSON.stringify({
       headline: 'Widget Edit Seed',

@@ -11,10 +11,10 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const STORIES = [
-  'components-analytics-wql-wql-composer--default',
-  'components-analytics-wql-wql-example-gallery--value-section',
-  'workbench-language-workbench--runtime-pipeline-tour',
-  'components-editor-noteeditor--universal-note-editor',
+  '3-organisms-analytics-wql-wql-composer--workbench',
+  '3-organisms-analytics-wql-wql-example-gallery--value-section',
+  '6-engine-workbench-language-workbench--runtime-pipeline-tour',
+  '3-organisms-editor-authoring-noteeditor--universal-note-editor',
 ];
 
 const DARK_BG_RAW = '222 16% 21%';
@@ -54,8 +54,8 @@ for (const storyId of STORIES) {
   });
 }
 
-test('dark note editor completion tooltip maintains WCAG AA contrast on components-editor-noteeditor--universal-note-editor', async ({ page }) => {
-  await page.goto('/iframe.html?id=components-editor-noteeditor--universal-note-editor&viewMode=story&globals=theme:dark', {
+test('dark note editor completion tooltip maintains WCAG AA contrast on 3-organisms-editor-authoring-noteeditor--universal-note-editor', async ({ page }) => {
+  await page.goto('/iframe.html?id=3-organisms-editor-authoring-noteeditor--universal-note-editor&viewMode=story&globals=theme:dark', {
     waitUntil: 'networkidle',
   });
   const host = page.getByTestId('note-editor-host');

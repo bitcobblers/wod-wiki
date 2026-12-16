@@ -41,29 +41,42 @@ export function ScenarioDialog({
     <dialog
       ref={ref}
       onClose={onClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+        }
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
       data-testid={testId}
-      className="m-auto w-[min(92vw,720px)] max-h-[82vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0 text-slate-900 dark:text-slate-100 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-[2px]"
+      className="m-auto w-[min(92vw,720px)] max-h-[82vh] rounded-xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-foreground/40 backdrop:backdrop-blur-[2px]"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-700 px-4 py-3">
+      <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div>
-          <h3 className="text-sm font-semibold">{title}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
           {subtitle && (
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{subtitle}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
           )}
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X size={15} />
         </button>
       </div>
-      <div className="max-h-[calc(82vh-60px)] overflow-auto p-4">{children}</div>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={`${title} content`}
+        className="max-h-[calc(82vh-60px)] overflow-auto p-4 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {children}
+      </div>
     </dialog>
   );
 }
@@ -110,7 +123,7 @@ export function ScenarioPopover({
       {trigger}
       {open && (
         <div
-          className={`absolute z-30 mt-1.5 ${align === 'right' ? 'right-0' : 'left-0'} ${widthClass} rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 shadow-lg`}
+          className={`absolute z-30 mt-1.5 ${align === 'right' ? 'right-0' : 'left-0'} ${widthClass} rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-lg`}
         >
           {children}
         </div>

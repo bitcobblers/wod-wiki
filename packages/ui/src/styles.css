@@ -15,6 +15,7 @@
 @source "./**/*.{js,mjs,cjs,ts,tsx}";
 
 @layer base {
+  .light,
   :root {
     /* ── Mineral — earth tones, light mode ───────────────────────────
      * Inspired by geological survey palettes: slate, ochre, sienna,
@@ -29,8 +30,8 @@
     --popover: 38 32% 95%;
     --popover-foreground: 30 16% 15%;
 
-    /* Primary — slate blue (time/duration hue) */
-    --primary: 212 32% 42%;            /* #49698d */
+    /* Primary — slate blue (time/duration hue, clears >=4.5:1 on --card and 15% pills) */
+    --primary: 212 32% 40%;            /* #456487 */
     --primary-foreground: 40 38% 98%;
 
     /* Secondary — soft blue tint */
@@ -45,12 +46,12 @@
     --accent: 46 42% 85%;
     --accent-foreground: 46 52% 28%;
 
-    /* Semantic states */
-    --destructive: 0 34% 48%;          /* #a05858 terracotta */
+    /* Semantic states (all >=4.5:1 on --card, 15% tinted pills, and with white fg) */
+    --destructive: 0 34% 45%;          /* #9a4c4c terracotta */
     --destructive-foreground: 0 0% 100%;
-    --success: 140 34% 34%;            /* #39744d moss green — clears 4.5:1 on --background & with white fg */
+    --success: 140 36% 30%;            /* #316843 moss green */
     --success-foreground: 0 0% 100%;
-    --warning: 46 52% 37%;             /* #948030 ochre */
+    --warning: 46 56% 29%;             /* #735f20 ochre */
     --warning-foreground: 0 0% 100%;
 
     /* Chrome */
@@ -63,16 +64,16 @@
     --field-placeholder: 30 12% 42%;
     --radius: 1rem;
 
-    /* ── Metric tokens — 7 semantic colors (WCAG AA >= 4.5:1 on --card & --background) ── */
-    --metric-time:       212 36% 42%;  /* #446991 slate blue */
-    --metric-rep:        30 48% 38%;   /* #8f5d32 raw sienna */
-    --metric-effort:     140 32% 36%;  /* #3e7951 moss green */
-    --metric-rounds:     270 28% 45%;  /* #715393 slate violet */
-    --metric-distance:   180 40% 34%;  /* #347979 deep teal */
+    /* ── Metric tokens — 9 semantic colors (WCAG AA >= 4.5:1 on --card, --background, and tinted pills) ── */
+    --metric-time:       212 36% 37%;  /* #3c5c80 slate blue */
+    --metric-rep:        30 48% 35%;   /* #84592e raw sienna */
+    --metric-effort:     140 32% 29%;  /* #326242 moss green */
+    --metric-rounds:     270 28% 45%;  /* #735393 slate violet */
+    --metric-distance:   180 40% 30%;  /* #2e6b6b deep teal */
     --metric-resistance: 0 36% 43%;    /* #954646 terracotta */
-    --metric-action:     46 54% 33%;   /* #826d27 ochre */
-    --metric-rest:       172 34% 34%;  /* sea teal (rest intervals) */
-    --metric-equipment:  215 20% 38%;  /* steel (equipment references) */
+    --metric-action:     46 54% 29%;   /* #725f22 ochre */
+    --metric-rest:       172 34% 31%;  /* #346a63 sea teal (rest intervals) */
+    --metric-equipment:  215 20% 38%;  /* #4e5e74 steel (equipment references) */
 
     /* ── Signal accents — vivid status hues for charts/validity ─────
      * Rings, zone bands, delta indicators, validity icons (#1000). */
@@ -81,6 +82,7 @@
     --signal-negative: 350 78% 52%;    /* rose */
   }
 
+  :root.dark,
   .dark {
     /* ── Arctic Frost — Nord-inspired, dark mode ─────────────────────
      * Polar Night bases (blue-grey darks) + Snow Storm (off-whites)
@@ -95,13 +97,13 @@
     --popover: 222 17% 28%;
     --popover-foreground: 218 22% 76%;
 
-    /* Primary — Nord frost blue (calibrated >=4.5:1 on both --background and --card/tinted pills) */
-    --primary: 210 52% 78%;            /* #abc9e7 */
+    /* Primary — Nord frost blue (calibrated >=4.5:1 on both --background, --card, and 15% tinted pills) */
+    --primary: 210 58% 82%;            /* #b6d1ec */
     --primary-foreground: 222 16% 14%;
 
     /* Secondary — darker surface */
     --secondary: 222 15% 22%;
-    --secondary-foreground: 218 22% 65%;
+    --secondary-foreground: 218 22% 68%;
 
     /* Muted */
     --muted: 222 18% 18%;              /* #262c38 polar night 0 */
@@ -111,33 +113,33 @@
     --accent: 40 55% 28%;
     --accent-foreground: 40 67% 80%;
 
-    /* Semantic states */
-    --destructive: 354 34% 58%;        /* #bf616a aurora red */
-    --destructive-foreground: 0 0% 100%;
-    --success: 95 30% 65%;             /* #a3be8c aurora green */
-    --success-foreground: 222 16% 18%;
-    --warning: 40 67% 74%;             /* #ebcb8b aurora yellow */
-    --warning-foreground: 222 16% 18%;
+    /* Semantic states (all >=4.5:1 on --card, 15% tinted pills, and with dark fg) */
+    --destructive: 354 72% 86%;        /* #f6c3c8 aurora rose */
+    --destructive-foreground: 222 16% 14%;
+    --success: 95 48% 79%;             /* #c5e3b0 aurora green */
+    --success-foreground: 222 16% 14%;
+    --warning: 40 74% 75%;             /* #eecf90 aurora yellow */
+    --warning-foreground: 222 16% 14%;
 
     /* Chrome */
     --border: 218 17% 30%;             /* #3f4859 */
     --input: 218 17% 30%;
-    --ring: 210 35% 64%;
+    --ring: 210 58% 82%;
     /* Interactive field boundary — clears 3:1 against --background (WCAG 1.4.11). */
     --field-border: 214 12% 62%;
     /* Field placeholder — clears 4.5:1 against --background (WCAG 1.4.3). */
     --field-placeholder: 219 14% 66%;
 
-    /* ── Metric tokens — Arctic Frost aurora palette ─────────────── */
-    --metric-time:       210 35% 64%;  /* #81a1c1 frost blue */
-    --metric-rep:        14 46% 63%;   /* #d08770 aurora orange */
-    --metric-effort:     95 30% 65%;   /* #a3be8c aurora green */
-    --metric-rounds:     305 24% 63%;  /* #b48ead aurora purple */
-    --metric-distance:   178 27% 65%;  /* #8fbcbb frost teal */
-    --metric-resistance: 354 34% 58%;  /* #bf616a aurora red */
-    --metric-action:     40 67% 74%;   /* #ebcb8b aurora yellow */
-    --metric-rest:       172 30% 60%;  /* frost teal-green */
-    --metric-equipment:  213 22% 72%;  /* frost steel */
+    /* ── Metric tokens — Arctic Frost aurora palette (WCAG AA >= 4.5:1 on --card and 15% tinted pills) ── */
+    --metric-time:       210 62% 83%;  /* #b9d4ef frost blue */
+    --metric-rep:        14 72% 83%;   /* #f3c3b4 aurora orange */
+    --metric-effort:     95 48% 79%;   /* #c5e3b0 aurora green */
+    --metric-rounds:     305 48% 84%;  /* #eac4e7 aurora purple */
+    --metric-distance:   178 48% 76%;  /* #a4dfdd frost teal */
+    --metric-resistance: 354 72% 86%;  /* #f6c3c8 aurora red */
+    --metric-action:     40 74% 75%;   /* #eecf90 aurora yellow */
+    --metric-rest:       172 48% 76%;  /* #a4dfd7 frost teal-green */
+    --metric-equipment:  213 36% 83%;  /* #c4d2e3 frost steel */
 
     /* Signal accents — vivid status hues, lifted for dark surfaces (#1000) */
     --signal-positive: 158 55% 58%;    /* frost emerald */
@@ -247,6 +249,7 @@
 }
 
 @layer components {
+  .light,
   :root {
     color-scheme: light;
     --ui-background: hsl(var(--card));
@@ -265,6 +268,7 @@
     --ui-font-mono: var(--font-mono);
   }
 
+  :root.dark,
   .dark {
     color-scheme: dark;
     --ui-background: hsl(var(--card));
@@ -275,8 +279,7 @@
     --ui-input: hsl(var(--field-border));
     --ui-primary: hsl(var(--primary));
     --ui-primary-foreground: hsl(var(--primary-foreground));
-    /* Lifted above --destructive (58% L) so FieldError text passes 4.5:1 on --card. */
-    --ui-destructive: hsl(354 68% 76%);
+    --ui-destructive: hsl(var(--destructive));
     --ui-ring: hsl(var(--ring));
     --ui-ring-border: hsl(var(--ring));
   }
@@ -293,6 +296,26 @@
     [data-slot="popover-close"],
     [data-slot="menu-trigger"]
   ) {
+    &[data-variant="solid"] {
+      border-color: hsl(var(--primary));
+      background: hsl(var(--primary));
+      color: hsl(var(--primary-foreground));
+
+      &:hover:not([data-disabled]) {
+        background: hsl(var(--primary) / 0.9);
+      }
+    }
+
+    &[data-variant="outline"] {
+      border-color: hsl(var(--field-border));
+      background: hsl(var(--card));
+      color: hsl(var(--foreground));
+
+      &:hover:not([data-disabled]) {
+        background: hsl(var(--muted));
+      }
+    }
+
     &[data-variant="secondary"] {
       border-color: transparent;
       background: hsl(var(--secondary));
@@ -306,16 +329,17 @@
     &[data-variant="ghost"] {
       border-color: transparent;
       background: transparent;
+      color: hsl(var(--foreground));
 
       &:hover:not([data-disabled]) {
-        background: var(--ui-muted);
+        background: hsl(var(--muted));
       }
     }
 
     &[data-variant="link"] {
       border-color: transparent;
       background: transparent;
-      color: var(--ui-primary);
+      color: hsl(var(--primary));
       text-underline-offset: 4px;
 
       &:hover:not([data-disabled]) {

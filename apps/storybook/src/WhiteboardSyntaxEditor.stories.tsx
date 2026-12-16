@@ -5,6 +5,7 @@ import { startCompletion } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { NoteEditor } from '@/components/organisms/editor/NoteEditor';
 import { TEST_IDS } from '@/lib/testIds';
+import { MatrixCell, StateBar, VariantMatrix, WorkbenchStage } from './testing/workbench';
 
 const WORKOUT_DOC = [
   '---',
@@ -132,20 +133,138 @@ function getEditorView(root: HTMLElement): EditorView {
   return cm.__codemirrorView;
 }
 
-const meta: Meta<typeof NoteEditor> = {
-  title: 'Components/Editor/WhiteboardSyntaxEditor',
-  component: NoteEditor,
+interface SyntaxEditorStoryArgs {
+  initialDoc: string;
+  defaultDrawerOpen: boolean;
+  drawerLayout: 'docked-right' | 'inline';
+  enablePreview: boolean;
+  enableLinting: boolean;
+}
+
+const meta: Meta<SyntaxEditorStoryArgs> = {
+  title: '3. Organisms/Editor & Authoring/WhiteboardSyntaxEditor',
+  component: NoteEditor as unknown as React.ComponentType<SyntaxEditorStoryArgs>,
+  tags: ['autodocs'],
   parameters: {
     layout: 'padded',
     domainState: 'populatedJournal',
   },
+  args: {
+    initialDoc: WORKOUT_DOC,
+    defaultDrawerOpen: false,
+    drawerLayout: 'inline',
+    enablePreview: true,
+    enableLinting: true,
+  },
+  argTypes: {
+    initialDoc: {
+      control: 'text',
+      description: 'Markdown note content containing ```time or ```log workout fences',
+    },
+    defaultDrawerOpen: {
+      control: 'boolean',
+      description: 'Open the Whiteboard Inspector drawer on mount',
+    },
+    drawerLayout: {
+      control: 'inline-radio',
+      options: ['inline', 'docked-right'],
+      description: 'Inspector drawer docking strategy',
+    },
+    enablePreview: {
+      control: 'boolean',
+      description: 'Enable inline block previews and token inspection',
+    },
+    enableLinting: {
+      control: 'boolean',
+      description: 'Enable syntax diagnostics and quick-fix markers',
+    },
+  },
 };
 
 export default meta;
-type Story = StoryObj<typeof NoteEditor>;
+type Story = StoryObj<SyntaxEditorStoryArgs>;
+
+function ConfigurableSyntaxWorkbench({
+  initialDoc,
+  defaultDrawerOpen,
+  drawerLayout,
+  enablePreview,
+  enableLinting,
+  theme,
+}: SyntaxEditorStoryArgs & { theme: 'light' | 'dark' }) {
+  const [doc, setDoc] = useState(initialDoc);
+  return (
+    <WorkbenchStage
+      title="Whiteboard Syntax Editor"
+      description="Interactive CodeMirror 6 workout authoring with anchored token strip, inspector drawer, and inline diagnostics."
+      maxWidth="xl"
+      footer={
+        <StateBar
+          items={[
+            { label: 'Drawer', value: defaultDrawerOpen ? drawerLayout : 'closed', tone: defaultDrawerOpen ? 'primary' : 'default' },
+            { label: 'Preview', value: enablePreview ? 'on' : 'off' },
+            { label: 'Linting', value: enableLinting ? 'on' : 'off' },
+            { label: 'Chars', value: doc.length },
+          ]}
+        />
+      }
+    >
+      <NoteEditor
+        value={doc}
+        onChange={setDoc}
+        theme={theme}
+        enablePreview={enablePreview}
+        enableLinting={enableLinting}
+        defaultInspectorDrawerOpen={defaultDrawerOpen}
+        inspectorDrawerLayout={drawerLayout}
+      />
+    </WorkbenchStage>
+  );
+}
+
+export const Workbench: Story = {
+  render: (args, { globals }) => (
+    <ConfigurableSyntaxWorkbench
+      key={`${args.defaultDrawerOpen}-${args.drawerLayout}-${args.enablePreview}-${args.enableLinting}-${args.initialDoc.length}`}
+      {...args}
+      theme={globals?.theme === 'dark' ? 'dark' : 'light'}
+    />
+  ),
+};
+
+export const Matrix: Story = {
+  parameters: { controls: { disable: true } },
+  render: (_args, { globals }) => {
+    const theme = globals?.theme === 'dark' ? 'dark' : 'light';
+    return (
+      <VariantMatrix
+        title="Whiteboard Syntax Editor Configurations"
+        description="Anchored token strip, inline inspector drawer, and inline syntax lint repair side by side."
+        columns={2}
+      >
+        <MatrixCell label="Anchored Token Strip" meta='defaultDrawerOpen={false}' align="stretch">
+          <StoryEditorHarness testId="wb-matrix-strip" initialDoc={WORKOUT_DOC} theme={theme} />
+        </MatrixCell>
+        <MatrixCell label="Inline Inspector Drawer" meta='drawerLayout="inline"' align="stretch">
+          <StoryEditorHarness
+            testId="wb-matrix-drawer"
+            initialDoc={WORKOUT_DOC}
+            theme={theme}
+            defaultDrawerOpen
+            drawerLayout="inline"
+          />
+        </MatrixCell>
+        <MatrixCell label="Syntax Lint & Quick-Fix Surface" meta="REPAIR_DOC" align="stretch" className="md:col-span-2">
+          <StoryEditorHarness testId="wb-matrix-repair" initialDoc={REPAIR_DOC} theme={theme} />
+        </MatrixCell>
+      </VariantMatrix>
+    );
+  },
+};
 
 export const OptionAAnchoredInspector: Story = {
   name: 'Option A: Anchored Token Strip & Popover',
+  tags: ['!dev'],
   render: (_args, { globals }) => (
     <StoryEditorHarness
       testId="wb-option-a-story"
@@ -180,6 +299,7 @@ export const OptionAAnchoredInspector: Story = {
 
 export const OptionBInspectorDrawer: Story = {
   name: 'Option B: Docked Right Inspector Drawer & Block Timeline',
+  tags: ['!dev'],
   render: (_args, { globals }) => (
     <StoryEditorHarness
       testId="wb-option-b-story"
@@ -208,6 +328,7 @@ export const OptionBInspectorDrawer: Story = {
 
 export const InlineRepairAndFuzzyCatalog: Story = {
   name: 'Inline Syntax Lint Repair (:rest & Ladder)',
+  tags: ['!dev'],
   render: (_args, { globals }) => (
     <StoryEditorHarness
       testId="wb-repair-story"
@@ -235,6 +356,7 @@ export const InlineRepairAndFuzzyCatalog: Story = {
 
 export const ProseWikiAndAutocomplete: Story = {
   name: 'Markdown Prose [[Wiki Links]], #tags & [:Cue] Completions',
+  tags: ['!dev'],
   render: (_args, { globals }) => (
     <StoryEditorHarness
       testId="wb-prose-autocomplete-story"
@@ -261,6 +383,7 @@ export const ProseWikiAndAutocomplete: Story = {
 
 export const MobileThumbDeck: Story = {
   name: 'Mobile 3-Region Thumb Deck (390px)',
+  tags: ['!dev'],
   render: (_args, { globals }) => (
     <MobileFrame>
       <StoryEditorHarness
@@ -289,6 +412,8 @@ export const MobileThumbDeck: Story = {
 
 export const DarkModeArcticFrost: Story = {
   name: 'Dark Mode (Arctic Frost) Inspector & Drawer',
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
   globals: {
     theme: 'dark',
   },

@@ -16,10 +16,12 @@
  * `apps/playground/src/app/editor/runtimeTimerModel.ts`).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect } from 'react';
+import { type ComponentType, useEffect } from 'react';
 import { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer';
+import { RuntimeTimerPanel } from '@/components/organisms/editor/RuntimeTimerPanel';
 import type { ScriptBlock } from '@/components/Editor/types';
 import { AudioProvider } from '@/contexts/AudioContext';
+import { MatrixCell, VariantMatrix } from './testing/workbench';
 
 /** Minimal runnable ScriptBlock — mirrors runtimeTimerModel.test's makeBlock. */
 function timerBlock(id: string, content: string): ScriptBlock {
@@ -88,21 +90,41 @@ const AMRAP_SCRIPT = ['AMRAP 20', '  5 Pull-ups', '  10 Push-ups', '  15 Air Squ
 /** Work/rest interval used for the auto-advanced running state. */
 const RUNNING_INTERVAL_SCRIPT = ['(5)', '  :40 Work', '  *:20 Rest'].join('\n');
 
+const PRESET_SCRIPTS = {
+  countdown: COUNTDOWN_SCRIPT,
+  intervals: INTERVAL_REST_SCRIPT,
+  emom: EMOM_SCRIPT,
+  forTime: FOR_TIME_SCRIPT,
+  amrap: AMRAP_SCRIPT,
+  running: RUNNING_INTERVAL_SCRIPT,
+} as const;
+
+type TimerPresetKey = keyof typeof PRESET_SCRIPTS;
+
 interface FullscreenTimerStoryArgs {
+  preset: TimerPresetKey;
   script: string;
   autoStart: boolean;
   autoAdvance: boolean;
 }
 
 const meta: Meta<FullscreenTimerStoryArgs> = {
-  title: 'Components/Timer/Fullscreen Timer',
+  title: '3. Organisms/Timer & Cast/Fullscreen Timer',
+  component: FullscreenTimer as unknown as ComponentType<FullscreenTimerStoryArgs>,
+  tags: ['autodocs'],
   parameters: { layout: 'fullscreen', domainState: 'activeSession' },
   args: {
+    preset: 'countdown',
     script: COUNTDOWN_SCRIPT,
     autoStart: false,
     autoAdvance: false,
   },
   argTypes: {
+    preset: {
+      control: 'select',
+      options: ['countdown', 'intervals', 'emom', 'forTime', 'amrap', 'running'],
+      description: 'Quick-select preset clock script when custom script matches a preset',
+    },
     script: { control: 'text', description: 'Whiteboard Script executed by the fullscreen timer' },
     autoStart: { control: 'boolean', description: 'Start runtime loop immediately on mount' },
     autoAdvance: { control: 'boolean', description: 'Auto-advance past the WaitingToStart gate' },
@@ -111,9 +133,57 @@ const meta: Meta<FullscreenTimerStoryArgs> = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const Workbench: Story = {
+  render: (args) => {
+    const resolvedScript =
+      args.script !== COUNTDOWN_SCRIPT ? args.script : PRESET_SCRIPTS[args.preset];
+    return (
+      <TimerStage
+        key={`${args.preset}-${resolvedScript}-${args.autoStart}-${args.autoAdvance}`}
+        id={`gallery-workbench-${args.preset}`}
+        script={resolvedScript}
+        autoStart={args.autoStart}
+        autoAdvance={args.autoAdvance}
+      />
+    );
+  },
+};
+
+export const Matrix: Story = {
+  parameters: { layout: 'padded', controls: { disable: true } },
+  render: () => (
+    <AudioProvider>
+      <VariantMatrix
+        title="Fullscreen Timer Clock Shapes"
+        description="Inline comparison of countdown, rest interval, EMOM, and AMRAP scripts rendered by the runtime timer panel."
+        columns={2}
+      >
+        {(
+          [
+            { id: 'matrix-countdown', label: 'Countdown', meta: '5:00 Row / 10:00 Bike', script: COUNTDOWN_SCRIPT },
+            { id: 'matrix-intervals', label: 'Intervals with Rest', meta: '(5) + *:30 Rest', script: INTERVAL_REST_SCRIPT },
+            { id: 'matrix-emom', label: 'EMOM Laps', meta: '(10) :60 EMOM', script: EMOM_SCRIPT },
+            { id: 'matrix-amrap', label: 'AMRAP Time-Cap', meta: 'AMRAP 20', script: AMRAP_SCRIPT },
+          ] as const
+        ).map((item) => (
+          <MatrixCell key={item.id} label={item.label} meta={item.meta} align="stretch">
+            <div className="h-[420px] overflow-hidden rounded-lg border border-border bg-background">
+              <RuntimeTimerPanel
+                block={timerBlock(item.id, item.script)}
+                onClose={() => {}}
+                isExpanded
+              />
+            </div>
+          </MatrixCell>
+        ))}
+      </VariantMatrix>
+    </AudioProvider>
+  ),
+};
+
 /** Plain countdown — two sequential duration segments queued on the stack. */
 export const Countdown: Story = {
-  args: { script: COUNTDOWN_SCRIPT },
+  args: { preset: 'countdown', script: COUNTDOWN_SCRIPT },
   render: (args) => <TimerStage id="gallery-countdown" script={args.script} autoStart={args.autoStart} autoAdvance={args.autoAdvance} />,
 };
 

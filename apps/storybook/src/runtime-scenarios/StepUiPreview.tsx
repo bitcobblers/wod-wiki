@@ -109,18 +109,18 @@ export function StepUiPreview({
   return (
     <div className="space-y-4 pt-2" data-testid="step-ui-preview">
       {/* Section 1: Wall Clock Screen at this step */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <Clock size={14} className="text-indigo-500" />
+      <section className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <Clock size={14} className="text-primary" />
             <span>Wall Clock Screen</span>
-            <span className="font-mono text-[11px] font-normal text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-[11px] font-normal text-muted-foreground">
               at Step #{snapshot.stepIndex} ({formatActionToken(snapshot.action)} · T+
               {formatDurationToken(snapshot.clockMs)})
             </span>
           </div>
           {clockFrame.upNext && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/70 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] text-foreground">
               <ArrowRight size={11} />
               Up next: <strong className="font-medium">{clockFrame.upNext}</strong>
             </span>
@@ -128,7 +128,7 @@ export function StepUiPreview({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 p-4">
-          <div className="md:col-span-8 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-950/40 p-2 min-h-[220px] flex flex-col justify-center">
+          <div className="md:col-span-8 rounded-lg border border-border bg-background/60 p-2 min-h-[220px] flex flex-col justify-center">
             <PanelSizeProvider>
               <TimerStackView
                 elapsedMs={clockFrame.displayMs}
@@ -153,47 +153,47 @@ export function StepUiPreview({
           </div>
 
           {/* Right rail: concise live telemetry snapshot beside the clock */}
-          <div className="md:col-span-4 flex flex-col justify-between gap-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950/30 p-3 text-xs">
+          <div className="md:col-span-4 flex flex-col justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3 text-xs">
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <Timer size={12} />
                 Clock Readout
               </div>
               <dl className="grid grid-cols-2 gap-y-1.5 text-[11px]">
-                <dt className="text-slate-500 dark:text-slate-400">Session Elapsed</dt>
-                <dd className="text-right font-mono font-medium">
+                <dt className="text-muted-foreground">Session Elapsed</dt>
+                <dd className="text-right font-mono font-medium tabular-nums text-foreground">
                   {formatMs(clockFrame.sessionElapsedMs)}
                 </dd>
-                <dt className="text-slate-500 dark:text-slate-400">Polarity</dt>
-                <dd className="text-right font-mono font-medium uppercase">
+                <dt className="text-muted-foreground">Polarity</dt>
+                <dd className="text-right font-mono font-medium uppercase text-foreground">
                   {clockFrame.polarity}
                 </dd>
-                <dt className="text-slate-500 dark:text-slate-400">Status</dt>
-                <dd className="text-right font-mono font-medium uppercase">{clockFrame.status}</dd>
-                <dt className="text-slate-500 dark:text-slate-400">Active Blocks</dt>
-                <dd className="text-right font-mono font-medium">{snapshot.depth}</dd>
+                <dt className="text-muted-foreground">Status</dt>
+                <dd className="text-right font-mono font-medium uppercase text-foreground">{clockFrame.status}</dd>
+                <dt className="text-muted-foreground">Active Blocks</dt>
+                <dd className="text-right font-mono font-medium tabular-nums text-foreground">{snapshot.depth}</dd>
               </dl>
             </div>
 
             {clockFrame.secondaryTimers.length > 0 && (
-              <div className="space-y-1 border-t border-slate-200 dark:border-slate-700 pt-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div className="space-y-1 border-t border-border pt-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Secondary Timers
                 </div>
                 {clockFrame.secondaryTimers.map((sec) => (
                   <div
                     key={sec.id}
-                    className="flex items-center justify-between font-mono text-[11px]"
+                    className="flex items-center justify-between font-mono text-[11px] tabular-nums"
                   >
-                    <span className="truncate text-slate-600 dark:text-slate-300">{sec.label}</span>
-                    <span className="font-semibold">{formatMs(sec.displayMs)}</span>
+                    <span className="truncate text-muted-foreground">{sec.label}</span>
+                    <span className="font-semibold text-foreground">{formatMs(sec.displayMs)}</span>
                   </div>
                 ))}
               </div>
             )}
 
             {!onDispatchAction && (
-              <div className="border-t border-slate-200 dark:border-slate-700 pt-2 text-[10px] text-slate-400">
+              <div className="border-t border-border pt-2 text-[10px] text-muted-foreground">
                 Frozen preview — scrub the timeline above to inspect each step.
               </div>
             )}

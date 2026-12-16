@@ -1,37 +1,57 @@
 import { Meta } from '@storybook/addon-docs/blocks';
 
-<Meta title="Design System/Introduction" />
+<Meta title="0. Foundations/Introduction" />
 
 # WOD Wiki Design System, Components & Runtime Workbench
 
-Welcome to the **WOD Wiki Storybook** — a **100% stateless visual workbench** organized into three focused sections:
+Welcome to the **WOD Wiki Storybook** — a **100% stateless visual workbench** organized around a **7-tier Atomic Design taxonomy** plus an interactive Engine Workbench.
 
 ---
 
-## Information Architecture
+## 7-Tier Atomic Design Taxonomy
 
 <table>
   <thead>
     <tr>
-      <th>Section</th>
+      <th>Tier</th>
       <th>What Lives Here</th>
       <th>Primary Purpose</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>1. Design System</strong></td>
-      <td><a href="?path=/story/design-system-design-tokens--palette-and-typography"><code>Design Tokens</code></a> · <a href="?path=/story/design-system-ui-sdk-primitives--default"><code>UI-SDK Primitives</code></a> · <a href="?path=/story/design-system-brand-identity--brand-mark-and-wordmark"><code>Brand &amp; Identity</code></a> · <a href="?path=/docs/design-system-component-guidelines--docs"><code>Component Guidelines</code></a></td>
-      <td>Mineral (Light) &amp; Arctic Frost (Dark) color tokens, 9 Whiteboard metric hues, typography, accessible <code>@ui-sdk/react</code> primitives, and usage guardrails.</td>
+      <td><strong>0. Foundations</strong></td>
+      <td><code>Introduction</code> · <a href="?path=/story/0-foundations-design-tokens--palette-and-typography"><code>Design Tokens</code></a> · <a href="?path=/story/0-foundations-brand-identity--brand-mark-and-wordmark"><code>Brand &amp; Identity</code></a> · <a href="?path=/docs/0-foundations-component-guidelines--docs"><code>Component Guidelines</code></a></td>
+      <td>Mineral (Light) &amp; Arctic Frost (Dark) semantic tokens, 9 Whiteboard Language metric hues, typography, Executable Fence brand lockups, and authoring contracts.</td>
     </tr>
     <tr>
-      <td><strong>2. Components</strong></td>
-      <td><code>Editor</code> · <code>Timer</code> · <code>Analytics &amp; WQL</code> · <code>Sessions</code> · <code>Navigation &amp; Surfaces</code> · <code>Dialogs &amp; Sheets</code></td>
-      <td>Individual UI components mounted with deterministic in-memory props/fixtures so you can spin up any surface, tweak Controls/theme/viewport, and run predefined visual/a11y <code>play()</code> checks.</td>
+      <td><strong>1. Atoms</strong></td>
+      <td><code>Button</code> · <code>Badge</code> · <code>Input</code> · <code>Select</code> · <code>Switch &amp; Toggle</code> · <code>Tabs &amp; Navigation</code> · <code>Card</code> · <code>Calendar</code> · <code>Overlays</code> · <code>PRBadge</code> · <code>BlockTimerDisplay</code> · Playground atoms</td>
+      <td>Single-purpose <code>@ui-sdk/react</code> primitives and foundational UI elements with strict <code>a11y: &#123; test: 'error' &#125;</code> enforcement.</td>
     </tr>
     <tr>
-      <td><strong>3. Workbench</strong></td>
-      <td><a href="?path=/docs/workbench-inside-the-runtime--docs"><code>Inside the Runtime</code></a> · <a href="?path=/story/workbench-language-workbench--runtime-pipeline-tour"><code>Language Workbench</code></a> · <a href="?path=/story/workbench-runtime-scenarios--scenario-builder"><code>Runtime Scenarios</code></a> · <a href="?path=/story/workbench-runtime-debug-panel--embedded-debugger"><code>Runtime Debug Panel</code></a> · <a href="?path=/docs/workbench-fixtures-gallery--docs"><code>Fixtures &amp; Gallery</code></a></td>
+      <td><strong>2. Molecules</strong></td>
+      <td>Composite controls, pickers, chips, inline cards, and compact metric displays</td>
+      <td>Multi-atom compositions that bind two or more primitives to a focused domain interaction without owning page layout.</td>
+    </tr>
+    <tr>
+      <td><strong>3. Organisms</strong></td>
+      <td><code>Editor &amp; Authoring</code> · <code>Timer &amp; Cast</code> · <code>Analytics &amp; WQL</code> · <code>Navigation, Streams &amp; Dialogs</code></td>
+      <td>Feature-complete UI organisms (CodeMirror 6 editor, 3-tier timer surfaces, WQL composer &amp; dashboards, navigation chrome, sheets &amp; modals).</td>
+    </tr>
+    <tr>
+      <td><strong>4. Templates</strong></td>
+      <td>Operational 4-zone shell layouts, split workbenches, and responsive page frames</td>
+      <td>Reusable structural layouts verified across mobile (<code>375×812</code>), desktop (<code>1440×900</code>), wide shell (<code>1600×960</code>), and Chromecast TV (<code>1920×1080</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>5. Pages</strong></td>
+      <td>Full route screens hydrated with deterministic in-memory <code>parameters.domainState</code> presets</td>
+      <td>Complete end-to-end screen compositions for Journal, Notebooks, Efforts, Sessions, Dashboards, and Settings without browser IndexedDB.</td>
+    </tr>
+    <tr>
+      <td><strong>6. Engine Workbench</strong></td>
+      <td><code>Inside the Runtime</code> · <code>Language Workbench</code> · <code>Runtime Scenarios</code> · <code>Runtime Debug Panel</code> · <code>Fixtures &amp; Gallery</code></td>
       <td>Visual debugger for the engine's inner workings: live Parse → Compile &amp; Metric Shake-Out → <code>RuntimeStack</code> stepping (<code>MockClock</code>) → OutputStatements &amp; WQL inspection.</td>
     </tr>
   </tbody>
@@ -39,9 +59,26 @@ Welcome to the **WOD Wiki Storybook** — a **100% stateless visual workbench** 
 
 ---
 
-## Visual Testing & Verification Model
+## Toolbar & Compare Mode
 
-1. **Stateless Visual Isolation**: Every story mounts with in-memory fixtures (`parameters.domainState`, `inMemoryEventStore`, or plain props) — zero browser IndexedDB or seed syncing.
-2. **Toolbar Overrides**: Use the Storybook toolbar to switch **Theme** (Mineral Light / Arctic Frost Dark on `<html>`), **Viewport** (Phone Portrait `375×812`, Tablet, Desktop, Wide 4-Zone Shell, Chromecast TV `1920×1080`), **Domain State** presets, and **Motion** (`prefers-reduced-motion`).
-3. **Interactive Controls (`args` + `react-docgen`)**: Use the **Controls** panel at the bottom of any component story to explore visual states, props, and layouts interactively.
-4. **Accessibility (`@storybook/addon-a11y`) & Automated Interaction (`play()`)**: Components carry deterministic `play()` scripts verified in headless Chromium via `bun run test:storybook`. Headless parser, runtime, and WQL correctness tests live in `bun run test:packages` (Node Vitest).
+The Storybook toolbar provides compact global controls sized to fit cleanly within a `1440px` desktop window, with the **Controls** and **Accessibility** panel docked on the right so tall mobile previews (`375×812`) and dialogs keep full viewport height:
+
+1. **Theme (`Light` / `Dark`)**: Toggles Mineral (Light) or Arctic Frost (Dark) directly on `<html>` (`document.documentElement`) in accordance with WOD Wiki's Root-Host Dark Mode Rule.
+2. **Compare (`Single` / `Light vs Dark` / `Phone 375 vs Desktop`)**:
+   - **Single**: Default single-canvas mode matching production root-host `.dark` semantics.
+   - **Light vs Dark**: Side-by-side Mineral (Light) and Arctic Frost (Dark) panes for instant token and contrast inspection.
+   - **Phone 375 vs Desktop**: Framed `375px` mobile portrait column beside a fluid desktop column to verify responsive wrapping and touch targets in one glance.
+3. **Domain State (`State: Default`, `Empty`, `Journal`, `Active`, `Override`, `Diagnostic`, `Feed`)**: Overrides `parameters.domainState` presets on domain-hydrated stories.
+4. **Motion (`Motion: Full` / `Motion: Reduced`)**: Sets `html[data-reduced-motion="true"]` to test reduced-motion behavior deterministically.
+5. **Ontology (`Ontology: Off` / `Ontology: On`)**: Toggles the Ontology Explorer deep-link overlay for stories annotated with `parameters.ontology`.
+
+---
+
+## Component Story Contract (`Workbench` + `Matrix` + `!dev`)
+
+Every component story file follows a consistent visual and testing contract (see <a href="?path=/docs/0-foundations-component-guidelines--docs"><code>Component Guidelines</code></a> for full details and reusable helpers in `apps/storybook/src/testing/workbench.tsx`):
+
+- **`tags: ['autodocs']`** on every `*.stories.tsx` meta so generated prop documentation stays current via `react-docgen`.
+- **Story 1 — `Workbench`**: Single interactive component with **all** visual and state props live-wired through `args` and `argTypes` (zero dead Controls).
+- **Story 2 — `Matrix`**: Single-canvas visual comparison grid (`VariantMatrix` + `MatrixCell`) covering key variants × sizes × states side-by-side with clean wrapping at `375px`.
+- **Regression / Auto-Mutating Tests — `tags: ['!dev']`**: Interaction stories that open dialogs, trigger toasts, or mutate state during `play()` carry `tags: ['!dev']` so they execute automatically under `bun run test:storybook` (headless Chromium Vitest + `@storybook/addon-a11y`) without cluttering the visual sidebar or obscuring initial previews.

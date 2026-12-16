@@ -6,7 +6,10 @@ import {
   isDomainStatePresetName,
   type StoryDomainStateSpec,
 } from '../src/testing/domainStates';
+import { CompareLayout } from '../src/testing/workbench';
 import '../src/index.css';
+
+type CompareMode = 'single' | 'theme-split' | 'viewport-split';
 
 const WOD_VIEWPORTS = {
   mobilePortrait: {
@@ -41,6 +44,11 @@ const WOD_VIEWPORTS = {
   },
 };
 
+function resolveCompareMode(value: unknown): CompareMode {
+  if (value === 'theme-split' || value === 'viewport-split') return value;
+  return 'single';
+}
+
 const preview: Preview = {
   globalTypes: {
     theme: {
@@ -49,8 +57,21 @@ const preview: Preview = {
         title: 'Theme',
         icon: 'paintbrush',
         items: [
-          { value: 'light', icon: 'sun', title: 'Mineral (Light)' },
-          { value: 'dark', icon: 'moon', title: 'Arctic Frost (Dark)' },
+          { value: 'light', icon: 'sun', title: 'Light' },
+          { value: 'dark', icon: 'moon', title: 'Dark' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+    compareMode: {
+      description: 'Compare Mineral vs Arctic Frost or Phone 375px vs Desktop side-by-side',
+      toolbar: {
+        title: 'Compare',
+        icon: 'sidebyside',
+        items: [
+          { value: 'single', icon: 'browser', title: 'Single' },
+          { value: 'theme-split', icon: 'sidebyside', title: 'Light vs Dark' },
+          { value: 'viewport-split', icon: 'mobile', title: '375 vs Desktop' },
         ],
         dynamicTitle: true,
       },
@@ -58,16 +79,16 @@ const preview: Preview = {
     domainStateOverride: {
       description: 'Override parameters.domainState preset for targeted testing',
       toolbar: {
-        title: 'Domain State',
+        title: 'State',
         icon: 'database',
         items: [
-          { value: 'story-default', title: 'Domain: Story Default' },
-          { value: 'empty', title: 'Domain: Empty' },
-          { value: 'populatedJournal', title: 'Domain: Populated Journal' },
-          { value: 'activeSession', title: 'Domain: Active Session' },
-          { value: 'scopedPropertyOverride', title: 'Domain: Scoped Property Override' },
-          { value: 'skippedDependencyDiagnostic', title: 'Domain: Skipped Dependency Diagnostic' },
-          { value: 'readOnlyFeedNote', title: 'Domain: Read-Only Feed Note' },
+          { value: 'story-default', title: 'State: Default' },
+          { value: 'empty', title: 'State: Empty' },
+          { value: 'populatedJournal', title: 'State: Journal' },
+          { value: 'activeSession', title: 'State: Active' },
+          { value: 'scopedPropertyOverride', title: 'State: Override' },
+          { value: 'skippedDependencyDiagnostic', title: 'State: Diagnostic' },
+          { value: 'readOnlyFeedNote', title: 'State: Feed' },
         ],
         dynamicTitle: true,
       },
@@ -90,8 +111,8 @@ const preview: Preview = {
         title: 'Ontology',
         icon: 'sharealt',
         items: [
-          { value: 'off', title: 'Ontology Links: Off' },
-          { value: 'on', title: 'Ontology Links: Show' },
+          { value: 'off', title: 'Ontology: Off' },
+          { value: 'on', title: 'Ontology: On' },
         ],
         dynamicTitle: true,
       },
@@ -99,24 +120,29 @@ const preview: Preview = {
   },
   initialGlobals: {
     theme: 'light',
+    compareMode: 'single',
     domainStateOverride: 'story-default',
     reducedMotion: 'no-preference',
     ontology: 'off',
   },
   decorators: [
-    // Dark-Mode Standard host rule (wayfinder #994/#998): the `dark` class
-    // lives on <html>, never on a wrapper — shared tokens resolve per
-    // element (@theme inline), so this flips every story. Cleanup restores
-    // light so one story's global never leaks into the next.
-    // Kept first (outermost) so `html.dark` is toggled immediately even while
-    // `StoryDomainStateProvider` below is hydrating.
+    // Unified shell decorator:
+    // 1. Enforces the Root-Host Dark Mode Rule on `<html>` in Single & Viewport Compare
+    //    modes; keeps `<html>` in Mineral Light during `Light vs Dark` Compare Mode so
+    //    both side-by-side panes resolve their own `@theme inline` tokens cleanly.
+    // 2. Hydrates opt-in `parameters.domainState` once per story so side-by-side
+    //    Compare panes share a single deterministic in-memory world.
     (Story, context) => {
-      const theme = context.globals?.theme || 'light';
+      const theme = context.globals?.theme === 'dark' ? 'dark' : 'light';
+      const compareMode = resolveCompareMode(context.globals?.compareMode);
       const reducedMotion = context.globals?.reducedMotion === 'reduce';
+      const rootTheme: 'light' | 'dark' = compareMode === 'theme-split' ? 'light' : theme;
+
       useEffect(() => {
-        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.documentElement.classList.toggle('dark', rootTheme === 'dark');
         return () => document.documentElement.classList.remove('dark');
-      }, [theme]);
+      }, [rootTheme]);
+
       useEffect(() => {
         if (reducedMotion) {
           document.documentElement.setAttribute('data-reduced-motion', 'true');
@@ -125,12 +151,18 @@ const preview: Preview = {
         }
         return () => document.documentElement.removeAttribute('data-reduced-motion');
       }, [reducedMotion]);
-      const isBleed = context.parameters?.layout === 'fullscreen' || context.parameters?.canvas === 'none';
+
+      const isBleed =
+        context.parameters?.layout === 'fullscreen' || context.parameters?.canvas === 'none';
       const showOntology = context.globals?.ontology === 'on';
-      const storyFile = typeof context.parameters?.fileName === 'string'
-        ? context.parameters.fileName.replace(/^\.\//, '')
-        : '';
-      const ontologyMeta = (context.parameters?.ontology ?? {}) as { classes?: string[]; journeys?: string[] };
+      const storyFile =
+        typeof context.parameters?.fileName === 'string'
+          ? context.parameters.fileName.replace(/^\.\//, '')
+          : '';
+      const ontologyMeta = (context.parameters?.ontology ?? {}) as {
+        classes?: string[];
+        journeys?: string[];
+      };
       const resolveOntologyBase = () => {
         if (typeof window === 'undefined') return 'https://wod.wiki/ontology';
         const host = window.location.hostname || '';
@@ -140,10 +172,63 @@ const preview: Preview = {
         return 'https://main.preview.wod.wiki/ontology';
       };
       const ontBase = showOntology ? resolveOntologyBase() : '';
+
+      const storyDomainState = context.parameters?.domainState as StoryDomainStateSpec | undefined;
+      const globalOverride = context.globals?.domainStateOverride;
+      const hasOverrideRequest =
+        typeof globalOverride === 'string' &&
+        globalOverride !== 'story-default' &&
+        isDomainStatePresetName(globalOverride);
+      const domainState: StoryDomainStateSpec | undefined =
+        storyDomainState !== undefined && hasOverrideRequest
+          ? globalOverride
+          : storyDomainState;
+      const ignoredDomainOverride = storyDomainState === undefined && hasOverrideRequest;
+      const storyRoute = context.parameters?.route as string | undefined;
+      const storyRoutePath = context.parameters?.routePath as string | undefined;
+
+      const stage =
+        compareMode === 'single' ? (
+          <div className={`min-h-screen bg-background text-foreground ${isBleed ? '' : 'p-4 '}font-sans`}>
+            <Story />
+          </div>
+        ) : (
+          <CompareLayout
+            mode={compareMode}
+            bleed={isBleed}
+            className="font-sans"
+            renderPane={() => <Story />}
+          />
+        );
+
+      const content =
+        domainState !== undefined ? (
+          <StoryDomainStateProvider
+            spec={domainState}
+            route={storyRoute}
+            routePath={storyRoutePath}
+            theme={rootTheme}
+          >
+            {stage}
+          </StoryDomainStateProvider>
+        ) : (
+          stage
+        );
+
       return (
-        <div className={`min-h-screen bg-background text-foreground ${isBleed ? '' : 'p-4 '}font-sans`}>
-          <Story />
+        <>
+          {content}
           <WodOverlayHost />
+          {ignoredDomainOverride && (
+            <div
+              role="status"
+              data-testid="storybook-domain-override-notice"
+              className="fixed left-3 bottom-3 z-[9998] rounded-lg border border-warning/50 bg-popover/95 px-3 py-1.5 font-mono text-xs text-popover-foreground shadow-sm"
+            >
+              Domain State &ldquo;{globalOverride}&rdquo; ignored — this story renders static props without{' '}
+              <code>parameters.domainState</code>.
+            </div>
+          )}
           {showOntology && (
             <div className="fixed right-3 bottom-3 z-[9999] flex flex-wrap items-center gap-2 rounded-lg border border-primary bg-popover/95 px-2.5 py-1.5 font-mono text-xs text-popover-foreground shadow-sm">
               <span className="text-muted-foreground">Ontology:</span>
@@ -189,63 +274,34 @@ const preview: Preview = {
               </a>
             </div>
           )}
-        </div>
-      );
-    },
-    // Opt-in deterministic in-memory domain state (`parameters: { domainState }`)
-    // or real browser IndexedDB plane (`parameters: { database: true }`).
-    (Story, context) => {
-      const storyDomainState = context.parameters?.domainState as StoryDomainStateSpec | undefined;
-      const globalOverride = context.globals?.domainStateOverride;
-      const hasOverrideRequest =
-        typeof globalOverride === 'string' &&
-        globalOverride !== 'story-default' &&
-        isDomainStatePresetName(globalOverride);
-      const domainState: StoryDomainStateSpec | undefined =
-        storyDomainState !== undefined && hasOverrideRequest
-          ? globalOverride
-          : storyDomainState;
-      const ignoredDomainOverride = storyDomainState === undefined && hasOverrideRequest;
-      const storyRoute = context.parameters?.route as string | undefined;
-      const storyRoutePath = context.parameters?.routePath as string | undefined;
-      const storyTheme = context.globals?.theme === 'dark' ? 'dark' : 'light';
-      if (domainState !== undefined) {
-        return (
-          <StoryDomainStateProvider spec={domainState} route={storyRoute} routePath={storyRoutePath} theme={storyTheme}>
-            <Story />
-          </StoryDomainStateProvider>
-        );
-      }
-      const content = <Story />;
-      if (!ignoredDomainOverride) return content;
-      return (
-        <>
-          {content}
-          <div
-            role="status"
-            data-testid="storybook-domain-override-notice"
-            className="fixed left-3 bottom-3 z-[9998] rounded-lg border border-warning/50 bg-popover/95 px-3 py-1.5 font-mono text-xs text-popover-foreground shadow-sm"
-          >
-            Domain State &ldquo;{globalOverride}&rdquo; ignored — this story renders static props without{' '}
-            <code>parameters.domainState</code>.
-          </div>
         </>
       );
     },
   ],
   parameters: {
     layout: 'padded',
+    backgrounds: {
+      disable: true,
+    },
     viewport: {
       options: WOD_VIEWPORTS,
     },
     options: {
       storySort: {
         order: [
-          'Design System',
-          ['Introduction', 'Design Tokens', 'UI-SDK Primitives', 'Brand & Identity', 'Component Guidelines', '*'],
-          'Components',
-          ['Editor', 'Timer', 'Analytics & WQL', 'Sessions', 'Navigation & Surfaces', 'Dialogs & Sheets', '*'],
-          'Workbench',
+          '0. Foundations',
+          ['Introduction', 'Design Tokens', 'Brand & Identity', 'Component Guidelines', '*'],
+          '1. Atoms',
+          ['*'],
+          '2. Molecules',
+          ['*'],
+          '3. Organisms',
+          ['Editor & Authoring', 'Timer & Cast', 'Analytics & WQL', 'Navigation, Streams & Dialogs', '*'],
+          '4. Templates',
+          ['*'],
+          '5. Pages',
+          ['*'],
+          '6. Engine Workbench',
           ['Inside the Runtime', 'Language Workbench', 'Runtime Scenarios', 'Runtime Debug Panel', 'Fixtures & Gallery', '*'],
           '*',
         ],

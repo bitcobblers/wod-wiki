@@ -1,14 +1,14 @@
 import { Meta } from '@storybook/addon-docs/blocks';
 
-<Meta title="Design System/Component Guidelines" />
+<Meta title="0. Foundations/Component Guidelines" />
 
 # Component Usage Guidelines
 
-Explicit patterns, contracts, and Do's & Don'ts for building and embedding WOD.wiki components across `packages/ui` and `apps/playground`. Inspect live tokens in <a href="?path=/story/design-system-design-tokens--palette-and-typography"><code>Design Tokens</code></a> and interactive controls in <a href="?path=/story/design-system-ui-sdk-primitives--default"><code>UI-SDK Primitives</code></a>.
+Explicit patterns, contracts, and Do's & Don'ts for building and documenting WOD.wiki components across `packages/ui`, `apps/playground`, and `apps/storybook`. Inspect live tokens in <a href="?path=/story/0-foundations-design-tokens--palette-and-typography"><code>Design Tokens</code></a>, brand lockups in <a href="?path=/story/0-foundations-brand-identity--brand-mark-and-wordmark"><code>Brand &amp; Identity</code></a>, and individual UI-SDK primitives under <code>1. Atoms/</code>.
 
 ---
 
-## 1. Theme & Dark Mode Host Rule
+## 1. Theme, Dark Mode Host Rule & Compare Mode
 
 WOD.wiki uses two calibrated palettes defined in `@bitcobblers/wod-wiki-ui/styles.css`:
 - **Mineral** (Light mode): Warm cream surfaces (`--background: 40 20% 96%`) with geological earth-tone accents.
@@ -23,12 +23,16 @@ WOD.wiki uses two calibrated palettes defined in `@bitcobblers/wod-wiki-ui/style
   </thead>
   <tbody>
     <tr>
-      <td>Toggle <code>.dark</code> on <code>document.documentElement</code> (<code>&lt;html&gt;</code>).</td>
-      <td>Never place <code>.dark</code> on an inner wrapper <code>&lt;div&gt;</code>—shared <code>@theme inline</code> tokens resolve on <code>:root</code>.</td>
+      <td>Toggle <code>.dark</code> on <code>document.documentElement</code> (<code>&lt;html&gt;</code>) in app code and Single-mode Storybook previews.</td>
+      <td>Never place <code>.dark</code> on an inner wrapper <code>&lt;div&gt;</code> in application code—top-layer overlays and portals rely on <code>&lt;html&gt;</code>.</td>
+    </tr>
+    <tr>
+      <td>Use the Storybook <strong>Compare</strong> toolbar (<code>Light vs Dark</code> or <code>Phone 375 vs Desktop</code>) or <code>CompareLayout</code> when inspecting both palettes or responsive breakpoints side-by-side.</td>
+      <td>Never duplicate stories solely to hardcode ad-hoc dark/mobile wrappers when Compare Mode already covers side-by-side visual review.</td>
     </tr>
     <tr>
       <td>Use semantic Tailwind utilities (<code>bg-background</code>, <code>bg-card</code>, <code>text-foreground</code>, <code>text-muted-foreground</code>, <code>border-border</code>).</td>
-      <td>Never hardcode hex/RGB colors or raw Tailwind grays (<code>bg-slate-900</code>, <code>text-zinc-400</code>) in shared components.</td>
+      <td>Never hardcode hex/RGB colors or raw Tailwind grays (<code>bg-slate-900</code>, <code>text-zinc-400</code>, <code>bg-white</code>) in components or stories.</td>
     </tr>
     <tr>
       <td>Use semantic metric utilities (<code>bg-metric-time/15 text-metric-time</code>, <code>text-metric-rep</code>, <code>text-metric-effort</code>) for workout fragments.</td>
@@ -39,7 +43,86 @@ WOD.wiki uses two calibrated palettes defined in `@bitcobblers/wod-wiki-ui/style
 
 ---
 
-## 2. `@bitcobblers/wod-wiki-ui` vs `apps/playground`
+## 2. 7-Tier Atomic Design Taxonomy
+
+Every Storybook file must declare a canonical title using one of the 7 top-level prefixes (exact capitalization and spacing):
+
+<table>
+  <thead>
+    <tr>
+      <th>Prefix</th>
+      <th>Scope</th>
+      <th>Examples</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>0. Foundations/...</code></td>
+      <td>Tokens, brand marks, and authoring docs</td>
+      <td><code>0. Foundations/Design Tokens</code>, <code>0. Foundations/Brand &amp; Identity</code></td>
+    </tr>
+    <tr>
+      <td><code>1. Atoms/...</code></td>
+      <td><code>@ui-sdk/react</code> primitives and single-purpose atoms</td>
+      <td><code>1. Atoms/Button</code>, <code>1. Atoms/Badge</code>, <code>1. Atoms/PRBadge</code></td>
+    </tr>
+    <tr>
+      <td><code>2. Molecules/...</code></td>
+      <td>Focused multi-atom controls, chips, pickers, and compact cards</td>
+      <td><code>2. Molecules/NotebookChip</code>, <code>2. Molecules/MetricPill</code></td>
+    </tr>
+    <tr>
+      <td><code>3. Organisms/...</code></td>
+      <td>Feature subsystems grouped into <code>Editor &amp; Authoring</code>, <code>Timer &amp; Cast</code>, <code>Analytics &amp; WQL</code>, and <code>Navigation, Streams &amp; Dialogs</code></td>
+      <td><code>3. Organisms/Editor &amp; Authoring/NoteEditor</code>, <code>3. Organisms/Timer &amp; Cast/MinimalTimerSurface</code></td>
+    </tr>
+    <tr>
+      <td><code>4. Templates/...</code></td>
+      <td>Reusable shell and page layout frames</td>
+      <td><code>4. Templates/OperationalShell</code></td>
+    </tr>
+    <tr>
+      <td><code>5. Pages/...</code></td>
+      <td>Full route screens hydrated with <code>parameters.domainState</code></td>
+      <td><code>5. Pages/JournalPage</code></td>
+    </tr>
+    <tr>
+      <td><code>6. Engine Workbench/...</code></td>
+      <td>Parser, compiler, runtime stack, and fixture inspectors</td>
+      <td><code>6. Engine Workbench/Language Workbench</code>, <code>6. Engine Workbench/Runtime Scenarios</code></td>
+    </tr>
+  </tbody>
+</table>
+
+---
+
+## 3. Story Authoring Contract (`Workbench` + `Matrix` + `tags: ['!dev']`)
+
+All component story files (`1. Atoms` through `5. Pages`) follow a uniform contract so engineers, designers, and automated checks experience predictable, high-signal previews:
+
+1. **Autodocs enabled**: Include `tags: ['autodocs']` and `component: ActualComponent` on every `*.stories.tsx` `meta` object.
+2. **Story 1 — `Workbench` (default first story)**:
+   - Renders a single interactive instance wrapped in `<WorkbenchStage>` (from `apps/storybook/src/testing/workbench.tsx`).
+   - Wires **every** declared `argTypes` / `args` prop into the rendered component. **Zero dead Controls** — never define `meta.argTypes` while writing a 0-argument `render: () => ...` that ignores `args`.
+   - Use `<StateBar>` in the stage footer when echoing active args or callback counts helps verify interaction.
+3. **Story 2 — `Matrix`**:
+   - Renders a single-canvas visual comparison grid using `<VariantMatrix>` and `<MatrixCell>` covering key variants × sizes × states (default, disabled, invalid/error, long text, mobile touch targets).
+   - Must wrap cleanly at `375px` (`flex-wrap`, `min-w-0`, zero horizontal clipping).
+4. **Vitest Interaction & Regression Stories — `tags: ['!dev']`**:
+   - Keep visible sidebar stories (`Workbench`, `Matrix`, plus at most 1–2 focused edge states) visually calm and un-obscured on load.
+   - Tag auto-mutating or destructive `play()` regression tests (such as opening stacked modals, submitting forms, or firing toast sequences) with `tags: ['!dev']` so `bun run test:storybook` runs every assertion and axe check in headless Chromium while the visual catalog stays clean.
+5. **Accessibility gate**: Target `parameters: { a11y: { test: 'error' } }` on all Foundations, Atoms, Molecules, and new Organisms.
+
+### Reusable Workbench Helpers (`apps/storybook/src/testing/workbench.tsx`)
+
+- `WorkbenchStage` — framed single-component canvas with optional title, toolbar, and footer strip (semantic tokens only, flat elevation, no nested cards).
+- `VariantMatrix` & `MatrixCell` — responsive 1–4 column grid with consistent cell headers and wrapping specimen slots.
+- `StateBar` — compact `font-mono tabular-nums` key-value strip for echoing live args and interaction counts.
+- `CompareLayout` — side-by-side `theme-split` (Mineral Light vs Arctic Frost Dark) and `viewport-split` (Phone 375px vs Fluid Desktop) layout primitive powering Storybook's global Compare Mode.
+
+---
+
+## 4. `@bitcobblers/wod-wiki-ui` vs `apps/playground`
 
 `packages/ui` is a **state-free, storage-agnostic** package. It must never import browser singletons (`IndexedDB`, `localStorage`, or `@/services/*`).
 
@@ -87,7 +170,7 @@ WOD.wiki uses two calibrated palettes defined in `@bitcobblers/wod-wiki-ui/style
 
 ---
 
-## 3. Timer Surfaces (3-Tier Architecture)
+## 5. Timer Surfaces (3-Tier Architecture)
 
 Workout execution renders across three responsive tiers sharing the same underlying runtime state:
 
