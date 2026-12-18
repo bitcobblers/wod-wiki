@@ -1,0 +1,409 @@
+id: https://wod.wiki/ontology/domain/core
+name: core
+title: 'WOD Wiki — Core Domain: Sessions, Events & Typed Fields'
+description: 'Recorded workouts and the typed-field subsystem. The pipeline in one
+  line: the engine executes lang statements and emits live output statements; each
+  statement is stored as an EventRecord row — THE single statement/metric store —
+  while the Session row carries execution metadata only. The typed-field subsystem
+  (V17) gives user-authored fields derived, reference-counted identities. Rescued
+  from pre-collapse ontology/core/{results,fields}.ttl at d9c4699f0.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  core: https://wod.wiki/ontology/core#
+  unit: http://qudt.org/vocab/unit/
+default_prefix: core
+default_range: string
+imports:
+- linkml:types
+enums:
+  SessionStatusEnum:
+    description: Lifecycle status of a SessionRecord. Absent values on legacy rows
+      mean completed.
+    in_subset:
+    - domain
+    permissible_values:
+      in-progress:
+        description: SessionRecord born at workout start, not yet finalized.
+      completed:
+        description: SessionRecord finalized at workout completion or abort.
+  EventGrainEnum:
+    description: Grain of an EventRecord row.
+    in_subset:
+    - domain
+    permissible_values:
+      event:
+        description: Raw statement emitted by the runtime.
+      summary:
+        description: Derived aggregate folded from Tier-2 outputs (SummaryEvent).
+  FieldBackfillStatusEnum:
+    description: Resumable progress marker values for the field-catalog initial population.
+    in_subset:
+    - domain
+    permissible_values:
+      initializing:
+        description: Backfill pass still running.
+      complete:
+        description: Field catalog fully populated from existing records.
+classes:
+  SessionRun:
+    class_uri: core:SessionRun
+    description: 'The perdurant workout execution occurrence unfolding in time from
+      workout start to completion/abort.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-core", "packages/engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      run_id:
+        identifier: true
+        range: string
+        description: Durable identifier of the run occurrence.
+  SessionRecord:
+    class_uri: core:SessionRecord
+    description: 'Archival execution metadata row for one SessionRun: born in-progress
+      at workout start, completed at finalize. Identity and totals only — the statement
+      stream lives on EventRecords, not on the session row. Repo store: sessions.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    aliases:
+    - Session
+    attributes:
+      record_id:
+        identifier: true
+        range: string
+        description: Stable storage id of the session row (repo sessions.resultId).
+      records_occurrence:
+        range: uriorcurie
+        description: Reference to the SessionRun occurrence this record archives.
+      about_note:
+        range: uriorcurie
+        description: 'The owning Note this session recorded. Canonical join for recorded
+          data — telemetry resolves through the note, never through copied page ids.
+
+          '
+      records_segment:
+        range: uriorcurie
+        description: 'The specific NoteSegment version that was executed — recorded
+          occurrence identity: a specific version of a specific segment.
+
+          '
+      records_segment_version:
+        range: integer
+        minimum_value: 1
+        description: Version of the executed NoteSegment (half of the [id, version]
+          storage key).
+      block_content_id:
+        range: string
+        description: 'Content-comparison key for the workout block(s) executed. A
+          content-hash join, never a foreign key and never an occurrence identity
+          — two identical workouts share it while remaining distinct.
+
+          '
+      start_time:
+        range: datetime
+        description: Canonical xsd:dateTime workout start (storage uses epoch ms,
+          serialized at the boundary).
+      end_time:
+        range: datetime
+        description: Canonical xsd:dateTime workout end.
+      epoch_ms:
+        range: integer
+        description: Raw storage epoch-millisecond timestamp when lossless round-trip
+          is needed.
+      status:
+        range: SessionStatusEnum
+        description: Lifecycle status; legacy rows with absent status read as completed.
+      has_event:
+        range: uriorcurie
+        multivalued: true
+        description: The statement stream belonging to this session.
+  WorkoutEvent:
+    class_uri: core:WorkoutEvent
+    description: 'A perdurant occurrence emitted during a SessionRun (e.g. completing
+      a round, rep, or interval) that is archived as an EventRecord.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-core", "packages/engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      event_id:
+        identifier: true
+        range: string
+        description: Durable identifier of the workout event occurrence.
+  EventRecord:
+    class_uri: core:EventRecord
+    description: 'One row of the archival statement stream the runtime engine emits
+      (the stored form of a live output statement). Grain ''event'' rows are raw statements;
+      grain ''summary'' rows are derived aggregates. Repo store: events.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      event_record_id:
+        identifier: true
+        range: string
+        description: Stable row id; repo event ids are '${resultId}:${seq}'.
+      session_of:
+        range: uriorcurie
+        required: false
+        description: The SessionRecord this row belongs to (repo EventRecord.resultId).
+      seq_in_session:
+        range: integer
+        minimum_value: 1
+        description: Position in the session's statement stream.
+      grain:
+        range: EventGrainEnum
+        description: event
+      output_type:
+        range: string
+        description: 'Open vocabulary (segment, system, load, event, compiler, completion,
+          analytics, wellness). Deliberately NOT a closed enum: the stream is allowed
+          to grow new statement kinds.
+
+          '
+      observes_effort:
+        range: uriorcurie
+        description: The Effort (resolved from effortSlug) observed by this statement.
+      has_metric:
+        range: uriorcurie
+        multivalued: true
+        description: MetricObservations carried by this statement (one per typed metric
+          entry).
+      block_content_id:
+        range: string
+        description: Content-comparison key of the block that produced this statement.
+      span_start:
+        range: datetime
+        description: Start of the record's timeSpan; repo epoch ms.
+      span_end:
+        range: datetime
+        description: End of the record's timeSpan; absent while a statement is still
+          open.
+  SegmentEvent:
+    class_uri: core:SegmentEvent
+    is_a: EventRecord
+    description: 'An EventRecord with outputType ''segment'': one performed piece
+      of the workout carrying the metrics recorded for it.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  SummaryEvent:
+    class_uri: core:SummaryEvent
+    is_a: EventRecord
+    description: 'An EventRecord with grain ''summary'': a derived aggregate row carrying
+      exactly one metric entry. Produced by finalizeSummaries / re-derivation, never
+      authored directly.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core", "packages/engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  BlockContentHash:
+    class_uri: core:BlockContentHash
+    description: 'TAXONOMY RESOLUTION (wblk- vs bc-): content-comparison key for workout
+      blocks. Editor (wblk-) and persistence (bc-) mint ids with different functions
+      today; both must normalize to a single canonical content hash before cross-path
+      joins. NEVER an occurrence identity.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      normalized_hash:
+        identifier: true
+        range: string
+        pattern: ^(wblk-|bc-)[A-Za-z0-9_-]+$
+        description: Raw minted hash id with its path prefix; normalize before joining
+          across paths.
+      canonical_hash:
+        range: string
+        description: Canonical content hash after prefix normalization — the join
+          key.
+  FieldCatalogEntry:
+    class_uri: core:FieldCatalogEntry
+    description: 'Derived typed identity of one authored field: a normalized path
+      plus kind (and dimension for numeric variants). Reference-counted — the row
+      prunes when its sourceCount reaches zero. Repo store: field_catalog.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric
+    attributes:
+      field_id:
+        identifier: true
+        range: string
+        description: Stable catalog identity of the field.
+      field_path:
+        range: string
+        required: true
+        description: Normalized full path of the field; the ordered prefix-lookup
+          key for typeahead.
+      field_kind:
+        range: string
+        required: true
+        description: The field's value kind as recorded by the catalog.
+      field_dimension:
+        range: string
+        description: Physical or named dimension of a numeric field variant (e.g.
+          a load or a duration).
+      source_count:
+        range: integer
+        minimum_value: 0
+        description: How many sources currently support this identity. Rows prune
+          at zero.
+  FieldSourceRecord:
+    class_uri: core:FieldSourceRecord
+    description: 'The reversal record for one source: the exact set of field contributions
+      one stable record (a Note, or a Session) makes to the catalog, so re-saves stay
+      idempotent and deletes reverse. Repo store: field_sources.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note Provenance
+    attributes:
+      source_record_id:
+        identifier: true
+        range: string
+        pattern: ^(session|result|note):.+
+        description: 'TAXONOMY RESOLUTION (result: -> session:): canonical polymorphic
+          source key ''${entityKind}:${recordId}'' uses ''note:<id>'' or ''session:<id>''.
+          Legacy ''result:<id>'' accepted as deprecated alias.
+
+          '
+      contributes_field:
+        range: uriorcurie
+        multivalued: true
+        description: Catalog entries this source contributes to (contributions[].fieldId
+          in the repo).
+  FieldValueRecord:
+    class_uri: core:FieldValueRecord
+    description: 'One observed categorical value of a field (string/boolean fields
+      only), keyed [fieldId, value] with the value''s original spelling preserved.
+      Repo store: field_values. Canonical alias FieldValue.
+
+      '
+    in_subset:
+    - domain
+    aliases:
+    - FieldValue
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric
+    attributes:
+      value_record_id:
+        identifier: true
+        range: string
+        description: Stable id of the value row (compound [fieldId, value] key).
+      value_of_field:
+        range: uriorcurie
+        required: true
+        description: The FieldCatalogEntry this value belongs to (repo FieldValueRecord.fieldId).
+      field_value:
+        range: string
+        required: true
+        description: 'The observed value in its original spelling — normalization
+          happens on the field identity, not on the recorded value.
+
+          '
+      source_count:
+        range: integer
+        minimum_value: 0
+        description: How many sources currently support this value. Rows prune at
+          zero.
+  CatalogBackfillState:
+    class_uri: core:CatalogBackfillState
+    description: 'Singleton ''backfill'' row: resumable progress marker for the initial
+      field-catalog population, invoked by app bootstrap. Operational state, modeled
+      for completeness. Repo store: field_catalog_meta.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: mode
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric Shake-Out Queue
+    attributes:
+      backfill_status:
+        range: FieldBackfillStatusEnum
+        required: true
+        description: Current backfill pass status.
+
+  CoreDataset:
+    description: Tree-root dataset container for examples and curated data (CoreDataset).
+    tree_root: true
+    attributes:
+      sessions:
+        range: SessionRecord
+        multivalued: true
+        inlined_as_list: true
+      events:
+        range: EventRecord
+        multivalued: true
+        inlined_as_list: true
+      field_catalog:
+        range: FieldCatalogEntry
+        multivalued: true
+        inlined_as_list: true
+      field_sources:
+        range: FieldSourceRecord
+        multivalued: true
+        inlined_as_list: true
+      field_values:
+        range: FieldValueRecord
+        multivalued: true
+        inlined_as_list: true

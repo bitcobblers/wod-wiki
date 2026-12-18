@@ -30,7 +30,7 @@ export function runGraphCommand(env: GraphCliExecutionEnv): number {
 
   if (action === 'stats') {
     const stats = getGraphStats(graph);
-    const summary = `Graph ${stats.project} (${loaded.path}): ${stats.totalNodes} nodes, ${stats.totalEdges} edges | levels: ${JSON.stringify(stats.byLevel)}`;
+    const summary = `Graph ${stats.project} (${loaded.path}, schema ${stats.schemaVersion}): ${stats.totalNodes} nodes, ${stats.totalEdges} edges | layers: ${JSON.stringify(stats.byLayer)}`;
     emitResult(env, { indexPath: loaded.path, ...stats }, summary);
     return 0;
   }
@@ -41,8 +41,8 @@ export function runGraphCommand(env: GraphCliExecutionEnv): number {
     const summary = [
       `Orphans (${loaded.path}):`,
       `  unreferencedViews: ${orphans.unreferencedViews.length}`,
-      `  unlinkedIdeas: ${orphans.unlinkedIdeas.length}`,
-      `  unverifiedProcesses: ${orphans.unverifiedProcesses.length}`,
+      `  unlinkedDomainClasses: ${orphans.unlinkedDomainClasses.length}`,
+      `  unverifiedWorkflows: ${orphans.unverifiedWorkflows.length}`,
       `  unownedCode: ${orphans.unownedCode.length}`,
     ].join('\n');
     emitResult(env, orphans, summary);
@@ -95,7 +95,7 @@ export function runGraphCommand(env: GraphCliExecutionEnv): number {
     const impact = computeImpact(graph, targets, { hops: env.parsed.hops });
     const summary = [
       `Impact for ${targets.join(', ')} (${impact.seeds.length} seed(s)):`,
-      `  ideas: ${impact.impactedIdeas.length}, processes: ${impact.impactedProcesses.length}, views: ${impact.impactedViews.length}`,
+      `  domain classes: ${impact.impactedDomainClasses.length}, workflows: ${impact.impactedWorkflows.length}, views: ${impact.impactedViews.length}`,
       `  recommended tests: T1=${impact.recommendedTests.tier1.length}, T2=${impact.recommendedTests.tier2.length}, T3=${impact.recommendedTests.tier3.length}`,
     ].join('\n');
     emitResult(env, impact, summary);
@@ -103,7 +103,7 @@ export function runGraphCommand(env: GraphCliExecutionEnv): number {
   }
 
   env.writeErr(
-    `[wod graph] Unknown action "${action}". Expected: stats | search | trace | impact | orphans`,
+    '[wod graph] Unknown action. Expected: stats | search | trace | impact | orphans',
   );
   return 1;
 }

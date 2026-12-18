@@ -1,0 +1,672 @@
+id: https://wod.wiki/ontology/qa
+name: qa
+title: WOD Wiki — 7-Seam QA Pyramid & 5-Beat Journey Schema
+description: 'Tier 0–3 verification suites across the 7 logical seams, 5-beat (Seed,
+  Enter, Sense, Drive, Prove) causal chains, runs, issues, root causes, and coverage.
+  Aligned 1:1 with the `wod-wiki/qa` Pydantic models so `gen-pydantic` on this schema
+  compiles cleanly for the QA repo. Rescued from pre-collapse ontology/qa/qa-schema.ttl
+  at d9c4699f0.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  qa: https://wod.wiki/ontology/qa#
+default_prefix: qa
+default_range: string
+imports:
+- linkml:types
+enums:
+  QaDomainEnum:
+    description: Functional QA domain area of a journey or issue.
+    in_subset:
+    - qa
+    permissible_values:
+      journal:
+        description: Journal authoring & persistence QA.
+      notebooks:
+        description: Notebook membership, pages, promotion QA.
+      runtime:
+        description: Timer, wall-clock, session execution QA.
+      properties:
+        description: Catalog, tags, effort/equipment QA.
+      analytics:
+        description: WQL & dashboard QA.
+      feeds:
+        description: Feed sync, publication, backup QA.
+  QaTierEnum:
+    description: Testing pyramid execution tier.
+    in_subset:
+    - qa
+    permissible_values:
+      T0:
+        description: Static & contract checks (< 2s).
+      T1:
+        description: Unit / fixture / storage / domain scenario tier.
+      T2:
+        description: Host & Storybook tier.
+      T3:
+        description: End-to-end journey tier.
+  QaSeamEnum:
+    description: Logical seam contract a VerificationSuite proves.
+    in_subset:
+    - qa
+    permissible_values:
+      T0-contract:
+        description: Static registries & crosswalk contracts.
+      T1a-compute:
+        description: Pure compute (parser, WQL fixture tables).
+      T1b-storage:
+        description: Storage conformance across adapters.
+      T1c-domain:
+        description: Headless domain scenarios.
+      T2a-host:
+        description: In-memory app host (JSDOM).
+      T2b-story:
+        description: Storybook interaction & visual.
+      T3-journey:
+        description: Live-app end-to-end journeys.
+  BeatEnum:
+    description: Hermes O1-O5 causal beat classification for a QA journey step.
+    in_subset:
+    - qa
+    permissible_values:
+      Seed:
+        description: Beat 1 — establishes preconditions, seed notes, or domain world
+          state.
+      Enter:
+        description: Beat 2 — navigates to a route or opens a surface.
+      Sense:
+        description: Beat 3 — observes UI readiness, testIds, or DOM/state signals.
+      Drive:
+        description: Beat 4 — performs user or WebMCP agent actions.
+      Prove:
+        description: Beat 5 — asserts expected outcome, persistence, or console cleanliness.
+  SeverityEnum:
+    description: Severity of a QA issue.
+    in_subset:
+    - qa
+    permissible_values:
+      critical:
+        description: Blocks a P0 gate.
+      high:
+        description: Major user-facing defect.
+      medium:
+        description: Moderate defect or friction.
+      low:
+        description: Minor defect or polish item.
+  FindingKindEnum:
+    description: Kind of a recorded QA finding.
+    in_subset:
+    - qa
+    permissible_values:
+      defect:
+        description: Broken behavior.
+      friction:
+        description: Working but painful UX.
+      latency:
+        description: Performance/latency problem.
+      parity:
+        description: Agent-vs-human parity gap.
+      introspection:
+        description: Missing or wrong introspection surface.
+  IssueStatusEnum:
+    description: Lifecycle status of a QA issue.
+    in_subset:
+    - qa
+    permissible_values:
+      open:
+        description: Not yet fixed.
+      resolved:
+        description: Fixed and verified.
+  VerdictEnum:
+    description: Re-verification verdict on an issue during a QA run.
+    in_subset:
+    - qa
+    permissible_values:
+      new:
+        description: First observed in this run.
+      reproduced:
+        description: Re-observed, still broken.
+      resolved:
+        description: Previously open, now verified fixed.
+      partial:
+        description: Partially improved; core symptom remains.
+  CoverageStatusEnum:
+    description: Coverage lifecycle of a QA spec item relative to the suites that
+      verify it.
+    in_subset:
+    - qa
+    permissible_values:
+      spec-gap:
+        description: Spec has no covering suite.
+      proposed:
+        description: Covering suite proposed but not authored.
+      planned:
+        description: Covering suite planned on the roadmap.
+      specified:
+        description: Covering suite specified in detail.
+      covered:
+        description: Covering suite exists and runs.
+      tier12:
+        description: Covered by a Tier 1/2 suite; no T3 journey yet.
+      resolved:
+        description: Coverage restored after a fix.
+  CategoryEnum:
+    description: Cross-cutting category of a finding or mission plan item.
+    in_subset:
+    - qa
+    permissible_values:
+      Functional:
+        description: Functional behavior.
+      Performance:
+        description: Performance & latency.
+      UX:
+        description: User experience.
+      Visual:
+        description: Visual rendering.
+      Accessibility:
+        description: Accessibility.
+      Console:
+        description: Console cleanliness.
+      AgentParity:
+        description: Agent/human parity.
+      Deployment:
+        description: Build & deployment.
+classes:
+  VerificationSuite:
+    class_uri: qa:VerificationSuite
+    description: 'A test suite proving an explicit logical seam contract across Tier
+      0 through Tier 3.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["packages/core", "packages/storage", "packages/engine", "apps/storybook",
+        "e2e"]'
+      governed_by_adrs: '["0008", "0012"]'
+      glossary_term: Session
+    mixins: null
+    attributes:
+      suite_id:
+        identifier: true
+        range: string
+        description: Durable suite identifier.
+      suite_label:
+        range: string
+        description: Human-readable suite name.
+      tier:
+        range: QaTierEnum
+        required: true
+        description: Execution tier of the suite.
+      seam:
+        range: QaSeamEnum
+        required: true
+        description: Logical seam contract proven by this suite.
+      suite_path:
+        range: string
+        description: Repository-relative path of the suite.
+      verified_at_seam:
+        range: uriorcurie
+        multivalued: true
+        description: Architecture components (packages, surfaces, adapters) whose
+          seam this suite verifies.
+  FixtureTableSuite:
+    class_uri: qa:FixtureTableSuite
+    is_a: VerificationSuite
+    description: 'A Tier 1a fixture-driven test suite (Markdown parser or WQL scenario
+      tables) proving pure compute contracts.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-lang", "@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  StorageConformanceSuite:
+    class_uri: qa:StorageConformanceSuite
+    is_a: VerificationSuite
+    description: 'A Tier 1b storage conformance suite executing parameterized contract
+      assertions across InMemory, SQLite, IndexedDB, and API adapters.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-storage"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  DomainScenarioSuite:
+    class_uri: qa:DomainScenarioSuite
+    is_a: VerificationSuite
+    description: 'A Tier 1c business-language domain scenario suite running headless
+      DomainScenarioHarness or domain tests.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["packages/engine", "packages/core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  HostSuite:
+    class_uri: qa:HostSuite
+    is_a: VerificationSuite
+    description: 'A Tier 2a in-memory app host suite mounting PlaygroundTestHost in
+      JSDOM and asserting route, draft, or UI tool contracts.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note
+  StoryTest:
+    class_uri: qa:StoryTest
+    is_a: VerificationSuite
+    description: 'A Tier 2 Storybook component test (play() interaction or visual
+      state) with its own 5-beat causal chain.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/storybook"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note
+    attributes:
+      story_id:
+        range: string
+        description: Storybook storyId ('playground-views-sessiondetail--active-session').
+      has_play_test:
+        range: boolean
+        description: True when the story defines an interactive play() test function.
+      verifies_journey:
+        range: uriorcurie
+        multivalued: true
+        description: Tier 3 journeys this story test supports or verifies.
+  Journey:
+    class_uri: qa:Journey
+    is_a: VerificationSuite
+    description: 'An end-to-end user acceptance journey (JRN-01, NBK-02, RUN-02) composed
+      of ordered Steps and 5-beat causal chains.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["e2e"]'
+      governed_by_adrs: '["0008", "0012"]'
+      glossary_term: Note
+    attributes:
+      journey_id:
+        range: string
+        required: true
+        pattern: ^[A-Z]+-[0-9]+$
+        description: Durable journey identifier (JRN-02, NBK-01).
+      journey_title:
+        range: string
+        description: Human-readable journey title.
+      in_domain:
+        range: QaDomainEnum
+        required: true
+        description: Primary QA domain of the journey.
+      has_step:
+        range: QaStep
+        multivalued: true
+        inlined_as_list: true
+        description: Ordered steps of the journey.
+      seed_noun:
+        range: uriorcurie
+        multivalued: true
+        description: Domain classes the journey seeds (bridge edge to the domain layer).
+      verifies_view:
+        range: uriorcurie
+        multivalued: true
+        description: Canonical views (view:*) this journey proves (bridge edge to
+          the view layer).
+      spec_file:
+        range: string
+        description: Repository-relative Markdown spec file (allows historical snapshot
+          specs).
+      playwright_spec:
+        range: string
+        description: Repository-relative Playwright spec implementing the journey.
+  QaStep:
+    class_uri: qa:QaStep
+    description: 'One discrete step within a QA Journey, classified by a 5-beat phase
+      (Seed, Enter, Sense, Drive, Prove).
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["e2e"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      step_id:
+        identifier: true
+        range: string
+        description: Stable step identity.
+      step_index:
+        range: integer
+        minimum_value: 1
+        required: true
+        description: 1-based order of the step within its journey.
+      has_beat:
+        range: BeatEnum
+        required: true
+        description: The causal beat classifying this step.
+      step_text:
+        range: string
+        required: true
+        description: The step instruction text.
+      seeds_class:
+        range: uriorcurie
+        multivalued: true
+        description: Domain classes seeded by this step (Seed beats).
+  QaRun:
+    class_uri: qa:QaRun
+    description: 'One execution of QA journeys (automated Playwright run or manual
+      walkthrough), replacing raw firstSeen/lastSeen run-id strings with provenance
+      activity links.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["e2e", "wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      run_id:
+        identifier: true
+        range: string
+        description: Durable run identifier.
+      run_timestamp:
+        range: datetime
+        required: true
+        description: When the run executed.
+      sha:
+        range: string
+        required: true
+        description: Commit SHA the run executed against.
+      target_url:
+        range: string
+        description: Target environment base URL (preview deployment).
+      ran_journey:
+        range: uriorcurie
+        multivalued: true
+        description: Journeys executed in this run.
+  QaIssue:
+    class_uri: qa:QaIssue
+    description: 'A defect or finding discovered during a QA Run, linked via was_generated_by
+      to its Run and via root_cause to Code Files/Symbols.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      issue_id:
+        identifier: true
+        range: string
+        description: Durable issue identifier.
+      issue_summary:
+        range: string
+        description: Human-readable issue summary.
+      issue_severity:
+        range: SeverityEnum
+        required: true
+        description: Severity of the issue.
+      issue_status:
+        range: IssueStatusEnum
+        required: true
+        description: Lifecycle status.
+      issue_kind:
+        range: FindingKindEnum
+        description: Kind of finding (defect, friction, latency, parity, introspection).
+      issue_category:
+        range: CategoryEnum
+        description: Cross-cutting category.
+      verdict:
+        range: VerdictEnum
+        description: Latest re-verification verdict.
+      was_generated_by:
+        range: uriorcurie
+        description: The QaRun that discovered this issue.
+      root_cause:
+        range: uriorcurie
+        multivalued: true
+        annotations:
+          allow_historical_missing_target: true
+        description: 'Code File/Symbol(s) identified as root cause. Historical provenance:
+          targets may have been deleted; missing targets are non-fatal drift.
+
+          '
+      covered_by:
+        range: uriorcurie
+        multivalued: true
+        description: The suite, run, or journey that covers/verifies this issue.
+      affects:
+        range: QaDomainEnum
+        description: The QA domain this issue impacts.
+  RootCauseEntry:
+    class_uri: qa:RootCauseEntry
+    description: 'One root-cause hypothesis recorded on an issue: the suspected code
+      target plus rationale, kept even when the target is later deleted (allow_historical_missing_target).
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      cause_target:
+        range: uriorcurie
+        required: true
+        annotations:
+          allow_historical_missing_target: true
+        description: The suspected File/Symbol target.
+      cause_rationale:
+        range: string
+        description: Why this target is suspected.
+      cause_status:
+        range: VerdictEnum
+        description: Verification verdict on this hypothesis.
+  FindingRecord:
+    class_uri: qa:FindingRecord
+    description: 'A structured observation recorded during a dogfood mission or QA
+      run: what was observed, where, and with what severity — before triage into a
+      QaIssue.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      finding_id:
+        identifier: true
+        range: string
+        description: Durable finding identity.
+      finding_kind:
+        range: FindingKindEnum
+        required: true
+        description: Kind of finding.
+      finding_severity:
+        range: SeverityEnum
+        required: true
+        description: Severity.
+      finding_category:
+        range: CategoryEnum
+        description: Cross-cutting category.
+      finding_text:
+        range: string
+        required: true
+        description: What was observed.
+      observed_in_run:
+        range: uriorcurie
+        description: The run or mission where the finding was recorded.
+      triaged_as:
+        range: uriorcurie
+        description: The QaIssue this finding was triaged into, if any.
+  DogfoodMissionPlan:
+    class_uri: qa:DogfoodMissionPlan
+    description: 'A structured plan for a dogfooding mission: which journeys/domains
+      to exercise, with which category focus and expected observations.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      mission_id:
+        identifier: true
+        range: string
+        description: Durable mission identity.
+      mission_label:
+        range: string
+        required: true
+        description: Human-readable mission name.
+      mission_domains:
+        range: QaDomainEnum
+        multivalued: true
+        description: QA domains in scope.
+      mission_categories:
+        range: CategoryEnum
+        multivalued: true
+        description: Category focus areas.
+      includes_test_plan:
+        range: uriorcurie
+        multivalued: true
+        description: Test plans included in this mission.
+  TestPlan:
+    class_uri: qa:TestPlan
+    description: 'A plan of journeys and suites to execute for a mission or release
+      gate, with expected coverage status per item.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      plan_id:
+        identifier: true
+        range: string
+        description: Durable plan identity.
+      plan_label:
+        range: string
+        description: Human-readable plan name.
+      plans_journey:
+        range: uriorcurie
+        multivalued: true
+        description: Journeys planned for execution.
+      coverage_status:
+        range: CoverageStatusEnum
+        description: Expected/observed coverage status for the plan.
+  WorkerResult:
+    class_uri: qa:WorkerResult
+    description: 'Result record from one QA worker executing an assigned slice of
+      a test plan (journeys executed, findings recorded, verdicts).
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["wod-wiki/qa"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      result_id:
+        identifier: true
+        range: string
+        description: Durable result identity.
+      worker_id:
+        range: string
+        required: true
+        description: Identifier of the executing worker/agent.
+      executed_journey:
+        range: uriorcurie
+        multivalued: true
+        description: Journeys the worker executed.
+      recorded_finding:
+        range: uriorcurie
+        multivalued: true
+        description: FindingRecords the worker produced.
+      result_verdict:
+        range: VerdictEnum
+        description: Overall verdict for the worker's slice.
+
+  QaDataset:
+    description: Tree-root dataset container for QA examples and curated snapshots.
+    tree_root: true
+    attributes:
+      suites:
+        range: VerificationSuite
+        multivalued: true
+        inlined_as_list: true
+      journeys:
+        range: Journey
+        multivalued: true
+        inlined_as_list: true
+      runs:
+        range: QaRun
+        multivalued: true
+        inlined_as_list: true
+      issues:
+        range: QaIssue
+        multivalued: true
+        inlined_as_list: true
+      root_cause_entries:
+        range: RootCauseEntry
+        multivalued: true
+        inlined_as_list: true
+      findings:
+        range: FindingRecord
+        multivalued: true
+        inlined_as_list: true
+      dogfood_missions:
+        range: DogfoodMissionPlan
+        multivalued: true
+        inlined_as_list: true
+      test_plans:
+        range: TestPlan
+        multivalued: true
+        inlined_as_list: true
+      worker_results:
+        range: WorkerResult
+        multivalued: true
+        inlined_as_list: true

@@ -1,0 +1,564 @@
+id: https://wod.wiki/ontology/domain/lang_engine
+name: lang_engine
+title: 'WOD Wiki — Lang & Engine Domain: Efforts, Metrics, Statements, Runtime'
+description: 'The authoring language (Whiteboard Language; fence tag `wod`), its metric
+  vocabulary with QUDT unit bindings, and the engine runtime execution model bridging
+  static statements and stored archival records. Rescued from pre-collapse ontology/lang/*.ttl
+  and ontology/engine/activities.ttl at d9c4699f0.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  lang: https://wod.wiki/ontology/lang#
+  unit: http://qudt.org/vocab/unit/
+  qudt: http://qudt.org/schema/qudt/
+default_prefix: lang
+default_range: string
+imports:
+- linkml:types
+enums:
+  DisciplineEnum:
+    description: Training discipline of an Effort's base attributes (indexed in the
+      efforts store).
+    in_subset:
+    - domain
+    permissible_values:
+      strength:
+        description: Barbell/dumbbell strength work.
+      cardio:
+        description: Monostructural conditioning.
+      gymnastics:
+        description: Bodyweight gymnastic movements.
+      mobility:
+        description: Mobility and flexibility work.
+  DialectEnum:
+    description: 'Post-parse dialects of the authoring language (packages/lang/src/dialects):
+      a lens that classifies and fuses primitives for a training style — e.g. unit
+      fusion turning a number plus a unit word into one metric. `wod` is the default
+      dialect.
+
+      '
+    in_subset:
+    - domain
+    permissible_values:
+      wod:
+        description: Default Whiteboard Language dialect (fence tag `wod` / `time`).
+      cardio:
+        description: Cardio conditioning lens.
+      habits:
+        description: Habits & checklist lens.
+  QudtUnitEnum:
+    description: 'QUDT units allowed on metric observations and metric declarations.
+      QUDT RESOLUTION: canonical count unit is unit:NUM; elapsed accepts unit:SEC
+      (canonical display) and unit:MilliSEC (storage timer precision).
+
+      '
+    in_subset:
+    - domain
+    permissible_values:
+      unit:NUM:
+        description: QUDT Number/Count dimensionless unit (canonical count).
+      unit:SEC:
+        description: QUDT second (canonical elapsed display).
+      unit:MilliSEC:
+        description: QUDT millisecond (storage timer precision).
+      unit:M:
+        description: QUDT metre.
+      unit:KiloM:
+        description: QUDT kilometre.
+      unit:MI:
+        description: QUDT mile.
+      unit:LB:
+        description: QUDT pound (mass).
+      unit:KiloGM:
+        description: QUDT kilogram.
+      unit:W:
+        description: QUDT watt.
+classes:
+  Effort:
+    class_uri: lang:Effort
+    description: 'A movement/activity registry entry keyed by slug (e.g. ''burpees'',
+      ''back-squat''). Carries authored attributes used for matching and analytics.
+      Referenced by EventRecord.observes_effort; authored as a note in the domain,
+      projected to IEffort in the registry.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Effort
+    attributes:
+      slug:
+        identifier: true
+        range: string
+        pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+        description: 'Canonical identifier and durable lookup key: unique, lowercase,
+          hyphenated. Renaming a slug must not orphan the things keyed by it.
+
+          '
+      met:
+        range: decimal
+        description: 'Metabolic-equivalent intensity (IEffort.baseAttributes.met).
+          MET lives on the Effort (authored attribute), not on observations; calories
+          derive from it.
+
+          '
+      discipline:
+        range: DisciplineEnum
+        description: Training discipline (indexed in the efforts store).
+  Equipment:
+    class_uri: lang:Equipment
+    description: 'A physical training implement or apparatus (barbell, kettlebell,
+      rower) keyed by slug, scoped via PropertyOverrides and Effort/Tag associations.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Equipment
+    attributes:
+      equipment_slug:
+        identifier: true
+        range: string
+        pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+        description: Canonical lowercase-hyphenated lookup key.
+  Metric:
+    class_uri: lang:Metric
+    description: 'A measurable quantity the runtime can record — the metric keys WQL
+      aggregates over. Members are the vocabulary individuals below (mReps, mDistance,
+      ...). Live code types them as IMetric classes flowing parser -> compiler ->
+      runtime -> stored statements.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: quantity
+      implemented_by: '["@bitcobblers/wod-wiki-lang", "@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric
+    attributes:
+      metric_key:
+        identifier: true
+        range: string
+        pattern: ^m[A-Z][A-Za-z]*$
+        description: The WQL metric key (mReps, mDistance, mResistance, mElapsed,
+          mPower, ...).
+      label:
+        range: string
+        required: true
+        description: Human-readable metric name.
+      allowed_unit:
+        range: QudtUnitEnum
+        multivalued: true
+        description: 'Units this metric may be recorded in. An observation''s unit
+          must appear in its metric''s allowed_unit list (when declared).
+
+          '
+  MetricObservation:
+    class_uri: lang:MetricObservation
+    description: 'One typed metric entry on a statement: which metric, what value,
+      in what unit. A SOSA Observation: observedProperty = the metric, hasSimpleResult
+      = the value, hasUnit = the unit. Repo form: StoredOutputStatement.metrics[].
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: quantity
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric
+    attributes:
+      observed_metric:
+        range: uriorcurie
+        required: true
+        description: The metric this observation is of (a Metric key).
+      result_value:
+        range: float
+        required: true
+        description: The simple numeric result of the observation.
+      has_unit:
+        range: QudtUnitEnum
+        required: true
+        description: The unit the observation's value is expressed in.
+  ScriptBlock:
+    class_uri: lang:ScriptBlock
+    description: 'The structured JSON payload stored on a ''wod'' NoteSegment (NoteSegment.data):
+      the parsed form of one workout section, from which statements are compiled at
+      run time.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note
+    attributes:
+      block_key:
+        identifier: true
+        range: string
+        description: Stable key of the script block within its segment.
+      has_statement:
+        range: uriorcurie
+        multivalued: true
+        description: The statements compiled from this block, in source order.
+  Statement:
+    class_uri: lang:Statement
+    description: 'One parsed statement of the authoring language (ICodeStatement):
+      a line/construct of a workout script carrying a container of typed metrics.
+      Executed by the engine; its execution emits output statements stored as EventRecords.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note
+    attributes:
+      statement_index:
+        range: integer
+        minimum_value: 0
+        description: Source order position within its block (0-based in the parser's
+          tree).
+      in_dialect:
+        range: DialectEnum
+        description: The dialect that classified this statement's metrics, when one
+          applies.
+  ScriptRuntime:
+    class_uri: lang:ScriptRuntime
+    description: 'The execution host (ScriptRuntime / RuntimeController) owning a
+      RuntimeStack, RuntimeClock, RuntimeMemory, and OutputEmitter for a workout run.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      runtime_id:
+        identifier: true
+        range: string
+        description: Durable identifier of the runtime instance.
+  RuntimeStack:
+    class_uri: lang:RuntimeStack
+    description: 'LIFO execution stack of compiled RuntimeBlocks. Consumer-managed
+      disposal: popping a block requires calling dispose().
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      active_block:
+        range: uriorcurie
+        multivalued: true
+        description: RuntimeBlocks currently resident on the stack (top first).
+  RuntimeBlock:
+    class_uri: lang:RuntimeBlock
+    description: 'A lazily JIT-compiled execution frame on the RuntimeStack, initialized
+      in its constructor and disposed on pop (IRuntimeBlock).
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: phase
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  RuntimeClock:
+    class_uri: lang:RuntimeClock
+    description: 'The monotonic/controllable clock driving block timers and fast-clock
+      test runs.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: mode
+      implemented_by: '["@bitcobblers/wod-wiki-lang", "@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  OutputEmitter:
+    class_uri: lang:OutputEmitter
+    description: 'Runtime component emitting live output statements that are persisted
+      as EventRecords.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  Activity:
+    class_uri: lang:Activity
+    description: 'A domain or engine verb/operation that transforms state, executes
+      workout scripts, or derives projections.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: perdurant
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      executes_script:
+        range: uriorcurie
+        description: The ScriptBlock compiled and executed by this activity.
+      runs_in_session:
+        range: uriorcurie
+        description: The SessionRun occurrence within which this activity occurs.
+      emits_record:
+        range: uriorcurie
+        multivalued: true
+        description: EventRecords persisted as a result of this activity.
+      acts_on:
+        range: uriorcurie
+        description: The domain entity or runtime block targeted by this activity.
+  RuntimeAction:
+    class_uri: lang:RuntimeAction
+    is_a: Activity
+    description: 'An atomic command dispatched to the RuntimeStack or ScriptRuntime
+      (IRuntimeAction in packages/lang/src/runtime/actions/).
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      action_name:
+        range: string
+        description: Canonical action identifier ('start-session', 'next', 'pop-block').
+  PrepareJournalSessionRun:
+    class_uri: lang:PrepareJournalSessionRun
+    is_a: Activity
+    description: 'Engine verb (prepareJournalSessionRun): snapshots a read-only/seed
+      Note into the user''s private journal before starting a SessionRun, preserving
+      Note Provenance.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0005", "0008"]'
+      glossary_term: Note Provenance
+  StartSession:
+    class_uri: lang:StartSession
+    is_a: RuntimeAction
+    description: 'Runtime verb (StartSessionAction): initiates a SessionRun and creates
+      its in-progress SessionRecord.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  StartWorkout:
+    class_uri: lang:StartWorkout
+    is_a: RuntimeAction
+    description: 'Runtime verb (StartWorkoutAction): begins active workout execution
+      on the RuntimeStack.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  AbortSession:
+    class_uri: lang:AbortSession
+    is_a: RuntimeAction
+    description: 'Runtime verb (AbortSessionAction): terminates an active SessionRun
+      early and cleans up stack blocks.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  CompileAndPushBlock:
+    class_uri: lang:CompileAndPushBlock
+    is_a: RuntimeAction
+    description: 'Runtime verb (CompileAndPushBlockAction): JIT-compiles a Statement
+      or ScriptBlock into a RuntimeBlock and pushes it onto the RuntimeStack.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  PushBlock:
+    class_uri: lang:PushBlock
+    is_a: RuntimeAction
+    description: 'Runtime verb (PushBlockAction / PushRestBlockAction / PushIdleBlockAction):
+      pushes an initialized RuntimeBlock onto the RuntimeStack.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  PopBlock:
+    class_uri: lang:PopBlock
+    is_a: RuntimeAction
+    description: 'Runtime verb (PopBlockAction / PopToBlockAction): pops a RuntimeBlock
+      from the RuntimeStack and invokes dispose().
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  AdvanceNext:
+    class_uri: lang:AdvanceNext
+    is_a: RuntimeAction
+    description: 'Runtime verb (NextAction): advances the active RuntimeBlock or workout
+      segment to the next step/round.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  SkipBlock:
+    class_uri: lang:SkipBlock
+    is_a: RuntimeAction
+    description: 'Runtime verb (SkipCurrentBlockAction): skips the current RuntimeBlock
+      and advances execution.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  EmitOutputEvent:
+    class_uri: lang:EmitOutputEvent
+    is_a: RuntimeAction
+    description: 'Runtime verb (EmitEventAction / EmitSystemOutputAction): emits a
+      WorkoutEvent / live output statement persisted as an EventRecord.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-lang"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  FinalizeSummaries:
+    class_uri: lang:FinalizeSummaries
+    is_a: Activity
+    description: 'Engine verb (finalizeSummaries): folds Tier-2 EventRecords into
+      derived SummaryEvent rows at session completion.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+  ProjectEventToFacts:
+    class_uri: lang:ProjectEventToFacts
+    is_a: Activity
+    description: 'WQL/Engine verb (projectEventToFacts): flattens an EventRecord into
+      in-memory AnalyticsDataPoint facts for query evaluation.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-wql", "@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric Shake-Out Queue
+  MetricVocabulary:
+    class_uri: lang:MetricVocabulary
+    description: 'Container of the WQL metric vocabulary individuals. Aggregate/derived
+      metrics (pace, totalVolume, totalDistance, tis, sessionLoad) are computed by
+      WQL or Tier-2 analytics — never authored as raw observations.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric
+    attributes:
+      aggregates:
+        range: string
+        multivalued: true
+        description: Derived metric keys (mPace, mTotalVolume, mTotalDistance, mTis,
+          mSessionLoad).
+
+  LangDataset:
+    description: Tree-root dataset container for examples and curated data (LangDataset).
+    tree_root: true
+    attributes:
+      efforts:
+        range: Effort
+        multivalued: true
+        inlined_as_list: true
+      equipment:
+        range: Equipment
+        multivalued: true
+        inlined_as_list: true
+      observations:
+        range: MetricObservation
+        multivalued: true
+        inlined_as_list: true

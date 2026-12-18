@@ -1,0 +1,123 @@
+# Valid example: unified QA bridge (rescued from pre-collapse
+# ontology/examples/unified-qa-bridge.ttl, LinkML form). Wires one workflow to
+# its journey, host story test, storage suite, domain scenario suite, fixture
+# table suite, and the architecture components verified at each seam — plus a
+# run, issues with historical root causes, findings, and a dogfood mission.
+suites:
+  - suite_id: suite:storage-conformance
+    suite_label: "Storage Conformance Suite"
+    tier: T1
+    seam: T1b-storage
+    suite_path: packages/storage/tests/sql-check.ts
+  - suite_id: suite:domain-scenario
+    suite_label: "Domain Scenario Suite"
+    tier: T1
+    seam: T1c-domain
+    suite_path: packages/engine/tests
+  - suite_id: suite:fixture-table
+    suite_label: "Fixture Table Suite (WQL scenarios)"
+    tier: T1
+    seam: T1a-compute
+    suite_path: packages/wql/tests
+  - suite_id: story:results-page
+    suite_label: "SessionResultsPage stories"
+    tier: T2
+    seam: T2b-story
+    suite_path: apps/storybook/src/SessionResultsPage.stories.tsx
+    has_play_test: true
+    verifies_journey:
+      - qa:journey:RUN-01
+
+journeys:
+  - suite_id: journey:RUN-01
+    journey_id: RUN-01
+    journey_title: "Wall-clock session execution and results review"
+    tier: T3
+    seam: T3-journey
+    in_domain: runtime
+    spec_file: e2e/specs/runtime/wall-clock-and-fastclock-protocols.md
+    seed_noun:
+      - core:SessionRun
+      - core:SessionRecord
+      - app:Note
+    verifies_view:
+      - view:view:run
+      - view:view:sessionDetail
+    has_step:
+      - step_id: step-run-01-1
+        step_index: 1
+        has_beat: Seed
+        step_text: "Seed a workout note with a fixed 3-round AMRAP script."
+        seeds_class: [app:Note]
+      - step_id: step-run-01-2
+        step_index: 2
+        has_beat: Enter
+        step_text: "Open the live workout route for the seeded session."
+      - step_id: step-run-01-3
+        step_index: 3
+        has_beat: Sense
+        step_text: "Observe the wall clock mounts and TIMER_/CLOCK_ test ids render."
+      - step_id: step-run-01-4
+        step_index: 4
+        has_beat: Drive
+        step_text: "Advance rounds and emit output events through the runtime."
+      - step_id: step-run-01-5
+        step_index: 5
+        has_beat: Prove
+        step_text: "Prove SessionRecord totals and console cleanliness on the results page."
+
+runs:
+  - run_id: run-2026-12-18-preview
+    run_timestamp: "2026-12-18T21:30:00Z"
+    sha: c34213ac3
+    target_url: "https://preview.golos.casa/wod-wiki"
+    ran_journey: [qa:journey:RUN-01]
+
+issues:
+  - issue_id: ISSUE-042
+    issue_summary: "Summary totals missing after fast-clock run"
+    issue_severity: high
+    issue_status: open
+    issue_kind: defect
+    issue_category: Functional
+    verdict: reproduced
+    was_generated_by: qa:run-2026-12-18-preview
+    root_cause:
+      - code:file:packages/engine/src/finalize.ts
+    covered_by:
+      - qa:story:results-page
+    affects: runtime
+
+root_cause_entries:
+  - cause_target: code:file:packages/engine/src/finalize.ts
+    cause_rationale: "finalizeSummaries folds Tier-2 records only when clock mode is wall-clock."
+    cause_status: reproduced
+
+findings:
+  - finding_id: FIND-2026-118
+    finding_kind: latency
+    finding_severity: medium
+    finding_category: Performance
+    finding_text: "Results page first paint lags >500ms on sessions with >200 events."
+    observed_in_run: qa:run-2026-12-18-preview
+    triaged_as: qa:issue:ISSUE-042
+
+dogfood_missions:
+  - mission_id: mission-dogfood-2026-12
+    mission_label: "December dogfood: runtime + feeds"
+    mission_domains: [runtime, feeds]
+    mission_categories: [Functional, Performance, Console]
+    includes_test_plan: [qa:plan-2026-12]
+
+test_plans:
+  - plan_id: plan-2026-12
+    plan_label: "Release gate plan"
+    plans_journey: [qa:journey:RUN-01]
+    coverage_status: covered
+
+worker_results:
+  - result_id: worker-result-1
+    worker_id: qa-worker-01
+    executed_journey: [qa:journey:RUN-01]
+    recorded_finding: [qa:finding:FIND-2026-118]
+    result_verdict: reproduced

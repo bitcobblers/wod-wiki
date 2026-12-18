@@ -1,0 +1,756 @@
+id: https://wod.wiki/ontology/domain/app_wql
+name: app_wql
+title: 'WOD Wiki — App & WQL Domain: Notes, Pages, Taxonomy, Library, Queries'
+description: 'Authored content, placement and addressing, classification, the Library
+  surface (derived projections, collections, notebooks, feeds, configuration), and
+  the WQL read side. Includes the distributed-notes-v10 lazy-body feed cache/subscription
+  concepts. Rescued from pre-collapse ontology/app/*.ttl and ontology/wql/queries.ttl
+  at d9c4699f0.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  app: https://wod.wiki/ontology/app#
+default_prefix: app
+default_range: string
+imports:
+- linkml:types
+enums:
+  SegmentDataTypeEnum:
+    description: 'Content provider types written by the segment writer (wod, markdown,
+      frontmatter, h1-h6); the enum still admits legacy values (script, header, title,
+      youtube). A query/widget fence lives INSIDE a markdown segment — a presentation
+      suffix is not a new stored type.
+
+      '
+    in_subset:
+    - domain
+    permissible_values:
+      wod:
+        description: Whiteboard Language workout segment.
+      markdown:
+        description: Markdown prose segment.
+      frontmatter:
+        description: Frontmatter properties segment.
+      h1:
+        description: Level-1 heading.
+      h2:
+        description: Level-2 heading.
+      h3:
+        description: Level-3 heading.
+      h4:
+        description: Level-4 heading.
+      h5:
+        description: Level-5 heading.
+      h6:
+        description: Level-6 heading.
+      script:
+        description: Legacy script segment value.
+      header:
+        description: Legacy header segment value.
+      title:
+        description: Legacy title segment value.
+      youtube:
+        description: Legacy youtube segment value.
+  NoteKindEnum:
+    description: 'TAXONOMY RESOLUTION (#1026): closed presentation descriptor for
+      Note.type. Selects default presentation ONLY — never permission, placement,
+      or provenance. `note` is the presentation-only default; absent defaults to journal/note.
+
+      '
+    in_subset:
+    - domain
+    permissible_values:
+      journal:
+        description: Journal default presentation.
+      template:
+        description: Template presentation.
+      playground:
+        description: Playground scratch presentation.
+      collection:
+        description: Collection presentation.
+      dashboard:
+        description: Dashboard presentation.
+      page:
+        description: Page presentation.
+      note:
+        description: Plain note presentation (presentation-only default).
+  SeedOriginEnum:
+    description: Provenance of a Note's identity — bundled seed import or user authoring.
+    in_subset:
+    - domain
+    permissible_values:
+      seed:
+        description: Derived from the bundled corpus at import (ids from source paths).
+      user:
+        description: User-authored (UUID identity).
+  QuerySourceEnum:
+    description: 'WQL source heads — what population of facts or content a query starts
+      from. Shapes may pin a query to exactly one source.
+
+      '
+    in_subset:
+    - domain
+    permissible_values:
+      :segment:
+        description: Facts from segment events of recorded sessions.
+      :session:
+        description: Facts at session grain.
+      :journal:
+        description: Content population — journal notes.
+      find:block:
+        description: Block search over the BlockIndexRow projection.
+      :tag:
+        description: Tag-classified content population.
+      :note:
+        description: Note metadata/content search population.
+classes:
+  Note:
+    class_uri: app:Note
+    description: 'The owning unit of authored content: identity, routing, placement,
+      provenance. Content lives in its NoteSegments — not in a content field on the
+      note. Identity is a UUID for user notes; seed import derives ids from source
+      paths. Repo store: notes.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground", "@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0005", "0006", "0010"]'
+      glossary_term: Note
+    attributes:
+      note_id:
+        identifier: true
+        range: string
+        description: Durable note identity (UUID for user notes; source-path-derived
+          for seeds).
+      note_title:
+        range: string
+        description: Display name (repo Note.title).
+      note_kind:
+        range: NoteKindEnum
+        description: Closed presentation descriptor (repo Note.type); absent defaults
+          to journal/note.
+      domain_date:
+        range: datetime
+        description: 'Domain date of the content (e.g. workout date from frontmatter),
+          distinct from creation/import time and from the journal Page''s date.
+
+          '
+      seed_origin:
+        range: SeedOriginEnum
+        description: Whether this note was seed-imported or user-authored.
+      has_segment:
+        range: uriorcurie
+        multivalued: true
+        description: The ordered, versioned NoteSegments carrying this note's content.
+  NoteRevision:
+    class_uri: app:NoteRevision
+    description: 'Distributed-notes-v10 revision metadata for a feed-published note:
+      monotonically advancing version refs enabling lazy body hydration, changed-since-run
+      inspection, and offline indexed summaries on subscribers. Metadata travels in
+      notebook index pages; the heavy body stays behind and is fetched lazily.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-engine", "apps/playground"]'
+      governed_by_adrs: '["0005", "0010", "0011"]'
+      glossary_term: Note Provenance
+    attributes:
+      revision_ref:
+        identifier: true
+        range: string
+        description: Stable revision reference '${noteId}@vN'.
+      revision_version:
+        range: integer
+        minimum_value: 1
+        required: true
+        description: Monotonic version number of the note revision.
+      revision_indexed_summary:
+        range: string
+        multivalued: true
+        description: Indexed summary entries shipped with the revision metadata for
+          offline reading.
+      revision_body_fetched:
+        range: boolean
+        description: 'Lazy-body cache flag: true once the subscriber hydrated the
+          full body through the priority-lane lazy sync queue.
+
+          '
+  NoteSegment:
+    class_uri: app:NoteSegment
+    description: 'A versioned chunk of an owning note''s content (live vs historical
+      phase). Storage key is the PAIR (id, version): content changes create new incarnations,
+      superseded ones flagged isHistory. Repo store: segments.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: phase
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0010"]'
+      glossary_term: Note
+    attributes:
+      segment_id:
+        identifier: true
+        range: string
+        description: First half of the storage key [id, version].
+      segment_version:
+        range: integer
+        minimum_value: 1
+        required: true
+        description: Second half of the storage key; bumps on content change.
+      segment_data_type:
+        range: SegmentDataTypeEnum
+        required: true
+        description: The segment's stored content type.
+      segment_of:
+        range: uriorcurie
+        required: true
+        description: The owning Note.
+      position:
+        range: integer
+        minimum_value: 0
+        description: Ordinal within the parent note. Document order.
+      is_history:
+        range: boolean
+        description: True for superseded versions; exactly one live incarnation per
+          segment id.
+      raw_content:
+        range: string
+        description: 'Stored source fragment. Not byte-exact: delimiters are reconstructed
+          on read, so round-trip preserves semantics, not whitespace.
+
+          '
+      has_script_block:
+        range: uriorcurie
+        description: The structured ScriptBlock payload, present on 'wod' segments.
+  Page:
+    class_uri: app:Page
+    description: 'A grouping/address record for notes. Two flavors by address: a calendar
+      page (unique date YYYY-MM-DD, the journal-date route) or a custom page (unique
+      slug, the named route /p/:slug). Authored content lives strictly in Notes. Repo
+      store: page.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Notebook
+    attributes:
+      page_id:
+        identifier: true
+        range: string
+        description: Durable page identity.
+      page_date:
+        range: string
+        pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+        description: YYYY-MM-DD
+      page_slug:
+        range: string
+        pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+        description: Named route for a custom page; unique when present. Slugs route
+          to PAGES, not notes.
+      page_title:
+        range: string
+        description: Display name.
+  PageNote:
+    class_uri: app:PageNote
+    description: 'The canonical many-to-many placement junction between Page and Note
+      (store: page_notes). Unique on (pageId, noteId): a note is placed on a page
+      at most once, and may be placed on many pages. Replaces synthetic note merging
+      on multi-note calendar pages.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Notebook
+    attributes:
+      placement_key:
+        identifier: true
+        range: string
+        description: Unique junction id over (pageId, noteId).
+      placement_page:
+        range: uriorcurie
+        required: true
+        description: The Page of this placement (repo PageNote.pageId).
+      placement_note:
+        range: uriorcurie
+        required: true
+        description: The Note of this placement (repo PageNote.noteId).
+      position:
+        range: integer
+        minimum_value: 0
+        description: Placement ordering within the page.
+  Tag:
+    class_uri: app:Tag
+    description: 'A normalized classification concept attached to notes through NoteTag.
+      Label is unique. Tags classify notes for discovery — nothing more: tagging a
+      note ''effort'' does not make it an Effort. Repo store: tags.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground", "@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Tag
+    attributes:
+      tag_id:
+        identifier: true
+        range: string
+        description: Durable tag identity.
+      tag_label:
+        range: string
+        required: true
+        description: Unique display label (repo Tag.label).
+      has_tag_type:
+        range: uriorcurie
+        description: 'The TagType dimension of this tag — in storage a STRING matching
+          a TagType name, resolved to the record.
+
+          '
+  TagType:
+    class_uri: app:TagType
+    description: 'A dynamic classification DIMENSION for tags (category, type, equipment,
+      discipline...), defined at runtime and managed in Settings. Frontmatter properties
+      matching a registered tag type name participate in typeahead, on-the-fly tag
+      creation, and bidirectional sync. Repo store: tag_types. Canonical alias TagCategory.
+
+      '
+    in_subset:
+    - domain
+    aliases:
+    - TagCategory
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground", "@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Tag Category
+    attributes:
+      tag_type_name:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Normalized identifier slug (unique), e.g. 'equipment'. Distinct
+          from the human label.
+      tag_type_label:
+        range: string
+        required: true
+        description: Human-readable display label, e.g. 'Equipment'.
+  NoteTag:
+    class_uri: app:NoteTag
+    description: 'The normalized many-to-many junction between Note and Tag (store:
+      note_tags). Records classification only — not query membership, source authority,
+      or a supertype relationship. Targets the concrete owning note id.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Tag
+    attributes:
+      note_tag_key:
+        identifier: true
+        range: string
+        description: Unique junction id over (noteId, tagId).
+      note_tag_note:
+        range: uriorcurie
+        required: true
+        description: The classified Note (repo NoteTag.noteId).
+      note_tag_tag:
+        range: uriorcurie
+        required: true
+        description: The classifying Tag (repo NoteTag.tagId).
+  Attachment:
+    class_uri: app:Attachment
+    description: 'A binary or external artifact attached to a note or event record,
+      carrying its own timeSpan like other recorded rows.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note
+    attributes:
+      attachment_id:
+        identifier: true
+        range: string
+        description: Durable attachment identity.
+      about_note:
+        range: uriorcurie
+        description: The owning Note (repo noteId).
+      span_start:
+        range: datetime
+        description: Start of the attachment's timeSpan (repo epoch ms).
+      span_end:
+        range: datetime
+        description: End of the attachment's timeSpan.
+  BlockIndexRow:
+    class_uri: app:BlockIndexRow
+    description: 'A DERIVED content-search projection (one row per live NoteSegment
+      for user notes) backing WQL find:block and Library deep links. Query data, never
+      an authoring source; rebuildable from the owning note. Repo store: block_index.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/playground", "@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note
+    attributes:
+      row_id:
+        identifier: true
+        range: string
+        description: Stable row identity.
+      projects_note:
+        range: uriorcurie
+        description: The owning note for user rebuilds; a source locator for corpus
+          projections.
+      projects_segment:
+        range: uriorcurie
+        description: The (segmentId, segmentVersion) source this row projects.
+      block_content_id:
+        range: string
+        description: Content-comparison key for cross-workout joins.
+      is_static:
+        range: boolean
+        description: True for bundled corpus projections (blocks carry a sourceId
+          path instead of stored-note identity).
+  Collection:
+    class_uri: app:Collection
+    description: 'A grouping of named items from the bundled seed corpus (markdown/collections/{dir}/).
+      NOT a database row: derived at read from the corpus snapshot. Identity is the
+      directory name (''crossfit-girls'').
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Notebook
+    attributes:
+      collection_id:
+        identifier: true
+        range: string
+        description: Directory-name identity ('crossfit-girls').
+      collection_name:
+        range: string
+        description: Humanized directory name ('crossfit-girls' -> 'Crossfit Girls').
+      has_collection_item:
+        range: uriorcurie
+        multivalued: true
+        description: 'Membership by file location in the corpus, materialized on seed
+          import as notes whose catalog names this collection. Distinct from query-composed
+          collection PAGES.
+
+          '
+  StaticCollection:
+    class_uri: app:StaticCollection
+    is_a: Collection
+    description: 'TAXONOMY RESOLUTION (#1031): a seed/corpus collection whose membership
+      is determined by directory location and materialized via has_collection_item.
+      Disjoint from QueryCollectionPage.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Notebook
+  QueryCollectionPage:
+    class_uri: app:QueryCollectionPage
+    is_a: Page
+    description: 'TAXONOMY RESOLUTION (#1031): a dynamic collection page backed by
+      a WQL query (backed_by_query). Membership is computed at read time and NEVER
+      materialized into NoteTag or has_collection_item.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: role
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Notebook
+    attributes:
+      backed_by_query:
+        range: uriorcurie
+        required: true
+        description: The WQLQuery computing dynamic membership for this page.
+  Notebook:
+    class_uri: app:Notebook
+    description: 'A named, publishable or private grouping of Notes via many-to-many
+      NotebookLinks (private ''notebook/journal'', read-only ''notebook/defaults'',
+      private ''notebook/custom'', or user-created). See ADR 0006 / 0010.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground", "@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0006", "0010", "0011"]'
+      glossary_term: Notebook
+    attributes:
+      notebook_slug:
+        identifier: true
+        range: string
+        pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+        description: Canonical notebook slug ('journal', 'defaults', 'custom', user
+          slugs).
+      notebook_label:
+        range: string
+        description: Display label.
+  Feed:
+    class_uri: app:Feed
+    description: 'A subscribed or published distribution stream delivering read-only
+      Seed Notes and Notebook chunks across peers (ADR 0001 / 0002 / 0005). Metadata-first
+      sync ships revisions and indexed summaries; bodies hydrate lazily through the
+      priority-lane queue.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-engine", "apps/playground"]'
+      governed_by_adrs: '["0001", "0002", "0005", "0011"]'
+      glossary_term: Feed
+    attributes:
+      feed_id:
+        identifier: true
+        range: string
+        description: Durable feed identity (source URL hash or publisher id).
+      feed_url:
+        range: string
+        description: The distribution source URL.
+      feed_head_version:
+        range: integer
+        minimum_value: 1
+        description: Latest manifest version seen from the feed head.
+  Configuration:
+    class_uri: app:Configuration
+    description: 'The opaque key-value store (repo store: ''meta''): seed-import checkpoints
+      and app-level state. Values are schema-level unknown BY DESIGN — readers cast.
+      Type source: apps/playground/src/services/db/IndexedDBService.ts.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: mode
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Note Provenance
+    attributes:
+      config_key:
+        identifier: true
+        range: string
+        description: The key path; one row per key (repo Configuration.key).
+  WQLQuery:
+    class_uri: app:WQLQuery
+    description: 'One query document: a source head, a pipeline of transforms, and
+      a presentation. Authored inside a note''s markdown segment as a query fence;
+      the definition is scoped to that document and never a stored row of its own.
+      Canonical alias Query.
+
+      '
+    in_subset:
+    - domain
+    aliases:
+    - Query
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Dashboard Widget
+    attributes:
+      query_id:
+        identifier: true
+        range: string
+        description: Stable query identity within its document.
+      query_source:
+        range: QuerySourceEnum
+        required: true
+        description: The query's source head — exactly one.
+      queries_metric:
+        range: uriorcurie
+        multivalued: true
+        description: The metric(s) this query aggregates.
+  AnalyticsDataPoint:
+    class_uri: app:AnalyticsDataPoint
+    description: 'An in-memory query FACT projected from one EventRecord for one numeric
+      metric (projectEventToFacts). Filters, buckets, rollups and cross-workout joins
+      run over these — computed, never stored. Joins are relational: to the session,
+      through the note to pages, and by blockContentId to the same workout across
+      notes and days.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric Shake-Out Queue
+    attributes:
+      fact_key:
+        identifier: true
+        range: string
+        description: Stable fact identity within a query evaluation.
+      projected_from:
+        range: uriorcurie
+        description: The EventRecord this fact was flattened from. Projection is lossy
+          by design.
+      fact_value:
+        range: decimal
+        required: true
+        description: The numeric value of the projected metric on this fact.
+  Dashboard:
+    class_uri: app:Dashboard
+    description: 'A composed presentation over query results (packages/wql dashboard
+      model), configured by a dashboard note. A composition of widgets — not a storage
+      kind of its own.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql", "apps/playground"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Dashboard Widget
+    attributes:
+      dashboard_id:
+        identifier: true
+        range: string
+        description: Durable dashboard identity.
+      dashboard_title:
+        range: string
+        description: Display name of the dashboard.
+      has_widget:
+        range: uriorcurie
+        multivalued: true
+        description: The widgets composing this dashboard.
+  DashboardWidget:
+    class_uri: app:DashboardWidget
+    description: 'One widget on a dashboard, presenting one query''s results in one
+      form. Identical widgets over different queries keep distinct edit targets —
+      the query definition stays in its own document.
+
+      '
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Dashboard Widget
+    attributes:
+      widget_id:
+        identifier: true
+        range: string
+        description: Durable widget identity.
+      presents_query:
+        range: uriorcurie
+        required: true
+        description: The query whose results this widget presents.
+      widget_type:
+        range: string
+        description: 'Presentation variant (table, list, value, timeseries, bar, donut,
+          and further chart kinds) — not a new stored segment kind.
+
+          '
+
+  AppDataset:
+    description: Tree-root dataset container for examples and curated data (AppDataset).
+    tree_root: true
+    attributes:
+      notes:
+        range: Note
+        multivalued: true
+        inlined_as_list: true
+      note_segments:
+        range: NoteSegment
+        multivalued: true
+        inlined_as_list: true
+      note_revisions:
+        range: NoteRevision
+        multivalued: true
+        inlined_as_list: true
+      segments:
+        range: NoteSegment
+        multivalued: true
+        inlined_as_list: true
+      pages:
+        range: Page
+        multivalued: true
+        inlined_as_list: true
+      page_notes:
+        range: PageNote
+        multivalued: true
+        inlined_as_list: true
+      tags:
+        range: Tag
+        multivalued: true
+        inlined_as_list: true
+      tag_types:
+        range: TagType
+        multivalued: true
+        inlined_as_list: true
+      note_tags:
+        range: NoteTag
+        multivalued: true
+        inlined_as_list: true
+      collections:
+        range: Collection
+        multivalued: true
+        inlined_as_list: true
+      notebooks:
+        range: Notebook
+        multivalued: true
+        inlined_as_list: true
+      feeds:
+        range: Feed
+        multivalued: true
+        inlined_as_list: true
+      configurations:
+        range: Configuration
+        multivalued: true
+        inlined_as_list: true
+      queries:
+        range: WQLQuery
+        multivalued: true
+        inlined_as_list: true
+      dashboards:
+        range: Dashboard
+        multivalued: true
+        inlined_as_list: true
