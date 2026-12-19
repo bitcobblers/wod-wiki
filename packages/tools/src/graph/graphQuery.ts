@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 export type GraphLayer =
@@ -229,6 +230,18 @@ function emptyByLayer(): Record<GraphLayer, number> {
   };
 }
 
+function emptyNodeBuckets(): Record<GraphLayer, GraphNode[]> {
+  return {
+    patterns: [],
+    workflow: [],
+    domain: [],
+    view: [],
+    qa: [],
+    architecture: [],
+    code: [],
+  };
+}
+
 /** Normalize a loaded (possibly legacy 2.0) index to the canonical 7-layer spine. */
 export function normalizeGraphIndex(raw: GraphIndex): GraphIndex {
   const nodes = raw.nodes.map((n) => {
@@ -368,8 +381,8 @@ export function buildGraphIndexFromSources(cwd: string = process.cwd()): {
 
   let yamlParse: ((text: string) => Record<string, unknown>) | null = null;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const yamlMod = require('yaml') as { parse: (t: string) => Record<string, unknown> };
+    const nodeRequire = createRequire(import.meta.url);
+    const yamlMod = nodeRequire('yaml') as { parse: (t: string) => Record<string, unknown> };
     yamlParse = (t: string) => yamlMod.parse(t) as Record<string, unknown>;
   } catch {
     warnings.push('yaml package unavailable; schema class discovery skipped');
@@ -385,7 +398,7 @@ export function buildGraphIndexFromSources(cwd: string = process.cwd()): {
 
   if (yamlParse) {
     for (const file of schemaFiles) {
-      let doc: Record<string, unknown> | null = null;
+      let doc: Record<string, unknown> | null;
       try {
         doc = yamlParse(fs.readFileSync(file, 'utf8'));
       } catch (err) {
@@ -793,7 +806,7 @@ export function computeImpact(
     }
   }
 
-  const impactedByLayer = emptyByLayer();
+  const impactedByLayer = emptyNodeBuckets();
 
   for (const n of impactedMap.values()) {
     impactedByLayer[n.level].push(n);

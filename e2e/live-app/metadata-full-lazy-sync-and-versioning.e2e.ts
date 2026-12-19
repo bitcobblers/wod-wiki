@@ -14,6 +14,7 @@ import {
 } from '../../packages/engine/src/seed/contract';
 import { compileSeedRow, seedNoteIdSync } from '../../packages/tools/src/seedbuild/compiler';
 import { expect, test, TEST_IDS } from '../fixtures/playgroundActor';
+import { isIgnoredSpa404ConsoleMessage } from '../utils/console-filters';
 import { getSessions } from '../utils/sessionsDb';
 
 const HIDDEN_SYSTEM_NOTEBOOKS = [
@@ -700,9 +701,10 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     const postOfflineConsoleErrors: string[] = [];
     page.on('pageerror', (err) => postOfflinePageErrors.push(err.message));
     page.on('console', (msg) => {
-      if (msg.type() === 'error' && !msg.text().includes('ERR_INTERNET_DISCONNECTED')) {
-        postOfflineConsoleErrors.push(msg.text());
-      }
+      if (msg.type() !== 'error') return;
+      if (msg.text().includes('ERR_INTERNET_DISCONNECTED')) return;
+      if (isIgnoredSpa404ConsoleMessage(msg.text(), msg.location()?.url)) return;
+      postOfflineConsoleErrors.push(msg.text());
     });
 
     // 1. Open Note B offline at 375x812 mobile -> verify OfflineIndexedSummaryCard + Retry + Queue Sync
