@@ -299,31 +299,80 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
                 await new Promise<void>((resolve, reject) => {
                   const tx = db.transaction(storeNames, 'readwrite');
-                  for (const nb of payload.notebooksToWrite) tx.objectStore('notes').put(nb);
-                  for (const note of payload.world.notes) tx.objectStore('notes').put(note);
-                  for (const rev of payload.world.revisions) tx.objectStore('block_revisions').put(rev);
-                  for (const row of payload.world.blockIndex) tx.objectStore('block_index').put(row);
-                  for (const row of payload.world.blockEfforts) tx.objectStore('block_efforts').put(row);
-                  if (db.objectStoreNames.contains('block_equipment')) {
-                    for (const row of payload.world.blockEquipment) tx.objectStore('block_equipment').put(row);
-                  }
-                  for (const tag of payload.world.tags) tx.objectStore('tags').put(tag);
-                  for (const nt of payload.world.noteTags) tx.objectStore('note_tags').put(nt);
-                  if (db.objectStoreNames.contains('notebook_links')) {
-                    for (const link of payload.world.notebookLinks) tx.objectStore('notebook_links').put(link);
-                  }
-                  if (db.objectStoreNames.contains('property_overrides')) {
-                    for (const ov of payload.world.propertyOverrides) tx.objectStore('property_overrides').put(ov);
-                  }
-                  for (const eff of payload.bundledEfforts) tx.objectStore('efforts').put(eff);
-                  for (const eq of payload.bundledEquipment) tx.objectStore('equipment').put(eq);
-                  for (const pg of payload.world.pages) tx.objectStore('page').put(pg);
-                  for (const pn of payload.world.pageNotes) tx.objectStore('page_notes').put(pn);
-                  for (const sess of payload.world.sessions) tx.objectStore('sessions').put(sess);
-                  for (const ev of payload.world.events) tx.objectStore('events').put(ev);
+                  const txError = (ev: Event): unknown =>
+                    tx.error ?? ((ev.target as IDBRequest | null)?.error ?? new Error('IndexedDB transaction failed'));
                   tx.oncomplete = () => resolve();
-                  tx.onerror = () => reject(tx.error);
-                  tx.onabort = () => reject(tx.error);
+                  tx.onerror = (ev) => reject(txError(ev));
+                  tx.onabort = (ev) => reject(txError(ev));
+
+                  const getKey = (req: IDBRequest<IDBValidKey | undefined>): Promise<IDBValidKey | undefined> =>
+                    new Promise((res) => {
+                      req.onsuccess = () => res(req.result);
+                      req.onerror = (ev) => { ev.preventDefault(); res(undefined); };
+                    });
+
+                  /** Drop rows that would violate a unique secondary index before `.put`. */
+                  const putUniqueSafe = async <T extends { id: IDBValidKey }>(storeName: string, row: T): Promise<void> => {
+                    const store = tx.objectStore(storeName);
+                    const fields = row as unknown as Record<string, unknown>;
+                    const conflicts: Array<[string, IDBValidKey]> = [];
+                    if (storeName === 'page') {
+                      if (fields.date !== undefined) conflicts.push(['by-date', fields.date as string]);
+                      if (fields.slug !== undefined) conflicts.push(['by-slug', fields.slug as string]);
+                    } else if (storeName === 'page_notes') {
+                      conflicts.push(['by-page-note', [fields.pageId as string, fields.noteId as string]]);
+                    } else if (storeName === 'tags') {
+                      conflicts.push(['by-label', fields.label as string]);
+                    } else if (storeName === 'note_tags') {
+                      conflicts.push(['by-note-tag', [fields.noteId as string, fields.tagId as string]]);
+                    } else if (storeName === 'notebook_links') {
+                      conflicts.push(['by-notebook-target', [fields.notebookId as string, fields.targetKind as string, fields.targetId as string]]);
+                    }
+                    for (const [indexName, key] of conflicts) {
+                      const existingKey = await getKey(store.index(indexName).getKey(key));
+                      if (existingKey === undefined || existingKey === row.id) continue;
+                      if (storeName === 'page' && tx.objectStoreNames.contains('page_notes')) {
+                        // Remap the existing page's page_notes onto the incoming page id.
+                        const links = await new Promise<{ id: string }[]>((res) => {
+                          const req = tx.objectStore('page_notes').index('by-page').getAll(existingKey);
+                          req.onsuccess = () => res(req.result);
+                          req.onerror = (ev) => { ev.preventDefault(); res([]); };
+                        });
+                        for (const link of links) {
+                          tx.objectStore('page_notes').delete(link.id);
+                          tx.objectStore('page_notes').put({ ...link, pageId: row.id as string });
+                        }
+                      }
+                      store.delete(existingKey);
+                    }
+                    store.put(row);
+                  };
+
+                  const seedRows = async (): Promise<void> => {
+                    for (const nb of payload.notebooksToWrite) tx.objectStore('notes').put(nb);
+                    for (const note of payload.world.notes) tx.objectStore('notes').put(note);
+                    for (const rev of payload.world.revisions) tx.objectStore('block_revisions').put(rev);
+                    for (const row of payload.world.blockIndex) tx.objectStore('block_index').put(row);
+                    for (const row of payload.world.blockEfforts) tx.objectStore('block_efforts').put(row);
+                    if (db.objectStoreNames.contains('block_equipment')) {
+                      for (const row of payload.world.blockEquipment) tx.objectStore('block_equipment').put(row);
+                    }
+                    for (const tag of payload.world.tags) await putUniqueSafe('tags', tag);
+                    for (const nt of payload.world.noteTags) await putUniqueSafe('note_tags', nt);
+                    if (db.objectStoreNames.contains('notebook_links')) {
+                      for (const link of payload.world.notebookLinks) await putUniqueSafe('notebook_links', link);
+                    }
+                    if (db.objectStoreNames.contains('property_overrides')) {
+                      for (const ov of payload.world.propertyOverrides) tx.objectStore('property_overrides').put(ov);
+                    }
+                    for (const eff of payload.bundledEfforts) tx.objectStore('efforts').put(eff);
+                    for (const eq of payload.bundledEquipment) tx.objectStore('equipment').put(eq);
+                    for (const pg of payload.world.pages) await putUniqueSafe('page', pg);
+                    for (const pn of payload.world.pageNotes) await putUniqueSafe('page_notes', pn);
+                    for (const sess of payload.world.sessions) tx.objectStore('sessions').put(sess);
+                    for (const ev of payload.world.events) tx.objectStore('events').put(ev);
+                  };
+                  void seedRows();
                 });
                 const bc = new BroadcastChannel('wodwiki.seed');
                 bc.postMessage({ type: 'seed-imported', sourceId: 'test-actor' });
@@ -389,7 +438,8 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
                     public: pub,
                   });
                   tx.oncomplete = () => resolve();
-                  tx.onerror = () => reject(tx.error);
+                  tx.onerror = (ev) =>
+                    reject(tx.error ?? ((ev.target as IDBRequest | null)?.error ?? new Error('IndexedDB transaction failed')));
                 });
               } finally {
                 db.close();

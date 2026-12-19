@@ -123,7 +123,7 @@ describe('7-layer spine normalization & legacy aliases', () => {
     const traced = traceNode(index, 'domain:SessionRun', { hops: 6 });
     expect(traced).not.toBeNull();
     expect(new Set(traced!.nodes.map((n) => n.level))).toEqual(
-      new Set(['patterns', 'workflow', 'domain', 'view', 'qa', 'architecture']),
+      new Set(['patterns', 'workflow', 'domain', 'view', 'qa', 'architecture', 'code']),
     );
     const filtered = traceNode(index, 'domain:SessionRun', { hops: 6, levels: ['idea', 'test'] });
     expect(filtered!.nodes.every((n) => n.level === 'domain' || n.level === 'qa')).toBe(true);
@@ -225,6 +225,10 @@ function buildSevenLayerSample(): { index: GraphIndex } {
     { source: 'workflow:daily-note-authoring', predicate: 'verifiedBy', target: 'qa:journey:JRN-02' },
     { source: 'workflow:daily-note-authoring', predicate: 'deliveredOnSurface', target: 'arch:surface:playground-spa' },
     { source: 'domain:SessionRun', predicate: 'implementedBy', target: 'code:mod:packages/storage/src/index.ts' },
+    { source: 'workflow:daily-note-authoring', predicate: 'usesIdea', target: 'domain:SessionRun' },
+    { source: 'qa:suite:storage-conformance', predicate: 'verifiesIdea', target: 'domain:SessionRun' },
+    { source: 'arch:package:storage', predicate: 'ownsDomainClass', target: 'domain:SessionRun' },
+    { source: 'arch:package:storage', predicate: 'exposes', target: 'code:mod:packages/storage/src/index.ts' },
     { source: 'qa:journey:JRN-02', predicate: 'verifiesView', target: 'view:view:day' },
     { source: 'qa:suite:storage-conformance', predicate: 'coversCode', target: 'arch:package:storage' },
     { source: 'arch:package:storage', predicate: 'ownsDomainClass', target: 'domain:SessionRecord' },

@@ -392,11 +392,11 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
           createdAt: now,
         },
       ],
-      pages: [{ id: `page-${today}`, date: today, createdAt: now }],
+      pages: [{ id: `page/${today}`, date: today, createdAt: now }],
       pageNotes: [
         {
-          id: `page-${today}:${localTimeId}`,
-          pageId: `page-${today}`,
+          id: `page/${today}:${localTimeId}`,
+          pageId: `page/${today}`,
           noteId: localTimeId,
           position: 0,
           createdAt: now,

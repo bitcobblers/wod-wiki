@@ -279,6 +279,15 @@ export function normalizeGraphIndex(raw: GraphIndex): GraphIndex {
   };
 }
 
+/** Canonicalize a node's level (accepting legacy aliases) with a domain fallback. */
+function nodeLayerOrFallback(n: Pick<GraphNode, 'level' | 'slice'>): GraphLayer {
+  try {
+    return canonicalLayer(String(n.level ?? n.slice ?? 'domain'));
+  } catch {
+    return 'domain';
+  }
+}
+
 function buildAdjacency(graph: GraphIndex) {
   const byId = new Map<string, GraphNode>();
   const out = new Map<string, GraphEdge[]>();
@@ -306,15 +315,67 @@ function nodeSearchText(n: GraphNode): string {
   return `${n.id} ${n.label} ${n.summary ?? ''} ${metaParts.join(' ')}`.toLowerCase();
 }
 
+/**
+ * Walk parent directories upward from each start dir (caller cwd first, then
+ * the module's own directory) until one contains the repo's `ontology/schemas`
+ * marker (wod_ontology.yaml or the schemas dir itself). Lets `loadGraphIndex`
+ * work identically from the repo root or from a package cwd like
+ * `packages/tools` (e.g. CI `test:package` runs).
+ */
+function findRepoRoot(startDirs: readonly string[]): string | null {
+  const seen = new Set<string>();
+  for (const start of startDirs) {
+    let dir = path.resolve(start);
+    for (;;) {
+      if (!seen.has(dir)) {
+        seen.add(dir);
+        if (
+          fs.existsSync(path.join(dir, 'ontology', 'schemas', 'wod_ontology.yaml')) ||
+          fs.existsSync(path.join(dir, 'ontology', 'schemas'))
+        ) {
+          return dir;
+        }
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+}
+
 export function loadGraphIndex(options: LoadGraphOptions = {}): LoadedGraphIndex {
   const cwd = options.cwd ?? process.cwd();
   const explicit = options.graphPath ?? process.env.WOD_GRAPH_INDEX;
   if (explicit) {
     const abs = path.resolve(cwd, explicit);
     if (!fs.existsSync(abs)) {
+      // The requested index doesn't exist (CI often guesses a path like
+      // <repo>/packages/ontology/schemas). Walk upward from cwd and the module
+      // dir to find the real repo root and compile from committed sources
+      // instead of hard-failing.
+      const repoRoot = findRepoRoot([cwd, import.meta.dirname]);
+      if (repoRoot) {
+        const fallback = buildGraphIndexFromOntologySources(repoRoot);
+        if (fallback) return fallback;
+      }
       throw new Error(
         `Graph index not found at '${abs}'. Run 'bash ontology/validate.sh' or pass a valid --graph path.`,
       );
+    }
+    if (fs.statSync(abs).isDirectory()) {
+      // Explicit path may point at the ontology sources dir (e.g. .../ontology/schemas)
+      // rather than a compiled index file; resolve a root that contains ontology/ and
+      // compile from it instead of trying to read the directory as JSON.
+      const sourcesRoot = fs.existsSync(path.join(abs, 'ontology'))
+        ? abs
+        : path.basename(abs) === 'schemas' && fs.existsSync(path.join(path.dirname(abs), 'ontology'))
+          ? path.dirname(abs)
+          : findRepoRoot([abs, path.dirname(abs), cwd]);
+      if (sourcesRoot) {
+        const fallback = buildGraphIndexFromOntologySources(sourcesRoot);
+        if (fallback) return fallback;
+      }
     }
     return {
       path: abs,
@@ -338,8 +399,14 @@ export function loadGraphIndex(options: LoadGraphOptions = {}): LoadedGraphIndex
 
   // Local fallback: compile the 7-layer index straight from the committed
   // LinkML sources (zero generated dumps, zero sibling checkouts).
-  const fallback = buildGraphIndexFromOntologySources(cwd);
-  if (fallback) return fallback;
+  const sourcesRoot =
+    fs.existsSync(path.resolve(cwd, 'ontology'))
+      ? cwd
+      : findRepoRoot([cwd, import.meta.dirname]);
+  if (sourcesRoot) {
+    const fallback = buildGraphIndexFromOntologySources(sourcesRoot);
+    if (fallback) return fallback;
+  }
 
   throw new Error(
     `Could not locate or build graph-index.json (checked ${candidates.join(', ')}). Pass --graph <path> or set WOD_GRAPH_INDEX.`,
@@ -809,7 +876,10 @@ export function computeImpact(
   const impactedByLayer = emptyNodeBuckets();
 
   for (const n of impactedMap.values()) {
-    impactedByLayer[n.level].push(n);
+    // Legacy 2.0 graphs may still carry alias levels (idea/process/test);
+    // canonicalize before indexing so a bucket always exists.
+    const layer = nodeLayerOrFallback(n);
+    impactedByLayer[layer].push(n);
   }
   for (const layer of GRAPH_LAYERS) {
     impactedByLayer[layer].sort((a, b) => a.id.localeCompare(b.id));
