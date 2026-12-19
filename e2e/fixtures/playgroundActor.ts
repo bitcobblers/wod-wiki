@@ -31,6 +31,7 @@ import { EffortsPage } from '../pages/EffortsPage';
 import { WallClockPage } from '../pages/WallClockPage';
 import { currentDocument, replaceDocument } from '../utils/noteEditor';
 import { installFastClock } from '../utils/fastClock';
+import { isIgnoredSpa404ConsoleMessage } from '../utils/console-filters';
 
 export interface SeedWorldResult {
   world: DomainWorld;
@@ -181,21 +182,10 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     let pageErrorsAllowed = false;
-    const allowSpa404 = process.env.E2E_ALLOW_SPA_404 === '1';
-
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('console', (msg) => {
       if (msg.type() !== 'error') return;
-      if (allowSpa404 && msg.text() === 'Failed to load resource: the server responded with a status of 404 ()') {
-        const locUrl = msg.location()?.url ?? '';
-        try {
-          const pathname = new URL(locUrl).pathname;
-          const looksLikeStaticAsset = /\.(?:js|mjs|cjs|css|json|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|wasm|md|map)$/i.test(pathname);
-          if (!looksLikeStaticAsset) return;
-        } catch {
-          // If URL isn't parseable, fall through and record console error
-        }
-      }
+      if (isIgnoredSpa404ConsoleMessage(msg.text(), msg.location()?.url)) return;
       consoleErrors.push(msg.text());
     });
 
@@ -210,7 +200,7 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
         const specText = readFileSync(specMatch[1], 'utf8').slice(0, 1024);
         const idMatch = specText.match(/^#\s+([A-Z]+-\d+)\s+[—-]/m);
         if (idMatch) {
-          const targetBase = process.env.TARGET_URL || testInfo.project.use.baseURL || 'https://wod.wiki';
+          const targetBase = process.env.TARGET_URL || testInfo.project.use.baseURL || 'https://main.preview.wod.wiki';
           let ontologyBase = 'https://wod.wiki/ontology';
           const previewMatch = targetBase.match(/^https?:\/\/([a-z0-9-]+)\.preview\.wod\.wiki/i);
           if (previewMatch) ontologyBase = `https://${previewMatch[1]}.preview.wod.wiki/ontology`;

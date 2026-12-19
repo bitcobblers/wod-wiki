@@ -634,7 +634,13 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
       (window as unknown as { __blinkNativeStats?: typeof stats }).__blinkNativeStats = stats;
 
       class RegisteredToolDeprecated {
-        readonly #execute: NativeToolDef['execute'];
+        // NOTE: no ES #private fields here — Playwright's TS/Babel transform
+        // compiles them into module-scoped helpers (_classPrivateFieldInitSpec)
+        // that live OUTSIDE the serialized addInitScript body and crash in the
+        // browser with a ReferenceError. Plain properties keep the closure
+        // 100% self-contained.
+        /** @internal */
+        _execute: NativeToolDef['execute'];
         readonly name: string;
         readonly title?: string;
         readonly description: string;
@@ -644,7 +650,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
         readonly window: Window;
 
         constructor(def: NativeToolDef) {
-          this.#execute = def.execute;
+          this._execute = def.execute;
           this.name = def.name;
           if (def.title !== undefined) this.title = def.title;
           this.description = def.description ?? '';
@@ -662,25 +668,25 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
           // (`client === undefined`), which crashes @mcp-b/global's `t.signal` read unless
           // patchNativeModelContextHost wraps native registerTool.
           stats.oneArgExecutions += 1;
-          return this.#execute(args);
+          return this._execute(args);
         }
       }
 
       class BlinkNativeModelContext extends EventTarget {
-        readonly #tools = new Map<string, RegisteredToolDeprecated>();
+        _tools = new Map<string, RegisteredToolDeprecated>();
 
         async registerTool(
           def: NativeToolDef,
           options?: { signal?: AbortSignal },
         ): Promise<void> {
           const entry = new RegisteredToolDeprecated(def);
-          this.#tools.set(def.name, entry);
+          this._tools.set(def.name, entry);
           if (options?.signal) {
             options.signal.addEventListener(
               'abort',
               () => {
-                if (this.#tools.get(def.name) === entry) {
-                  this.#tools.delete(def.name);
+                if (this._tools.get(def.name) === entry) {
+                  this._tools.delete(def.name);
                   this.dispatchEvent(new Event('toolchange'));
                 }
               },
@@ -691,7 +697,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
         }
 
         async getTools(): Promise<RegisteredToolDeprecated[]> {
-          return Array.from(this.#tools.values());
+          return Array.from(this._tools.values());
         }
 
         async executeTool(...args: unknown[]): Promise<string> {

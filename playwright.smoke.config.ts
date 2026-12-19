@@ -5,7 +5,7 @@ import { appBaseURL } from './e2e/utils/url-helpers';
  * Playwright configuration for smoketests.
  *
  * Targets the deployed playground app only:
- *  - CI:  https://wod.wiki. No local servers are started.
+ *  - CI:  https://main.preview.wod.wiki. No local servers are started.
  *  - Local: the Vite dev app, started automatically (existing instances reused).
  *  - E2E_APP_URL overrides the target explicitly.
  *

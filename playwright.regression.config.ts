@@ -22,7 +22,7 @@ loadDotenv({ path: resolve(import.meta.dirname, '.env.local'), override: true })
  * Targets the deployed playground app only:
  *  - E2E_APP_URL set     → remote deployed artifact. No local server started.
  *  - E2E_TARGET=preview  → serve `apps/playground/dist` via `vite preview` on 4173.
- *  - CI (no E2E_APP_URL) → https://wod.wiki. No local server started.
+ *  - CI (no E2E_APP_URL) → https://main.preview.wod.wiki. No local server started.
  *  - unset               → Vite dev server on 5173 (local development).
  *
  * Run with: bun x playwright test --config playwright.regression.config.ts
