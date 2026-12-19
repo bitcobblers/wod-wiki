@@ -1,0 +1,399 @@
+id: https://wod.wiki/ontology/architecture
+name: architecture
+title: WOD Wiki — Architecture & Code Layers
+description: 'Monorepo packages, subpath isolation boundaries, host surfaces, storage
+  adapters, and Architecture Decision Records (architecture layer), plus the SCIP-style
+  code entities (code layer): source files, symbols, UI test-id contracts, routes,
+  WebMCP tools, and Storybook stories. Rescued from pre-collapse ontology/architecture/architecture.ttl
+  and ontology/code/code-schema.ttl at d9c4699f0.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  arch: https://wod.wiki/ontology/architecture#
+  code: https://wod.wiki/ontology/code#
+default_prefix: arch
+default_range: string
+imports:
+- linkml:types
+enums:
+  RuntimeEnvironmentEnum:
+    description: Target runtime isolation guarantee of a SubpathBoundary.
+    in_subset:
+    - architecture
+    permissible_values:
+      headless:
+        description: Pure Node/Bun, no DOM, no browser APIs.
+      browser-react:
+        description: Browser + React DOM environment.
+      node-bun-server:
+        description: Node/Bun HTTP server environment.
+      browser-idb:
+        description: Browser with IndexedDB persistence.
+      test-only:
+        description: Test-only boundary, never shipped.
+classes:
+  WorkspacePackage:
+    class_uri: arch:WorkspacePackage
+    description: A publishable or internal Bun workspace package under packages/*
+      (or apps/*).
+    in_subset:
+    - architecture
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["packages/core", "packages/lang", "packages/wql", "packages/storage",
+        "packages/engine", "packages/tools", "packages/ui"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      package_name:
+        identifier: true
+        range: string
+        description: Canonical npm/Bun package name ('@bitcobblers/wod-wiki-engine').
+      package_dir:
+        range: string
+        required: true
+        description: Repo-relative workspace directory ('packages/engine').
+      depends_on_package:
+        range: uriorcurie
+        multivalued: true
+        description: Workspace dependency edges to other packages.
+      exposes_boundary:
+        range: uriorcurie
+        multivalued: true
+        description: exports SubpathBoundaries this package publishes.
+      owns_domain_class:
+        range: uriorcurie
+        multivalued: true
+        description: 'Domain classes whose canonical TypeScript model/logic this package
+          owns (bridge edge to the domain layer).
+
+          '
+      verified_at_seam:
+        range: uriorcurie
+        multivalued: true
+        description: QA suites proving this package's seam contracts (bridge edge
+          to the QA layer).
+      governed_by_adr:
+        range: uriorcurie
+        multivalued: true
+        description: ADRs governing this package's contract.
+  SubpathBoundary:
+    class_uri: arch:SubpathBoundary
+    description: 'An explicit package.json exports subpath enforcing runtime/environment
+      isolation (''.'' headless vs ''/react'' vs ''/server'' vs ''/primitives'').
+
+      '
+    in_subset:
+    - architecture
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["packages/core", "packages/lang", "packages/wql", "packages/storage",
+        "packages/engine", "packages/tools"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      boundary_id:
+        identifier: true
+        range: string
+        description: Stable boundary identity ('@bitcobblers/wod-wiki-engine/react').
+      export_subpath:
+        range: string
+        required: true
+        description: Subpath key in package.json exports ('.', './react', './primitives',
+          './server').
+      runtime_environment:
+        range: RuntimeEnvironmentEnum
+        required: true
+        description: The isolation guarantee this boundary enforces.
+  HostSurface:
+    class_uri: arch:HostSurface
+    description: 'An execution host or user/agent interaction surface: Playground
+      SPA, Feed Sync Web Worker, Cast Receiver, Storybook Workbench, Hono API Server,
+      wod CLI & stdio MCP, Browser WebMCP.
+
+      '
+    in_subset:
+    - architecture
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["apps/playground", "apps/storybook", "apps/api", "packages/tools"]'
+      governed_by_adrs: '["0004", "0012"]'
+      glossary_term: Note
+    attributes:
+      surface_id:
+        identifier: true
+        range: string
+        description: Short durable identifier ('playground-spa', 'wod-cli-mcp').
+      surface_label:
+        range: string
+        required: true
+        description: Human-readable surface name.
+      description:
+        range: string
+        description: What this surface hosts and when it runs.
+      consumes_boundary:
+        range: uriorcurie
+        multivalued: true
+        description: Package SubpathBoundaries this surface imports at runtime.
+      mounts_adapter:
+        range: uriorcurie
+        multivalued: true
+        description: StorageAdapters mounted in this surface.
+  StorageAdapter:
+    class_uri: arch:StorageAdapter
+    description: 'A concrete IStorage persistence adapter verified by the Tier 1b
+      Storage Conformance Suite: InMemoryStorage, SqlStorage, IndexedDBStorage, ApiStorage.
+
+      '
+    in_subset:
+    - architecture
+    annotations:
+      ufo_stereotype: role
+      implemented_by: '["@bitcobblers/wod-wiki-storage"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      adapter_id:
+        identifier: true
+        range: string
+        description: Short durable identifier ('in-memory', 'sql', 'indexeddb', 'api').
+      adapter_label:
+        range: string
+        required: true
+        description: Human-readable adapter name.
+      description:
+        range: string
+        description: Where this adapter persists and which seam verifies it.
+      mounts_in_surface:
+        range: uriorcurie
+        multivalued: true
+        description: HostSurfaces where this adapter runs.
+      implemented_in_package:
+        range: uriorcurie
+        description: The WorkspacePackage defining this adapter's implementation.
+  ArchitectureDecision:
+    class_uri: arch:ArchitectureDecision
+    description: 'A numbered ADR in docs/adrs/0000*.md recording a binding architectural
+      decision.
+
+      '
+    in_subset:
+    - architecture
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["docs"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      adr_number:
+        identifier: true
+        range: string
+        pattern: ^[0-9]{4}$
+        description: Four-digit ADR number string ('0001' .. '0013').
+      adr_title:
+        range: string
+        description: ADR title.
+      adr_status:
+        range: string
+        description: Lifecycle status ('Accepted', 'Proposed', 'Superseded').
+      adr_file:
+        range: string
+        description: Repo-relative path of the ADR Markdown file.
+      adr_summary:
+        range: string
+        description: One-line decision summary (curated instances only).
+      shapes_domain_class:
+        range: uriorcurie
+        multivalued: true
+        description: 'Domain classes whose lifecycle or contract this ADR defines
+          (bridge edge to the domain layer).
+
+          '
+  CodeFile:
+    class_uri: code:CodeFile
+    description: 'A repository source or spec file keyed by its repo-relative file
+      path. Generated in the code layer from live registries — never committed as
+      a dump. Inbound references use declared link contracts.
+
+      '
+    in_subset:
+    - code
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["scripts"]'
+      governed_by_adrs: '["0012", "0013"]'
+      glossary_term: Note
+    slot_usage: {}
+    attributes:
+      file_path:
+        identifier: true
+        range: string
+        description: Repo-relative POSIX path ('packages/engine/src/index.ts'). Primary
+          key.
+  CodeSymbol:
+    class_uri: code:CodeSymbol
+    description: 'A TypeScript/React symbol (class, function, interface, type, const,
+      hook, component) keyed by file path + symbol name (SCIP-style, never line numbers).
+
+      '
+    in_subset:
+    - code
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["scripts"]'
+      governed_by_adrs: '["0012", "0013"]'
+      glossary_term: Note
+    attributes:
+      scip_id:
+        identifier: true
+        range: string
+        description: Durable identifier '<filePath>#<symbolName>'.
+      symbol_name:
+        range: string
+        required: true
+        description: Canonical symbol name within its file.
+      symbol_kind:
+        range: string
+        description: class, function, interface, type, const, component, hook.
+      defined_in:
+        range: uriorcurie
+        description: The CodeFile defining this symbol.
+      line_hint:
+        range: integer
+        minimum_value: 1
+        description: Non-load-bearing 1-based line hint for jump-to-definition. Never
+          an identity key.
+  TestIdPrefix:
+    class_uri: code:TestIdPrefix
+    description: 'A registered UI test-id prefix family from apps/playground/src/lib/testIds.ts
+      (enforced in CI via check:test-ids).
+
+      '
+    in_subset:
+    - code
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      test_id_prefix:
+        identifier: true
+        range: string
+        description: The prefix token ('DAY_', 'TIMER_', 'SESSION_').
+  CodeRoute:
+    class_uri: code:CodeRoute
+    description: 'A Playground or API route path (''/'', ''/day/:date'', ''/note/:noteId'',
+      ''/p/:slug'') derived from ROUTE_PATTERNS.
+
+      '
+    in_subset:
+    - code
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      route_pattern:
+        identifier: true
+        range: string
+        description: The canonical route pattern string.
+  WebMcpTool:
+    class_uri: code:WebMcpTool
+    description: 'A portable AgentToolSpec or UI useWebMCP() tool registered in packages/engine/src/agent/manifest.ts
+      or apps/playground/app/agent/.
+
+      '
+    in_subset:
+    - code
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-engine", "apps/playground"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      tool_name:
+        identifier: true
+        range: string
+        description: Tool name ('wod_note_upsert', 'ui_navigate').
+  CodeStory:
+    class_uri: code:CodeStory
+    description: 'A Storybook component story in apps/storybook/src/**/*.stories.tsx
+      keyed by its Storybook storyId.
+
+      '
+    in_subset:
+    - code
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/storybook"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      story_id:
+        identifier: true
+        range: string
+        description: Storybook storyId ('playground-views-sessiondetail--active-session').
+  LinkContract:
+    class_uri: arch:LinkContract
+    description: 'Inbound attachment contract authorizing a predicate to target a
+      generated code-layer node. Historical provenance contracts (root_cause) may
+      set allow_historical_missing_target: true so deleted targets report non-fatal
+      drift and render as unresolved ghost nodes.
+
+      '
+    in_subset:
+    - architecture
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["packages/tools"]'
+      governed_by_adrs: '["0013"]'
+      glossary_term: Note Provenance
+    attributes:
+      contract_id:
+        identifier: true
+        range: string
+        description: Stable contract identity.
+      link_predicate:
+        range: string
+        required: true
+        description: Predicate authorized to target the code layer ('links_to_file',
+          'implements', 'root_cause').
+      target_class:
+        range: uriorcurie
+        required: true
+        description: Code-layer class the predicate may target.
+      forward_label:
+        range: string
+        description: Navigation label for the forward edge.
+      inverse_label:
+        range: string
+        description: Navigation label for the inverse edge.
+      allow_historical_missing_target:
+        range: boolean
+        description: True when dangling historical targets are accepted as non-fatal
+          drift.
+
+  ArchitectureData:
+    description: Container root for ontology/data/architecture.yaml curated instances.
+    tree_root: true
+    attributes:
+      surfaces:
+        range: HostSurface
+        multivalued: true
+        inlined_as_list: true
+      adapters:
+        range: StorageAdapter
+        multivalued: true
+        inlined_as_list: true
+      packages:
+        range: WorkspacePackage
+        multivalued: true
+        inlined_as_list: true
+      decisions:
+        range: ArchitectureDecision
+        multivalued: true
+        inlined_as_list: true

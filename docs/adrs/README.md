@@ -11,7 +11,8 @@
 | [0008](0008-system-meta-ontology-and-slice-kinds.md) | System Meta-Ontology (`sys:`) and 4-Kind Sub-Ontology governance | Superseded by 0012 |
 | [0010](0010-unified-notebook-workspace-and-three-plane-publishing.md) | Unified notebook workspace, note-type visibility consolidation, and three-plane feed publishing | Accepted |
 | [0011](0011-layered-global-overrides-and-per-notebook-offline-feeds.md) | 4-layer global overrides and per-notebook offline feeds | Accepted |
-| [0012](0012-five-level-typescript-graph-schema.md) | Five-level TypeScript graph schema & registry-derived index | Accepted |
+| [0012](0012-five-level-typescript-graph-schema.md) | Five-level TypeScript graph schema & registry-derived index | Superseded by 0013 |
+| [0013](0013-linkml-seven-layer-ontology.md) | Canonical 7-layer LinkML ontology (`ontology/schemas/*.yaml`) | Accepted |
 
 Each ADR details its domain models as YAML blocks with explicit
 `depends_on` and `lifecycle` sections, followed by Markdown rationale.

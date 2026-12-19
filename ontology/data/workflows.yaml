@@ -1,0 +1,183 @@
+# Canonical Actors and Workflows across all areas, wired to domain classes
+# (orchestrates_class), canonical views (uses_view), host surfaces
+# (delivered_on_surface), E2E journeys (verified_by_suite), and governing ADRs.
+actors:
+  - actor_id: athlete
+    label: Athlete
+    description: "End user authoring daily workout notes, running live workout timers, and reviewing training analytics."
+  - actor_id: curator-coach
+    label: Curator / Coach
+    description: "Program author organizing workouts into notebooks, defining scoped movement/equipment overrides, and curating benchmarks."
+  - actor_id: feed-publisher
+    label: Feed Publisher
+    description: "Publisher compiling public notebooks into portable feeds and static seed corpora for subscribers."
+  - actor_id: co-driver-agent
+    label: Co-Driver Agent
+    description: "Autonomous WebMCP agent co-driving the app through ui_* and wod_* tools with human/agent parity."
+
+workflows:
+  - workflow_id: daily-note-authoring
+    workflow_area: journal
+    performed_by:
+      - workflow:actor:athlete
+      - workflow:actor:co-driver-agent
+    orchestrates_class:
+      - app:Note
+      - app:NoteSegment
+      - app:Page
+      - app:PageNote
+    uses_view:
+      - view:day
+      - view:journal
+      - view:note
+    delivered_on_surface:
+      - arch:surface:playground-spa
+    verified_by_suite:
+      - qa:journey:JRN-02
+    governed_by_decision:
+      - arch:adr:0006
+
+  - workflow_id: live-workout-run
+    workflow_area: runtime
+    performed_by:
+      - workflow:actor:athlete
+    orchestrates_class:
+      - core:SessionRun
+      - core:SessionRecord
+      - core:EventRecord
+      - lang:ScriptRuntime
+    uses_view:
+      - view:run
+      - view:sessionDetail
+    delivered_on_surface:
+      - arch:surface:playground-spa
+      - arch:surface:cast-receiver
+    verified_by_suite:
+      - qa:journey:RUN-01
+      - qa:journey:RUN-02
+    governed_by_decision:
+      - arch:adr:0008
+
+  - workflow_id: catalog-authoring
+    workflow_area: properties
+    performed_by:
+      - workflow:actor:curator-coach
+      - workflow:actor:co-driver-agent
+    orchestrates_class:
+      - lang:Effort
+      - lang:Equipment
+      - app:Tag
+      - app:TagType
+    uses_view:
+      - view:efforts
+      - view:equipment
+      - view:tags
+    delivered_on_surface:
+      - arch:surface:playground-spa
+    verified_by_suite:
+      - qa:journey:PRP-01
+    governed_by_decision:
+      - arch:adr:0006
+
+  - workflow_id: notebook-curation
+    workflow_area: notebooks
+    performed_by:
+      - workflow:actor:curator-coach
+      - workflow:actor:athlete
+    orchestrates_class:
+      - app:Notebook
+      - app:Page
+      - app:QueryCollectionPage
+    uses_view:
+      - view:notebooks
+      - view:notebook
+      - view:pages
+    delivered_on_surface:
+      - arch:surface:playground-spa
+    verified_by_suite:
+      - qa:journey:NBK-01
+      - qa:journey:NBK-02
+    governed_by_decision:
+      - arch:adr:0006
+      - arch:adr:0010
+
+  - workflow_id: feed-publication
+    workflow_area: feeds
+    performed_by:
+      - workflow:actor:feed-publisher
+    orchestrates_class:
+      - app:Feed
+      - app:NoteRevision
+      - app:Notebook
+    uses_view:
+      - view:feeds
+      - view:feed
+    delivered_on_surface:
+      - arch:surface:hono-api
+      - arch:surface:wod-cli-mcp
+    verified_by_suite:
+      - qa:journey:FED-01
+    governed_by_decision:
+      - arch:adr:0001
+      - arch:adr:0005
+      - arch:adr:0011
+
+  - workflow_id: feed-subscription-and-lazy-sync
+    workflow_area: feeds
+    performed_by:
+      - workflow:actor:athlete
+    orchestrates_class:
+      - app:Feed
+      - app:NoteRevision
+    uses_view:
+      - view:subscribe
+      - view:feed
+    delivered_on_surface:
+      - arch:surface:feed-sync-worker
+      - arch:surface:playground-spa
+    verified_by_suite:
+      - qa:journey:FED-02
+    governed_by_decision:
+      - arch:adr:0002
+      - arch:adr:0011
+
+  - workflow_id: analytics-querying
+    workflow_area: analytics
+    performed_by:
+      - workflow:actor:athlete
+      - workflow:actor:co-driver-agent
+    orchestrates_class:
+      - app:WQLQuery
+      - app:AnalyticsDataPoint
+      - app:Dashboard
+      - app:DashboardWidget
+    uses_view:
+      - view:dashboards
+      - view:dashboardView
+    delivered_on_surface:
+      - arch:surface:playground-spa
+    verified_by_suite:
+      - qa:journey:ANL-01
+    governed_by_decision:
+      - arch:adr:0008
+
+  - workflow_id: agent-codriving
+    workflow_area: agent
+    performed_by:
+      - workflow:actor:co-driver-agent
+      - workflow:actor:athlete
+    orchestrates_class:
+      - app:Note
+      - core:SessionRun
+      - app:WQLQuery
+    uses_view:
+      - view:home
+      - view:playground
+      - view:note
+    delivered_on_surface:
+      - arch:surface:browser-webmcp
+      - arch:surface:wod-cli-mcp
+    verified_by_suite:
+      - qa:journey:AGT-01
+    governed_by_decision:
+      - arch:adr:0012

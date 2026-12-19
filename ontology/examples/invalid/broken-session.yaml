@@ -1,0 +1,18 @@
+# Broken example: four deliberate defects, one of each kind the schemas exist
+# to catch. Validation MUST fail on this file — if it ever passes, the
+# constraints have gone soft. Expected violations:
+#   1. session status "done"            -> SessionRecord.status closed enum (in-progress | completed)
+#   2. ev-b1 seq_in_session 0           -> EventRecord.seq_in_session minimum_value 1
+#   3. ev-b1 bad grain                  -> EventRecord.grain closed enum (event | summary)
+#   4. seg version 0                    -> NoteSegment.segment_version minimum_value 1
+sessions:
+  - record_id: session-broken
+    status: done
+    start_time: "2026-10-21T07:00:00-04:00"
+
+events:
+  - event_record_id: ev-b1
+    session_of: core:session-broken
+    seq_in_session: 0
+    grain: archive
+    output_type: segment

@@ -1,0 +1,166 @@
+# Curated architecture instances: the 7 canonical HostSurfaces, 4 StorageAdapters,
+# workspace package ownership, and ADR governance. Consumed by `wod graph` when no
+# cached graph-index.json exists, and validated by ontology/validate.sh against
+# schemas/architecture_code.yaml.
+surfaces:
+  - surface_id: playground-spa
+    surface_label: "Playground SPA"
+    description: "React SPA host — the primary authoring & runtime surface."
+    consumes_boundary:
+      - arch:boundary:core-dot
+      - arch:boundary:engine-react
+      - arch:boundary:ui-react
+    mounts_adapter:
+      - arch:adapter:indexeddb
+  - surface_id: feed-sync-worker
+    surface_label: "Feed Sync Worker"
+    description: "Web Worker running priority-lane feed sync off the main thread."
+    consumes_boundary:
+      - arch:boundary:engine-dot
+    mounts_adapter:
+      - arch:adapter:indexeddb
+  - surface_id: cast-receiver
+    surface_label: "Cast Receiver"
+    description: "Google Cast receiver surface mirroring the live workout wall clock."
+    consumes_boundary:
+      - arch:boundary:engine-dot
+  - surface_id: storybook-workbench
+    surface_label: "Storybook Workbench"
+    description: "7-tier Atomic Design component workbench with Tier 2b story tests."
+    consumes_boundary:
+      - arch:boundary:ui-react
+  - surface_id: hono-api
+    surface_label: "Hono API Server"
+    description: "Node/Bun HTTP server hosting the shared engine HTTP handler."
+    consumes_boundary:
+      - arch:boundary:engine-server
+      - arch:boundary:core-dot
+    mounts_adapter:
+      - arch:adapter:sql
+      - arch:adapter:api
+  - surface_id: wod-cli-mcp
+    surface_label: "wod CLI & stdio MCP"
+    description: "Headless CLI and Model Context Protocol stdio server."
+    consumes_boundary:
+      - arch:boundary:core-dot
+      - arch:boundary:engine-dot
+      - arch:boundary:tools-dot
+    mounts_adapter:
+      - arch:adapter:in-memory
+      - arch:adapter:sql
+  - surface_id: browser-webmcp
+    surface_label: "Browser WebMCP"
+    description: "In-page WebMCP agent surface exposing ui_* and wod_* tools."
+    consumes_boundary:
+      - arch:boundary:engine-react
+
+adapters:
+  - adapter_id: in-memory
+    adapter_label: "InMemoryStorage"
+    description: "Volatile in-memory IStorage adapter for tests and CLI runs."
+    mounts_in_surface:
+      - arch:surface:wod-cli-mcp
+    implemented_in_package: arch:package:storage
+  - adapter_id: sql
+    adapter_label: "SqlStorage"
+    description: "SQLite / Turso libSQL persistence adapter for server hosting."
+    mounts_in_surface:
+      - arch:surface:hono-api
+    implemented_in_package: arch:package:storage
+  - adapter_id: indexeddb
+    adapter_label: "IndexedDBStorage"
+    description: "Browser IndexedDB persistence adapter for the SPA."
+    mounts_in_surface:
+      - arch:surface:playground-spa
+      - arch:surface:feed-sync-worker
+    implemented_in_package: arch:package:storage
+  - adapter_id: api
+    adapter_label: "ApiStorage"
+    description: "HTTP-backed IStorage adapter delegating to the Hono API."
+    mounts_in_surface:
+      - arch:surface:hono-api
+    implemented_in_package: arch:package:storage
+
+packages:
+  - package_name: "@bitcobblers/wod-wiki-core"
+    package_dir: packages/core
+    owns_domain_class:
+      - core:SessionRecord
+      - core:EventRecord
+      - app:NoteSegment
+      - lang:MetricObservation
+    verified_at_seam:
+      - qa:suite:storage-conformance
+  - package_name: "@bitcobblers/wod-wiki-lang"
+    package_dir: packages/lang
+    owns_domain_class:
+      - lang:Effort
+      - lang:Statement
+      - lang:DialectEnum
+      - lang:RuntimeStack
+      - lang:RuntimeAction
+    verified_at_seam:
+      - qa:suite:fixture-table
+  - package_name: "@bitcobblers/wod-wiki-wql"
+    package_dir: packages/wql
+    owns_domain_class:
+      - app:WQLQuery
+      - app:AnalyticsDataPoint
+      - app:Dashboard
+      - app:DashboardWidget
+    verified_at_seam:
+      - qa:suite:fixture-table
+  - package_name: "@bitcobblers/wod-wiki-storage"
+    package_dir: packages/storage
+    owns_domain_class:
+      - arch:StorageAdapter
+    verified_at_seam:
+      - qa:suite:storage-conformance
+  - package_name: "@bitcobblers/wod-wiki-engine"
+    package_dir: packages/engine
+    owns_domain_class:
+      - lang:ScriptRuntime
+      - lang:FinalizeSummaries
+      - lang:ProjectEventToFacts
+      - app:NoteRevision
+      - app:Feed
+    verified_at_seam:
+      - qa:suite:domain-scenario
+  - package_name: "@bitcobblers/wod-wiki-tools"
+    package_dir: packages/tools
+    owns_domain_class:
+      - gi:GraphIndex
+      - arch:LinkContract
+    verified_at_seam:
+      - qa:suite:tier0-contract
+  - package_name: "@bitcobblers/wod-wiki-ui"
+    package_dir: packages/ui
+    owns_domain_class:
+      - view:ViewSpec
+
+decisions:
+  - adr_number: "0001"
+    adr_title: "Feed seed data contract (publisher -> engine)"
+    adr_status: Accepted
+    adr_file: docs/adrs/0001-feed-seed-data-contract.md
+  - adr_number: "0005"
+    adr_title: "Portable data formats, publication visibility, and distributed feed planes"
+    adr_status: Accepted
+    adr_file: docs/adrs/0005-portable-data-and-distributed-feeds.md
+  - adr_number: "0006"
+    adr_title: "Content lifecycle, many-to-many notebook membership, and scoped property overrides"
+    adr_status: Accepted
+    adr_file: docs/adrs/0006-content-lifecycle-notebook-membership-and-scoped-overrides.md
+  - adr_number: "0012"
+    adr_title: "Five-Level TypeScript Graph Schema & Registry-Derived Index"
+    adr_status: "Superseded by 0013"
+    adr_file: docs/adrs/0012-five-level-typescript-graph-schema.md
+    shapes_domain_class:
+      - gi:GraphIndex
+  - adr_number: "0013"
+    adr_title: "Canonical 7-Layer LinkML Ontology"
+    adr_status: Accepted
+    adr_file: docs/adrs/0013-linkml-seven-layer-ontology.md
+    shapes_domain_class:
+      - gi:GraphIndex
+      - arch:LinkContract

@@ -1,0 +1,90 @@
+# Valid example: notebook with pages, placements, tags, and a query collection
+# page (rescued from pre-collapse ontology/examples/notebook.ttl, LinkML form).
+# Demonstrates RelatorJunctionPattern (PageNote, NoteTag) and the disjoint
+# StaticCollection vs QueryCollectionPage taxonomy resolution (#1031).
+pages:
+  - page_id: page-2026-10-20
+    page_date: "2026-10-20"
+    page_title: "Journal — Oct 20 2026"
+  - page_id: page-girls-index
+    page_slug: crossfit-girls
+    page_title: "The Girls — Benchmark Collection"
+
+notes:
+  - note_id: note-amirap
+    note_title: "AMRAP 20"
+    note_kind: journal
+    seed_origin: user
+  - note_id: note-effort-burpees
+    note_title: "Burpees"
+    note_kind: template
+    seed_origin: seed
+
+note_segments:
+  - segment_id: seg-amirap-wod
+    segment_version: 1
+    segment_data_type: wod
+    segment_of: app:note-amirap
+    position: 0
+    is_history: false
+  - segment_id: seg-amirap-prose
+    segment_version: 1
+    segment_data_type: markdown
+    segment_of: app:note-amirap
+    position: 1
+    is_history: false
+  - segment_id: seg-effort-burpees-frontmatter
+    segment_version: 1
+    segment_data_type: frontmatter
+    segment_of: app:note-effort-burpees
+    position: 0
+    is_history: false
+
+page_notes:
+  - placement_key: place-day-amirap
+    placement_page: app:page-2026-10-20
+    placement_note: app:note-amirap
+    position: 0
+  - placement_key: place-girls-burpees
+    placement_page: app:page-girls-index
+    placement_note: app:note-effort-burpees
+    position: 3
+
+tag_types:
+  - tag_type_name: equipment
+    tag_type_label: "Equipment"
+  - tag_type_name: discipline
+    tag_type_label: "Discipline"
+
+tags:
+  - tag_id: tag-barbell
+    tag_label: barbell
+    has_tag_type: app:tag-type:equipment
+  - tag_id: tag-cardio
+    tag_label: cardio
+    has_tag_type: app:tag-type:discipline
+
+note_tags:
+  - note_tag_key: nt-amirap-barbell
+    note_tag_note: app:note-amirap
+    note_tag_tag: app:tag-barbell
+  - note_tag_key: nt-amirap-cardio
+    note_tag_note: app:note-amirap
+    note_tag_tag: app:tag-cardio
+
+notebooks:
+  - notebook_slug: journal
+    notebook_label: "Private training journal"
+
+feeds:
+  - feed_id: feed-coach-em
+    feed_url: "https://coach.example.com/feed"
+    feed_head_version: 4
+
+collections:
+  - collection_id: crossfit-girls
+    collection_name: "Crossfit Girls"
+
+queries:
+  - query_id: q-girls-100
+    query_source: ':segment'

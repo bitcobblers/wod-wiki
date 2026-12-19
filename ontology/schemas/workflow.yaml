@@ -1,0 +1,148 @@
+id: https://wod.wiki/ontology/workflow
+name: workflow
+title: WOD Wiki — Product Workflows & Actors
+description: 'Canonical product workflows (Workflow) and user/agent actors (Actor)
+  across Journal, Execution, Properties, Notebooks, Feeds, Analytics, and Agent Co-Driving,
+  bridged to domain classes, views, host surfaces, and QA verification suites. Rescued
+  from the pre-collapse RDF stack (ontology/workflow/workflows.ttl at d9c4699f0) as
+  modular LinkML.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  workflow: https://wod.wiki/ontology/workflow#
+default_prefix: workflow
+default_range: string
+imports:
+- linkml:types
+enums:
+  WorkflowAreaEnum:
+    description: Functional product area a Workflow belongs to.
+    in_subset:
+    - workflow
+    permissible_values:
+      journal:
+        description: Daily note authoring, journal calendar, intake.
+      runtime:
+        description: Live workout execution, timer surfaces, session results.
+      properties:
+        description: Effort/equipment/tag catalogs and property notes.
+      notebooks:
+        description: Notebook membership, pages, placement, promotion.
+      feeds:
+        description: Feed publication, subscription, portable backup.
+      analytics:
+        description: WQL queries, dashboards, explorer.
+      agent:
+        description: WebMCP co-driving, agent parity, headless runs.
+classes:
+  Actor:
+    class_uri: workflow:Actor
+    description: 'A human or autonomous agent role that initiates or participates
+      in WOD Wiki workflows.
+
+      '
+    in_subset:
+    - workflow
+    annotations:
+      ufo_stereotype: role
+      implemented_by: '["apps/playground", "packages/engine"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note Provenance
+    attributes:
+      actor_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Short durable kebab-case identifier (athlete, curator-coach,
+          feed-publisher, co-driver-agent).
+      label:
+        range: string
+        required: true
+        description: Human-readable actor name.
+      description:
+        range: string
+        description: What this actor does in the product.
+  Workflow:
+    class_uri: workflow:Workflow
+    description: 'An end-to-end user or agent capability spanning one or more domain
+      nouns, host surfaces, views, and verification suites.
+
+      '
+    in_subset:
+    - workflow
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Session
+    attributes:
+      workflow_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Short durable kebab-case identifier (daily-note-authoring, live-workout-run).
+      workflow_area:
+        range: WorkflowAreaEnum
+        required: true
+        description: Functional product area this workflow belongs to.
+      performed_by:
+        range: Actor
+        multivalued: true
+        inlined_as_list: false
+        description: The actor role(s) executing this workflow.
+      enables_workflow:
+        range: Workflow
+        multivalued: true
+        inlined_as_list: false
+        description: Lifecycle chaining edge — completing this workflow feeds into
+          or unlocks another.
+      orchestrates_class:
+        range: uriorcurie
+        multivalued: true
+        description: 'Domain class (or classes) this workflow creates, mutates, or
+          queries. Bridge edge from the workflow layer to the domain layer.
+
+          '
+      uses_view:
+        range: uriorcurie
+        multivalued: true
+        description: 'ViewSpec ids (view:*) this workflow is delivered through. Bridge
+          edge from the workflow layer to the view layer.
+
+          '
+      delivered_on_surface:
+        range: uriorcurie
+        multivalued: true
+        description: 'HostSurface ids (surface:*) where this workflow executes. Bridge
+          edge from the workflow layer to the architecture layer.
+
+          '
+      verified_by_suite:
+        range: uriorcurie
+        multivalued: true
+        description: 'VerificationSuite ids (suite:*, journey:*) proving this workflow''s
+          end-to-end contract. Bridge edge from the workflow layer to the QA layer.
+
+          '
+      governed_by_decision:
+        range: uriorcurie
+        multivalued: true
+        description: 'ArchitectureDecision ids (adr:*) governing this workflow''s
+          invariants. Bridge edge from the workflow layer to the architecture layer.
+
+          '
+
+  WorkflowData:
+    description: Container root for ontology/data/workflows.yaml curated instances.
+    tree_root: true
+    attributes:
+      actors:
+        range: Actor
+        multivalued: true
+        inlined_as_list: true
+      workflows:
+        range: Workflow
+        multivalued: true
+        inlined_as_list: true

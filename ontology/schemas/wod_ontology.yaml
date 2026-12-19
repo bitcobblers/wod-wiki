@@ -1,0 +1,63 @@
+id: https://wod.wiki/ontology
+name: wod_ontology
+title: WOD Wiki Canonical 7-Layer LinkML Ontology
+description: >
+  Root LinkML manifest for the WOD Wiki ontology. Declares the 7 navigable
+  layers (subsets) of the visual/architectural spine in canonical layerOrder
+  and imports every modular sub-schema. Authored cleanly in LinkML YAML,
+  rescuing the domain models, constraints, UFO patterns, 7-seam QA pyramid,
+  5-beat causal chains, and architecture topology from pre-collapse commit
+  d9c4699f0. Zero committed generated dumps: the compiled graph is derived on
+  demand by `wod graph`.
+license: MIT
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  wod: https://wod.wiki/ontology#
+
+default_prefix: wod
+default_range: string
+
+imports:
+  - linkml:types
+  - patterns
+  - workflow
+  - domain/core
+  - domain/lang_engine
+  - domain/app_wql
+  - view
+  - qa
+  - architecture_code
+  - graph_index
+
+subsets:
+  # The 7 navigable visual/architectural layers in canonical layerOrder.
+  patterns:
+    description: >
+      Layer 1 (Global): UFO stereotypes and reusable ontology design pattern
+      mixins, referenceable outbound from every other layer.
+  workflow:
+    description: >
+      Layer 2 (Local): end-to-end product workflows and the actors who
+      perform them.
+  domain:
+    description: >
+      Layer 3 (Local): unified domain model — authored content, recorded
+      executions, engine runtime, and query facts.
+  view:
+    description: >
+      Layer 4 (Local): first-class UI views binding routes, screen modules,
+      test-id prefixes, and mounted WebMCP tools.
+  qa:
+    description: >
+      Layer 5 (Local): 7-seam verification pyramid, 5-beat journeys, runs,
+      and issues.
+  architecture:
+    description: >
+      Layer 6 (Local): workspace packages, subpath boundaries, host surfaces,
+      storage adapters, and ADRs.
+  code:
+    description: >
+      Layer 7 (Generated): build-derived code entities (files, symbols,
+      routes, test ids, tools, stories) targetable via declared link
+      contracts. Never committed.

@@ -1,6 +1,6 @@
 # ADR 0012: Five-Level TypeScript Graph Schema & Registry-Derived Index
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0013](./0013-linkml-seven-layer-ontology.md) (the 7-layer LinkML ontology supersedes the 5-level layer model and the sibling-repo split; the View registry, zero-dump policy, and CLI/MCP query surface carry forward)
 **Date:** 2026-12-15
 **Supersedes:** [ADR 0007](./0007-python-uv-ontology-validation.md), [ADR 0008](./0008-system-meta-ontology-and-slice-kinds.md)
 

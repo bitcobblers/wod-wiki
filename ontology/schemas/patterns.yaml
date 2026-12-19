@@ -1,0 +1,165 @@
+id: https://wod.wiki/ontology/patterns
+name: patterns
+title: WOD Wiki — UFO Stereotypes & Ontology Design Pattern Mixins
+description: 'Foundational Ontology Design Patterns (ODP) and Unified Foundational
+  Ontology (UFO / OntoUML) stereotypes for wod.wiki, rescued from the pre-collapse
+  RDF stack (commit d9c4699f0, ontology/patterns/ufo-patterns.ttl) as modular LinkML.
+  Every domain, workflow, view, QA, architecture, and code class carries a `ufo_stereotype`
+  annotation so downstream codegen, documentation, and graph queries distinguish rigid
+  kinds, relational relators, dynamic phases/roles, perdurant events, intrinsic modes/quantities,
+  and information objects. Pattern mixins (`mixin: true`) are the LinkML form of the
+  OTTR template library.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  patterns: https://wod.wiki/ontology/patterns#
+default_prefix: patterns
+default_range: string
+imports:
+- linkml:types
+enums:
+  UfoStereotypeEnum:
+    description: 'OntoUML / UFO ontological categories assigned to classes via the
+      `ufo_stereotype` annotation.
+
+      '
+    in_subset:
+    - patterns
+    permissible_values:
+      kind:
+        description: Rigid, identity-providing substance sortal (Note, Page, Effort,
+          ScriptRuntime).
+      relator:
+        description: Existentially dependent truth-maker mediating two or more entities
+          (PageNote, NoteTag, FieldSourceRecord).
+      phase:
+        description: Anti-rigid, intrinsically grounded state of a kind (live vs historical
+          NoteSegment, active RuntimeBlock).
+      role:
+        description: Anti-rigid, relationally grounded specialization of a kind (Note
+          acting as Template or Collection item).
+      event:
+        description: Perdurant occurrence unfolding in time (SessionRun, WorkoutEvent,
+          RuntimeAction, qa Run).
+      perdurant:
+        description: General perdurant / process category encompassing events and
+          ongoing runtime executions (Activity).
+      mode:
+        description: Intrinsic, non-measurable dependent aspect of an entity (RuntimeClock
+          state, Configuration, Dialect).
+      quantity:
+        description: Measurable quality value / magnitude (Metric, MetricObservation).
+      information_object:
+        description: 'Stored or serialized informational artifact / record, distinct
+          from the occurrence it describes (SessionRecord, EventRecord, BlockIndexRow,
+          NoteRevision, code files & symbols).
+
+          '
+classes:
+  RecordVsOccurrencePattern:
+    class_uri: patterns:RecordVsOccurrencePattern
+    mixin: true
+    abstract: true
+    description: 'OTTR signature `RecordOccurrence(?record: InformationObject, ?occurrence:
+      Event)`. Separates a stored archival record (SessionRecord, EventRecord, NoteRevision)
+      from the perdurant occurrence it documents (SessionRun, WorkoutEvent) via the
+      `records_occurrence` reference. The archival record is the durable truth; the
+      occurrence is the unfolding-in-time thing it archives.
+
+      '
+    in_subset:
+    - patterns
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Session
+    attributes:
+      records_occurrence:
+        range: uriorcurie
+        multivalued: true
+        description: Link from the archival record to the perdurant occurrence it
+          documents.
+  RelatorJunctionPattern:
+    class_uri: patterns:RelatorJunctionPattern
+    mixin: true
+    abstract: true
+    description: 'OTTR signature `Relator(?relator: Relator, ?source: Kind, ?target:
+      Kind)`. Models N:M reified relationships (PageNote, NoteTag, FieldSourceRecord)
+      as UFO Relators mediating two Kinds with explicit cardinality and ordering.
+
+      '
+    in_subset:
+    - patterns
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0006"]'
+      glossary_term: Notebook
+    attributes:
+      mediates_source:
+        range: uriorcurie
+        description: The first Kind the relator mediates (e.g. the Page in a PageNote
+          junction).
+      mediates_target:
+        range: uriorcurie
+        description: The second Kind the relator mediates (e.g. the Note in a PageNote
+          junction).
+      position:
+        range: integer
+        minimum_value: 0
+        description: Ordinal of the junction row within its parent collection (document
+          order).
+  DerivedProjectionPattern:
+    class_uri: patterns:DerivedProjectionPattern
+    mixin: true
+    abstract: true
+    description: 'OTTR signature `DerivedProjection(?projection: InformationObject,
+      ?source: Kind)`. Marks read-only projections (BlockIndexRow, AnalyticsDataPoint,
+      FieldCatalogEntry, FieldValueRecord) as derived from authored sources — never
+      a second authoring truth. Contributions reverse cleanly when the source is re-saved
+      or deleted.
+
+      '
+    in_subset:
+    - patterns
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql", "apps/playground"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric Shake-Out Queue
+    attributes:
+      projected_from:
+        range: uriorcurie
+        multivalued: true
+        description: The authored source entity (or entities) this projection was
+          derived from.
+      rebuildable:
+        range: boolean
+        description: True when the projection can be fully reconstructed from its
+          sources.
+  FiveBeatJourneyPattern:
+    class_uri: patterns:FiveBeatJourneyPattern
+    mixin: true
+    abstract: true
+    description: 'OTTR signature `FiveBeat(?journey: Journey, ?seed: SeedBeat, ?enter:
+      EnterBeat, ?sense: SenseBeat, ?drive: DriveBeat, ?prove: ProveBeat)`. Structures
+      every QA acceptance journey as a 5-beat causal chain: Seed, Enter, Sense, Drive,
+      Prove (the Hermes O1-O5 pattern).
+
+      '
+    in_subset:
+    - patterns
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["e2e"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Seed
+    attributes:
+      beat_chain:
+        range: string
+        multivalued: true
+        description: Ordered beat tokens of the causal chain (Seed, Enter, Sense,
+          Drive, Prove).

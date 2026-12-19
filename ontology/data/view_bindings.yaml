@@ -1,0 +1,462 @@
+views:
+- id: view:home
+  route_key: home
+  route_pattern: /
+  label: Home Tour & Live Showcase
+  area: journal
+  page_kind: home
+  screen_module: apps/playground/app/views/HomeView.tsx
+  test_id_prefixes:
+  - tour.
+  - LANDING_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_navigate
+  - ui_clock_control
+  uses_domain_class:
+  - app:Note
+  - view:ViewSpec
+- id: view:playground
+  route_key: playground
+  route_pattern: /playground
+  label: Playground Scratch Note
+  area: journal
+  page_kind: playground
+  screen_module: apps/playground/app/pages/PlaygroundNotePage.tsx
+  test_id_prefixes:
+  - EDITOR_
+  - TIMER_
+  - RUN_
+  - WORKBENCH_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_editor_draft
+  - ui_start_live_workout
+  - ui_clock_control
+  - wod_parse_script
+  uses_domain_class:
+  - app:Note
+  - app:NoteSegment
+  - lang:ScriptBlock
+  - core:SessionRun
+- id: view:note
+  route_key: note
+  route_pattern: /note/:noteId
+  label: Canonical Note Editor
+  area: journal
+  page_kind: note
+  screen_module: apps/playground/app/pages/NoteByIdPage.tsx
+  test_id_prefixes:
+  - NOTE_
+  - EDITOR_
+  - PUBLICATION_
+  - PROMOTION_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_editor_draft
+  - ui_start_live_workout
+  - ui_peek_entity
+  - wod_note_get
+  - wod_note_upsert
+  - wod_note_clone
+  - wod_note_delete
+  uses_domain_class:
+  - app:Note
+  - app:NoteSegment
+  - app:NoteRevision
+  - app:Tag
+- id: view:notes
+  route_key: notes
+  route_pattern: /notes
+  label: Notes Library Stream
+  area: journal
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - STREAM_
+  - WQL_
+  - PALETTE_
+  - PEEK_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - ui_peek_entity
+  - wod_note_list
+  - wod_query_wql
+  uses_domain_class:
+  - app:Note
+  - app:BlockIndexRow
+- id: view:journal
+  route_key: journal
+  route_pattern: /journal
+  label: Training Journal Stream
+  area: journal
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - STREAM_
+  - CALENDAR_
+  - SCHEDULE_
+  - JOURNAL_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - ui_peek_entity
+  - wod_journal_day
+  - wod_journal_add
+  - wod_schedule_list
+  uses_domain_class:
+  - app:Note
+  - app:Page
+  - app:PageNote
+- id: view:day
+  route_key: day
+  route_pattern: /day/:date
+  label: Journal Day View
+  area: journal
+  page_kind: day
+  screen_module: apps/playground/app/pages/JournalDatePage.tsx
+  test_id_prefixes:
+  - DAY_
+  - SCHEDULE_
+  - EDITOR_
+  - RUN_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_editor_draft
+  - ui_start_live_workout
+  - wod_journal_day
+  - wod_journal_add
+  - wod_schedule_add
+  - wod_schedule_update
+  - wod_schedule_remove
+  - wod_schedule_batch
+  uses_domain_class:
+  - app:Page
+  - app:PageNote
+  - app:Note
+  - core:SessionRun
+- id: view:feeds
+  route_key: feeds
+  route_pattern: /feeds
+  label: Feed Library Stream
+  area: feeds
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - FEED_
+  - STREAM_
+  - SYNC_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - wod_feed_manage
+  uses_domain_class:
+  - app:Feed
+  - app:NoteRevision
+- id: view:feed
+  route_key: feed
+  route_pattern: /feed/:feedId
+  label: Feed Detail & Notebooks
+  area: feeds
+  page_kind: feedDetail
+  screen_module: apps/playground/app/pages/FeedDetailPage.tsx
+  test_id_prefixes:
+  - FEED_
+  - SYNC_
+  - OFFLINE_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_peek_entity
+  - wod_feed_manage
+  - wod_note_clone
+  uses_domain_class:
+  - app:Feed
+  - app:Notebook
+  - app:NoteRevision
+- id: view:notebooks
+  route_key: notebooks
+  route_pattern: /notebooks
+  label: Notebooks Library Stream
+  area: notebooks
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - NOTEBOOKS_
+  - NOTEBOOK_
+  - STREAM_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - wod_notebook_list
+  - wod_notebook_save
+  uses_domain_class:
+  - app:Notebook
+- id: view:notebook
+  route_key: notebook
+  route_pattern: /notebook/:notebookSlug
+  label: Notebook Workspace Stream
+  area: notebooks
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - NOTEBOOK_
+  - PUBLICATION_
+  - PUBLISH_
+  - PROMOTION_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - ui_peek_entity
+  - wod_notebook_list
+  - wod_notebook_save
+  - wod_notebook_delete
+  uses_domain_class:
+  - app:Notebook
+  - app:Note
+  - app:NoteRevision
+- id: view:pages
+  route_key: pages
+  route_pattern: /pages
+  label: Pages Library Stream
+  area: notebooks
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - PAGES_
+  - PAGE_
+  - STREAM_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  uses_domain_class:
+  - app:Page
+  - app:PageNote
+- id: view:page
+  route_key: page
+  route_pattern: /page/:slug
+  label: Named / Canvas Page
+  area: notebooks
+  page_kind: note
+  screen_module: apps/playground/app/pages/NamedPagePage.tsx
+  test_id_prefixes:
+  - PAGE_
+  - PLACEMENT_
+  - EDITOR_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_navigate
+  uses_domain_class:
+  - app:Page
+  - app:PageNote
+  - app:Note
+- id: view:tags
+  route_key: tags
+  route_pattern: /t
+  label: Tag Categories & Catalog Stream
+  area: properties
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - TAG_
+  - PROPERTY_
+  - STREAM_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - wod_catalog_lookup
+  - wod_catalog_upsert
+  uses_domain_class:
+  - app:Tag
+  - app:TagType
+- id: view:efforts
+  route_key: efforts
+  route_pattern: /t/effort
+  label: Efforts Catalog Stream
+  area: properties
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - EFFORTS_
+  - STREAM_
+  - CATALOG_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - wod_catalog_lookup
+  - wod_catalog_upsert
+  uses_domain_class:
+  - lang:Effort
+  - app:Tag
+- id: view:effort
+  route_key: effort
+  route_pattern: /t/effort/:slug
+  label: Effort Property Note Detail
+  area: properties
+  page_kind: effortDetail
+  screen_module: apps/playground/app/pages/EffortDetailPage.tsx
+  test_id_prefixes:
+  - EFFORT_
+  - OVERRIDE_
+  - PROPERTY_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_peek_entity
+  - wod_catalog_lookup
+  - wod_catalog_upsert
+  uses_domain_class:
+  - lang:Effort
+  - lang:Equipment
+  - app:Tag
+- id: view:equipment
+  route_key: equipment
+  route_pattern: /t/equipment
+  label: Equipment Catalog Stream
+  area: properties
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - EQUIPMENT_
+  - STREAM_
+  - CATALOG_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - wod_catalog_lookup
+  - wod_catalog_upsert
+  uses_domain_class:
+  - lang:Equipment
+- id: view:sessions
+  route_key: sessions
+  route_pattern: /sessions
+  label: Sessions History Stream
+  area: runtime
+  page_kind: library
+  screen_module: apps/playground/app/views/stream/QueriableStreamView.tsx
+  test_id_prefixes:
+  - SESSION_
+  - STREAM_
+  - RESULTS_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_stream_query
+  - wod_session_list
+  uses_domain_class:
+  - core:SessionRecord
+  - core:EventRecord
+- id: view:sessionDetail
+  route_key: sessionDetail
+  route_pattern: /session/:sessionId
+  label: Session Execution Results
+  area: runtime
+  page_kind: sessionResults
+  screen_module: apps/playground/app/pages/SessionResultsPage.tsx
+  test_id_prefixes:
+  - RESULTS_
+  - SESSION_
+  - REVIEW_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_results_control
+  - wod_session_get
+  - wod_session_attribute
+  - wod_session_delete
+  uses_domain_class:
+  - core:SessionRecord
+  - core:SegmentEvent
+  - core:SummaryEvent
+  - lang:MetricObservation
+- id: view:run
+  route_key: run
+  route_pattern: /run/:sessionId
+  label: Live Workout Wall Clock
+  area: runtime
+  page_kind: standalone
+  screen_module: apps/playground/app/pages/WallClockPage.tsx
+  test_id_prefixes:
+  - TIMER_
+  - CLOCK_
+  - TRACKER_
+  - RUN_
+  - LIVE_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_clock_control
+  - ui_cast_control
+  - wod_session_run_headless
+  uses_domain_class:
+  - core:SessionRun
+  - lang:ScriptRuntime
+  - lang:RuntimeStack
+  - lang:RuntimeClock
+- id: view:dashboards
+  route_key: dashboards
+  route_pattern: /dashboards
+  label: Analytics & WQL Explorer
+  area: analytics
+  page_kind: dashboardExplorer
+  screen_module: apps/playground/app/views/analytics/AnalyticsExplorerPage.tsx
+  test_id_prefixes:
+  - EXPLORER_
+  - WQL_
+  - DASHBOARD_
+  - WIDGET_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_explorer_query
+  - wod_query_wql
+  - wod_validate_wql
+  uses_domain_class:
+  - app:WQLQuery
+  - app:AnalyticsDataPoint
+- id: view:dashboardView
+  route_key: dashboardView
+  route_pattern: /dashboard/:dashboardId
+  label: Dashboard Page View
+  area: analytics
+  page_kind: dashboardView
+  screen_module: apps/playground/app/views/dashboards/DashboardViewPage.tsx
+  test_id_prefixes:
+  - DASHBOARD_
+  - WIDGET_
+  - WQL_
+  web_mcp_tools:
+  - ui_get_view_context
+  - ui_set_explorer_query
+  - wod_query_wql
+  uses_domain_class:
+  - app:Dashboard
+  - app:DashboardWidget
+  - app:WQLQuery
+- id: view:settings
+  route_key: settings
+  route_pattern: /settings
+  label: Settings Redirect
+  area: settings
+  page_kind: settings
+  screen_module: apps/playground/app/pages/SettingsPage.tsx
+  test_id_prefixes:
+  - SETTINGS_
+  web_mcp_tools:
+  - ui_preferences
+  - ui_navigate
+  uses_domain_class:
+  - app:Configuration
+- id: view:settingsStorage
+  route_key: settingsStorage
+  route_pattern: /settings/storage
+  label: Settings — Storage & Turso Sync
+  area: settings
+  page_kind: settings
+  screen_module: apps/playground/app/pages/SettingsPage.tsx
+  test_id_prefixes:
+  - SETTINGS_
+  - SYNC_
+  - REMOTE_
+  web_mcp_tools:
+  - ui_preferences
+  - wod_export_bundle
+  - wod_reset_storage
+  uses_domain_class:
+  - app:Configuration
+  - arch:StorageAdapter

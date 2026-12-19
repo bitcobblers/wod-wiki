@@ -1,0 +1,112 @@
+id: https://wod.wiki/ontology/view
+name: view
+title: WOD Wiki — First-Class View Registry Schema
+description: 'Schema for the canonical View registry binding every canonical route
+  in ROUTE_PATTERNS to its owning screen module, PageKind, TEST_IDS prefixes, and
+  mounted WebMCP tools. Mirrors `ViewSpec` in apps/playground/src/lib/viewRegistry.ts
+  1:1.
+
+  '
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  view: https://wod.wiki/ontology/view#
+default_prefix: view
+default_range: string
+imports:
+- linkml:types
+enums:
+  ViewAreaEnum:
+    description: Functional product area a View belongs to (mirrors ViewArea in viewRegistry.ts).
+    in_subset:
+    - view
+    permissible_values:
+      journal:
+        description: Journal calendar, day pages, note editing.
+      runtime:
+        description: Live timer, session history, results.
+      properties:
+        description: Effort/equipment/tag catalogs.
+      notebooks:
+        description: Notebook and page streams.
+      feeds:
+        description: Feed library, detail, subscribe, intake.
+      analytics:
+        description: WQL explorer and dashboards.
+      settings:
+        description: Settings panels.
+      system:
+        description: System-level canvas and diagnostics.
+classes:
+  ViewSpec:
+    class_uri: view:ViewSpec
+    description: 'One canonical view binding a route pattern to its screen module,
+      page kind, test-id prefixes, mounted WebMCP tools, and the domain classes it
+      renders. 1:1 with apps/playground/src/lib/viewRegistry.ts ViewSpec (plus curated
+      domain bindings).
+
+      '
+    in_subset:
+    - view
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["apps/playground"]'
+      governed_by_adrs: '["0012"]'
+      glossary_term: Note
+    attributes:
+      id:
+        identifier: true
+        range: string
+        pattern: ^view:[a-zA-Z][a-zA-Z0-9]*$
+        description: Canonical view id ('view:home', 'view:day').
+      route_key:
+        range: string
+        required: true
+        description: Key into ROUTE_PATTERNS (e.g. 'day', 'sessionDetail').
+      route_pattern:
+        range: string
+        required: true
+        description: Canonical route pattern (e.g. '/day/:date').
+      label:
+        range: string
+        required: true
+        description: Human-readable view name.
+      area:
+        range: ViewAreaEnum
+        required: true
+        description: Functional product area.
+      page_kind:
+        range: string
+        required: true
+        description: PageKind discriminator ('home', 'day', 'library', 'sessionResults',
+          ...).
+      screen_module:
+        range: string
+        required: true
+        pattern: ^(apps|packages)/[A-Za-z0-9._/-]+\.(tsx|ts)$
+        description: Repo-relative path of the owning screen module.
+      test_id_prefixes:
+        range: string
+        multivalued: true
+        description: TEST_IDS prefixes mounted by this view ('DAY_', 'TIMER_', ...).
+      web_mcp_tools:
+        range: string
+        multivalued: true
+        description: WebMCP tool names mounted by this view ('ui_get_view_context',
+          'wod_note_upsert', ...).
+      uses_domain_class:
+        range: uriorcurie
+        multivalued: true
+        description: 'Domain classes this view renders or mutates. Curated binding
+          from the view layer to the domain layer.
+
+          '
+
+  ViewData:
+    description: Container root for ontology/data/view_bindings.yaml curated instances.
+    tree_root: true
+    attributes:
+      views:
+        range: ViewSpec
+        multivalued: true
+        inlined_as_list: true
