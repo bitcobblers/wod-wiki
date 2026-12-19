@@ -279,6 +279,15 @@ export function normalizeGraphIndex(raw: GraphIndex): GraphIndex {
   };
 }
 
+/** Canonicalize a node's level (accepting legacy aliases) with a domain fallback. */
+function nodeLayerOrFallback(n: Pick<GraphNode, 'level' | 'slice'>): GraphLayer {
+  try {
+    return canonicalLayer(String(n.level ?? n.slice ?? 'domain'));
+  } catch {
+    return 'domain';
+  }
+}
+
 function buildAdjacency(graph: GraphIndex) {
   const byId = new Map<string, GraphNode>();
   const out = new Map<string, GraphEdge[]>();
@@ -341,9 +350,32 @@ export function loadGraphIndex(options: LoadGraphOptions = {}): LoadedGraphIndex
   if (explicit) {
     const abs = path.resolve(cwd, explicit);
     if (!fs.existsSync(abs)) {
+      // The requested index doesn't exist (CI often guesses a path like
+      // <repo>/packages/ontology/schemas). Walk upward from cwd and the module
+      // dir to find the real repo root and compile from committed sources
+      // instead of hard-failing.
+      const repoRoot = findRepoRoot([cwd, import.meta.dirname]);
+      if (repoRoot) {
+        const fallback = buildGraphIndexFromOntologySources(repoRoot);
+        if (fallback) return fallback;
+      }
       throw new Error(
         `Graph index not found at '${abs}'. Run 'bash ontology/validate.sh' or pass a valid --graph path.`,
       );
+    }
+    if (fs.statSync(abs).isDirectory()) {
+      // Explicit path may point at the ontology sources dir (e.g. .../ontology/schemas)
+      // rather than a compiled index file; resolve a root that contains ontology/ and
+      // compile from it instead of trying to read the directory as JSON.
+      const sourcesRoot = fs.existsSync(path.join(abs, 'ontology'))
+        ? abs
+        : path.basename(abs) === 'schemas' && fs.existsSync(path.join(path.dirname(abs), 'ontology'))
+          ? path.dirname(abs)
+          : findRepoRoot([abs, path.dirname(abs), cwd]);
+      if (sourcesRoot) {
+        const fallback = buildGraphIndexFromOntologySources(sourcesRoot);
+        if (fallback) return fallback;
+      }
     }
     return {
       path: abs,
@@ -844,7 +876,10 @@ export function computeImpact(
   const impactedByLayer = emptyNodeBuckets();
 
   for (const n of impactedMap.values()) {
-    impactedByLayer[n.level].push(n);
+    // Legacy 2.0 graphs may still carry alias levels (idea/process/test);
+    // canonicalize before indexing so a bucket always exists.
+    const layer = nodeLayerOrFallback(n);
+    impactedByLayer[layer].push(n);
   }
   for (const layer of GRAPH_LAYERS) {
     impactedByLayer[layer].sort((a, b) => a.id.localeCompare(b.id));
