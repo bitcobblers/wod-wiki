@@ -306,6 +306,35 @@ function nodeSearchText(n: GraphNode): string {
   return `${n.id} ${n.label} ${n.summary ?? ''} ${metaParts.join(' ')}`.toLowerCase();
 }
 
+/**
+ * Walk parent directories upward from each start dir (caller cwd first, then
+ * the module's own directory) until one contains the repo's `ontology/schemas`
+ * marker (wod_ontology.yaml or the schemas dir itself). Lets `loadGraphIndex`
+ * work identically from the repo root or from a package cwd like
+ * `packages/tools` (e.g. CI `test:package` runs).
+ */
+function findRepoRoot(startDirs: readonly string[]): string | null {
+  const seen = new Set<string>();
+  for (const start of startDirs) {
+    let dir = path.resolve(start);
+    for (;;) {
+      if (!seen.has(dir)) {
+        seen.add(dir);
+        if (
+          fs.existsSync(path.join(dir, 'ontology', 'schemas', 'wod_ontology.yaml')) ||
+          fs.existsSync(path.join(dir, 'ontology', 'schemas'))
+        ) {
+          return dir;
+        }
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+}
+
 export function loadGraphIndex(options: LoadGraphOptions = {}): LoadedGraphIndex {
   const cwd = options.cwd ?? process.cwd();
   const explicit = options.graphPath ?? process.env.WOD_GRAPH_INDEX;
@@ -338,8 +367,14 @@ export function loadGraphIndex(options: LoadGraphOptions = {}): LoadedGraphIndex
 
   // Local fallback: compile the 7-layer index straight from the committed
   // LinkML sources (zero generated dumps, zero sibling checkouts).
-  const fallback = buildGraphIndexFromOntologySources(cwd);
-  if (fallback) return fallback;
+  const sourcesRoot =
+    fs.existsSync(path.resolve(cwd, 'ontology'))
+      ? cwd
+      : findRepoRoot([cwd, import.meta.dirname]);
+  if (sourcesRoot) {
+    const fallback = buildGraphIndexFromOntologySources(sourcesRoot);
+    if (fallback) return fallback;
+  }
 
   throw new Error(
     `Could not locate or build graph-index.json (checked ${candidates.join(', ')}). Pass --graph <path> or set WOD_GRAPH_INDEX.`,
