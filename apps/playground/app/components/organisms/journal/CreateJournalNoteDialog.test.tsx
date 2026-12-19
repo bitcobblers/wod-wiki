@@ -15,6 +15,7 @@ import * as scriptNotebooksModule from '@/repositories/script-notebooks'
 import type { CommitReferenceNoteInput } from '@/repositories/referenceNotes'
 import * as referenceNotesModule from '@/repositories/referenceNotes'
 import { TEST_IDS } from '@/lib/testIds'
+import { getTodayDateKey } from '../../../services/dateUtils'
 
 import { CreateJournalNoteDialog, curatePickerWorkouts, curateTemplateOptions } from './CreateJournalNoteDialog'
 
@@ -703,6 +704,91 @@ describe('CreateJournalNoteDialog unified wizard', () => {
     const optionLabels = Array.from(select.options).map(o => o.textContent?.trim())
     expect(optionValues).toEqual(['notebook/journal', '', 'notebook/strength'])
     expect(optionLabels).toEqual(['Journal (default)', 'Unfiled (no notebook)', '🏋️ Strength'])
+  })
+
+  it('WW-290: submits the DOM date input value even when React date state is stale (Write mode)', async () => {
+    render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={true} onOpenChange={() => {}} defaultKind="journal" />
+      </MemoryRouter>,
+    )
+
+    const domDate = document.getElementById('journal-create-date') as HTMLInputElement
+    expect(domDate).toBeDefined()
+    // Mutate the DOM node directly WITHOUT firing a change event so React's
+    // internal `date` state stays at today while domDate.value is far future.
+    domDate.value = '2099-08-02'
+
+    const titleInput = screen.getByTestId(TEST_IDS.ENTRY_CREATE_TITLE_INPUT) as HTMLInputElement
+    fireEvent.change(titleInput, { target: { value: 'Far Future Tester' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => {
+      expect(createNoteMock).toHaveBeenCalledTimes(1)
+    })
+    expect(createNoteMock.mock.calls[0]?.[0]).toMatchObject({
+      journalDate: '2099-08-02',
+      title: 'Far Future Tester',
+    })
+  })
+
+  it('WW-290: onInput updates the date state and closing/reopening resets #journal-create-date to the default date', async () => {
+    const { rerender, unmount } = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={true} onOpenChange={() => {}} defaultKind="journal" defaultDate="2099-08-01" />
+      </MemoryRouter>,
+    )
+
+    const dateInput = document.getElementById('journal-create-date') as HTMLInputElement
+    expect(dateInput.value).toBe('2099-08-01')
+
+    // Standard onInput path keeps DOM and React state in sync.
+    fireEvent.input(dateInput, { target: { value: '2099-08-02' } })
+    expect(dateInput.value).toBe('2099-08-02')
+    expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe('2099-08-02')
+
+    // Close (open=false) then reopen: the open-transition reset effect must
+    // restore the default date rather than leaking the previous DOM value.
+    rerender(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={false} onOpenChange={() => {}} defaultKind="journal" defaultDate="2099-08-01" />
+      </MemoryRouter>,
+    )
+    rerender(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={true} onOpenChange={() => {}} defaultKind="journal" defaultDate="2099-08-01" />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect((document.getElementById('journal-create-date') as HTMLInputElement).value).toBe('2099-08-01')
+    })
+
+    unmount()
+
+    // Without defaultDate the reopen reset must fall back to today.
+    const second = render(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={true} onOpenChange={() => {}} defaultKind="journal" />
+      </MemoryRouter>,
+    )
+    const todayInput = document.getElementById('journal-create-date') as HTMLInputElement
+    todayInput.value = '2099-08-02'
+    second.rerender(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={false} onOpenChange={() => {}} defaultKind="journal" />
+      </MemoryRouter>,
+    )
+    second.rerender(
+      <MemoryRouter>
+        <CreateJournalNoteDialog open={true} onOpenChange={() => {}} defaultKind="journal" />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect((document.getElementById('journal-create-date') as HTMLInputElement).value).toBe(getTodayDateKey())
+    })
+    second.unmount()
   })
 })
 

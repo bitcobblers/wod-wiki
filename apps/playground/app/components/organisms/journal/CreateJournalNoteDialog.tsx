@@ -290,6 +290,7 @@ export function CreateJournalNoteDialog({
   const [body, setBody] = useState('')
   const titleRef = useRef<HTMLInputElement | null>(null)
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
+  const dateRef = useRef<HTMLInputElement | null>(null)
   const wasOpenRef = useRef(false)
   const syncDomInputsToState = useCallback(() => {
     const domBody = bodyRef.current?.value
@@ -299,6 +300,10 @@ export function CreateJournalNoteDialog({
     const domTitle = titleRef.current?.value
     if (typeof domTitle === 'string') {
       setTitle(prev => (prev === domTitle ? prev : domTitle))
+    }
+    const domDate = dateRef.current?.value
+    if (typeof domDate === 'string') {
+      setDate(prev => (prev === domDate ? prev : domDate))
     }
   }, [])
   const [description, setDescription] = useState('')
@@ -356,9 +361,19 @@ export function CreateJournalNoteDialog({
     setWorkoutSearchQuery('')
     setPickerBusyId(null)
     setPickerError(null)
-    setDate(defaultDate && parseJournalDate(defaultDate) ? defaultDate : getTodayDateKey())
+    const nextDate = defaultDate && parseJournalDate(defaultDate) ? defaultDate : getTodayDateKey()
+    setDate(nextDate)
+    if (dateRef.current) {
+      dateRef.current.value = nextDate
+    }
     setTitle('')
+    if (titleRef.current) {
+      titleRef.current.value = ''
+    }
     setBody('')
+    if (bodyRef.current) {
+      bodyRef.current.value = ''
+    }
     setWrapAsWorkoutOverride(null)
     setDescription('')
     setNotebookIcon('📓')
@@ -591,8 +606,13 @@ export function CreateJournalNoteDialog({
     setCreating(true)
     setSubmitError(null)
     try {
-      const effectiveTitle = title || titleRef.current?.value || ''
-      const effectiveBody = body || bodyRef.current?.value || ''
+      const effectiveTitle =
+        (typeof titleRef.current?.value === 'string' && titleRef.current.value !== '' ? titleRef.current.value : title) || ''
+      const effectiveBody =
+        (typeof bodyRef.current?.value === 'string' && bodyRef.current.value !== '' ? bodyRef.current.value : body) || ''
+      const rawDomDate = dateRef.current?.value
+      const effectiveDate = typeof rawDomDate === 'string' ? rawDomDate : date
+      if (effectiveDate !== date) setDate(effectiveDate)
 
       if (kind === 'notebook') {
         const created = await notebookService.create(effectiveTitle.trim(), description.trim(), notebookIcon)
@@ -690,7 +710,7 @@ export function CreateJournalNoteDialog({
       }
 
       // kind === 'note' (unifies Journal entry, Notebook note, and Page-routed note)
-      const parsed = effectiveScheduleOnDate ? parseJournalDate(date) : null
+      const parsed = effectiveScheduleOnDate ? parseJournalDate(effectiveDate) : null
       if (effectiveScheduleOnDate && !parsed) return
       const effectiveType = isNotebookTarget || enablePageRoute ? 'note' : 'journal'
       const slugForNote = enablePageRoute && resolvedPageSlug ? resolvedPageSlug : undefined
@@ -936,7 +956,9 @@ export function CreateJournalNoteDialog({
     setPickerBusyId(item.id)
     setPickerError(null)
     try {
-      const targetDate = dateParsed?.date ?? new Date()
+      const effectiveDate = typeof dateRef.current?.value === 'string' ? dateRef.current.value : date
+      const effectiveDateParsed = parseJournalDate(effectiveDate)
+      const targetDate = effectiveDateParsed?.date ?? new Date()
       let wodContent = item.rawContent ?? ''
       let resolvedPayload: Awaited<ReturnType<typeof resolveRemoteWorkout>> | undefined
       if (!wodContent && item.entry.isRemotePreview) {
@@ -1149,9 +1171,14 @@ export function CreateJournalNoteDialog({
                   />
                 </div>
                 <input
+                  ref={dateRef}
                   type="date"
                   value={date}
                   onChange={e => setDate(e.target.value)}
+                  onInput={e => {
+                    syncDomInputsToState()
+                    setDate(e.currentTarget.value)
+                  }}
                   aria-label="Schedule date"
                   className={`${fieldClass} sm:w-40`}
                 />
@@ -1345,11 +1372,16 @@ export function CreateJournalNoteDialog({
                 </div>
                 <input
                   id="journal-create-date"
+                  ref={dateRef}
                   type="date"
                   value={date}
                   onChange={e => {
                     syncDomInputsToState()
                     setDate(e.target.value)
+                  }}
+                  onInput={e => {
+                    syncDomInputsToState()
+                    setDate(e.currentTarget.value)
                   }}
                   disabled={creating || !effectiveScheduleOnDate}
                   aria-invalid={dateInvalid || undefined}
