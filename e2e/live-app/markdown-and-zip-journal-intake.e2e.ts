@@ -84,7 +84,7 @@ async function countNotesInDb(page: Page): Promise<number> {
 }
 
 test.describe('JRN-05 — Markdown & Zip Journal Intake', () => {
-  test('Scenario 1: /load/journal/:date?zip= and /load?zip= decode compressed Markdown and persist dated Journal Notes across reload', async ({
+  test('[JRN-05.01] /load/journal/:date?zip= and /load?zip= decode compressed Markdown and persist dated Journal Notes across reload', async ({
     app,
   }) => {
     const { page } = app;
@@ -159,7 +159,7 @@ test.describe('JRN-05 — Markdown & Zip Journal Intake', () => {
     }
   });
 
-  test('Scenario 2: /load/journal upload fallback imports Markdown on mobile 375x812 without overflow and persists across reload', async ({
+  test('[JRN-05.02] /load/journal upload fallback imports Markdown on mobile 375x812 without overflow and persists across reload', async ({
     app,
   }) => {
     const { page } = app;
@@ -218,7 +218,7 @@ test.describe('JRN-05 — Markdown & Zip Journal Intake', () => {
     }
   });
 
-  test('Scenario 3: malformed ?zip=Invalid on /load/journal renders error alert without creating a note or redirecting', async ({
+  test('[JRN-05.03] malformed ?zip=Invalid on /load/journal renders error alert without creating a note or redirecting', async ({
     app,
   }) => {
     const { page } = app;

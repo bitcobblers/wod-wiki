@@ -6,7 +6,7 @@ const BENCHMARK_ID = 'journal/2099-09-10';
 const RECOVERY_ID = 'journal/2099-09-11';
 
 test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () => {
-  test('Scenario 1: Desktop Split-Pills, Scope Map popover, Clause Inspector, Add Filter, and inline Metric Explorer', async ({
+  test('[ANL-06.01] Scenario 1: Desktop Split-Pills, Scope Map popover, Clause Inspector, Add Filter, and inline Metric Explorer', async ({
     app,
   }) => {
     const { page } = app;
@@ -122,7 +122,7 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
     }
   });
 
-  test('Scenario 2: Desktop Command Palette WQL <-> Find parity, scope chip dismissal, and colon promotion', async ({
+  test('[ANL-06.02] Scenario 2: Desktop Command Palette WQL <-> Find parity, scope chip dismissal, and colon promotion', async ({
     app,
   }) => {
     const { page } = app;
@@ -160,7 +160,7 @@ test.describe('ANL-06 — WQL Composer Scope Map & Command Palette Parity', () =
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: Mobile 375x812 dock, Filter Sheet, Results/Edit toggle, and Dark Mode parity', async ({
+  test('[ANL-06.03] Scenario 3: Mobile 375x812 dock, Filter Sheet, Results/Edit toggle, and Dark Mode parity', async ({
     app,
   }) => {
     const { page } = app;

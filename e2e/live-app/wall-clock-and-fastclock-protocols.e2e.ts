@@ -29,7 +29,7 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     });
   });
 
-  test('Wall Clock pause/resume, Next Block segment advance, and guarded Stop Session partial persistence', async ({
+  test('[RUN-01.01] Wall Clock pause/resume, Next Block segment advance, and guarded Stop Session partial persistence', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -73,7 +73,7 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     app.assertCleanConsole();
   });
 
-  test('FastClock natural completion and multi-set forced-rest overrun complete into Workout Complete review', async ({
+  test('[RUN-01.02] FastClock natural completion and multi-set forced-rest overrun complete into Workout Complete review', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -130,7 +130,7 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     app.assertCleanConsole();
   });
 
-  test('notebook-launched session survives route changes, persists inline partial result across reload, and renders defensive empty/unknown states', async ({
+  test('[RUN-01.03] notebook-launched session survives route changes, persists inline partial result across reload, and renders defensive empty/unknown states', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -257,7 +257,7 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     app.assertCleanConsole();
   });
 
-  test('recognizes wod + time fences, holds Ready-to-Start clock at 00:00, formats MET Minutes, and persists partial session across mid-run reload', async ({
+  test('[RUN-01.04] recognizes wod + time fences, holds Ready-to-Start clock at 00:00, formats MET Minutes, and persists partial session across mid-run reload', async ({
     app,
   }) => {
     const { page } = app;

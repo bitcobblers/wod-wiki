@@ -139,7 +139,7 @@ function buildStandaloneJsonlBundle(): string {
 }
 
 test.describe('FED-04 — Portable Codecs & Backup Restore', () => {
-  test('Scenario 1: Valid .zip round-trip export/upload and standalone .jsonl upload on /load restore Notes and Sessions', async ({
+  test('[FED-04.01] Scenario 1: Valid .zip round-trip export/upload and standalone .jsonl upload on /load restore Notes and Sessions', async ({
     app,
   }) => {
     const { page } = app;
@@ -280,7 +280,7 @@ test.describe('FED-04 — Portable Codecs & Backup Restore', () => {
     }
   });
 
-  test('Scenario 2: Corrupt .zip upload on /load surfaces TEST_IDS.BUNDLE_IMPORT_ERROR with zero pageerrors on desktop and 375x812', async ({
+  test('[FED-04.02] Scenario 2: Corrupt .zip upload on /load surfaces TEST_IDS.BUNDLE_IMPORT_ERROR with zero pageerrors on desktop and 375x812', async ({
     app,
   }) => {
     const { page } = app;
@@ -321,7 +321,7 @@ test.describe('FED-04 — Portable Codecs & Backup Restore', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: /settings/storage credential-free safe export preserves outbox attachments without leaking tokens', async ({
+  test('[FED-04.03] Scenario 3: /settings/storage credential-free safe export preserves outbox attachments without leaking tokens', async ({
     app,
   }) => {
     const { page } = app;

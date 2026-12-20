@@ -54,6 +54,8 @@ uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/domain/app_wql.ya
   "$ONTOLOGY_DIR/examples/valid/notebook.yaml" || fail "examples/valid/notebook.yaml"
 uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/qa.yaml" \
   "$ONTOLOGY_DIR/examples/valid/unified-qa-bridge.yaml" || fail "examples/valid/unified-qa-bridge.yaml"
+uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/qa.yaml" \
+  "$ONTOLOGY_DIR/examples/valid/qa-scenario-expectations.yaml" || fail "examples/valid/qa-scenario-expectations.yaml"
 echo "positive fixtures: OK"
 
 echo
@@ -68,6 +70,7 @@ assert_fails() {
 assert_fails "$ONTOLOGY_DIR/schemas/domain/core.yaml"   "$ONTOLOGY_DIR/examples/invalid/broken-session.yaml"
 assert_fails "$ONTOLOGY_DIR/schemas/domain/app_wql.yaml" "$ONTOLOGY_DIR/examples/invalid/broken-notebook.yaml"
 assert_fails "$ONTOLOGY_DIR/schemas/qa.yaml"             "$ONTOLOGY_DIR/examples/invalid/broken-bridge.yaml"
+assert_fails "$ONTOLOGY_DIR/schemas/qa.yaml"             "$ONTOLOGY_DIR/examples/invalid/broken-qa-scenario.yaml"
 
 echo
 echo "ontology validation: ALL GREEN"

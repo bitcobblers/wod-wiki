@@ -45,7 +45,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour renders hero and interactive 3-phase showcase at ${viewport.width}x${viewport.height}`, async ({
+    test(`[JRN-01.01] Home Tour renders hero and interactive 3-phase showcase at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -106,7 +106,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     });
   }
 
-  test('Guides & Reference outline scrolls to the 3-track guide directory, guide routes render, and /legacy preserves ADR-0010 boundary', async ({
+  test('[JRN-01.02] Guides & Reference outline scrolls to the 3-track guide directory, guide routes render, and /legacy preserves ADR-0010 boundary', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -163,7 +163,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour renders a static feed grid and collapses filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
+    test(`[JRN-01.03] Home Tour renders a static feed grid and collapses filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -190,7 +190,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     });
   }
 
-  test('The home route spends the full content width at desktop while app routes keep their measure', async ({
+  test('[JRN-01.04] The home route spends the full content width at desktop while app routes keep their measure', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -222,7 +222,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`Home Tour meets WCAG A and AA rules at ${viewport.width}x${viewport.height}`, async ({ app }) => {
+    test(`[JRN-01.05] Home Tour meets WCAG A and AA rules at ${viewport.width}x${viewport.height}`, async ({ app }) => {
       test.setTimeout(90_000);
       const { page } = app;
       await page.setViewportSize(viewport);

@@ -30,7 +30,7 @@ const WIDGET_RICH_NOTE = `# Wod.Wiki Playground
 `;
 
 test.describe('NBK-04 — Cross-Route Notebook, Playground Widgets, Theme & Dated Item Flow', () => {
-  test('Scenario 1: playground widgets render, launch /run/:id, switch dark/light mode, and hold 375x812 bounds', async ({
+  test('[NBK-04.01] playground widgets render, launch /run/:id, switch dark/light mode, and hold 375x812 bounds', async ({
     app,
   }) => {
     const { page } = app;
@@ -105,7 +105,7 @@ test.describe('NBK-04 — Cross-Route Notebook, Playground Widgets, Theme & Date
     }
   });
 
-  test('Scenario 2: dated notebook item /notebook/:slug/:date/:item renders and runs on /run/:id against its canonical note (notebook-dated-item)', async ({
+  test('[NBK-04.02] dated notebook item /notebook/:slug/:date/:item renders and runs on /run/:id against its canonical note (notebook-dated-item)', async ({
     app,
   }) => {
     const { page } = app;
