@@ -164,7 +164,7 @@ async function inspectArchivalRunState(
 }
 
 test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
-  test('running a read-only Feed Note pins one archival copy under upstreamId and survives unsubscribe', async ({
+  test('[RUN-02.01] running a read-only Feed Note pins one archival copy under upstreamId and survives unsubscribe', async ({
     app,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -281,7 +281,7 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     app.assertCleanConsole();
   });
 
-  test('starting virtual cloud workouts via WorkoutEditorPage and remote NoteByIdPage creates zero ghost notes and pins session-pinned retention', async ({
+  test('[RUN-02.02] starting virtual cloud workouts via WorkoutEditorPage and remote NoteByIdPage creates zero ghost notes and pins session-pinned retention', async ({
     app,
   }) => {
     test.setTimeout(180_000);
@@ -359,7 +359,7 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     app.assertCleanConsole();
   });
 
-  test('starting locally authored wod and time notes via L3 Outline and /journal stream works cleanly without ghost notes', async ({
+  test('[RUN-02.03] starting locally authored wod and time notes via L3 Outline and /journal stream works cleanly without ghost notes', async ({
     app,
   }) => {
     test.setTimeout(180_000);

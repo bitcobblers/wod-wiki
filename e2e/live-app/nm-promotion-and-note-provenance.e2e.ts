@@ -12,7 +12,7 @@ const KB_DAY1_MD =
   '---\ntitle: KB Day 1\ndate: 2026-11-01\n---\n\n# KB Day 1\n\n```time\n100 Kettlebell Swings\n```\n';
 
 test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
-  test('promotes one Note across multiple user Notebooks and opens PropertyOverrideSheet on 375x812 mobile', async ({
+  test('[NBK-02.01] promotes one Note across multiple user Notebooks and opens PropertyOverrideSheet on 375x812 mobile', async ({
     app,
   }) => {
     const { page } = app;
@@ -101,7 +101,7 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     app.assertCleanConsole();
   });
 
-  test('read-only Feed Note shows ownership badge and forks to editable copy via NotePromotionSheet with live Note Provenance lineage', async ({
+  test('[NBK-02.02] read-only Feed Note shows ownership badge and forks to editable copy via NotePromotionSheet with live Note Provenance lineage', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -158,7 +158,7 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     app.assertCleanConsole();
   });
 
-  test('index-first peer Feed previews a remote Notebook on demand with zero bulk import and clones via Clone to My Notes dialog', async ({
+  test('[NBK-02.03] index-first peer Feed previews a remote Notebook on demand with zero bulk import and clones via Clone to My Notes dialog', async ({
     app,
   }) => {
     const { page } = app;
@@ -214,7 +214,7 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     app.assertCleanConsole();
   });
 
-  test('WW-272: Create & Promote from /notebook/:slug/:noteId persists new notebook landing and membership across cold reload', async ({
+  test('[NBK-02.04] WW-272: Create & Promote from /notebook/:slug/:noteId persists new notebook landing and membership across cold reload', async ({
     app,
   }) => {
     const { page } = app;

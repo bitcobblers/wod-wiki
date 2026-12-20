@@ -16,7 +16,7 @@ const PALETTE_NOTE_MARKDOWN = [
 ].join('\n');
 
 test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
-  test('Scenario 1: Global Ctrl+/ chord and L1 Search open PaletteShell, toggle Find/WQL + query settings, and navigate to a Note hit', async ({
+  test('[NBK-03.01] Global Ctrl+/ chord and L1 Search open PaletteShell, toggle Find/WQL + query settings, and navigate to a Note hit', async ({
     app,
   }) => {
     const { page } = app;
@@ -105,7 +105,7 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
     }
   });
 
-  test('Scenario 2: /settings/profile navigates via desktop rail and mobile 375x812 drawer and persists athlete metrics across reload', async ({
+  test('[NBK-03.02] /settings/profile navigates via desktop rail and mobile 375x812 drawer and persists athlete metrics across reload', async ({
     app,
   }) => {
     const { page } = app;
@@ -175,7 +175,7 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
     }
   });
 
-  test('Scenario 3: many-to-many page placement lists Notes on /day/:date and /page/:slug while keeping /note/:id canonical', async ({
+  test('[NBK-03.03] many-to-many page placement lists Notes on /day/:date and /page/:slug while keeping /note/:id canonical', async ({
     app,
   }) => {
     const { page } = app;
@@ -247,7 +247,7 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
     }
   });
 
-  test('Scenario 4: live L2/L3 note facet sync, inline L2 saved-link CRUD, and L2 dashboard switcher', async ({
+  test('[NBK-03.04] live L2/L3 note facet sync, inline L2 saved-link CRUD, and L2 dashboard switcher', async ({
     app,
   }) => {
     const { page } = app;

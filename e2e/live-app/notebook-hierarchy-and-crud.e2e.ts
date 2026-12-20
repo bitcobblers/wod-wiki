@@ -13,7 +13,7 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     await app.wql.setStreamLayout('/notebooks', 'cards');
   });
 
-  test('the library always shows the built-in notebooks', async ({ app }) => {
+  test('[NBK-01.01] the library always shows the built-in notebooks', async ({ app }) => {
     await app.notebooks.openLibrary();
 
     for (const builtIn of ['Journal', 'Playground']) {
@@ -25,7 +25,7 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     app.assertCleanConsole();
   });
 
-  test('a user notebook supports create, rename, acronym breadcrumb fidelity, and delete', async ({ app }) => {
+  test('[NBK-01.02] a user notebook supports create, rename, acronym breadcrumb fidelity, and delete', async ({ app }) => {
     const { page } = app;
     await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -74,7 +74,7 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     app.assertCleanConsole();
   });
 
-  test('the :notebook{} plane narrows by slug', async ({ app }) => {
+  test('[NBK-01.03] the :notebook{} plane narrows by slug', async ({ app }) => {
     await app.notebooks.openLibrary();
     await app.notebooks.create(NB_WQL);
 
@@ -97,7 +97,7 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     app.assertCleanConsole();
   });
 
-  test('sidebar Recent section reflects visited notebooks (WW-033)', async ({ app }) => {
+  test('[NBK-01.04] sidebar Recent section reflects visited notebooks (WW-033)', async ({ app }) => {
     const nbName = 'QA Kettlebell Cycle 2099';
     const nbSlug = 'qa-kettlebell-cycle-2099';
     await app.page.setViewportSize({ width: 1280, height: 850 });
@@ -115,7 +115,7 @@ test.describe('Notebook hierarchy and CRUD — /notebooks', () => {
     app.assertCleanConsole();
   });
 
-  test('built-in /notebook/journal allows editing metadata and README while keeping delete disabled (WW-176)', async ({ app }) => {
+  test('[NBK-01.05] built-in /notebook/journal allows editing metadata and README while keeping delete disabled (WW-176)', async ({ app }) => {
     const { page } = app;
     const editedTitle = 'Training Log 2099';
     const editedDesc = 'Daily training notes';
