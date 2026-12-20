@@ -80,6 +80,7 @@ import {
   dayPath,
   type EffortDetailTab,
 } from '../lib/routes';
+import { useNav } from '../nav/NavContext';
 import type { MenuSpec } from '../nav/menuModel';
 import { toast } from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
@@ -151,6 +152,7 @@ export function EffortDetailPage() {
   const slug = slugParam ?? tagParam;
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { openPeek, closePeek } = useNav();
   const { theme } = useTheme();
   const actualTheme = theme === 'dark' ? 'dark' : 'vs';
   const { registry, isReady, revision, refresh } = useEffortRegistry();
@@ -853,6 +855,8 @@ export function EffortDetailPage() {
                 mode="edit"
                 commands={commands}
                 onBlocksChange={setScriptBlocks}
+                onPeekEntity={openPeek}
+                onClosePeek={closePeek}
               />
             </div>
           }
@@ -1105,6 +1109,8 @@ export function EffortDetailPage() {
               mode={activeIsEditable ? 'edit' : 'data'}
               commands={commands}
               onBlocksChange={setScriptBlocks}
+              onPeekEntity={openPeek}
+              onClosePeek={closePeek}
             />
             <NoteContextNav
               data={contextData}
@@ -1113,6 +1119,8 @@ export function EffortDetailPage() {
               relatedViewAllTo={slug ? notesFacetFilterPath('effort', slug) : undefined}
               currentPath={slug ? effortPath(slug) : undefined}
               trailingSections={trailingSections}
+              peekMode
+              onPeekEntity={openPeek}
             />
           </div>
         }

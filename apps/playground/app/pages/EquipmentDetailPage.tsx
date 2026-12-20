@@ -62,6 +62,7 @@ import {
 import { PageActions } from './shared/PageActions';
 import { useEquipmentRegistry } from '../contexts/EquipmentRegistryContext';
 import { equipmentPath, effortPath, ROUTE_PATTERNS } from '../lib/routes';
+import { useNav } from '../nav/NavContext';
 import type { MenuSpec } from '../nav/menuModel';
 import { toast } from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
@@ -80,6 +81,7 @@ export function EquipmentDetailPage() {
   const slug = slugParam ?? tagParam;
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { openPeek, closePeek } = useNav();
   const rawNotebookParam = searchParams.get('notebook')?.trim() ?? '';
   const scopedNotebookId = useMemo(() => {
     if (!rawNotebookParam) return null;
@@ -644,6 +646,8 @@ export function EquipmentDetailPage() {
                 enableOverlay={true}
                 mode="edit"
                 onBlocksChange={setScriptBlocks}
+                onPeekEntity={openPeek}
+                onClosePeek={closePeek}
               />
             </div>
           }
@@ -788,6 +792,8 @@ export function EquipmentDetailPage() {
               enableOverlay={true}
               mode={activeIsEditable ? 'edit' : 'data'}
               onBlocksChange={setScriptBlocks}
+              onPeekEntity={openPeek}
+              onClosePeek={closePeek}
             />
             {(contextData.efforts.length > 0 || contextData.related.length > 0 || contextData.backlinks.length > 0) && (
               <section
@@ -858,6 +864,8 @@ export function EquipmentDetailPage() {
               relatedViewAllTo={equipment.slug ? notesFacetFilterPath('equipment', equipment.slug) : undefined}
               currentPath={equipmentPath(equipment.slug)}
               trailingSections={trailingSections}
+              peekMode
+              onPeekEntity={openPeek}
             />
           </div>
         }

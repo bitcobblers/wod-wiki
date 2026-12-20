@@ -28,7 +28,7 @@
 import { beforeAll, afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
-import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { usePaletteStore } from './palette-store'
 import type { PaletteItem, PaletteRequest, PaletteResponse } from './palette-types'
 import type { WqlExecutor } from '@bitcobblers/wod-wiki-ui'
@@ -692,5 +692,126 @@ describe('PaletteShell mobile keyboard adaptation', () => {
     await waitFor(() => {
       expect(latestLocation).toBe('/journal?peek=effort:back-squat')
     })
+  })
+
+  it('replaces the paletteClose history sentinel when peeking so closing Peek via navigate(-1) leaves no ghost Back entry', async () => {
+    let navFn: ReturnType<typeof useNavigate> | null = null
+    let latestLoc = ''
+    function NavProbe() {
+      navFn = useNavigate()
+      const loc = useLocation()
+      latestLoc = `${loc.pathname}${loc.search}`
+      return null
+    }
+
+    const effortItem: PaletteItem = {
+      id: 'entry:eff-back-squat',
+      label: 'Back Squat',
+      category: 'Efforts',
+      type: 'entry',
+      payload: {
+        id: 'eff-back-squat',
+        kind: 'effort',
+        sourceNotebook: 'efforts',
+        sourceNote: 'back-squat',
+        title: 'Back Squat',
+        date: null,
+        effort: { slug: 'back-squat', label: 'Back Squat' },
+      },
+    }
+    const search = mock(async (_q: string): Promise<PaletteItem[]> => [effortItem])
+
+    window.history.pushState(null, '', '/notes')
+    window.history.pushState(null, '', '/journal')
+    const baseHistoryLen = window.history.length
+    try {
+      render(
+        <BrowserRouter>
+          <NavProbe />
+          <PaletteShell />
+        </BrowserRouter>,
+      )
+
+      const res = openPalette({
+        wql: { initialQuery: ':effort{}', execute, defaultMode: 'find' },
+        sources: [{ id: 'wql-search', search }],
+      })
+
+      const peekBtn = await screen.findByTestId('palette-item-peek')
+      // Sentinel entry was pushed on open (+1)
+      expect(window.history.length).toBe(baseHistoryLen + 1)
+
+      fireEvent.click(peekBtn)
+      expect(await res).toEqual({ dismissed: true })
+
+      await waitFor(() => {
+        expect(latestLoc).toBe('/journal?peek=effort:back-squat')
+      })
+      // Sentinel was replaced in-place (NOT pushed again), and paletteClose is cleared
+      expect(window.history.length).toBe(baseHistoryLen + 1)
+      const usr = (window.history.state as { usr?: Record<string, unknown> } | null)?.usr
+      expect(usr?.paletteClose).toBeUndefined()
+      expect(usr?.__peekPushed).toBe(true)
+
+      // Closing Peek via navigate(-1) lands directly back on /journal (no orphaned sentinel)
+      act(() => {
+        void navFn?.(-1)
+      })
+      await waitFor(() => {
+        expect(latestLoc).toBe('/journal')
+      })
+      const afterCloseUsr = (window.history.state as { usr?: Record<string, unknown> } | null)?.usr
+      expect(afterCloseUsr?.paletteClose).toBeUndefined()
+
+      // One more Back press lands directly on /notes — zero ghost Back press
+      act(() => {
+        void navFn?.(-1)
+      })
+      await waitFor(() => {
+        expect(latestLoc).toBe('/notes')
+      })
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('points listbox aria-activedescendant directly to role="option" and keeps Peek button outside role="option"', async () => {
+    const effortItem: PaletteItem = {
+      id: 'entry:eff-back-squat',
+      label: 'Back Squat',
+      category: 'Efforts',
+      type: 'entry',
+      payload: {
+        id: 'eff-back-squat',
+        kind: 'effort',
+        sourceNotebook: 'efforts',
+        sourceNote: 'back-squat',
+        title: 'Back Squat',
+        date: null,
+        effort: { slug: 'back-squat', label: 'Back Squat' },
+      },
+    }
+    const search = mock(async (_q: string): Promise<PaletteItem[]> => [effortItem])
+
+    renderShell()
+    void openPalette({
+      wql: { initialQuery: ':effort{}', execute, defaultMode: 'find' },
+      sources: [{ id: 'wql-search', search }],
+    })
+
+    const peekBtn = await screen.findByTestId('palette-item-peek')
+    const input = screen.getByTestId('palette-find-input')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+
+    const listbox = screen.getByRole('listbox', { name: 'Results' })
+    const activeId = listbox.getAttribute('aria-activedescendant')
+    expect(activeId).toBe('entry:eff-back-squat')
+
+    const activeEl = document.getElementById(activeId!)
+    expect(activeEl).toBeTruthy()
+    expect(activeEl?.getAttribute('role')).toBe('option')
+    // Peek button must be a sibling outside role="option", never nested inside it.
+    expect(activeEl?.contains(peekBtn)).toBe(false)
+    expect(activeEl?.querySelectorAll('button').length).toBe(0)
   })
 })

@@ -879,7 +879,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       </div>
     )
   } else if (!entry) {
-    body = <div className="flex flex-1 items-center justify-center text-zinc-400">Loading…</div>
+    body = <div className="flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>
   } else {
     // Whiteboard "canonical note" sticky: only Cast + shared chrome + page
     // options — Placements/Clone/Copy link live in L3 (helpfulActions above,
@@ -1000,39 +1000,16 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       </div>
                       {contextLinks.collections.length > 0 && (
                         <div aria-label="Notebooks" className="flex flex-wrap items-center gap-1.5">
-                          {contextLinks.collections.map((nb) => {
-                            const slugMatch = nb.to?.match(/^\/notebook\/([^/?#]+)/)
-                            const nbSlug = slugMatch?.[1]
-                              ? decodeURIComponent(slugMatch[1])
-                              : nb.id.replace(/^notebook[/:]/, '')
-                            return (
-                              <Link
-                                key={nb.id}
-                                to={nb.to ?? ROUTE_PATTERNS.notebooks}
-                                onClick={(e) => {
-                                  if (
-                                    nav.openPeek &&
-                                    !e.metaKey &&
-                                    !e.ctrlKey &&
-                                    !e.shiftKey &&
-                                    !e.altKey &&
-                                    e.button === 0
-                                  ) {
-                                    e.preventDefault()
-                                    nav.openPeek({
-                                      kind: 'notebook',
-                                      slug: nbSlug,
-                                      title: nb.title,
-                                    })
-                                  }
-                                }}
-                                title={`Peek ${nb.title} notebook`}
-                                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <span>{nb.title}</span>
-                              </Link>
-                            )
-                          })}
+                          {contextLinks.collections.map((nb) => (
+                            <Link
+                              key={nb.id}
+                              to={nb.to ?? ROUTE_PATTERNS.notebooks}
+                              title={`Open ${nb.title} notebook`}
+                              className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span>{nb.title}</span>
+                            </Link>
+                          ))}
                         </div>
                       )}
                       {results.length > 0 && (
@@ -1285,7 +1262,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       <button
                         type="button"
                         onClick={() => nav.openPeek?.({ kind: 'guide', slug: 'syntax', title: 'Whiteboard Script Quick Reference' })}
-                        className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:text-primary cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                       >
                         <BookOpen className="size-3" aria-hidden="true" />
                         <span>Syntax reference</span>
@@ -1299,7 +1276,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                   ) : null}
                 </>
               ) : (
-                <div className="flex items-center justify-center text-zinc-400 text-sm py-8">Loading…</div>
+                <div className="flex items-center justify-center text-muted-foreground text-sm py-8">Loading…</div>
               )}
               <WorkoutSessionsList
                 sessions={results}

@@ -15,7 +15,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
  * records the executor calls.
  */
 import { useState } from 'react';
-import { cleanup, act, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { setupPlaygroundTestHost, type PlaygroundHostHandle } from '@/testing/host';
 import { queryService } from '@/services/queryService';
 import { NoteEditor } from '@/components/organisms/editor/NoteEditor';
@@ -173,5 +173,51 @@ describe('NoteEditor query block executor wiring', () => {
     expect(screen.queryByText('Loading rows…')).toBeNull();
     // Unrelated prose edits should not trigger query re-execution.
     expect(runFind.mock.calls.length).toBe(initialCalls);
+  });
+
+  it('peeks embedded query block result links on unmodified click while allowing Cmd/Ctrl+Click natively', async () => {
+    await host.cleanup();
+    host = await setupPlaygroundTestHost({
+      world: {
+        notes: [
+          {
+            id: 'note-fran-1',
+            title: 'Fran Benchmark',
+            type: 'note',
+            rawContent: '# Fran Benchmark\n\n```wod\n21-15-9\n  Thruster\n  Pull-up\n```\n',
+          },
+        ],
+      },
+    });
+    const onPeekEntity = mock(() => {});
+    const noteQueryDoc = 'Intro prose.\n\n```query\n:note{}\n```\n';
+    const { container } = render(
+      <NoteEditor
+        value={noteQueryDoc}
+        onChange={() => {}}
+        noteId="journal/2026-08-04"
+        onPeekEntity={onPeekEntity}
+      />,
+    );
+
+    const link = await waitFor(() => {
+      const el = container.querySelector<HTMLAnchorElement>('.cm-query-block-preview a[href="/note/note-fran-1"]');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+
+    // Cmd/Ctrl+Click must NOT intercept with Peek
+    fireEvent.click(link, { metaKey: true, button: 0 });
+    fireEvent.click(link, { ctrlKey: true, button: 0 });
+    expect(onPeekEntity).not.toHaveBeenCalled();
+
+    // Unmodified left-click opens Peek without leaving the live draft
+    fireEvent.click(link, { button: 0 });
+    expect(onPeekEntity).toHaveBeenCalledTimes(1);
+    expect(onPeekEntity).toHaveBeenCalledWith({
+      kind: 'note',
+      noteId: 'note-fran-1',
+      title: 'Fran Benchmark',
+    });
   });
 });

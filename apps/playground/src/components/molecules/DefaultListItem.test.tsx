@@ -91,7 +91,8 @@ describe('DefaultListItem', () => {
 
       const badge = container.querySelector('.rounded-full');
       expect(badge).toBeTruthy();
-      expect(badge?.className).toContain('bg-zinc-200');
+      expect(badge?.className).toContain('bg-muted');
+      expect(badge?.className).not.toContain('zinc-');
     });
 
     it('does not render badge when not provided', () => {
@@ -284,8 +285,40 @@ describe('DefaultListItem', () => {
       );
 
       const itemDiv = container.querySelector('[role="option"]');
-      expect(itemDiv?.className).toContain('hover:bg-zinc-100');
-      expect(itemDiv?.className).toContain('text-zinc-700');
+      expect(itemDiv?.className).toContain('hover:bg-muted');
+      expect(itemDiv?.className).toContain('text-foreground');
+      expect(itemDiv?.className).not.toContain('zinc-');
+    });
+
+    it('sets id on role="option" and keeps action buttons as non-nested siblings outside role="option"', () => {
+      const contextWithActions: ListItemContext = {
+        ...mockContext,
+        actions: [
+          {
+            id: 'primary',
+            label: 'Add',
+            action: { type: 'call', handler: () => {} },
+            isPrimary: true,
+          },
+          {
+            id: 'delete',
+            label: 'Delete',
+            action: { type: 'call', handler: () => {} },
+            isPrimary: false,
+          },
+        ],
+      };
+
+      const { container } = render(
+        <DefaultListItem item={mockItem} ctx={contextWithActions} />
+      );
+
+      const optionEl = container.querySelector('[role="option"]');
+      expect(optionEl).toBeTruthy();
+      expect(optionEl?.getAttribute('id')).toBe('test-item');
+      // ARIA listbox/option requires no nested interactive buttons inside role="option".
+      expect(optionEl?.querySelectorAll('button').length).toBe(0);
+      expect(container.querySelectorAll('button').length).toBe(2);
     });
   });
 

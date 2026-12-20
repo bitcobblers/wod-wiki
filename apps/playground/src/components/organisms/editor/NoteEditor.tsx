@@ -563,6 +563,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const v = viewRef.current;
       if (!v || readonlyRef.current) return;
       closeCompletion(v);
+      handleClosePeekRef.current();
       const currentInspection = extractLineTokens(v.state);
       const head = v.state.selection.main.head;
       let chosenToken: InspectorToken | null = options?.token ?? null;
@@ -1356,6 +1357,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               }
             },
         onOpenResults: (ctx) => {
+          if (peekCallbacksRef.current.onPeekEntity) {
+            handlePeekEntityRef.current({
+              kind: 'session',
+              sessionId: ctx.resultId,
+            });
+            return;
+          }
           const dest = sessionDetailPath(ctx.resultId);
           if (navigateRef.current) {
             void navigateRef.current(dest);
@@ -1388,6 +1396,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           // Frontmatter chip/reference links inside `.cm-frontmatter-preview`
           const fmLink = targetEl.closest<HTMLAnchorElement>(".cm-frontmatter-preview a[href]");
           if (fmLink) {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+              return false;
+            }
             const href = fmLink.getAttribute("href");
             if (href) {
               const peekTarget = parseEntityPeekUrl(href);
@@ -1974,6 +1985,37 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setCursorVersion((v) => v + 1);
   }, []);
 
+  const handleEditorContainerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const targetEl = event.target instanceof Element ? event.target : null;
+    const previewLink = targetEl?.closest<HTMLAnchorElement>(
+      ".cm-query-block-preview a[href], .cm-frontmatter-preview a[href]",
+    );
+    if (!previewLink) return;
+    const href = previewLink.getAttribute("href");
+    if (!href || !href.startsWith("/")) return;
+    if (peekCallbacksRef.current.onPeekEntity) {
+      const peekTarget = parseEntityPeekUrl(href);
+      if (peekTarget) {
+        const title = previewLink.textContent?.trim();
+        const enrichedTarget: EntityPeekTarget =
+          peekTarget.kind === "note" && title && !peekTarget.title
+            ? { ...peekTarget, title }
+            : peekTarget;
+        event.preventDefault();
+        event.stopPropagation();
+        handlePeekEntityRef.current(enrichedTarget);
+        return;
+      }
+    }
+    if (navigateRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      void navigateRef.current(href);
+    }
+  }, []);
+
   const activeView = viewInstance ?? viewRef.current;
   const showDesktopInspector = !isMobileViewport && !readonly;
   const isInlineDrawerActive =
@@ -1990,6 +2032,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <div
           ref={editorRef}
           data-mobile-editing={isMobileEditing ? "true" : undefined}
+          onClick={handleEditorContainerClick}
           onBlur={(e) => {
             if (!isMobileViewport || !isWheelOpen) return;
             const related = e.relatedTarget as HTMLElement | null;
@@ -2035,6 +2078,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             onClosePeek={effectiveOnClosePeek ? handleClosePeek : undefined}
             onOpenInspector={(req) => {
               if (activeView) closeCompletion(activeView);
+              handleClosePeek();
               setInspectorMode(req.mode);
               setSelectedTokenId(req.token?.id ?? null);
               setPopoverAnchorRect(req.anchorRect);
@@ -2364,8 +2408,32 @@ export function parseEntityPeekUrl(url: string): EntityPeekTarget | null {
   if ((head === "note" || head === "notes") && second && segments.length === 2) {
     return { kind: "note", noteId: decodeSegmentSafe(second) };
   }
+  if (head === "results" && second && segments.length === 2) {
+    return { kind: "session", sessionId: decodeSegmentSafe(second) };
+  }
   if (head === "notebook" && second && segments.length === 2) {
     return { kind: "notebook", slug: decodeSegmentSafe(second) };
+  }
+  if (head === "notebook" && second && third && segments.length === 3) {
+    return {
+      kind: "note",
+      noteId: `${decodeSegmentSafe(second)}/${decodeSegmentSafe(third)}`,
+      href: url,
+    };
+  }
+  if (head === "notebook" && second && third && segments[3] && segments.length === 4) {
+    return {
+      kind: "note",
+      noteId: `notebook/${decodeSegmentSafe(second)}/${decodeSegmentSafe(third)}/${decodeSegmentSafe(segments[3])}`,
+      href: url,
+    };
+  }
+  if (head === "playground" && second && segments.length === 2) {
+    return {
+      kind: "note",
+      noteId: `playground/${decodeSegmentSafe(second)}`,
+      href: url,
+    };
   }
   if (head === "day" && second && /^\d{4}-\d{2}-\d{2}$/.test(second) && segments.length === 2) {
     return { kind: "day", date: second };

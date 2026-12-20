@@ -17,7 +17,7 @@ import type { PaletteItem } from './palette-types';
 import { parseQuery, isFindQuery } from '@bitcobblers/wod-wiki-engine';
 import { getActivePeekBridge } from '@/agent/surfaceBridges';
 import { TEST_IDS } from '@/lib/testIds';
-import { paletteItemToPeekTarget, withPeekSearch } from '../../../../app/nav/peekUrl';
+import { paletteItemToPeekTarget, serializePeekTarget, withPeekSearch } from '../../../../app/nav/peekUrl';
 import type { EntityPeekTarget } from '../../../../app/nav/navTypes';
 import {
   formatHumanQuerySummary,
@@ -335,28 +335,44 @@ export const PaletteShell: React.FC = () => {
 
   const handlePeekTarget = useCallback(
     (target: EntityPeekTarget) => {
-      peekedDuringCloseRef.current = true;
+      const loc = locationRef.current;
+      const serialized = serializePeekTarget(target);
+      if (serialized) {
+        const nextSearch = withPeekSearch(loc.search, target);
+        if (nextSearch === loc.search) {
+          // Already peeking this exact target: allow the palette's cleanup
+          // effect to pop its own `paletteClose` sentinel entry cleanly.
+          _dismiss();
+          return;
+        }
+        // Replace the `paletteClose: true` sentinel entry in-place with `?peek=`
+        // and `__peekPushed: true` so closing Peek via `navigate(-1)` returns
+        // directly to the prior page without an orphaned sentinel Back press.
+        peekedDuringCloseRef.current = true;
+        const baseState =
+          loc.state && typeof loc.state === 'object'
+            ? { ...(loc.state as Record<string, unknown>) }
+            : {};
+        delete baseState.paletteClose;
+        void navigate(
+          { pathname: loc.pathname, search: nextSearch, hash: loc.hash },
+          { replace: true, state: { ...baseState, __peekPushed: true } },
+        );
+        _dismiss();
+        return;
+      }
+
       const peekBridge = getActivePeekBridge();
       if (peekBridge) {
         try {
           peekBridge.openPeek(target);
         } catch {
-          const nextSearch = withPeekSearch(location.search, target);
-          void navigate(
-            { pathname: location.pathname, search: nextSearch, hash: location.hash },
-            { replace: true, state: { __peekPushed: true } },
-          );
+          // Unserializable target with no active host bridge — dismiss cleanly.
         }
-      } else {
-        const nextSearch = withPeekSearch(location.search, target);
-        void navigate(
-          { pathname: location.pathname, search: nextSearch, hash: location.hash },
-          { replace: true, state: { __peekPushed: true } },
-        );
       }
       _dismiss();
     },
-    [_dismiss, location.pathname, location.search, location.hash, navigate],
+    [_dismiss, navigate],
   );
 
   const handlePaletteKeyDownCapture = useCallback(
@@ -380,12 +396,12 @@ export const PaletteShell: React.FC = () => {
     (item: IListItem<PaletteItem>, ctx: ListItemContext) => {
       const peekTarget = paletteItemToPeekTarget(item.payload);
       if (!peekTarget) {
-        return <DefaultListItem item={item} ctx={ctx} />;
+        return <DefaultListItem item={item} ctx={ctx} optionId={item.id} />;
       }
       return (
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
-            <DefaultListItem item={item} ctx={ctx} />
+            <DefaultListItem item={item} ctx={ctx} optionId={item.id} />
           </div>
           <button
             type="button"

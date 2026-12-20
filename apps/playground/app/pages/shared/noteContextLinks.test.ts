@@ -475,7 +475,7 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
     ])
   })
 
-  it('wires onPeekEntity onSelect callbacks for Efforts, Equipment, Tags, Notebooks, and Related Notes while keeping View all direct', () => {
+  it('wires onPeekEntity (isPeek: true) for reference items while keeping structural/container jumps Direct Navigate and preserving quick-filters', () => {
     const peeked: NotePeekTarget[] = []
     const manyRelated = Array.from({ length: 6 }, (_, i) => ({
       id: `n-${i}`,
@@ -485,16 +485,37 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
     const spec = buildNoteContextSpec({
       data: {
         collections: [{ id: 'girls', title: 'Girls', to: '/notebook/girls' }],
+        schedules: [{ id: 'sched-1', title: '2026-04-15', to: '/day/2026-04-15' }],
+        pages: [{ id: 'page-1', title: 'Prep Cycle', to: '/page/prep-cycle' }],
         tags: [{ id: 'domain:strength', title: '#strength', to: '/t/domain/strength', filterTo: '/notes?q=...' }],
         efforts: [{ id: 'back-squat', title: 'Back Squat', to: '/effort/back-squat', filterTo: '/notes?q=...' }],
         equipment: [{ id: 'barbell', title: 'Barbell', to: '/equipment/barbell', filterTo: '/notes?q=...' }],
+        unrecognized: [{ id: 'unknown-1', title: 'Zottman Curl' }],
         related: manyRelated,
         backlinks: [{ id: 'copy-1', title: 'Copy 1', to: '/note/copy-1' }],
       },
+      up: { id: 'up-1', title: 'Journal', to: '/journal' },
+      source: { id: 'src-1', title: 'Template', to: '/notebook/girls/fran' },
       onPeekEntity: (target) => peeked.push(target),
     })
 
-    for (const secId of ['note-context-collections', 'note-context-tags', 'note-context-efforts', 'note-context-equipment', 'note-context-backlinks']) {
+    // Structural/container jumps stay Direct Navigate (no onSelect, no isPeek)
+    for (const secId of ['note-context-up', 'note-context-source', 'note-context-collections', 'note-context-schedules', 'note-context-pages']) {
+      const sec = spec.find(s => s.id === secId)
+      expect(sec?.kind).toBe('section')
+      if (sec?.kind === 'section') {
+        const entry = sec.entries[0]
+        expect(entry?.kind).toBe('link')
+        if (entry?.kind === 'link') {
+          expect(entry.onSelect).toBeUndefined()
+          expect(entry.isPeek).toBeUndefined()
+          expect(entry.to).toBeTruthy()
+        }
+      }
+    }
+
+    // Reference items wire Peek (isPeek: true) and preserve filterTo where present
+    for (const secId of ['note-context-tags', 'note-context-efforts', 'note-context-equipment', 'note-context-unrecognized', 'note-context-backlinks']) {
       const sec = spec.find(s => s.id === secId)
       expect(sec?.kind).toBe('section')
       if (sec?.kind === 'section') {
@@ -502,7 +523,10 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
         expect(entry?.kind).toBe('link')
         if (entry?.kind === 'link') {
           expect(entry.onSelect).toBeDefined()
-          expect(entry.filterTo).toBeUndefined()
+          expect(entry.isPeek).toBe(true)
+          if (secId === 'note-context-tags' || secId === 'note-context-efforts' || secId === 'note-context-equipment') {
+            expect(entry.filterTo).toBe('/notes?q=...')
+          }
           entry.onSelect?.()
         }
       }
@@ -511,17 +535,21 @@ describe('buildNoteContextSpec — whiteboard L2 ordering', () => {
     const relSec = spec.find(s => s.id === 'note-context-related')
     if (relSec?.kind === 'section') {
       const first = relSec.entries[0]
-      if (first?.kind === 'link') first.onSelect?.()
+      if (first?.kind === 'link') {
+        expect(first.isPeek).toBe(true)
+        first.onSelect?.()
+      }
       const viewAll = relSec.entries[5]
       expect(viewAll?.kind === 'link' && viewAll.onSelect).toBeUndefined()
+      expect(viewAll?.kind === 'link' && viewAll.isPeek).toBeUndefined()
       expect(viewAll?.kind === 'link' && viewAll.to).toBe('/notes')
     }
 
     expect(peeked).toEqual([
-      { kind: 'notebook', slug: 'girls', title: 'Girls' },
       { kind: 'tag', tagType: 'domain', label: 'strength' },
       { kind: 'effort', slug: 'back-squat', label: 'Back Squat' },
       { kind: 'equipment', slug: 'barbell', label: 'Barbell' },
+      { kind: 'unrecognized', term: 'Zottman Curl' },
       { kind: 'note', noteId: 'copy-1', title: 'Copy 1' },
       { kind: 'note', noteId: 'n-0', title: 'Session 0' },
     ])

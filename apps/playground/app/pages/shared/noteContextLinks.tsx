@@ -850,9 +850,12 @@ interface NoteContextSpecOptions {
   /** Active route pathname — suppressed from relationship rows so an entity never self-links. */
   currentPath?: string
   /**
-   * When set (e.g. on Note/Editor routes), clicking Efforts, Equipment, Tags,
-   * Unrecognized terms, Notebooks, Related Notes, and Backlinks invokes peek
-   * (`onSelect`) instead of hard-navigating away from the editor.
+   * When set (e.g. on Note/Editor routes), clicking reference items (Tags,
+   * Efforts, Equipment, Unrecognized terms, Related Notes, and Backlinks /
+   * Journal copies) invokes peek (`onSelect`, `isPeek: true`) instead of
+   * hard-navigating away from the editor, while structural/container jumps
+   * (Up, Source, Notebooks, Schedules, Pages, Revisions, View all) stay
+   * Direct Navigate `<Link>`s.
    */
   onPeekEntity?: (target: NotePeekTarget) => void
   /**
@@ -896,8 +899,11 @@ function parseTagPeekTarget(item: ContextNoteLink): NotePeekTarget {
  *   against `up`, `source`, and `currentPath` (no self-links).
  * - Caps `related` / `Used in` at `relatedCap` (default 5) and appends an
  *   explicit `View all N in Notes →` link when count > cap.
- * - Wires `onSelect` peek callbacks for Efforts, Equipment, Tags, Unrecognized,
- *   Notebooks, Related Notes, and Backlinks when `onPeekEntity` is provided.
+ * - Wires `onSelect` peek callbacks (`isPeek: true`) for reference items
+ *   (Tags, Efforts, Equipment, Unrecognized, Related Notes, and Backlinks /
+ *   Journal copies) when `onPeekEntity` is provided, while keeping structural
+ *   container jumps (Up, Source, Notebooks, Schedules, Pages, Revisions,
+ *   View all) as Direct Navigate `<Link>`s.
  */
 export function buildNoteContextSpec({
   data,
@@ -956,13 +962,13 @@ export function buildNoteContextSpec({
       label: item.title,
       ...(item.to ? { to: item.to } : {}),
       ...(usePeek
-        ? { onSelect: () => onPeekEntity!(peekTarget!) }
+        ? { onSelect: () => onPeekEntity!(peekTarget!), isPeek: true }
         : item.onSelect
           ? { onSelect: item.onSelect }
           : {}),
       ...(item.badge ? { badge: item.badge } : {}),
-      ...(!usePeek && item.filterTo ? { filterTo: item.filterTo } : {}),
-      ...(!usePeek && item.filterLabel ? { filterLabel: item.filterLabel } : {}),
+      ...(item.filterTo ? { filterTo: item.filterTo } : {}),
+      ...(item.filterLabel ? { filterLabel: item.filterLabel } : {}),
     }
   }
 
@@ -996,7 +1002,6 @@ export function buildNoteContextSpec({
   if (sections) spec.push(...sections)
   section('note-context-collections', 'Notebooks', data.collections, {
     dedupeContainers: true,
-    toPeekTarget: (item) => ({ kind: 'notebook', slug: item.id, title: item.title }),
   })
   section('note-context-schedules', 'Schedules', schedulesCombined)
   section('note-context-pages', 'Pages', pagesFiltered)
@@ -1107,6 +1112,7 @@ export function NoteContextNav(props: NoteContextNavProps) {
                         entry.label,
                         entry.to ?? '',
                         entry.onSelect ? '1' : '0',
+                        entry.isPeek ? '1' : '0',
                         entry.badge ?? '',
                         entry.filterTo ?? '',
                         entry.filterLabel ?? '',

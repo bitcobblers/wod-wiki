@@ -570,7 +570,7 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
     void navigator.clipboard?.writeText(window.location.href);
   }, []);
 
-  const { setL3Items, setL3Actions } = useNav();
+  const { setL3Items, setL3Actions, openPeek, closePeek } = useNav();
 
   const saveCategory = useCallback(async () => {
     if (!activeCategory) return;
@@ -705,7 +705,13 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
   }, [selected, activeCategory, categoryChildren, tags]);
 
   const tagContextNav = (
-    <NoteContextNav data={EMPTY_NOTE_CONTEXT} up={up} sections={tagL2} />
+    <NoteContextNav
+      data={EMPTY_NOTE_CONTEXT}
+      up={up}
+      sections={tagL2}
+      peekMode
+      onPeekEntity={openPeek}
+    />
   );
 
   const tagMissing = Boolean(
@@ -1018,6 +1024,8 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 onChange={handlePropertyDocChange}
                 readonly={!activeIsEditable}
                 mode={activeIsEditable ? 'edit' : 'data'}
+                onPeekEntity={openPeek}
+                onClosePeek={closePeek}
               />
             </div>
           )}
@@ -1273,6 +1281,8 @@ export function TagsPage({ initialType, initialTag }: TagsPageProps = {}) {
                 readonly={!activeIsEditable}
                 mode={activeIsEditable ? 'edit' : 'data'}
                 showFrontmatter={false}
+                onPeekEntity={openPeek}
+                onClosePeek={closePeek}
               />
             </div>
           )}

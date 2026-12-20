@@ -434,7 +434,7 @@ export function PlaygroundNotePage({
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center text-zinc-400">
+      <div className="flex-1 flex items-center justify-center text-muted-foreground">
         Loading…
       </div>
     )

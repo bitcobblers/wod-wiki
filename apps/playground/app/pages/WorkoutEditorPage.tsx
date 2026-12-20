@@ -563,7 +563,19 @@ export function WorkoutEditorPage({
               onClosePeek={closePeek}
             />
             {error ? <p role="alert">Save failed. {error instanceof Error ? error.message : String(error)} Your draft is kept.</p> : null}
-            <WorkoutSessionsList sessions={sessions} />
+            <WorkoutSessionsList
+              sessions={sessions}
+              onPeekSession={
+                openPeek
+                  ? (sess) =>
+                      openPeek({
+                        kind: 'session',
+                        sessionId: sess.id,
+                        title: effectiveTitle,
+                      })
+                  : undefined
+              }
+            />
           </div>
         }
       />
