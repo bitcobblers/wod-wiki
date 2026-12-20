@@ -11,7 +11,7 @@ for (const viewport of [
   { width: 1280, height: 900 },
   { width: 375, height: 812 },
 ]) {
-  test(`Publication Visibility ladder walks Private -> Published Note -> Published Note + Data and exports the Feed repository .zip at ${viewport.width}x${viewport.height}`, async ({ app }) => {
+  test(`[FED-03.01][FED-03.02] Publication Visibility ladder walks Private -> Published Note -> Published Note + Data and exports the Feed repository .zip at ${viewport.width}x${viewport.height}`, async ({ app }) => {
     await app.page.setViewportSize(viewport);
 
     await app.seed.world({

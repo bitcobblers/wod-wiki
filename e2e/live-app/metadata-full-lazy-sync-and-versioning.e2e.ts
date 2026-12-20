@@ -518,7 +518,7 @@ async function subscribeViaIntake(page: Page, feedUrl: string, feedId: string): 
 }
 
 test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version Continuity', () => {
-  test('schema v10 index-first subscribe hides system Notebooks, enables immediate WQL effort queries, and lazily hydrates records/<uuid>@v1.json on open', async ({
+  test('[FED-02.01] schema v10 index-first subscribe hides system Notebooks, enables immediate WQL effort queries, and lazily hydrates records/<uuid>@v1.json on open', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -611,7 +611,7 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     app.assertCleanConsole();
   });
 
-  test('offline lazy-open renders OfflineIndexedSummaryCard with Retry Download + Queue Sync, and E4 Clear Lazy Body Cache resets cached Notes while preserving pinned and user Notes', async ({
+  test('[FED-02.02] offline lazy-open renders OfflineIndexedSummaryCard with Retry Download + Queue Sync, and E4 Clear Lazy Body Cache resets cached Notes while preserving pinned and user Notes', async ({
     app,
   }) => {
     test.setTimeout(180_000);
@@ -773,7 +773,7 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     expect(postOfflineConsoleErrors).toEqual([]);
   });
 
-  test('upstream v1 -> v2 delta sync preserves v1 Session pin, snapshots v1 revision, and surfaces Changed since run', async ({
+  test('[FED-02.03] upstream v1 -> v2 delta sync preserves v1 Session pin, snapshots v1 revision, and surfaces Changed since run', async ({
     app,
   }) => {
     test.setTimeout(180_000);

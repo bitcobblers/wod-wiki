@@ -22,7 +22,7 @@ const SUMMARY_CONTENT = [
 ].join('\n');
 
 test.describe('ANL-04 — Entity Scope & Dashboard Promotion', () => {
-  test('multi-Effort Session EventRecord table filters segments via WQL (?q= sync), fits 375x812 mobile, and promotes Entity Scope to /dashboards', async ({
+  test('[ANL-04.01] multi-Effort Session EventRecord table filters segments via WQL (?q= sync), fits 375x812 mobile, and promotes Entity Scope to /dashboards', async ({
     app,
   }) => {
     const { page } = app;
@@ -101,7 +101,7 @@ test.describe('ANL-04 — Entity Scope & Dashboard Promotion', () => {
     app.assertCleanConsole();
   });
 
-  test('Note frontmatter Metric Shake-Out emits a valued totalWork summary and surfaces it via WQL', async ({
+  test('[ANL-04.02] Note frontmatter Metric Shake-Out emits a valued totalWork summary and surfaces it via WQL', async ({
     app,
   }) => {
     const { page } = app;

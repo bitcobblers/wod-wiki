@@ -18,7 +18,7 @@ const VIEWPORTS = [
 ];
 
 test.describe('PRP-02 — Equipment catalog & backlinks', () => {
-  test('Scenario 1: /equipment L1 renders bundled Equipment across desktop + 375×812 and exposes canonical /note access', async ({
+  test('[PRP-02.01] Scenario 1: /equipment L1 renders bundled Equipment across desktop + 375×812 and exposes canonical /note access', async ({
     app,
   }) => {
     for (const viewport of VIEWPORTS) {
@@ -65,7 +65,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: bundled Equipment clone-to-custom preserves authored Markdown and leaves bundled source untouched', async ({
+  test('[PRP-02.02] Scenario 2: bundled Equipment clone-to-custom preserves authored Markdown and leaves bundled source untouched', async ({
     app,
   }, testInfo) => {
     await app.page.setViewportSize(VIEWPORTS[0]!);
@@ -113,7 +113,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: Equipment detail surfaces canonical backlinks to related Efforts and referencing workout Notes', async ({
+  test('[PRP-02.03] Scenario 3: Equipment detail surfaces canonical backlinks to related Efforts and referencing workout Notes', async ({
     app,
   }) => {
     await app.page.setViewportSize(VIEWPORTS[0]!);
@@ -139,7 +139,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 4: creates and edits Custom Equipment on 375×812 mobile, auto-clones bundled Equipment on inline edit, and recovers on unknown slug', async ({
+  test('[PRP-02.04] Scenario 4: creates and edits Custom Equipment on 375×812 mobile, auto-clones bundled Equipment on inline edit, and recovers on unknown slug', async ({
     app,
   }) => {
     const slug = `plate-mobile-${Date.now().toString().slice(-6)}`;
@@ -244,7 +244,7 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 5: WW-194/WW-214 equipment search excludes body-prose false positives and deduplicates custom overrides', async ({
+  test('[PRP-02.05] Scenario 5: WW-194/WW-214 equipment search excludes body-prose false positives and deduplicates custom overrides', async ({
     app,
   }) => {
     await app.page.setViewportSize(VIEWPORTS[0]!);

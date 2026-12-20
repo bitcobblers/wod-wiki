@@ -61,7 +61,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`subscription intake requires consent, navigates via L2 configure-sources, and remembers auto-sync at ${viewport.width}x${viewport.height}`, async ({
+    test(`[FED-01.01] subscription intake requires consent, navigates via L2 configure-sources, and remembers auto-sync at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       const { page } = app;
@@ -150,7 +150,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     });
   }
 
-  test('Decline leaves source unregistered while default Subscribe is index-only and Download for offline imports chunks', async ({
+  test('[FED-01.02] Decline leaves source unregistered while default Subscribe is index-only and Download for offline imports chunks', async ({
     app,
   }) => {
     const { page } = app;
@@ -220,7 +220,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('multi-Notebook index-first subscribe, Download offline, overflow menu dismissal, auto-sync vs manual updates, and Unsubscribe/Delete EditorDialog preserve user Notes', async ({
+  test('[FED-01.03] multi-Notebook index-first subscribe, Download offline, overflow menu dismissal, auto-sync vs manual updates, and Unsubscribe/Delete EditorDialog preserve user Notes', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -444,7 +444,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('bare /subscribe, /feed/:slug CTA, curated HYROX copy, /page/guide-start smoke, and /load UIs stay mounted', async ({
+  test('[FED-01.04] bare /subscribe, /feed/:slug CTA, curated HYROX copy, /page/guide-start smoke, and /load UIs stay mounted', async ({
     app,
   }) => {
     const { page } = app;
@@ -534,7 +534,7 @@ test.describe('FED-01 — Feed Subscription & Auto-Sync Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('/subscribe Inspect shows pending feedback while probing, and /feeds Sync now holds pending progress until all sources finish without stale banner after index-only reload', async ({
+  test('[FED-01.05] /subscribe Inspect shows pending feedback while probing, and /feeds Sync now holds pending progress until all sources finish without stale banner after index-only reload', async ({
     app,
   }) => {
     test.setTimeout(120_000);
