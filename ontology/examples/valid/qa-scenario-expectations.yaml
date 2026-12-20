@@ -1,0 +1,73 @@
+# Valid example: ADR-0014 QaScenario/QaExpectation alignment. Proves the
+# canonical `### <JOURNEY>.<NN>` scenario model: a Journey with oracle/
+# verifies_workflow/verifies_class/governed_by_adrs/has_scenario and a
+# standalone QaDataset scenarios list with typed expectations.
+journeys:
+  - suite_id: journey:JRN-02
+    journey_id: JRN-02
+    journey_title: "Daily note authoring and persistence"
+    tier: T3
+    seam: T3-journey
+    in_domain: journal
+    spec_file: e2e/specs/journal/daily-note-authoring-and-persistence.md
+    playwright_spec: e2e/live-app/daily-note-authoring-and-persistence.e2e.ts
+    oracle: both
+    verifies_workflow:
+      - process:daily-note-authoring
+    verifies_class:
+      - idea:note
+      - idea:page-placement
+      - idea:storage-adapter
+    governed_by_adrs: ["0006", "0010", "0014"]
+    has_scenario:
+      - scenario_id: JRN-02.01
+        scenario_title: "An unseeded date renders an empty state while a seeded date loads its Note into the day editor"
+        journey_id: JRN-02
+        has_beat: Prove
+        verifies_view:
+          - view:day
+        verifies_class:
+          - idea:note
+          - idea:storage-adapter
+        expectations:
+          - expectation_id: JRN-02.01.1
+            category: persistence
+            text: "unseeded '/day/2099-07-04' mounts no auto-seeded editor and emits zero NOTE_NOT_FOUND or console errors"
+          - expectation_id: JRN-02.01.2
+            category: ui
+            text: "'/day/2099-07-01' renders the seeded line 'Bike 40min zone 2' and reflects the journal date in the page heading"
+          - expectation_id: JRN-02.01.3
+            category: console
+            text: "the browser console stays clean"
+      - scenario_id: JRN-02.02
+        scenario_title: "A line typed before autosave survives navigation"
+        journey_id: JRN-02
+        has_beat: Drive
+        expectations:
+          - expectation_id: JRN-02.02.1
+            text: "the persisted IndexedDB content for the day contains 'Cooldown: mobility flow + stretch'"
+          - expectation_id: JRN-02.02.2
+            category: ui
+            text: "the reopened day editor shows the typed line"
+
+scenarios:
+  - scenario_id: RUN-01.01
+    scenario_title: "Wall Clock pause/resume, Next Block segment advance, and guarded Stop Session partial persistence"
+    journey_id: RUN-01
+    has_beat: Sense
+    verifies_view:
+      - view:run
+      - view:sessionDetail
+    verifies_class:
+      - idea:session
+      - idea:session-clock-projection
+    expectations:
+      - expectation_id: RUN-01.01.1
+        category: latency
+        text: "Step 1 freezes the countdown while paused, resumes ticking on Continue, and persists a partial Session (completed: false)"
+      - expectation_id: RUN-01.01.2
+        category: functional
+        text: "Step 2 advances from 'Burpees' to 'Squats' cleanly with no console errors"
+      - expectation_id: RUN-01.01.3
+        beat: Prove
+        text: "the browser console stays clean"

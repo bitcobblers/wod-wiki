@@ -31,7 +31,7 @@ async function openNotePageAction(page: Page, name: string): Promise<void> {
 }
 
 test.describe('Daily note authoring and persistence — /day/:date', () => {
-  test('an unseeded date renders an empty state while a seeded date loads its Note into the day editor', async ({
+  test('[JRN-02.01] an unseeded date renders an empty state while a seeded date loads its Note into the day editor', async ({
     app,
   }) => {
     await app.journal.clearDate(DATE_EMPTY);
@@ -52,7 +52,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('a line typed before autosave survives navigation', async ({ app }) => {
+  test('[JRN-02.02] a line typed before autosave survives navigation', async ({ app }) => {
     await app.journal.clearDate(DATE_NAV);
     await app.seed.journalNote(DATE_NAV, 'Warm-up: 400m easy');
 
@@ -70,7 +70,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('authored content survives a full page reload', async ({ app }) => {
+  test('[JRN-02.03] authored content survives a full page reload', async ({ app }) => {
     await app.journal.clearDate(DATE_RELOAD);
     await app.seed.journalNote(DATE_RELOAD, 'AMRAP 20: 10 push-ups');
 
@@ -85,7 +85,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('same-line typing without newline survives immediate hard navigation and /plan resolves today entry', async ({
+  test('[JRN-02.04] same-line typing without newline survives immediate hard navigation and /plan resolves today entry', async ({
     app,
   }) => {
     const now = new Date();
@@ -115,7 +115,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('explicit Ctrl+S flush, live WYSIWYG task/table edits, and inline workout launch persist cleanly', async ({
+  test('[JRN-02.05] explicit Ctrl+S flush, live WYSIWYG task/table edits, and inline workout launch persist cleanly', async ({
     app,
   }) => {
     const { page } = app;
@@ -188,7 +188,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('cloning a placed Note clears the inherited named-page slug, preserves lineage, and lists both Notes on the shared day', async ({
+  test('[JRN-02.06] cloning a placed Note clears the inherited named-page slug, preserves lineage, and lists both Notes on the shared day', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -237,7 +237,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     app.assertCleanConsole();
   });
 
-  test('dismissing Add property on Escape writes no placeholder and user Note rename persists across reload and body edits', async ({
+  test('[JRN-02.07] dismissing Add property on Escape writes no placeholder and user Note rename persists across reload and body edits', async ({
     app,
   }) => {
     const { page } = app;

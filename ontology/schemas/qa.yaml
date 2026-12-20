@@ -173,6 +173,38 @@ enums:
         description: Agent/human parity.
       Deployment:
         description: Build & deployment.
+  ExpectationCategoryEnum:
+    description: Typed category tag of a Markdown `- expect [<category>]:` bullet
+      (ADR-0014). Omitted tags default to `functional`.
+    in_subset:
+    - qa
+    permissible_values:
+      functional:
+        description: Default — observable business behavior.
+      persistence:
+        description: IndexedDB/storage durability across navigation or reload.
+      ui:
+        description: Visible surface state, controls, or layout.
+      latency:
+        description: Time-bound behavior (render, debounce, clock speed).
+      a11y:
+        description: Accessibility contracts (labels, focus, contrast).
+      parity:
+        description: Agent-vs-human parity of a flow.
+      console:
+        description: Browser console cleanliness gates.
+  OracleKindEnum:
+    description: Verification oracle recorded in Level-1 spec frontmatter
+      (ADR-0014).
+    in_subset:
+    - qa
+    permissible_values:
+      playwright:
+        description: Proven by the paired Level-2 Playwright script.
+      dogfood:
+        description: Proven by manual/dogfood missions (`findings.jsonl`).
+      both:
+        description: Proven by both the Playwright oracle and dogfood missions.
 classes:
   VerificationSuite:
     class_uri: qa:VerificationSuite
@@ -335,6 +367,29 @@ classes:
         multivalued: true
         description: Canonical views (view:*) this journey proves (bridge edge to
           the view layer).
+      oracle:
+        range: OracleKindEnum
+        description: Verification oracle of the Level-1 spec (ADR-0014).
+      verifies_workflow:
+        range: uriorcurie
+        multivalued: true
+        description: Workflows (process:*) the journey verifies (ADR-0014 bridge
+          edge to the workflow layer).
+      verifies_class:
+        range: uriorcurie
+        multivalued: true
+        description: Domain classes (idea:*) the journey proves (ADR-0014 bridge
+          edge to the domain layer).
+      governed_by_adrs:
+        range: string
+        multivalued: true
+        description: ADR numbers governing this journey's expectations (ADR-0014).
+      has_scenario:
+        range: QaScenario
+        multivalued: true
+        inlined_as_list: true
+        description: Canonical `<JOURNEY>.<NN>` scenarios of this journey
+          (ADR-0014).
       spec_file:
         range: string
         description: Repository-relative Markdown spec file (allows historical snapshot
@@ -342,6 +397,78 @@ classes:
       playwright_spec:
         range: string
         description: Repository-relative Playwright spec implementing the journey.
+  QaScenario:
+    class_uri: qa:QaScenario
+    description: 'One stable `### <JOURNEY>.<NN> — <Title>` scenario of a Level-1
+      Markdown spec (ADR-0014), joining Markdown expectations to Playwright JUnit
+      testcases via the `[<JOURNEY>.<NN>]` title prefix.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["e2e"]'
+      governed_by_adrs: '["0014"]'
+      glossary_term: Note
+    attributes:
+      scenario_id:
+        identifier: true
+        range: string
+        pattern: ^[A-Z]+-[0-9]+\.[0-9]{2}$
+        description: Stable scenario identifier (JRN-02.01).
+      scenario_title:
+        range: string
+        required: true
+        description: Human-readable scenario title from the Markdown heading.
+      journey_id:
+        range: string
+        pattern: ^[A-Z]+-[0-9]+$
+        description: Owning journey identifier (JRN-02).
+      has_beat:
+        range: BeatEnum
+        description: Dominant 5-beat phase from the optional `> beat:` metadata line.
+      verifies_view:
+        range: uriorcurie
+        multivalued: true
+        description: Canonical views (view:*) this scenario exercises.
+      verifies_class:
+        range: uriorcurie
+        multivalued: true
+        description: Domain classes (idea:*) this scenario proves.
+      expectations:
+        range: QaExpectation
+        multivalued: true
+        inlined_as_list: true
+        description: Ordered `- expect:` bullets of the scenario.
+  QaExpectation:
+    class_uri: qa:QaExpectation
+    description: 'One typed `- expect [<category>]: <text>` outcome bullet inside a
+      QaScenario (ADR-0014). Omitted category defaults to `functional`.
+
+      '
+    in_subset:
+    - qa
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["e2e"]'
+      governed_by_adrs: '["0014"]'
+      glossary_term: Session
+    attributes:
+      expectation_id:
+        identifier: true
+        range: string
+        description: Stable expectation identifier (<scenario_id>.<NN>).
+      category:
+        range: ExpectationCategoryEnum
+        description: Typed category tag; omitted tags default to functional.
+      text:
+        range: string
+        required: true
+        description: The observable outcome text.
+      beat:
+        range: BeatEnum
+        description: Optional 5-beat phase override for this expectation.
   QaStep:
     class_uri: qa:QaStep
     description: 'One discrete step within a QA Journey, classified by a 5-beat phase
@@ -648,6 +775,10 @@ classes:
         inlined_as_list: true
       issues:
         range: QaIssue
+        multivalued: true
+        inlined_as_list: true
+      scenarios:
+        range: QaScenario
         multivalued: true
         inlined_as_list: true
       root_cause_entries:
