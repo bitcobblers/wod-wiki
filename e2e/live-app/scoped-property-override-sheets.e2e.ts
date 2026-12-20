@@ -85,7 +85,7 @@ async function runWorkoutNoteToCompletion(page: Page, noteId: string): Promise<s
 }
 
 test.describe('PRP-04 — Scoped Property Override Sheets & Runtime Precedence', () => {
-  test('Scenario 1: Coach creates and edits a Notebook-scoped Effort override across mobile and desktop without mutating the bundled Effort', async ({
+  test('[PRP-04.01] Scenario 1: Coach creates and edits a Notebook-scoped Effort override across mobile and desktop without mutating the bundled Effort', async ({
     app,
   }) => {
     const suffix = Date.now().toString().slice(-6);
@@ -158,7 +158,7 @@ test.describe('PRP-04 — Scoped Property Override Sheets & Runtime Precedence',
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: Recorded Session derived Metrics honor Notebook-scoped Effort override precedence over un-scoped Notes', async ({
+  test('[PRP-04.02] Scenario 2: Recorded Session derived Metrics honor Notebook-scoped Effort override precedence over un-scoped Notes', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -226,7 +226,7 @@ test.describe('PRP-04 — Scoped Property Override Sheets & Runtime Precedence',
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: WW-214 notebook/custom Effort override shadows bundled Effort without duplicating rows on /efforts', async ({
+  test('[PRP-04.03] Scenario 3: WW-214 notebook/custom Effort override shadows bundled Effort without duplicating rows on /efforts', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });

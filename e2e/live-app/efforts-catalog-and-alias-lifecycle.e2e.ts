@@ -21,7 +21,7 @@ function buildCustomEffortYaml(slug: string, label: string, body: string): strin
 }
 
 test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
-  test('Scenario 1: filters /efforts across text, discipline, and origin WQL predicates and opens detail', async ({
+  test('[PRP-01.01] Scenario 1: filters /efforts across text, discipline, and origin WQL predicates and opens detail', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -62,7 +62,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: bundled Effort detail renders frontmatter Metrics, alias chips, and seeded Markdown prose', async ({
+  test('[PRP-01.02] Scenario 2: bundled Effort detail renders frontmatter Metrics, alias chips, and seeded Markdown prose', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -105,7 +105,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: explicit Duplicate and Global Override on bundled Efforts persist without mutating bundled sources', async ({
+  test('[PRP-01.03] Scenario 3: explicit Duplicate and Global Override on bundled Efforts persist without mutating bundled sources', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -176,7 +176,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 4: creates a Custom Effort from not-found create mode and links an unknown slug as a resolving alias', async ({
+  test('[PRP-01.04] Scenario 4: creates a Custom Effort from not-found create mode and links an unknown slug as a resolving alias', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -241,7 +241,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 5: Athlete deletes a Custom Effort from the detail surface without affecting bundled Efforts (#719)', async ({
+  test('[PRP-01.05] Scenario 5: Athlete deletes a Custom Effort from the detail surface without affecting bundled Efforts (#719)', async ({
     app,
   }) => {
     const slug = `delete-me-${Date.now().toString().slice(-6)}`;
@@ -292,7 +292,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 6: /effort/:slug honors ?tab=resolved, ?tab=definition, and surfaces inline notice for unsupported ?tab=history (WW-205)', async ({
+  test('[PRP-01.06] Scenario 6: /effort/:slug honors ?tab=resolved, ?tab=definition, and surfaces inline notice for unsupported ?tab=history (WW-205)', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -332,7 +332,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 7: /effort/new accepts valid --- YAML frontmatter drafts with whitespace/CRLF and rejects genuinely missing delimiters (WW-270)', async ({
+  test('[PRP-01.07] Scenario 7: /effort/new accepts valid --- YAML frontmatter drafts with whitespace/CRLF and rejects genuinely missing delimiters (WW-270)', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -392,7 +392,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 8: clears Save failed alert after recovering from missing-id draft across SPA navigation and reload (WW-270)', async ({
+  test('[PRP-01.08] Scenario 8: clears Save failed alert after recovering from missing-id draft across SPA navigation and reload (WW-270)', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });
@@ -463,7 +463,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 9: frontmatter-only effort provides focusable editable body line below CM6 Properties and persists typed prose (WW-276)', async ({
+  test('[PRP-01.09] Scenario 9: frontmatter-only effort provides focusable editable body line below CM6 Properties and persists typed prose (WW-276)', async ({
     app,
   }) => {
     await app.page.setViewportSize({ width: 1280, height: 900 });

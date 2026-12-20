@@ -2,7 +2,7 @@
 import { test, expect, TEST_IDS, clickStreamAdd } from '../fixtures/playgroundActor';
 
 test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layout', () => {
-  test('Scenario 1: invalid WQL shows syntax hint and newly created Effort resolves immediately on /effort/:slug', async ({
+  test('[PRP-03.01] Scenario 1: invalid WQL shows syntax hint and newly created Effort resolves immediately on /effort/:slug', async ({
     app,
   }) => {
     const { page } = app;
@@ -45,7 +45,7 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: /t/quality/strength fits 375x812 without overflow and unknown /notebook/:slug shows not-found', async ({
+  test('[PRP-03.02] Scenario 2: /t/quality/strength fits 375x812 without overflow and unknown /notebook/:slug shows not-found', async ({
     app,
   }) => {
     const { page } = app;
@@ -75,7 +75,7 @@ test.describe('PRP-03 — Effort Creation, WQL Syntax Guidance & Mobile Tag Layo
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: mobile effort property inputs stay clear of actions-dock across scroll positions', async ({
+  test('[PRP-03.03] Scenario 3: mobile effort property inputs stay clear of actions-dock across scroll positions', async ({
     app,
   }) => {
     const { page } = app;

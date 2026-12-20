@@ -35,7 +35,7 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
     await app.feeds.waitForReady();
   });
 
-  test('Scenario 1: Query settings edit, validate, group-by, reset, and redirect cleanly across reload', async ({
+  test('[ANL-01.01] Scenario 1: Query settings edit, validate, group-by, reset, and redirect cleanly across reload', async ({
     app,
   }) => {
     const { page } = app;
@@ -98,7 +98,7 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: dashboard L2 navigation opens Metric Explorer and runs an example query (explore-navigation)', async ({
+  test('[ANL-01.02] Scenario 2: dashboard L2 navigation opens Metric Explorer and runs an example query (explore-navigation)', async ({
     app,
   }) => {
     const { page } = app;

@@ -23,7 +23,7 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await deleteTagIfPresent(app.page, (url) => app.goto(url));
   });
 
-  test('Scenario 1: /tags binds :tag{} default, narrows via ?q= across reload, and renders contribution summary', async ({
+  test('[PRP-05.01] Scenario 1: /tags binds :tag{} default, narrows via ?q= across reload, and renders contribution summary', async ({
     app,
   }) => {
     const { page } = app;
@@ -71,7 +71,7 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: /t/:type/:tag creates a Tag with contribution, persists across reload, and deletes cleanly', async ({
+  test('[PRP-05.02] Scenario 2: /t/:type/:tag creates a Tag with contribution, persists across reload, and deletes cleanly', async ({
     app,
   }) => {
     const { page } = app;
@@ -101,7 +101,7 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: WW-124 seeded discipline and intensitytier tags appear on /tags and resolve from /effort/rowing chips', async ({
+  test('[PRP-05.03] Scenario 3: WW-124 seeded discipline and intensitytier tags appear on /tags and resolve from /effort/rowing chips', async ({
     app,
   }) => {
     const { page } = app;

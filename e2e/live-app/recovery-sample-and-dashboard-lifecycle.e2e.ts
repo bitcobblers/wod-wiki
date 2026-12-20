@@ -2,7 +2,7 @@
 import { test, expect, TEST_IDS, openL3Action } from '../fixtures/playgroundActor';
 
 test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard Deletion', () => {
-  test('Scenario 1: sample data populates Recovery & Readiness and hides contradictory empty-range record counts', async ({
+  test('[ANL-05.01] Scenario 1: sample data populates Recovery & Readiness and hides contradictory empty-range record counts', async ({
     app,
   }) => {
     const { page } = app;
@@ -68,7 +68,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: user-created dashboard saves only requested widget (WW-243), renames across reload (WW-254), deletes cleanly, and /notes has no stuck Loading more', async ({
+  test('[ANL-05.02] Scenario 2: user-created dashboard saves only requested widget (WW-243), renames across reload (WW-254), deletes cleanly, and /notes has no stuck Loading more', async ({
     app,
   }) => {
     const { page } = app;
