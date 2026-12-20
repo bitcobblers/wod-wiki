@@ -126,14 +126,24 @@ test.describe('PRP-02 — Equipment catalog & backlinks', () => {
     const relatedEffort = equipment.contextLink('Dumbbell Snatch');
     await expect(relatedEffort).toBeVisible();
     await relatedEffort.click();
+    const effortPeek = app.page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(effortPeek).toBeVisible();
+    await effortPeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(app.page).toHaveURL(/\/effort\/dumbbell-snatch$/);
 
     await app.page.goBack();
     await equipment.waitForDetailLoaded();
+    if (await effortPeek.isVisible()) {
+      await app.page.keyboard.press('Escape');
+      await expect(effortPeek).toHaveCount(0);
+    }
     await openL3Surface(app.page);
     const usage = equipment.contextLink(USAGE_NOTE_TITLE);
     await expect(usage).toBeVisible();
     await usage.click();
+    const usagePeek = app.page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(usagePeek).toBeVisible();
+    await usagePeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(app.page).toHaveURL(/\/notebook\/equipment-e2e-gym\/dumbbell-day$/);
 
     app.assertCleanConsole();
