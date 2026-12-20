@@ -199,7 +199,7 @@ export interface NavContextValue {
   dispatch: NavDispatch
   peekTarget?: EntityPeekTarget | null
   openPeek?: (target: EntityPeekTarget) => void
-  closePeek?: () => void
+  closePeek?: (options?: { updateHistory?: boolean }) => void
   /** Clear active peek state without mutating browser history (used when a Link inside the drawer navigates away). */
   closePeekSilent?: () => void
   l3Items: NavItemL3[]
@@ -375,7 +375,7 @@ export function NavProvider({ tree, children }: NavProviderProps) {
   const [popStateSeq, setPopStateSeq] = useState(0)
 
   const richPeekCacheRef = useRef<{ key: string; target: EntityPeekTarget } | null>(null)
-  const skipHistoryOnNextCloseRef = useRef(false)
+  const skipHistoryInMicrotaskRef = useRef(false)
   const popStateClosingRef = useRef(false)
 
   // Capture-phase popstate marker: runs before SidebarLayout's bubble listener so
@@ -446,18 +446,16 @@ export function NavProvider({ tree, children }: NavProviderProps) {
     [navigate],
   )
 
-  const closePeekSilent = useCallback(() => {
-    skipHistoryOnNextCloseRef.current = true
-    richPeekCacheRef.current = null
-    rawDispatch({ type: 'CLOSE_PEEK' })
-  }, [])
-
-  const closePeek = useCallback(() => {
+  const closePeek = useCallback((options?: { updateHistory?: boolean }) => {
     richPeekCacheRef.current = null
     rawDispatch({ type: 'CLOSE_PEEK' })
 
-    if (skipHistoryOnNextCloseRef.current) {
-      skipHistoryOnNextCloseRef.current = false
+    if (options?.updateHistory === false) {
+      skipHistoryInMicrotaskRef.current = false
+      return
+    }
+    if (skipHistoryInMicrotaskRef.current) {
+      skipHistoryInMicrotaskRef.current = false
       return
     }
     if (popStateClosingRef.current) return
@@ -479,6 +477,18 @@ export function NavProvider({ tree, children }: NavProviderProps) {
       )
     }
   }, [navigate])
+
+  const closePeekSilent = useCallback(() => {
+    skipHistoryInMicrotaskRef.current = true
+    closePeek({ updateHistory: false })
+    // Re-arm for any immediate synchronous follow-up `closePeek()` in the same
+    // event tick (e.g. Link click invoking both closePeekSilent + onClose), then
+    // always auto-reset at the end of the microtask so it can never stay sticky.
+    skipHistoryInMicrotaskRef.current = true
+    queueMicrotask(() => {
+      skipHistoryInMicrotaskRef.current = false
+    })
+  }, [closePeek])
 
   const setSecondarySpec = useCallback((next?: MenuSpec) => {
     setSecondarySpecInternal(prev => (prev === next ? prev : next))

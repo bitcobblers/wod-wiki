@@ -281,4 +281,62 @@ describe('NavContext inspector/peek coordination & steady L2 contract', () => {
     });
     expect(capturedNav!.peekTarget).toEqual({ kind: 'effort', slug: 'zottman-curl' });
   });
+
+  it('supports closePeek({ updateHistory: false }) and resets closePeekSilent after microtask without staying sticky', async () => {
+    let capturedNav: NavContextValue | null = null;
+    let latestLocation = '';
+
+    function UrlProbe() {
+      const nav = useNav();
+      const loc = useLocation();
+      capturedNav = nav;
+      latestLocation = `${loc.pathname}${loc.search}`;
+      return null;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/efforts']}>
+        <NavProvider tree={[]}>
+          <UrlProbe />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    act(() => {
+      capturedNav!.openPeek?.({ kind: 'effort', slug: 'back-squat' });
+    });
+    expect(latestLocation).toBe('/efforts?peek=effort:back-squat');
+
+    // Calling closePeekSilent alone (without an immediate closePeek) must NOT poison later closes
+    act(() => {
+      capturedNav!.closePeekSilent?.();
+    });
+    expect(capturedNav!.peekTarget).toBeNull();
+    expect(latestLocation).toBe('/efforts?peek=effort:back-squat');
+
+    await Promise.resolve();
+
+    // Open a different peek and close it normally -> URL must return to /efforts
+    act(() => {
+      capturedNav!.openPeek?.({ kind: 'effort', slug: 'front-squat' });
+    });
+    expect(latestLocation).toBe('/efforts?peek=effort:front-squat');
+
+    act(() => {
+      capturedNav!.closePeek?.();
+    });
+    expect(capturedNav!.peekTarget).toBeNull();
+    expect(latestLocation).toBe('/efforts');
+
+    // Explicit closePeek({ updateHistory: false }) clears peek without mutating URL
+    act(() => {
+      capturedNav!.openPeek?.({ kind: 'effort', slug: 'back-squat' });
+    });
+    expect(latestLocation).toBe('/efforts?peek=effort:back-squat');
+    act(() => {
+      capturedNav!.closePeek?.({ updateHistory: false });
+    });
+    expect(capturedNav!.peekTarget).toBeNull();
+    expect(latestLocation).toBe('/efforts?peek=effort:back-squat');
+  });
 });

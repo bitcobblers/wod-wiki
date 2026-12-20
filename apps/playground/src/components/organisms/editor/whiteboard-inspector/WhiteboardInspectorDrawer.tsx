@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorSelection } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { AlertTriangle, Clock, Keyboard, PanelRightClose, Settings2 } from 'lucide-react';
@@ -6,6 +6,11 @@ import type { NotebookScopeSnapshot } from '@/components/organisms/editor/wheelS
 import { useStickyBoundaryOffset } from '@/panels/page-shells';
 import { TEST_IDS } from '@/lib/testIds';
 import { cn } from '@/lib/utils';
+import {
+  PEEK_OVERLAY_QUERY,
+  hasForegroundModalAbove,
+  trapFocusInContainer,
+} from '../../../../../app/nav/peekLayout';
 import { TokenInspectorPanel } from './TokenInspectorPanel';
 import {
   extractBlockTimeline,
@@ -48,6 +53,26 @@ export const WhiteboardInspectorDrawer: React.FC<WhiteboardInspectorDrawerProps>
 }) => {
   const [useScrubber, setUseScrubber] = useState(true);
   const stickyTop = useStickyBoundaryOffset(65);
+  const [isBelowXl, setIsBelowXl] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(PEEK_OVERLAY_QUERY).matches
+      : false,
+  );
+  const isOverlayMode = layout === 'docked-right' && isBelowXl;
+
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousActiveRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(PEEK_OVERLAY_QUERY);
+    setIsBelowXl(mq.matches);
+    const onChange = (event: MediaQueryListEvent) => setIsBelowXl(event.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   const sectionType = inspection.section?.type;
   const isWorkoutSection = sectionType === 'time' || sectionType === 'log';
@@ -57,19 +82,50 @@ export const WhiteboardInspectorDrawer: React.FC<WhiteboardInspectorDrawerProps>
     return extractBlockTimeline(view.state, inspection.section);
   }, [view, isWorkoutSection, inspection]);
 
+  // Move focus into the drawer on open in overlay mode (<1280px) and restore on close.
   useEffect(() => {
-    if (!open || layout !== 'docked-right') return;
+    if (open && !wasOpenRef.current) {
+      previousActiveRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (isOverlayMode) {
+        queueMicrotask(() => {
+          const targetEl = closeButtonRef.current ?? drawerRef.current;
+          targetEl?.focus?.();
+        });
+      }
+    } else if (!open && wasOpenRef.current) {
+      const prev = previousActiveRef.current;
+      previousActiveRef.current = null;
+      if (isOverlayMode) {
+        if (prev && prev.isConnected) {
+          queueMicrotask(() => prev.focus?.());
+        } else {
+          view?.focus();
+        }
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open, isOverlayMode, view]);
+
+  // Bubble-phase Escape & focus trap in overlay mode (<1280px), never hijacking foreground modals.
+  useEffect(() => {
+    if (!open || !isOverlayMode) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && typeof window !== 'undefined' && window.innerWidth < 1280) {
+      if (event.defaultPrevented) return;
+      if (hasForegroundModalAbove(drawerRef.current, event.target)) return;
+      if (event.key === 'Escape') {
         event.preventDefault();
-        event.stopPropagation();
         onClose();
         view?.focus();
+        return;
+      }
+      if (event.key === 'Tab' && drawerRef.current) {
+        trapFocusInContainer(event, drawerRef.current);
       }
     };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [open, layout, onClose, view]);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, isOverlayMode, onClose, view]);
 
   if (!open) return null;
 
@@ -86,17 +142,20 @@ export const WhiteboardInspectorDrawer: React.FC<WhiteboardInspectorDrawerProps>
 
   return (
     <>
-      {layout === 'docked-right' && (
+      {isOverlayMode && (
         <button
           type="button"
           tabIndex={-1}
           aria-label="Close inspector drawer"
           onClick={onClose}
-          className="xl:hidden fixed inset-0 z-[29] bg-black/20 cursor-default"
+          className="xl:hidden fixed inset-0 lg:left-[72px] z-[34] bg-foreground/20 dark:bg-background/50 backdrop-blur-[1px] cursor-default"
         />
       )}
       <aside
-        role="complementary"
+        ref={drawerRef}
+        tabIndex={isOverlayMode ? -1 : undefined}
+        role={isOverlayMode ? 'dialog' : 'complementary'}
+        aria-modal={isOverlayMode ? 'true' : undefined}
         aria-label="Focused Token Inspector Drawer"
         data-testid={TEST_IDS.EDITOR_INSPECTOR_DRAWER}
         style={
@@ -105,9 +164,9 @@ export const WhiteboardInspectorDrawer: React.FC<WhiteboardInspectorDrawerProps>
             : undefined
         }
         className={cn(
-          'flex flex-col overflow-hidden border-l border-border bg-card text-card-foreground',
+          'flex flex-col overflow-hidden border-l border-border bg-card text-card-foreground focus:outline-none',
           layout === 'docked-right'
-            ? 'fixed right-0 bottom-0 z-30 w-[340px] max-w-[92vw] max-xl:top-[var(--inspector-sticky-top)] max-xl:shadow-xl xl:top-0 xl:shadow-none'
+            ? 'fixed right-0 bottom-0 z-[35] w-[340px] max-w-[92vw] max-xl:top-[var(--inspector-sticky-top)] max-xl:shadow-2xl xl:top-0 xl:shadow-none'
             : 'w-[340px] max-w-full shrink-0',
         )}
       >
@@ -136,11 +195,12 @@ export const WhiteboardInspectorDrawer: React.FC<WhiteboardInspectorDrawerProps>
           </div>
         </div>
         <button
+          ref={closeButtonRef}
           type="button"
           onClick={onClose}
           aria-label="Close inspector drawer"
           title="Close Inspector Drawer (Ctrl+Alt+I / Cmd+Alt+I)"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+          className="inline-flex h-8 w-8 max-lg:min-h-11 max-lg:min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
         >
           <PanelRightClose className="h-4 w-4" />
         </button>

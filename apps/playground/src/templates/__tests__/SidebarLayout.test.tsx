@@ -66,10 +66,13 @@ async function expectDrawerClosed() {
 describe('SidebarLayout 4-role shell & breakpoints', () => {
   const originalMatchMedia = window.matchMedia;
 
-  function mockViewport(opts: { is2xl?: boolean; isMobile?: boolean }) {
+  function mockViewport(opts: { isXl?: boolean; is2xl?: boolean; isMobile?: boolean }) {
+    const isXl = Boolean(opts.isXl || opts.is2xl);
     window.matchMedia = ((query: string) => ({
       matches:
         (Boolean(opts.is2xl) && query.includes('1520px')) ||
+        (isXl && query.includes('1280px')) ||
+        (!isXl && query.includes('1279px')) ||
         (Boolean(opts.isMobile) && query.includes('1023px')),
       media: query,
       onchange: null,
@@ -438,8 +441,9 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_RIGHT_DRAWER', open: false });
   });
 
-  it('renders peekSlot in the 340px right-edge slot with spacer + backdrop and dismisses on backdrop/Esc', () => {
-    mockViewport({ is2xl: true, isMobile: false });
+  it('docks peekSlot side-by-side at xl+ (1280px+) with 340px spacer, no dimming backdrop, tightened L2, and Esc dismissal', () => {
+    // 1280–1519px laptop viewport (xl, below 2xl): docks side-by-side with spacer & NO backdrop
+    mockViewport({ isXl: true, is2xl: false, isMobile: false });
     const closePeek = mock(() => {});
     const { container } = render(
       <MemoryRouter initialEntries={['/note/1']}>
@@ -469,19 +473,31 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
     );
 
     expect(screen.queryByTestId(TEST_IDS.L3_INLINE_RAIL)).toBeNull();
-    expect(screen.getByTestId(TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER)).toBeTruthy();
+    const spacer = screen.getByTestId(TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER);
+    expect(spacer.className).toContain('xl:block');
+    expect(screen.queryByTestId(TEST_IDS.PEEK_DRAWER_BACKDROP)).toBeNull();
     const slot = screen.getByTestId(TEST_IDS.PEEK_DRAWER_SLOT);
+    expect(slot.className).toContain('xl:shadow-none');
     expect(within(slot).getByText('Back Squat Preview')).toBeTruthy();
     expect(container.querySelectorAll('aside')).toHaveLength(1);
+
+    const desktopL2 = document.querySelector('[data-shell-nav="desktop"] div[class*="w-60"]');
+    expect(desktopL2?.className).toContain('xl:max-2xl:w-52');
 
     const contentColumn = screen.getByText('Content').closest('[class*="xl:max-w-"]');
     expect(contentColumn?.className).toContain('xl:max-w-none');
 
-    fireEvent.click(screen.getByTestId(TEST_IDS.PEEK_DRAWER_BACKDROP));
-    expect(closePeek).toHaveBeenCalledTimes(1);
+    // Foreground modal above peek blocks SidebarLayout's Escape fallback
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(closePeek).toHaveBeenCalledTimes(0);
+    modal.remove();
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(closePeek).toHaveBeenCalledTimes(2);
+    expect(closePeek).toHaveBeenCalledTimes(1);
   });
 
   it('hides the 2xl+ inline L3 aside when inspectorDrawerOpen is true (e.g. WhiteboardInspectorDrawer)', () => {
@@ -513,8 +529,8 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
     expect(contentColumn?.className).not.toContain('xl:max-w-[984px]');
   });
 
-  it('renders peekSlot as a non-squeezing right overlay below 2xl (no 340px spacer)', () => {
-    mockViewport({ is2xl: false, isMobile: false });
+  it('renders peekSlot as a non-squeezing right overlay below xl (<1280px, no 340px spacer)', () => {
+    mockViewport({ isXl: false, is2xl: false, isMobile: false });
     const closePeek = mock(() => {});
     render(
       <MemoryRouter initialEntries={['/journal']}>
@@ -542,17 +558,63 @@ describe('SidebarLayout 4-role shell & breakpoints', () => {
       </MemoryRouter>,
     );
 
-    // Below 2xl (1024-1519px): NO 340px spacer squeezing main content!
+    // Below xl (<1280px): NO 340px spacer squeezing main content!
     expect(screen.queryByTestId(TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER)).toBeNull();
     const slot = screen.getByTestId(TEST_IDS.PEEK_DRAWER_SLOT);
     expect(slot.className).toContain('z-[35]');
     expect(within(slot).getByText('Day Summary')).toBeTruthy();
     const backdrop = screen.getByTestId(TEST_IDS.PEEK_DRAWER_BACKDROP);
-    expect(backdrop.className).toContain('2xl:hidden');
+    expect(backdrop.className).toContain('xl:hidden');
     expect(backdrop.className).toContain('z-[34]');
 
     fireEvent.click(backdrop);
     expect(closePeek).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not unmount/close peekSlot on popstate when the destination URL still carries ?peek=', () => {
+    mockViewport({ isXl: true, isMobile: false });
+    const closePeek = mock(() => {});
+    const originalUrl = window.location.href;
+    window.history.replaceState({}, '', '/notes?peek=effort:front-squat');
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/notes?peek=effort:back-squat']}>
+          <NuqsAdapter>
+            <NavContext.Provider
+              value={makeBaseNavContext({
+                navState: {
+                  ...initialNavState,
+                  inspectorDrawerOpen: true,
+                  peekTarget: { kind: 'effort', slug: 'back-squat' },
+                },
+                peekTarget: { kind: 'effort', slug: 'back-squat' },
+                closePeek,
+              })}
+            >
+              <SidebarLayout
+                navbar={<div>Navbar</div>}
+                sidebar={<div>Sidebar</div>}
+                peekSlot={<aside aria-label="Entity Peek Drawer">Peek</aside>}
+              >
+                <div>Notes</div>
+              </SidebarLayout>
+            </NavContext.Provider>
+          </NuqsAdapter>
+        </MemoryRouter>,
+      );
+
+      // Popping to another ?peek= URL must NOT call closePeek (avoids 1-frame flicker)
+      window.dispatchEvent(new window.PopStateEvent('popstate'));
+      expect(closePeek).toHaveBeenCalledTimes(0);
+
+      // Popping to a non-peek URL dismisses peek
+      window.history.replaceState({}, '', '/notes');
+      window.dispatchEvent(new window.PopStateEvent('popstate'));
+      expect(closePeek).toHaveBeenCalledTimes(1);
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
   });
 
   it('ignores defaultPrevented Cmd+. / Ctrl+. keydown events', () => {

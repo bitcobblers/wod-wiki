@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
+import { hasForegroundModalAbove, trapFocusInContainer } from '../../nav/peekLayout'
 
 type SheetDetent = 'compact' | 'expanded'
 
@@ -43,6 +44,9 @@ export function MobileDetentSheet({
 
   const sheetRef = useRef<HTMLDivElement>(null)
   const dragStartYRef = useRef<number | null>(null)
+  const dragOffsetPxRef = useRef(0)
+  const detentRef = useRef<SheetDetent>(detent)
+  detentRef.current = detent
   const pointerMovedRef = useRef(false)
   const previousFocusRef = useRef<HTMLElement | null>(null)
 
@@ -50,6 +54,10 @@ export function MobileDetentSheet({
   useEffect(() => {
     if (open) {
       setDetent(initialDetent)
+      detentRef.current = initialDetent
+      dragOffsetPxRef.current = 0
+      dragStartYRef.current = null
+      pointerMovedRef.current = false
       setDragOffsetPx(0)
       setDragging(false)
     }
@@ -69,23 +77,30 @@ export function MobileDetentSheet({
     }
   }, [open])
 
-  // Escape dismissal
+  // Bubble-phase Escape dismissal + Tab focus trap (never hijacks higher-layer modals/palettes)
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (hasForegroundModalAbove(sheetRef.current, e.target)) return
       if (e.key === 'Escape') {
         e.preventDefault()
-        e.stopPropagation()
         onClose()
+        return
+      }
+      if (e.key === 'Tab' && sheetRef.current) {
+        trapFocusInContainer(e, sheetRef.current)
       }
     }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => document.removeEventListener('keydown', onKeyDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
     dragStartYRef.current = e.clientY
+    dragOffsetPxRef.current = 0
     pointerMovedRef.current = false
+    setDragOffsetPx(0)
     setDragging(true)
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -100,14 +115,27 @@ export function MobileDetentSheet({
     if (Math.abs(delta) > 8) {
       pointerMovedRef.current = true
     }
+    dragOffsetPxRef.current = delta
     setDragOffsetPx(delta)
+  }, [])
+
+  const cancelDrag = useCallback(() => {
+    if (dragStartYRef.current === null) return
+    dragStartYRef.current = null
+    dragOffsetPxRef.current = 0
+    pointerMovedRef.current = false
+    setDragging(false)
+    setDragOffsetPx(0)
   }, [])
 
   const finishDrag = useCallback(() => {
     if (dragStartYRef.current === null) return
-    const delta = dragOffsetPx
+    const delta = dragOffsetPxRef.current
+    const currentDetent = detentRef.current
     const wasDrag = pointerMovedRef.current
     dragStartYRef.current = null
+    dragOffsetPxRef.current = 0
+    pointerMovedRef.current = false
     setDragging(false)
     setDragOffsetPx(0)
 
@@ -122,7 +150,7 @@ export function MobileDetentSheet({
       return
     }
 
-    if (detent === 'expanded') {
+    if (currentDetent === 'expanded') {
       if (delta > 220) {
         onClose()
       } else if (delta > 60) {
@@ -135,7 +163,7 @@ export function MobileDetentSheet({
     if (delta > 90) {
       onClose()
     }
-  }, [detent, dragOffsetPx, onClose])
+  }, [onClose])
 
   if (!open) return null
 
@@ -180,7 +208,7 @@ export function MobileDetentSheet({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
+          onPointerCancel={cancelDrag}
           onClick={(e) => {
             // Keyboard activation (Enter/Space) when no pointer event ran
             if (e.detail === 0) {
