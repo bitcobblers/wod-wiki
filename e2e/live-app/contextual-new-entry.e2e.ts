@@ -3,7 +3,7 @@ import { expect, test, TEST_IDS, clickStreamAdd, openL3Action } from '../fixture
 import { deleteNoteByRouteId } from '../helpers/wodwikiDb';
 
 test.describe('JRN-03 — Contextual New Entry Creation & Title Persistence', () => {
-  test('Scenario 1: contextual + Add adapts per library and creates Playgrounds, Journal Notes, Notebook Notes, and Tags', async ({
+  test('[JRN-03.01] contextual + Add adapts per library and creates Playgrounds, Journal Notes, Notebook Notes, and Tags', async ({
     app,
   }) => {
     test.setTimeout(90_000);
@@ -131,7 +131,7 @@ test.describe('JRN-03 — Contextual New Entry Creation & Title Persistence', ()
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: mobile 375x812 thumb-dock ordering, WQL dashboard creation bounds, and H1 persistence across reload', async ({
+  test('[JRN-03.02] mobile 375x812 thumb-dock ordering, WQL dashboard creation bounds, and H1 persistence across reload', async ({
     app,
   }) => {
     const { page } = app;

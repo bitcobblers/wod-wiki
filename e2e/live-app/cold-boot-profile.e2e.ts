@@ -112,7 +112,7 @@ async function expectColdHome(
 }
 
 test.describe('@cold-boot JRN-00 — Cold Boot Profile & Seed Phase Settlement', () => {
-  test('Scenario 1: cold production Home meets desktop budget before background import settles', async ({
+  test('[JRN-00.01] cold production Home meets desktop budget before background import settles', async ({
     app,
   }) => {
     const { page } = app;
@@ -121,7 +121,7 @@ test.describe('@cold-boot JRN-00 — Cold Boot Profile & Seed Phase Settlement',
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: cold production Home meets throttled 375x812 mobile budget before import settles', async ({
+  test('[JRN-00.02] cold production Home meets throttled 375x812 mobile budget before import settles', async ({
     app,
   }) => {
     test.setTimeout(120_000);
@@ -146,7 +146,7 @@ test.describe('@cold-boot JRN-00 — Cold Boot Profile & Seed Phase Settlement',
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: corpus deep link reports seed phase and unknown cold-boot route settles into NotFoundPage', async ({
+  test('[JRN-00.03] corpus deep link reports seed phase and unknown cold-boot route settles into NotFoundPage', async ({
     app,
     browser,
   }) => {
