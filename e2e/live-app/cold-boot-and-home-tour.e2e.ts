@@ -82,19 +82,9 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       } else {
         await expect(page.getByTestId('landing-mobile-stage')).toBeVisible();
         const carousel = page.getByTestId('landing-mobile-carousel');
-        const runtimeBar = page.getByTestId('landing-mobile-runtime-bar');
         await expect(carousel).toBeVisible();
-        await expect(runtimeBar).toBeVisible();
+        await expect(page.getByTestId('landing-mobile-runtime-bar')).toHaveCount(0);
         await expect(page.getByTestId('landing-mobile-pill-markdown')).toHaveCount(0);
-
-        // Mobile runtime control pill sits below the 3 swipe views in the thumb zone
-        const [carouselBox, runtimeBarBox] = await Promise.all([
-          carousel.boundingBox(),
-          runtimeBar.boundingBox(),
-        ]);
-        expect(carouselBox).not.toBeNull();
-        expect(runtimeBarBox).not.toBeNull();
-        expect(runtimeBarBox!.y).toBeGreaterThanOrEqual(carouselBox!.y + carouselBox!.height - 1);
 
         const primaryBtn = page.getByTestId('landing-mobile-runtime-primary');
         await expectTouchable(primaryBtn);

@@ -1179,10 +1179,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return reconcileNoteBlocks(value, { sourceRevision: rev, registeredWidgets });
   }, [value, noteBlocks, sourceRevision, widgetComponents]);
 
+  const effectiveShowLineNums = showLineNums && !isMobileViewport;
+
   const baseExtensions = useMemo(
     () => [
       // Core editing
-      ...(showLineNums ? [lineNumbers(), highlightActiveLineGutter()] : []),
+      ...(effectiveShowLineNums ? [lineNumbers(), highlightActiveLineGutter()] : []),
       highlightSpecialChars(),
       history(),
       drawSelection(),
@@ -1575,7 +1577,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial doc/identity seed; ongoing callbacks ride in callbacksRef
     [
       readonly,
-      showLineNums,
+      effectiveShowLineNums,
       initialLineWrapping,
       enablePreview,
       showFrontmatter,

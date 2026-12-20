@@ -23,7 +23,7 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-background text-foreground pb-8">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 sm:px-6 lg:px-8 lg:pt-5">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 pt-3 sm:px-6 lg:px-8 lg:pt-4">
         {/* Compact Header */}
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
@@ -67,10 +67,6 @@ export function LandingPrototypePage({ editorSlot }: LandingPrototypePageProps =
             </Link>
           </div>
         </header>
-
-        <p className="text-xs text-muted-foreground md:hidden leading-snug">
-          Write workouts as Markdown. Run them on a clock. Analyze what actually happened.
-        </p>
 
         <LandingShowcase
           showWalkthrough={true}

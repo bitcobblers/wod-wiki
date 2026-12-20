@@ -37,20 +37,26 @@ function LandingShowcaseFallback() {
     <div
       role="status"
       aria-label="Loading interactive workout showcase"
-      className="flex w-full flex-col gap-2"
+      className="flex w-full flex-col"
     >
-      <div className="flex h-[min(49dvh,412px)] min-h-[348px] w-full items-center justify-center rounded-2xl border border-border/60 bg-card/40 text-xs text-muted-foreground lg:h-[520px]">
-        Loading interactive workout…
+      <div className="flex h-[min(64dvh,540px)] min-h-[430px] w-full flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/40 lg:h-[min(70vh,640px)] lg:min-h-[500px]">
+        <div className="flex min-h-8 shrink-0 items-center justify-between border-b border-border/50 bg-muted/25 px-3.5 py-1 lg:min-h-11">
+          <span className="h-3 w-16 rounded bg-muted/70" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 lg:hidden" aria-hidden="true">
+            <span className="h-1.5 w-6 rounded-full bg-border" />
+            <span className="h-1.5 w-2 rounded-full bg-border" />
+            <span className="h-1.5 w-2 rounded-full bg-border" />
+          </div>
+          <span className="hidden h-6 w-20 rounded-full bg-muted/70 lg:block" aria-hidden="true" />
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-muted-foreground">
+          Loading interactive workout…
+        </div>
+        <div className="flex min-h-11 shrink-0 items-center justify-between border-t border-border/50 bg-card/60 px-2.5 py-1 lg:hidden" aria-hidden="true">
+          <span className="h-7 w-28 rounded-lg bg-muted/60" />
+          <span className="h-8 w-20 rounded-full bg-muted/70" />
+        </div>
       </div>
-      <div className="flex items-center justify-center gap-1.5 pt-1 lg:hidden" aria-hidden="true">
-        <span className="h-1.5 w-6 rounded-full bg-border" />
-        <span className="h-1.5 w-2 rounded-full bg-border" />
-        <span className="h-1.5 w-2 rounded-full bg-border" />
-      </div>
-      <div
-        aria-hidden="true"
-        className="h-[62px] w-full rounded-xl border border-border/60 bg-card/40 lg:hidden"
-      />
     </div>
   )
 }

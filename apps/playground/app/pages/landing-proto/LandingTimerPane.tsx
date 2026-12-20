@@ -127,28 +127,29 @@ export function LandingTimerPane({
         data-testid={TEST_IDS.LANDING_PHASE_TIMER}
         className="group relative flex h-full w-full flex-col justify-between text-left cursor-pointer"
       >
-        {/* Flush header aligned horizontally across all 3 slices */}
-        <div className="shrink-0 border-b border-border/60 bg-muted/25">
+        {/* Flush slim header aligned horizontally across all 3 slices */}
+        <div className="shrink-0 border-b border-border/50 bg-muted/15">
           <div
             className={cn(
-              'flex h-10 items-center justify-between gap-2 px-4',
+              'flex h-8 items-center justify-between gap-2 px-4',
               !isMobile && 'ml-[36%] w-[33.5%]',
             )}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <Timer className="size-4 shrink-0 text-metric-time" aria-hidden="true" />
-              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-                Timer
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Timer className="size-3.5 shrink-0 text-metric-time" aria-hidden="true" />
+              <span className="truncate text-xs font-semibold tracking-tight text-foreground">
+                Time It
               </span>
             </div>
-            <span
-              className={cn(
-                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold',
-                polarityBadge.className,
-              )}
+            <button
+              type="button"
+              onClick={stopBubble(onExpand)}
+              aria-label="Expand Time It"
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-primary cursor-pointer"
             >
-              {polarityBadge.label}
-            </span>
+              <Maximize2 className="size-3" aria-hidden="true" />
+              <span>Focus</span>
+            </button>
           </div>
         </div>
 
@@ -281,28 +282,6 @@ export function LandingTimerPane({
                 )}
               </>
             )}
-          </div>
-        </div>
-
-        {/* Flush footer aligned horizontally across all 3 slices */}
-        <div className="shrink-0 border-t border-border/50 bg-card/80">
-          <div
-            className={cn(
-              'flex h-9 items-center justify-between gap-2 px-4 text-xs text-muted-foreground',
-              !isMobile && 'ml-[30.5%] w-[33%]',
-            )}
-          >
-            <span className="truncate font-mono text-[11px] tabular-nums">
-              Session {formatTimeMMSS(isIdle ? 0 : frame.sessionElapsedMs || elapsedTime)}
-            </span>
-            <button
-              type="button"
-              onClick={stopBubble(onExpand)}
-              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary cursor-pointer hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <Maximize2 className="size-3" aria-hidden="true" />
-              <span>Stack view</span>
-            </button>
           </div>
         </div>
       </div>

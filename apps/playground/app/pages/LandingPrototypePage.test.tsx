@@ -198,29 +198,29 @@ describe('LandingPrototypePage (/proto/landing)', () => {
     expect(screen.getByTestId('landing-auto-demo-toggle').textContent).toContain('Auto-Demo');
   });
 
-  it('renders mobile swipe carousel with persistent runtime bar and no bottom dock buttons below lg', async () => {
+  it('renders mobile swipe carousel with universal slide footer CTA, always-editable markdown, and compiled plan preview below lg', async () => {
     renderLanding(false);
 
     const stage = screen.getByTestId('landing-mobile-stage');
-    const runtimeBar = screen.getByTestId('landing-mobile-runtime-bar');
     const carousel = screen.getByTestId('landing-mobile-carousel');
     expect(stage).toBeTruthy();
-    expect(runtimeBar).toBeTruthy();
     expect(carousel).toBeTruthy();
-    // Runtime control pill sits below the 3-slide carousel in the thumb zone
-    expect(
-      carousel.compareDocumentPosition(runtimeBar) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // Secondary floating runtime control box is removed; controls live inside each slide footer
+    expect(screen.queryByTestId('landing-mobile-runtime-bar')).toBeNull();
+    expect(screen.queryByTestId('landing-mobile-edit-toggle')).toBeNull();
     expect(screen.getByTestId('landing-mobile-slide-markdown')).toBeTruthy();
     expect(screen.getByTestId('landing-mobile-slide-timer')).toBeTruthy();
     expect(screen.getByTestId('landing-mobile-slide-data')).toBeTruthy();
 
-    // Bottom fixed 3-pill dock is removed on mobile — swipe is the primary navigation
+    // Compiled plan statements are visible in Drill Down before execution starts
+    expect(screen.getByLabelText('Compiled workout statements')).toBeTruthy();
+
+    // Bottom fixed 3-pill dock is removed on mobile — swipe + header dots drive navigation
     expect(screen.queryByTestId('landing-mobile-pill-markdown')).toBeNull();
     expect(screen.queryByTestId('landing-mobile-pill-timer')).toBeNull();
     expect(screen.queryByTestId('landing-mobile-pill-data')).toBeNull();
 
-    // Persistent runtime bar Start + Next drives shared state across Markdown and Data slides
+    // Universal primary CTA Start + Next drives shared state across Markdown and Data slides
     fireEvent.click(screen.getByTestId('landing-mobile-runtime-primary'));
     await waitFor(() => {
       expect(
@@ -241,14 +241,11 @@ describe('LandingPrototypePage (/proto/landing)', () => {
     });
     expect(screen.getAllByTestId('landing-data-record-row').length).toBeGreaterThanOrEqual(1);
 
-    // Toggle Timer Stack view and back to Clock, and toggle Markdown Edit mode
+    // Toggle Timer Stack view and back to Clock
     fireEvent.click(screen.getByTestId('landing-mobile-timer-stack-toggle'));
     expect(screen.getByTestId('landing-mobile-timer-stack-toggle').textContent).toContain('Clock');
     fireEvent.click(screen.getByTestId('landing-mobile-timer-stack-toggle'));
     expect(screen.getByTestId('landing-timer-play-pause')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('landing-mobile-edit-toggle'));
-    expect(screen.getByTestId('landing-mobile-edit-toggle').textContent).toContain('Done');
 
     // Pause timer cleanly
     fireEvent.click(screen.getByTestId('landing-timer-play-pause'));
