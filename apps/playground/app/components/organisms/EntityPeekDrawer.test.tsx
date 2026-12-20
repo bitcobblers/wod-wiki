@@ -1459,10 +1459,20 @@ describe('EntityPeekDrawer', () => {
       <WhiteboardInspectorDrawer
         open
         view={null}
-        mode="line"
-        inspection={{ lineNum: 1, lineFrom: 0, lineTo: 0, lineText: '', tokens: [], section: null }}
+        mode="token"
+        inspection={{
+          contextKind: 'workout',
+          section: null,
+          focus: null,
+          lineNum: 1,
+          lineFrom: 0,
+          lineTo: 0,
+          lineText: '',
+          tokens: [],
+          lintFixes: [],
+        }}
         token={null}
-        scope={{ efforts: [], equipment: [], tags: [] }}
+        scope={{ tags: [], defaultEquipment: [], customMetricTypes: [] }}
         docText=""
         lastEditDiff={null}
         onClose={onClose}

@@ -70,9 +70,6 @@ test.describe('WebKit Cross-Browser Smoke Gate', () => {
     expect(firstEffortTitle.length).toBeGreaterThan(0);
 
     await firstEffortRow.click();
-    const effortPeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
-    await expect(effortPeek).toBeVisible({ timeout: 15_000 });
-    await effortPeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(page).toHaveURL(/\/effort\/.+/, { timeout: 15_000 });
     await expect(effortsPage.detailRoot()).toBeVisible({ timeout: 15_000 });
     await expect(effortsPage.detailLabel()).toContainText(firstEffortTitle);

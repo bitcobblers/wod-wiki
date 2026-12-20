@@ -197,6 +197,7 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
 
     expect(screen.getByTestId(TEST_IDS.CALENDAR_PEEK_DRAWER)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Unschedule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm unschedule' }))
     await waitFor(() => expect(mutated).toBe(1))
     expect(closed).toBe(true)
     expect(await journalSchedule.listForNote('note-cindy-peek')).toEqual([])

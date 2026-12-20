@@ -46,6 +46,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  blockContentId,
   formatDurationMMSS,
   KNOWN_SECTION_WIDGETS,
   parseDocumentSections,
@@ -192,7 +193,7 @@ function extractEntryWodBlock(
   return {
     blockId: chosen.id,
     blockVersion: chosen.version ?? 1,
-    blockContentId: chosen.blockContentId ?? chosen.id,
+    blockContentId: blockContentId(content),
     content,
   };
 }

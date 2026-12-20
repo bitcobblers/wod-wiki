@@ -134,7 +134,7 @@ function AgendaDayHeader({
           className="grid size-8 max-lg:size-11 [@media(pointer:coarse)]:size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           aria-label={`Inspect ${label}`}
           title={`Inspect ${label}`}
-          data-testid="calendar-agenda-inspect-day"
+          data-testid={TEST_IDS.CALENDAR_AGENDA_INSPECT_DAY}
         >
           <Eye className="size-3.5" aria-hidden="true" />
         </button>

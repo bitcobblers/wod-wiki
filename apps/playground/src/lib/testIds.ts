@@ -512,6 +512,7 @@ export const TEST_IDS = {
   // ── Stream & SchedulePeek ──────────────────────────────────────────────────
   CALENDAR_PEEK_BACKDROP: 'calendar-peek-backdrop',
   CALENDAR_DAY_HEADER: 'calendar-day-header',
+  CALENDAR_AGENDA_INSPECT_DAY: 'calendar-agenda-inspect-day',
   SCHEDULE_PEEK_DAY_CUE_INPUT: 'schedule-peek-day-cue-input',
   SCHEDULE_PEEK_DAY_CUE_SAVE: 'schedule-peek-day-cue-save',
   SCHEDULE_PEEK_FORK_BTN: 'schedule-peek-fork-btn',

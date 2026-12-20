@@ -154,7 +154,7 @@ export function summarizeCompiledStatement(
     cursor = byId.get(cursor)?.parent;
   }
 
-  const metrics: readonly IMetric[] = statement.metrics ?? [];
+  const metrics: readonly IMetric[] = statement.metrics ? statement.metrics.toArray() : [];
   const presented = metricPresentation
     .presentGroup(metrics, 'history-label')
     .filter((token) => token.visible);
