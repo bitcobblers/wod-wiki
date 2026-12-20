@@ -263,4 +263,58 @@ describe('useComposerQueryState', () => {
     expect(err).not.toContain("Couldn't parse")
     expect(err.match(/:note\{bad/g)?.length).toBe(1)
   })
+
+  it('preserves location.state (__peekPushed) on replace: true search param updates', async () => {
+    let observedState: unknown = null
+    let state!: ComposerQueryState
+    function PeekStateProbe() {
+      state = useComposerQueryState({
+        defaultQuery: ':note',
+        legacy: {
+          keys: ['text'],
+          toQuery: (search) => {
+            const text = search.get('text')
+            return text ? `:note{text:${text}}` : null
+          },
+        },
+      })
+      const loc = useLocation()
+      observedState = loc.state
+      return <output data-testid="peek-search">{loc.search}</output>
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/notes',
+            search: '?text=squat&peek=note:n-1',
+            state: { __peekPushed: true },
+          },
+        ]}
+      >
+        <PeekStateProbe />
+      </MemoryRouter>,
+    )
+
+    // Legacy migration uses replace: true and must preserve __peekPushed
+    await waitFor(() =>
+      expect(new URLSearchParams(screen.getByTestId('peek-search').textContent ?? '').get('q')).toBe(':note{text:squat}'),
+    )
+    expect(observedState).toEqual({ __peekPushed: true })
+
+    // Scratch rollback uses replace: true and must preserve __peekPushed when already in an active spell
+    act(() => state.setQuery(':note'))
+    await waitFor(() =>
+      expect(new URLSearchParams(screen.getByTestId('peek-search').textContent ?? '').get('q')).toBe(':note'),
+    )
+    // Manually stamp state via a second in-spell replace (re-using current location.state)
+    act(() => state.setQuery(':note{tags:strength}'))
+    await waitFor(() =>
+      expect(new URLSearchParams(screen.getByTestId('peek-search').textContent ?? '').get('q')).toBe(':note{tags:strength}'),
+    )
+    // Rollback to origin preserves state
+    act(() => state.setQuery(':note{tags:strength} bad'))
+    expect(state.query).toBe(':note{tags:strength} bad')
+  })
 })

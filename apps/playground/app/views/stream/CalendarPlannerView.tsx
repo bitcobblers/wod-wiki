@@ -101,40 +101,41 @@ function PlannerCell({
       }`}
       data-testid="calendar-planner-cell"
     >
-      {/* The cell-wide target sits UNDER the content, so an entry chip keeps
-          its own click and the empty space belongs to the calendar. */}
+      {/* Pointer-only empty-space create target sits UNDER the content so an
+          entry chip keeps its own click; excluded from a11y/tab order because
+          the explicit "+" button below is the cell's single accessible add trigger. */}
       <button
         type="button"
+        tabIndex={-1}
+        aria-hidden="true"
         onClick={() => onCreateOnDay(day.key)}
         className="absolute inset-0 h-full w-full cursor-pointer"
-        aria-label={`Add an entry on ${label}`}
         data-testid="calendar-planner-cell-add"
       />
       <div className="pointer-events-none relative flex items-center gap-1">
-        {onInspectDay ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
+        <Link
+          to={dayPath(day.key)}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (
+              onInspectDay &&
+              !e.metaKey &&
+              !e.ctrlKey &&
+              !e.shiftKey &&
+              !e.altKey &&
+              e.button === 0
+            ) {
+              e.preventDefault()
               onInspectDay(day.key)
-            }}
-            data-testid={TEST_IDS.CALENDAR_DAY_HEADER}
-            aria-label={`Inspect ${label}`}
-            title={`Inspect ${label}`}
-            className={dayNumberClass}
-          >
-            {day.dayOfMonth}
-          </button>
-        ) : (
-          <Link
-            to={dayPath(day.key)}
-            onClick={(e) => e.stopPropagation()}
-            className={dayNumberClass}
-            title={`Open ${label}`}
-          >
-            {day.dayOfMonth}
-          </Link>
-        )}
+            }
+          }}
+          data-testid={TEST_IDS.CALENDAR_DAY_HEADER}
+          aria-label={onInspectDay ? `Inspect ${label}` : `Open ${label}`}
+          title={onInspectDay ? `Inspect ${label}` : `Open ${label}`}
+          className={dayNumberClass}
+        >
+          {day.dayOfMonth}
+        </Link>
         {day.isToday && (
           <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-primary">
             Today
@@ -143,7 +144,7 @@ function PlannerCell({
         <button
           type="button"
           onClick={() => onCreateOnDay(day.key)}
-          className="pointer-events-auto ml-auto grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+          className="pointer-events-auto ml-auto grid size-7 max-lg:size-11 [@media(pointer:coarse)]:size-11 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           aria-label={`Add an entry on ${label}`}
           title="Add an entry on this day"
           data-testid="calendar-planner-add-button"
@@ -301,26 +302,30 @@ function PlannerPhone({
             .map(day => (
               <div key={day.key} className="border-b border-border/40 last:border-b-0">
                 <div className="flex items-center gap-2 px-3 pt-2">
-                  {onInspectDay ? (
-                    <button
-                      type="button"
-                      onClick={() => onInspectDay(day.key)}
-                      data-testid={TEST_IDS.CALENDAR_DAY_HEADER}
-                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 font-mono text-xs font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        day.isToday ? 'text-primary' : 'text-foreground'
-                      }`}
-                    >
-                      <span>
-                        {WEEKDAY_SHORT[(day.date.getDay() + 6) % 7]} {day.dayOfMonth}
-                      </span>
-                    </button>
-                  ) : (
-                    <span
-                      className={`font-mono text-xs font-bold ${day.isToday ? 'text-primary' : 'text-foreground'}`}
-                    >
+                  <Link
+                    to={dayPath(day.key)}
+                    onClick={(e) => {
+                      if (
+                        onInspectDay &&
+                        !e.metaKey &&
+                        !e.ctrlKey &&
+                        !e.shiftKey &&
+                        !e.altKey &&
+                        e.button === 0
+                      ) {
+                        e.preventDefault()
+                        onInspectDay(day.key)
+                      }
+                    }}
+                    data-testid={TEST_IDS.CALENDAR_DAY_HEADER}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 font-mono text-xs font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      day.isToday ? 'text-primary' : 'text-foreground'
+                    }`}
+                  >
+                    <span>
                       {WEEKDAY_SHORT[(day.date.getDay() + 6) % 7]} {day.dayOfMonth}
                     </span>
-                  )}
+                  </Link>
                   {day.isToday && (
                     <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-primary">
                       Today
@@ -359,7 +364,6 @@ function PlannerPhone({
                       onRunStart={onRunStart}
                       moveNotebookTargets={moveNotebookTargets}
                       onMoveNotebook={onMoveNotebook}
-                      onInspect={onInspectEntry}
                     />
                   ))}
                 </div>

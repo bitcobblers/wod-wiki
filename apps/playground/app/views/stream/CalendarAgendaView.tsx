@@ -15,9 +15,11 @@
  * Cards layout offers (Open, Run, Add to today, Move notebook).
  */
 import { useMemo } from 'react'
-import { Plus } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Eye, Plus } from 'lucide-react'
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives'
 import { TEST_IDS } from '@/lib/testIds'
+import { dayPath } from '../../lib/routes'
 import type { Entry } from '../../lib/entryMapper'
 import {
   buildDayBuckets,
@@ -109,19 +111,14 @@ function AgendaDayHeader({
       className="sticky z-10 flex items-center gap-3 border-y border-border/60 bg-card/95 px-4 py-1.5 backdrop-blur"
       data-testid="calendar-agenda-day"
     >
-      {onInspectDay ? (
-        <button
-          type="button"
-          onClick={() => onInspectDay(day.key)}
-          data-testid={TEST_IDS.CALENDAR_DAY_HEADER}
-          title={`Inspect ${label}`}
-          className="flex min-w-0 flex-1 max-lg:min-h-11 items-center gap-3 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {headerIdentity}
-        </button>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3">{headerIdentity}</div>
-      )}
+      <Link
+        to={dayPath(day.key)}
+        data-testid={TEST_IDS.CALENDAR_DAY_HEADER}
+        title={`Open ${label}`}
+        className="flex min-w-0 flex-1 max-lg:min-h-11 items-center gap-3 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {headerIdentity}
+      </Link>
       {day.isToday && (
         <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-primary">
           Today
@@ -130,10 +127,22 @@ function AgendaDayHeader({
       <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
         {formatEntryCount(day.entries.length)}
       </span>
+      {onInspectDay && (
+        <button
+          type="button"
+          onClick={() => onInspectDay(day.key)}
+          className="grid size-8 max-lg:size-11 [@media(pointer:coarse)]:size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          aria-label={`Inspect ${label}`}
+          title={`Inspect ${label}`}
+          data-testid="calendar-agenda-inspect-day"
+        >
+          <Eye className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onCreateOnDay(day.key)}
-        className="grid size-8 max-lg:size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+        className="grid size-8 max-lg:size-11 [@media(pointer:coarse)]:size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         aria-label={`Add an entry on ${label}`}
         title="Add an entry on this day"
         data-testid="calendar-agenda-add-button"

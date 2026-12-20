@@ -90,9 +90,10 @@ import {
   updateWidget,
 } from '@bitcobblers/wod-wiki-wql';
 import { useDashboardSource } from '../../hooks/useDashboards';
-import { analyticsExplorerPath, dashboardsPath, dashboardViewPath, sessionDetailPath } from '../../lib/routes';
+import { analyticsExplorerPath, dashboardsPath, dashboardViewPath, effortPath, sessionDetailPath } from '../../lib/routes';
 import { clearContextualPageSources, setContextualPageSources } from '@/services/queryService';
-import { useNav, type L3ActionItem } from '../../nav/NavContext';
+import { useNav, useOptionalNav, type L3ActionItem } from '../../nav/NavContext';
+import { entryToPeekTarget } from '../../nav/peekUrl';
 import type { NavItemL3 } from '../../nav/navTypes';
 import { PageActions } from '../../pages/shared/PageActions';
 import type { GroupedL3ActionItem } from '../../pages/shared/useNotePageNav';
@@ -193,6 +194,35 @@ export function DashboardViewPage() {
   // each query block its widget card. Titled headings (buildDashboardDocument
   // adjacency) surface as their widget entry's label.
   const { setL3Items, setL3Actions, setAnalyticsControls, registerScrollFn } = useNav();
+  const optionalNav = useOptionalNav();
+  const resolveDashboardItem = useCallback(
+    (item: { id: string; title?: string; blockContentId?: string }) => {
+      const record = item as Record<string, unknown>;
+      if (typeof record.resultId === 'string' && record.resultId.trim()) {
+        const sessionId = record.resultId.trim();
+        return {
+          href: sessionDetailPath(sessionId),
+          peekTarget: { kind: 'session' as const, sessionId, title: item.title },
+        };
+      }
+      if (typeof record.slug === 'string' && record.slug.trim() && 'baseAttributes' in record) {
+        const slug = record.slug.trim();
+        return {
+          href: effortPath(slug),
+          peekTarget: { kind: 'effort' as const, slug, label: item.title },
+        };
+      }
+      const isBlock = 'blockContentId' in item || 'dataType' in item;
+      const entry = isBlock
+        ? blockToEntry(item as unknown as Parameters<typeof blockToEntry>[0])
+        : toEntry(item as unknown as Parameters<typeof toEntry>[0]);
+      return {
+        href: entryOpenHref(entry),
+        peekTarget: entryToPeekTarget(entry),
+      };
+    },
+    [],
+  );
   const outline = useMemo(() => {
     if (!parsed) return { headings: [], items: [] as NavItemL3[] };
     const { doc, sections } = parsed;
@@ -847,35 +877,58 @@ export function DashboardViewPage() {
         )}
 
         {document && (
-          <DashboardView
-            document={document}
-            headings={outline.headings}
-            executor={queryService}
-            tokenValues={effectiveTokenValues}
-            pageSources={contextualPageSources}
-            onTokenChange={editable ? handleTokenChange : undefined}
-            editMode={editable && editMode}
-            onEditWidget={editable ? (w) => setComposer({ mode: 'edit', widget: w, expectedRaw: source.rawContent }) : undefined}
-            onDuplicateWidget={editable ? (w) => runWidgetOp(source.rawContent, (raw) => duplicateWidget(raw, w.key, w.body)) : undefined}
-            onRemoveWidget={editable ? (w) => runWidgetOp(source.rawContent, (raw) => removeWidget(raw, w.key, w.body)) : undefined}
-            onMoveWidget={editable ? (w, delta) => runWidgetOp(source.rawContent, (raw) => moveWidget(raw, w.key, w.body, delta)) : undefined}
-            onResizeWidget={editable ? (w, span) => runWidgetOp(source.rawContent, (raw) => resizeWidget(raw, w.key, w.body, span)) : undefined}
-            onInspectWidget={!editable ? (w) => setComposer({ mode: 'inspect', widget: w, expectedRaw: source.rawContent }) : undefined}
-            onOpenInExplorer={(w, q) => navigate(analyticsExplorerPath({ q }))}
-            onOpenResults={(ctx) => navigate(sessionDetailPath(ctx.resultId))}
-            rangeStart={rangeStart}
-            rangeEnd={rangeEnd}
-            refreshKey={`${refreshKey}:${dataRefreshKey}`}
-            preferredUnit={preferredUnit}
-            onLoadingChange={setWidgetsLoading}
-            noteHref={(item) => {
-              const isBlock = 'blockContentId' in item || 'dataType' in item;
-              const entry = isBlock
-                ? blockToEntry(item as unknown as Parameters<typeof blockToEntry>[0])
-                : toEntry(item as unknown as Parameters<typeof toEntry>[0]);
-              return entryOpenHref(entry);
+          <div
+            onClickCapture={(e) => {
+              if (
+                (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) &&
+                (e.target as HTMLElement).closest('a[href]')
+              ) {
+                e.stopPropagation();
+              }
             }}
-          />
+          >
+            <DashboardView
+              document={document}
+              headings={outline.headings}
+              executor={queryService}
+              tokenValues={effectiveTokenValues}
+              pageSources={contextualPageSources}
+              onTokenChange={editable ? handleTokenChange : undefined}
+              editMode={editable && editMode}
+              onEditWidget={editable ? (w) => setComposer({ mode: 'edit', widget: w, expectedRaw: source.rawContent }) : undefined}
+              onDuplicateWidget={editable ? (w) => runWidgetOp(source.rawContent, (raw) => duplicateWidget(raw, w.key, w.body)) : undefined}
+              onRemoveWidget={editable ? (w) => runWidgetOp(source.rawContent, (raw) => removeWidget(raw, w.key, w.body)) : undefined}
+              onMoveWidget={editable ? (w, delta) => runWidgetOp(source.rawContent, (raw) => moveWidget(raw, w.key, w.body, delta)) : undefined}
+              onResizeWidget={editable ? (w, span) => runWidgetOp(source.rawContent, (raw) => resizeWidget(raw, w.key, w.body, span)) : undefined}
+              onInspectWidget={!editable ? (w) => setComposer({ mode: 'inspect', widget: w, expectedRaw: source.rawContent }) : undefined}
+              onOpenInExplorer={(w, q) => navigate(analyticsExplorerPath({ q }))}
+              onOpenResults={(ctx) => {
+                if (optionalNav?.openPeek && ctx.resultId) {
+                  optionalNav.openPeek({
+                    kind: 'session',
+                    sessionId: ctx.resultId,
+                    title: ctx.noteTitle,
+                  });
+                } else {
+                  void navigate(sessionDetailPath(ctx.resultId));
+                }
+              }}
+              onOpenNote={(item) => {
+                const resolved = resolveDashboardItem(item);
+                if (optionalNav?.openPeek && resolved.peekTarget) {
+                  optionalNav.openPeek(resolved.peekTarget);
+                } else {
+                  void navigate(resolved.href);
+                }
+              }}
+              rangeStart={rangeStart}
+              rangeEnd={rangeEnd}
+              refreshKey={`${refreshKey}:${dataRefreshKey}`}
+              preferredUnit={preferredUnit}
+              onLoadingChange={setWidgetsLoading}
+              noteHref={(item) => resolveDashboardItem(item).href}
+            />
+          </div>
         )}
 
         </div>

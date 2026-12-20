@@ -3339,4 +3339,60 @@ describe('QueriableStreamView — query truth and retained state', () => {
     expect(alert.textContent).not.toContain('showing previous results')
     expect(alert.textContent).not.toContain("Couldn't parse")
   })
+
+  it('preserves location.state (__peekPushed) across replace: true layout and month updates', async () => {
+    const { engine } = stubEngine(() => DATED_NOTE_ENTRIES)
+    let observedState: unknown = null
+    let observedSearch = ''
+    function StateProbe() {
+      const loc = useLocation()
+      observedState = loc.state
+      observedSearch = loc.search
+      return null
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/journal',
+            search: '?layout=agenda&month=2026-12&peek=note:n-1',
+            state: { __peekPushed: true },
+          },
+        ]}
+      >
+        <StateProbe />
+        <QueriableStreamView profile={JOURNAL_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(getActiveStreamBridge()).not.toBeNull())
+
+    act(() => {
+      getActiveStreamBridge()?.setLayout('cards')
+    })
+    await waitFor(() => expect(observedSearch).toContain('layout=cards'))
+    expect(observedState).toEqual({ __peekPushed: true })
+
+    act(() => {
+      getActiveStreamBridge()?.setMonth('2026-11')
+    })
+    await waitFor(() => expect(observedSearch).toContain('month=2026-11'))
+    expect(observedState).toEqual({ __peekPushed: true })
+  })
+
+  it('renders StreamFeed item titles as direct <Link> anchors (never title-click Peek buttons)', async () => {
+    const { engine } = stubEngine(() => DATED_NOTE_ENTRIES)
+    render(
+      <MemoryRouter initialEntries={['/notes?layout=feed']}>
+        <QueriableStreamView profile={NOTES_STREAM_PROFILE} queryEngine={engine} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('stream-feed')).toBeDefined())
+    const firstTitle = DATED_NOTE_ENTRIES[0]!.title
+    const titleLink = screen.getByRole('link', { name: firstTitle })
+    expect(titleLink.tagName).toBe('A')
+    expect(titleLink.getAttribute('href')).toContain('/note/')
+  })
 })

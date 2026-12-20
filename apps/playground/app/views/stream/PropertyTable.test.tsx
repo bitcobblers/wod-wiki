@@ -229,7 +229,7 @@ afterEach(() => {
     expect(handleRowClick).not.toHaveBeenCalled()
   })
 
-  it('supports peek-first click anywhere on row, keyboard Space on focused row, and explicit Open full page link', () => {
+  it('navigates directly on title Link/row click while supporting Space, Shift+Enter, and explicit Eye button for Peek', () => {
     const peeked: Entry[] = []
     render(
       <MemoryRouter>
@@ -241,8 +241,19 @@ afterEach(() => {
       </MemoryRouter>,
     )
 
-    // Clicking title button peeks
-    fireEvent.click(screen.getByRole('button', { name: 'Back Squat' }))
+    // Primary title is always a native <Link>, never a <button>
+    const titleLink = screen.getByRole('link', { name: 'Back Squat' })
+    expect(titleLink.getAttribute('href')).toBe('/effort/back-squat')
+    fireEvent.click(titleLink)
+    expect(peeked).toHaveLength(0)
+
+    // Explicit Eye peek button has min-h-8 desktop and min-h-11 mobile/coarse targets (no size-6)
+    const peekBtn = screen.getByTestId('property-table-peek-eff-1')
+    expect(peekBtn.getAttribute('aria-label')).toBe('Peek Back Squat')
+    expect(peekBtn.className).toContain('min-h-8')
+    expect(peekBtn.className).toContain('max-lg:min-h-11')
+    expect(peekBtn.className).not.toContain('size-6')
+    fireEvent.click(peekBtn)
     expect(peeked).toHaveLength(1)
     expect(peeked[0]?.id).toBe('eff-1')
 
@@ -253,11 +264,52 @@ afterEach(() => {
     expect(peeked).toHaveLength(2)
     expect(peeked[1]?.id).toBe('eff-2')
 
-    // Explicit Open link still carries native href and stops propagation
-    const openLink = screen.getByTestId('property-table-open-eff-1')
-    expect(openLink.getAttribute('href')).toBe('/effort/back-squat')
-    fireEvent.click(openLink)
-    expect(peeked).toHaveLength(2)
+    // Pressing Shift+Enter on focused row peeks
+    fireEvent.keyDown(row2, { key: 'Enter', shiftKey: true })
+    expect(peeked).toHaveLength(3)
+    expect(peeked[2]?.id).toBe('eff-2')
+
+    // Plain Enter does not trigger peek
+    fireEvent.keyDown(row2, { key: 'Enter' })
+    expect(peeked).toHaveLength(3)
+  })
+
+  it('renders mobile cards (<1024px) as real <Link> anchors with sibling touch-safe Eye peek button', () => {
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('1023px') || query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia
+
+    try {
+      const peeked: Entry[] = []
+      render(
+        <MemoryRouter>
+          <PropertyTable
+            entries={sampleEntries}
+            level="effort"
+            onPeekRow={(entry) => peeked.push(entry)}
+          />
+        </MemoryRouter>,
+      )
+
+      const link = screen.getByRole('link', { name: /Back Squat/ })
+      expect(link.getAttribute('href')).toBe('/effort/back-squat')
+      const peekBtn = screen.getByRole('button', { name: 'Peek Back Squat' })
+      expect(peekBtn.className).toContain('min-h-11')
+      expect(peekBtn.className).toContain('min-w-11')
+      fireEvent.click(peekBtn)
+      expect(peeked).toHaveLength(1)
+      expect(peeked[0]?.id).toBe('eff-1')
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
   })
 
   it('WW-174: renders grouped sections with colgroup headers in group order and sorts within each group', () => {

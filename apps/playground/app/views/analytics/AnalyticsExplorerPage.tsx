@@ -19,7 +19,7 @@
  * analytics queries through `queryService.runQuery` with range/unit options
  * (calc.* metrics resolve directly against the unified event store).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, BookOpen, CalendarIcon, CheckCircle2, ChevronDown, ChevronRight, Play, Save, SlidersHorizontal } from 'lucide-react';
 import { queryService } from '@/services/queryService';
 import { TEST_IDS } from '@/lib/testIds';
@@ -32,7 +32,7 @@ import { LibraryRow } from '../library/LibraryRow';
 import { QueryToDashboardDialog } from './QueryToDashboardDialog';
 import { AvailableFieldsPanel } from './AvailableFieldsPanel';
 import { fieldCatalog, startFieldCatalogBackfill } from '../../services/fieldCatalog';
-import type { Entry } from '../../lib/entryMapper';
+import { effortToEntry, type Entry } from '../../lib/entryMapper';
 import type { IEffort } from '@bitcobblers/wod-wiki-lang';
 import {
   QueryValue,
@@ -63,7 +63,8 @@ import {
 import { EXAMPLE_QUERIES } from '@/utils/analytics/explorerQueries';
 import { useExplorerVocabulary } from '@/utils/analytics/useExplorerVocabulary';
 import { useExplorerQueryState, type ExplorerRangeWeeks } from '../../hooks/useExplorerQueryState';
-import { useNav } from '../../nav/NavContext';
+import { useNav, useOptionalNav } from '../../nav/NavContext';
+import { entryToPeekTarget } from '../../nav/peekUrl';
 import { ResponsiveActions } from '../../nav/ResponsiveActions';
 import { MobileNewEntryCombo } from '../../pages/shared/NewEntryCombo';
 import { PageActions } from '../../pages/shared/PageActions';
@@ -107,11 +108,15 @@ function GroupedEntryList({
   stickyOffset,
   idPrefix = '',
   groupBy = 'date',
+  onPeekEntry,
+  peekPrimary = false,
 }: {
   entries: Entry[];
   stickyOffset: number;
   idPrefix?: string;
   groupBy?: string | readonly string[];
+  onPeekEntry?: (entry: Entry) => void;
+  peekPrimary?: boolean;
 }) {
   return (
     <div className="-mx-4">
@@ -129,6 +134,8 @@ function GroupedEntryList({
                 key={entry.block ? `${entry.id}#${entry.block.blockId}` : entry.id}
                 entry={entry}
                 dateLabel={entry.date ? formatDateHeader(entry.date) : undefined}
+                onPeek={onPeekEntry && entryToPeekTarget(entry, { browseOnly: true }) ? onPeekEntry : undefined}
+                peekPrimary={peekPrimary}
               />
             ))}
           </div>
@@ -413,6 +420,16 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
   // unified RangeSelector, Units, Query settings, Run, Save) live in the inline
   // Explorer bar right above results.
   const { setL3Items, setL3Actions, setAnalyticsControls } = useNav();
+  const optionalNav = useOptionalNav();
+  const handlePeekEntry = useCallback(
+    (entry: Entry) => {
+      const target = entryToPeekTarget(entry, { browseOnly: true });
+      if (target && optionalNav?.openPeek) {
+        optionalNav.openPeek(target);
+      }
+    },
+    [optionalNav],
+  );
   useEffect(() => {
     setAnalyticsControls?.(null);
     setL3Actions?.([]);
@@ -775,21 +792,22 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                 {loading ? (
                   <div className="text-sm text-muted-foreground">Searching…</div>
                 ) : efforts && efforts.length > 0 ? (
-                  <div className="flex flex-col divide-y divide-border/50">
-                    {efforts.map(effort => (
-                      <div key={effort.slug} className="flex items-center gap-3 py-2.5">
-                        <span className="text-sm font-medium text-foreground">{effort.label}</span>
-                        <span className="text-xs text-muted-foreground font-mono">{effort.slug}</span>
-                        {effort.baseAttributes.discipline && (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                            {effort.baseAttributes.discipline}
-                          </span>
-                        )}
-                      </div>
+                  <div className="-mx-4 flex flex-col divide-y divide-border/50">
+                    {efforts.map((effort) => (
+                      <LibraryRow
+                        key={effort.slug}
+                        entry={effortToEntry(effort)}
+                        onPeek={optionalNav?.openPeek ? handlePeekEntry : undefined}
+                      />
                     ))}
                   </div>
                 ) : entries && entries.length > 0 ? (
-                  <GroupedEntryList entries={entries} stickyOffset={stickyOffset} groupBy={findGroupBy} />
+                  <GroupedEntryList
+                    entries={entries}
+                    stickyOffset={stickyOffset}
+                    groupBy={findGroupBy}
+                    onPeekEntry={optionalNav?.openPeek ? handlePeekEntry : undefined}
+                  />
                 ) : (
                   <div className="text-sm text-muted-foreground">No {activeFindParsed.target}s found.</div>
                 )}
@@ -940,7 +958,13 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                   {records.length === 0 ? (
                     <div className="text-sm text-muted-foreground">No records match this calculation.</div>
                   ) : (
-                    <GroupedEntryList entries={records} stickyOffset={stickyOffset} idPrefix="records-" />
+                    <GroupedEntryList
+                      entries={records}
+                      stickyOffset={stickyOffset}
+                      idPrefix="records-"
+                      onPeekEntry={optionalNav?.openPeek ? handlePeekEntry : undefined}
+                      peekPrimary
+                    />
                   )}
                 </div>
               )}

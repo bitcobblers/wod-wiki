@@ -115,9 +115,10 @@ describe('Calendar empty-search floating overlay', () => {
   })
 })
 
-describe('CalendarAgendaView & CalendarPlannerView peek-first clicks', () => {
-  it('invokes onInspectEntry when clicking a scheduled workout in Agenda instead of hard-routing via Link', () => {
-    const inspected: Entry[] = []
+describe('CalendarAgendaView direct navigation & CalendarPlannerView peek-first semantics', () => {
+  it('renders Agenda workout rows and sticky day headers as direct <Link>s with secondary Eye inspect buttons', () => {
+    const inspectedEntries: Entry[] = []
+    const inspectedDays: string[] = []
     const scheduledEntry: Entry = {
       ...makeDatedEntry('n-agenda-1', '2026-12-06', 'Fran Benchmark'),
       scheduleItemId: 'sched-agenda-1',
@@ -130,18 +131,77 @@ describe('CalendarAgendaView & CalendarPlannerView peek-first clicks', () => {
           entries={[scheduledEntry]}
           stickyOffset={0}
           monthParam="2026-12"
-          onInspectEntry={(entry) => inspected.push(entry)}
+          onInspectEntry={(entry) => inspectedEntries.push(entry)}
+          onInspectDay={(dayKey) => inspectedDays.push(dayKey)}
         />
       </MemoryRouter>,
     )
 
-    const titleBtn = screen.getByRole('button', { name: 'Fran Benchmark' })
-    fireEvent.click(titleBtn)
-    expect(inspected).toHaveLength(1)
-    expect(inspected[0]?.scheduleItemId).toBe('sched-agenda-1')
+    // Workout title is a direct <Link>, never a <button>
+    const titleLink = screen.getByRole('link', { name: 'Fran Benchmark' })
+    expect(titleLink.getAttribute('href')).toBe('/note/n-agenda-1')
+
+    // Day header is a direct <Link> to /day/2026-12-06
+    const dayHeaderLink = screen.getByTestId('calendar-day-header')
+    expect(dayHeaderLink.tagName).toBe('A')
+    expect(dayHeaderLink.getAttribute('href')).toBe('/day/2026-12-06')
+
+    // Explicit secondary inspect buttons trigger schedule/day cue peek
+    fireEvent.click(screen.getByRole('button', { name: 'Peek Fran Benchmark' }))
+    expect(inspectedEntries).toHaveLength(1)
+    expect(inspectedEntries[0]?.scheduleItemId).toBe('sched-agenda-1')
+
+    fireEvent.click(screen.getByTestId('calendar-agenda-inspect-day'))
+    expect(inspectedDays).toEqual(['2026-12-06'])
   })
 
-  it('invokes onInspectEntry on mobile PlannerPhone when tapping a workout row', () => {
+  it('keeps 7-column Planner grid chips and day headers Peek-first as real <Link>s with modifier-key guard and deduplicated cell add labels', () => {
+    const inspectedEntries: Entry[] = []
+    const inspectedDays: string[] = []
+    const scheduledEntry: Entry = {
+      ...makeDatedEntry('n-planner-1', '2026-12-06', 'Murph'),
+      scheduleItemId: 'sched-planner-1',
+      overlayKind: 'planned',
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal?layout=planner&month=2026-12']}>
+        <CalendarPlannerView
+          entries={[scheduledEntry]}
+          monthParam="2026-12"
+          onInspectEntry={(entry) => inspectedEntries.push(entry)}
+          onInspectDay={(dayKey) => inspectedDays.push(dayKey)}
+        />
+      </MemoryRouter>,
+    )
+
+    // Chip is a real <Link> with href; Cmd/Ctrl+Click passes through, plain click peeks
+    const chip = screen.getByTestId('calendar-entry-chip')
+    expect(chip.tagName).toBe('A')
+    expect(chip.getAttribute('href')).toBe('/note/n-planner-1')
+    expect(chip.className).toContain('max-lg:min-h-11')
+
+    fireEvent.click(chip, { metaKey: true })
+    fireEvent.click(chip, { ctrlKey: true })
+    expect(inspectedEntries).toHaveLength(0)
+
+    fireEvent.click(chip)
+    expect(inspectedEntries).toHaveLength(1)
+    expect(inspectedEntries[0]?.scheduleItemId).toBe('sched-planner-1')
+
+    // Day header is a real <Link> with href; Cmd/Ctrl+Click passes through, plain click peeks
+    const dec6Header = screen.getByRole('link', { name: 'Inspect Dec 6' })
+    expect(dec6Header.getAttribute('href')).toBe('/day/2026-12-06')
+    fireEvent.click(dec6Header, { metaKey: true })
+    expect(inspectedDays).toHaveLength(0)
+    fireEvent.click(dec6Header)
+    expect(inspectedDays).toEqual(['2026-12-06'])
+
+    // Only ONE accessible "Add an entry on Dec 6" button exists (no duplicate cell-backdrop accessible button)
+    expect(screen.getAllByRole('button', { name: 'Add an entry on Dec 6' })).toHaveLength(1)
+  })
+
+  it('renders mobile PlannerPhone rows as direct <Link> with secondary Eye peek and day header <Link>', () => {
     const originalMatchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: query.includes('1023px') || query.includes('max-width'),
@@ -156,6 +216,7 @@ describe('CalendarAgendaView & CalendarPlannerView peek-first clicks', () => {
 
     try {
       const inspected: Entry[] = []
+      const inspectedDays: string[] = []
       const scheduledEntry: Entry = {
         ...makeDatedEntry('n-phone-1', '2026-12-06', 'Cindy AMRAP'),
         scheduleItemId: 'sched-phone-1',
@@ -168,14 +229,23 @@ describe('CalendarAgendaView & CalendarPlannerView peek-first clicks', () => {
             entries={[scheduledEntry]}
             monthParam="2026-12"
             onInspectEntry={(entry) => inspected.push(entry)}
+            onInspectDay={(dayKey) => inspectedDays.push(dayKey)}
           />
         </MemoryRouter>,
       )
 
-      const titleBtn = screen.getByRole('button', { name: 'Cindy AMRAP' })
-      fireEvent.click(titleBtn)
+      const titleLink = screen.getByRole('link', { name: 'Cindy AMRAP' })
+      expect(titleLink.getAttribute('href')).toBe('/note/n-phone-1')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Peek Cindy AMRAP' }))
       expect(inspected).toHaveLength(1)
       expect(inspected[0]?.scheduleItemId).toBe('sched-phone-1')
+
+      const phoneDayHeader = screen.getByTestId('calendar-day-header')
+      expect(phoneDayHeader.tagName).toBe('A')
+      expect(phoneDayHeader.getAttribute('href')).toBe('/day/2026-12-06')
+      fireEvent.click(phoneDayHeader)
+      expect(inspectedDays).toEqual(['2026-12-06'])
     } finally {
       window.matchMedia = originalMatchMedia
     }

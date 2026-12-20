@@ -454,6 +454,8 @@ export function QueriableStreamView({
   const location = useLocation()
   const latestSearchRef = useRef(location.search)
   latestSearchRef.current = location.search
+  const latestStateRef = useRef(location.state)
+  latestStateRef.current = location.state
   // Local-first feed readiness: the stream queries local IndexedDB immediately
   // even while `feedReadiness === 'preparing'`, staying in the loading state
   // only when zero local entries exist so cold boot never flashes an empty state.
@@ -571,7 +573,7 @@ export function QueriableStreamView({
       latestSearchRef.current = nextSearchString
       void navigate(
         { pathname: location.pathname, search: nextSearchString },
-        { replace: true },
+        { replace: true, state: latestStateRef.current },
       )
     },
     [setPersistedLayout, location.pathname, navigate, profile.defaultLayout, isCalendarSyncedRoute, layout, query, urlMonthParam],
@@ -656,7 +658,7 @@ export function QueriableStreamView({
       latestSearchRef.current = nextSearchString
       void navigate(
         { pathname: location.pathname, search: nextSearchString },
-        { replace: true },
+        { replace: true, state: latestStateRef.current },
       )
     },
     [location.pathname, navigate, isCalendarSyncedRoute, layout, query],
@@ -805,7 +807,7 @@ export function QueriableStreamView({
     const rest = params.toString()
     const qPart = typeof nextQuery === 'string' && nextQuery.length > 0 ? `q=${nextQuery}` : ''
     const search = [rest, qPart].filter(Boolean).join('&')
-    void navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true })
+    void navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true, state: latestStateRef.current })
   }, [navigate, location.pathname, location.search])
   useEffect(() => {
     if (!feedIntakeParam) return
@@ -2162,7 +2164,7 @@ export function QueriableStreamView({
       params.set('layout', nextLayout)
       void navigate(
         { pathname: location.pathname, search: `?${params.toString()}` },
-        { replace: true },
+        { replace: true, state: latestStateRef.current },
       )
     },
     [setLayout, navigate, location.pathname],
@@ -2888,7 +2890,6 @@ export function QueriableStreamView({
             onEditNotebook={e => void handleOpenEditNotebook(e)}
             onDeleteNotebook={e => void handleDeleteNotebookEntry(e)}
             onDeleteSession={e => handleDeleteSessionEntry(e)}
-            onPeekEntry={handlePeekBrowseEntry}
           />
         ) : (loading || awaitingFeedEntries) && entries.length === 0 ? (
           <div className="py-16 text-center text-xs text-muted-foreground" data-testid="stream-loading">
