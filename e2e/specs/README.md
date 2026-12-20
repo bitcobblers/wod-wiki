@@ -4,10 +4,10 @@ This directory holds the canonical **Level-1 Markdown journey specifications** f
 
 ## Two-level contract
 
-1. **Level 1 — `e2e/specs/<domain>/<journey>.md`**: business-readable journey (YAML frontmatter + `# <ID> — <Title>` H1 + `### Scenario N` bodies).
+1. **Level 1 — `e2e/specs/<domain>/<journey>.md`**: business-readable journey (YAML frontmatter + `# <ID> — <Title>` H1 + `### Scenario N` or canonical `### <ID>.<NN> — <Title>` bodies).
 2. **Level 2 — `e2e/live-app/<journey>.e2e.ts`**: thin Playwright script whose line 1 is `// spec: e2e/specs/<domain>/<journey>.md` and whose scenarios assert zero uncaught page or console errors via `app.assertCleanConsole()`.
 
-`bun scripts/check-e2e-specs.ts` ([source](../../scripts/check-e2e-specs.ts)) is the bidirectional integrity gate: frontmatter completeness & enum checks, H1 + scenario schema, `specFile` existence, `mobile-375` viewport parity (either matched by `journal-mobile-375` in `playwright.journal.config.ts` or exercising `375px` via `setViewportSize`), and exact 1:1 crosswalk mapping in both directions.
+`bun scripts/check-e2e-specs.ts` ([source](../../scripts/check-e2e-specs.ts)) is the bidirectional integrity gate: frontmatter completeness & enum checks, H1 + scenario schema, `specFile` existence, `mobile-375` viewport parity (either matched by `journal-mobile-375` in `playwright.journal.config.ts` or exercising `375px` via `setViewportSize`), exact 1:1 crosswalk mapping in both directions, and — for ADR-0014 — ontology-alignment frontmatter validation, typed `- expect [<category>]:` tags, and bidirectional `[<JOURNEY>.<NN>]` scenario parity between Markdown headings and Playwright `test(...)` titles (see [ADR 0014](../../docs/adrs/0014-markdown-scenario-expectations-and-qa-verification-alignment.md)).
 
 ## Frontmatter schema
 
@@ -19,16 +19,27 @@ routes: [/results/:sessionId, /dashboards]
 personas: [Athlete]
 viewports: [desktop, mobile-375]   # desktop = 1280x900, mobile-375 = 375x812, cold-boot, dark
 priority: P0-gate        # P0-gate | P1-core | P1 | P2
+# --- ADR-0014 optional ontology-alignment keys ---
+workflows: [process:daily-note-authoring]          # alias: processes
+concepts: [idea:note, idea:storage-adapter]        # alias: ideas
+adrs: ['0006', '0010']
+webMcpTools: [ui_journal_open_day]
+oracle: both             # playwright | dogfood | both
 ---
 ```
 
 ## Scenario body schema
 
 - `# <ID> — <Title>` — top-level document heading (with optional architectural context paragraph).
-- `### Scenario N: <business title>` — one heading per scenario.
+- `### Scenario N: <business title>` — one heading per scenario (legacy form, still valid).
+- `### <ID>.<NN> — <business title>` — canonical ADR-0014 heading with a stable scenario ID (e.g. `### JRN-02.01 — ...`). When used:
+  - every ID must start with the document's H1 journey prefix and be unique;
+  - every ID must appear as a `[<ID>.<NN>]` prefix in a `test(...)` title of the paired `specFile`, and every `[<ID>.<NN>]` token in the `specFile` must exist as a Markdown scenario heading (linted bidirectionally by `bun scripts/check-e2e-specs.ts`);
+  - an optional metadata blockquote line may follow: `> beat: Prove · views: [/day/:date] · concepts: [idea:storage-adapter]`.
 - `Given <world setup using exact GLOSSARY.md nouns>:` — precondition line.
 - `1. <Persona> opens '<route>' and <action>.` — numbered user steps.
 - `- expect: <observable outcome>.` — outcome assertions as bullets.
+- `- expect [<category>]: <observable outcome>.` — ADR-0014 typed outcome bullets; `<category>` ∈ `{functional, persistence, ui, latency, a11y, parity, console}`. Omitting `[<category>]` defaults to `functional`.
 
 ## Journey taxonomy (6 domains, 25 authored canonical pairs)
 

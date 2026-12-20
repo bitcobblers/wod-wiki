@@ -315,3 +315,230 @@ describe('validateE2eSpecCrosswalk (spec-lint)', () => {
     expect(validateE2eSpecCrosswalk(repoRoot)).toEqual([]);
   });
 });
+
+describe('validateE2eSpecCrosswalk (ADR-0014 scenario expectations)', () => {
+  function writePaired(
+    dir: string,
+    mdRel: string,
+    mdLines: string[],
+    tsRel: string,
+    tsBody: string[],
+  ): void {
+    mkdirSync(join(dir, mdRel, '..'), { recursive: true });
+    mkdirSync(join(dir, 'e2e/live-app'), { recursive: true });
+    writeFileSync(join(dir, mdRel), [...mdLines, ''].join('\n'));
+    writeFileSync(join(dir, tsRel), tsBody.join('\n') + '\n');
+  }
+
+  it('accepts canonical ### <JOURNEY>.<NN> headings with typed expect tags and 1:1 [ID.NN] parity', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wod-spec-adr14-ok-'));
+    try {
+      writePaired(
+        dir,
+        'e2e/specs/journal/canonical.md',
+        [
+          '---',
+          'domain: journal',
+          'specFile: e2e/live-app/canonical.e2e.ts',
+          'routes: [/journal]',
+          'personas: [Athlete]',
+          'viewports: [desktop]',
+          'priority: P0-gate',
+          "workflows: [process:daily-note-authoring]",
+          "concepts: [idea:note, idea:storage-adapter]",
+          "adrs: ['0006', '0010']",
+          'oracle: both',
+          '---',
+          '',
+          '# JRN-42 — Canonical Alignment',
+          '',
+          '### JRN-42.01 — First canonical scenario',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect [persistence]: the draft survives reload.',
+          '- expect: the stream renders.',
+          '- expect [console]: console stays clean.',
+          '',
+          '### JRN-42.02 — Second canonical scenario',
+          '> beat: Prove · views: [/journal] · concepts: [idea:note]',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect [ui]: rows are visible.',
+          '',
+        ],
+        'e2e/live-app/canonical.e2e.ts',
+        [
+          "// spec: e2e/specs/journal/canonical.md",
+          "import { test } from '../fixtures/playgroundActor';",
+          "test('[JRN-42.01] first canonical scenario', async ({ app }) => {});",
+          "test('[JRN-42.02] second canonical scenario', async ({ app }) => {});",
+        ],
+      );
+
+      expect(validateE2eSpecCrosswalk(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects invalid oracle, invalid expectation category, and non-bracketed alignment lists', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wod-spec-adr14-bad-'));
+    try {
+      writePaired(
+        dir,
+        'e2e/specs/journal/drift14.md',
+        [
+          '---',
+          'domain: journal',
+          'specFile: e2e/live-app/drift14.e2e.ts',
+          'routes: [/journal]',
+          'personas: [Athlete]',
+          'viewports: [desktop]',
+          'priority: P0-gate',
+          'workflows: process:daily-note-authoring',
+          'oracle: manual',
+          '---',
+          '',
+          '# JRN-41 — Drifted Alignment',
+          '',
+          '### Scenario 1: Legacy headings still work',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect [visual]: wrong category tag.',
+          '- expect: the stream renders.',
+          '',
+        ],
+        'e2e/live-app/drift14.e2e.ts',
+        [
+          "// spec: e2e/specs/journal/drift14.md",
+          "import { test } from '../fixtures/playgroundActor';",
+          "test('legacy', async ({ app }) => {});",
+        ],
+      );
+
+      const issues = validateE2eSpecCrosswalk(dir);
+      expect(issues.some((i) => i.message.includes("Invalid frontmatter oracle 'manual'"))).toBe(true);
+      expect(issues.some((i) => i.message.includes("Invalid expectation category '[visual]'"))).toBe(true);
+      expect(
+        issues.some((i) => i.message.includes("Frontmatter 'workflows:' must be a non-empty bracketed list")),
+      ).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces bidirectional [JOURNEY.NN] parity, journey prefix, and uniqueness', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wod-spec-adr14-parity-'));
+    try {
+      writePaired(
+        dir,
+        'e2e/specs/journal/parity.md',
+        [
+          '---',
+          'domain: journal',
+          'specFile: e2e/live-app/parity.e2e.ts',
+          'routes: [/journal]',
+          'personas: [Athlete]',
+          'viewports: [desktop]',
+          'priority: P0-gate',
+          '---',
+          '',
+          '# JRN-40 — Parity Drift',
+          '',
+          '### JRN-40.01 — Missing from Playwright',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect: the stream renders.',
+          '',
+          '### JRN-40.02 — Duplicate heading',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect: the stream renders.',
+          '',
+          '### JRN-40.02 — Duplicate heading again',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect: the stream renders.',
+          '',
+        ],
+        'e2e/live-app/parity.e2e.ts',
+        [
+          "// spec: e2e/specs/journal/parity.md",
+          "import { test } from '../fixtures/playgroundActor';",
+          "test('[JRN-40.02] duplicate heading', async ({ app }) => {});",
+          "test('[JRN-40.09] orphan Playwright prefix', async ({ app }) => {});",
+          "test('[JRN-41.01] foreign journey prefix', async ({ app }) => {});",
+        ],
+      );
+
+      const issues = validateE2eSpecCrosswalk(dir);
+      expect(
+        issues.some((i) =>
+          i.message.includes("Markdown scenario 'JRN-40.01' has no '[JRN-40.01]' prefix"),
+        ),
+      ).toBe(true);
+      expect(
+        issues.some((i) =>
+          i.message.includes("Playwright test title prefix '[JRN-40.09]' has no matching"),
+        ),
+      ).toBe(true);
+      expect(
+        issues.some((i) =>
+          i.message.includes("Playwright test title prefix '[JRN-41.01]' has no matching"),
+        ),
+      ).toBe(true);
+      expect(issues.some((i) => i.message.includes("Duplicate scenario ID 'JRN-40.02'"))).toBe(true);
+      // Duplicate IDs are still registered, so JRN-40.02 itself is satisfied.
+      expect(
+        issues.some((i) =>
+          i.message.includes("Markdown scenario 'JRN-40.02' has no '[JRN-40.02]' prefix"),
+        ),
+      ).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a canonical scenario ID that breaks the H1 journey prefix', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wod-spec-adr14-prefix-'));
+    try {
+      writePaired(
+        dir,
+        'e2e/specs/journal/prefix.md',
+        [
+          '---',
+          'domain: journal',
+          'specFile: e2e/live-app/prefix.e2e.ts',
+          'routes: [/journal]',
+          'personas: [Athlete]',
+          'viewports: [desktop]',
+          'priority: P0-gate',
+          '---',
+          '',
+          '# JRN-39 — Foreign Prefix',
+          '',
+          '### NBK-39.01 — Wrong journey prefix',
+          'Given a seeded workspace:',
+          '1. Athlete opens /journal.',
+          '- expect: the stream renders.',
+          '',
+        ],
+        'e2e/live-app/prefix.e2e.ts',
+        [
+          "// spec: e2e/specs/journal/prefix.md",
+          "import { test } from '../fixtures/playgroundActor';",
+          "test('[NBK-39.01] wrong journey prefix', async ({ app }) => {});",
+        ],
+      );
+
+      const issues = validateE2eSpecCrosswalk(dir);
+      expect(
+        issues.some((i) =>
+          i.message.includes("does not start with the document journey prefix 'JRN-39.'"),
+        ),
+      ).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

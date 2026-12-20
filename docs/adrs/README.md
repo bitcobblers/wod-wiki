@@ -13,6 +13,7 @@
 | [0011](0011-layered-global-overrides-and-per-notebook-offline-feeds.md) | 4-layer global overrides and per-notebook offline feeds | Accepted |
 | [0012](0012-five-level-typescript-graph-schema.md) | Five-level TypeScript graph schema & registry-derived index | Superseded by 0013 |
 | [0013](0013-linkml-seven-layer-ontology.md) | Canonical 7-layer LinkML ontology (`ontology/schemas/*.yaml`) | Accepted |
+| [0014](0014-markdown-scenario-expectations-and-qa-verification-alignment.md) | Markdown Scenario Expectations & QA Verification Alignment | Accepted |
 
 Each ADR details its domain models as YAML blocks with explicit
 `depends_on` and `lifecycle` sections, followed by Markdown rationale.

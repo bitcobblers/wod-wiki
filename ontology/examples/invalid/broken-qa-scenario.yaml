@@ -1,0 +1,23 @@
+# Broken example: four deliberate defects. Validation MUST fail on this file.
+# Expected violations:
+#   1. scenario_id "JRN-02.1"          -> QaScenario.scenario_id pattern ^[A-Z]+-[0-9]+\.[0-9]{2}$
+#   2. expectation category "visual"   -> QaExpectation.category closed ExpectationCategoryEnum
+#      (functional|persistence|ui|latency|a11y|parity|console)
+#   3. journey_id "run01"              -> QaScenario.journey_id pattern ^[A-Z]+-[0-9]+$
+#   4. oracle "manual"                 -> Journey.oracle closed OracleKindEnum (playwright|dogfood|both)
+journeys:
+  - suite_id: journey:JRN-02
+    journey_id: JRN-02
+    journey_title: "Broken scenario alignment"
+    tier: T3
+    seam: T3-journey
+    in_domain: journal
+    oracle: manual
+    has_scenario:
+      - scenario_id: JRN-02.1
+        scenario_title: "A deliberately broken scenario"
+        journey_id: run01
+        expectations:
+          - expectation_id: JRN-02.1.1
+            category: visual
+            text: "This expectation violates the closed category enum."
