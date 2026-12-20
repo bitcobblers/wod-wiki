@@ -2,7 +2,7 @@
 import { test, expect, TEST_IDS } from '../fixtures/playgroundActor';
 
 test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
-  test('Scenario 1: static discovery, hydration gates, view-state JSON, and dynamic WebMCP lifecycle', async ({
+  test('[JRN-06.01] static discovery, hydration gates, view-state JSON, and dynamic WebMCP lifecycle', async ({
     app,
   }) => {
     const { page } = app;
@@ -335,7 +335,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 2: Tier 2 confirmation modal gates destructive WebMCP tool calls and mobile URL layout sync', async ({
+  test('[JRN-06.02] Tier 2 confirmation modal gates destructive WebMCP tool calls and mobile URL layout sync', async ({
     app,
   }) => {
     const { page } = app;
@@ -490,7 +490,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 3: live Chromium navigator.modelContext.executeTool accepts all 5+ argument shapes without UnknownError (WW-259)', async ({
+  test('[JRN-06.03] live Chromium navigator.modelContext.executeTool accepts all 5+ argument shapes without UnknownError (WW-259)', async ({
     app,
   }) => {
     const { page } = app;
@@ -604,7 +604,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     app.assertCleanConsole();
   });
 
-  test('Scenario 4: Blink-faithful native ModelContext wrapped by @mcp-b/global succeeds across WW-259 & WW-279 executeTool shapes with 1-arg native execute callback', async ({
+  test('[JRN-06.04] Blink-faithful native ModelContext wrapped by @mcp-b/global succeeds across WW-259 & WW-279 executeTool shapes with 1-arg native execute callback', async ({
     app,
   }) => {
     const { page } = app;

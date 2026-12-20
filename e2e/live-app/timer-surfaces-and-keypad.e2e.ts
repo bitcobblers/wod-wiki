@@ -74,7 +74,7 @@ async function getUserRepEvents(
 test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board Keypad', () => {
   test.setTimeout(120_000);
 
-  test('Scenario 1: timer surface re-tiers Detail -> General -> Minimal as viewport shrinks', async ({
+  test('[RUN-03.01] timer surface re-tiers Detail -> General -> Minimal as viewport shrinks', async ({
     app,
   }) => {
     const { page } = app;
@@ -105,7 +105,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     app.assertCleanConsole();
   });
 
-  test('Scenario 2a: direction digits navigate, value overlay commits reps, rounds rotate', async ({
+  test('[RUN-03.02] direction digits navigate, value overlay commits reps, rounds rotate', async ({
     app,
   }) => {
     const { page } = app;
@@ -141,7 +141,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     app.assertCleanConsole();
   });
 
-  test('Scenario 2b: paused Next is rejected, / toggles playback, and stop confirm preserves partials', async ({
+  test('[RUN-03.03] paused Next is rejected, / toggles playback, and stop confirm preserves partials', async ({
     app,
   }) => {
     const { page } = app;
@@ -201,7 +201,7 @@ test.describe('RUN-03 — Responsive Timer Surface Tiers & Clock Command Board K
     app.assertCleanConsole();
   });
 
-  test('Scenario 2c: mobile 375x812 Minimal command board and pre-run ? wizard', async ({ app }) => {
+  test('[RUN-03.04] mobile 375x812 Minimal command board and pre-run ? wizard', async ({ app }) => {
     const { page } = app;
     await page.setViewportSize({ width: 375, height: 812 });
     await startWorkoutFromPlayground(
