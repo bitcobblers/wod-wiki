@@ -449,6 +449,7 @@ export const TEST_IDS = {
   ADD_DASHBOARD_WQL_DISCLOSURE: 'add-dashboard-wql-disclosure',
   DASHBOARD_DEST_CLONE: 'dashboard-dest-clone',
   DASHBOARD_DEST_NEW: 'dashboard-dest-new',
+  DASHBOARD_NEW_TITLE: 'dashboard-new-title',
 
   // ── Unified Journal, Schedule Overlay, Peek Drawer & Orphaned Notes ───────
   PAGES_SUB_ORPHANED_NOTES: 'pages-sub-orphaned-notes',

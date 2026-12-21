@@ -104,7 +104,7 @@ export function AnalyticsControlsNav({ controls }: { controls: AnalyticsNavContr
                       'flex w-full items-center gap-2 rounded-md px-2 py-1.5 max-lg:min-h-11 text-xs tabular-nums transition-colors',
                       active
                         ? 'bg-primary/10 font-semibold text-primary'
-                        : 'text-foreground/85 hover:bg-muted/60 hover:text-foreground',
+                        : 'text-foreground/85 dark:text-foreground hover:bg-muted/60 hover:text-foreground',
                     )}
                   >
                     <span className="w-3.5 text-primary">
@@ -181,7 +181,7 @@ function L3ActionRow({
         variant === 'primary' &&
           'justify-center bg-primary px-3 py-2 min-h-9 max-lg:min-h-11 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90',
         variant === 'default' &&
-          'px-2 py-1.5 max-lg:min-h-11 text-left text-[13px] text-foreground/85 hover:bg-muted/60 hover:text-foreground',
+          'px-2 py-1.5 max-lg:min-h-11 text-left text-[13px] text-foreground/85 dark:text-foreground hover:bg-muted/60 hover:text-foreground',
         variant === 'danger' &&
           'px-2 py-1.5 max-lg:min-h-11 text-left text-[13px] font-medium text-destructive hover:bg-destructive/10 hover:text-destructive',
         action.disabled &&
@@ -218,7 +218,7 @@ function L3ActionGroupDisclosure({ bucket }: { bucket: SecondaryGroupBucket }) {
       data-testid={bucket.testId}
       className="group rounded-lg border border-border/40 bg-muted/20"
     >
-      <summary className="flex min-h-9 max-lg:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-foreground/85 select-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-9 max-lg:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-foreground/85 dark:text-foreground select-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"
           className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90"
