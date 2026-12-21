@@ -807,5 +807,59 @@ describe('WW-145: SyncSection per-row Sync pending state, progress banner, toast
   });
 });
 
+describe('WW-287: SyncSection Local copy reflects lazy-synced online index state', () => {
+  const baseSource = { ...mockStatus.sources[1]! };
 
+  function makeStatus(overrides: Partial<typeof baseSource>): FeedStatus {
+    return { sources: [{ ...baseSource, ...overrides }] };
+  }
 
+  it('shows Online index synced for lazy-synced feeds with no offline dump (stored == null, indexed records present)', async () => {
+    await renderSync({
+      readFeedStatus: async () =>
+        makeStatus({
+          subscribed: true,
+          offlinePolicy: 'index-only',
+          stored: null,
+          indexed: true,
+          indexBytes: 2048,
+          upToDate: true,
+        }),
+    });
+
+    const card = await screen.findByTestId('feed-source-seed-crossfit');
+    expect(within(card).getByTestId('feed-local-version').textContent).toBe('Online index synced');
+    expect(within(card).getByTestId('feed-local-version').textContent).not.toContain('Not imported yet');
+  });
+
+  it('keeps full offline version line when a stored checkpoint exists', async () => {
+    await renderSync({
+      readFeedStatus: async () =>
+        makeStatus({
+          subscribed: true,
+          offlinePolicy: 'offline-full',
+          stored: { version: 3, schema: 10, builtAt: '2026-10-21', importedAt: 1_760_000_000_000 },
+          indexed: true,
+          upToDate: true,
+        }),
+    });
+
+    const card = await screen.findByTestId('feed-source-seed-crossfit');
+    expect(within(card).getByTestId('feed-local-version').textContent).toContain('v3 · synced');
+  });
+
+  it('still shows Not imported yet when neither offline nor lazy-synced records exist', async () => {
+    await renderSync({
+      readFeedStatus: async () =>
+        makeStatus({
+          subscribed: false,
+          stored: null,
+          indexed: false,
+          upToDate: false,
+        }),
+    });
+
+    const card = await screen.findByTestId('feed-source-seed-crossfit');
+    expect(within(card).getByTestId('feed-local-version').textContent).toBe('Not imported yet');
+  });
+});
