@@ -1,0 +1,9 @@
+# QA defect ledger - one entry per automated `qa-defect` issue on
+# github.com/bitcobblers/wod-wiki with a scaffolded failing regression test.
+# status: open | resolved | graduated (moved into a Tier 1/2 suite).
+defects:
+  - issue_id: WW-276
+    gh_issue: 1251
+    regression_spec: e2e/regression/ww-276.e2e.ts
+    severity: medium
+    status: open
