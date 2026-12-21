@@ -2,13 +2,22 @@ import { afterEach, describe, expect, it } from 'bun:test';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 import { MemoryLocation, MetricType, type IRuntimeBlock, type IScriptRuntime } from '@bitcobblers/wod-wiki-engine';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ClockCommandBoard, ClockControlModeToggle } from './ClockCommandBoard';
-import { setClockKeyMode } from './clockCommands';
+import { ClockCommandBoard, ClockControlModeToggle, clockHelpTipSummary } from './ClockCommandBoard';
+import {
+  getClockSnapshot,
+  registerClockController,
+  setClockKeyMode,
+  unregisterClockController,
+} from './clockCommands';
+import { TEST_IDS } from '@/lib/testIds';
 import { useLiveClockAuthority } from './useLiveClockAuthority';
-import type { ClockSnapshot } from './clockCommands';
+import type { ClockCommand, ClockSnapshot } from './clockCommands';
+
+const registeredKeyboard: number[] = [];
 
 afterEach(() => {
   setClockKeyMode('navigation');
+  while (registeredKeyboard.length > 0) unregisterClockController(registeredKeyboard.pop()!);
   cleanup();
 });
 
@@ -322,5 +331,191 @@ describe('WW-097: Completed / inactive rep controls expose disabled state and fe
     });
     expect(authorityRef.snapshot?.reps[0]?.actual).toBe(3);
     expect(nextCalls).toBe(1);
+  });
+});
+
+describe('WW-286: n/p laptop shortcuts and ? help tip', () => {
+  function press(key: string, init: Partial<KeyboardEventInit> = {}): void {
+    // Fire on a real element so `e.target.closest(...)` exists; the event
+    // bubbles to window where both keyboard listeners are installed.
+    fireEvent(document.body, new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+  }
+
+  function registerLive(overrides: Partial<ClockSnapshot> = {}, handler: (cmd: ClockCommand) => boolean = () => true): string {
+    const runId = 'run-ww286';
+    registerClockController({
+      snapshot: makeSnapshot({ runId, ...overrides }),
+      handler,
+      priority: 0,
+      keyboard: true,
+    });
+    return runId;
+  }
+
+  it('hidden by default: no legend element until ? is pressed', () => {
+    registerLive();
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    expect(screen.queryByTestId(TEST_IDS.CLOCK_LEGEND)).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
+  });
+
+  it('? opens the help tip with n/p and keypad bindings; ? and Escape close it', () => {
+    setClockKeyMode('keypad');
+    registerLive();
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+
+    press('?');
+    const tip = screen.getByTestId(TEST_IDS.CLOCK_LEGEND);
+    expect(tip.getAttribute('role')).toBe('dialog');
+    expect(tip.textContent).toContain('N / Enter Next');
+    expect(tip.textContent).toContain('P / / Play');
+    expect(tip.textContent).toContain('8/2/4/6 Move');
+    expect(tip.textContent).toContain('? Shortcuts');
+
+    press('?');
+    expect(screen.queryByTestId(TEST_IDS.CLOCK_LEGEND)).toBeNull();
+
+    press('?');
+    expect(screen.getByTestId(TEST_IDS.CLOCK_LEGEND)).toBeDefined();
+    press('Escape');
+    expect(screen.queryByTestId(TEST_IDS.CLOCK_LEGEND)).toBeNull();
+  });
+
+  it('help tip shows Enter Select wording in navigation mode', () => {
+    registerLive();
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('?');
+    const tip = screen.getByTestId(TEST_IDS.CLOCK_LEGEND);
+    expect(tip.textContent).toBe(`Keyboard shortcutsClose${clockHelpTipSummary('navigation')}`);
+    expect(clockHelpTipSummary('navigation')).toContain('N / Numpad Enter Next');
+  });
+
+  it('Escape with the tip open closes it instead of requesting stop', () => {
+    let commands: string[] = [];
+    registerLive({}, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('?');
+    expect(screen.getByTestId(TEST_IDS.CLOCK_LEGEND)).toBeDefined();
+    press('Escape');
+    expect(screen.queryByTestId(TEST_IDS.CLOCK_LEGEND)).toBeNull();
+    expect(commands).not.toContain('stop-request');
+  });
+
+  it('help tip stays closed when entry overlay or stop confirm is active', () => {
+    registerLive({ entry: {
+      fieldId: 'f1', label: 'Reps', metricType: 'rep', domain: 'integer',
+      intent: 'actual', required: false, value: null, unit: '', index: 1, total: 1,
+    } });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('?');
+    expect(screen.queryByTestId(TEST_IDS.CLOCK_LEGEND)).toBeNull();
+    cleanup();
+
+    registerLive({ stopRequested: true });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('?');
+    expect(screen.queryByTestId(TEST_IDS.CLOCK_LEGEND)).toBeNull();
+  });
+
+  it('n dispatches next (primary) live in both key modes; ignored during entry and with modifiers', () => {
+    setClockKeyMode('navigation');
+    let commands: string[] = [];
+    registerLive({}, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    const { rerender } = render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+
+    press('n');
+    expect(commands).toEqual(['next']);
+    press('N');
+    expect(commands).toEqual(['next', 'next']);
+
+    rerender(<ClockCommandBoard snapshot={makeSnapshot({ runId: 'run-ww286' })} dispatch={() => true} />);
+    void rerender;
+    commands = [];
+    setClockKeyMode('keypad');
+    press('n');
+    expect(commands).toEqual(['next']);
+
+    // Modifiers: browser shortcuts must never be intercepted.
+    commands = [];
+    press('n', { ctrlKey: true });
+    press('n', { metaKey: true });
+    press('n', { altKey: true });
+    expect(commands).toEqual([]);
+  });
+
+  it('p toggles playback live in both key modes; ignored during entry and with modifiers', () => {
+    let commands: string[] = [];
+    registerLive({}, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+
+    setClockKeyMode('navigation');
+    press('p');
+    press('P');
+    setClockKeyMode('keypad');
+    press('p');
+    expect(commands).toEqual(['playback', 'playback', 'playback']);
+
+    commands = [];
+    press('p', { ctrlKey: true });
+    press('p', { metaKey: true });
+    press('p', { altKey: true });
+    expect(commands).toEqual([]);
+  });
+
+  it('n and p are inert while the entry overlay is open', () => {
+    let commands: string[] = [];
+    registerLive({ entry: {
+      fieldId: 'f1', label: 'Reps', metricType: 'rep', domain: 'integer',
+      intent: 'actual', required: false, value: null, unit: '', index: 1, total: 1,
+    } }, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('n');
+    press('p');
+    // Entry card owns its keys; the shared listener never dispatches behind it.
+    expect(commands).toEqual([]);
+  });
+
+  it('n confirms a requested stop; n starts from ready; n dismisses review', () => {
+    let commands: string[] = [];
+
+    registerLive({ stopRequested: true }, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('n');
+    expect(commands).toEqual(['stop-confirm']);
+    cleanup();
+    commands = [];
+
+    registerLive({ phase: 'ready', status: 'idle', canStop: false }, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('n');
+    expect(commands).toEqual(['ready-start']);
+    cleanup();
+    commands = [];
+
+    registerLive({ phase: 'review', status: 'completed', canStop: false }, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    press('n');
+    expect(commands).toEqual(['dismiss']);
   });
 });
