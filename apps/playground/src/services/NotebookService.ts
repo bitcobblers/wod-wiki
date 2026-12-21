@@ -13,6 +13,7 @@
  */
 
 import { v7 as uuidv7 } from 'uuid';
+import { getHostRuntimeSnapshot } from '@/services/hostRuntime';
 import type { Note, NotebookCapabilities, NotebookId } from '@bitcobblers/wod-wiki-core';
 import {
     BUILTIN_NOTEBOOKS,
@@ -486,6 +487,7 @@ export class NotebookService {
      * user-browsable route.
      */
     ensureNotebooks(): Promise<void> {
+        if (getHostRuntimeSnapshot().skipClientSeedSync) return Promise.resolve();
         return this.enqueue(async () => {
             // Fast-path readonly check: returning boots skip the 15-store
             // exclusive readwrite transaction and full `notes.getAll()` scan

@@ -20,6 +20,7 @@ const sharedAlias = [
   { find: '@bitcobblers/wod-wiki-core', replacement: resolve(rootDir, 'packages/core/src/index.ts') },
   { find: '@bitcobblers/wod-wiki-lang/react', replacement: resolve(rootDir, 'packages/lang/src/react.ts') },
   { find: '@bitcobblers/wod-wiki-lang', replacement: resolve(rootDir, 'packages/lang/src/index.ts') },
+  { find: '@bitcobblers/wod-wiki-storage/access', replacement: resolve(rootDir, 'packages/storage/src/access/index.ts') },
   { find: '@bitcobblers/wod-wiki-storage/idb', replacement: resolve(rootDir, 'packages/storage/src/idb/index.ts') },
   { find: '@bitcobblers/wod-wiki-storage/sql/node', replacement: resolve(rootDir, 'packages/storage/src/sql/node.ts') },
   { find: '@bitcobblers/wod-wiki-storage/sql', replacement: resolve(rootDir, 'packages/storage/src/sql/index.ts') },

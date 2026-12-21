@@ -32,6 +32,7 @@ import { captureWellnessFacts } from '@/services/analytics/wellness';
 import { replayResultAnalytics } from '@/services/analytics/workoutDerivation';
 import { loadRemoteRecordDetail, lookupRemoteRecord } from '@/services/feed/feedCatalog';
 import { storageService, type StorageService } from '@/services/storage';
+import { getHostActor } from '@/services/hostRuntime';
 import type {
   AttachmentCreateInput,
   ContentProviderMode,
@@ -395,6 +396,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
       (await this.storage.getNote(lookupId)) ??
       (lookupId !== input.noteId ? await this.storage.getNote(input.noteId) : undefined);
 
+    const hostActor = getHostActor();
+    const actorContext = hostActor ? { actorId: hostActor.actorId } : undefined;
+
     if (
       parsedRemote.isRemote ||
       (existingStored &&
@@ -402,11 +406,13 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           existingStored,
           notebookOriginOfItem(existingStored),
           notebookOfItem(existingStored),
+          actorContext,
         ) ||
           resolveNoteOwnership(
             existingStored,
             notebookOriginOfItem(existingStored),
             notebookOfItem(existingStored),
+            actorContext,
           ).kind !== 'user'))
     ) {
       let remotePayload: Parameters<typeof prepareJournalSessionRun>[1]['remotePayload'];
@@ -443,6 +449,13 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
         journalDate: civilDate,
         startedAt: session.startTime,
         ...(session.scheduleItemId ? { scheduleItemId: session.scheduleItemId } : {}),
+        ...(hostActor
+          ? {
+              actorId: hostActor.actorId,
+              subjectId: hostActor.actingOnBehalfOf ?? hostActor.actorId,
+              recordedById: hostActor.actorId,
+            }
+          : {}),
         origin: session.origin,
         ...(remotePayload ? { remotePayload } : {}),
       });
@@ -564,7 +577,13 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
             ...(narrowedDialect ? { dialect: narrowedDialect } : {}),
             ...(block?.sport ?? fallback.blockSport ? { sport: block?.sport ?? fallback.blockSport } : {}),
           };
-          await scoped.storage.readwrite('block_revisions').put(synthesized);
+          const hostActor = getHostActor();
+          const isSharedForeignNote = Boolean(
+            hostActor && note?.ownerId && note.ownerId !== hostActor.actorId,
+          );
+          if (!isSharedForeignNote) {
+            await scoped.storage.readwrite('block_revisions').put(synthesized);
+          }
           revision = synthesized;
         }
 
@@ -611,7 +630,14 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           ...(narrowedDialect ? { dialect: narrowedDialect } : {}),
           ...(fallback.blockSport ? { sport: fallback.blockSport } : {}),
         };
-        await scoped.storage.readwrite('block_revisions').put(synthesized);
+        const hostActor = getHostActor();
+        const sourceNote = hostActor ? await scoped.getNote(previous.noteId).catch(() => undefined) : undefined;
+        const isSharedForeignNote = Boolean(
+          hostActor && sourceNote?.ownerId && sourceNote.ownerId !== hostActor.actorId,
+        );
+        if (!isSharedForeignNote) {
+          await scoped.storage.readwrite('block_revisions').put(synthesized);
+        }
         revision = synthesized;
       }
       if (!revision) throw new NotePersistenceError('BLOCK_REVISION_NOT_FOUND', 'Pinned workout revision is missing');

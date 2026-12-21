@@ -6,6 +6,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PlanRedirect, PlaygroundsRedirect, ReviewRedirect, SegmentsRedirect, TrackerRedirect } from './lib/routeRedirects';
 import { PlaygroundRedirect } from './pages/PlaygroundRedirect';
 import type { CanvasRoute } from './canvas/canvasRoutes';
+import type { HostRoute } from './host/types';
 
 const CalcAuthoringPrototypePage = lazy(() => import('./pages/CalcAuthoringPrototypePage'));
 const QueryBlockComposerPrototypePage = lazy(() => import('./pages/QueryBlockComposerPrototypePage'));
@@ -29,6 +30,8 @@ export interface AppRoutesProps {
   canvasRouteList?: CanvasRoute[];
   rootUnavailable?: ReactNode;
   pageSettlingFallback?: ReactNode;
+  defaultHomeRoute?: string;
+  extraRoutes?: readonly HostRoute[];
 }
 
 function GuideLegacyRedirect() {
@@ -43,10 +46,39 @@ function GuideLegacyRedirect() {
   );
 }
 
-export function AppRoutes({ searchHandlerRef, canvasRouteList = [], rootUnavailable, pageSettlingFallback }: AppRoutesProps) {
+export function AppRoutes({
+  searchHandlerRef,
+  canvasRouteList = [],
+  rootUnavailable,
+  pageSettlingFallback,
+  defaultHomeRoute,
+  extraRoutes = [],
+}: AppRoutesProps) {
   return (
     <Routes>
-      <Route path={ROUTE_PATTERNS.home} element={<AppContent searchHandlerRef={searchHandlerRef} />} />
+      <Route
+        path={ROUTE_PATTERNS.home}
+        element={
+          defaultHomeRoute && defaultHomeRoute !== '/' ? (
+            <Navigate to={defaultHomeRoute} replace />
+          ) : (
+            <AppContent searchHandlerRef={searchHandlerRef} />
+          )
+        }
+      />
+      {extraRoutes.map((hostRoute) => (
+        <Route
+          key={hostRoute.path}
+          path={hostRoute.path}
+          element={
+            hostRoute.shell === 'none' ? (
+              hostRoute.element
+            ) : (
+              <AppContent searchHandlerRef={searchHandlerRef} hostRoute={hostRoute} />
+            )
+          }
+        />
+      ))}
       <Route
         path="*"
         element={rootUnavailable ?? <NotFoundPage />}

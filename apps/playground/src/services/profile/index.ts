@@ -12,6 +12,7 @@ import type { Membership } from '@bitcobblers/wod-wiki-storage';
 import { DEFAULT_MEMBERSHIP_ID, createDefaultMembership } from '@bitcobblers/wod-wiki-storage';
 import type { IStorage } from '../storage/IStorage';
 import { LocalStore } from '../storage/LocalStore';
+import { getHostActor, getHostActorDisplayName } from '../hostRuntime';
 
 export type MembershipPatch = Partial<Omit<Membership, 'id' | 'createdAt'>>;
 
@@ -26,6 +27,8 @@ export interface ProfileService {
 
 const MEMBERSHIP_KEY = 'wodwiki.membership';
 export function getProfileDisplayName(): string {
+  const hostName = getHostActorDisplayName();
+  if (hostName) return hostName;
   try {
     const raw = typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem(MEMBERSHIP_KEY) : null;
     if (raw) {
@@ -41,6 +44,16 @@ export function getProfileDisplayName(): string {
 }
 
 
+function buildHostMembershipFallback(): Membership | undefined {
+  const actor = getHostActor();
+  if (!actor) return undefined;
+  return {
+    id: actor.actorId,
+    displayName: getHostActorDisplayName() ?? actor.actorId,
+    createdAt: Date.now(),
+  };
+}
+
 export class LocalStorageProfileService implements ProfileService {
   private cache: Membership | undefined;
   /** Completion chain: concurrent patches (per-field onChange saves) must
@@ -50,12 +63,32 @@ export class LocalStorageProfileService implements ProfileService {
   constructor(private readonly store: LocalStore = new LocalStore()) {}
 
   currentSync(): Membership | undefined {
+    const hostFallback = buildHostMembershipFallback();
+    if (hostFallback) {
+      return this.cache?.id === hostFallback.id ? this.cache : hostFallback;
+    }
     // localStorage reads synchronously, so the profile is available before
     // the async bootstrap too.
     return this.cache ?? this.store.get<Membership>(MEMBERSHIP_KEY) ?? undefined;
   }
 
   async current(): Promise<Membership> {
+    const hostFallback = buildHostMembershipFallback();
+    if (hostFallback) {
+      if (this.cache?.id === hostFallback.id) return this.cache;
+      try {
+        const storage = await sharedStorage();
+        const stored = await storage.readonly('memberships').get(hostFallback.id);
+        if (stored) {
+          this.cache = stored;
+          return stored;
+        }
+      } catch {
+        // Best-effort — fall back to host actor identity
+      }
+      this.cache = hostFallback;
+      return hostFallback;
+    }
     if (!this.cache) {
       this.cache = this.store.get<Membership>(MEMBERSHIP_KEY) ?? createDefaultMembership();
       this.store.set(MEMBERSHIP_KEY, this.cache);
@@ -73,6 +106,19 @@ export class LocalStorageProfileService implements ProfileService {
   }
 
   private async applyUpdate(patch: MembershipPatch): Promise<Membership> {
+    const hostFallback = buildHostMembershipFallback();
+    if (hostFallback) {
+      const base = this.cache?.id === hostFallback.id ? this.cache : await this.current();
+      const merged: Membership = { ...base, ...patch, id: hostFallback.id, updatedAt: Date.now() };
+      try {
+        const storage = await sharedStorage();
+        await storage.readwrite('memberships').put(merged);
+      } catch {
+        // Non-fatal if memberships store is read-only
+      }
+      this.cache = merged;
+      return merged;
+    }
     const merged: Membership = { ...(this.cache ?? this.store.get<Membership>(MEMBERSHIP_KEY) ?? createDefaultMembership()), ...patch, updatedAt: Date.now() };
     this.cache = merged;
     this.store.set(MEMBERSHIP_KEY, merged);
@@ -96,16 +142,22 @@ export class ApiProfileService implements ProfileService {
   private updates: Promise<unknown> = Promise.resolve();
 
   currentSync(): Membership | undefined {
+    const hostFallback = buildHostMembershipFallback();
+    if (hostFallback) {
+      return this.cache?.id === hostFallback.id ? this.cache : hostFallback;
+    }
     return this.cache;
   }
 
   async current(): Promise<Membership> {
-    if (this.cache) return this.cache;
+    const hostFallback = buildHostMembershipFallback();
+    const targetId = hostFallback?.id ?? DEFAULT_MEMBERSHIP_ID;
+    if (this.cache && this.cache.id === targetId) return this.cache;
     const storage = await sharedStorage();
-    let membership = await storage.readonly('memberships').get(DEFAULT_MEMBERSHIP_ID);
+    let membership = await storage.readonly('memberships').get(targetId).catch(() => undefined);
     if (!membership) {
-      membership = createDefaultMembership();
-      await storage.readwrite('memberships').put(membership);
+      membership = hostFallback ?? createDefaultMembership();
+      await storage.readwrite('memberships').put(membership).catch(() => {});
     }
     this.cache = membership;
     return membership;

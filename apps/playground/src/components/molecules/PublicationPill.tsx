@@ -7,7 +7,7 @@ import {
 } from '@bitcobblers/wod-wiki-engine';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import type { Session } from '@/types/storage';
-import { storage, whenStorageReady } from '@/hooks/useBrowserServices';
+import { getHostActor, resolveHostPrincipalLabel, storage, whenStorageReady } from '@/hooks/useBrowserServices';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
@@ -24,6 +24,7 @@ import {
   projectWritableNotebookTargets,
   resolveNoteOwnership,
   type Note,
+  type NoteOwnershipActorContext,
   type NoteOwnershipInput,
   type NoteOwnershipKind,
   type ResolvedNoteOwnership,
@@ -134,8 +135,17 @@ export function resolveOwnershipPresentation(
     fallbackReadOnly?: boolean;
     ownershipOverride?: ResolvedNoteOwnership;
     resolveFeedLabel?: (feedSourceId: string) => string | undefined;
+    actorContext?: NoteOwnershipActorContext;
+    resolvePrincipalLabel?: (principalId: string) => string | undefined;
   } = {},
 ): OwnershipPresentation {
+  const effectiveActorContext: NoteOwnershipActorContext | undefined =
+    options.actorContext ??
+    (() => {
+      const hostActor = getHostActor();
+      return hostActor ? { actorId: hostActor.actorId } : undefined;
+    })();
+  const principalLabelResolver = options.resolvePrincipalLabel ?? resolveHostPrincipalLabel;
   const targetId = noteOrStub?.id ?? options.noteId ?? '';
   const parsedRemote = targetId ? parseRemoteNoteId(targetId) : { isRemote: false as const };
   const effectiveStub: NoteOwnershipInput | undefined =
@@ -157,6 +167,7 @@ export function resolveOwnershipPresentation(
           effectiveStub,
           options.notebookOrigin,
           options.resolvedNotebookId,
+          effectiveActorContext,
         )
       : undefined);
 
@@ -241,11 +252,14 @@ export function resolveOwnershipPresentation(
   }
 
   if (ownership.kind === 'shared') {
+    const ownerId = noteOrStub?.ownerId ?? noteOrStub?.userId;
+    const ownerLabel = ownerId ? principalLabelResolver(ownerId) : undefined;
+    const sharedPrefix = ownerLabel ? `Shared by ${ownerLabel}` : 'Shared';
     return {
       ownership,
       kind: 'shared',
       feedLabel,
-      badgeLabel: ownership.editable ? 'Shared · Editable' : 'Shared · Read-only',
+      badgeLabel: ownership.editable ? `${sharedPrefix} · Editable` : `${sharedPrefix} · Read-only`,
       shortLabel: ownership.editable ? 'Shared · Editable' : 'Shared · Read-only',
       guidanceCopy: ownership.editable
         ? 'Shared with you with edit access. Changes apply directly to the shared note.'

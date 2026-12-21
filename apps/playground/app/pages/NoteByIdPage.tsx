@@ -12,6 +12,7 @@ import { isColdSettlementActive, useColdRouteResolution } from '../hooks/useCold
 import { useNav, useNoteL1Zone } from '../nav/NavContext'
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider'
 import { storageService } from '@/services/storage'
+import { useWodHost } from '../host/WodHostContext'
 import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
 import { dayPath, notePath, pagePath, parseNotebookSubroute, ROUTE_PATTERNS } from '../lib/routes'
@@ -132,6 +133,11 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   const remoteUuid = parsedRemote.isRemote ? parsedRemote.uuid : undefined
   const feedParam = searchParams.get('feed') ?? (parsedRemote.isRemote ? parsedRemote.feedId : undefined)
   const remoteParam = searchParams.get('remote') ?? remoteUuid
+  const host = useWodHost()
+  const actorContext = useMemo(
+    () => (host.actor ? { actorId: host.actor.actorId } : undefined),
+    [host.actor],
+  )
   const ownershipMeta = useMemo(() => {
     const stub = rawNote ?? entry
     return resolveOwnershipPresentation(stub, {
@@ -139,13 +145,20 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       notebookOrigin: stub ? notebookOriginOfItem(stub) : undefined,
       resolvedNotebookId: entry?.notebookId ?? rawNote?.notebookIds?.[0],
       resolveFeedLabel: (id) => feedSourceById(id)?.label,
+      actorContext,
+      resolvePrincipalLabel: host.resolvePrincipalLabel,
     })
-  }, [rawNote, entry, noteId])
+  }, [rawNote, entry, noteId, actorContext, host.resolvePrincipalLabel])
   const isReadOnly = isPageView
-    || ownershipMeta.isNonOwned
+    || (ownershipMeta.isNonOwned && !ownershipMeta.isEditable)
     || (entry !== null && (
       entry.seedOrigin === 'seed'
-      || !isNoteEditable(rawNote ?? entry, notebookOriginOfItem(rawNote ?? entry))
+      || !isNoteEditable(
+        rawNote ?? entry,
+        notebookOriginOfItem(rawNote ?? entry),
+        entry?.notebookId ?? rawNote?.notebookIds?.[0],
+        actorContext,
+      )
     ))
   const scopedNbForEditor =
     rawNote?.provenance?.sourceNotebookId ??

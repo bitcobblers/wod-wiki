@@ -207,7 +207,20 @@ function isRowReadable(
   }
 
   // Bundled system reference definitions stay readable
-  if (SYSTEM_READABLE_STORES.has(store) && row.registrySource === 'bundled') {
+  if (SYSTEM_READABLE_STORES.has(store)) {
+    if (row.registrySource === 'bundled' || row.seedOrigin === 'seed') {
+      return true;
+    }
+    if ((store === 'tags' || store === 'tag_types') && !rowString(row, 'ownerId') && !rowString(row, 'userId')) {
+      return true;
+    }
+  }
+
+  // Static seed block projections stay readable across authenticated principals
+  if (
+    row.isStatic === true &&
+    (store === 'block_index' || store === 'block_efforts' || store === 'block_equipment')
+  ) {
     return true;
   }
 
@@ -284,6 +297,19 @@ class ScopedStoreView<T> implements IReadWriteStore<T> {
       return value;
     }
     const raw = value as Record<string, unknown>;
+
+    // memberships: actors may only mutate their own membership row
+    if (this.storeName === 'memberships') {
+      const rowId = rowString(raw, 'id');
+      if (
+        this.actor.actorId !== DEFAULT_PRINCIPAL_ID &&
+        rowId &&
+        rowId !== this.actor.actorId
+      ) {
+        throw new StorageError(403, `Forbidden write to membership '${rowId}'`, 'forbidden');
+      }
+      return { ...raw, id: rowId ?? this.actor.actorId } as T;
+    }
 
     // principal_meta must belong to actor
     if (this.storeName === 'principal_meta') {
