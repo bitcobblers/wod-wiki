@@ -155,6 +155,7 @@ export function LandingMobileDeck({
   const isProgrammaticScrollRef = useRef(false);
   const programmaticTimerRef = useRef<number | null>(null);
   const scrollRafRef = useRef<number | null>(null);
+  const navigateRafRef = useRef<number | null>(null);
   const lastScrolledPhaseRef = useRef<LandingPhase>(activePhase);
 
   const projectionStatus = executionStatus === 'error' ? 'idle' : executionStatus;
@@ -195,35 +196,40 @@ export function LandingMobileDeck({
       if (scrollRafRef.current !== null) {
         window.cancelAnimationFrame(scrollRafRef.current);
       }
+      if (navigateRafRef.current !== null) {
+        window.cancelAnimationFrame(navigateRafRef.current);
+      }
     };
   }, []);
 
-  // Scroll carousel when activePhase changes via pills, walkthrough, footer nav, or Auto-Demo.
-  useEffect(() => {
-    if (lastScrolledPhaseRef.current === activePhase) return;
-    lastScrolledPhaseRef.current = activePhase;
-
+  const scrollToPhase = useCallback((phase: LandingPhase, instant = false) => {
     const track = trackRef.current;
-    const slide = slideRefs.current[activePhase];
+    const slide = slideRefs.current[phase];
     if (!track || !slide) return;
+
+    const trackRect = track.getBoundingClientRect();
+    const slideRect = slide.getBoundingClientRect();
+    const rawTarget =
+      trackRect.width > 0
+        ? track.scrollLeft + (slideRect.left - trackRect.left)
+        : slide.offsetLeft;
 
     const targetLeft = Math.max(
       0,
-      Math.min(
-        track.scrollWidth - track.clientWidth,
-        slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2,
-      ),
+      Math.min(track.scrollWidth - track.clientWidth, Math.round(rawTarget)),
     );
 
+    lastScrolledPhaseRef.current = phase;
     isProgrammaticScrollRef.current = true;
     if (programmaticTimerRef.current !== null) {
       window.clearTimeout(programmaticTimerRef.current);
     }
 
     const reducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      instant ||
+      (typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     if (typeof track.scrollTo === 'function') {
       track.scrollTo({ left: targetLeft, behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -235,7 +241,36 @@ export function LandingMobileDeck({
       isProgrammaticScrollRef.current = false;
       programmaticTimerRef.current = null;
     }, reducedMotion ? 60 : 450);
-  }, [activePhase]);
+  }, []);
+
+  const navigateToPhase = useCallback(
+    (phase: LandingPhase) => {
+      lastScrolledPhaseRef.current = phase;
+      onSelectPhase(phase, true);
+      if (navigateRafRef.current !== null) {
+        window.cancelAnimationFrame(navigateRafRef.current);
+      }
+      navigateRafRef.current = window.requestAnimationFrame(() => {
+        navigateRafRef.current = null;
+        scrollToPhase(phase);
+      });
+    },
+    [onSelectPhase, scrollToPhase],
+  );
+
+  // Align carousel on mount if parent activePhase isn't the first slide (e.g. after Fast Refresh).
+  useEffect(() => {
+    if (activePhase !== 'markdown') {
+      scrollToPhase(activePhase, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Scroll carousel when activePhase changes externally (walkthrough, pills, or Auto-Demo).
+  useEffect(() => {
+    if (lastScrolledPhaseRef.current === activePhase) return;
+    scrollToPhase(activePhase);
+  }, [activePhase, scrollToPhase]);
 
   const handleTrackScroll = useCallback(() => {
     if (isProgrammaticScrollRef.current) return;
@@ -246,14 +281,21 @@ export function LandingMobileDeck({
       const track = trackRef.current;
       if (!track || track.clientWidth === 0) return;
 
-      const viewportCenter = track.scrollLeft + track.clientWidth / 2;
+      const trackRect = track.getBoundingClientRect();
+      const useRect = trackRect.width > 0;
+      const viewportCenter = useRect
+        ? trackRect.left + trackRect.width / 2
+        : track.scrollLeft + track.clientWidth / 2;
+
       let closestPhase: LandingPhase = activePhase;
       let closestDistance = Number.POSITIVE_INFINITY;
 
       for (const phase of PHASE_ORDER) {
         const slide = slideRefs.current[phase];
         if (!slide) continue;
-        const slideCenter = slide.offsetLeft + slide.offsetWidth / 2;
+        const slideCenter = useRect
+          ? slide.getBoundingClientRect().left + slide.getBoundingClientRect().width / 2
+          : slide.offsetLeft + slide.offsetWidth / 2;
         const distance = Math.abs(slideCenter - viewportCenter);
         if (distance < closestDistance) {
           closestDistance = distance;
@@ -271,10 +313,12 @@ export function LandingMobileDeck({
   void activeExampleLabel;
   void seamSignalActive;
 
-  const slideHeightClass = 'h-[min(64dvh,540px)] min-h-[430px]';
-  const headerChromeClass = 'border-b border-border/60 bg-muted/25';
+  const slideClass =
+    'flex w-[calc(100%-2.25rem)] basis-[calc(100%-2.25rem)] max-w-full shrink-0 grow-0 snap-start snap-always flex-col bg-transparent rounded-none border-r-[6px] border-r-muted/70 last:border-r-0 h-[min(66dvh,560px)] min-h-[430px]';
+  const headerChromeClass =
+    'flex shrink-0 items-center justify-between gap-2 border-b border-border/35 px-4 pt-[0.4rem] pb-1.5';
   const footerChromeClass =
-    'flex min-h-11 shrink-0 items-center justify-between gap-2 border-t border-border/55 bg-card px-2.5 py-1 text-xs';
+    'flex min-h-12 shrink-0 items-center justify-between gap-2 border-t border-border/40 bg-transparent px-4 py-1.5 text-xs';
 
   const renderPhaseDots = () => (
     <div className="flex shrink-0 items-center gap-1.5" role="tablist" aria-label="Workout phases">
@@ -287,7 +331,7 @@ export function LandingMobileDeck({
             role="tab"
             aria-selected={active}
             aria-label={phase === 'markdown' ? 'Plan It' : phase === 'timer' ? 'Time It' : 'Drill Down'}
-            onClick={() => onSelectPhase(phase, true)}
+            onClick={() => navigateToPhase(phase)}
             className={cn(
               'h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
               active ? 'w-6 bg-primary' : 'w-2 bg-border',
@@ -311,7 +355,7 @@ export function LandingMobileDeck({
             size="sm"
             onClick={() => {
               onReset();
-              onSelectPhase('markdown', true);
+              navigateToPhase('markdown');
             }}
             data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
             className={ctaSizeClass}
@@ -326,7 +370,7 @@ export function LandingMobileDeck({
           type="button"
           variant="default"
           size="sm"
-          onClick={() => onSelectPhase('data', true)}
+          onClick={() => navigateToPhase('data')}
           data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
           className={ctaSizeClass}
         >
@@ -346,7 +390,7 @@ export function LandingMobileDeck({
           onClick={() => {
             onStart();
             if (slidePhase !== 'timer') {
-              onSelectPhase('timer', true);
+              navigateToPhase('timer');
             }
           }}
           data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
@@ -367,7 +411,7 @@ export function LandingMobileDeck({
         onClick={() => {
           onNext();
           if (slidePhase === 'markdown') {
-            onSelectPhase('timer', true);
+            navigateToPhase('timer');
           }
         }}
         data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
@@ -381,7 +425,7 @@ export function LandingMobileDeck({
 
   return (
     <div data-testid={TEST_IDS.LANDING_MOBILE_STAGE} className="flex flex-col gap-2">
-      {/* Horizontal Snap-Swipe 3-Slide Carousel */}
+      {/* Horizontal Snap-Swipe 3-Slide Continuous Sheet Carousel */}
       <div
         ref={trackRef}
         onScroll={handleTrackScroll}
@@ -391,8 +435,9 @@ export function LandingMobileDeck({
         role="region"
         aria-label="Workout phases carousel: swipe left or right between Plan It, Time It, and Drill Down"
         className={cn(
-          'flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 motion-reduce:scroll-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          'relative flex snap-x snap-mandatory gap-0 overflow-x-auto scroll-smooth border-y border-border/55 bg-transparent motion-reduce:scroll-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
           bleedClassName,
+          'px-0 sm:px-0 lg:px-0',
         )}
       >
         {/* Slide 1: Plan It · Markdown */}
@@ -403,33 +448,27 @@ export function LandingMobileDeck({
           aria-label="Slide 1 of 3: Plan It Markdown"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_MARKDOWN}
           data-active-lines={activeDocLines.join(',')}
-          className={cn(
-            'flex w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
-            slideHeightClass,
-            activePhase === 'markdown' ? 'border-primary/45' : 'border-border',
-          )}
+          className={slideClass}
         >
-          <div className={cn('shrink-0', headerChromeClass)}>
-            <div className="flex min-h-8 items-center justify-between gap-2 px-3.5 py-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Code2 className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="truncate text-xs font-semibold tracking-tight text-foreground">
-                  Plan It
-                </span>
-              </div>
-
-              {renderPhaseDots()}
+          <div className={headerChromeClass}>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Code2 className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate text-xs font-semibold tracking-tight text-foreground">
+                Plan It
+              </span>
             </div>
-            {activeDocLines.length > 0 && (
-              <div className="flex items-center justify-between gap-2 border-t border-border/45 bg-background px-3.5 py-1 font-mono text-[11px] text-muted-foreground tabular-nums">
-                <span className="truncate">
-                  Executing line {activeDocLines.join(', ')}
-                </span>
-              </div>
-            )}
-          </div>
 
-          <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
+            {renderPhaseDots()}
+          </div>
+          {activeDocLines.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-b border-border/35 px-4 py-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+              <span className="truncate">
+                Executing line {activeDocLines.join(', ')}
+              </span>
+            </div>
+          )}
+
+          <div className="relative min-h-0 flex-1 overflow-hidden px-2 [&_.cm-editor]:bg-transparent [&_.cm-gutters]:border-r-0 [&_.cm-gutters]:bg-transparent">
             <Editor
               noteId="proto:landing"
               ariaLabel="Landing workout Markdown editor"
@@ -502,13 +541,9 @@ export function LandingMobileDeck({
           }}
           aria-label="Slide 2 of 3: Time It Live Timer"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_TIMER}
-          className={cn(
-            'flex w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
-            slideHeightClass,
-            activePhase === 'timer' ? 'border-primary/45' : 'border-border',
-          )}
+          className={slideClass}
         >
-          <div className={cn('flex min-h-8 shrink-0 items-center justify-between gap-2 px-3.5 py-1', headerChromeClass)}>
+          <div className={headerChromeClass}>
             <div className="flex min-w-0 items-center gap-1.5">
               <Timer className="size-3.5 shrink-0 text-metric-time" aria-hidden="true" />
               <span className="truncate text-xs font-semibold tracking-tight text-foreground">
@@ -520,7 +555,7 @@ export function LandingMobileDeck({
           </div>
 
           {showTimerStack ? (
-            <div className="min-h-0 flex-1 overflow-y-auto bg-background">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2">
               {runtime ? (
                 <VisualStatePanel />
               ) : (
@@ -530,7 +565,7 @@ export function LandingMobileDeck({
               )}
             </div>
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-4 text-center">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-4 text-center">
               <div className="mb-1.5 flex flex-wrap items-center justify-center gap-1.5">
                 {frame.roundCurrent !== undefined && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
@@ -574,7 +609,7 @@ export function LandingMobileDeck({
                 )}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                 {isCompleted ? (
                   <>
                     <Button
@@ -592,7 +627,7 @@ export function LandingMobileDeck({
                       type="button"
                       variant="default"
                       size="sm"
-                      onClick={() => onSelectPhase('data', true)}
+                      onClick={() => navigateToPhase('data')}
                       data-testid={TEST_IDS.LANDING_TIMER_INSPECT_DATA}
                       className="min-h-11 gap-1.5 rounded-full px-4"
                     >
@@ -661,7 +696,7 @@ export function LandingMobileDeck({
             <div className="flex min-w-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => onSelectPhase('markdown', true)}
+                onClick={() => navigateToPhase('markdown')}
                 className="inline-flex min-h-8 shrink-0 items-center gap-1 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
               >
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
@@ -693,13 +728,9 @@ export function LandingMobileDeck({
           }}
           aria-label="Slide 3 of 3: Drill Down Session Data"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_DATA}
-          className={cn(
-            'flex w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
-            slideHeightClass,
-            activePhase === 'data' ? 'border-primary/45' : 'border-border',
-          )}
+          className={slideClass}
         >
-          <div className={cn('flex min-h-8 shrink-0 items-center justify-between gap-2 px-3.5 py-1', headerChromeClass)}>
+          <div className={headerChromeClass}>
             <div className="flex min-w-0 items-center gap-1.5">
               <BarChart3 className="size-3.5 shrink-0 text-metric-effort" aria-hidden="true" />
               <span className="truncate text-xs font-semibold tracking-tight text-foreground">
@@ -712,12 +743,12 @@ export function LandingMobileDeck({
           {newestFirstOutputs.length === 0 ? (
             compiledRows.length > 0 ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-4 py-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/45 px-4 py-2 font-mono text-[11px] text-muted-foreground tabular-nums">
                   <span>Compiled plan · ready to run</span>
                   <span className="font-semibold text-foreground">{compiledRows.length} steps</span>
                 </div>
                 <ul
-                  className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto"
+                  className="min-h-0 flex-1 divide-y divide-border/45 overflow-y-auto"
                   aria-label="Compiled workout statements"
                 >
                   {compiledRows.map((row, idx) => (
@@ -771,7 +802,7 @@ export function LandingMobileDeck({
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {summaryStats && (
-                <div className="grid shrink-0 grid-cols-3 gap-2 border-b border-border/60 bg-muted/20 px-4 py-2 text-xs">
+                <div className="grid shrink-0 grid-cols-3 gap-2 border-b border-border/45 px-4 py-2 text-xs">
                   <div>
                     <span className="block text-[10px] text-muted-foreground">Reps</span>
                     <span className="font-mono font-semibold text-foreground tabular-nums">
@@ -800,10 +831,10 @@ export function LandingMobileDeck({
                 onValueChange={(value) => setDataTab(value as MobileDataTab)}
                 className="flex min-h-0 flex-1 flex-col"
               >
-                <div className="shrink-0 border-b border-border/60 bg-background px-3 py-1.5">
+                <div className="shrink-0 border-b border-border/45 px-4 py-1.5">
                   <TabsList
                     aria-label="Mobile data views"
-                    className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-muted/40 p-0.5"
+                    className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border/70 bg-muted/35 p-0.5"
                   >
                     <TabsTab
                       value="stream"
@@ -829,7 +860,7 @@ export function LandingMobileDeck({
                 <div className="min-h-0 flex-1 overflow-y-auto">
                   <TabsPanel value="stream">
                     <ul
-                      className="divide-y divide-border/60"
+                      className="divide-y divide-border/45"
                       aria-label="Live emitted workout records"
                     >
                       {newestFirstOutputs.slice(0, 12).map((output, idx) => {
@@ -885,7 +916,7 @@ export function LandingMobileDeck({
                     </ul>
                   </TabsPanel>
 
-                  <TabsPanel value="summary" className="space-y-3 p-3">
+                  <TabsPanel value="summary" className="space-y-3 px-4 py-3">
                     {rowsRun ? (
                       <>
                         <SessionSummaryCard
@@ -903,8 +934,8 @@ export function LandingMobileDeck({
                     ) : null}
                   </TabsPanel>
 
-                  <TabsPanel value="wql" className="space-y-3 p-3">
-                    <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-2.5">
+                  <TabsPanel value="wql" className="space-y-3 px-4 py-3">
+                    <div className="space-y-2 border-b border-border/45 pb-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
                           <Terminal className="size-3.5 text-primary" aria-hidden="true" />
@@ -927,7 +958,7 @@ export function LandingMobileDeck({
             <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => onSelectPhase('timer', true)}
+                onClick={() => navigateToPhase('timer')}
                 className="inline-flex min-h-8 shrink-0 items-center gap-1 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
               >
                 <ArrowLeft className="size-3.5" aria-hidden="true" />

@@ -159,3 +159,79 @@ describe('JournalDatePage empty day L3 Page options (WW-059)', () => {
     });
   });
 });
+
+describe('JournalDatePage primary Add note action (WW-297)', () => {
+  const activeHosts: PlaygroundRenderResult[] = [];
+
+  afterEach(async () => {
+    cleanup();
+    for (const host of activeHosts.splice(0)) {
+      await host.cleanup();
+    }
+  });
+
+  it('renders the primary + Add note action on desktop when notes already exist', async () => {
+    const setup = await setupPlaygroundTestHost();
+    await setup.notePersistence.createNote({
+      id: '01950000-0000-7000-8000-000000000297',
+      targetDate: Date.parse('2099-05-04T12:00:00Z'),
+      journalDate: '2099-05-04',
+      title: 'Existing Morning Session',
+      rawContent: '# Existing Morning Session\n\nAlready logged.\n',
+      type: 'note',
+    });
+
+    const host = await renderWithPlaygroundHost(
+      <ResponsiveActionsProvider>
+        <JournalDatePage journalDate="2099-05-04" theme="light" />
+      </ResponsiveActionsProvider>,
+      { route: '/day/2099-05-04', storage: setup.storage },
+    );
+    activeHosts.push(host);
+
+    // Desktop test environment (no mobile media match) — ResponsiveActions
+    // renders inline, so the action must be present even with notes on the day.
+    await waitFor(() => {
+      expect(screen.queryByText('Loading…')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Existing Morning Session')).toBeTruthy();
+    });
+
+    const addBtn = screen.getByRole('button', { name: '+ Add note' });
+    expect(addBtn).toBeTruthy();
+  });
+
+  it('opens CreateJournalNoteDialog prefilled with the day when + Add note is clicked', async () => {
+    const setup = await setupPlaygroundTestHost();
+    await setup.notePersistence.createNote({
+      id: '01950000-0000-7000-8000-000000000298',
+      targetDate: Date.parse('2099-05-05T12:00:00Z'),
+      journalDate: '2099-05-05',
+      title: 'Existing Evening Session',
+      rawContent: '# Existing Evening Session\n\nAlready logged.\n',
+      type: 'note',
+    });
+
+    const host = await renderWithPlaygroundHost(
+      <ResponsiveActionsProvider>
+        <JournalDatePage journalDate="2099-05-05" theme="light" />
+      </ResponsiveActionsProvider>,
+      { route: '/day/2099-05-05', storage: setup.storage },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading…')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Existing Evening Session')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add note' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const dateInput = within(dialog).getByLabelText('Date') as HTMLInputElement;
+    expect(dateInput.value).toBe('2099-05-05');
+  });
+});

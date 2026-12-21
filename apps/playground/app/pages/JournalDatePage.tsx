@@ -814,23 +814,23 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
           title={journalDate}
           subtitle={`${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
           actions={
-            isMobile ? (
-              <ResponsiveActions
-                primary={
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => openCreateDialog('write')}
-                    aria-label="+ Add note"
-                    title="New note"
-                    className="h-11 rounded-full px-3.5 gap-1.5 shadow-lg text-xs font-semibold"
-                  >
-                    <Plus className="size-4 shrink-0" aria-hidden="true" />
-                    <span>+ Add</span>
-                  </Button>
-                }
-              />
-            ) : undefined
+            <ResponsiveActions
+              primary={
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => openCreateDialog('write')}
+                  aria-label="+ Add note"
+                  title="New note"
+                  className={isMobile
+                    ? 'h-11 rounded-full px-3.5 gap-1.5 shadow-lg text-xs font-semibold'
+                    : 'gap-1.5 text-xs font-semibold'}
+                >
+                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                  <span>+ Add</span>
+                </Button>
+              }
+            />
           }
           editor={
         <div className="flex flex-col gap-8 px-4 py-6 sm:px-6">

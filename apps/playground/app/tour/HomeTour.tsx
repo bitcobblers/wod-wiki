@@ -1,11 +1,14 @@
 /**
  * HomeTour.tsx — the home page: heading hero with the interactive 3-phase
- * showcase (Plan It · Time It · Drill Down), followed by three sequential
- * numbered sections (01 Start & Community Feeds, 02 Own Your Data, 03 Guides &
- * Reference) and the footer.
+ * showcase (Plan It · Time It · Drill Down) and an on-the-fly live dashboard
+ * builder fed by completed runs, followed by three sequential numbered sections
+ * (01 Start & Community Feeds, 02 Own Your Data, 03 Guides & Reference) and the
+ * footer.
  */
 
-import { lazy, Suspense, useEffect, useMemo, type ComponentProps, type ComponentType } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentProps, type ComponentType } from 'react'
+import { ArrowDown, Layers } from 'lucide-react'
+import type { RowsRun } from '@bitcobblers/wod-wiki-wql'
 import type { Quest } from '../hooks/usePageQuests'
 import { useQuickStartAutoComplete } from '../hooks/useQuickStartAutoComplete'
 import type { useCompletionChallenge } from '../hooks/useCompletionChallenge'
@@ -20,12 +23,15 @@ import { TourJumpSection, type TourJumpSectionFeedDeps } from './TourJumpSection
 import { HomeOwnershipSection } from './HomeOwnershipSection'
 import { HomeGuidesSection } from './HomeGuidesSection'
 import { buildHomeOutline } from './homePageModel'
+import {
+  LiveRunDashboardBuilder,
+  rowsRunToLiveSnapshot,
+  type LiveRunSnapshot,
+} from './LiveRunDashboardBuilder'
 import type { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
 import { useScrollTelemetry } from '@/services/telemetry'
 import type { toast } from '@/hooks/use-toast'
-import { useMediaQuery } from '../hooks/useMediaQuery'
 import { TEST_IDS } from '@/lib/testIds'
-import { cn } from '@/lib/utils'
 import type { NoteEditorProps } from '@/components/organisms/editor/NoteEditor'
 
 const LazyLandingShowcase = lazy(() =>
@@ -94,8 +100,17 @@ export interface HomeTourProps {
 
 export function HomeTour({ theme, quests, editorSlot, deps, jumpFeedDeps }: HomeTourProps) {
   const qsAutoComplete = deps?.useQuickStartAutoComplete ?? useQuickStartAutoComplete
-  const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   useScrollTelemetry('/')
+
+  const [completedRuns, setCompletedRuns] = useState<readonly LiveRunSnapshot[]>([])
+
+  const handleRunCompleted = useCallback((run: RowsRun) => {
+    setCompletedRuns((prev) => [...prev, rowsRunToLiveSnapshot(run, prev.length + 1)])
+  }, [])
+
+  const handleClearLiveRuns = useCallback(() => {
+    setCompletedRuns([])
+  }, [])
 
   // Arrival quest (`qs-arrive`) marks complete on mount.
   qsAutoComplete({
@@ -124,11 +139,7 @@ export function HomeTour({ theme, quests, editorSlot, deps, jumpFeedDeps }: Home
       <section
         id="tour-hero"
         data-testid={TEST_IDS.tour.HERO}
-        className={cn(
-          'flex flex-col items-center gap-3 px-5 pt-2.5 pb-4 text-center lg:gap-4 lg:px-10 lg:py-5',
-          !prefersReducedMotion &&
-            'relative min-h-[calc(100svh-129px)] justify-center lg:min-h-[calc(100svh-104px)] xl:gap-5 xl:py-6 2xl:px-16',
-        )}
+        className="relative flex flex-col items-center gap-6 px-5 pt-2.5 pb-8 text-center lg:px-10 lg:py-6 2xl:px-16"
       >
         <TourHeroHeading />
         <div
@@ -142,9 +153,28 @@ export function HomeTour({ theme, quests, editorSlot, deps, jumpFeedDeps }: Home
               theme={theme === 'dark' ? 'dark' : 'vs'}
               editorSlot={editorSlot}
               mobileBleedClassName="-mx-5 px-5 lg:mx-0 lg:px-0"
+              onRunCompleted={handleRunCompleted}
             />
           </Suspense>
         </div>
+
+        <a
+          href="#tour-live-dashboard"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border/70 bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <Layers className="size-3.5 text-primary" aria-hidden="true" />
+          <span>
+            {completedRuns.length > 0
+              ? `${completedRuns.length} completed ${completedRuns.length === 1 ? 'run' : 'runs'} ready to graph below`
+              : 'Scroll down to build live graphs from your runs'}
+          </span>
+          <ArrowDown className="size-3.5" aria-hidden="true" />
+        </a>
+
+        <LiveRunDashboardBuilder
+          liveRuns={completedRuns}
+          onClearLiveRuns={handleClearLiveRuns}
+        />
       </section>
 
       <TourJumpSection feedDeps={jumpFeedDeps} index="01" />
