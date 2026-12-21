@@ -30,9 +30,10 @@ Given an Athlete starting a timed workout from `/playground/timer-tier-e2e` at `
 
 Given an active multi-round workout on `/run/:runtimeId` at `1280×900` desktop:
 
-1. Athlete navigates focus inside `[data-clock-panel]` with direction keys (`8`, `Numpad4`), opens numeric value entry via `NumpadMultiply` + digits + `NumpadEnter` without prematurely advancing segments, and advances rounds (`NumpadEnter`).
+1. Athlete navigates focus inside `[data-clock-panel]` with direction keys (`8`, `Numpad4`), opens numeric value entry via `NumpadMultiply` + digits + `NumpadEnter` without prematurely advancing segments, and advances rounds (`NumpadEnter`); laptop aliases `n`/`p` mirror Next/Play in both Nav and Keypad modes, and `?` toggles the compact shortcut help tip (`?`/`Escape` closes it) while it stays hidden by default during the run.
 - expect [functional]: direction keys navigate focus without advancing segments.
 - expect [functional]: `75` commits via `clock-entry-overlay` without prematurely completing the segment, and rounds advance cleanly on `NumpadEnter`.
+- expect [functional]: `n` advances like `NumpadEnter` and `p` toggles playback like `/` in both key modes, and `?` opens/closes the `clock-legend` shortcut help tip without triggering stop.
 - expect [console]: the browser console stays clean.
 
 ### RUN-03.03 — Paused Next is rejected, `/` toggles playback, and stop confirm preserves partial `EventRecord` and `Session`

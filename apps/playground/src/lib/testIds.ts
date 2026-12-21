@@ -55,6 +55,7 @@ export const TEST_IDS = {
   CLOCK_VALUES_BUTTON: 'clock-values-button',
   CLOCK_DRAFT_CHIP: 'clock-draft-chip',
   CLOCK_LEGEND: 'clock-legend',
+  CLOCK_LEGEND_CLOSE: 'clock-legend-close',
   CLOCK_KEY_MODE_TOGGLE: 'clock-key-mode-toggle',
   CLOCK_KEY_CHECK_BUTTON: 'clock-key-check-button',
   CLOCK_KEY_CHECK_DIALOG: 'clock-key-check-dialog',

@@ -35,8 +35,15 @@ export interface ClockCommandBoardProps {
 }
 
 
-const LEGEND_NAVIGATION = 'Enter Select · Numpad Enter Next · 8/2/4/6 Move · +/- Reps · * Values · / Play · Esc Stop';
-const LEGEND_KEYPAD = 'Enter Next · Numpad Enter Next · 8/2/4/6 Move · +/- Reps · * Values · / Play · Esc Stop';
+const HELP_TIP_NAVIGATION =
+  'N / Numpad Enter Next · P / / Play · 8/2/4/6 Move · +/- Reps · * Values · Enter Select · Esc Stop · ? Shortcuts';
+const HELP_TIP_KEYPAD =
+  'N / Enter Next · P / / Play · 8/2/4/6 Move · +/- Reps · * Values · Esc Stop · ? Shortcuts';
+
+/** The summary shown inside the `?` help tip (mode-adapted Enter semantics). */
+export function clockHelpTipSummary(mode: ClockKeyMode): string {
+  return mode === 'keypad' ? HELP_TIP_KEYPAD : HELP_TIP_NAVIGATION;
+}
 
 export function ClockKeyLegend({ mode, className }: { mode: ClockKeyMode; className?: string }): React.ReactElement {
   return (
@@ -44,7 +51,7 @@ export function ClockKeyLegend({ mode, className }: { mode: ClockKeyMode; classN
       data-testid={TEST_IDS.CLOCK_LEGEND}
       className={`hidden sm:block px-3 text-[10px] leading-4 text-muted-foreground ${className ?? ''}`}
     >
-      {mode === 'keypad' ? LEGEND_KEYPAD : LEGEND_NAVIGATION}
+      {clockHelpTipSummary(mode)}
     </p>
   );
 }
@@ -230,6 +237,50 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
     selectedOccurrenceId !== null &&
     rep !== null;
 
+  // WW-286: the shortcut legend is no longer always-on. `?` toggles a compact
+  // help tip; while it is open the clock modal flag keeps the shared keyboard
+  // listener (and its Escape → stop-request path) out of the way.
+  const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => {
+    if (!helpOpen) return undefined;
+    document.body.dataset.clockModal = 'help-tip';
+    return () => {
+      delete document.body.dataset.clockModal;
+    };
+  }, [helpOpen]);
+
+  const entryOpen = entry != null;
+  const stopPending = snapshot.stopRequested;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      const foreignInput =
+        target != null &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (e.key === '?') {
+        if (foreignInput) return;
+        e.preventDefault();
+        if (entryOpen || stopPending) return;
+        setHelpOpen((open) => !open);
+        return;
+      }
+      if (e.key === 'Escape' && helpOpen) {
+        // Close the tip first — never trigger stop-request behind it.
+        e.preventDefault();
+        e.stopPropagation();
+        setHelpOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [entryOpen, stopPending, helpOpen]);
+
+  // The tip never lingers over the entry overlay or stop confirmation.
+  useEffect(() => {
+    if (entryOpen || stopPending) setHelpOpen(false);
+  }, [entryOpen, stopPending]);
+
   return (
     <div data-testid={TEST_IDS.CLOCK_COMMAND_BOARD} className={className}>
       {entryError != null && (
@@ -315,6 +366,33 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
                   : 'No rep movements active for keypad entry.'}
             </p>
           )}
+        </div>
+      )}
+
+      {helpOpen && entry == null && !snapshot.stopRequested && (
+        <div
+          data-testid={TEST_IDS.CLOCK_LEGEND}
+          role="dialog"
+          aria-label="Keyboard shortcuts"
+          className="fixed inset-0 z-[125] flex items-end justify-center bg-background/40 p-4 sm:items-center"
+        >
+          <div className="w-full max-w-md rounded-lg border border-border bg-background p-4 shadow-lg">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold">Keyboard shortcuts</p>
+              <button
+                type="button"
+                aria-label="Close shortcuts"
+                data-testid={TEST_IDS.CLOCK_LEGEND_CLOSE}
+                onClick={() => setHelpOpen(false)}
+                className="min-h-11 min-w-11 rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-accent"
+              >
+                Close
+              </button>
+            </div>
+            <p className="mt-2 font-mono text-[11px] leading-4 text-muted-foreground">
+              {clockHelpTipSummary(mode)}
+            </p>
+          </div>
         </div>
       )}
 

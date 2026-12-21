@@ -369,7 +369,8 @@ type RawClockKey =
   | { type: 'plus' }
   | { type: 'minus' }
   | { type: 'values' }
-  | { type: 'playback' }
+  | { type: 'primary' }
+  | { type: 'playback'; laptopAlias?: boolean }
   | { type: 'backspace' }
   | { type: 'escape' }
   | { type: 'other' };
@@ -411,6 +412,9 @@ function classifyClockKey(key: string, code: string | undefined, location: numbe
     case 'Enter': return { type: 'enter', keypad: false };
     case 'MediaPlayPause': return { type: 'playback' };
     case 'Escape': return { type: 'escape' };
+    // Laptop aliases (WW-286): n = primary command, p = playback toggle.
+    case 'n': case 'N': return { type: 'primary' };
+    case 'p': case 'P': return { type: 'playback', laptopAlias: true };
     case '+': return { type: 'plus' };
     case '-': return { type: 'minus' };
     case '*': return { type: 'values' };
@@ -478,7 +482,14 @@ export function normalizeClockKey(
     case 'plus': return { kind: 'reps-adjust', delta: 1 };
     case 'minus': return { kind: 'reps-adjust', delta: -1 };
     case 'values': return { kind: 'values' };
-    case 'playback': return { kind: 'playback' };
+    case 'primary':
+      // WW-286 laptop aliases stay inert while value entry owns the keys —
+      // commit stays on Enter/Numpad Enter, playback stays on `/`.
+      if (context.entryOpen) return { kind: 'none' };
+      return { kind: 'primary' };
+    case 'playback':
+      if (raw.laptopAlias && context.entryOpen) return { kind: 'none' };
+      return { kind: 'playback' };
     case 'backspace':
       return context.entryOpen ? { kind: 'back' } : { kind: 'none' };
     case 'escape':
@@ -572,6 +583,8 @@ function isForeignTextInput(target: Element | null): boolean {
 }
 
 function handleClockKeyDown(e: KeyboardEvent): void {
+  // Modifier guard first: Ctrl+N / Ctrl+P are browser shortcuts (new window,
+  // print) — the WW-286 laptop aliases only ever fire modifier-free.
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   const authority = getAuthority();
   if (!authority || !authority.keyboard) return;

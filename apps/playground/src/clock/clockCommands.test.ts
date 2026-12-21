@@ -154,6 +154,32 @@ describe('normalizeClockKey (NumLock amendment)', () => {
     expect(normalizeClockKey({ key: 'Backspace', code: 'Backspace' }, live)).toEqual({ kind: 'none' });
     expect(normalizeClockKey({ key: 'Backspace', code: 'Backspace' }, entry)).toEqual({ kind: 'back' });
   });
+
+  it('maps n/N to primary in both key modes when live', () => {
+    for (const mode of ['navigation', 'keypad'] as const) {
+      const ctx = { entryOpen: false, mode };
+      expect(normalizeClockKey({ key: 'n' }, ctx)).toEqual({ kind: 'primary' });
+      expect(normalizeClockKey({ key: 'N' }, ctx)).toEqual({ kind: 'primary' });
+    }
+  });
+
+  it('maps p/P to playback in both key modes when live', () => {
+    for (const mode of ['navigation', 'keypad'] as const) {
+      const ctx = { entryOpen: false, mode };
+      expect(normalizeClockKey({ key: 'p' }, ctx)).toEqual({ kind: 'playback' });
+      expect(normalizeClockKey({ key: 'P' }, ctx)).toEqual({ kind: 'playback' });
+    }
+  });
+
+  it('keeps n and p inert while value entry is open but keeps / playback', () => {
+    expect(normalizeClockKey({ key: 'n' }, entry)).toEqual({ kind: 'none' });
+    expect(normalizeClockKey({ key: 'N' }, entry)).toEqual({ kind: 'none' });
+    expect(normalizeClockKey({ key: 'p' }, entry)).toEqual({ kind: 'none' });
+    expect(normalizeClockKey({ key: 'P' }, entry)).toEqual({ kind: 'none' });
+    // Historical `/` and NumpadDivide behavior unchanged.
+    expect(normalizeClockKey({ key: '/' }, entry)).toEqual({ kind: 'playback' });
+    expect(normalizeClockKey({ key: '/', code: 'NumpadDivide' }, entry)).toEqual({ kind: 'playback' });
+  });
 });
 
 describe('applyEntryKey (shared draft editor)', () => {
