@@ -489,7 +489,7 @@ export function WqlTextEditor({
             '.cm-scroller': { overflow: 'auto' },
             '.cm-placeholder': { color: 'hsl(var(--field-placeholder, var(--muted-foreground)))' },
             '.wql-completion-icon': { display: 'inline-flex', flexShrink: '0', color: 'hsl(var(--primary))' },
-            '.wql-active-segment': { backgroundColor: 'hsl(var(--primary) / 0.11)', boxShadow: 'inset 0 -2px hsl(var(--primary))', borderRadius: '3px', padding: '1px 2px', margin: '0 -2px', fontWeight: '600' },
+            '.wql-active-segment': { backgroundColor: 'hsl(var(--primary) / 0.11)', boxShadow: 'inset 0 -2px hsl(var(--primary))', borderRadius: '4px', padding: '1px 2px', margin: '0 -2px', fontWeight: '600' },
           }),
           autocompleteTooltipTheme,
           ...(modalOverlay ? [EditorView.theme({ '.cm-tooltip.cm-tooltip': { zIndex: '250' } })] : []),

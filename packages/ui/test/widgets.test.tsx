@@ -260,6 +260,44 @@ describe('@bitcobblers/wod-wiki-ui presentational widgets & IR consumer suite', 
     it('renders error message in alert role', () => {
       render(<WidgetProblemBadge message="Malformed query clause" />);
       expect(screen.getByRole('alert').textContent).toContain('Malformed query clause');
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('offers Switch to Table recovery on content/view mismatch errors', () => {
+      const onFix = vi.fn();
+      render(
+        <WidgetProblemBadge
+          message="content queries return things — use a table or list widget instead"
+          onFix={onFix}
+        />,
+      );
+      const btn = screen.getByRole('button', { name: 'Switch to Table' });
+      fireEvent.click(btn);
+      expect(onFix).toHaveBeenCalledTimes(1);
+      expect(onFix.mock.calls[0]?.[0]?.kind).toBe('switch-to-table');
+    });
+
+    it('offers Declare token and Fix in Composer recovery for unknown $tokens', () => {
+      const onDeclareToken = vi.fn();
+      const onEdit = vi.fn();
+      render(
+        <WidgetProblemBadge
+          message="unknown token: $targetGoal"
+          onDeclareToken={onDeclareToken}
+          onEdit={onEdit}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Declare token' }));
+      expect(onDeclareToken).toHaveBeenCalledWith(['targetGoal']);
+      fireEvent.click(screen.getByRole('button', { name: 'Fix in Composer' }));
+      expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers Edit query recovery on syntax/parse errors', () => {
+      const onEdit = vi.fn();
+      render(<WidgetProblemBadge message="Malformed query clause" onEdit={onEdit} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit query' }));
+      expect(onEdit).toHaveBeenCalledTimes(1);
     });
   });
 

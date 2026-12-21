@@ -64,8 +64,10 @@ import { EXAMPLE_QUERIES } from '@/utils/analytics/explorerQueries';
 import { useExplorerVocabulary } from '@/utils/analytics/useExplorerVocabulary';
 import { useExplorerQueryState, type ExplorerRangeWeeks } from '../../hooks/useExplorerQueryState';
 import { useNav, useOptionalNav } from '../../nav/NavContext';
+import { useCloseNavigationDrawer } from '../../nav/NavigationDrawerContext';
 import { entryToPeekTarget } from '../../nav/peekUrl';
 import { ResponsiveActions } from '../../nav/ResponsiveActions';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { MobileNewEntryCombo } from '../../pages/shared/NewEntryCombo';
 import { PageActions } from '../../pages/shared/PageActions';
 import { SampleDataPrompt } from './SampleDataPrompt';
@@ -92,6 +94,263 @@ const WQL_GRAMMAR_PLACEHOLDER = 'agg:metric{filters} by {dims} .rollup(period)';
  * are fact-row tags, not note fields; carrying them into a find would
  * silently not filter. */
 const NOTE_FILTER_KEYS = new Set(['tags', 'notebook', 'text', 'type', 'has']);
+
+type ExplorerExampleCategory =
+  | 'Volume & Strength'
+  | 'Conditioning & Pacing'
+  | 'Recovery & Load'
+  | 'Find Notes & Dashboards';
+
+const EXAMPLE_CATEGORY_ORDER: readonly ExplorerExampleCategory[] = [
+  'Volume & Strength',
+  'Conditioning & Pacing',
+  'Recovery & Load',
+  'Find Notes & Dashboards',
+];
+
+const EXAMPLE_META_BY_QUERY: Record<string, { category: ExplorerExampleCategory; title: string }> = {
+  'sum:totalVolume{discipline:strength} by {week}': {
+    category: 'Volume & Strength',
+    title: 'Weekly strength volume',
+  },
+  'sum:totalReps{discipline:strength} by {effort}': {
+    category: 'Volume & Strength',
+    title: 'Strength reps by movement',
+  },
+  'sum:totalVolume{} by {effort}': {
+    category: 'Volume & Strength',
+    title: 'Total volume by lift',
+  },
+  'avg:tis{effort:thruster} by {week}': {
+    category: 'Conditioning & Pacing',
+    title: 'Thruster time-in-motion (TIS)',
+  },
+  'avg:tis{} by {round}': {
+    category: 'Conditioning & Pacing',
+    title: 'Round-by-round pacing (TIS)',
+  },
+  'last:sessionLoad{note:benchmark} by {session}': {
+    category: 'Conditioning & Pacing',
+    title: 'Benchmark session load',
+  },
+  'sum:sessionLoad{} by {intensity, week}': {
+    category: 'Recovery & Load',
+    title: 'Polarized weekly load (80/20)',
+  },
+  'avg:calc.acwr{} by {day}': {
+    category: 'Recovery & Load',
+    title: 'Workload spike risk (ACWR)',
+  },
+  'count:totalReps{tags:mobility} by {week}': {
+    category: 'Recovery & Load',
+    title: 'Weekly mobility habit',
+  },
+  ':note{tags:pr,source:journal}': {
+    category: 'Find Notes & Dashboards',
+    title: 'Personal record (PR) notes',
+  },
+  ':note{type:wod,source:journal} last 8w': {
+    category: 'Find Notes & Dashboards',
+    title: 'Recent workouts (last 8 weeks)',
+  },
+  ':note{source:notebooks}': {
+    category: 'Find Notes & Dashboards',
+    title: 'Saved notebook workouts',
+  },
+  ':block{text:fran}': {
+    category: 'Find Notes & Dashboards',
+    title: 'Find Fran workout blocks',
+  },
+};
+
+interface MetricGloss {
+  term: string;
+  name: string;
+  summary: string;
+}
+
+const METRIC_GLOSSES: Record<string, MetricGloss> = {
+  tis: {
+    term: 'TIS',
+    name: 'Training Intensity Score',
+    summary: 'Measures time-in-motion intensity across rounds and intervals.',
+  },
+  'calc.acwr': {
+    term: 'ACWR',
+    name: 'Acute:Chronic Workload Ratio',
+    summary: 'Compares 7-day load to 28-day baseline to spot workload spikes (0.8–1.3 sweet spot).',
+  },
+  acwr: {
+    term: 'ACWR',
+    name: 'Acute:Chronic Workload Ratio',
+    summary: 'Compares 7-day load to 28-day baseline to spot workload spikes (0.8–1.3 sweet spot).',
+  },
+  'calc.e1rm': {
+    term: 'calc.e1rm',
+    name: 'Estimated 1-Rep Max',
+    summary: 'Projected single-rep maximum calculated from logged load and reps.',
+  },
+  e1rm: {
+    term: 'e1RM',
+    name: 'Estimated 1-Rep Max',
+    summary: 'Projected single-rep maximum calculated from logged load and reps.',
+  },
+  'calc.ctl': {
+    term: 'CTL',
+    name: 'Chronic Training Load',
+    summary: '42-day rolling load average representing long-term fitness.',
+  },
+  ctl: {
+    term: 'CTL',
+    name: 'Chronic Training Load',
+    summary: '42-day rolling load average representing long-term fitness.',
+  },
+  'calc.atl': {
+    term: 'ATL',
+    name: 'Acute Training Load',
+    summary: '7-day rolling load average representing recent fatigue.',
+  },
+  atl: {
+    term: 'ATL',
+    name: 'Acute Training Load',
+    summary: '7-day rolling load average representing recent fatigue.',
+  },
+  'calc.tsb': {
+    term: 'TSB',
+    name: 'Training Stress Balance',
+    summary: 'Readiness score (CTL − ATL): positive means fresher, negative means fatigued.',
+  },
+  tsb: {
+    term: 'TSB',
+    name: 'Training Stress Balance',
+    summary: 'Readiness score (CTL − ATL): positive means fresher, negative means fatigued.',
+  },
+  'calc.monotony': {
+    term: 'Monotony',
+    name: 'Daily Load Monotony',
+    summary: 'Flags repetitive daily training load without recovery variation.',
+  },
+  'calc.strain': {
+    term: 'Strain',
+    name: 'Weekly Workload Strain',
+    summary: 'Combines weekly load and monotony to highlight overreaching.',
+  },
+  sessionload: {
+    term: 'Session Load',
+    name: 'RPE × Duration',
+    summary: 'Overall session strain computed from workout RPE and active duration.',
+  },
+  totalvolume: {
+    term: 'Total Volume',
+    name: 'Tonnage Lifted',
+    summary: 'Total weight moved across sets (reps × load) in your display unit.',
+  },
+  metminutes: {
+    term: 'MET-Minutes',
+    name: 'Metabolic Energy Cost',
+    summary: 'Estimated energy expenditure combining movement intensity and time.',
+  },
+};
+
+function lookupMetricGloss(key: string | undefined): MetricGloss | undefined {
+  if (!key) return undefined;
+  return METRIC_GLOSSES[key.trim().toLowerCase()];
+}
+
+function MobileExplorerSheetActions({
+  examplesCount,
+  preferredUnit,
+  unitForced,
+  saveReady,
+  onOpenExamples,
+  onSelectUnit,
+  onOpenSettings,
+  onOpenSave,
+}: {
+  examplesCount: number;
+  preferredUnit: 'kg' | 'lb';
+  unitForced: boolean;
+  saveReady: boolean;
+  onOpenExamples: () => void;
+  onSelectUnit: (unit: 'kg' | 'lb') => void;
+  onOpenSettings: () => void;
+  onOpenSave: () => void;
+}) {
+  const closeDrawer = useCloseNavigationDrawer();
+  return (
+    <div className="flex flex-col gap-2" data-testid="explorer-mobile-sheet-actions">
+      <button
+        type="button"
+        onClick={() => {
+          closeDrawer();
+          onOpenExamples();
+        }}
+        className="flex min-h-11 w-full items-center justify-between rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+      >
+        <span className="inline-flex items-center gap-2">
+          <BookOpen className="size-4 text-muted-foreground" aria-hidden="true" />
+          <span>Browse examples</span>
+        </span>
+        <span className="font-mono text-xs text-muted-foreground tabular-nums">{examplesCount}</span>
+      </button>
+
+      <div className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-1.5">
+        <span className="text-xs font-semibold text-foreground">
+          {unitForced ? 'Units (pinned by query)' : 'Display units'}
+        </span>
+        <div role="group" aria-label="Preferred units" className="inline-flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
+          {(['kg', 'lb'] as const).map((u) => {
+            const active = preferredUnit === u;
+            return (
+              <button
+                key={u}
+                type="button"
+                disabled={unitForced}
+                aria-pressed={active}
+                onClick={() => onSelectUnit(u)}
+                className={cn(
+                  'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2.5 text-xs font-semibold transition-colors',
+                  unitForced
+                    ? 'cursor-not-allowed text-muted-foreground/50'
+                    : active
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                )}
+              >
+                {u}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          closeDrawer();
+          onOpenSettings();
+        }}
+        className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+      >
+        <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
+        <span>Query defaults</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={!saveReady}
+        onClick={() => {
+          closeDrawer();
+          onOpenSave();
+        }}
+        className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-40"
+      >
+        <Save className="size-4" aria-hidden="true" />
+        <span>Save to dashboard</span>
+      </button>
+    </div>
+  );
+}
 
 /** The find query's scope label — folded into the `source:` filter (C2). */
 function sourceFilterLabel(filters: TagFilter[]): string | null {
@@ -193,6 +452,8 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
     [submitted, preferredUnit],
   );
   const [examplesOpen, setExamplesOpen] = useState(false);
+  const [hoveredMetricKey, setHoveredMetricKey] = useState<string | null>(null);
+  const isMobile = useIsMobile();
   const examplesContainerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!examplesOpen) return;
@@ -453,6 +714,41 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
 
   const exampleQuestion = EXAMPLE_QUERIES.find((e) => sameQuery(e.query, submitted))?.question ?? 'custom query';
 
+  const groupedExamples = useMemo(() => {
+    const groups = new Map<ExplorerExampleCategory, Array<{ query: string; title: string; question: string }>>();
+    for (const category of EXAMPLE_CATEGORY_ORDER) {
+      groups.set(category, []);
+    }
+    for (const ex of EXAMPLE_QUERIES) {
+      const meta = EXAMPLE_META_BY_QUERY[ex.query];
+      const category: ExplorerExampleCategory =
+        meta?.category ?? (ex.query.trim().startsWith(':') ? 'Find Notes & Dashboards' : 'Volume & Strength');
+      groups.get(category)!.push({
+        query: ex.query,
+        title: meta?.title ?? ex.label,
+        question: ex.question,
+      });
+    }
+    return EXAMPLE_CATEGORY_ORDER.map((category) => ({
+      category,
+      items: groups.get(category) ?? [],
+    })).filter((g) => g.items.length > 0);
+  }, []);
+
+  const activeMetricKey = hoveredMetricKey ?? (isAggregateQuery(liveParsed) ? liveParsed.metric : undefined);
+  const activeMetricGloss = lookupMetricGloss(activeMetricKey);
+
+  const dialogRange = useMemo(() => {
+    if (!dashOpen || activeWeeks === 'all') {
+      return { rangeStart: undefined, rangeEnd: undefined };
+    }
+    const rangeEnd = Date.now();
+    return {
+      rangeStart: rangeEnd - activeWeeks * 7 * DAY,
+      rangeEnd,
+    };
+  }, [dashOpen, activeWeeks]);
+
   // Post-run telemetry shows only while the result answers the current draft.
   // The second disjunct covers deep links the clause model cannot restore
   // (e.g. negated !tags:x filters — the legacy visual composer could emit
@@ -479,7 +775,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
       data-testid="inspect-pipeline"
       aria-expanded={anatomyOpen}
       onClick={() => setAnatomyOpen((o) => !o)}
-      className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+      className="flex min-h-9 max-lg:min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
     >
       {anatomyOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
       Inspect pipeline
@@ -497,7 +793,20 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
         title="Metric Explorer"
         actions={
           <ResponsiveActions primary={<MobileNewEntryCombo />} label="Explorer actions">
-            {actions ?? <PageActions mode="notebook-readonly" index={[]} />}
+            {isMobile ? (
+              <MobileExplorerSheetActions
+                examplesCount={EXAMPLE_QUERIES.length}
+                preferredUnit={preferredUnit}
+                unitForced={unitForced}
+                saveReady={saveReady}
+                onOpenExamples={() => setExamplesOpen(true)}
+                onSelectUnit={setPreferredUnit}
+                onOpenSettings={() => setQuerySettingsOpen(true)}
+                onOpenSave={() => setDashOpen(true)}
+              />
+            ) : (
+              actions ?? <PageActions mode="notebook-readonly" index={[]} />
+            )}
           </ResponsiveActions>
         }
       />
@@ -550,30 +859,43 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                 <div
                   role="menu"
                   data-testid={TEST_IDS.EXPLORER_EXAMPLES_POPOVER}
-                  className="absolute left-0 top-full z-40 mt-1.5 w-80 max-w-[calc(100vw-2rem)] max-h-96 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+                  className="absolute left-0 top-full z-40 mt-1.5 w-80 max-w-[calc(100vw-2rem)] max-h-[28rem] overflow-y-auto rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-lg space-y-2.5"
                 >
-                  {EXAMPLE_QUERIES.map((ex) => {
-                    const active = sameQuery(submitted, ex.query);
+                  {groupedExamples.map((group) => {
+                    const headingId = `explorer-examples-${group.category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
                     return (
-                      <button
-                        key={ex.query}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setDraft(ex.query);
-                          submit(ex.query);
-                          setExamplesOpen(false);
-                        }}
-                        className={cn(
-                          'flex w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 max-lg:min-h-11 text-left transition-colors',
-                          active
-                            ? 'bg-primary/10 text-primary'
-                            : 'text-foreground hover:bg-muted',
-                        )}
-                      >
-                        <span className="text-xs font-semibold">{ex.label}</span>
-                        <span className="text-[11px] text-muted-foreground">{ex.question}</span>
-                      </button>
+                      <div key={group.category} role="group" aria-labelledby={headingId} className="space-y-0.5">
+                        <div
+                          id={headingId}
+                          className="px-2.5 pt-1 pb-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                        >
+                          {group.category}
+                        </div>
+                        {group.items.map((ex) => {
+                          const active = sameQuery(submitted, ex.query);
+                          return (
+                            <button
+                              key={ex.query}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setDraft(ex.query);
+                                submit(ex.query);
+                                setExamplesOpen(false);
+                              }}
+                              className={cn(
+                                'flex w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 max-lg:min-h-11 text-left transition-colors',
+                                active
+                                  ? 'bg-primary/10 text-primary'
+                                  : 'text-foreground hover:bg-muted',
+                              )}
+                            >
+                              <span className="text-xs font-semibold leading-snug">{ex.title}</span>
+                              <span className="text-xs leading-snug text-muted-foreground">{ex.question}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     );
                   })}
                 </div>
@@ -584,6 +906,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
               allowAll
               weeks={activeWeeks}
               onWeeksChange={(w) => setWeeks(w as ExplorerRangeWeeks)}
+              className="relative overflow-hidden"
             />
 
             <div
@@ -676,30 +999,38 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
               data-testid="explorer-promote-to-chart"
               title="Chart weekly total volume for this list"
               onClick={() => selectMetric('totalVolume')}
-              className="mr-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20"
+              className="mr-1 inline-flex items-center max-lg:min-h-11 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary hover:bg-primary/20"
             >
               Promote list to chart →
             </button>
           )}
-          {vocabulary.metricKeys.map((key) => (
-            <button
-              key={key}
-              type="button"
-              disabled={!saveReady}
-              title={isFindQuery(liveParsed)
-                ? `Chart weekly ${key} for this list`
-                : `Change the coaching metric to ${key}`}
-              onClick={() => selectMetric(key)}
-              className={cn(
-                'rounded-full border px-2 py-0.5 text-[11px] font-mono transition-colors disabled:opacity-40 disabled:hover:bg-transparent',
-                draft.includes(key)
-                  ? 'border-primary/60 bg-primary/10 text-primary'
-                  : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted',
-              )}
-            >
-              {key}
-            </button>
-          ))}
+          {vocabulary.metricKeys.map((key) => {
+            const gloss = lookupMetricGloss(key);
+            const actionHint = isFindQuery(liveParsed)
+              ? `Chart weekly ${key} for this list`
+              : `Change the coaching metric to ${key}`;
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={!saveReady}
+                title={gloss ? `${gloss.term} — ${gloss.name}: ${gloss.summary} (${actionHint})` : actionHint}
+                onMouseEnter={() => setHoveredMetricKey(key)}
+                onMouseLeave={() => setHoveredMetricKey((prev) => (prev === key ? null : prev))}
+                onFocus={() => setHoveredMetricKey(key)}
+                onBlur={() => setHoveredMetricKey((prev) => (prev === key ? null : prev))}
+                onClick={() => selectMetric(key)}
+                className={cn(
+                  'inline-flex items-center max-lg:min-h-11 rounded-full border px-2.5 py-0.5 text-xs font-mono transition-colors disabled:opacity-40 disabled:hover:bg-transparent',
+                  draft.includes(key)
+                    ? 'border-primary/60 bg-primary/10 text-primary'
+                    : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted',
+                )}
+              >
+                {key}
+              </button>
+            );
+          })}
           <span className="mx-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             filters
           </span>
@@ -713,12 +1044,21 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                   token: Date.now(),
                 })
               }
-              className="min-h-11 sm:min-h-7 rounded-full border border-border px-2.5 py-0.5 text-[11px] font-mono text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              className="inline-flex items-center max-lg:min-h-11 lg:min-h-7 rounded-full border border-border px-2.5 py-0.5 text-xs font-mono text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             >
               {key}
             </button>
           ))}
         </div>
+
+        {activeMetricGloss && (
+          <p data-testid="explorer-metric-gloss" className="text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              {activeMetricGloss.term} ({activeMetricGloss.name}):
+            </span>{' '}
+            {activeMetricGloss.summary}
+          </p>
+        )}
 
         <AvailableFieldsPanel catalog={fieldCatalog} />
 
@@ -751,7 +1091,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                 <div
                   role="alert"
                   data-testid="explorer-results-stale"
-                  className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700"
+                  className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning"
                 >
                   <span>
                     Stale — showing the last run's results; the current draft is invalid
@@ -760,7 +1100,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                   <button
                     type="button"
                     onClick={revertDraft}
-                    className="rounded border border-amber-500/40 bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                    className="rounded border border-warning/40 bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
                   >
                     Restore last valid query
                   </button>
@@ -781,7 +1121,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                   isStaleInvalid && 'opacity-60',
                 )}
               >
-                <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-2">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">
                   Find {activeFindParsed.target}
                   {scopeLabel && <span className="ml-1">in {scopeLabel}</span>}
                   {findWindowLabel && <span className="ml-1">{findWindowLabel}</span>}
@@ -825,7 +1165,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                 <div
                   role="alert"
                   data-testid="explorer-results-stale"
-                  className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700"
+                  className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning"
                 >
                   <span>
                     Stale — showing the last run's results; the current draft is invalid
@@ -834,7 +1174,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                   <button
                     type="button"
                     onClick={revertDraft}
-                    className="rounded border border-amber-500/40 bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                    className="rounded border border-warning/40 bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
                   >
                     Restore last valid query
                   </button>
@@ -925,11 +1265,11 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
                       data-testid="records-toggle"
                       aria-expanded={recordsOpen}
                       onClick={() => setRecordsOpen((o) => !o)}
-                      className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                      className="flex min-h-9 max-lg:min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                     >
                       {recordsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                       Records in this calculation
-                      <span className="text-[10px] font-bold text-muted-foreground/60 tabular-nums">
+                      <span className="text-xs font-bold text-muted-foreground/70 tabular-nums">
                         {records.length}
                       </span>
                     </button>
@@ -980,8 +1320,8 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
         onOpenChange={setDashOpen}
         initialQuery={draft}
         subsetQuery={subsetQuery}
-        rangeStart={activeWeeks === 'all' ? undefined : Date.now() - activeWeeks * 7 * DAY}
-        rangeEnd={activeWeeks === 'all' ? undefined : Date.now()}
+        rangeStart={dialogRange.rangeStart}
+        rangeEnd={dialogRange.rangeEnd}
         preferredUnit={preferredUnit}
       />
     </div>

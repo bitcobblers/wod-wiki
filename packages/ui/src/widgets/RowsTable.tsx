@@ -103,7 +103,7 @@ export function RowsTable({
       {runs.map(({ run, statements, startTime }) => (
         <section key={run.resultId}>
           {runs.length > 1 && (
-            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-muted-foreground px-2 py-1.5 bg-muted/40 rounded-t-md border-b border-border/60">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground px-2 py-1.5 bg-muted/40 rounded-t-md border-b border-border/60">
               <span>{formatRunHeader(run)}</span>
               {renderRunHeaderExtra?.(run)}
             </div>

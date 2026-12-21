@@ -145,7 +145,7 @@ export function SampleDataPrompt({
       <p className="text-xs text-muted-foreground mb-1">
         Facts appear when you log or run workouts.
       </p>
-      <p className="text-[11px] text-muted-foreground/90 mb-2">
+      <p className="text-xs text-muted-foreground/90 mb-2">
         Loading sample data adds {sampleCount} sample notes and {sampleCount} sessions to your local vault (removable anytime via Purge sample data).
       </p>
       <div className="flex items-center justify-center gap-3">

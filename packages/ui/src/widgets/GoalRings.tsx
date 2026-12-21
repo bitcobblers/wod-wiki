@@ -84,7 +84,7 @@ function GoalRingItem({
 
   return (
     <div className="flex flex-col items-center justify-center min-w-28 text-center" data-testid="goal-ring-item">
-      <div className="relative w-24 h-24 flex items-center justify-center">
+      <div className="relative w-28 h-28 flex items-center justify-center">
         <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
           <circle
             cx="50"
@@ -120,19 +120,19 @@ function GoalRingItem({
             </span>
           )}
           {pct !== undefined && (
-            <span className="text-[10px] text-muted-foreground mt-0.5">
+            <span className="text-xs text-muted-foreground tabular-nums leading-tight mt-0.5">
               {formattedCurrent} {unit}
             </span>
           )}
         </div>
       </div>
 
-      <div className="mt-2 flex flex-col items-center max-w-32">
+      <div className="mt-2 flex flex-col items-center max-w-36">
         <span className="text-xs font-medium text-foreground truncate w-full" title={label}>
           {label}
         </span>
         {formattedTarget && (
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground tabular-nums leading-tight">
             Goal: {formattedTarget} {unit}
           </span>
         )}

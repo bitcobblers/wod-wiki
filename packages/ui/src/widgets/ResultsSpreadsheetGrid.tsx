@@ -1087,7 +1087,7 @@ export function ResultsSpreadsheetGrid({
           className="rounded-xl border border-border bg-card p-3"
         >
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Computed Analytics &amp; Shake-Out Summary
             </span>
           </div>
@@ -1098,7 +1098,7 @@ export function ResultsSpreadsheetGrid({
                 role="row"
                 className="flex flex-col rounded-lg border border-border/70 bg-muted/25 px-3 py-2"
               >
-                <span role="cell" className="text-[11px] font-mono text-muted-foreground">
+                <span role="cell" className="text-xs font-mono text-muted-foreground">
                   {item.label}
                 </span>
                 <span role="cell" className="mt-0.5 text-sm font-semibold font-mono tabular-nums text-foreground">
@@ -1172,7 +1172,7 @@ export function ResultsSpreadsheetGrid({
             className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors min-h-10 sm:min-h-8"
             title="Copy CSV to clipboard"
           >
-            {copiedCsv ? <Check className="size-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+            {copiedCsv ? <Check className="size-3.5 text-success" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
             <span>{copiedCsv ? 'Copied CSV' : 'CSV'}</span>
           </button>
         </div>
@@ -1357,7 +1357,7 @@ export function ResultsSpreadsheetGrid({
                             {row.movement}
                           </span>
                           {row.round !== null && (
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-muted-foreground">
                               R{row.round}
                             </span>
                           )}
@@ -1459,7 +1459,7 @@ export function ResultsSpreadsheetGrid({
                                 <ArrowUpDown className="size-3 opacity-50" aria-hidden="true" />
                               )}
                               {sortSpec && sorts.length > 1 && (
-                                <span className="text-[10px] font-mono">{sortIdx + 1}</span>
+                                <span className="text-xs font-mono">{sortIdx + 1}</span>
                               )}
                             </button>
                           </th>
@@ -1478,12 +1478,12 @@ export function ResultsSpreadsheetGrid({
                           className="sticky left-0 z-10 border-r border-border/80 bg-card group-hover:bg-muted/25 px-3 py-2 text-left font-normal"
                         >
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-mono text-[11px] text-muted-foreground tabular-nums w-5 shrink-0">
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums w-5 shrink-0">
                               {row.index}
                             </span>
                             <span className="font-medium text-foreground truncate">{row.movement}</span>
                             {row.round !== null && (
-                              <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-mono text-muted-foreground">
+                              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-mono text-muted-foreground">
                                 R{row.round}
                               </span>
                             )}
@@ -1511,7 +1511,7 @@ export function ResultsSpreadsheetGrid({
                                 'whitespace-nowrap px-3 py-2 font-mono tabular-nums',
                                 col.align === 'right' ? 'text-right' : 'text-left',
                                 hiddenOnMobile && 'max-sm:hidden',
-                                isModifiedCell && 'bg-amber-500/10 text-amber-900 dark:text-amber-200',
+                                isModifiedCell && 'bg-warning/10 text-warning',
                               )}
                             >
                               {isEditable && col.editableField ? (
@@ -1526,7 +1526,7 @@ export function ResultsSpreadsheetGrid({
                                 >
                                   <span>{display}</span>
                                   {isModifiedCell && (
-                                    <span className="size-1.5 rounded-full bg-amber-500" title="Edited actual value" />
+                                    <span className="size-1.5 rounded-full bg-warning" title="Edited actual value" />
                                   )}
                                   <Pencil className="size-3 opacity-0 group-hover:opacity-60 transition-opacity" aria-hidden="true" />
                                 </button>
@@ -1683,7 +1683,7 @@ export function ResultsSpreadsheetGrid({
                             })}
                           </span>
                           {isCurrent ? (
-                            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
                               Current
                             </span>
                           ) : (
@@ -1704,8 +1704,8 @@ export function ResultsSpreadsheetGrid({
                         {deltaMs !== null && idx > 0 && (
                           <span
                             className={cn(
-                              'ml-1.5 text-[11px]',
-                              deltaMs <= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300',
+                              'ml-1.5 text-xs',
+                              deltaMs <= 0 ? 'text-success' : 'text-warning',
                             )}
                           >
                             ({deltaMs <= 0 ? '' : '+'}{Math.round(deltaMs / 1000)}s)

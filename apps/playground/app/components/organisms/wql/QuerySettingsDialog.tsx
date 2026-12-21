@@ -151,9 +151,9 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
   return (
     <div className="space-y-5" data-testid="query-settings-panel">
       <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-muted-foreground">Landing default query</label>
+        <label className="text-xs font-semibold text-muted-foreground">Default query</label>
         <p className="text-xs text-muted-foreground">
-          System default: <span className="font-mono">{systemDefaultWql}</span>
+          Built-in default: <span className="font-mono">{systemDefaultWql}</span>
         </p>
         <textarea
           rows={2}
@@ -161,7 +161,7 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
           onChange={e => setState({ ...state, defaultWql: e.target.value })}
           placeholder={systemDefaultWql}
           data-testid="query-settings-wql"
-          className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary/40"
+          className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs max-lg:text-base focus:outline-none focus:ring-1 focus:ring-primary/40"
         />
         {wqlError ? (
           <p className="text-xs text-destructive" data-testid="query-settings-wql-error">
@@ -169,21 +169,20 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
           </p>
         ) : (
           !state.defaultWql.trim() && (
-            <p className="text-xs text-muted-foreground">Empty — the system default is used.</p>
+            <p className="text-xs text-muted-foreground">Blank — uses the built-in default.</p>
           )
         )}
       </div>
 
       {invalidReport.length > 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="query-settings-invalid">
-          Stored options no longer recognized: {invalidReport.join(', ')} — remove them; they are never
-          turned into query clauses.
+        <p className="text-xs text-warning" data-testid="query-settings-invalid">
+          Saved options no longer supported ({invalidReport.join(', ')}) are ignored. Remove them to clear this notice.
         </p>
       )}
 
       {hasScopes && (
         <ConfigSection
-          label="Where-stored options"
+          label="Page defaults"
           enabled={state.customScope}
           onEnabledChange={customScope => setState({ ...state, customScope })}
           testId="query-settings-scope-custom"
@@ -197,8 +196,8 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
                 testPrefix="query-settings-scope"
               />
               {state.scopeOptions.length === 0 && (
-                <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="query-settings-scope-empty">
-                  No predefined options — the page nudges for a pick instead.
+                <p className="text-xs text-warning" data-testid="query-settings-scope-empty">
+                  No default sources selected — you&apos;ll be prompted to choose when filtering.
                 </p>
               )}
             </>
@@ -208,14 +207,13 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
 
       {surface.profile && (
         <ConfigSection
-          label="Group-by options"
+          label="Grouping defaults"
           enabled={state.customGroupBy}
           onEnabledChange={customGroupBy => setState({ ...state, customGroupBy })}
           testId="query-settings-group-custom"
         >
           <p className="text-xs text-muted-foreground">
-            The dimensions this page offers first, and the one a bare landing groups by. Order is the
-            priority.
+            Which groupings appear first on this page, and the default grouping when opening it. First item takes priority.
           </p>
           {state.customGroupBy && (
             <>
@@ -225,8 +223,8 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
                 testPrefix="query-settings-group"
               />
               {state.groupByOptions.length === 0 && (
-                <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="query-settings-group-empty">
-                  No favorites — the page groups by its own default.
+                <p className="text-xs text-warning" data-testid="query-settings-group-empty">
+                  No custom groupings — this page uses its built-in grouping.
                 </p>
               )}
             </>
@@ -262,7 +260,7 @@ export function QuerySettingsPanel({ surface, onSaved }: QuerySettingsPanelProps
           data-testid="query-settings-reset"
         >
           <RotateCcw className="size-3.5" />
-          <span>Reset to system default</span>
+          <span>Reset to defaults</span>
         </Button>
         <Button
           size="sm"
@@ -310,8 +308,8 @@ export function QuerySettingsDialog({ surface, open, onOpenChange }: QuerySettin
     <EditorDialog
       open={open}
       onClose={() => onOpenChange(false)}
-      title={`${surface.label} query settings`}
-      description="Override the landing query and the Where-stored / Group-By options for this page. An empty query uses the system default; an emptied options list nudges you to pick instead of presetting one. Option lists are favorites — they reorder choices, they don't change what queries mean."
+      title={`${surface.label} query defaults`}
+      description="Customize the default query, page source defaults, and grouping order for this view. Leave the query blank to use the built-in default; reordering options only changes what appears first in pickers."
       presentation="sheet"
     >
       <QuerySettingsPanel surface={surface} />

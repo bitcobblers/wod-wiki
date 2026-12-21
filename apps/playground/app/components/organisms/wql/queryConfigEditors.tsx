@@ -255,7 +255,7 @@ export function ShortcutsEditor({
         // A stored icon outside the vocabulary renders as the generic
         // bookmark — an unknown icon must never blank the page.
         const Icon = icons[s.icon] ?? icons.bookmark
-        const description = s.to ? `Opens ${s.to}` : s.wql || 'Landing (no query)'
+        const description = s.to ? `Opens ${s.to}` : s.wql || 'Default view (all items)'
         return (
           <div
             key={s.id}
@@ -264,7 +264,7 @@ export function ShortcutsEditor({
           >
             <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 max-w-40 truncate text-xs font-medium">{s.label}</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground">{description}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{description}</span>
             <button
               type="button"
               aria-label={`Edit ${s.label}`}

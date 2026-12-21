@@ -95,7 +95,7 @@ export function WqlTable({ result, unit: unitProp }: WqlTableProps) {
 
   return (
     <div className="h-full overflow-auto">
-      <table className="w-full text-[11px] font-mono">
+      <table className="w-full text-xs font-mono">
         <thead>
           <tr className="border-b border-border text-muted-foreground text-left">
             {rows.head.map((h, i) => (
@@ -127,7 +127,7 @@ export function WqlTable({ result, unit: unitProp }: WqlTableProps) {
         </tbody>
       </table>
       {rows.more > 0 && (
-        <div className="text-[11px] text-muted-foreground pt-2">… {rows.more} more rows</div>
+        <div className="text-xs text-muted-foreground pt-2">… {rows.more} more rows</div>
       )}
     </div>
   );

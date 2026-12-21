@@ -127,7 +127,7 @@ export function AnalyticsUnitPreference({ className, unit: unitProp, forced = fa
         }}
         title={forced ? 'Unit forced by query directive in this view' : 'Display unit preference'}
         className={cn(
-          'inline-flex items-center rounded-lg border border-border bg-card p-1',
+          'relative inline-flex items-center rounded-lg border border-border bg-card p-1 overflow-hidden',
           forced && 'opacity-70',
         )}
       >
@@ -146,7 +146,7 @@ export function AnalyticsUnitPreference({ className, unit: unitProp, forced = fa
         </SegmentedControlItem>
       </SegmentedControl>
       {forced && (
-        <span className="text-[11px] text-muted-foreground italic">forced by note</span>
+        <span className="text-xs text-muted-foreground italic">forced by note</span>
       )}
     </div>
   );

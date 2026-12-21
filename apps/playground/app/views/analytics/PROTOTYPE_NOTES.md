@@ -1,6 +1,6 @@
 # Prototype Verdict & Research Notes: Analytics Explorer Query Builder (V2 Refinement)
 
-> **Prototype File:** [`playground/src/views/analytics/PROTOTYPE_analytics_query_builder.html`](./PROTOTYPE_analytics_query_builder.html)  
+> **Prototype File:** [`docs/prototypes/PROTOTYPE_analytics_query_builder.html`](../../../../../docs/prototypes/PROTOTYPE_analytics_query_builder.html)  
 > **Date:** July 26, 2026  
 > **Status:** Validated & Refined for Existing Wod-Wiki Log Data Streams & Analytics Store Architecture
 
@@ -64,7 +64,7 @@ Our refined prototype directly models the two-layer derivation architecture docu
 
 ## 3. Tested Composition Paradigms
 
-We created an interactive prototype ([`PROTOTYPE_analytics_query_builder.html`](./PROTOTYPE_analytics_query_builder.html)) testing 3 distinct UX models, with a primary focus on refining **Model C (Dual Mode)**:
+We created an interactive prototype ([`PROTOTYPE_analytics_query_builder.html`](../../../../../docs/prototypes/PROTOTYPE_analytics_query_builder.html)) testing 3 distinct UX models, with a primary focus on refining **Model C (Dual Mode)**:
 
 ### Model A: Guided Natural Language / Mad-Libs Sentence Composer
 - **Concept:** A fill-in-the-blanks human sentence builder:

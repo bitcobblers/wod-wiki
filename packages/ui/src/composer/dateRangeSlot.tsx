@@ -30,7 +30,7 @@ function DateRangeEditor({ value, onChange, onClose }: CustomSlotEditorProps<Dat
     <div className="space-y-2 text-xs" data-testid="date-range-editor">
       <div className="grid grid-cols-2 gap-1.5">
         <Field>
-          <FieldLabel className="text-[10px] uppercase font-bold text-muted-foreground">
+          <FieldLabel className="text-xs uppercase font-bold text-muted-foreground">
             Start
           </FieldLabel>
           <Input
@@ -42,7 +42,7 @@ function DateRangeEditor({ value, onChange, onClose }: CustomSlotEditorProps<Dat
           />
         </Field>
         <Field>
-          <FieldLabel className="text-[10px] uppercase font-bold text-muted-foreground">
+          <FieldLabel className="text-xs uppercase font-bold text-muted-foreground">
             End
           </FieldLabel>
           <Input
@@ -55,12 +55,12 @@ function DateRangeEditor({ value, onChange, onClose }: CustomSlotEditorProps<Dat
         </Field>
       </div>
       {error && (
-        <p role="alert" className="text-[11px] text-destructive" data-testid="date-range-error">
+        <p role="alert" className="text-xs text-destructive" data-testid="date-range-error">
           {error}
         </p>
       )}
       <div className="pt-1 flex items-center justify-between gap-2 border-t border-border/50">
-        <code className="text-[10px] font-mono text-muted-foreground truncate">
+        <code className="text-xs font-mono text-muted-foreground truncate">
           {ready ? `daterange:${start}_${end}` : 'daterange: <start>_<end>'}
         </code>
         <div className="flex gap-1.5 shrink-0">

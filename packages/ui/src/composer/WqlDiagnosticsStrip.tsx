@@ -105,7 +105,7 @@ export function WqlDiagnosticsStrip({
         </div>
 
         {!hideSummary && valid && isFindQuery(ast) && (
-          <div className="flex flex-wrap items-center gap-x-3 text-[11px] border-l border-border/50 pl-3">
+          <div className="flex flex-wrap items-center gap-x-3 text-xs border-l border-border/50 pl-3">
             {(() => {
               const summary = summarizeFind(ast);
               return (
@@ -135,7 +135,7 @@ export function WqlDiagnosticsStrip({
         )}
 
         {!hideSummary && valid && isAggregateQuery(ast) && (
-          <div className="flex flex-wrap items-center gap-x-3 text-[11px] border-l border-border/50 pl-3">
+          <div className="flex flex-wrap items-center gap-x-3 text-xs border-l border-border/50 pl-3">
             {(() => {
               const summary = summarizeAggregate(ast);
               return (
@@ -165,7 +165,7 @@ export function WqlDiagnosticsStrip({
         )}
 
         {valid && isPipelineQuery(ast) && (
-          <div className="flex flex-wrap items-center gap-x-3 text-[11px] border-l border-border/50 pl-3">
+          <div className="flex flex-wrap items-center gap-x-3 text-xs border-l border-border/50 pl-3">
             {(() => {
               const summary = summarizePipeline(ast);
               return (

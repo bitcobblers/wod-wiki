@@ -33,7 +33,7 @@ export function WqlDonut({ result, unit, label }: { result: QueryResult; unit?: 
           <div className="w-full h-[220px] min-h-[160px] shrink-0">
             <ResponsiveDonut data={slices} unit={summaryUnit} />
           </div>
-          <ul className="shrink-0 text-[10px] font-mono text-muted-foreground space-y-0.5" aria-hidden="true">
+          <ul className="shrink-0 text-xs font-mono tabular-nums text-muted-foreground space-y-0.5" aria-hidden="true">
             {slices.map((d) => (
               <li key={d.name} className="flex items-center gap-1.5">
                 <span className="inline-block size-2 rounded-sm" style={{ background: d.fill }} />

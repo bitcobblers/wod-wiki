@@ -37,6 +37,10 @@ export interface WidgetChartProps {
   onOpenResults?: (ctx: SessionActionContext) => void;
   /** Optional handler to promote a session summary widget to another dashboard. */
   onAddToDashboard?: (ctx: SessionActionContext) => void;
+  /** Optional 1-click recovery handler forwarded to `WidgetProblemBadge`. */
+  onFixProblem?: (action: WidgetProblemRecoveryAction) => void;
+  /** Optional widget editor callback forwarded to `WidgetProblemBadge`. */
+  onEditWidget?: () => void;
 }
 
 function inferChartTypeFromResult(result: QueryResult | undefined): string {
@@ -58,9 +62,17 @@ export function WidgetChart({
   noteHref,
   onOpenResults,
   onAddToDashboard,
+  onFixProblem,
+  onEditWidget,
 }: WidgetChartProps) {
   if (type !== '' && !isDashboardWidgetType(type)) {
-    return <WidgetProblemBadge message={unknownWidgetTypeMessage(type)} />;
+    return (
+      <WidgetProblemBadge
+        message={unknownWidgetTypeMessage(type)}
+        onFix={onFixProblem}
+        onEdit={onEditWidget}
+      />
+    );
   }
 
   const resolved = type === '' && inferDefaultShape
@@ -189,14 +201,164 @@ function renderChart(
   }
 }
 
-export function WidgetProblemBadge({ message }: { message: string }) {
+export type WidgetProblemRecoveryKind =
+  | 'switch-to-table'
+  | 'declare-token'
+  | 'edit-query';
+
+export interface WidgetProblemRecoveryAction {
+  kind: WidgetProblemRecoveryKind;
+  label: string;
+  hint: string;
+  /** Extracted `$token` names when `kind === 'declare-token'`. */
+  tokens?: string[];
+}
+
+export interface WidgetProblemBadgeProps {
+  message: string;
+  /** Contextual 1-click recovery callback (receives matched recovery action). */
+  onFix?: (action: WidgetProblemRecoveryAction) => void;
+  /** Direct callback to open the widget composer / query editor. */
+  onEdit?: () => void;
+  /** Direct callback to switch the widget presentation to a Table view. */
+  onSwitchToTable?: () => void;
+  /** Direct callback to declare missing dashboard `$tokens`. */
+  onDeclareToken?: (tokens: string[]) => void;
+}
+
+export function resolveWidgetProblemRecovery(message: string): WidgetProblemRecoveryAction {
+  const lower = message.toLowerCase();
+
+  if (
+    lower.includes('content queries return things') ||
+    lower.includes('use a table or list widget') ||
+    lower.includes('unknown widget type') ||
+    /cannot render .* (?:as|with) /i.test(message)
+  ) {
+    return {
+      kind: 'switch-to-table',
+      label: 'Switch to Table',
+      hint: lower.includes('unknown widget type')
+        ? 'Switch to a supported Table view or update the widget type.'
+        : 'List and note queries display as a table or list widget.',
+    };
+  }
+
+  if (
+    /unknown tokens?:/i.test(message) ||
+    lower.includes('undeclared token') ||
+    lower.includes('missing token')
+  ) {
+    const tokens = Array.from(message.matchAll(/\$([a-zA-Z_][\w.-]*)/g), (m) => m[1]!).filter(Boolean);
+    return {
+      kind: 'declare-token',
+      label: tokens.length > 1 ? 'Declare tokens' : 'Declare token',
+      hint: 'Define the missing $token in dashboard frontmatter or replace it in the query.',
+      ...(tokens.length > 0 ? { tokens } : {}),
+    };
+  }
+
+  return {
+    kind: 'edit-query',
+    label: 'Edit query',
+    hint: 'Review the query syntax or pick a metric in the composer.',
+  };
+}
+
+export function WidgetProblemBadge({
+  message,
+  onFix,
+  onEdit,
+  onSwitchToTable,
+  onDeclareToken,
+}: WidgetProblemBadgeProps) {
+  const recovery = resolveWidgetProblemRecovery(message);
+
+  let primaryLabel: string | null = null;
+  let onPrimary: (() => void) | undefined;
+  let secondaryLabel: string | null = null;
+  let onSecondary: (() => void) | undefined;
+
+  if (recovery.kind === 'switch-to-table') {
+    if (onSwitchToTable) {
+      primaryLabel = recovery.label;
+      onPrimary = onSwitchToTable;
+      if (onEdit) {
+        secondaryLabel = 'Edit query';
+        onSecondary = onEdit;
+      }
+    } else if (onFix) {
+      primaryLabel = recovery.label;
+      onPrimary = () => onFix(recovery);
+      if (onEdit) {
+        secondaryLabel = 'Edit query';
+        onSecondary = onEdit;
+      }
+    } else if (onEdit) {
+      primaryLabel = recovery.label;
+      onPrimary = onEdit;
+    }
+  } else if (recovery.kind === 'declare-token') {
+    if (onDeclareToken) {
+      primaryLabel = recovery.label;
+      onPrimary = () => onDeclareToken(recovery.tokens ?? []);
+      if (onEdit) {
+        secondaryLabel = 'Fix in Composer';
+        onSecondary = onEdit;
+      }
+    } else if (onFix) {
+      primaryLabel = recovery.label;
+      onPrimary = () => onFix(recovery);
+      if (onEdit) {
+        secondaryLabel = 'Fix in Composer';
+        onSecondary = onEdit;
+      }
+    } else if (onEdit) {
+      primaryLabel = 'Fix in Composer';
+      onPrimary = onEdit;
+    }
+  } else if (onEdit) {
+    primaryLabel = recovery.label;
+    onPrimary = onEdit;
+  } else if (onFix) {
+    primaryLabel = recovery.label;
+    onPrimary = () => onFix(recovery);
+  }
+
   return (
     <div
       role="alert"
       data-testid="widget-problem"
-      className="flex items-center justify-center h-full p-4 rounded-md border border-destructive/50 bg-destructive/10 text-destructive text-xs font-medium text-center"
+      className="flex flex-col items-center justify-center gap-2 h-full p-4 rounded-md border border-destructive/50 bg-destructive/10 text-destructive text-xs font-medium text-center"
     >
-      {message}
+      <p className="max-w-md leading-snug">{message}</p>
+      <p className="max-w-md text-xs font-normal text-foreground/80 leading-snug">
+        {recovery.hint}
+      </p>
+      {(onPrimary || onSecondary) && (
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+          {onPrimary && primaryLabel && (
+            <button
+              type="button"
+              data-testid={`widget-problem-action-${recovery.kind}`}
+              onClick={onPrimary}
+              className="inline-flex min-h-9 max-lg:min-h-11 items-center justify-center rounded-md border border-destructive/40 bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {primaryLabel}
+            </button>
+          )}
+          {onSecondary && secondaryLabel && (
+            <button
+              type="button"
+              data-testid="widget-problem-action-secondary"
+              onClick={onSecondary}
+              className="inline-flex min-h-9 max-lg:min-h-11 items-center justify-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {secondaryLabel}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -224,7 +386,7 @@ function PlannedWidgetPlaceholder({ type }: { type: string }) {
 function TabularTable({ table }: { table: { columns: Array<{ name: string; unit?: string }>; rows: Array<Record<string, unknown>>; groups?: Array<{ key: string; label: string; rows: Array<Record<string, unknown>> }> } }) {
   return (
     <div className="h-full overflow-auto" data-testid="tabular-table">
-      <table className="w-full text-[11px] font-mono border-collapse">
+      <table className="w-full text-xs font-mono border-collapse">
         <thead>
           <tr className="border-b border-border text-muted-foreground text-left">
             {table.columns.map((c) => (
@@ -350,7 +512,7 @@ function ContentRecordsTable({
     <div className="h-full overflow-auto border-y border-border/60 bg-card/40" data-testid="content-records-table">
       <table className="w-full text-left border-collapse text-xs">
         <thead>
-          <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <tr className="border-b border-border bg-muted/30 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <th className="py-2 px-3">Title</th>
             <th className="py-2 px-3">Kind</th>
             <th className="py-2 px-3">Tags / Details</th>
@@ -403,9 +565,9 @@ function ContentRecordsTable({
                     <span className="text-foreground">{title}</span>
                   )}
                 </td>
-                <td className="py-2 px-3 font-mono text-[11px] text-muted-foreground">{kindLabel}</td>
-                <td className="py-2 px-3 font-mono text-[11px] text-muted-foreground truncate max-w-[200px]">{detail}</td>
-                <td className="py-2 px-3 font-mono text-[11px] text-muted-foreground text-right tabular-nums">{formatItemDate(item)}</td>
+                <td className="py-2 px-3 font-mono text-xs text-muted-foreground">{kindLabel}</td>
+                <td className="py-2 px-3 font-mono text-xs text-muted-foreground truncate max-w-[200px]">{detail}</td>
+                <td className="py-2 px-3 font-mono text-xs text-muted-foreground text-right tabular-nums">{formatItemDate(item)}</td>
               </tr>
             );
           })}
@@ -454,7 +616,7 @@ function ThingList({
 
   return (
     <div className="h-full overflow-auto space-y-1" data-testid="thing-list">
-      <div className="text-[11px] font-medium text-muted-foreground mb-1">
+      <div className="text-xs font-medium text-muted-foreground mb-1">
         {items.length} {target}{items.length === 1 ? '' : 's'} matched
       </div>
       <ul className="space-y-0.5 max-h-48 overflow-y-auto font-mono text-xs">

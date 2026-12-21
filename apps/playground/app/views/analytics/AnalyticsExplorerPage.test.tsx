@@ -892,4 +892,25 @@ describe('AnalyticsExplorerPage', () => {
       expect(observedLocation).toContain('peek=note:');
     });
   });
+
+  it('groups the 13 examples into 4 coaching categories and displays inline metric glosses for TIS and ACWR', async () => {
+    renderPage('avg:tis{} by {round}');
+    await waitFor(() => expect(pageRuns()).toContain('avg:tis{} by {round}'));
+
+    const gloss = screen.getByTestId('explorer-metric-gloss');
+    expect(gloss.textContent).toContain('Training Intensity Score');
+
+    const inlineBar = screen.getByTestId(TEST_IDS.EXPLORER_INLINE_BAR);
+    fireEvent.click(within(inlineBar).getByTestId(TEST_IDS.EXPLORER_EXAMPLES_TRIGGER));
+    const popover = screen.getByTestId(TEST_IDS.EXPLORER_EXAMPLES_POPOVER);
+    expect(within(popover).getByText('Volume & Strength')).toBeDefined();
+    expect(within(popover).getByText('Conditioning & Pacing')).toBeDefined();
+    expect(within(popover).getByText('Recovery & Load')).toBeDefined();
+    expect(within(popover).getByText('Find Notes & Dashboards')).toBeDefined();
+    expect(within(popover).getAllByRole('menuitem')).toHaveLength(EXAMPLE_QUERIES.length);
+
+    fireEvent.click(within(popover).getByText('Workload spike risk (ACWR)'));
+    await waitFor(() => expect(pageRuns()).toContain('avg:calc.acwr{} by {day}'));
+    expect(screen.getByTestId('explorer-metric-gloss').textContent).toContain('Acute:Chronic Workload Ratio');
+  });
 });

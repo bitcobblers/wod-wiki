@@ -126,11 +126,11 @@ export function ZoneDistribution({ result, params, attributes }: ZoneDistributio
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-xs text-muted-foreground px-0.5">
           <span>Actual vs Target Distribution</span>
-          <span className="font-mono text-[10px]">
+          <span className="font-mono text-xs tabular-nums">
             T: {targetLow}/{targetMod}/{targetHigh}%
           </span>
         </div>
-        <div className="w-full h-5 rounded-md overflow-hidden flex bg-muted/60 p-0.5 gap-0.5">
+        <div className="w-full h-6 rounded-md overflow-hidden flex bg-muted/60 p-0.5 gap-0.5">
           {zones.map((z) =>
             z.pct > 0 ? (
               <div
@@ -139,8 +139,8 @@ export function ZoneDistribution({ result, params, attributes }: ZoneDistributio
                 style={{ width: `${z.pct}%` }}
                 title={`${z.label}: ${z.pct}% (Target: ${z.target}%)`}
               >
-                {z.pct >= 10 && (
-                  <span className="text-[10px] font-bold text-white leading-none drop-shadow-sm">
+                {z.pct >= 12 && (
+                  <span className="text-xs font-bold tabular-nums text-primary-foreground leading-none">
                     {z.pct}%
                   </span>
                 )}
@@ -163,16 +163,16 @@ export function ZoneDistribution({ result, params, attributes }: ZoneDistributio
                 <span className={`w-2 h-2 rounded-full ${z.colorClass}`} />
                 <span className="text-xs font-semibold text-foreground truncate">{z.label}</span>
               </div>
-              <span className="text-[10px] text-muted-foreground mb-1.5">{z.sublabel}</span>
+              <span className="text-xs text-muted-foreground mb-1.5 leading-tight">{z.sublabel}</span>
 
               <div className="flex items-baseline justify-center gap-1">
                 <span className="text-lg font-bold tabular-nums text-foreground">{z.pct}%</span>
-                <span className="text-[10px] text-muted-foreground">/ {z.target}%</span>
+                <span className="text-xs text-muted-foreground tabular-nums">/ {z.target}%</span>
               </div>
 
               {z.target > 0 && (
                 <span
-                  className={`text-[10px] font-medium tabular-nums mt-0.5 ${
+                  className={`text-xs font-medium tabular-nums mt-0.5 leading-tight ${
                     Math.abs(delta) <= 5
                       ? 'text-signal-positive'
                       : delta > 0

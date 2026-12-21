@@ -177,7 +177,7 @@ export function SaveWqlShortcutDialog({
               placeholder={queryRequired ? 'find …' : 'Empty — the plain route landing'}
               data-testid="shortcut-query-input"
               aria-invalid={wqlError ? true : undefined}
-              className={`${fieldClass} font-mono text-xs`}
+              className={`${fieldClass} font-mono text-xs max-lg:text-base`}
             />
             {wqlError ? (
               <p role="alert" className="text-xs text-destructive" data-testid="shortcut-query-error">

@@ -287,7 +287,7 @@ export function RowsResultsChrome({
               type="button"
               onClick={() => setWidened(false)}
               className={cn(
-                'px-2 py-0.5 rounded text-[11px] font-medium transition-colors',
+                'px-2 py-0.5 rounded text-xs font-medium transition-colors',
                 !widened
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
@@ -301,7 +301,7 @@ export function RowsResultsChrome({
               onClick={() => setWidened(true)}
               title={canWiden ? undefined : 'No block content association for this run'}
               className={cn(
-                'px-2 py-0.5 rounded text-[11px] font-medium transition-colors',
+                'px-2 py-0.5 rounded text-xs font-medium transition-colors',
                 widened
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
@@ -314,7 +314,7 @@ export function RowsResultsChrome({
           {prHighlights && prHighlights.size > 0 && (
             <PRBadge
               label={prHighlights.size > 1 ? `${prHighlights.size} PRs` : undefined}
-              className="text-[10px] py-0"
+              className="py-0"
             />
           )}
         </div>
@@ -337,7 +337,7 @@ export function RowsResultsChrome({
                   }
                 : undefined
             }
-            className="text-[11px] font-medium text-primary hover:underline inline-flex items-center gap-0.5"
+            className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-0.5"
             data-testid="view-in-results-link"
           >
             View in Results &rarr;
@@ -355,7 +355,7 @@ export function RowsResultsChrome({
                   summary: sessionRun?.summary,
                 })
               }
-              className="text-[11px] font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
             >
               Add to Dashboard
             </button>

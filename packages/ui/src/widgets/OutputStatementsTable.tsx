@@ -57,7 +57,7 @@ export function MetricBadge({ token }: { token: MetricPresentationToken }) {
   if (token.renderKind === 'comment') {
     return (
       <span
-        className="text-[10px] italic text-muted-foreground"
+        className="text-xs italic text-muted-foreground"
         title={token.tooltip}
         aria-label={accessibleLabel}
       >
@@ -67,7 +67,7 @@ export function MetricBadge({ token }: { token: MetricPresentationToken }) {
   }
   return (
     <span
-      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-tight select-none ${
+      className={`rounded-md border px-1.5 py-0.5 text-xs font-medium leading-tight select-none ${
         TONE_CLASS[token.tone] ?? TONE_CLASS.unknown
       }`}
       title={token.tooltip}
@@ -1041,7 +1041,7 @@ export function OutputFilterPills({
           type="button"
           onClick={() => onChange(p.query)}
           data-testid={`output-filter-preset-${p.label.toLowerCase().replace(/\s+/g, '-')}`}
-          className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] cursor-pointer transition-all ${
+          className={`rounded-lg border px-2.5 py-1 font-mono text-xs cursor-pointer transition-all ${
             filter === p.query || (p.query === '' && filter === '')
               ? 'border-primary bg-primary/10 text-primary font-bold shadow-xs'
               : 'border-border/70 bg-card text-foreground hover:bg-accent'
@@ -1130,7 +1130,7 @@ function StatementCards({
           <button
             type="button"
             onClick={onClearFilter}
-            className="mt-3 inline-flex cursor-pointer rounded-md border border-border bg-background px-3 py-1 text-[11px] font-semibold text-foreground shadow-xs transition-colors hover:bg-accent"
+            className="mt-3 inline-flex cursor-pointer rounded-md border border-border bg-background px-3 py-1 text-xs font-semibold text-foreground shadow-xs transition-colors hover:bg-accent"
           >
             Clear filter
           </button>
@@ -1185,7 +1185,7 @@ function StatementCards({
               <header className="flex items-start justify-between gap-2 border-b border-border/40 pb-1.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-1">
                   <span
-                    className={`inline-block shrink-0 rounded px-1.5 py-0.2 text-[9px] font-bold tracking-wider ${
+                    className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-xs font-bold leading-tight tracking-wider ${
                       OUTPUT_TYPE_CLASS[typeKey] ?? OUTPUT_TYPE_CLASS.system
                     }`}
                   >
@@ -1194,9 +1194,9 @@ function StatementCards({
                   {presentBadges(cats.efforts)}
                   {pr && <PRBadge improvement={pr.improvement} unit={pr.unit} label={pr.label} />}
                 </div>
-                <div className="whitespace-nowrap text-right font-mono text-[11px] tabular-nums leading-tight">
+                <div className="whitespace-nowrap text-right font-mono text-xs tabular-nums leading-tight">
                   <span className="font-bold text-primary">{offsetStr}</span>{' '}
-                  <span className="text-[10px] text-muted-foreground/80">({elapsedStr})</span>
+                  <span className="text-xs text-muted-foreground/80">({elapsedStr})</span>
                 </div>
               </header>
               {hasBody && (
@@ -1215,7 +1215,7 @@ function StatementCards({
                         )
                       }
                       data-testid={`edit-card-reps-${idx}`}
-                      className="rounded border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                      className="rounded border border-border px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                     >
                       Edit reps
                     </button>
@@ -1261,7 +1261,7 @@ function StatementCards({
                 </div>
               )}
               {!hasBody && cats.hints.length === 0 && (
-                <p className="pt-1.5 text-[11px] text-muted-foreground/60">No metrics on this statement</p>
+                <p className="pt-1.5 text-xs text-muted-foreground/60">No metrics on this statement</p>
               )}
             </article>
           </li>
@@ -1459,7 +1459,7 @@ export function OutputStatementsTable({
     <div className="overflow-x-auto rounded-md border border-border/50 bg-background/40">
         <table className="w-full text-left font-mono text-xs border-collapse" data-testid="output-statements-table">
           <thead>
-            <tr className="border-b border-border/60 bg-muted/40 text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">
+            <tr className="border-b border-border/60 bg-muted/40 text-xs uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">
               {activeColumns.map((col) => {
                 const sortEntry = activeSort.find(
                   (s) =>
@@ -1492,7 +1492,7 @@ export function OutputStatementsTable({
                     >
                       <span>{col.header}</span>
                       {sortEntry && (
-                        <span className="text-primary font-mono text-[10px]" aria-hidden>
+                        <span className="text-primary font-mono text-xs" aria-hidden>
                           {sortEntry.dir === 'asc' ? '↑' : '↓'}
                         </span>
                       )}
@@ -1542,7 +1542,7 @@ export function OutputStatementsTable({
                         return (
                           <td key={col.id} className="p-2 text-center whitespace-nowrap">
                             <span
-                              className={`inline-block rounded px-1.5 py-0.2 text-[9px] font-bold tracking-wider ${
+                              className={`inline-block rounded px-1.5 py-0.5 text-xs font-bold leading-tight tracking-wider ${
                                 OUTPUT_TYPE_CLASS[String(out.outputType)] ?? OUTPUT_TYPE_CLASS.system
                               }`}
                               title={rowTitle}
@@ -1558,7 +1558,7 @@ export function OutputStatementsTable({
                           <td
                             key={col.id}
                             title={wallTimeStr !== '—' ? `Recorded at ${wallTimeStr}` : undefined}
-                            className="p-2 whitespace-nowrap leading-tight font-mono text-[11px] font-bold text-primary tabular-nums"
+                            className="p-2 whitespace-nowrap leading-tight font-mono text-xs font-bold text-primary tabular-nums"
                           >
                             {offsetStr}
                           </td>
@@ -1570,7 +1570,7 @@ export function OutputStatementsTable({
                           <td
                             key={col.id}
                             title={wallTimeStr !== '—' ? `Recorded at ${wallTimeStr}` : undefined}
-                            className="p-2 whitespace-nowrap leading-tight font-mono text-[11px] text-foreground tabular-nums"
+                            className="p-2 whitespace-nowrap leading-tight font-mono text-xs text-foreground tabular-nums"
                           >
                             {elapsedStr}
                           </td>
@@ -1619,20 +1619,20 @@ export function OutputStatementsTable({
                                   type="submit"
                                   disabled={editingCell.saving}
                                   data-testid="inline-metric-save"
-                                  className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground"
+                                  className="rounded bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground"
                                 >
                                   Save
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setEditingCell(null)}
-                                  className="rounded border border-border px-1 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+                                  className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
                                 >
                                   ✕
                                 </button>
                               </div>
                               {editingCell.error && (
-                                <span role="alert" className="text-[10px] text-destructive">
+                                <span role="alert" className="text-xs text-destructive">
                                   {editingCell.error}
                                 </span>
                               )}
@@ -1680,12 +1680,12 @@ export function OutputStatementsTable({
                                 onClick={openEditor}
                                 data-testid={`edit-cell-${col.id}-${idx}`}
                                 title={`Log ${col.header}`}
-                                className="text-muted-foreground/50 hover:text-primary font-mono text-[11px] px-1 rounded border border-transparent hover:border-dashed hover:border-primary/50 cursor-pointer"
+                                className="text-muted-foreground/50 hover:text-primary font-mono text-xs px-1 rounded border border-transparent hover:border-dashed hover:border-primary/50 cursor-pointer"
                               >
                                 + log
                               </button>
                             ) : (
-                              <span className="text-muted-foreground/30 font-mono text-[11px] select-none">—</span>
+                              <span className="text-muted-foreground/30 font-mono text-xs select-none">—</span>
                             )}
                             {showPrHere && (
                               <PRBadge improvement={pr.improvement} unit={pr.unit} label={pr.label} />
