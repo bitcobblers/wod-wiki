@@ -1175,3 +1175,107 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
     }
   });
 });
+
+describe('NoteByIdPage WW-296 stale notebook deep-link canonicalization', () => {
+  const activeHosts: PlaygroundRenderResult[] = [];
+
+  afterEach(async () => {
+    cleanup();
+    for (const h of activeHosts.splice(0)) {
+      await h.cleanup();
+    }
+  });
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const NOTE_ID = '01a16c20-5c42-7536-a0a4-744369be4e4a';
+  const RAW = '# Re-homed WOD\n\n```wod\n5x5 Back Squat\n```';
+
+  it('keeps a valid /notebook/beta-qa/:id membership on the same URL (no redirect)', async () => {
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId={NOTE_ID} theme="light" />,
+      {
+        route: `/notebook/beta-qa/${NOTE_ID}`,
+        world: {
+          notes: [
+            {
+              id: NOTE_ID,
+              title: 'Re-homed WOD',
+              rawContent: RAW,
+              type: 'note',
+              notebookId: 'notebook/beta-qa',
+              notebookIds: ['notebook/beta-qa'],
+              seedOrigin: 'user',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Re-homed WOD');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(host.getLocation().pathname).toBe(`/notebook/beta-qa/${NOTE_ID}`);
+    expect(UUID_RE.test(NOTE_ID)).toBe(true);
+  });
+
+  it('redirects (replace) a stale /notebook/alpha-qa/:id to /notebook/beta-qa/:id after exclusive re-home', async () => {
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId={NOTE_ID} theme="light" />,
+      {
+        route: `/notebook/alpha-qa/${NOTE_ID}`,
+        world: {
+          notes: [
+            {
+              id: NOTE_ID,
+              title: 'Re-homed WOD',
+              rawContent: RAW,
+              type: 'note',
+              notebookId: 'notebook/beta-qa',
+              notebookIds: ['notebook/beta-qa'],
+              seedOrigin: 'user',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      expect(host.getLocation().pathname).toBe(`/notebook/beta-qa/${NOTE_ID}`);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Re-homed WOD');
+    });
+  });
+
+  it('redirects (replace) a stale /notebook/alpha-qa/:id to /note/:id when the note is unfiled', async () => {
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId={NOTE_ID} theme="light" />,
+      {
+        route: `/notebook/alpha-qa/${NOTE_ID}`,
+        world: {
+          notes: [
+            {
+              id: NOTE_ID,
+              title: 'Unfiled WOD',
+              rawContent: RAW,
+              type: 'note',
+              seedOrigin: 'user',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      expect(host.getLocation().pathname).toBe(`/note/${NOTE_ID}`);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Unfiled WOD');
+    });
+  });
+});
+

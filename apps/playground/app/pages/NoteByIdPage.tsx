@@ -15,9 +15,9 @@ import { storageService } from '@/services/storage'
 import { useWodHost } from '../host/WodHostContext'
 import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
-import { dayPath, notePath, pagePath, ROUTE_PATTERNS } from '../lib/routes'
+import { dayPath, notePath, pagePath, parseNotebookSubroute, ROUTE_PATTERNS } from '../lib/routes'
 import { appendWidget, notebookOriginOfItem, resolveEntityScope } from '@bitcobblers/wod-wiki-wql'
-import { isHiddenSystemNotebook, isNoteEditable, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
+import { isHiddenSystemNotebook, isNoteEditable, isUserVisibleNotebookTarget, notebookSlugFromId, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
 import { journalSchedule, subscribeSchedule } from '../services/journalSchedule'
 import { parseRemoteNoteId } from '@bitcobblers/wod-wiki-engine'
 import {
@@ -468,6 +468,31 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       cancelled = true
     }
   }, [sourceId])
+
+  // ── WW-296: canonicalize stale `/notebook/:slug/:noteId` deep links.
+  // When a note is exclusively re-homed (e.g. `alpha-qa` -> `beta-qa`), old
+  // links keep rendering the note under a stale slug. Once the entry resolves,
+  // redirect (replace) to the note's primary user-visible notebook, or to the
+  // canonical `/note/:id` when unfiled / no visible notebook. Valid membership
+  // and still-loading states never redirect (no loops).
+  const routeSlugForNote = useMemo(() => {
+    const subroute = parseNotebookSubroute(location.pathname)
+    return subroute?.kind === 'note' ? subroute.slug : null
+  }, [location.pathname])
+  useEffect(() => {
+    if (!routeSlugForNote || !entry) return
+    const memberships = entry.notebookIds ?? (entry.notebookId ? [entry.notebookId] : [])
+    const memberSlugs = memberships.map((id) => notebookSlugFromId(id))
+    if (memberSlugs.includes(routeSlugForNote)) return
+    const primarySlug = memberships
+      .filter((id) => isUserVisibleNotebookTarget(id))
+      .map((id) => notebookSlugFromId(id))
+      .find((slug) => slug && slug !== routeSlugForNote)
+    navigate(
+      primarySlug ? `/notebook/${encodeURIComponent(primarySlug)}/${encodeURIComponent(noteId)}` : notePath(noteId),
+      { replace: true },
+    )
+  }, [routeSlugForNote, entry, noteId, navigate])
 
   // ── Source-aware navigation: owning list ("Up"), L1 zone, sourceNote stamps
   const notebookTitlesVersion = useNotebookTitlesVersion()
