@@ -23,6 +23,7 @@ import { useCloseNavigationDrawer } from './NavigationDrawerContext'
 import type { NavItem, NavActionDeps } from './navTypes'
 import { APP_VERSION } from '../lib/appVersion'
 import { QuickUtilityPopover } from './QuickUtilityPopover'
+import { useWodHost } from '../host/WodHostContext'
 
 export function AppRail({
   onSearch,
@@ -34,8 +35,11 @@ export function AppRail({
   variant?: 'rail' | 'mobile-list'
 }) {
   const { tree, navState, dispatch } = useNav()
+  const host = useWodHost()
   const navigate = useNavigate()
   const location = useLocation()
+  const homeTarget = host.defaultHomeRoute ?? '/'
+  const brandLabel = host.brandLabel ? `${host.brandLabel} home` : 'Wod Wiki home'
   // Mobile drawer: settings is an external flow — dismiss explicitly (no-op on
   // desktop, where the seam defaults to nothing). Create/search close earlier
   // in the drawer's wrappers; L1 destinations intentionally keep it open.
@@ -116,11 +120,11 @@ export function AppRail({
           type="button"
           onClick={() => {
             closeDrawer()
-            dispatch({ type: 'SET_ACTIVE_L1', id: 'home' })
-            void navigate('/')
+            dispatch({ type: 'SET_ACTIVE_L1', id: host.defaultHomeRoute ? null : 'home' })
+            void navigate(homeTarget)
           }}
-          title="Wod Wiki home"
-          aria-label="Wod Wiki home"
+          title={brandLabel}
+          aria-label={brandLabel}
           aria-current={isHomeActive ? 'page' : undefined}
           data-testid={TEST_IDS.NAV_L1_HOME}
           className={
@@ -134,24 +138,26 @@ export function AppRail({
                 )
           }
         >
-          <WodWikiMark
-            size={isMobileList ? 24 : 32}
-            className={cn(
-              'shrink-0 shadow-xs shadow-black/15',
-              isMobileList ? 'size-6 rounded-[6px]' : 'size-8 rounded-[8px]',
-            )}
-          />
+          {host.brandSlot ?? (
+            <WodWikiMark
+              size={isMobileList ? 24 : 32}
+              className={cn(
+                'shrink-0 shadow-xs shadow-black/15',
+                isMobileList ? 'size-6 rounded-[6px]' : 'size-8 rounded-[8px]',
+              )}
+            />
+          )}
           {isMobileList ? (
-            <span className="min-w-0 flex-1 truncate">Home</span>
+            <span className="min-w-0 flex-1 truncate">{host.brandLabel ?? 'Home'}</span>
           ) : (
             <>
-              <span className="sr-only">Wod Wiki home</span>
+              <span className="sr-only">{brandLabel}</span>
               {/* Positioned below the brand icon inside the rail column so it never overlaps L2 headings. */}
               <span
                 role="tooltip"
                 className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 z-50 mt-1.5 w-max rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity motion-reduce:transition-none group-focus-within:opacity-100 group-hover:opacity-100"
               >
-                Wod Wiki home
+                {brandLabel}
               </span>
             </>
           )}
@@ -303,6 +309,12 @@ export function AppRail({
             </span>
           )}
         </button>
+
+        {host.accountSlot && (
+          <div className={isMobileList ? 'w-full pt-1' : 'flex w-full flex-col items-center pt-1'}>
+            {host.accountSlot}
+          </div>
+        )}
       </div>
     </nav>
   )

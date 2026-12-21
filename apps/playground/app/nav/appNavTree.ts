@@ -38,6 +38,7 @@ import {
 import type { NavItem } from './navTypes'
 import type { Location } from 'react-router-dom'
 import { ROUTE_PATTERNS, isEffortsPath, isEquipmentPath } from '../lib/routes'
+import type { HostNavItem } from '../host/types'
 
 const JournalViewConditionsPanel = lazy(() =>
   import('./panels/NotebookZonePanel').then((m) => ({ default: m.JournalViewConditionsPanel })),
@@ -158,11 +159,42 @@ const isGuideRoute = (pathname: string): boolean =>
  * @param canvasRoutes - the seeded canvas route table (hydrated from IndexedDB);
  *   the Guides L2 chapters derive from it.
  */
-export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRoute[] = []): NavItem[] {
+export function buildAppNavTree(
+  _openSearch: () => void,
+  canvasRoutes: CanvasRoute[] = [],
+  extraNavItems: readonly HostNavItem[] = [],
+): NavItem[] {
   const homeChildren = buildHomeChildren()
   const guidesChildren = buildGuidesChildren(canvasRoutes)
   const firstGuideRoute =
     guidesChildren[0]?.action?.type === 'route' ? guidesChildren[0].action.to : '/page/guide-start'
+
+  const mappedHostItems: NavItem[] = extraNavItems.map((hostItem) => {
+    const prefixes = [hostItem.to, ...(hostItem.matchPaths ?? [])]
+    const children: NavItem[] | undefined = hostItem.children?.map((child) => {
+      const childPrefixes = [child.to, ...(child.matchPaths ?? [])]
+      return {
+        id: child.id,
+        label: child.label,
+        level: 2 as const,
+        ...(child.icon ? { icon: child.icon } : {}),
+        action: { type: 'route' as const, to: child.to },
+        isActive: (loc: Location) => startsWithAny(loc.pathname, ...childPrefixes),
+      }
+    })
+    return {
+      id: hostItem.id,
+      label: hostItem.label,
+      level: 1 as const,
+      railGroup: hostItem.railGroup ?? 'host',
+      icon: hostItem.icon,
+      action: { type: 'route' as const, to: hostItem.to },
+      isActive: (loc: Location) =>
+        startsWithAny(loc.pathname, ...prefixes) ||
+        Boolean(children?.some((c) => c.isActive?.(loc))),
+      ...(children && children.length > 0 ? { children } : {}),
+    }
+  })
 
   return [
     {
@@ -258,6 +290,8 @@ export function buildAppNavTree(_openSearch: () => void, canvasRoutes: CanvasRou
       isActive: (loc: Location) => isGuideRoute(loc.pathname),
       children: guidesChildren,
     },
+
+    ...mappedHostItems,
 
     // Settings — grouped into 3 calm sections of <=3 items
     {

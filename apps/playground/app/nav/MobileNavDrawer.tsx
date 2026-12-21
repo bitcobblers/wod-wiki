@@ -42,6 +42,7 @@ import { useNav } from './NavContext'
 import { NavigationDrawerProvider } from './NavigationDrawerContext'
 import { isItemActive } from './NavSidebar'
 import { executeNavAction, type NavActionDeps, type NavItem } from './navTypes'
+import { useWodHost } from '../host/WodHostContext'
 
 export interface MobileNavDrawerProps {
   open: boolean
@@ -70,8 +71,11 @@ export function MobileNavDrawer({
   children,
 }: MobileNavDrawerProps) {
   const { tree, navState, dispatch } = useNav()
+  const host = useWodHost()
   const navigate = useNavigate()
   const location = useLocation()
+  const homeTarget = host.defaultHomeRoute ?? '/'
+  const brandLabel = host.brandLabel ?? 'Home'
   const { theme, setTheme } = useTheme()
   const { unit, setUnit } = useAnalyticsUnitPreference()
 
@@ -277,11 +281,11 @@ export function MobileNavDrawer({
                 <button
                   type="button"
                   onClick={() => {
-                    dispatch({ type: 'SET_ACTIVE_L1', id: 'home' })
-                    void navigate('/')
+                    dispatch({ type: 'SET_ACTIVE_L1', id: host.defaultHomeRoute ? null : 'home' })
+                    void navigate(homeTarget)
                     close()
                   }}
-                  aria-label="Wod Wiki home"
+                  aria-label={host.brandLabel ? `${host.brandLabel} home` : 'Wod Wiki home'}
                   aria-current={isHomeActive ? 'page' : undefined}
                   data-testid={TEST_IDS.NAV_L1_HOME}
                   className={cn(
@@ -291,8 +295,10 @@ export function MobileNavDrawer({
                       : 'text-foreground font-semibold hover:bg-muted/60',
                   )}
                 >
-                  <WodWikiMark size={26} className="size-6.5 shrink-0 rounded-[6px] shadow-2xs" />
-                  <span className="text-sm font-bold tracking-tight">Home</span>
+                  {host.brandSlot ?? (
+                    <WodWikiMark size={26} className="size-6.5 shrink-0 rounded-[6px] shadow-2xs" />
+                  )}
+                  <span className="text-sm font-bold tracking-tight">{brandLabel}</span>
                 </button>
                 <DrawerClose
                   render={
@@ -391,7 +397,12 @@ export function MobileNavDrawer({
 
                   {/* Any extra tree items */}
                   {remainingItems.length > 0 && (
-                    <section aria-label="More sections" className="flex flex-col gap-0.5">
+                    <section aria-label={host.brandLabel ?? 'More sections'} className="flex flex-col gap-0.5">
+                      {host.brandLabel && (
+                        <h3 className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                          {host.brandLabel}
+                        </h3>
+                      )}
                       {remainingItems.map((item) => renderSectionRow(item))}
                     </section>
                   )}
@@ -454,16 +465,24 @@ export function MobileNavDrawer({
                       )}
                     </button>
 
-                    <a
-                      href={BUY_ME_A_COFFEE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
-                    >
-                      <BuyMeACoffeeIcon className="size-5 shrink-0" />
-                      <span className="min-w-0 flex-1">Buy Me a Coffee</span>
-                      <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    </a>
+                    {!host.hidePromoLinks && (
+                      <a
+                        href={BUY_ME_A_COFFEE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
+                      >
+                        <BuyMeACoffeeIcon className="size-5 shrink-0" />
+                        <span className="min-w-0 flex-1">Buy Me a Coffee</span>
+                        <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </a>
+                    )}
+
+                    {host.accountSlot && (
+                      <div className="pt-2">
+                        {host.accountSlot}
+                      </div>
+                    )}
                   </section>
                 </nav>
               )}

@@ -231,6 +231,7 @@ export default defineConfig({
             { find: '@bitcobblers/wod-wiki-engine/react', replacement: resolve(import.meta.dirname, '../../packages/engine/src/react.ts') },
             { find: '@bitcobblers/wod-wiki-engine', replacement: resolve(import.meta.dirname, '../../packages/engine/src') },
             { find: '@bitcobblers/wod-wiki-ui', replacement: resolve(import.meta.dirname, '../../packages/ui/src') },
+            { find: '@bitcobblers/wod-wiki-storage/access', replacement: resolve(import.meta.dirname, '../../packages/storage/src/access/index.ts') },
             { find: '@bitcobblers/wod-wiki-storage', replacement: resolve(import.meta.dirname, '../../packages/storage/src') },
             // `@/` -> ./src for app-support library imports (hooks, clock,
             // runtime views); application code itself lives under ./app.

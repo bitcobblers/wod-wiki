@@ -9,6 +9,7 @@ export default defineConfig({
     editor: 'src/editor.tsx',
     timer: 'src/timer.tsx',
     analytics: 'src/analytics.tsx',
+    app: 'src/app.ts',
   },
   format: runtimeOnly ? ['esm'] : ['esm', 'cjs'],
   dts: !runtimeOnly,
