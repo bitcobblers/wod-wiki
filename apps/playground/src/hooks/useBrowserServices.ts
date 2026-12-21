@@ -34,6 +34,7 @@ export { notebookService, NotebookService } from '@/services/NotebookService';
 // ── Storage ───────────────────────────────────────────────────────────────
 export { storage, storageBackend, storageService, whenStorageReady, setStorageForTesting, resetStorageForTesting, InMemoryStorage } from '@/services/storage';
 export { StorageService } from '@/services/storage/StorageService';
+export { getHostActor, resolveHostPrincipalLabel } from '@/services/hostRuntime';
 
 // ── Persistence ───────────────────────────────────────────────────────────
 export { notePersistence, IndexedDBNotePersistence } from '@/services/persistence';

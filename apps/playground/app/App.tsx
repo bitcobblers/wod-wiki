@@ -20,7 +20,7 @@ import { AppRoutes } from './AppRoutes'
 import { DocumentTitleSync } from './lib/DocumentTitleSync'
 import { useZipProcessor } from './hooks/useZipProcessor'
 import { isFeedImportEnabled, runFeedSync } from '@/services/feed/feedSync'
-import { startFeedBootstrap, useFeedReadiness, useFeedSyncProgress } from '@/services/feed/feedReadiness'
+import { markFeedSyncSettled, startFeedBootstrap, useFeedReadiness, useFeedSyncProgress } from '@/services/feed/feedReadiness'
 import { feedProgressDetail, feedProgressLabel } from '@/services/feed/feedProgress'
 import { profileService } from '@/services/storage'
 import { notebookService, subscribeNotebooks } from '@/services/NotebookService'
@@ -31,6 +31,7 @@ import type { WorkoutItem } from './lib/workoutIndex'
 import { AgentConfirmHost } from './agent/AgentConfirmHost'
 import { AgentStateScript } from './agent/AgentStateScript'
 import { LibraryCastBridge } from '@/components/organisms/cast/LibraryCastBridge'
+import { WodHostProvider, type WodHostConfig } from './host/WodHostContext'
 
 const LazyPlaygroundAgentBootstrap = lazy(() =>
   import('./agent/PlaygroundAgentBootstrap').then((m) => ({ default: m.PlaygroundAgentBootstrap })),
@@ -68,37 +69,42 @@ function ScrollToTop() {
 // (docs/prototypes/seed-data-unification.md); the import broadcast refreshes
 // every seed-content consumer. Opt out with
 // localStorage['wodwiki.seedImport.enabled'] = '0'.
-function GlobalState() {
+function GlobalState({ skipClientSeedSync }: { skipClientSeedSync?: boolean }) {
   useZipProcessor()
   useEffect(() => {
     // Profile first: rows written by the seed sync onward get stamped with
     // the membership id (best-effort — unstamped until current() resolves).
     void profileService.current().catch(console.error)
-    // Cross-tab corpus refresh (idempotent). The boot orchestrator owns
-    // subscription migration + the readiness gate: first visit gates until
-    // the core canvas chunk commits; a returning browser ungates
-    // immediately and refreshes subscribed feeds in the background.
+    // Cross-tab corpus refresh (idempotent). When a host server owns core
+    // seeding (`skipClientSeedSync`), mark the readiness gate ready immediately
+    // and never attempt client-side seed writes against a scoped backend.
     initSeedContentBroadcast()
-    void startFeedBootstrap()
+    if (skipClientSeedSync) {
+      markFeedSyncSettled('current')
+    } else {
+      void startFeedBootstrap()
+    }
     // The tag catalogue: every surface that resolves a `#slug` reference
     // (the editor, the parser, the runtime) reads it from one cache, so it
     // is loaded once here — for the whole app, not just the workbench.
     void loadTagIndex().catch(() => { /* Tags are optional — a document without them still runs. */ })
     // Defer field catalog backfill off the initial route render so IndexedDB
     // read/write scans never contend with dashboard/journal hydration (WW-159).
-    const backfillTimer = setTimeout(() => {
-      void startFieldCatalogBackfill().catch(() => { /* Field catalog backfill is best-effort. */ })
-    }, 1500)
+    const backfillTimer = skipClientSeedSync
+      ? undefined
+      : setTimeout(() => {
+          void startFieldCatalogBackfill().catch(() => { /* Field catalog backfill is best-effort. */ })
+        }, 1500)
     const hydrateTitles = () => {
       void notebookService.hydrateNotebookTitles().catch(() => {})
     }
     hydrateTitles()
     const unsubNotebooks = subscribeNotebooks(hydrateTitles)
     return () => {
-      clearTimeout(backfillTimer)
+      if (backfillTimer !== undefined) clearTimeout(backfillTimer)
       unsubNotebooks()
     }
-  }, [])
+  }, [skipClientSeedSync])
   return null
 }
 
@@ -136,27 +142,34 @@ function RootUnavailable({ settling }: { settling: boolean }) {
   )
 }
 
-export function App() {
+export interface AppProps {
+  hostConfig?: WodHostConfig
+}
+
+export function App({ hostConfig }: AppProps = {}) {
   // Stable ref so AppContent can inject its openSearchPalette callback after mount.
   const searchHandlerRef = useRef<() => void>(() => {})
   // Canvas routes hydrate from the imported corpus; the nav tree and the
   // dynamic <Route> table re-derive when the feed lands or refreshes.
   const canvasRouteList = useCanvasRoutes()
   const feedReadiness = useFeedReadiness()
+  const extraNavItems = hostConfig?.extraNavItems
   const navTree = useMemo(
-    () => buildAppNavTree(() => searchHandlerRef.current(), canvasRouteList),
-    [canvasRouteList],
+    () => buildAppNavTree(() => searchHandlerRef.current(), canvasRouteList, extraNavItems),
+    [canvasRouteList, extraNavItems],
   )
+  const clientSeedEnabled = !hostConfig?.skipClientSeedSync && isFeedImportEnabled()
 
   return (
+    <WodHostProvider value={hostConfig}>
     <ThemeProvider defaultTheme="system" storageKey="wod-wiki-playground-theme">
       <DebugModeProvider>
         <EffortRegistryProvider>
         <EquipmentRegistryProvider>
           <AudioProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={hostConfig?.basename}>
               <NuqsAdapter>
-              <GlobalState />
+              <GlobalState skipClientSeedSync={hostConfig?.skipClientSeedSync} />
               <WodOverlayHost />
               <NavProvider tree={navTree}>
                 <ScrollToTop />
@@ -169,12 +182,14 @@ export function App() {
                 <AppRoutes
                   searchHandlerRef={searchHandlerRef}
                   canvasRouteList={canvasRouteList}
+                  defaultHomeRoute={hostConfig?.defaultHomeRoute}
+                  extraRoutes={hostConfig?.extraRoutes}
                   rootUnavailable={
                     canvasRouteList.length === 0 ? (
                       <RootUnavailable
                         settling={
                           feedReadiness === 'preparing' ||
-                          (isFeedImportEnabled() && feedReadiness !== 'error')
+                          (clientSeedEnabled && feedReadiness !== 'error')
                         }
                       />
                     ) : undefined
@@ -182,7 +197,7 @@ export function App() {
                   pageSettlingFallback={
                     canvasRouteList.length === 0 &&
                     (feedReadiness === 'preparing' ||
-                      (isFeedImportEnabled() && feedReadiness !== 'error')) ? (
+                      (clientSeedEnabled && feedReadiness !== 'error')) ? (
                       <RootUnavailable settling />
                     ) : undefined
                   }
@@ -196,6 +211,7 @@ export function App() {
       </EffortRegistryProvider>
       </DebugModeProvider>
     </ThemeProvider>
+    </WodHostProvider>
   )
 }
 

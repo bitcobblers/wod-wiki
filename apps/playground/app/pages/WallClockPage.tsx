@@ -53,6 +53,7 @@ import type { ScriptBlock, Sessions } from '@/components/Editor/types'
 import type { Session } from '@/types/storage'
 import { captureRun, captureStoredRun, type CapturedRun } from '@/services/runCapture'
 import { storageService } from '@/services/storage'
+import { getHostActor } from '@/services/hostRuntime'
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider'
 import { notifyScheduleChanged } from '../services/journalSchedule'
 import { TEST_IDS } from '@/lib/testIds'
@@ -61,6 +62,9 @@ import { sessionQueryFence, sessionQueryWql } from '@bitcobblers/wod-wiki-ui/ext
 async function injectSessionQueryIntoNote(noteId: string, blockId: string, resultId: string): Promise<void> {
   const note = await storageService.getNote(noteId)
   if (!note) return
+  // Never mutate a shared note owned by another principal.
+  const hostActor = getHostActor()
+  if (hostActor && note.ownerId && note.ownerId !== hostActor.actorId) return
   // ADR 0009: Never inject query fences into feed/pinned/Notebook workout recipes —
   // only standalone unfiled Journal or Playground scratchpads receive inline queries.
   const isNotebookRecipe =
@@ -392,7 +396,6 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (allowLeaveRef.current || completedRef.current || discardRunRef.current) return
       event.preventDefault()
-      event.returnValue = ''
     }
 
     // Capture phase ensures our guard intercepts before React Router's bubble listener.

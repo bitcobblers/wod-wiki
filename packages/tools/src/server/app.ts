@@ -79,6 +79,12 @@ import {
 import { exportAgentCapabilitiesManifest } from '@bitcobblers/wod-wiki-engine/agent';
 import { NodeFsFeedTree } from '../cli/nodeFeedTree';
 import { handleMcpHttpRequest } from '../mcp/httpHandler';
+export {
+  importCoreSeedIntoStorage,
+  resolveCoreSeedDir,
+  type ImportCoreSeedOptions,
+  type ImportCoreSeedResult,
+} from './seedCore';
 const json = (value: unknown, status: number): Response =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 

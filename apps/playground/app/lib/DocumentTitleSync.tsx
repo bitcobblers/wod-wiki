@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { trackPageView } from './telemetry-gtag'
+import { useWodHost } from '../host/WodHostContext'
 
 /**
  * Route → document title. The title names the concept the path addresses —
@@ -12,6 +13,8 @@ import { trackPageView } from './telemetry-gtag'
  */
 export function DocumentTitleSync() {
   const location = useLocation()
+  const host = useWodHost()
+  const brand = host.brandLabel?.trim() || 'Wod.Wiki'
 
   useEffect(() => {
     const pathname = location.pathname
@@ -23,13 +26,13 @@ export function DocumentTitleSync() {
       // like the effort leaf routes; the bare list keeps the section title.
       && !pathname.startsWith('/equipment/')
     ) {
-      let title = 'Wod.Wiki'
-      if (pathname.startsWith('/day/')) title = 'Wod.Wiki - Day'
-      else if (pathname.startsWith('/journal')) title = 'Wod.Wiki - Journal'
-      else if (pathname.startsWith('/notebooks') || pathname.startsWith('/notebook/')) title = 'Wod.Wiki - Notebooks'
-      else if (pathname === '/notes') title = 'Wod.Wiki - Notes'
-      else if (pathname.startsWith('/note/')) title = 'Wod.Wiki - Note'
-      else if (pathname.startsWith('/pages') || pathname.startsWith('/page/')) title = 'Wod.Wiki - Pages'
+      let title = brand
+      if (pathname.startsWith('/day/')) title = `${brand} - Day`
+      else if (pathname.startsWith('/journal')) title = `${brand} - Journal`
+      else if (pathname.startsWith('/notebooks') || pathname.startsWith('/notebook/')) title = `${brand} - Notebooks`
+      else if (pathname === '/notes') title = `${brand} - Notes`
+      else if (pathname.startsWith('/note/')) title = `${brand} - Note`
+      else if (pathname.startsWith('/pages') || pathname.startsWith('/page/')) title = `${brand} - Pages`
       else if (pathname.startsWith('/t/')) {
         const parts = pathname.slice('/t/'.length).split('/').filter(Boolean)
         const rawTag = parts[1]
@@ -42,19 +45,19 @@ export function DocumentTitleSync() {
           }
         }
         title = rawTag
-          ? `Wod.Wiki - #${safeDecode(rawTag)}`
+          ? `${brand} - #${safeDecode(rawTag)}`
           : rawType
-            ? `Wod.Wiki - ${safeDecode(rawType)}`
-            : 'Wod.Wiki - Tags'
+            ? `${brand} - ${safeDecode(rawType)}`
+            : `${brand} - Tags`
       }
-      else if (pathname.startsWith('/tags')) title = 'Wod.Wiki - Tags'
-      else if (pathname === '/feeds') title = 'Wod.Wiki - Feeds'
-      else if (pathname === '/feed' || pathname.startsWith('/feed/')) title = 'Wod.Wiki - Feed'
-      else if (pathname.startsWith('/efforts')) title = 'Wod.Wiki - Efforts'
-      else if (pathname.startsWith('/equipment')) title = 'Wod.Wiki - Equipment'
-      else if (pathname.startsWith('/sessions') || pathname.startsWith('/session/')) title = 'Wod.Wiki - Sessions'
-      else if (pathname.startsWith('/dashboards') || pathname.startsWith('/dashboard/')) title = 'Wod.Wiki - Dashboards'
-      else if (pathname.startsWith('/playgrounds')) title = 'Wod.Wiki - Playgrounds'
+      else if (pathname.startsWith('/tags')) title = `${brand} - Tags`
+      else if (pathname === '/feeds') title = `${brand} - Feeds`
+      else if (pathname === '/feed' || pathname.startsWith('/feed/')) title = `${brand} - Feed`
+      else if (pathname.startsWith('/efforts')) title = `${brand} - Efforts`
+      else if (pathname.startsWith('/equipment')) title = `${brand} - Equipment`
+      else if (pathname.startsWith('/sessions') || pathname.startsWith('/session/')) title = `${brand} - Sessions`
+      else if (pathname.startsWith('/dashboards') || pathname.startsWith('/dashboard/')) title = `${brand} - Dashboards`
+      else if (pathname.startsWith('/playgrounds')) title = `${brand} - Playgrounds`
       document.title = title
     }
 
@@ -66,7 +69,7 @@ export function DocumentTitleSync() {
     // Depend on pathname only: search-param changes (?tab=, ?q=) must not
     // emit extra pageviews for the same page.
     return () => clearTimeout(timer)
-  }, [location.pathname])
+  }, [location.pathname, brand])
 
   return null
 }

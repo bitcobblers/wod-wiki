@@ -44,6 +44,7 @@ import { createPlaygroundPage } from './services/createPlaygroundPage'
 import { playgroundPath } from './lib/routes'
 import { appendTimerBlock } from './pages/shared/pageUtils'
 import { useSeedContent } from '@/services/content/seedContent'
+import type { HostRoute } from './host/types'
 
 const EntityPeekDrawer = lazy(() => import('./components/organisms/EntityPeekDrawer').then((m) => ({ default: m.EntityPeekDrawer })))
 const PaletteShell = lazy(() => import('@/components/organisms/command-palette/PaletteShell').then((m) => ({ default: m.PaletteShell })))
@@ -73,7 +74,13 @@ function RouteLoadingFallback() {
   return <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">Loading…</div>
 }
 
-export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<() => void> }) {
+export function AppContent({
+  searchHandlerRef,
+  hostRoute,
+}: {
+  searchHandlerRef: RefObject<(() => void) | null>
+  hostRoute?: HostRoute
+}) {
   const navigate = useNavigate()
   const location = useLocation()
   const routeParams = useParams()
@@ -157,7 +164,7 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
   // Shell title first; bare pages fall back to the route-derived workout name
   // (journal date, workout/effort/feed/dashboard slug) — on mobile the navbar
   // crumb is the ONLY page identity, since the page header is hidden below lg.
-  const crumbTitle = view.shell.title ?? currentWorkout.name
+  const crumbTitle = hostRoute?.title ?? view.shell.title ?? currentWorkout.name
   // Stream surfaces resolve their profile once per path — the view reads it
   // directly. L2 owns navigation/recent items; L3 owns filters and view controls.
   // The user's config is applied LIVE: a save in the page's own query
@@ -418,7 +425,10 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
 
   // Canvas home drops the desktop L2 sidebar so the landing tour spans full width.
   // Dedicated Guides chapters keep the Guides L2 chapter list visible.
-  const hideDesktopSidebar = view.page === 'home'
+  // Host routes hide the desktop L2 sidebar unless their active L1 zone declares L2 children or a panel.
+  const hideDesktopSidebar = hostRoute
+    ? !(activeL1 && (activeL1.panel || (activeL1.children && activeL1.children.length > 0)))
+    : view.page === 'home'
 
   // Guides only: the home page doesn't mount the Syntax Challenges badge —
   // its quests drive the tour and the outro chapter list instead.
@@ -560,7 +570,11 @@ export function AppContent({ searchHandlerRef }: { searchHandlerRef: RefObject<(
       <div className="flex flex-col h-full min-h-[calc(100vh-theme(spacing.20))]">
         <div className="flex-1 flex flex-col min-h-0">
           <GlobalHaltedRunBar />
-          {renderShell(<Suspense fallback={<RouteLoadingFallback />}>{renderInner[view.page]()}</Suspense>)}
+          {hostRoute ? (
+            <Suspense fallback={<RouteLoadingFallback />}>{hostRoute.element}</Suspense>
+          ) : (
+            renderShell(<Suspense fallback={<RouteLoadingFallback />}>{renderInner[view.page]()}</Suspense>)
+          )}
         </div>
       </div>
 
