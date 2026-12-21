@@ -290,7 +290,7 @@ export function LiveRunDashboardBuilder({
             </h2>
             <span
               className={cn(
-                'rounded-full border px-2 py-0.5 font-mono text-[11px] tabular-nums',
+                'rounded-full border px-2 py-0.5 font-mono text-xs tabular-nums',
                 hasLiveRuns
                   ? 'border-metric-effort/40 bg-metric-effort/12 text-metric-effort'
                   : 'border-border bg-muted/50 text-muted-foreground',
@@ -384,7 +384,7 @@ export function LiveRunDashboardBuilder({
                       <BarChart3 className={cn('size-3.5 shrink-0', meta.metricTone)} aria-hidden="true" />
                       <h3 className="truncate text-sm font-semibold text-foreground">{meta.label}</h3>
                     </div>
-                    <code className="mt-1 inline-block rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                    <code className="mt-1 inline-block rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                       {meta.wql}
                     </code>
                   </div>
@@ -398,7 +398,7 @@ export function LiveRunDashboardBuilder({
                             [cardId]: prev[cardId] === 'bar' ? 'line' : 'bar',
                           }))
                         }
-                        className="inline-flex h-7 items-center rounded-md border border-border px-2 font-mono text-[10px] text-muted-foreground hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="inline-flex h-7 items-center rounded-md border border-border px-2 font-mono text-xs text-muted-foreground hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {mode === 'bar' ? 'Line' : 'Bars'}
                       </button>
@@ -420,7 +420,7 @@ export function LiveRunDashboardBuilder({
                       <span className="text-xl font-bold text-foreground">
                         {formatRunClock(latest.totalSec)}
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         Latest ({latest.label} · {latest.workout})
                       </span>
                     </div>
@@ -530,7 +530,7 @@ export function LiveRunDashboardBuilder({
                           ? `${roundDrift >= 0 ? '+' : ''}${roundDrift}s`
                           : `${latest.rounds[0]?.durationSec ?? 0}s`}
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {latest.rounds.length > 1
                           ? `Split 1 → ${latest.rounds.length} drift`
                           : 'Single split'}
@@ -635,13 +635,13 @@ export function LiveRunDashboardBuilder({
                       <span className="text-xl font-bold text-foreground">
                         {runs.reduce((s, r) => s + r.totalVolumeLb, 0).toLocaleString()} {volumeUnit}
                       </span>
-                      <span className="text-[11px] text-muted-foreground">Cumulative load</span>
+                      <span className="text-xs text-muted-foreground">Cumulative load</span>
                     </div>
                     <div className="space-y-1.5">
                       {runs.map((run) => (
                         <div
                           key={run.id}
-                          className="flex items-center gap-2 font-mono text-[11px] tabular-nums"
+                          className="flex items-center gap-2 font-mono text-xs tabular-nums"
                         >
                           <span className="w-12 shrink-0 text-muted-foreground">{run.label}</span>
                           <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted/60">
@@ -669,7 +669,7 @@ export function LiveRunDashboardBuilder({
                       <span className="text-xl font-bold text-foreground">
                         {latest.totalReps} reps
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {latest.label} breakdown
                       </span>
                     </div>
@@ -691,7 +691,7 @@ export function LiveRunDashboardBuilder({
                                 <span className="truncate font-medium text-foreground">
                                   {mv.name}
                                 </span>
-                                <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                                <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
                                   {mv.reps > 0 ? `${mv.reps} reps · ` : ''}
                                   {formatRunClock(mv.durationSec)} ({pct}%)
                                 </span>
