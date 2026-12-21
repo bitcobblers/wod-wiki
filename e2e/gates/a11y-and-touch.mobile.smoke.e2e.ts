@@ -136,31 +136,36 @@ const MOBILE_SURFACE_GATES: ReadonlyArray<{
   route: string;
   primaryTestId: string;
   primaryLabel: string;
+  scenarioId: string;
 }> = [
   {
     route: '/journal',
     primaryTestId: TEST_IDS.NEW_ENTRY_PRIMARY,
     primaryLabel: 'Journal primary New Entry FAB',
+    scenarioId: '[GAT-03.01]',
   },
   {
     route: '/dashboards',
     primaryTestId: TEST_IDS.NEW_ENTRY_PRIMARY,
     primaryLabel: 'Dashboards primary New Entry FAB',
+    scenarioId: '[GAT-03.02]',
   },
   {
     route: '/notebooks',
     primaryTestId: TEST_IDS.NOTEBOOKS_CREATE_BUTTON,
     primaryLabel: 'Notebooks primary New Notebook FAB',
+    scenarioId: '[GAT-03.03]',
   },
   {
     route: '/efforts',
     primaryTestId: TEST_IDS.EFFORTS_CREATE_BTN,
     primaryLabel: 'Efforts primary New Effort FAB',
+    scenarioId: '[GAT-03.04]',
   },
 ];
 
-for (const { route, primaryTestId, primaryLabel } of MOBILE_SURFACE_GATES) {
-  test(`WCAG 2.1 A/AA & 44x44px primary header/dock touch targets at 375x812 on ${route}`, async ({
+for (const { route, primaryTestId, primaryLabel, scenarioId } of MOBILE_SURFACE_GATES) {
+  test(`${scenarioId} WCAG 2.1 A/AA & 44x44px primary header/dock touch targets at 375x812 on ${route}`, async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -186,7 +191,7 @@ for (const { route, primaryTestId, primaryLabel } of MOBILE_SURFACE_GATES) {
   });
 }
 
-test('Dashboard view (/dashboard/recovery-readiness) passes un-excluded WCAG 2.1 A/AA at 375x812', async ({
+test('[GAT-03.05] Dashboard view (/dashboard/recovery-readiness) passes un-excluded WCAG 2.1 A/AA at 375x812', async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -233,7 +238,7 @@ function filterDrawerMutedCaptionContrast(
     .filter((v): v is NonNullable<typeof v> => v !== null);
 }
 
-test('Mobile navigation & page-options drawers expose 44x44px rail/close/apply targets and WCAG 2.1 A/AA compliance at 375x812', async ({
+test('[GAT-03.06] Mobile navigation & page-options drawers expose 44x44px rail/close/apply targets and WCAG 2.1 A/AA compliance at 375x812', async ({
   page,
 }) => {
   const pageErrors: string[] = [];

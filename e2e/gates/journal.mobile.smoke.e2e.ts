@@ -14,8 +14,18 @@ import { waitForFeedReady } from '../helpers/feedReadiness';
 
 const ROUTES = ['/', '/journal', '/notebooks', '/efforts', '/dashboards', '/playground/hello-world'];
 
+// Stable ADR-0014 scenario IDs per route — QA parses these from JUnit output.
+const ROUTE_SCENARIO_IDS: Record<string, string> = {
+  '/': '[GAT-01.01]',
+  '/journal': '[GAT-01.02]',
+  '/notebooks': '[GAT-01.03]',
+  '/efforts': '[GAT-01.04]',
+  '/dashboards': '[GAT-01.05]',
+  '/playground/hello-world': '[GAT-01.06]',
+};
+
 for (const route of ROUTES) {
-  test(`no horizontal overflow at 375px on ${route}`, async ({ page }) => {
+  test(`${ROUTE_SCENARIO_IDS[route]} no horizontal overflow at 375px on ${route}`, async ({ page }) => {
     await page.goto(route, { waitUntil: 'domcontentloaded' });
 
     // Pre-paint boot (#999) ran before React mounted

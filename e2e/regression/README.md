@@ -1,7 +1,7 @@
 # QA Defect Regression Suite (`e2e/regression/`)
 
 One Playwright test file per **open** defect in the QA ledger
-(<https://qa.forest-adhara.ts.net/issues.html>), generated from the ledger
+(<https://pages.golos.casa/wod-wiki/qa/>), generated from the ledger
 snapshot of 2026-11-18 (`known-issues.json`, app commit `969de0d9e`):
 **41 open defects** — 1 critical, 7 high, 20 medium, 13 low.
 
@@ -18,13 +18,23 @@ snapshot of 2026-11-18 (`known-issues.json`, app commit `969de0d9e`):
   be deleted here.
 - The suite is deliberately **not** wired into the required PR checks and is
   separate from the `e2e/specs/` ↔ `e2e/live-app/` 1:1 gate
-  (`scripts/check-e2e-specs.ts`). Run it on demand:
+  (`scripts/check-e2e-specs.ts`). It is split across two runners:
 
-  ```bash
-  bun x playwright test --config playwright.regression.config.ts                       # local dev app
-  E2E_TARGET=preview bun x playwright test --config playwright.regression.config.ts    # local vite preview
-  E2E_APP_URL=https://wod.wiki bun x playwright test --config playwright.regression.config.ts
-  ```
+  - `bun run test:regression` — Vitest Tier 1 / 2a / 2b regressions
+    (`vitest.regression.config.ts`, `apps/playground/vitest.regression.config.ts`,
+    `apps/storybook/vitest.regression.config.ts`).
+  - `bun run test:regression:e2e` — Playwright Tier 3 regressions
+    (`playwright.regression.config.ts`); run on demand against any target:
+
+    ```bash
+    bun x playwright test --config playwright.regression.config.ts                       # local dev app
+    E2E_TARGET=preview bun x playwright test --config playwright.regression.config.ts    # local vite preview
+    E2E_APP_URL=https://wod.wiki bun x playwright test --config playwright.regression.config.ts
+    ```
+- **Graduation rule**: when a regression turns green, verify it, then
+  graduate it to the lowest appropriate tier per `AGENTS.md`, move/rewrite the
+  assertion into that tier's suite, and remove the `e2e/regression/ww-*.e2e.ts`
+  file (and its "Defect map" row) here.
 
 - Tests compose the shared `PlaygroundTestActor` fixture
   (`e2e/fixtures/playgroundActor.ts`) and seed the smallest world that
@@ -83,6 +93,9 @@ snapshot of 2026-11-18 (`known-issues.json`, app commit `969de0d9e`):
 
 When a nightly dogfood run resolves a defect, expect its test here to go
 green: verify, then graduate it to the lowest appropriate tier (Tier 1, Tier 2a,
-Tier 2b, or Tier 3 per `AGENTS.md`) and remove the regression file here. When a
-new defect opens, add one file per issue following the existing headers — assert
-the behavior that should hold, never the buggy behavior.
+Tier 2b, or Tier 3 per `AGENTS.md`) and remove the regression file here.
+Tier 1 / 2a / 2b regressions live in the Vitest regression suites
+(`bun run test:regression`); Tier 3 Playwright regressions live here and run
+via `bun run test:regression:e2e`. When a new defect opens, add one file per
+issue following the existing headers — assert the behavior that should hold,
+never the buggy behavior.

@@ -28,7 +28,7 @@ async function probeRoute(page: Page, path: string): Promise<void> {
 }
 
 test.describe(`App Smoketests — ${appBaseURL()}`, () => {
-  test('homepage loads and renders title', async ({ page }) => {
+  test('[SMK-01.01] homepage loads and renders title', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     // Check that we have the main app container
@@ -43,7 +43,7 @@ test.describe(`App Smoketests — ${appBaseURL()}`, () => {
     await page.screenshot({ path: 'e2e/screenshots/smoke-homepage.png', fullPage: false });
   });
 
-  test('can navigate to journal page', async ({ page }) => {
+  test('[SMK-01.02] can navigate to journal page', async ({ page }) => {
     // Navigate to today's journal entry
     const today = new Date().toISOString().split('T')[0];
     await page.goto(`/day/${today}`, { waitUntil: 'domcontentloaded' });
@@ -58,7 +58,7 @@ test.describe(`App Smoketests — ${appBaseURL()}`, () => {
     await page.screenshot({ path: 'e2e/screenshots/smoke-journal.png', fullPage: false });
   });
 
-  test('no console errors on homepage', async ({ page }) => {
+  test('[SMK-01.03] no console errors on homepage', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
 
@@ -82,32 +82,32 @@ test.describe(`App Smoketests — ${appBaseURL()}`, () => {
 
   // ── Deepening (#694): primary routes + a real workout start ───────────────
 
-  test('/efforts loads without critical page errors', async ({ page }) => {
+  test('[SMK-01.04] /efforts loads without critical page errors', async ({ page }) => {
     await probeRoute(page, '/efforts');
     await page.screenshot({ path: 'e2e/screenshots/smoke-efforts.png', fullPage: false });
   });
 
-  test('/feeds loads without critical page errors', async ({ page }) => {
+  test('[SMK-01.05] /feeds loads without critical page errors', async ({ page }) => {
     await probeRoute(page, '/feeds');
     await page.screenshot({ path: 'e2e/screenshots/smoke-feeds.png', fullPage: false });
   });
 
-  test('/page/guide-start loads without critical page errors', async ({ page }) => {
+  test('[SMK-01.06] /page/guide-start loads without critical page errors', async ({ page }) => {
     await probeRoute(page, '/page/guide-start');
     await page.screenshot({ path: 'e2e/screenshots/smoke-syntax-basics.png', fullPage: false });
   });
 
-  test('/dashboards loads without critical page errors', async ({ page }) => {
+  test('[SMK-01.07] /dashboards loads without critical page errors', async ({ page }) => {
     await probeRoute(page, '/dashboards');
     await page.screenshot({ path: 'e2e/screenshots/smoke-dashboards.png', fullPage: false });
   });
 
-  test('/notebooks loads without critical page errors', async ({ page }) => {
+  test('[SMK-01.08] /notebooks loads without critical page errors', async ({ page }) => {
     await probeRoute(page, '/notebooks');
     await page.screenshot({ path: 'e2e/screenshots/smoke-notebooks.png', fullPage: false });
   });
 
-  test('Fran collection workout starts and mounts the running controls', async ({ page }) => {
+  test('[SMK-01.09] Fran collection workout starts and mounts the running controls', async ({ page }) => {
     test.setTimeout(90_000); // production network + cold parse
     await page.addInitScript(() => {
       // Suppress the First-Note Wizard so it can't intercept the Play click.
@@ -142,7 +142,7 @@ test.describe(`App Smoketests — ${appBaseURL()}`, () => {
   // what makes a cold open render. Assert the render (not the HTTP status —
   // that's a Pages limitation, documented in #909).
 
-  test('/dashboards deep link cold-loads and renders (#909)', async ({ page }) => {
+  test('[SMK-01.10] /dashboards deep link cold-loads and renders (#909)', async ({ page }) => {
     const deepLink = '/dashboards?q=' + encodeURIComponent('sum:totalVolume{}');
     await page.goto(deepLink, { waitUntil: 'domcontentloaded' });
     await waitForFeedReady(page);
