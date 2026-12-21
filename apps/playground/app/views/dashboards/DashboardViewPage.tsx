@@ -710,7 +710,7 @@ export function DashboardViewPage() {
         </p>
         <button
           type="button"
-          onClick={() => navigate('/dashboard')}
+          onClick={() => navigate(dashboardsPath())}
           className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:opacity-90"
         >
           Back to explorer

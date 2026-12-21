@@ -187,6 +187,46 @@ function renderPage(slug = 'stale-board') {
   );
 }
 
+function renderMissingDashboardPage(slug = 'ghost-board') {
+  // Real store lookups, no dashboard source resolution: exercises the
+  // !sourceReady || !source "Dashboard not found" fallback.
+  return render(
+    <NuqsTestingAdapter>
+      <MemoryRouter initialEntries={[`/dashboard/${slug}`]} initialIndex={0}>
+        <NavProvider tree={[]}>
+          <Routes>
+            <Route path="/dashboard/:slug" element={<DashboardViewPage />} />
+            <Route path="/dashboards" element={<div data-testid="dashboards-landing" />} />
+            <Route path="/dashboard" element={<div data-testid="legacy-dashboard-route" />} />
+          </Routes>
+          <SecondaryNav />
+        </NavProvider>
+      </MemoryRouter>
+    </NuqsTestingAdapter>,
+  );
+}
+
+describe('DashboardViewPage missing dashboard (WW-292)', () => {
+  it('shows Dashboard not found and routes Back to explorer to /dashboards (never legacy /dashboard)', async () => {
+    // installSpies wires the resolving fake; a missing slug resolves to null.
+    const sourceModule = await import('../../hooks/useDashboards');
+    spyOn(sourceModule, 'useDashboardSource').mockImplementation((() => ({
+      source: null,
+      loading: false,
+    })) as never);
+
+    renderMissingDashboardPage();
+
+    const notFound = await screen.findByTestId('dashboard-not-found');
+    expect(within(notFound).getByText('Dashboard not found')).toBeTruthy();
+
+    fireEvent.click(within(notFound).getByRole('button', { name: 'Back to explorer' }));
+
+    await waitFor(() => expect(screen.getByTestId('dashboards-landing')).toBeTruthy());
+    expect(screen.queryByTestId('legacy-dashboard-route')).toBeNull();
+  });
+});
+
 describe('DashboardViewPage delete dashboard (late finding #7)', () => {
   it('deletes a user-owned vault dashboard after confirmation and lands on /dashboards', async () => {
     renderPage();

@@ -584,7 +584,9 @@ function SourceCard({ source, running, subscribing = false, disabled, syncAriaPr
               <span className="font-medium text-foreground" data-testid="feed-local-version">
                 {source.stored
                   ? `v${source.stored.version} · synced ${formatFeedVersion(source.stored.importedAt)}`
-                  : 'Not imported yet'}
+                  : source.indexed
+                    ? 'Online index synced'
+                    : 'Not imported yet'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-4">
