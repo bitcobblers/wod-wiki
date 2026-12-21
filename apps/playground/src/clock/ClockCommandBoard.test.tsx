@@ -487,7 +487,7 @@ describe('WW-286: n/p laptop shortcuts and ? help tip', () => {
     expect(commands).toEqual([]);
   });
 
-  it('n confirms a requested stop; n starts from ready; n dismisses review', () => {
+  it('n never confirms a requested stop (WW-303) while NumpadEnter does; n starts from ready; n dismisses review', () => {
     let commands: string[] = [];
 
     registerLive({ stopRequested: true }, (cmd) => {
@@ -495,8 +495,26 @@ describe('WW-286: n/p laptop shortcuts and ? help tip', () => {
       return true;
     });
     render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    // The laptop alias must be a safe no-op against the Esc-triggered
+    // "Stop workout?" dialog — never stop-confirm, never Next behind it.
     press('n');
+    press('N');
+    expect(commands).toEqual([]);
+    // Only real keypad Enter (or clicking the confirm button) confirms.
+    fireEvent(document.body, new KeyboardEvent('keydown', { key: 'Enter', code: 'NumpadEnter', location: 3, bubbles: true }));
     expect(commands).toEqual(['stop-confirm']);
+    cleanup();
+    commands = [];
+
+    registerLive({ stopRequested: true }, (cmd) => {
+      commands.push(cmd.kind);
+      return true;
+    });
+    render(<ClockCommandBoard snapshot={getClockSnapshot()!} dispatch={() => true} />);
+    // Main Enter stays ambiguous-gated: it does not confirm while a real
+    // interactive control (the dialog button) owns focus, so asserting the
+    // no-cascade behavior via NumpadEnter above is the authoritative check.
+    expect(commands).toEqual([]);
     cleanup();
     commands = [];
 

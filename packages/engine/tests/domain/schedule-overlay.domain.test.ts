@@ -88,6 +88,53 @@ describe('Domain — M:N Schedule, Session Overlay, Versioned Notes & Orphaned N
     expect(wedFind.notes.some((n) => n.id === note.id)).toBe(true);
   });
 
+  it('re-scheduling the same note onto the same date is idempotent (WW-302) while distinct slots still coexist', async () => {
+    harness = await DomainScenarioHarness.create();
+    const { note } = await harness.authorNote({
+      id: 'note-idempotent',
+      title: 'Fran',
+      rawContent: '# Fran\n\n```time\n21-15-9 Thrusters & Pull-ups\n```\n',
+      notebookIds: ['notebook/benchmarks'],
+    });
+
+    const first = await scheduleNoteOnDate(harness.storage, {
+      noteId: note.id,
+      date: '2026-11-23',
+      now: 10_000,
+    });
+    const second = await scheduleNoteOnDate(harness.storage, {
+      noteId: note.id,
+      date: '2026-11-23',
+      now: 20_000,
+    });
+
+    // Same note + date + (absent) slot reuses the existing row — no duplicate
+    expect(second.id).toBe(first.id);
+    expect(await listScheduleItemsForNote(harness.storage, note.id)).toHaveLength(1);
+    const byDate = await listScheduleItemsByDateRange(harness.storage, '2026-11-23', '2026-11-23');
+    expect(byDate).toHaveLength(1);
+
+    // An explicit slot (AM) is a distinct placement, per the V35 contract
+    const am = await scheduleNoteOnDate(harness.storage, {
+      noteId: note.id,
+      date: '2026-11-23',
+      slot: 'AM',
+      now: 30_000,
+    });
+    expect(am.id).not.toBe(first.id);
+    expect(await listScheduleItemsForNote(harness.storage, note.id)).toHaveLength(2);
+
+    // ...and re-requesting the AM slot reuses that row too
+    const amAgain = await scheduleNoteOnDate(harness.storage, {
+      noteId: note.id,
+      date: '2026-11-23',
+      slot: 'AM',
+      now: 40_000,
+    });
+    expect(amAgain.id).toBe(am.id);
+    expect(await listScheduleItemsForNote(harness.storage, note.id)).toHaveLength(2);
+  });
+
   it('snapshots immutable NoteRevision when editing a Session-bearing Note (Annotation 1)', async () => {
     harness = await DomainScenarioHarness.create();
     const savedV1 = await upsertNoteInStorage(harness.storage, {
