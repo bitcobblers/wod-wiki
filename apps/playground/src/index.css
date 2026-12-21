@@ -782,3 +782,21 @@
   padding: 0;
   border-radius: 0.625rem;
 }
+
+/* Host shell chrome offset: when an embedding host renders a sticky top bar
+   above <WodWikiApp>, setting data-host-chrome-top and --host-chrome-top on
+   the wrapper shifts sticky rails, page headers, and peek drawers below the
+   host bar while keeping standalone wod.wiki (attribute absent) unchanged. */
+[data-host-chrome-top] [data-shell-nav="desktop"] > div,
+[data-host-chrome-top] [data-testid="l3-inline-rail"] {
+  top: var(--host-chrome-top, 0px);
+  height: calc(100svh - var(--host-chrome-top, 0px));
+}
+[data-host-chrome-top] [data-page-sticky-boundary="true"],
+[data-host-chrome-top] [data-testid="peek-drawer-slot"],
+[data-host-chrome-top] [data-testid="peek-drawer-backdrop"] {
+  top: var(--host-chrome-top, 0px);
+}
+[data-host-chrome-top] .min-h-svh {
+  min-height: calc(100svh - var(--host-chrome-top, 0px));
+}
