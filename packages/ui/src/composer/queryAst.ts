@@ -256,13 +256,93 @@ export function editQueryClause(query: string, edited: QueryClause, value: strin
 }
 
 /**
+ * Identify whether a dashboard `$token` name represents a numeric target/goal
+ * (e.g. `goal`, `squatGoal`, `weeklyTarget`, `target`) rather than a WQL tag filter.
+ */
+export function isGoalTokenName(tokenName: string): boolean {
+  return /(?:goal|target)$/i.test(tokenName.trim());
+}
+
+/**
  * Bind a `$token` parameter into a WQL query expression via pure AST mutation
  * (replaces brittle regex brace surgery).
+ *
+ * Routing semantics:
+ * - `scope`  → spread `$scope` filter
+ * - `range`  → parameterized window (`last $range`)
+ * - `metric` → parameterized metric head (`sum:$metric{...}`) on aggregates/pipelines
+ * - `*Goal` / `*Target` → sink `goal:$token` if pipeline has a sink; otherwise no-op
+ *   on the WQL filter list (caller sets `QueryBlockObject.goal = { param: tokenName }`)
+ * - other    → tag filter `{<key>:$<name>}`
  */
 export function bindTokenParamIntoWql(query: string, tokenName: string): string {
   const trimmed = query.trim();
   const ast = parseQuery(trimmed);
   if (ast.error) return query;
+
+  // Goal / target tokens belong on widget goal metadata (or pipeline sink), never as a tag filter.
+  if (isGoalTokenName(tokenName)) {
+    if (isPipelineQuery(ast) && ast.sink) {
+      const nextFilters = [...ast.sink.filters];
+      const goalFilter: TagFilter = {
+        key: 'goal',
+        negate: false,
+        values: [{ value: `$${tokenName}`, wildcard: false, param: tokenName }],
+      };
+      const idx = nextFilters.findIndex((f) => f.key === 'goal' && !f.negate);
+      if (idx >= 0) nextFilters[idx] = goalFilter;
+      else nextFilters.push(goalFilter);
+      return serialize({
+        ...ast,
+        sink: { ...ast.sink, filters: nextFilters },
+      });
+    }
+    return query;
+  }
+
+  // Range token binds to the query time window (`last $range`), never `{range:$range}`.
+  if (tokenName === 'range') {
+    const paramWindow = { kind: 'param' as const, param: 'range' };
+    if (isPipelineQuery(ast)) {
+      if (ast.transforms.length > 0) {
+        const lastIdx = ast.transforms.length - 1;
+        return serialize({
+          ...ast,
+          transforms: ast.transforms.map((tr, idx) =>
+            idx === lastIdx ? { ...tr, window: paramWindow } : tr,
+          ),
+        });
+      }
+      if (ast.source.kind === 'query') {
+        return serialize({
+          ...ast,
+          source: {
+            kind: 'query',
+            query: { ...ast.source.query, window: paramWindow },
+          },
+        });
+      }
+      return query;
+    }
+    return serialize({ ...ast, window: paramWindow });
+  }
+
+  // Metric token binds to the aggregate metric head (`agg:$metric{}`), never `{metric:$metric}`.
+  if (tokenName === 'metric') {
+    if (ast.family === 'aggregate') {
+      return serialize({ ...ast, metric: '$metric', metricParam: 'metric' });
+    }
+    if (isPipelineQuery(ast) && ast.transforms.length > 0) {
+      const lastIdx = ast.transforms.length - 1;
+      return serialize({
+        ...ast,
+        transforms: ast.transforms.map((tr, idx) =>
+          idx === lastIdx ? { ...tr, metric: '$metric', metricParam: 'metric' } : tr,
+        ),
+      });
+    }
+    return query;
+  }
 
   const makeFilter = (): TagFilter =>
     tokenName === 'scope'

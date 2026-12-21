@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BarChart3, FileText, History, RotateCcw, Save, TriangleAlert } from 'lucide-react';
+import { BarChart3, FileText, History, RotateCcw, TriangleAlert } from 'lucide-react';
 import { isFindQuery, parseQuery } from '@bitcobblers/wod-wiki-engine';
 import { computeRowsRunSummary, type RowsRun } from '@bitcobblers/wod-wiki-wql';
 import {
@@ -48,7 +48,6 @@ import { resolveSessionProvenance } from '../lib/sessionProvenance';
 import { journalSchedule } from '../services/journalSchedule';
 import { storageService } from '@/services/storage';
 import { AddToDashboardSheet } from '../views/analytics/AddToDashboardSheet';
-import { QueryToDashboardDialog } from '../views/analytics/QueryToDashboardDialog';
 import { plainTextFallbackQuery } from '../views/stream/QueriableStreamView';
 import { StreamQueryBar } from '../views/stream/StreamQueryBar';
 import { useNav, type L3ActionItem } from '../nav/NavContext';
@@ -141,7 +140,6 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
   const [mobileViewMode, setMobileViewMode] = useState<'grid' | 'cards'>('grid');
   const [sourceDrawerOpen, setSourceDrawerOpen] = useState(false);
   const [dashboardSheetCtx, setDashboardSheetCtx] = useState<SessionActionContext | null>(null);
-  const [queryDialogOpen, setQueryDialogOpen] = useState(false);
 
   const [sheetSaving, setSheetSaving] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
@@ -327,8 +325,7 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
     [sessionActionCtx],
   );
 
-  // L3 Outline + Grouped Actions (Primary Promote to dashboard, Organize Add to
-  // dashboard, Share Source & History — stripped out of StickyPageHeader).
+  // L3 Outline + Grouped Actions (single primary Track on Dashboard action + Source & History).
   const { setL3Items, setL3Actions } = useNav();
   useEffect(() => {
     if (!baseRun) {
@@ -348,8 +345,8 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
       ...(baseRun
         ? [
             {
-              id: 'results-promote-dashboard',
-              label: 'Promote to dashboard',
+              id: 'results-track-dashboard',
+              label: 'Track on Dashboard',
               icon: BarChart3,
               testId: TEST_IDS.RESULTS_ADD_DASHBOARD_BTN,
               group: 'primary' as const,
@@ -357,14 +354,6 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
             },
           ]
         : []),
-      {
-        id: 'results-add-to-dashboard',
-        label: 'Add to dashboard',
-        icon: Save,
-        testId: TEST_IDS.SAVE_STREAM_QUERY,
-        group: 'organize' as const,
-        onRun: () => setQueryDialogOpen(true),
-      },
       {
         id: 'results-source-history',
         label: 'Source & History',
@@ -410,7 +399,6 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
       closeModals: () => {
         setSourceDrawerOpen(false);
         setDashboardSheetCtx(null);
-        setQueryDialogOpen(false);
       },
     });
   }, [
@@ -564,13 +552,6 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="flex flex-1 flex-col bg-card" data-testid={TEST_IDS.RESULTS_PAGE}>
-      <QueryToDashboardDialog
-        open={queryDialogOpen}
-        onOpenChange={setQueryDialogOpen}
-        initialQuery={query}
-        subsetQuery={!parsed.error && isFindQuery(parsed) ? query : null}
-      />
-
       <StickyPageHeader
         className="max-lg:hidden"
         parent={{ label: 'Sessions', to: sessionsPath() }}
@@ -618,7 +599,7 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
             <div className="flex-1 text-xs">
               <p className="font-bold">Query error</p>
-              <p className="mt-1 font-mono text-[11px] opacity-90">{queryError}</p>
+              <p className="mt-1 font-mono text-xs opacity-90">{queryError}</p>
             </div>
           </div>
         )}
@@ -753,7 +734,7 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
               className="min-h-11"
             >
               <BarChart3 className="size-3.5" aria-hidden="true" />
-              <span>Add to Dashboard</span>
+              <span>Track on Dashboard</span>
             </Button>
           </div>
         </div>

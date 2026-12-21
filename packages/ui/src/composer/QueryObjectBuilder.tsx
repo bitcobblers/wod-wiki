@@ -1,6 +1,6 @@
 /**
- * QueryObjectBuilder — Unified UI-driven, Markdown/YAML-backed query object
- * builder across `bar`, `inline`, and `studio` densities.
+ * QueryObjectBuilder — Unified Recipe-first progressive query object builder
+ * across `bar`, `inline`, and `studio` densities.
  *
  * Architectural boundary:
  *   - **WQL** (`query` / `series[].query`) owns search & data selection via
@@ -8,8 +8,28 @@
  *   - **YAML** (`QueryBlockObject`) owns presentation, titles, multi-series
  *     layers, formulas, goals, table columns, sorting, and grid spans via
  *     `parseQueryBlock` / `serializeQueryBlock`.
+ *
+ * Progressive Disclosure (Two-Tier Lens Composer):
+ *   1. **Simple Mode (default)** — Live Preview at the top, Quick Recipes (≤4),
+ *      compact "What to measure" sentence, Time Range & Scope (`Follow page` vs
+ *      `Override on this widget` `4w / 8w / 16w / All`), ONE filtered Chart style
+ *      picker, and an editable Title.
+ *   2. **Advanced disclosure** — One collapsed `<details>` ("Advanced (WQL,
+ *      Layers, Columns & Layout)") housing `WqlComposer` + YAML preview, token
+ *      chips, full chart-type selector, multi-series layers/formulas, table
+ *      columns/sort, grid span, coaching question, and goal parameters.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Activity,
+  BarChart3,
+  ChevronRight,
+  Hash,
+  LineChart as LineChartIcon,
+  List,
+  Table2,
+  Target,
+} from 'lucide-react';
 import {
   DASHBOARD_WIDGET_TYPES,
   isDashboardWidgetType,
@@ -25,11 +45,13 @@ import {
   substituteTokens,
   unknownTokensMessage,
   type AnyParsedQuery,
+  type PageSourceEntry,
   type ParsedAggregateQuery,
   type QueryBlockObject,
   type QuerySeriesSpec,
   type QuerySortSpec,
   type QueryViewKind,
+  type QueryWindow,
   type ScalarOrParam,
 } from '@bitcobblers/wod-wiki-wql';
 import type { QueryExecutor } from '../contracts/query';
@@ -40,7 +62,7 @@ import {
   outputsToRunResult,
   type WidgetRunResult,
 } from '../widgets/chartData';
-import { bindTokenParamIntoWql } from './queryAst';
+import { bindTokenParamIntoWql, isGoalTokenName } from './queryAst';
 import { GROUPBY_OPTIONS } from './queryClauses';
 import { WqlComposer } from './WqlComposer';
 
@@ -51,6 +73,14 @@ export interface QueryObjectValidationState {
   error?: string;
 }
 
+export interface WidgetRecipe {
+  id: string;
+  label: string;
+  description?: string;
+  /** Produce the next `QueryBlockObject` when this recipe chip is selected. */
+  apply: (current: QueryBlockObject) => QueryBlockObject;
+}
+
 export interface QueryObjectBuilderProps {
   value: QueryBlockObject;
   onChange: (next: QueryBlockObject) => void;
@@ -58,14 +88,26 @@ export interface QueryObjectBuilderProps {
   readOnly?: boolean;
   executor?: QueryExecutor;
   tokenValues?: Record<string, string>;
+  /** Contextual `@session` / `@block` / `@notebook` / `@note` datasets for faithful live preview. */
+  pageSources?: ReadonlyMap<string, PageSourceEntry>;
   preferredUnit?: string;
   rangeStart?: number;
   rangeEnd?: number;
   preferredChoices?: readonly string[];
-  /** Optional read-only dataset subset banner for studio mode (Explorer -> Dashboard). */
+  /** Optional contextual starter recipes (defaults to 4 coaching recipes; pass `[]` to hide). */
+  recipes?: readonly WidgetRecipe[];
+  /** Optional destination banner (e.g. "Adding to: Back Squat"). */
+  targetLabel?: string;
+  /** Optional read-only data source banner for studio mode (Explorer -> Dashboard). */
   subsetQuery?: string | null;
-  /** Optional destination slot rendered between dataset and query in studio mode. */
+  /** Optional destination slot rendered below live preview in studio mode. */
   destination?: ReactNode;
+  /** Optional override for whether the Advanced disclosure starts open. */
+  defaultAdvancedOpen?: boolean;
+  /** Optional override for whether the YAML preview inside Advanced starts visible. */
+  defaultShowYaml?: boolean;
+  /** Optional custom `data-testid` for the Advanced disclosure summary toggle. */
+  advancedToggleTestId?: string;
   onValidationChange?: (state: QueryObjectValidationState) => void;
   onSubmit?: (next: QueryBlockObject) => void;
   actionLabel?: string;
@@ -80,10 +122,49 @@ const SPAN_OPTIONS: readonly { label: string; span?: 1 | 2 | 4 | 'full' }[] = [
   { label: 'Full row', span: 'full' },
 ];
 
+const OVERRIDE_WINDOW_OPTIONS: readonly {
+  id: '4w' | '8w' | '16w' | 'all';
+  label: string;
+  window: QueryWindow | undefined;
+}[] = [
+  { id: '4w', label: '4w', window: { kind: 'relative', size: 4, unit: 'w' } },
+  { id: '8w', label: '8w', window: { kind: 'relative', size: 8, unit: 'w' } },
+  { id: '16w', label: '16w', window: { kind: 'relative', size: 16, unit: 'w' } },
+  { id: 'all', label: 'All', window: undefined },
+];
+
+interface ChartStyleOption {
+  id: QueryViewKind;
+  label: string;
+  icon: typeof LineChartIcon;
+}
+
+const AGGREGATE_CHART_STYLES: readonly ChartStyleOption[] = [
+  { id: 'timeseries', label: 'Trend Line', icon: LineChartIcon },
+  { id: 'bar', label: 'Bar', icon: BarChart3 },
+  { id: 'value', label: 'KPI', icon: Hash },
+  { id: 'goal-rings', label: 'Goal Ring', icon: Target },
+  { id: 'table', label: 'Table', icon: Table2 },
+];
+
+const FIND_CHART_STYLES: readonly ChartStyleOption[] = [
+  { id: 'table', label: 'Table', icon: Table2 },
+  { id: 'list', label: 'List', icon: List },
+];
+
+const SESSION_FIND_CHART_STYLES: readonly ChartStyleOption[] = [
+  { id: 'table', label: 'Table', icon: Table2 },
+  { id: 'list', label: 'List', icon: List },
+  { id: 'summary', label: 'Summary', icon: Activity },
+];
+
 const SENTENCE_METRICS = ['totalVolume', 'reps', 'tis', 'calc.e1rm', 'calc.readiness'];
 const SENTENCE_GROUPS = ['week', 'month', 'day', 'session', 'round', 'effort', 'equipment'];
 const BASELINE_PERIODS = [4, 12, 2] as const;
 const PREVIEW_DEBOUNCE_MS = 300;
+
+const SIMPLE_AGGREGATE_VIEWS = new Set<string>(AGGREGATE_CHART_STYLES.map((s) => s.id));
+const SIMPLE_FIND_VIEWS = new Set<string>(SESSION_FIND_CHART_STYLES.map((s) => s.id));
 
 // ── Pure QueryBlockObject AST Helpers ────────────────────────────────────────
 
@@ -134,6 +215,154 @@ function stripPipelineSink(ast: AnyParsedQuery): AnyParsedQuery {
   }
   return ast;
 }
+
+function extractWindowFromAst(ast: AnyParsedQuery): QueryWindow | undefined {
+  if (ast.error) return undefined;
+  if (isPipelineQuery(ast)) {
+    const lastTransformWindow = ast.transforms.at(-1)?.window;
+    if (lastTransformWindow) return lastTransformWindow;
+    return ast.source.kind === 'query' ? ast.source.query.window : undefined;
+  }
+  return ast.window;
+}
+
+function setWindowOnWql(raw: string, nextWindow: QueryWindow | undefined): string {
+  const ast = parseQuery(raw.trim());
+  if (ast.error) return raw;
+  if (isPipelineQuery(ast)) {
+    if (ast.transforms.length > 0) {
+      const lastIdx = ast.transforms.length - 1;
+      const nextTransforms = ast.transforms.map((tr, idx) =>
+        idx === lastIdx ? { ...tr, window: nextWindow } : tr,
+      );
+      const nextSource =
+        nextWindow === undefined && ast.source.kind === 'query' && ast.source.query.window
+          ? { kind: 'query' as const, query: { ...ast.source.query, window: undefined } }
+          : ast.source;
+      return serialize({ ...ast, source: nextSource, transforms: nextTransforms });
+    }
+    if (ast.source.kind === 'query') {
+      return serialize({
+        ...ast,
+        source: { kind: 'query', query: { ...ast.source.query, window: nextWindow } },
+      });
+    }
+    return raw;
+  }
+  return serialize({ ...ast, window: nextWindow });
+}
+
+/** Return the explicit window declared on a `QueryBlockObject` (YAML `window:` or primary WQL window). */
+export function getWidgetWindowOf(obj: QueryBlockObject): QueryWindow | undefined {
+  if (obj.window) return obj.window;
+  return extractWindowFromAst(parseQuery(primaryQueryOf(obj).trim()));
+}
+
+/**
+ * Write or clear the widget's explicit `window` clause cleanly across WQL/YAML.
+ * Passing `undefined` restores page-range inheritance (`Follow page`).
+ */
+export function setWidgetWindowOnObject(
+  obj: QueryBlockObject,
+  nextWindow: QueryWindow | undefined,
+): QueryBlockObject {
+  const clearedTop: QueryBlockObject = { ...obj, window: undefined };
+  if (clearedTop.series && clearedTop.series.length > 0) {
+    const nextSeries = clearedTop.series.map((s) =>
+      s.query ? { ...s, query: setWindowOnWql(s.query, nextWindow) } : s,
+    );
+    return { ...clearedTop, ...collapseIfSingleSeries(nextSeries) };
+  }
+  const currentWql = clearedTop.query ?? '';
+  if (!currentWql.trim()) return clearedTop;
+  return { ...clearedTop, query: setWindowOnWql(currentWql, nextWindow) };
+}
+
+function windowPresetIdOf(win: QueryWindow | undefined): '4w' | '8w' | '16w' | 'all' | 'custom' {
+  if (!win) return 'all';
+  if (win.kind === 'relative' && win.unit === 'w') {
+    if (win.size === 4) return '4w';
+    if (win.size === 8) return '8w';
+    if (win.size === 16) return '16w';
+  }
+  return 'custom';
+}
+
+function formatWindowShort(win: QueryWindow): string {
+  if (win.kind === 'relative') return `last ${win.size}${win.unit}`;
+  if (win.kind === 'param') return `last $${win.param}${win.unit ? ` ${win.unit}` : ''}`;
+  return win.end ? `${win.start} → ${win.end}` : `from ${win.start}`;
+}
+
+function buildRecipeQuery(baseWql: string, current: QueryBlockObject): string {
+  const curParsed = parseQuery(primaryQueryOf(current).trim());
+  if (!curParsed.error && !isPipelineQuery(curParsed)) {
+    const hasSpreadScope = curParsed.filters.some((f) => f.kind === 'spreadParam' && f.param === 'scope');
+    if (hasSpreadScope) {
+      return bindTokenParamIntoWql(baseWql, 'scope');
+    }
+  }
+  return baseWql;
+}
+
+export const DEFAULT_WIDGET_RECIPES: readonly WidgetRecipe[] = [
+  {
+    id: 'volume-over-time',
+    label: 'Volume Over Time',
+    description: 'Weekly tonnage trend',
+    apply: (current) => ({
+      ...current,
+      view: 'timeseries',
+      rawViewType: undefined,
+      title: 'Volume Over Time',
+      query: buildRecipeQuery('sum:totalVolume{} by {week}', current),
+      series: undefined,
+      window: undefined,
+    }),
+  },
+  {
+    id: 'pace-splits',
+    label: 'Pace & Splits',
+    description: 'Average split duration by week',
+    apply: (current) => ({
+      ...current,
+      view: 'timeseries',
+      rawViewType: undefined,
+      title: 'Pace & Splits',
+      query: buildRecipeQuery('avg:elapsed{} by {week}', current),
+      series: undefined,
+      window: undefined,
+    }),
+  },
+  {
+    id: 'pr-progression',
+    label: 'PR Progression',
+    description: 'Estimated 1RM peak over time',
+    apply: (current) => ({
+      ...current,
+      view: 'timeseries',
+      rawViewType: undefined,
+      title: 'PR Progression',
+      query: buildRecipeQuery('max:calc.e1rm{} by {week}', current),
+      series: undefined,
+      window: undefined,
+    }),
+  },
+  {
+    id: 'workout-consistency',
+    label: 'Workout Consistency',
+    description: 'Sessions completed per week',
+    apply: (current) => ({
+      ...current,
+      view: 'bar',
+      rawViewType: undefined,
+      title: 'Workout Consistency',
+      query: buildRecipeQuery('count:session{} by {week}', current),
+      series: undefined,
+      window: undefined,
+    }),
+  },
+];
 
 function mutateCalcAst(
   parsed: AnyParsedQuery,
@@ -246,6 +475,12 @@ export function promoteFindToChartObject(
 }
 
 export function bindTokenToQueryObject(obj: QueryBlockObject, tokenName: string): QueryBlockObject {
+  if (isGoalTokenName(tokenName)) {
+    return {
+      ...obj,
+      goal: { param: tokenName },
+    };
+  }
   if (obj.series && obj.series.length > 0) {
     return {
       ...obj,
@@ -344,7 +579,6 @@ function parseParamsField(
   const trimmed = text.trim();
   if (!trimmed) return { goal: undefined, targets: undefined, attributes: undefined };
   const tokens = trimmed.split(/\s+/).filter(Boolean);
-  // Key=value pairs (e.g. `goal=$squatGoal` or `targets="300 200"`)
   if (tokens.some((t) => t.includes('='))) {
     const extra: Record<string, string> = {};
     let goal: ScalarOrParam | undefined;
@@ -371,7 +605,6 @@ function parseParamsField(
       attributes: Object.keys(extra).length > 0 ? extra : undefined,
     };
   }
-  // Space-separated scalar/param targets (`300 200` or `$squatGoal`)
   const items = tokens
     .map(parseScalarOrParamInput)
     .filter((x): x is ScalarOrParam => x !== undefined);
@@ -413,6 +646,19 @@ function formatSortInput(sort: readonly QuerySortSpec[] | undefined): string {
   return sort.map((s) => `${s.col} ${s.dir}`).join(', ');
 }
 
+function hasAdvancedConfiguration(obj: QueryBlockObject, parsed: AnyParsedQuery): boolean {
+  if ((obj.series?.length ?? 0) > 1) return true;
+  if (obj.series?.some((s) => Boolean(s.formula || s.normalize || s.visible === false))) return true;
+  if ((obj.columns?.length ?? 0) > 0) return true;
+  if ((obj.sort?.length ?? 0) > 0) return true;
+  if (obj.goal !== undefined || (obj.targets?.length ?? 0) > 0) return true;
+  const view = obj.view || 'table';
+  if (isFindQuery(parsed)) {
+    return !SIMPLE_FIND_VIEWS.has(view);
+  }
+  return !SIMPLE_AGGREGATE_VIEWS.has(view);
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function QueryObjectBuilder({
@@ -422,12 +668,18 @@ export function QueryObjectBuilder({
   readOnly = false,
   executor,
   tokenValues,
+  pageSources,
   preferredUnit,
   rangeStart,
   rangeEnd,
   preferredChoices,
+  recipes,
+  targetLabel,
   subsetQuery,
   destination,
+  defaultAdvancedOpen,
+  defaultShowYaml = false,
+  advancedToggleTestId,
   onValidationChange,
   onSubmit,
   actionLabel,
@@ -457,21 +709,72 @@ export function QueryObjectBuilder({
   );
 
   const [composerValid, setComposerValid] = useState<boolean>(() => !parsedPrimary.error);
-  const [showYaml, setShowYaml] = useState(false);
-  const [columnsDraft, setColumnsDraft] = useState(() => (value.columns ?? []).join(', '));
-  const [sortDraft, setSortDraft] = useState(() => formatSortInput(value.sort));
-  const [paramsText, setParamsText] = useState(() => formatParamsField(value));
+  const [showYaml, setShowYaml] = useState(defaultShowYaml);
+
+  // Synced external draft fields — updates automatically when `value` mutates externally
+  // (e.g. clicking a Recipe chip or Goal $token chip) without disrupting active typing.
+  const canonicalCols = (value.columns ?? []).join(', ');
+  const canonicalSort = formatSortInput(value.sort);
+  const canonicalParams = formatParamsField(value);
+
+  const [columnsDraft, setColumnsDraft] = useState(() => canonicalCols);
+  const [sortDraft, setSortDraft] = useState(() => canonicalSort);
+  const [paramsText, setParamsText] = useState(() => canonicalParams);
+
+  const lastEmittedColsRef = useRef(canonicalCols);
+  const lastEmittedSortRef = useRef(canonicalSort);
+  const lastEmittedParamsRef = useRef(canonicalParams);
+
+  useEffect(() => {
+    if (canonicalCols !== lastEmittedColsRef.current) {
+      setColumnsDraft(canonicalCols);
+      lastEmittedColsRef.current = canonicalCols;
+    }
+  }, [canonicalCols]);
+
+  useEffect(() => {
+    if (canonicalSort !== lastEmittedSortRef.current) {
+      setSortDraft(canonicalSort);
+      lastEmittedSortRef.current = canonicalSort;
+    }
+  }, [canonicalSort]);
+
+  useEffect(() => {
+    if (canonicalParams !== lastEmittedParamsRef.current) {
+      setParamsText(canonicalParams);
+      lastEmittedParamsRef.current = canonicalParams;
+    }
+  }, [canonicalParams]);
+
+  // Progressive disclosure state: collapsed by default for simple add flows,
+  // auto-expanded when editing multi-series / formulas / custom columns / goals.
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(() =>
+    defaultAdvancedOpen ?? hasAdvancedConfiguration(value, effectiveParsed),
+  );
+
+  // Time Range & Scope override toggle (default: Follow page unless an explicit window exists).
+  const activeWindow = useMemo(() => getWidgetWindowOf(value), [value]);
+  const [overrideRangeOpen, setOverrideRangeOpen] = useState<boolean>(() => Boolean(activeWindow));
+
+  useEffect(() => {
+    if (activeWindow) {
+      setOverrideRangeOpen(true);
+    }
+  }, [activeWindow]);
 
   const draftError = value.error ?? (isMultiSeriesDoc ? parsedDoc.diagnostics[0] : parsedPrimary.error);
   const resolvedView: QueryViewKind = value.view || 'table';
+  const isFind = isFindQuery(effectiveParsed);
+  const isSessionFind = isFind && effectiveParsed.target === 'session';
+
   const viewCompatible =
     !draftError &&
     compiledDocText.trim() !== '' &&
-    (density !== 'studio' ||
-      (isFindQuery(effectiveParsed)
+    (density === 'bar' ||
+      (isFind
         ? resolvedView === 'table' ||
           resolvedView === 'list' ||
-          (resolvedView === 'summary' && effectiveParsed.target === 'session')
+          (resolvedView === 'summary' && isSessionFind)
         : resolvedView !== 'list'));
 
   const isValid = viewCompatible && (isMultiSeriesDoc || composerValid);
@@ -480,7 +783,8 @@ export function QueryObjectBuilder({
     onValidationChange?.({ valid: isValid, error: draftError });
   }, [isValid, draftError, onValidationChange]);
 
-  // ── Studio live preview ──────────────────────────────────────────────────
+  // ── Live preview (shared across studio and inline densities) ─────────────
+  const previewEnabled = density !== 'bar' && (density === 'studio' || Boolean(executor));
   const [preview, setPreview] = useState<
     | { status: 'idle' | 'loading' }
     | { status: 'ok'; result: WidgetRunResult }
@@ -499,7 +803,7 @@ export function QueryObjectBuilder({
   }, [value, tokenValues]);
 
   useEffect(() => {
-    if (density !== 'studio') return;
+    if (!previewEnabled) return;
     if (!viewCompatible || !executor) {
       setPreview((prev) => (prev.status === 'ok' ? prev : { status: 'idle' }));
       return;
@@ -518,7 +822,10 @@ export function QueryObjectBuilder({
     setPreview({ status: 'loading' });
     const timer = setTimeout(() => {
       const host = createExecutorDocumentHost(executor, { rangeStart, rangeEnd, preferredUnit });
-      const runner = new SharedQueryDocumentRunner(host);
+      const runner = new SharedQueryDocumentRunner(
+        host,
+        pageSources ? { pageSources, tokens: tokenValues } : tokenValues ? { tokens: tokenValues } : undefined,
+      );
       runner
         .run(substituted.query)
         .then((res) => {
@@ -526,7 +833,7 @@ export function QueryObjectBuilder({
           const out = res.outputs[0];
           const err = res.outputs.find((o) => o.error)?.error ?? res.diagnostics[0];
           if (!out || err) {
-            setPreview({ status: 'error', message: err ?? 'widget produced no output' });
+            setPreview({ status: 'error', message: err ?? 'Widget produced no output' });
             return;
           }
           setPreview({ status: 'ok', result: outputsToRunResult(effectiveParsed, res, derivedAttributes) });
@@ -538,7 +845,20 @@ export function QueryObjectBuilder({
         });
     }, PREVIEW_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [density, compiledDocText, value, viewCompatible, executor, rangeStart, rangeEnd, preferredUnit, tokenValues, effectiveParsed, derivedAttributes]);
+  }, [
+    previewEnabled,
+    compiledDocText,
+    value,
+    viewCompatible,
+    executor,
+    rangeStart,
+    rangeEnd,
+    preferredUnit,
+    tokenValues,
+    pageSources,
+    effectiveParsed,
+    derivedAttributes,
+  ]);
 
   const previewStale = !viewCompatible && preview.status === 'ok';
 
@@ -583,7 +903,7 @@ export function QueryObjectBuilder({
               onChange({ ...value, groupBy: nextGroupBy });
             }
           }}
-          className="min-h-9 rounded-lg border border-border bg-card px-2 text-xs font-mono text-foreground"
+          className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2 text-xs max-lg:text-base font-mono text-foreground"
         >
           <option value="">Group: auto</option>
           {GROUPBY_OPTIONS.map((opt) => (
@@ -593,7 +913,7 @@ export function QueryObjectBuilder({
           ))}
         </select>
         <select
-          aria-label="View"
+          aria-label="Chart style"
           data-testid="query-bar-view"
           value={resolvedView}
           onChange={(e) => {
@@ -602,7 +922,7 @@ export function QueryObjectBuilder({
               onChange({ ...value, view: nextView, rawViewType: undefined });
             }
           }}
-          className="min-h-9 rounded-lg border border-border bg-card px-2 text-xs font-mono text-foreground"
+          className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2 text-xs max-lg:text-base font-mono text-foreground"
         >
           {DASHBOARD_WIDGET_TYPES.map((t) => (
             <option key={t} value={t}>
@@ -614,148 +934,21 @@ export function QueryObjectBuilder({
     );
   }
 
-  // ── Inline density (Note ```query inspector / drawer) ────────────────────
-  if (density === 'inline') {
-    return (
-      <div data-testid="query-object-builder-inline" className={cn('space-y-4', className)}>
-        <WqlComposer
-          query={primaryWql}
-          onQueryChange={(nextWql) => onChange(setPrimaryQueryOnObject(value, nextWql))}
-          onValidationChange={(v) => setComposerValid(v.valid)}
-          execute={
-            executor
-              ? (ast) => (isFindQuery(ast) ? executor.runFind(ast) : executor.runQuery(ast.raw))
-              : undefined
-          }
-          showDiagnostics
-          preferredChoices={preferredChoices}
-        />
+  // ── Shared Progressive Lens Composer (`studio` & `inline`) ───────────────
+  const isInline = density === 'inline';
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-lg border border-border/70 bg-muted/20 p-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">View</span>
-            <select
-              aria-label="View"
-              data-testid="query-inline-view"
-              value={resolvedView}
-              disabled={readOnly}
-              onChange={(e) => {
-                const nextView = e.target.value;
-                if (isDashboardWidgetType(nextView)) {
-                  onChange({ ...value, view: nextView, rawViewType: undefined });
-                }
-              }}
-              className="rounded-md border border-border bg-card px-2 py-1.5 text-xs font-mono text-foreground"
-            >
-              {DASHBOARD_WIDGET_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Title</span>
-            <input
-              type="text"
-              data-testid="query-inline-title"
-              value={value.title ?? ''}
-              disabled={readOnly}
-              onChange={(e) => onChange({ ...value, title: e.target.value || undefined })}
-              placeholder="Optional block title"
-              className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Description</span>
-            <input
-              type="text"
-              data-testid="query-inline-description"
-              value={value.description ?? ''}
-              disabled={readOnly}
-              onChange={(e) => onChange({ ...value, description: e.target.value || undefined })}
-              placeholder="Optional subtitle / question"
-              className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-            />
-          </label>
+  const simpleChartStyles: readonly ChartStyleOption[] = isFind
+    ? isSessionFind
+      ? SESSION_FIND_CHART_STYLES
+      : FIND_CHART_STYLES
+    : AGGREGATE_CHART_STYLES;
 
-          {resolvedView === 'table' ? (
-            <>
-              <label className="flex flex-col gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Columns</span>
-                <input
-                  type="text"
-                  data-testid="query-inline-columns"
-                  value={columnsDraft}
-                  disabled={readOnly}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setColumnsDraft(next);
-                    const cols = next
-                      .split(',')
-                      .map((c) => c.trim())
-                      .filter(Boolean);
-                    onChange({ ...value, columns: cols.length > 0 ? cols : undefined });
-                  }}
-                  placeholder="Auto (e.g. effort, reps, calc.e1rm)"
-                  className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Sort</span>
-                <input
-                  type="text"
-                  data-testid="query-inline-sort"
-                  value={sortDraft}
-                  disabled={readOnly}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setSortDraft(next);
-                    onChange({ ...value, sort: parseSortInput(next) });
-                  }}
-                  placeholder="e.g. calc.e1rm desc"
-                  className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
-                />
-              </label>
-              <div className="flex items-end pb-1">
-                <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="query-inline-compare-pr"
-                    checked={value.comparePr !== false}
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      onChange({
-                        ...value,
-                        comparePr: e.target.checked ? undefined : false,
-                      })
-                    }
-                    className="rounded border-border"
-                  />
-                  <span>Highlight PRs</span>
-                </label>
-              </div>
-            </>
-          ) : (
-            <label className="flex flex-col gap-1 sm:col-span-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Goal / Targets</span>
-              <input
-                type="text"
-                data-testid="query-inline-goal"
-                value={formatScalarOrParam(value.goal)}
-                disabled={readOnly}
-                onChange={(e) => onChange({ ...value, goal: parseScalarOrParamInput(e.target.value) })}
-                placeholder="e.g. 150 or $squatGoal"
-                className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
-              />
-            </label>
-          )}
-        </div>
-      </div>
-    );
-  }
+  const validAdvancedViews: readonly string[] = isFind
+    ? isSessionFind
+      ? ['table', 'list', 'summary']
+      : ['table', 'list']
+    : DASHBOARD_WIDGET_TYPES.filter((t) => t !== 'list');
 
-  // ── Studio density (Dashboard Widget & Multi-Series Builder) ─────────────
   const sentenceMetric =
     parsedPrimary.family === 'aggregate'
       ? parsedPrimary.metric
@@ -784,6 +977,9 @@ export function QueryObjectBuilder({
   const baselineWeeks = baselineSeries ? Number(/^baseline_(\d+)w$/.exec(baselineSeries.id)?.[1]) : undefined;
   const compareActive = seriesList.some((s) => s.id === 'secondary');
 
+  const activeRecipes = recipes !== undefined ? recipes : isInline ? [] : DEFAULT_WIDGET_RECIPES;
+  const activeWindowPreset = windowPresetIdOf(activeWindow);
+
   const changeVisualization = (next: string) => {
     if (!isDashboardWidgetType(next)) return;
     let updated: QueryBlockObject = { ...value, view: next, rawViewType: undefined };
@@ -802,488 +998,787 @@ export function QueryObjectBuilder({
     onChange(setPrimaryQueryOnObject(value, serialize(mutated)));
   };
 
+  const handleFollowPage = () => {
+    setOverrideRangeOpen(false);
+    if (activeWindow) {
+      onChange(setWidgetWindowOnObject(value, undefined));
+    }
+  };
+
+  const handleEnableOverride = () => {
+    setOverrideRangeOpen(true);
+    if (!activeWindow) {
+      onChange(setWidgetWindowOnObject(value, { kind: 'relative', size: 8, unit: 'w' }));
+    }
+  };
+
+  const inheritedSummary = tokenValues?.scope
+    ? `Follows page range & filter (${tokenValues.scope})`
+    : 'Follows page time window & filter';
+
+  const advancedBadge =
+    seriesList.length > 1
+      ? `${seriesList.length} layers`
+      : value.columns?.length
+        ? `${value.columns.length} cols`
+        : value.goal !== undefined
+          ? `Goal ${formatScalarOrParam(value.goal)}`
+          : null;
+
   return (
-    <div data-testid="query-object-builder-studio" className={cn('flex flex-col gap-4', className)}>
+    <div
+      data-testid={isInline ? 'query-object-builder-inline' : 'query-object-builder-studio'}
+      className={cn('flex flex-col gap-4', className)}
+    >
+      {targetLabel && (
+        <div
+          data-testid="widget-composer-target"
+          className="inline-flex items-center gap-2 self-start rounded-full border border-border bg-secondary/60 px-3 py-1 text-xs font-medium text-secondary-foreground"
+        >
+          <span>{targetLabel}</span>
+        </div>
+      )}
+
+      {/* 1. Live Preview at top */}
+      {previewEnabled && (
+        <section aria-label="Live preview">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+              Live Preview
+            </span>
+            {previewStale && (
+              <span
+                data-testid="widget-preview-stale"
+                className="text-xs font-medium text-warning"
+              >
+                Stale — showing the last valid query
+              </span>
+            )}
+          </div>
+          <div className="h-52 overflow-hidden rounded-xl border border-border bg-background/60 p-3 tabular-nums">
+            {preview.status === 'idle' &&
+              (viewCompatible ? (
+                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                  {executor ? 'Preview updates as you compose…' : 'Preview unavailable in offline mode.'}
+                </div>
+              ) : (
+                <div className="flex h-full items-center justify-center px-4 text-center font-mono text-xs text-destructive">
+                  {draftError
+                    ? draftError
+                    : isFind
+                      ? 'Content queries return records — choose Table, List, or Summary.'
+                      : 'Compose a metric query to preview.'}
+                </div>
+              ))}
+            {preview.status === 'loading' && (
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                Running preview…
+              </div>
+            )}
+            {preview.status === 'blocked' && (
+              <div className="flex h-full items-center justify-center px-4 text-center font-mono text-xs text-destructive">
+                {preview.message}
+              </div>
+            )}
+            {preview.status === 'error' && (
+              <div className="flex h-full items-center justify-center px-4 text-center font-mono text-xs text-destructive">
+                {preview.message}
+              </div>
+            )}
+            {preview.status === 'ok' && (
+              <WidgetChart
+                type={resolvedView}
+                result={preview.result}
+                label={value.title?.trim() || undefined}
+                unit={preferredUnit}
+                attributes={derivedAttributes}
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Optional destination picker (e.g. Explorer -> Dashboard) */}
+      {destination}
+
+      {/* Optional read-only data source banner */}
       {subsetQuery !== undefined && (
         <section>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
-            Dataset — the subset
+          <div className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground">
+            Data source
           </div>
           {subsetQuery ? (
             <code
-              className="block rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground break-all"
+              className="block break-all rounded-lg border border-border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground"
               data-testid="widget-composer-subset"
             >
               {subsetQuery}
             </code>
           ) : (
             <p className="text-xs text-muted-foreground" data-testid="widget-composer-subset">
-              No subset — the calculation runs over the whole store.
+              All recorded workouts across your vault.
             </p>
           )}
         </section>
       )}
 
-      {destination}
-
-      <section>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Query &amp; Filter Manipulation
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {!readOnly && tokenValues && Object.keys(tokenValues).length > 0 && (
-              <div className="flex flex-wrap items-center gap-1" data-testid="widget-composer-token-chips">
-                {Object.keys(tokenValues).map((tok) => (
-                  <button
-                    key={tok}
-                    type="button"
-                    onClick={() => onChange(bindTokenToQueryObject(value, tok))}
-                    className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary hover:bg-primary/20 transition-colors"
-                    title={`Bind $${tok} token into query`}
-                  >
-                    +${tok}
-                  </button>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              data-testid="query-builder-yaml-toggle"
-              aria-pressed={showYaml}
-              onClick={() => setShowYaml((v) => !v)}
-              className="rounded border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
-            >
-              {showYaml ? 'Hide YAML' : 'YAML'}
-            </button>
+      {/* 2. Simple Mode — Quick Recipes (≤4 choices) */}
+      {!readOnly && activeRecipes.length > 0 && (
+        <section>
+          <div className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground">
+            Quick recipes
           </div>
-        </div>
-
-        {readOnly ? (
-          <code
-            className="block rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground break-all whitespace-pre-wrap"
-            data-testid="widget-composer-query"
+          <div
+            className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+            role="group"
+            aria-label="Quick recipes"
+            data-testid="widget-composer-recipes"
           >
-            {compiledDocText}
-          </code>
-        ) : (
-          <WqlComposer
-            query={primaryWql}
-            onQueryChange={(nextWql) => onChange(setPrimaryQueryOnObject(value, nextWql))}
-            onValidationChange={(v) => setComposerValid(v.valid)}
-            showDiagnostics
-            preferredChoices={preferredChoices}
-            {...(executor ? { execute: (ast) => executor.runQuery(ast.raw, { rangeStart, rangeEnd, preferredUnit }) } : {})}
-          />
-        )}
+            {activeRecipes.slice(0, 4).map((recipe) => {
+              const active = value.title === recipe.label;
+              return (
+                <button
+                  key={recipe.id}
+                  type="button"
+                  data-testid={`widget-recipe-${recipe.id}`}
+                  aria-pressed={active}
+                  title={recipe.description}
+                  onClick={() => onChange(recipe.apply(value))}
+                  className={cn(
+                    'min-h-11 lg:min-h-9 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors',
+                    active
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-card text-foreground hover:bg-muted/70',
+                  )}
+                >
+                  <span className="block truncate">{recipe.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-        {!readOnly && seriesList.length > 0 && (
-          <div className="mt-2 space-y-1.5 rounded-lg border border-border/70 bg-muted/20 p-2.5" data-testid="query-builder-series-list">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Series Layers ({seriesList.length})
-              </span>
-              <div className="flex items-center gap-1">
+      {/* 3. Simple Mode — What to measure */}
+      {!readOnly && (
+        <section>
+          <div className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground">
+            What to measure
+          </div>
+          <div
+            data-testid="widget-sentence-bar"
+            className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-xs"
+          >
+            {isFind ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                <span className="text-xs text-muted-foreground">
+                  Showing matching records — switch to a metric chart anytime.
+                </span>
                 <button
                   type="button"
-                  data-testid="query-builder-add-formula"
-                  onClick={() => {
-                    const nextId = `formula_${seriesList.length + 1}`;
-                    const refId = seriesList[0]?.id ?? 'primary';
-                    onChange({
-                      ...value,
-                      query: undefined,
-                      series: [...seriesList, { id: nextId, formula: `${refId} * 1` }],
-                    });
-                  }}
-                  className="rounded border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground"
+                  data-testid="widget-promote-to-chart"
+                  onClick={() => onChange(promoteFindToChartObject(value, 'totalVolume'))}
+                  className="min-h-11 lg:min-h-9 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
                 >
-                  + Formula
+                  Promote list to chart →
                 </button>
               </div>
-            </div>
-            {seriesList.map((layer, index) => (
-              <div
-                key={layer.id}
-                className="flex flex-wrap items-center gap-1.5 rounded-md border border-border/60 bg-card px-2 py-1 text-xs"
-              >
-                <span className="font-mono font-semibold text-primary">{layer.id}</span>
-                <input
-                  type="text"
-                  aria-label={`Expression for ${layer.id}`}
-                  value={layer.formula ?? layer.query ?? ''}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    const updated = seriesList.map((s, i) =>
-                      i === index
-                        ? layer.formula !== undefined
-                          ? { ...s, formula: nextVal }
-                          : { ...s, query: nextVal }
-                        : s,
-                    );
-                    onChange({ ...value, query: undefined, series: updated });
-                  }}
-                  className="min-w-0 flex-1 rounded border border-border/60 bg-background px-2 py-0.5 font-mono text-xs text-foreground"
-                />
-                {seriesList.length > 1 && (
-                  <button
-                    type="button"
-                    aria-label={`Remove series ${layer.id}`}
-                    onClick={() => onChange(removeSeriesLayer(value, layer.id))}
-                    className="rounded px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
+            ) : (
+              <>
+                <span className="font-medium text-muted-foreground">Plot</span>
+                <select
+                  aria-label="Metric to plot"
+                  data-testid="widget-sentence-metric"
+                  value={sentenceMetric ?? ''}
+                  disabled={!sentenceMetric}
+                  onChange={(e) => changeCalculation({ metric: e.target.value })}
+                  className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2.5 py-1 text-xs max-lg:text-base font-medium text-foreground"
+                >
+                  {!sentenceMetric && <option value="">Custom query</option>}
+                  {metricOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-muted-foreground">by</span>
+                <select
+                  aria-label="Group by"
+                  data-testid="widget-sentence-group"
+                  value={sentenceGroup ?? 'week'}
+                  disabled={!sentenceMetric}
+                  onChange={(e) => changeCalculation({ group: e.target.value })}
+                  className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2.5 py-1 text-xs max-lg:text-base font-medium text-foreground"
+                >
+                  {groupOptions.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
           </div>
-        )}
+        </section>
+      )}
 
-        {!readOnly && compiledDocText.trim() !== '' && (
-          <code
-            className="mt-1.5 block rounded-md border border-primary/30 bg-primary/[0.04] px-3 py-2 font-mono text-xs text-foreground break-all whitespace-pre-wrap"
-            data-testid="widget-composer-wql"
-          >
-            {compiledDocText.trim()}
-          </code>
-        )}
-
-        {showYaml && (
-          <pre
-            data-testid="query-builder-yaml-preview"
-            className="mt-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground overflow-x-auto"
-          >
-            {yamlText}
-          </pre>
-        )}
-
-        {!readOnly && (
-          <div className="mt-3 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Visualization
-              </span>
-              <select
-                value={resolvedView}
-                onChange={(e) => changeVisualization(e.target.value)}
-                data-testid="widget-composer-type"
-                aria-label="Visualization"
-                className="rounded-md border border-border bg-card px-2 py-1 text-xs font-mono text-foreground focus:outline-none focus:border-primary"
+      {/* 4. Simple Mode — Time Range & Scope */}
+      {!readOnly && (
+        <section data-testid="widget-range-scope">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+              Time range &amp; scope
+            </span>
+            {activeWindow && (
+              <span
+                data-testid="widget-range-locked-badge"
+                className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-xs text-secondary-foreground"
               >
-                {DASHBOARD_WIDGET_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                Locked: {formatWindowShort(activeWindow)}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
+            <div
+              className="inline-flex w-full sm:w-auto rounded-lg border border-border bg-muted/30 p-1"
+              role="group"
+              aria-label="Time range inheritance"
+            >
+              <button
+                type="button"
+                data-testid="widget-range-follow"
+                aria-pressed={!overrideRangeOpen}
+                onClick={handleFollowPage}
+                className={cn(
+                  'min-h-11 lg:min-h-8 flex-1 sm:flex-initial rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                  !overrideRangeOpen
+                    ? 'bg-card text-foreground shadow-2xs border border-border'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Follow page
+              </button>
+              <button
+                type="button"
+                data-testid="widget-range-override"
+                aria-pressed={overrideRangeOpen}
+                onClick={handleEnableOverride}
+                className={cn(
+                  'min-h-11 lg:min-h-8 flex-1 sm:flex-initial rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                  overrideRangeOpen
+                    ? 'bg-card text-foreground shadow-2xs border border-border'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Override on this widget
+              </button>
             </div>
-            <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Visualization picker">
-              {DASHBOARD_WIDGET_TYPES.map((t) => {
-                const active = resolvedView === t;
+
+            {!overrideRangeOpen ? (
+              <p className="text-xs text-muted-foreground">{inheritedSummary}</p>
+            ) : (
+              <div
+                className="inline-flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Widget fixed time window"
+                data-testid="widget-range-window-picker"
+              >
+                {OVERRIDE_WINDOW_OPTIONS.map((opt) => {
+                  const active = activeWindowPreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`widget-window-${opt.id}`}
+                      aria-pressed={active}
+                      onClick={() => onChange(setWidgetWindowOnObject(value, opt.window))}
+                      className={cn(
+                        'min-h-11 lg:min-h-8 rounded-lg border px-3 py-1 text-xs font-medium tabular-nums transition-colors',
+                        active
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 5. Simple Mode — ONE clean filtered Chart style picker + Title */}
+      {!readOnly ? (
+        <section className="grid grid-cols-1 gap-3">
+          <div>
+            <div className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground">
+              Chart style
+            </div>
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Chart style"
+              data-testid="widget-chart-style-picker"
+            >
+              {simpleChartStyles.map((style) => {
+                const Icon = style.icon;
+                const active = resolvedView === style.id;
                 return (
                   <button
-                    key={t}
+                    key={style.id}
                     type="button"
+                    data-testid={`widget-style-${style.id}`}
                     aria-pressed={active}
-                    onClick={() => changeVisualization(t)}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold truncate transition-colors ${
+                    onClick={() => changeVisualization(style.id)}
+                    className={cn(
+                      'inline-flex min-h-11 lg:min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
                       active
                         ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
+                        : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+                    )}
                   >
-                    {t}
+                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{style.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
-        )}
-      </section>
 
-      {!readOnly && (
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-semibold tracking-wide text-muted-foreground">
               Title
             </span>
             <input
               type="text"
               value={value.title ?? ''}
               onChange={(e) => onChange({ ...value, title: e.target.value || undefined })}
-              placeholder="Weekly volume"
-              data-testid="widget-composer-title"
-              className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-primary"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Coaching question <span className="normal-case font-normal">(optional)</span>
-            </span>
-            <input
-              type="text"
-              value={value.description ?? ''}
-              onChange={(e) => onChange({ ...value, description: e.target.value || undefined })}
-              placeholder="How much work per week?"
-              data-testid="widget-composer-question"
-              className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-primary"
-            />
-          </label>
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Size
-            </span>
-            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 self-start">
-              {SPAN_OPTIONS.map((option) => {
-                const active = option.span === value.span;
-                return (
-                  <button
-                    key={option.label}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onChange({ ...value, span: option.span })}
-                    className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
-                      active
-                        ? 'bg-primary text-primary-foreground font-medium'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <label className="flex flex-col gap-1 sm:col-span-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Parameters <span className="normal-case font-normal">(goal / targets, e.g. 300 200 or goal=$squatGoal)</span>
-            </span>
-            <input
-              type="text"
-              value={paramsText}
-              onChange={(e) => {
-                const next = e.target.value;
-                setParamsText(next);
-                onChange({ ...value, ...parseParamsField(next) });
-              }}
-              placeholder="300 200"
-              data-testid="widget-composer-params"
-              className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-mono text-foreground focus:outline-none focus:border-primary"
+              placeholder={isInline ? 'Optional block title' : 'Weekly volume'}
+              data-testid={isInline ? 'query-inline-title' : 'widget-composer-title'}
+              className="min-h-11 lg:min-h-10 rounded-lg border border-field-border bg-card px-3 py-1.5 text-sm max-lg:text-base text-foreground placeholder:text-field-placeholder focus:outline-none focus:border-primary"
             />
           </label>
         </section>
-      )}
-
-      {readOnly && (
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-muted-foreground">
+      ) : (
+        <section className="grid grid-cols-1 gap-3 text-xs text-muted-foreground sm:grid-cols-2">
           <div>
-            <span className="font-bold uppercase tracking-wider text-[10px]">Title</span>
-            <div className="text-foreground">{value.title || '—'}</div>
+            <span className="font-semibold text-muted-foreground">Title</span>
+            <div className="mt-0.5 text-sm text-foreground">{value.title || '—'}</div>
           </div>
           <div>
-            <span className="font-bold uppercase tracking-wider text-[10px]">Question</span>
-            <div className="text-foreground">{value.description || '—'}</div>
+            <span className="font-semibold text-muted-foreground">Coaching question</span>
+            <div className="mt-0.5 text-sm text-foreground">{value.description || '—'}</div>
           </div>
           <div>
-            <span className="font-bold uppercase tracking-wider text-[10px]">Type</span>
-            <div className="font-mono text-foreground">{resolvedView}</div>
+            <span className="font-semibold text-muted-foreground">Chart style</span>
+            <div className="mt-0.5 font-mono text-foreground">{resolvedView}</div>
           </div>
           <div>
-            <span className="font-bold uppercase tracking-wider text-[10px]">Size</span>
-            <div className="font-mono text-foreground">
-              {value.span === 'full' ? 'full row' : value.span ? `${value.span} cols` : 'default'}
+            <span className="font-semibold text-muted-foreground">Width</span>
+            <div className="mt-0.5 font-mono text-foreground">
+              {value.span === 'full' ? 'Full row' : value.span ? `${value.span} cols` : 'Auto'}
             </div>
           </div>
-        </section>
-      )}
-
-      {!readOnly && (
-        <div
-          data-testid="widget-sentence-bar"
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs"
-        >
-          {isFindQuery(effectiveParsed) ? (
-            <button
-              type="button"
-              data-testid="widget-promote-to-chart"
-              onClick={() => onChange(promoteFindToChartObject(value, 'totalVolume'))}
-              className="rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1.5 font-semibold text-primary hover:bg-primary/20"
+          <div className="sm:col-span-2">
+            <span className="font-semibold text-muted-foreground">Query</span>
+            <code
+              className="mt-1 block break-all whitespace-pre-wrap rounded-lg border border-border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground"
+              data-testid="widget-composer-query"
             >
-              Promote list to chart →
-            </button>
-          ) : (
-            <>
-              <span className="font-medium text-muted-foreground">Plot</span>
-              <select
-                aria-label="Coaching metric"
-                data-testid="widget-sentence-metric"
-                value={sentenceMetric ?? ''}
-                disabled={!sentenceMetric}
-                onChange={(e) => changeCalculation({ metric: e.target.value })}
-                className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
-              >
-                {!sentenceMetric && <option value="">No metric</option>}
-                {metricOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <span className="text-muted-foreground">by</span>
-              <select
-                aria-label="Group by"
-                data-testid="widget-sentence-group"
-                value={sentenceGroup ?? 'week'}
-                disabled={!sentenceMetric}
-                onChange={(e) => changeCalculation({ group: e.target.value })}
-                className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
-              >
-                {groupOptions.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-              <span className="text-muted-foreground">as</span>
-              <select
-                aria-label="Chart type"
-                data-testid="widget-sentence-chart"
-                value={resolvedView}
-                onChange={(e) => changeVisualization(e.target.value)}
-                className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
-              >
-                {DASHBOARD_WIDGET_TYPES.filter((wt) => wt !== 'list' && wt !== 'table' && wt !== 'summary').map((wt) => (
-                  <option key={wt} value={wt}>
-                    {wt}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-        </div>
+              {compiledDocText}
+            </code>
+          </div>
+        </section>
       )}
 
-      <section>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center gap-2">
-          Preview
-          {previewStale && (
-            <span data-testid="widget-preview-stale" className="font-medium normal-case tracking-normal text-amber-600">
-              stale — showing the last valid query
+      {/* 6. ONE Progressive Disclosure: Advanced (WQL, Layers, Columns & Layout) */}
+      {!readOnly && (
+        <details
+          open={advancedOpen}
+          onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}
+          className="group rounded-xl border border-border bg-muted/20"
+          data-testid="query-builder-advanced"
+        >
+          <summary
+            data-testid={advancedToggleTestId ?? 'query-builder-advanced-toggle'}
+            className="flex min-h-11 lg:min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-foreground select-none hover:bg-muted/40 rounded-xl"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+                aria-hidden="true"
+              />
+              <span>Advanced (WQL, Layers, Columns &amp; Layout)</span>
             </span>
-          )}
-        </div>
-        <div className="rounded-lg border border-border bg-background/50 p-3 h-56 overflow-hidden">
-          {preview.status === 'idle' &&
-            (viewCompatible ? (
-              <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                Preview runs as you compose…
+            {advancedBadge && (
+              <span className="rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                {advancedBadge}
+              </span>
+            )}
+          </summary>
+
+          <div className="space-y-4 border-t border-border/70 p-3">
+            {/* WQL Composer + Token Chips + YAML Toggle */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted-foreground">WQL query</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {tokenValues && Object.keys(tokenValues).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1" data-testid="widget-composer-token-chips">
+                      {Object.keys(tokenValues).map((tok) => (
+                        <button
+                          key={tok}
+                          type="button"
+                          onClick={() => onChange(bindTokenToQueryObject(value, tok))}
+                          className="min-h-8 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                          title={
+                            isGoalTokenName(tok)
+                              ? `Set widget goal to $${tok}`
+                              : `Bind $${tok} token into query`
+                          }
+                        >
+                          +${tok}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="query-builder-yaml-toggle"
+                    aria-pressed={showYaml}
+                    onClick={() => setShowYaml((v) => !v)}
+                    className="min-h-8 rounded-md border border-border bg-card px-2.5 py-0.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    {showYaml ? 'Hide YAML' : 'YAML'}
+                  </button>
+                </div>
               </div>
-            ) : (
-              <div className="h-full flex items-center justify-center text-xs text-destructive font-mono px-4 text-center">
-                {draftError
-                  ? draftError
-                  : isFindQuery(effectiveParsed)
-                    ? 'find: queries return things — use a table, list, or summary widget instead'
-                    : 'Compose a calculation to preview.'}
+
+              <WqlComposer
+                query={primaryWql}
+                onQueryChange={(nextWql) => onChange(setPrimaryQueryOnObject(value, nextWql))}
+                onValidationChange={(v) => setComposerValid(v.valid)}
+                showDiagnostics
+                preferredChoices={preferredChoices}
+                {...(executor
+                  ? {
+                      execute: (ast) =>
+                        isFindQuery(ast)
+                          ? executor.runFind(ast)
+                          : executor.runQuery(ast.raw, { rangeStart, rangeEnd, preferredUnit }),
+                    }
+                  : {})}
+              />
+
+              {compiledDocText.trim() !== '' && (
+                <code
+                  className="block break-all whitespace-pre-wrap rounded-lg border border-primary/30 bg-primary/[0.04] px-3 py-2 font-mono text-xs text-foreground"
+                  data-testid="widget-composer-wql"
+                >
+                  {compiledDocText.trim()}
+                </code>
+              )}
+
+              {showYaml && (
+                <pre
+                  data-testid="query-builder-yaml-preview"
+                  className="overflow-x-auto rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs text-foreground"
+                >
+                  {yamlText}
+                </pre>
+              )}
+            </div>
+
+            {/* Multi-series layers & quick layer chips (aggregate queries) */}
+            {!isFind && (
+              <div className="space-y-2">
+                <div data-testid="widget-legend-bar" className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-xs font-semibold text-muted-foreground">
+                    Layers
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-testid="legend-chip-goal"
+                      aria-pressed={goalActive}
+                      onClick={() => onChange(toggleGoalLayer(value))}
+                      className="min-h-9 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    >
+                      {goalActive ? 'Goal 150' : '+ Target Goal'}
+                    </button>
+                    {goalActive && (
+                      <button
+                        type="button"
+                        aria-label="Remove goal"
+                        onClick={() => onChange(toggleGoalLayer(value))}
+                        className="min-h-8 min-w-8 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-testid="legend-chip-baseline"
+                      aria-pressed={Boolean(baselineSeries)}
+                      onClick={() => onChange(cycleBaselineLayer(value))}
+                      className="min-h-9 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    >
+                      {baselineWeeks ? `${baselineWeeks}w rolling avg` : '+ 4w Baseline'}
+                    </button>
+                    {baselineSeries && (
+                      <button
+                        type="button"
+                        aria-label="Remove baseline"
+                        onClick={() => onChange(removeSeriesLayer(value, baselineSeries.id))}
+                        className="min-h-8 min-w-8 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-testid="legend-chip-compare"
+                      aria-pressed={compareActive}
+                      onClick={() => onChange(toggleCompareLayer(value))}
+                      className="min-h-9 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    >
+                      {compareActive ? 'Compare series' : '+ Compare Series'}
+                    </button>
+                    {compareActive && (
+                      <button
+                        type="button"
+                        aria-label="Remove comparison"
+                        onClick={() => onChange(toggleCompareLayer(value))}
+                        className="min-h-8 min-w-8 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                </div>
+
+                {seriesList.length > 0 && (
+                  <div
+                    className="space-y-1.5 rounded-lg border border-border/70 bg-card/60 p-2.5"
+                    data-testid="query-builder-series-list"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        Series Layers ({seriesList.length})
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="query-builder-add-formula"
+                        onClick={() => {
+                          const nextId = `formula_${seriesList.length + 1}`;
+                          const refId = seriesList[0]?.id ?? 'primary';
+                          onChange({
+                            ...value,
+                            query: undefined,
+                            series: [...seriesList, { id: nextId, formula: `${refId} * 1` }],
+                          });
+                        }}
+                        className="min-h-8 rounded-md border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        + Formula
+                      </button>
+                    </div>
+                    {seriesList.map((layer, index) => (
+                      <div
+                        key={layer.id}
+                        className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 bg-card px-2 py-1.5 text-xs"
+                      >
+                        <span className="font-mono font-semibold text-primary">{layer.id}</span>
+                        <input
+                          type="text"
+                          aria-label={`Expression for ${layer.id}`}
+                          value={layer.formula ?? layer.query ?? ''}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            const updated = seriesList.map((s, i) =>
+                              i === index
+                                ? layer.formula !== undefined
+                                  ? { ...s, formula: nextVal }
+                                  : { ...s, query: nextVal }
+                                : s,
+                            );
+                            onChange({ ...value, query: undefined, series: updated });
+                          }}
+                          className="min-w-0 flex-1 rounded border border-field-border bg-background px-2 py-1 font-mono text-xs max-lg:text-base text-foreground"
+                        />
+                        {seriesList.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove series ${layer.id}`}
+                            onClick={() => onChange(removeSeriesLayer(value, layer.id))}
+                            className="min-h-8 min-w-8 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            ))}
-          {preview.status === 'loading' && (
-            <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-              Running preview…
-            </div>
-          )}
-          {preview.status === 'blocked' && (
-            <div className="h-full flex items-center justify-center text-xs text-destructive font-mono px-4 text-center">
-              {preview.message}
-            </div>
-          )}
-          {preview.status === 'error' && (
-            <div className="h-full flex items-center justify-center text-xs text-destructive font-mono px-4 text-center">
-              {preview.message}
-            </div>
-          )}
-          {preview.status === 'ok' && (
-            <WidgetChart
-              type={resolvedView}
-              result={preview.result}
-              label={value.title?.trim() || undefined}
-              unit={preferredUnit}
-              attributes={derivedAttributes}
-            />
-          )}
-        </div>
-        {!readOnly && !isFindQuery(effectiveParsed) && (
-          <div data-testid="widget-legend-bar" className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Layers
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="legend-chip-goal"
-                aria-pressed={goalActive}
-                onClick={() => onChange(toggleGoalLayer(value))}
-                className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
-              >
-                {goalActive ? 'Goal 150' : '+ Target Goal'}
-              </button>
-              {goalActive && (
-                <button
-                  type="button"
-                  aria-label="Remove goal"
-                  onClick={() => onChange(toggleGoalLayer(value))}
-                  className="rounded-full px-1.5 text-muted-foreground hover:bg-muted"
+            )}
+
+            {/* Full Chart Type + Layout + Coaching Question + Columns/Sort/Goal */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  All chart types
+                </span>
+                <select
+                  value={resolvedView}
+                  onChange={(e) => changeVisualization(e.target.value)}
+                  data-testid={isInline ? 'query-inline-view' : 'widget-composer-type'}
+                  aria-label="All chart types"
+                  className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2.5 py-1.5 font-mono text-xs max-lg:text-base text-foreground focus:outline-none focus:border-primary"
                 >
-                  ×
-                </button>
+                  {validAdvancedViews.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                  {!validAdvancedViews.includes(resolvedView) && (
+                    <option value={resolvedView}>{resolvedView}</option>
+                  )}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  Subtitle / coaching question
+                </span>
+                <input
+                  type="text"
+                  value={value.description ?? ''}
+                  onChange={(e) => onChange({ ...value, description: e.target.value || undefined })}
+                  placeholder="How much work per week?"
+                  data-testid={isInline ? 'query-inline-description' : 'widget-composer-question'}
+                  className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-3 py-1.5 text-sm max-lg:text-base text-foreground placeholder:text-field-placeholder focus:outline-none focus:border-primary"
+                />
+              </label>
+
+              {resolvedView === 'table' && (
+                <>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-semibold text-muted-foreground">Columns</span>
+                    <input
+                      type="text"
+                      data-testid="query-inline-columns"
+                      value={columnsDraft}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setColumnsDraft(next);
+                        const cols = next
+                          .split(',')
+                          .map((c) => c.trim())
+                          .filter(Boolean);
+                        lastEmittedColsRef.current = cols.join(', ');
+                        onChange({ ...value, columns: cols.length > 0 ? cols : undefined });
+                      }}
+                      placeholder="Auto (e.g. effort, reps, calc.e1rm)"
+                      className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2.5 py-1.5 font-mono text-xs max-lg:text-base text-foreground placeholder:text-field-placeholder"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-semibold text-muted-foreground">Sort</span>
+                    <input
+                      type="text"
+                      data-testid="query-inline-sort"
+                      value={sortDraft}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setSortDraft(next);
+                        const parsedSort = parseSortInput(next);
+                        lastEmittedSortRef.current = formatSortInput(parsedSort);
+                        onChange({ ...value, sort: parsedSort });
+                      }}
+                      placeholder="e.g. calc.e1rm desc"
+                      className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2.5 py-1.5 font-mono text-xs max-lg:text-base text-foreground placeholder:text-field-placeholder"
+                    />
+                  </label>
+                  <div className="sm:col-span-2">
+                    <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs text-foreground">
+                      <input
+                        type="checkbox"
+                        data-testid="query-inline-compare-pr"
+                        checked={value.comparePr !== false}
+                        onChange={(e) =>
+                          onChange({
+                            ...value,
+                            comparePr: e.target.checked ? undefined : false,
+                          })
+                        }
+                        className="rounded border-field-border"
+                      />
+                      <span>Highlight PRs</span>
+                    </label>
+                  </div>
+                </>
               )}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="legend-chip-baseline"
-                aria-pressed={Boolean(baselineSeries)}
-                onClick={() => onChange(cycleBaselineLayer(value))}
-                className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
-              >
-                {baselineWeeks ? `${baselineWeeks}w rolling avg` : '+ 4w Baseline'}
-              </button>
-              {baselineSeries && (
-                <button
-                  type="button"
-                  aria-label="Remove baseline"
-                  onClick={() => onChange(removeSeriesLayer(value, baselineSeries.id))}
-                  className="rounded-full px-1.5 text-muted-foreground hover:bg-muted"
-                >
-                  ×
-                </button>
+
+              {!isInline && (
+                <div className="flex flex-col gap-1 sm:col-span-2">
+                  <span className="text-xs font-semibold text-muted-foreground">Card width</span>
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1 self-start">
+                    {SPAN_OPTIONS.map((option) => {
+                      const active = option.span === value.span;
+                      return (
+                        <button
+                          key={option.label}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onChange({ ...value, span: option.span })}
+                          className={cn(
+                            'min-h-9 lg:min-h-8 rounded-md px-2.5 py-1 text-xs transition-colors',
+                            active
+                              ? 'bg-primary text-primary-foreground font-medium'
+                              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="legend-chip-compare"
-                aria-pressed={compareActive}
-                onClick={() => onChange(toggleCompareLayer(value))}
-                className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
-              >
-                {compareActive ? 'Compare series' : '+ Compare / Clone Series'}
-              </button>
-              {compareActive && (
-                <button
-                  type="button"
-                  aria-label="Remove comparison"
-                  onClick={() => onChange(toggleCompareLayer(value))}
-                  className="rounded-full px-1.5 text-muted-foreground hover:bg-muted"
-                >
-                  ×
-                </button>
-              )}
-            </span>
+
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  Goal &amp; targets{' '}
+                  <span className="font-normal text-muted-foreground">
+                    (e.g. 300 or goal=$squatGoal)
+                  </span>
+                </span>
+                <input
+                  type="text"
+                  value={paramsText}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setParamsText(next);
+                    const parsedParams = parseParamsField(next);
+                    lastEmittedParamsRef.current = formatParamsField({ ...value, ...parsedParams });
+                    onChange({ ...value, ...parsedParams });
+                  }}
+                  placeholder="300 or goal=$squatGoal"
+                  data-testid={isInline ? 'query-inline-goal' : 'widget-composer-params'}
+                  className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-3 py-1.5 font-mono text-sm max-lg:text-base text-foreground placeholder:text-field-placeholder focus:outline-none focus:border-primary"
+                />
+              </label>
+            </div>
           </div>
-        )}
-      </section>
+        </details>
+      )}
     </div>
   );
 }

@@ -209,4 +209,48 @@ describe('AddToDashboardSheet', () => {
     expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onNav).toHaveBeenCalledWith('fran-block-tracker');
   });
+
+  it('auto-selects first editable vault board after async useDashboardList loads and enforces semantic styling + 12px type floor', async () => {
+    let listState: { items: Array<{ slug: string; title: string; editable: boolean }>; loading: boolean } = {
+      items: [],
+      loading: true,
+    };
+    spyOn(useDashboardsModule, 'useDashboardList').mockImplementation(() => listState as never);
+
+    const onOpenChange = mock(() => {});
+    const onSaved = mock(() => {});
+    const { rerender } = render(
+      <MemoryRouter>
+        <AddToDashboardSheet open onOpenChange={onOpenChange} context={CONTEXT} onSaved={onSaved} />
+      </MemoryRouter>,
+    );
+
+    const sheet = await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_SHEET);
+    expect(sheet.innerHTML).not.toContain('text-[11px]');
+    expect(sheet.innerHTML).not.toContain('text-[10px]');
+    expect(sheet.innerHTML).not.toContain('text-emerald-');
+
+    // Click workout recipe chip
+    fireEvent.click(screen.getByTestId('widget-recipe-session-summary'));
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
+
+    // Async dashboard list resolves
+    listState = {
+      items: [{ slug: 'vault-board', title: 'Vault Board', editable: true }],
+      loading: false,
+    };
+    rerender(
+      <MemoryRouter>
+        <AddToDashboardSheet open onOpenChange={onOpenChange} context={CONTEXT} onSaved={onSaved} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_MODE_EXISTING).getAttribute('aria-pressed')).toBe('true'),
+    );
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_COMMIT));
+    await waitFor(() => expect(appendedCalls).toHaveLength(1));
+    expect(appendedCalls[0]!.target).toBe('vault-board');
+    expect(onSaved).toHaveBeenCalledWith('vault-board');
+  });
 });

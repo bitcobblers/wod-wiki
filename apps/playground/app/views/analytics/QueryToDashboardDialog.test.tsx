@@ -145,4 +145,70 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
     expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('auto-selects the first editable vault board once async useDashboardList finishes loading', async () => {
+    let listState: { items: Array<{ slug: string; title: string; editable: boolean }>; loading: boolean } = {
+      items: [],
+      loading: true,
+    };
+    const listSpy = spyOn(useDashboardsModule, 'useDashboardList').mockImplementation(() => listState as never);
+
+    const onOpenChange = mock(() => {});
+    const { rerender } = render(
+      <MemoryRouter>
+        <QueryToDashboardDialog
+          open
+          onOpenChange={onOpenChange}
+          initialQuery="sum:totalVolume{} by {week}"
+          subsetQuery={null}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Loading dashboards…')).toBeDefined();
+
+    // Async list settles with an editable vault board
+    listState = {
+      items: [
+        { slug: 'my-training', title: 'My Training', editable: true },
+        { slug: 'conditioning-trends', title: 'Conditioning Trends', editable: false },
+      ],
+      loading: false,
+    };
+    rerender(
+      <MemoryRouter>
+        <QueryToDashboardDialog
+          open
+          onOpenChange={onOpenChange}
+          initialQuery="sum:totalVolume{} by {week}"
+          subsetQuery={null}
+        />
+      </MemoryRouter>,
+    );
+
+    const existingTab = await screen.findByTestId('dashboard-dest-existing');
+    await waitFor(() => expect(existingTab.getAttribute('aria-pressed')).toBe('true'));
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY));
+    await waitFor(() => expect(appendedCalls).toHaveLength(1));
+    expect(appendedCalls[0]?.target).toBe('my-training');
+    expect(listSpy).toHaveBeenCalled();
+  });
+
+  it('uses max-lg:text-base on newTitle input and contains zero sub-12px classes', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <QueryToDashboardDialog
+          open
+          onOpenChange={() => {}}
+          initialQuery="sum:totalVolume{} by {week}"
+          subsetQuery={null}
+        />
+      </MemoryRouter>,
+    );
+    const newTitleInput = await screen.findByTestId('dashboard-new-title');
+    expect(newTitleInput.className).toContain('max-lg:text-base');
+    expect(container.innerHTML).not.toContain('text-[11px]');
+    expect(container.innerHTML).not.toContain('text-[10px]');
+  });
 });

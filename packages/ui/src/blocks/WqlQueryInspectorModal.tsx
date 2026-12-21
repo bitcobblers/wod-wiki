@@ -1,5 +1,6 @@
 /**
- * WqlQueryInspectorModal — Sheet/dialog host over `<QueryObjectBuilder density="inline" />`.
+ * WqlQueryInspectorModal — Sheet/dialog host over the unified progressive
+ * `<QueryObjectBuilder density="inline" />` WITH live preview.
  *
  * Accepts either a 1-line WQL shorthand (`:session{result:<id>}`) or a YAML
  * `QueryBlockObject` body, edits it through `<QueryObjectBuilder density="inline" />`,
@@ -15,6 +16,7 @@ import {
   parseQueryBlock,
   queryBlockToDocumentText,
   serializeQueryBlock,
+  type PageSourceEntry,
   type QueryBlockObject,
 } from '@bitcobblers/wod-wiki-wql';
 import { EditorDialog } from '../dialog/EditorDialog';
@@ -22,6 +24,7 @@ import { Button } from '../primitives/button';
 import {
   QueryObjectBuilder,
   type QueryObjectValidationState,
+  type WidgetRecipe,
 } from '../composer';
 import type { QueryExecutor } from '../contracts/query';
 
@@ -38,6 +41,13 @@ export interface WqlQueryInspectorModalProps {
   /** Label for the confirm button (defaults to "Apply to Block"). */
   applyLabel?: string;
   executor?: QueryExecutor;
+  /** Contextual `@session` / `@block` / `@notebook` / `@note` datasets for live preview. */
+  pageSources?: ReadonlyMap<string, PageSourceEntry>;
+  /** Optional token map for resolving `$tokens` in live preview. */
+  tokenValues?: Record<string, string>;
+  /** Optional contextual starter recipes. */
+  recipes?: readonly WidgetRecipe[];
+  preferredUnit?: string;
 }
 
 function hydrateInitialObject(
@@ -79,9 +89,13 @@ export function WqlQueryInspectorModal({
   initialAttributes,
   onApply,
   title = 'Edit Query Block',
-  subtitle = 'Configure data query and presentation options.',
+  subtitle = 'Preview and refine what this block measures and how it displays.',
   applyLabel = 'Apply to Block',
   executor,
+  pageSources,
+  tokenValues,
+  recipes,
+  preferredUnit,
 }: WqlQueryInspectorModalProps) {
   const [draftObj, setDraftObj] = useState<QueryBlockObject>(() =>
     hydrateInitialObject(initialQuery, initialWidgetType, initialAttributes),
@@ -136,7 +150,7 @@ export function WqlQueryInspectorModal({
             variant="outline"
             size="sm"
             onClick={onClose}
-            className="min-h-12 text-muted-foreground hover:text-foreground"
+            className="min-h-11 text-muted-foreground hover:text-foreground"
           >
             Cancel
           </Button>
@@ -145,7 +159,7 @@ export function WqlQueryInspectorModal({
             data-testid="wql-inspector-apply"
             onClick={() => void handleApply()}
             disabled={!validation.valid || applying}
-            className="min-h-12"
+            className="min-h-11"
           >
             {applying ? 'Applying…' : applyLabel}
           </Button>
@@ -159,11 +173,15 @@ export function WqlQueryInspectorModal({
           onChange={setDraftObj}
           onValidationChange={setValidation}
           executor={executor}
+          pageSources={pageSources}
+          tokenValues={tokenValues}
+          recipes={recipes}
+          preferredUnit={preferredUnit}
         />
         {error && (
           <p
             role="alert"
-            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive font-mono"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive"
           >
             {error}
           </p>

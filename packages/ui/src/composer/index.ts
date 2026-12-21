@@ -103,13 +103,17 @@ export {
   resolveQueryDraft,
   editQueryClause,
   bindTokenParamIntoWql,
+  isGoalTokenName,
   normalizeSimplePipelineToAggregate,
   type QueryDraft,
 } from './queryAst';
 export {
   QueryObjectBuilder,
+  DEFAULT_WIDGET_RECIPES,
   primaryQueryOf,
   setPrimaryQueryOnObject,
+  getWidgetWindowOf,
+  setWidgetWindowOnObject,
   promoteFindToChartObject,
   bindTokenToQueryObject,
   toggleGoalLayer,
@@ -119,4 +123,5 @@ export {
   type QueryObjectBuilderProps,
   type QueryObjectBuilderDensity,
   type QueryObjectValidationState,
+  type WidgetRecipe,
 } from './QueryObjectBuilder';

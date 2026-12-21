@@ -1,33 +1,28 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalNavigate } from '@/hooks/useOptionalNavigate';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
-  BarChart3,
   Check,
-  ChevronDown,
-  ChevronUp,
   Code2,
   Copy,
-  Hash,
-  LineChart as LineChartIcon,
+  LayoutDashboard,
   Plus,
-  Table2,
 } from 'lucide-react';
 import {
   EditorDialog,
-  WidgetChart,
-  createExecutorDocumentHost,
-  outputsToRunResult,
+  QueryObjectBuilder,
+  primaryQueryOf,
+  type QueryObjectValidationState,
   type SessionActionContext,
-  type WidgetRunResult,
+  type WidgetRecipe,
 } from '@bitcobblers/wod-wiki-ui';
 import {
-  SharedQueryDocumentRunner,
   dashboardSlug,
-  parseQuery,
+  queryBlockAttributes,
+  queryBlockToDocumentText,
   serializeQueryBlock,
+  type PageSourceEntry,
   type QueryBlockObject,
   type WidgetSpec,
 } from '@bitcobblers/wod-wiki-wql';
@@ -38,38 +33,9 @@ import { queryService, setContextualPageSources } from '@/services/queryService'
 import { useDashboardList } from '../../hooks/useDashboards';
 import { dashboardNotes, usePrebuiltDashboardSeeds } from '../../services/dashboardNotes';
 
-type WorkoutMeasureId =
-  | 'totalVolume'
-  | 'reps'
-  | 'elapsed'
-  | 'calc.e1rm'
-  | 'tis'
-  | 'sessionLoad'
-  | 'distance';
-
-type WorkoutVizType = 'timeseries' | 'bar' | 'summary' | 'table' | 'value';
-
 type ComparisonScopeId = 'current' | 'block' | 'notebook' | 'history';
 
-const VIZ_OPTIONS: readonly { id: WorkoutVizType; label: string; icon: typeof LineChartIcon }[] = [
-  { id: 'timeseries', label: 'Trend Line', icon: LineChartIcon },
-  { id: 'bar', label: 'Comparison Bar', icon: BarChart3 },
-  { id: 'summary', label: 'Session Summary', icon: Activity },
-  { id: 'table', label: 'Data Table', icon: Table2 },
-  { id: 'value', label: 'KPI Value', icon: Hash },
-];
-
-const MEASURE_LABELS: Record<WorkoutMeasureId, string> = {
-  totalVolume: 'Total Volume',
-  reps: 'Total Reps',
-  elapsed: 'Split Duration',
-  'calc.e1rm': 'Estimated 1RM',
-  tis: 'Intensity Score (TIS)',
-  sessionLoad: 'Session Load',
-  distance: 'Total Distance',
-};
-
-function defaultMeasureForContext(ctx: SessionActionContext): WorkoutMeasureId {
+function defaultMeasureForContext(ctx: SessionActionContext): string {
   const s = ctx.summary;
   if (!s) return 'totalVolume';
   if (s.totalDistance > 0 && s.totalVolume === 0) return 'elapsed';
@@ -79,132 +45,179 @@ function defaultMeasureForContext(ctx: SessionActionContext): WorkoutMeasureId {
   return 'elapsed';
 }
 
-function buildWidgetSpec(params: {
+function buildScopedMetricQuery(params: {
   ctx: SessionActionContext;
-  viz: WorkoutVizType;
-  measure: WorkoutMeasureId;
+  measure: string;
   movementSlug: string;
-  scopes: readonly ComparisonScopeId[];
-  bindBlockToken: boolean;
-  bindNotebookToken: boolean;
-  bindRangeToken: boolean;
-}): {
-  title: string;
-  question: string;
-  wql: string;
-  yaml: string;
-  queryObject: QueryBlockObject;
-  tokens: Record<string, string>;
-} {
-  const { ctx, viz, measure, movementSlug, scopes, bindBlockToken, bindNotebookToken, bindRangeToken } = params;
+  scope: ComparisonScopeId;
+  view: QueryBlockObject['view'];
+}): string {
+  const { ctx, measure, movementSlug, scope, view } = params;
   const notebookSlug = ctx.notebooks?.[0]?.replace(/^notebook\//, '');
-  const baseTitle = ctx.noteTitle ?? 'Workout';
+  const agg =
+    measure === 'elapsed'
+      ? 'avg'
+      : measure === 'calc.e1rm'
+        ? 'max'
+        : measure === 'tis'
+          ? 'avg'
+          : 'sum';
 
-  const tokenValues: Record<string, string> = {};
-  if (ctx.blockContentId) tokenValues.block = ctx.blockContentId;
-  if (notebookSlug) tokenValues.notebook = notebookSlug;
-  tokenValues.range = '12w';
-
-  if (viz === 'summary') {
-    const wql = `:session{result:${ctx.resultId}}`;
-    const queryObject: QueryBlockObject = { view: 'summary', title: `${baseTitle} — Summary`, query: wql };
-    return {
-      title: `${baseTitle} — Summary`,
-      question: 'Key execution KPIs and movement breakdown',
-      wql,
-      yaml: serializeQueryBlock(queryObject),
-      queryObject,
-      tokens: tokenValues,
-    };
-  }
-
-  if (viz === 'table' && scopes.length === 1 && scopes[0] === 'current') {
-    const wql = `:session{result:${ctx.resultId}}`;
-    const queryObject: QueryBlockObject = { view: 'table', title: `${baseTitle} — Splits`, query: wql };
-    return {
-      title: `${baseTitle} — Splits`,
-      question: 'Recorded segment splits for this workout run',
-      wql,
-      yaml: serializeQueryBlock(queryObject),
-      queryObject,
-      tokens: tokenValues,
-    };
-  }
-
-  const agg = measure === 'elapsed' ? 'avg' : measure === 'calc.e1rm' ? 'max' : measure === 'tis' ? 'avg' : 'sum';
   const filters: string[] = [];
-
   if (movementSlug !== 'all') {
     filters.push(`effort:${movementSlug}`);
   }
-
-  if (scopes.includes('current') && scopes.length === 1) {
+  if (scope === 'current') {
     filters.push(`result:${ctx.resultId}`);
-  } else if (scopes.includes('block') && ctx.blockContentId && !scopes.includes('history')) {
-    filters.push(`block:${bindBlockToken ? '$block' : ctx.blockContentId}`);
-  } else if (scopes.includes('notebook') && notebookSlug && !scopes.includes('history')) {
-    filters.push(`notebook:${bindNotebookToken ? '$notebook' : notebookSlug}`);
+  } else if (scope === 'block' && ctx.blockContentId) {
+    filters.push(`block:${ctx.blockContentId}`);
+  } else if (scope === 'notebook' && notebookSlug) {
+    filters.push(`notebook:${notebookSlug}`);
   }
 
   let groupBy = ' by {week}';
-  if (viz === 'value') {
+  if (view === 'value' || view === 'goal-rings') {
     groupBy = '';
-  } else if (scopes.includes('current') && scopes.length === 1) {
-    groupBy = viz === 'timeseries' ? ' by {split}' : ' by {effort}';
-  } else if (viz === 'bar') {
-    groupBy = movementSlug !== 'all' || scopes.includes('block') ? ' by {session}' : ' by {effort}';
+  } else if (scope === 'current') {
+    groupBy = view === 'timeseries' ? ' by {split}' : ' by {effort}';
+  } else if (view === 'bar') {
+    groupBy = movementSlug !== 'all' || scope === 'block' ? ' by {session}' : ' by {effort}';
   }
 
-  const windowClause =
-    scopes.includes('current') && scopes.length === 1
-      ? ''
-      : bindRangeToken
-        ? ' last $range'
-        : ' last 12w';
+  return `${agg}:${measure}{${filters.join(', ')}}${groupBy}`;
+}
 
-  const wql = `${agg}:${measure}{${filters.join(', ')}}${groupBy}${windowClause}`;
-  const measureLabel = MEASURE_LABELS[measure];
-  const title =
-    movementSlug !== 'all'
-      ? `${measureLabel} — ${movementSlug}`
-      : `${baseTitle} · ${measureLabel}`;
-  const question = scopes.includes('history')
-    ? `${measureLabel} across all recorded workouts`
-    : scopes.includes('block') && ctx.blockContentId
-      ? `${measureLabel} across attempts of ${baseTitle}`
-      : `${measureLabel} from this workout`;
-
-  const queryObject: QueryBlockObject = {
-    view: viz,
-    title,
-    description: question,
-    query: wql,
-  };
-
+function buildInitialDraft(
+  ctx: SessionActionContext,
+  scope: ComparisonScopeId,
+  movementSlug: string,
+): QueryBlockObject {
+  const baseTitle = ctx.noteTitle ?? 'Workout';
+  const measure = defaultMeasureForContext(ctx);
+  if (!ctx.blockContentId && scope === 'current') {
+    return {
+      view: 'summary',
+      title: `${baseTitle} — Summary`,
+      description: 'Key execution KPIs and movement breakdown',
+      query: `:session{result:${ctx.resultId}}`,
+    };
+  }
+  const wql = buildScopedMetricQuery({
+    ctx,
+    measure,
+    movementSlug,
+    scope,
+    view: 'timeseries',
+  });
   return {
-    title,
-    question,
-    wql,
-    yaml: serializeQueryBlock(queryObject),
-    queryObject,
-    tokens: tokenValues,
+    view: 'timeseries',
+    title: movementSlug !== 'all' ? `${baseTitle} · ${movementSlug}` : `${baseTitle} — Progress`,
+    description:
+      scope === 'block'
+        ? `Progress across attempts of ${baseTitle}`
+        : scope === 'history'
+          ? 'Progress across all recorded workouts'
+          : `Recorded output from ${baseTitle}`,
+    query: wql,
   };
 }
 
-interface AddToDashboardSheetProps {
+function buildWorkoutRecipes(
+  ctx: SessionActionContext,
+  scope: ComparisonScopeId,
+  movementSlug: string,
+): WidgetRecipe[] {
+  const baseTitle = ctx.noteTitle ?? 'Workout';
+  const defaultMeasure = defaultMeasureForContext(ctx);
+  const progressScope: ComparisonScopeId =
+    scope === 'current' && ctx.blockContentId ? 'block' : scope;
+
+  return [
+    {
+      id: 'workout-progress',
+      label: defaultMeasure === 'elapsed' ? 'Pace Over Time' : 'Volume Over Time',
+      description: 'Track this workout across attempts',
+      apply: (cur) => ({
+        ...cur,
+        view: 'timeseries',
+        rawViewType: undefined,
+        title: `${baseTitle} — Progress`,
+        query: buildScopedMetricQuery({
+          ctx,
+          measure: defaultMeasure,
+          movementSlug,
+          scope: progressScope,
+          view: 'timeseries',
+        }),
+        series: undefined,
+      }),
+    },
+    {
+      id: 'session-summary',
+      label: 'Session Summary',
+      description: 'KPI snapshot for this run',
+      apply: (cur) => ({
+        ...cur,
+        view: 'summary',
+        rawViewType: undefined,
+        title: `${baseTitle} — Summary`,
+        query: `:session{result:${ctx.resultId}}`,
+        series: undefined,
+      }),
+    },
+    {
+      id: 'session-splits',
+      label: 'Splits Table',
+      description: 'Recorded segments for this run',
+      apply: (cur) => ({
+        ...cur,
+        view: 'table',
+        rawViewType: undefined,
+        title: `${baseTitle} — Splits`,
+        query: `:session{result:${ctx.resultId}}`,
+        series: undefined,
+      }),
+    },
+    {
+      id: 'movement-breakdown',
+      label: 'Movement Breakdown',
+      description: 'Compare movements in this workout',
+      apply: (cur) => ({
+        ...cur,
+        view: 'bar',
+        rawViewType: undefined,
+        title: `${baseTitle} — Movements`,
+        query: buildScopedMetricQuery({
+          ctx,
+          measure: 'reps',
+          movementSlug: 'all',
+          scope: 'current',
+          view: 'bar',
+        }),
+        series: undefined,
+      }),
+    },
+  ];
+}
+
+export interface AddToDashboardSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   context: SessionActionContext | null;
   preferredUnit?: string;
   onOpenInStudio?: (wql: string) => void;
   onNavigateDashboard?: (slug: string) => void;
+  /** Optional non-disruptive callback invoked after saving (when provided without `onNavigateDashboard`, stays on current view). */
+  onSaved?: (slug: string) => void;
 }
 
 /**
- * Production 2-step "Add to Dashboard" sheet:
- *   Step 1 — Configure metric, comparison scope (`current` / `block` / `notebook` / `history`),
- *            optional `$block` / `$notebook` / `$range` tokens, live `WidgetChart` preview, YAML inspect.
- *   Step 2 — Add to existing vault dashboard, clone a prebuilt seed & append, or scaffold a new workout dashboard.
+ * Unified Recipe-first "Add Workout to Dashboard" sheet backed by `<QueryObjectBuilder />`.
+ *
+ * Step 1 — Choose a workout recipe or scope (`This run` / `Prior runs` / `Notebook` / `All history`),
+ *          verify live preview with contextual `@session`/`@block` sources, and optionally inspect WQL/YAML.
+ * Step 2 — Save to an existing vault dashboard, clone a prebuilt board, or scaffold a dedicated
+ *          new workout dashboard (with 1-click "Full 4-chart Workout Board" toggle).
  */
 export function AddToDashboardSheet(props: AddToDashboardSheetProps) {
   if (!props.open || !props.context) return null;
@@ -217,30 +230,33 @@ function AddToDashboardSheetInner({
   preferredUnit,
   onOpenInStudio,
   onNavigateDashboard,
+  onSaved,
 }: Omit<AddToDashboardSheetProps, 'open' | 'context'> & { context: SessionActionContext }) {
   const navigate = useOptionalNavigate();
-
   const { items: dashboards, loading: loadingDashboards } = useDashboardList();
   const seeds = usePrebuiltDashboardSeeds();
 
   const editableDashboards = useMemo(() => dashboards.filter((d) => d.editable), [dashboards]);
   const prebuiltDashboards = useMemo(() => dashboards.filter((d) => !d.editable), [dashboards]);
+  const notebookSlug = context.notebooks?.[0]?.replace(/^notebook\//, '');
+  const movements = context.summary?.movementRollup ?? [];
 
   const [step, setStep] = useState<1 | 2>(1);
-  const [viz, setViz] = useState<WorkoutVizType>(() =>
-    context.blockContentId ? 'timeseries' : 'summary',
+  const [scope, setScope] = useState<ComparisonScopeId>(() =>
+    context.blockContentId ? 'block' : 'current',
   );
-  const [measure, setMeasure] = useState<WorkoutMeasureId>(() => defaultMeasureForContext(context));
   const [movementSlug, setMovementSlug] = useState<string>('all');
-  const [scopes, setScopes] = useState<ComparisonScopeId[]>(() =>
-    context.blockContentId ? ['current', 'block'] : ['current'],
+  const [draftObj, setDraftObj] = useState<QueryBlockObject>(() =>
+    buildInitialDraft(context, context.blockContentId ? 'block' : 'current', 'all'),
   );
-  const [bindBlockToken, setBindBlockToken] = useState(false);
-  const [bindNotebookToken, setBindNotebookToken] = useState(false);
-  const [bindRangeToken, setBindRangeToken] = useState(false);
-  const [showYaml, setShowYaml] = useState(false);
+  const [validation, setValidation] = useState<QueryObjectValidationState>({ valid: true });
+  const [pageSources, setPageSources] = useState<ReadonlyMap<string, PageSourceEntry> | undefined>(
+    undefined,
+  );
   const [copiedYaml, setCopiedYaml] = useState(false);
 
+  // Destination state + async list race fix
+  const userSelectedDestRef = useRef(false);
   const [destMode, setDestMode] = useState<'existing' | 'clone' | 'new'>(() =>
     editableDashboards.length > 0 ? 'existing' : 'new',
   );
@@ -253,136 +269,169 @@ function AddToDashboardSheetInner({
   const [newTitle, setNewTitle] = useState<string>(
     () => `${context.noteTitle ?? 'Workout'} Dashboard`,
   );
+  const [fullWorkoutBoard, setFullWorkoutBoard] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!selectedExistingSlug && editableDashboards[0]?.slug) {
-      setSelectedExistingSlug(editableDashboards[0].slug);
+    if (loadingDashboards) return;
+    if (editableDashboards.length > 0 && !editableDashboards.some((d) => d.slug === selectedExistingSlug)) {
+      setSelectedExistingSlug(editableDashboards[0]!.slug);
     }
-    if (!selectedCloneSlug && prebuiltDashboards[0]?.slug) {
-      setSelectedCloneSlug(prebuiltDashboards[0].slug);
+    if (prebuiltDashboards.length > 0 && !prebuiltDashboards.some((d) => d.slug === selectedCloneSlug)) {
+      setSelectedCloneSlug(prebuiltDashboards[0]!.slug);
     }
-  }, [editableDashboards, prebuiltDashboards, selectedExistingSlug, selectedCloneSlug]);
+    if (!userSelectedDestRef.current) {
+      if (editableDashboards.length > 0) {
+        setDestMode('existing');
+        setSelectedExistingSlug(editableDashboards[0]!.slug);
+      } else {
+        setDestMode('new');
+      }
+    }
+  }, [
+    loadingDashboards,
+    editableDashboards,
+    prebuiltDashboards,
+    selectedExistingSlug,
+    selectedCloneSlug,
+  ]);
 
-  const spec = useMemo(
-    () =>
-      buildWidgetSpec({
-        ctx: context,
-        viz,
-        measure,
-        movementSlug,
-        scopes,
-        bindBlockToken,
-        bindNotebookToken,
-        bindRangeToken,
-      }),
-    [context, viz, measure, movementSlug, scopes, bindBlockToken, bindNotebookToken, bindRangeToken],
-  );
-
-  // Live preview execution via real queryService
-  const [previewResult, setPreviewResult] = useState<WidgetRunResult | undefined>(undefined);
-  const [previewLoading, setPreviewLoading] = useState(true);
-  const [previewError, setPreviewError] = useState<string | undefined>(undefined);
-
+  // Populate contextual `@session` / `@block` / `@notebook` / `@note` datasets for faithful live preview
   useEffect(() => {
     let cancelled = false;
-    setPreviewLoading(true);
-    setPreviewError(undefined);
-
-    const runPreview = async () => {
-      try {
-        const notebookSlug = context.notebooks?.[0]?.replace(/^notebook\//, '');
-        const pageSources = await setContextualPageSources({
-          resultId: context.resultId,
-          blockContentId: context.blockContentId,
-          noteId: context.noteId,
-          notebookSlug,
-        });
-        const host = createExecutorDocumentHost(queryService, { preferredUnit });
-        const runner = new SharedQueryDocumentRunner(host, {
-          tokens: spec.tokens,
-          pageSources,
-        });
-        const res = await runner.run(spec.wql);
-        const parsed = parseQuery(spec.wql);
-        const mapped = outputsToRunResult(parsed, res, {});
-        const err = res.outputs.find((o) => o.error)?.error ?? res.diagnostics[0];
-        if (!cancelled) {
-          setPreviewResult(mapped);
-          setPreviewError(err);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setPreviewError(err instanceof Error ? err.message : String(err));
-        }
-      } finally {
-        if (!cancelled) setPreviewLoading(false);
-      }
-    };
-
-    void runPreview();
+    setContextualPageSources({
+      resultId: context.resultId,
+      blockContentId: context.blockContentId,
+      noteId: context.noteId,
+      notebookSlug,
+    })
+      .then((sources) => {
+        if (!cancelled) setPageSources(sources);
+      })
+      .catch(() => {
+        if (!cancelled) setPageSources(undefined);
+      });
     return () => {
       cancelled = true;
     };
-  }, [context.resultId, context.blockContentId, context.noteId, context.notebooks, spec.wql, spec.tokens, preferredUnit]);
+  }, [context.resultId, context.blockContentId, context.noteId, notebookSlug]);
 
-  const toggleScope = (scopeId: ComparisonScopeId) => {
-    setScopes((prev) => {
-      const next = prev.includes(scopeId) ? prev.filter((s) => s !== scopeId) : [...prev, scopeId];
-      return next.length > 0 ? next : ['current'];
+  const tokenValues = useMemo<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    if (context.blockContentId) out.block = context.blockContentId;
+    if (notebookSlug) out.notebook = notebookSlug;
+    return out;
+  }, [context.blockContentId, notebookSlug]);
+
+  const workoutRecipes = useMemo(
+    () => buildWorkoutRecipes(context, scope, movementSlug),
+    [context, scope, movementSlug],
+  );
+
+  const handleScopeChange = (nextScope: ComparisonScopeId) => {
+    setScope(nextScope);
+    setDraftObj((prev) => {
+      if (prev.view === 'summary') return prev;
+      const measure = defaultMeasureForContext(context);
+      const nextWql =
+        prev.view === 'table' && nextScope === 'current' && movementSlug === 'all'
+          ? `:session{result:${context.resultId}}`
+          : buildScopedMetricQuery({
+              ctx: context,
+              measure,
+              movementSlug,
+              scope: nextScope,
+              view: prev.view,
+            });
+      return { ...prev, query: nextWql, series: undefined };
     });
   };
 
-  const navigateToBoard = (slug: string) => {
+  const handleMovementChange = (nextMovement: string) => {
+    setMovementSlug(nextMovement);
+    setDraftObj((prev) => {
+      if (prev.view === 'summary') return prev;
+      const measure = defaultMeasureForContext(context);
+      const nextWql = buildScopedMetricQuery({
+        ctx: context,
+        measure,
+        movementSlug: nextMovement,
+        scope,
+        view: prev.view,
+      });
+      return {
+        ...prev,
+        title:
+          nextMovement !== 'all'
+            ? `${context.noteTitle ?? 'Workout'} · ${nextMovement}`
+            : `${context.noteTitle ?? 'Workout'} — Progress`,
+        query: nextWql,
+        series: undefined,
+      };
+    });
+  };
+
+  const compiledWql = useMemo(() => queryBlockToDocumentText(draftObj).trim(), [draftObj]);
+  const serializedYaml = useMemo(() => serializeQueryBlock(draftObj), [draftObj]);
+
+  const finishSave = (slug: string) => {
+    onOpenChange(false);
+    onSaved?.(slug);
     if (onNavigateDashboard) {
       onNavigateDashboard(slug);
-    } else if (navigate) {
+    } else if (!onSaved && navigate) {
       void navigate(dashboardViewPath(slug));
     }
   };
 
   const handleOpenInStudio = () => {
+    const targetWql = primaryQueryOf(draftObj).trim() || compiledWql;
     onOpenChange(false);
     if (onOpenInStudio) {
-      onOpenInStudio(spec.wql);
+      onOpenInStudio(targetWql);
     } else if (navigate) {
-      void navigate(analyticsExplorerPath({ q: spec.wql }));
+      void navigate(analyticsExplorerPath({ q: targetWql }));
     }
   };
 
   const handleCopyYaml = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(`\`\`\`query\n${spec.yaml}\n\`\`\``).catch(() => {});
+      void navigator.clipboard.writeText(`\`\`\`query\n${serializedYaml}\n\`\`\``).catch(() => {});
     }
     setCopiedYaml(true);
     setTimeout(() => setCopiedYaml(false), 1500);
   };
 
   const handleCommit = async () => {
-    if (saving) return;
+    if (saving || !validation.valid) return;
     setSaving(true);
     setSaveError(null);
 
+    const derivedAttrs = queryBlockAttributes(draftObj).attributes;
     const widgetSpec: WidgetSpec = {
-      title: spec.title,
-      question: spec.question,
-      type: viz,
-      wql: spec.wql,
-      queryObject: spec.queryObject,
+      title: draftObj.title?.trim() || `${context.noteTitle ?? 'Workout'} Widget`,
+      question: draftObj.description?.trim() || undefined,
+      type: draftObj.view === 'table' && !draftObj.rawViewType ? '' : draftObj.rawViewType ?? draftObj.view,
+      spanCols: typeof draftObj.span === 'number' ? draftObj.span : undefined,
+      spanFull: draftObj.span === 'full' ? true : undefined,
+      wql: compiledWql,
+      queryObject: draftObj,
+      attributes: Object.keys(derivedAttrs).length > 0 ? derivedAttrs : undefined,
     };
 
     try {
       if (destMode === 'existing') {
-        if (!selectedExistingSlug) throw new Error('Select a destination dashboard.');
-        await dashboardNotes.appendWidgetToDashboard(selectedExistingSlug, widgetSpec);
-        onOpenChange(false);
-        navigateToBoard(selectedExistingSlug);
+        const targetSlug = selectedExistingSlug || editableDashboards[0]?.slug || '';
+        if (!targetSlug) throw new Error('Select a destination dashboard.');
+        await dashboardNotes.appendWidgetToDashboard(targetSlug, widgetSpec);
+        finishSave(targetSlug);
       } else if (destMode === 'clone') {
-        if (!selectedCloneSlug) throw new Error('Select a prebuilt dashboard to clone.');
-        const seed = seeds.find((s) => s.slug === selectedCloneSlug);
-        if (!seed) throw new Error(`Prebuilt dashboard template "${selectedCloneSlug}" was not found.`);
-        const cloned = await dashboardNotes.cloneDashboard(selectedCloneSlug, seed.rawContent, {
+        const templateSlug = selectedCloneSlug || prebuiltDashboards[0]?.slug || '';
+        if (!templateSlug) throw new Error('Select a prebuilt dashboard to clone.');
+        const seed = seeds.find((s) => s.slug === templateSlug);
+        if (!seed) throw new Error(`Prebuilt dashboard template "${templateSlug}" was not found.`);
+        const cloned = await dashboardNotes.cloneDashboard(templateSlug, seed.rawContent, {
           extraWidgets: [widgetSpec],
         });
         const { meta } = parseFrontmatter(cloned.rawContent);
@@ -391,19 +440,21 @@ function AddToDashboardSheetInner({
             ? dashboardSlug(cloned.slug)
             : typeof meta.slug === 'string' && meta.slug
               ? dashboardSlug(meta.slug)
-              : selectedCloneSlug;
-        onOpenChange(false);
-        navigateToBoard(resolvedSlug);
+              : templateSlug;
+        finishSave(resolvedSlug);
       } else {
         const title = newTitle.trim() || `${context.noteTitle ?? 'Workout'} Dashboard`;
-        const notebookSlug = context.notebooks?.[0]?.replace(/^notebook\//, '');
-        const created = await dashboardNotes.createWorkoutDashboard({
-          title,
-          resultId: context.resultId,
-          blockContentId: context.blockContentId,
-          notebookSlug,
-          extraWidgets: [widgetSpec],
-        });
+        const created = fullWorkoutBoard
+          ? await dashboardNotes.createWorkoutDashboard({
+              title,
+              resultId: context.resultId,
+              blockContentId: context.blockContentId,
+              notebookSlug,
+              extraWidgets: [widgetSpec],
+            })
+          : await dashboardNotes.createDashboard(title, {
+              widgets: [widgetSpec],
+            });
         const { meta } = parseFrontmatter(created.rawContent);
         const resolvedSlug =
           typeof created.slug === 'string' && created.slug
@@ -411,8 +462,7 @@ function AddToDashboardSheetInner({
             : typeof meta.slug === 'string' && meta.slug
               ? dashboardSlug(meta.slug)
               : dashboardSlug(title);
-        onOpenChange(false);
-        navigateToBoard(resolvedSlug);
+        finishSave(resolvedSlug);
       }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));
@@ -421,19 +471,16 @@ function AddToDashboardSheetInner({
     }
   };
 
-  const movements = context.summary?.movementRollup ?? [];
-  const notebookSlug = context.notebooks?.[0]?.replace(/^notebook\//, '');
-
   return (
     <EditorDialog
       open
       onClose={() => onOpenChange(false)}
       presentation="sheet"
-      title={step === 1 ? 'Add Workout to Dashboard' : 'Choose Dashboard Destination'}
+      title={step === 1 ? 'Track Workout on Dashboard' : 'Choose Dashboard Destination'}
       description={
         step === 1
-          ? 'Bind a metric and comparison scope, then verify the live chart preview.'
-          : 'Append to an existing vault board, clone a prebuilt board, or scaffold a dedicated workout dashboard.'
+          ? 'Pick a workout recipe and comparison scope, then preview before saving.'
+          : 'Add to an existing vault board, clone a prebuilt board, or create a dedicated workout board.'
       }
       footer={
         <>
@@ -442,7 +489,7 @@ function AddToDashboardSheetInner({
               type="button"
               data-testid={TEST_IDS.ADD_DASHBOARD_STEP_BACK}
               onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1 min-h-11 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               Back
@@ -452,26 +499,27 @@ function AddToDashboardSheetInner({
               type="button"
               data-testid={TEST_IDS.ADD_DASHBOARD_OPEN_STUDIO}
               onClick={handleOpenInStudio}
-              className="inline-flex items-center gap-1 min-h-11 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
             >
               <Code2 className="size-3.5 text-primary" aria-hidden="true" />
-              Open in WQL Studio
+              Open in Explorer
             </button>
           )}
           <div className="flex-1" />
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="min-h-11 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="min-h-11 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             Cancel
           </button>
           {step === 1 ? (
             <button
               type="button"
+              disabled={!validation.valid}
               data-testid={TEST_IDS.ADD_DASHBOARD_STEP_NEXT}
               onClick={() => setStep(2)}
-              className="inline-flex items-center gap-1.5 min-h-11 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               <span>Destination</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -479,10 +527,10 @@ function AddToDashboardSheetInner({
           ) : (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !validation.valid}
               data-testid={TEST_IDS.ADD_DASHBOARD_COMMIT}
               onClick={() => void handleCommit()}
-              className="inline-flex items-center gap-1.5 min-h-11 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{saving ? 'Saving…' : destMode === 'new' ? 'Create Dashboard' : 'Save Widget'}</span>
@@ -494,89 +542,21 @@ function AddToDashboardSheetInner({
       <div data-testid={TEST_IDS.ADD_DASHBOARD_SHEET} className="space-y-4">
         {step === 1 ? (
           <>
-            {/* Visualization Type */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Visualization
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {VIZ_OPTIONS.map((opt) => {
-                  const Icon = opt.icon;
-                  const active = viz === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setViz(opt.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors min-h-10 sm:min-h-8 ${
-                        active
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
-                      }`}
-                    >
-                      <Icon className="size-3.5" aria-hidden="true" />
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {viz !== 'summary' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Measure
-                  </span>
-                  <select
-                    value={measure}
-                    onChange={(e) => setMeasure(e.target.value as WorkoutMeasureId)}
-                    className="min-h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground"
-                  >
-                    {(Object.entries(MEASURE_LABELS) as Array<[WorkoutMeasureId, string]>).map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Movement Scope
-                  </span>
-                  <select
-                    value={movementSlug}
-                    onChange={(e) => setMovementSlug(e.target.value)}
-                    className="min-h-10 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground"
-                  >
-                    <option value="all">All movements in scope</option>
-                    {movements.map((m) => (
-                      <option key={m.effortSlug} value={m.effortSlug}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
-
-            {/* Comparison Scopes */}
-            {viz !== 'summary' && (
+            {/* Compact Comparison Scope + optional Movement filter */}
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Comparison Window &amp; Peers
+                <div className="text-xs font-semibold tracking-wide text-muted-foreground">
+                  Comparison scope
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Comparison scope">
                   <button
                     type="button"
-                    aria-pressed={scopes.includes('current')}
-                    onClick={() => toggleScope('current')}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium min-h-9 ${
-                      scopes.includes('current')
+                    aria-pressed={scope === 'current'}
+                    onClick={() => handleScopeChange('current')}
+                    className={`min-h-11 lg:min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      scope === 'current'
                         ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     This run
@@ -584,151 +564,119 @@ function AddToDashboardSheetInner({
                   <button
                     type="button"
                     disabled={!context.blockContentId}
-                    aria-pressed={scopes.includes('block')}
-                    onClick={() => toggleScope('block')}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium min-h-9 disabled:opacity-40 ${
-                      scopes.includes('block')
+                    aria-pressed={scope === 'block'}
+                    onClick={() => handleScopeChange('block')}
+                    className={`min-h-11 lg:min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40 ${
+                      scope === 'block'
                         ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    Prior runs of block
+                    Prior runs
                   </button>
                   <button
                     type="button"
                     disabled={!notebookSlug}
-                    aria-pressed={scopes.includes('notebook')}
-                    onClick={() => toggleScope('notebook')}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium min-h-9 disabled:opacity-40 ${
-                      scopes.includes('notebook')
+                    aria-pressed={scope === 'notebook'}
+                    onClick={() => handleScopeChange('notebook')}
+                    className={`min-h-11 lg:min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40 ${
+                      scope === 'notebook'
                         ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    {notebookSlug ? `Notebook: ${notebookSlug}` : 'Notebook baseline'}
+                    {notebookSlug ? `Notebook: ${notebookSlug}` : 'Notebook'}
                   </button>
                   <button
                     type="button"
-                    aria-pressed={scopes.includes('history')}
-                    onClick={() => toggleScope('history')}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium min-h-9 ${
-                      scopes.includes('history')
+                    aria-pressed={scope === 'history'}
+                    onClick={() => handleScopeChange('history')}
+                    className={`min-h-11 lg:min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      scope === 'history'
                         ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     All history
                   </button>
                 </div>
+              </div>
 
-                {/* Parameterized Tokens */}
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
-                  {context.blockContentId && (
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={bindBlockToken}
-                        onChange={(e) => setBindBlockToken(e.target.checked)}
-                      />
-                      <span>Bind <code>$block</code> token</span>
-                    </label>
-                  )}
-                  {notebookSlug && (
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={bindNotebookToken}
-                        onChange={(e) => setBindNotebookToken(e.target.checked)}
-                      />
-                      <span>Bind <code>$notebook</code> token</span>
-                    </label>
-                  )}
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={bindRangeToken}
-                      onChange={(e) => setBindRangeToken(e.target.checked)}
-                    />
-                    <span>Bind <code>$range</code> token</span>
-                  </label>
-                </div>
-              </div>
-            )}
-
-            {/* Live Preview */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Live Preview
-                </span>
-                {previewLoading && <span className="text-[11px] text-muted-foreground">Running query…</span>}
-              </div>
-              <div className="rounded-xl border border-border bg-background/60 p-3 min-h-[200px]">
-                {previewError ? (
-                  <div className="text-xs text-destructive font-mono">{previewError}</div>
-                ) : (
-                  <div className={viz === 'summary' || viz === 'table' || viz === 'value' ? undefined : 'h-52'}>
-                    <WidgetChart
-                      type={viz}
-                      result={previewResult}
-                      label={spec.title}
-                      unit={preferredUnit}
-                    />
-                  </div>
-                )}
-              </div>
+              {movements.length > 1 && (
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+                    Movement
+                  </span>
+                  <select
+                    value={movementSlug}
+                    onChange={(e) => handleMovementChange(e.target.value)}
+                    className="min-h-11 lg:min-h-9 rounded-lg border border-field-border bg-card px-2.5 text-xs max-lg:text-base font-medium text-foreground"
+                  >
+                    <option value="all">All movements</option>
+                    {movements.map((m) => (
+                      <option key={m.effortSlug} value={m.effortSlug}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
-            {/* Collapsible YAML / WQL Disclosure */}
-            <div className="rounded-lg border border-border/70 bg-muted/20">
+            {/* Unified Recipe-First Progressive Composer */}
+            <QueryObjectBuilder
+              density="studio"
+              value={draftObj}
+              onChange={setDraftObj}
+              recipes={workoutRecipes}
+              executor={queryService}
+              pageSources={pageSources}
+              tokenValues={tokenValues}
+              preferredUnit={preferredUnit}
+              defaultShowYaml
+              advancedToggleTestId={TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE}
+              onValidationChange={setValidation}
+            />
+
+            <div className="flex justify-end">
               <button
                 type="button"
-                data-testid={TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE}
-                aria-expanded={showYaml}
-                onClick={() => setShowYaml((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                onClick={handleCopyYaml}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
               >
-                <span>Generated YAML &amp; WQL</span>
-                {showYaml ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                {copiedYaml ? (
+                  <Check className="size-3.5 text-success" aria-hidden="true" />
+                ) : (
+                  <Copy className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                )}
+                <span>{copiedYaml ? 'Copied YAML' : 'Copy YAML'}</span>
               </button>
-              {showYaml && (
-                <div className="border-t border-border/60 p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono text-muted-foreground truncate">{spec.wql}</span>
-                    <button
-                      type="button"
-                      onClick={handleCopyYaml}
-                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted shrink-0"
-                    >
-                      {copiedYaml ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                      {copiedYaml ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                  <pre className="overflow-x-auto rounded bg-card p-2 text-[11px] font-mono text-foreground border border-border/60">
-                    {spec.yaml}
-                  </pre>
-                </div>
-              )}
             </div>
           </>
         ) : (
-          /* Step 2: Destination Picker */
+          /* Step 2: Clean 3-tab Destination Picker */
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
                 disabled={editableDashboards.length === 0}
                 data-testid={TEST_IDS.ADD_DASHBOARD_MODE_EXISTING}
                 aria-pressed={destMode === 'existing'}
-                onClick={() => setDestMode('existing')}
-                className={`rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${
+                onClick={() => {
+                  userSelectedDestRef.current = true;
+                  setDestMode('existing');
+                }}
+                className={`min-h-11 rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${
                   destMode === 'existing'
                     ? 'border-primary bg-primary/10 text-foreground'
                     : 'border-border bg-card text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <div className="text-xs font-semibold">Existing Vault Board</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <LayoutDashboard className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>Existing board</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
                   {editableDashboards.length} editable board{editableDashboards.length === 1 ? '' : 's'}
                 </div>
               </button>
@@ -738,16 +686,22 @@ function AddToDashboardSheetInner({
                 disabled={prebuiltDashboards.length === 0}
                 data-testid={TEST_IDS.ADD_DASHBOARD_MODE_CLONE}
                 aria-pressed={destMode === 'clone'}
-                onClick={() => setDestMode('clone')}
-                className={`rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${
+                onClick={() => {
+                  userSelectedDestRef.current = true;
+                  setDestMode('clone');
+                }}
+                className={`min-h-11 rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${
                   destMode === 'clone'
                     ? 'border-primary bg-primary/10 text-foreground'
                     : 'border-border bg-card text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <div className="text-xs font-semibold">Clone Prebuilt &amp; Add</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {prebuiltDashboards.length} seed template{prebuiltDashboards.length === 1 ? '' : 's'}
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Copy className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>Clone prebuilt</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {prebuiltDashboards.length} template{prebuiltDashboards.length === 1 ? '' : 's'}
                 </div>
               </button>
 
@@ -755,16 +709,22 @@ function AddToDashboardSheetInner({
                 type="button"
                 data-testid={TEST_IDS.ADD_DASHBOARD_MODE_NEW}
                 aria-pressed={destMode === 'new'}
-                onClick={() => setDestMode('new')}
-                className={`rounded-xl border p-3 text-left transition-colors ${
+                onClick={() => {
+                  userSelectedDestRef.current = true;
+                  setDestMode('new');
+                }}
+                className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${
                   destMode === 'new'
                     ? 'border-primary bg-primary/10 text-foreground'
                     : 'border-border bg-card text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <div className="text-xs font-semibold">New Workout Dashboard</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  Scaffolds 4 linked workout panels
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>New board</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Includes 1-click 4-chart workout board
                 </div>
               </button>
             </div>
@@ -775,17 +735,20 @@ function AddToDashboardSheetInner({
 
             {destMode === 'existing' && (
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Select Editable Dashboard
+                <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+                  Select dashboard
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {editableDashboards.map((d) => (
                     <button
                       key={d.slug}
                       type="button"
                       aria-pressed={selectedExistingSlug === d.slug}
-                      onClick={() => setSelectedExistingSlug(d.slug)}
-                      className={`rounded-lg border px-3 py-2 text-left text-xs font-medium min-h-11 ${
+                      onClick={() => {
+                        userSelectedDestRef.current = true;
+                        setSelectedExistingSlug(d.slug);
+                      }}
+                      className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs font-medium ${
                         selectedExistingSlug === d.slug
                           ? 'border-primary bg-primary/10 text-primary'
                           : 'border-border bg-background text-foreground hover:bg-muted'
@@ -800,18 +763,21 @@ function AddToDashboardSheetInner({
 
             {destMode === 'clone' && (
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Select Prebuilt Dashboard to Clone
+                <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+                  Select prebuilt dashboard to clone
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {prebuiltDashboards.map((d) => (
                     <button
                       key={d.slug}
                       type="button"
                       data-testid={TEST_IDS.ADD_DASHBOARD_CLONE_PREBUILT}
                       aria-pressed={selectedCloneSlug === d.slug}
-                      onClick={() => setSelectedCloneSlug(d.slug)}
-                      className={`rounded-lg border px-3 py-2 text-left text-xs font-medium min-h-11 ${
+                      onClick={() => {
+                        userSelectedDestRef.current = true;
+                        setSelectedCloneSlug(d.slug);
+                      }}
+                      className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs font-medium ${
                         selectedCloneSlug === d.slug
                           ? 'border-primary bg-primary/10 text-primary'
                           : 'border-border bg-background text-foreground hover:bg-muted'
@@ -825,22 +791,37 @@ function AddToDashboardSheetInner({
             )}
 
             {destMode === 'new' && (
-              <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
+              <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3">
                 <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    New Dashboard Title
+                  <span className="text-xs font-semibold tracking-wide text-muted-foreground">
+                    New dashboard title
                   </span>
                   <input
                     type="text"
                     data-testid={TEST_IDS.ADD_DASHBOARD_NEW_TITLE}
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+                    className="min-h-11 rounded-lg border border-field-border bg-card px-3 text-sm max-lg:text-base text-foreground placeholder:text-field-placeholder focus:outline-none focus:border-primary"
                   />
                 </label>
-                <p className="text-xs text-muted-foreground text-pretty">
-                  Creates an editable dashboard bound to this session, its workout block history, movement breakdown, and your newly configured widget.
-                </p>
+
+                <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-card px-3 py-2">
+                  <input
+                    type="checkbox"
+                    data-testid="add-dashboard-full-workout-board"
+                    checked={fullWorkoutBoard}
+                    onChange={(e) => setFullWorkoutBoard(e.target.checked)}
+                    className="mt-0.5 rounded border-field-border"
+                  />
+                  <span className="text-xs">
+                    <span className="block font-semibold text-foreground">
+                      Full 4-chart Workout Board
+                    </span>
+                    <span className="text-muted-foreground">
+                      Scaffolds 4 linked panels for this session, workout history, and movements alongside your widget.
+                    </span>
+                  </span>
+                </label>
               </div>
             )}
 

@@ -19,6 +19,8 @@ import { useOptionalNavigate } from "@/hooks/useOptionalNavigate";
 import type { SessionActionContext } from "@bitcobblers/wod-wiki-ui";
 import { sessionDetailPath } from "@/lib/routes";
 import { AddToDashboardSheet } from "../../../../app/views/analytics/AddToDashboardSheet";
+import { QueryToDashboardDialog } from "../../../../app/views/analytics/QueryToDashboardDialog";
+import { isFindQuery, parseQuery } from "@bitcobblers/wod-wiki-wql";
 import { Annotation, EditorState, StateEffect, type Extension } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import {
@@ -381,6 +383,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   const [dashboardSheetCtx, setDashboardSheetCtx] = useState<SessionActionContext | null>(null);
+  const [queryBlockDashboardSeed, setQueryBlockDashboardSeed] = useState<{
+    initialQuery: string;
+    subsetQuery: string | null;
+  } | null>(null);
   const defaultNotePersistenceRef = useRef<INotePersistence | null>(null);
   // Per-instance block-notification dedupe (#885): two editors with identical
   // content (home hero + runway window) must each seed their own blocks — a
@@ -1372,7 +1378,49 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }
         },
         onAddToDashboard: (ctx) => {
-          setDashboardSheetCtx(ctx);
+          if (ctx) {
+            setDashboardSheetCtx(ctx);
+            return;
+          }
+          // Non-session query block: resolve the clicked query block's WQL from CodeMirror
+          // so clicking "Add to dashboard" always opens the dashboard composer cleanly.
+          const view = viewRef.current;
+          let resolvedWql = "";
+          if (view) {
+            const { sections } = view.state.field(sectionField);
+            let targetSec: EditorSection | undefined;
+            if (typeof document !== "undefined") {
+              const previewEl = document.activeElement?.closest(".cm-query-block-preview");
+              if (previewEl && view.dom.contains(previewEl)) {
+                try {
+                  const pos = view.posAtDOM(previewEl);
+                  targetSec = sections.find(
+                    (s) => s.type === "query" && pos >= s.from && pos <= s.to,
+                  );
+                } catch {
+                  // Fall through to cursor / first query block lookup
+                }
+              }
+            }
+            if (!targetSec) {
+              const cursorSec = activeCursorSection(view.state);
+              if (cursorSec?.type === "query") targetSec = cursorSec;
+            }
+            if (!targetSec) {
+              targetSec = sections.find((s) => s.type === "query");
+            }
+            if (targetSec && targetSec.contentFrom !== undefined && targetSec.contentTo !== undefined) {
+              resolvedWql = view.state.doc
+                .sliceString(targetSec.contentFrom, targetSec.contentTo)
+                .trim();
+            }
+          }
+          const initialQuery = resolvedWql || "sum:totalVolume{} by {week}";
+          const parsed = parseQuery(initialQuery);
+          setQueryBlockDashboardSeed({
+            initialQuery,
+            subsetQuery: !parsed.error && isFindQuery(parsed) ? initialQuery : null,
+          });
         },
         noteHref: (item) => {
           const isBlock = 'blockContentId' in item || 'dataType' in item;
@@ -2168,6 +2216,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (!open) setDashboardSheetCtx(null);
         }}
         context={dashboardSheetCtx}
+      />
+      <QueryToDashboardDialog
+        open={queryBlockDashboardSeed !== null}
+        onOpenChange={(open) => {
+          if (!open) setQueryBlockDashboardSeed(null);
+        }}
+        initialQuery={queryBlockDashboardSeed?.initialQuery ?? ""}
+        subsetQuery={queryBlockDashboardSeed?.subsetQuery ?? null}
       />
     </>
   );

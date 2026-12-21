@@ -283,13 +283,15 @@ describe('SessionResultsPage', () => {
     expect(within(header).queryByTestId('token-slot-result')).toBeNull();
 
     const cta = await screen.findByTestId(TEST_IDS.RESULTS_ADD_DASHBOARD_BTN);
-    expect(screen.getByTestId(TEST_IDS.SAVE_STREAM_QUERY)).toBeDefined();
+    expect(cta.textContent).toContain('Track on Dashboard');
+    // No competing duplicate "Add to dashboard" action in L3 rail
+    expect(screen.queryByTestId(TEST_IDS.SAVE_STREAM_QUERY)).toBeNull();
     expect(screen.getByTestId(TEST_IDS.RESULTS_SOURCE_DRAWER_BTN)).toBeDefined();
     fireEvent.click(cta);
 
     const sheet = await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_SHEET);
     expect(sheet).toBeDefined();
-    expect(within(sheet).getByText('Visualization')).toBeDefined();
+    expect(within(sheet).getByText('Chart style')).toBeDefined();
   });
 
   it('renders empty recovery panel and settles main data-agent-status="ready" when session is missing', async () => {

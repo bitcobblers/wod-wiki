@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseQuery } from '@bitcobblers/wod-wiki-wql';
-import { astToPills, editQueryClause, pivotQuery, resolveQueryDraft } from '../src/composer/queryAst';
+import {
+  astToPills,
+  bindTokenParamIntoWql,
+  editQueryClause,
+  isGoalTokenName,
+  pivotQuery,
+  resolveQueryDraft,
+} from '../src/composer/queryAst';
 
 function edit(query: string, type: string, value: string | null, occurrence = 0) {
   const clauses = astToPills(parseQuery(query));
@@ -116,5 +123,77 @@ describe('lossless targeted WQL edits', () => {
     const roundTripped = astToPills(draft.ast);
     expect(roundTripped).not.toBeNull();
     expect(roundTripped?.find((pill) => pill.type === 'text')?.value).toBe('Ket***');
+  });
+});
+
+describe('bindTokenParamIntoWql — semantic token routing', () => {
+  it('binds scope as $scope spread filter', () => {
+    expect(bindTokenParamIntoWql('sum:totalVolume{} by {week}', 'scope')).toBe(
+      'sum:totalVolume{$scope} by {week}',
+    );
+    expect(bindTokenParamIntoWql(':note{tags:pr}', 'scope')).toBe(':note{tags:pr,$scope}');
+  });
+
+  it('binds range as window param (last $range) instead of a tag filter', () => {
+    const agg = bindTokenParamIntoWql('sum:totalVolume{} by {week}', 'range');
+    expect(agg).toBe('sum:totalVolume{} by {week} last $range');
+    expect(agg).not.toContain('range:$range');
+    expect(parseQuery(agg)).toMatchObject({
+      family: 'aggregate',
+      window: { kind: 'param', param: 'range' },
+    });
+
+    const find = bindTokenParamIntoWql(':session{effort:squat}', 'range');
+    expect(find).toBe(':session{effort:squat} last $range');
+    expect(find).not.toContain('range:$range');
+
+    const pipe = bindTokenParamIntoWql('@session | :sum{metric:totalVolume} by {week}', 'range');
+    expect(pipe).toContain('last $range');
+    expect(pipe).not.toContain('range:$range');
+  });
+
+  it('binds metric as metricParam ($metric) on aggregates and pipelines, never as {metric:$metric} tag filter', () => {
+    const agg = bindTokenParamIntoWql('sum:totalVolume{} by {week}', 'metric');
+    expect(agg).toBe('sum:$metric{} by {week}');
+    expect(agg).not.toContain('{metric:$metric}');
+    expect(parseQuery(agg)).toMatchObject({
+      family: 'aggregate',
+      metric: '$metric',
+      metricParam: 'metric',
+    });
+
+    const pipe = bindTokenParamIntoWql('@session | :sum{metric:totalVolume} by {week}', 'metric');
+    expect(pipe).toBe('@session | :sum{metric:$metric} by {week}');
+
+    // Find queries do not take a metric head and must not be corrupted into {metric:$metric}
+    expect(bindTokenParamIntoWql(':note{tags:pr}', 'metric')).toBe(':note{tags:pr}');
+  });
+
+  it('never turns *Goal / *Target tokens into tag filters', () => {
+    expect(isGoalTokenName('goal')).toBe(true);
+    expect(isGoalTokenName('squatGoal')).toBe(true);
+    expect(isGoalTokenName('weeklyTarget')).toBe(true);
+    expect(isGoalTokenName('effort')).toBe(false);
+    expect(isGoalTokenName('range')).toBe(false);
+
+    const agg = bindTokenParamIntoWql('sum:totalVolume{} by {week}', 'squatGoal');
+    expect(agg).toBe('sum:totalVolume{} by {week}');
+    expect(agg).not.toContain('squatGoal:$squatGoal');
+
+    const target = bindTokenParamIntoWql('sum:reps{}', 'weeklyTarget');
+    expect(target).toBe('sum:reps{}');
+    expect(target).not.toContain('weeklyTarget:$weeklyTarget');
+
+    const sinkPipe = bindTokenParamIntoWql('@session | :sum{metric:tis} | :goal-rings{}', 'squatGoal');
+    expect(sinkPipe).toBe('@session | :sum{metric:tis} | :goal-rings{goal:$squatGoal}');
+  });
+
+  it('binds other filter tokens as {<key>:$<name>}', () => {
+    expect(bindTokenParamIntoWql('sum:totalVolume{} by {week}', 'effort')).toBe(
+      'sum:totalVolume{effort:$effort} by {week}',
+    );
+    expect(bindTokenParamIntoWql('sum:totalVolume{}', 'notebook')).toBe(
+      'sum:totalVolume{notebook:$notebook}',
+    );
   });
 });
