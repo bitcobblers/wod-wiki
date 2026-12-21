@@ -214,6 +214,7 @@ export function markFeedSyncSettled(outcome: FeedSyncOutcome): void {
             clearBusyWatch();
             freshBootImporting = false;
             feedImportEpoch += 1;
+            markBootMilestone('corpusReady');
             settleAtomically('ready');
           }
         };
@@ -238,6 +239,9 @@ export function markFeedSyncSettled(outcome: FeedSyncOutcome): void {
       if (freshBootImporting) return;
       if (outcome === 'imported') {
         feedImportEpoch += 1;
+      }
+      if (outcome !== 'disabled') {
+        markBootMilestone('corpusReady');
       }
       settleAtomically('ready');
       break;

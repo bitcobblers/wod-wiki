@@ -1277,5 +1277,48 @@ describe('NoteByIdPage WW-296 stale notebook deep-link canonicalization', () => 
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Unfiled WOD');
     });
   });
+
+  it('redirects (replace) a missing note inside an existing notebook back to the notebook with a toast', async () => {
+    const missingId = '01a16c20-5c42-7536-a0a4-000000000404';
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId={missingId} theme="light" />,
+      {
+        route: `/notebook/alpha-qa/${missingId}`,
+        world: {
+          notes: [
+            {
+              id: 'notebook/alpha-qa',
+              title: 'Alpha QA',
+              rawContent: '# Alpha QA\n',
+              type: 'note',
+              notebookId: 'notebook/alpha-qa',
+              seedOrigin: 'user',
+            },
+          ],
+        },
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      expect(host.getLocation().pathname).toBe('/notebook/alpha-qa');
+    });
+  });
+
+  it('stays on not-found when both the notebook and note do not exist', async () => {
+    const missingId = '01a16c20-5c42-7536-a0a4-000000000405';
+    const host = await renderWithPlaygroundHost(
+      <NoteByIdPage noteId={missingId} theme="light" />,
+      {
+        route: `/notebook/does-not-exist-qa/${missingId}`,
+      },
+    );
+    activeHosts.push(host);
+
+    await waitFor(() => {
+      expect(screen.getByText('Note not found.')).toBeTruthy();
+    });
+    expect(host.getLocation().pathname).toBe(`/notebook/does-not-exist-qa/${missingId}`);
+  });
 });
 

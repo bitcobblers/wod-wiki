@@ -155,7 +155,7 @@ export const InspectAndExplorerActionCheck: StoryObj<WidgetFrameWorkbenchArgs> =
     question: 'Is total training volume trending up?',
     query: 'sum:totalVolume{} by {week}',
     showQuery: true,
-    showToolbar: true,
+    showToolbar: false,
     onInspect: fn(),
     onOpenInExplorer: fn(),
   },

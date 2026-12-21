@@ -227,7 +227,8 @@ export const TwoStepConfigurationFlow: Story = {
     await expect(sheet).toBeVisible();
 
     await userEvent.click(body.getByTestId(TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE));
-    await expect(within(sheet).getByText(/view:\s*timeseries/i)).toBeVisible();
+    await userEvent.click(await within(sheet).findByTestId('query-builder-yaml-toggle'));
+    await expect(await within(sheet).findByText(/view:\s*timeseries/i)).toBeVisible();
 
     await userEvent.click(body.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     await userEvent.click(await body.findByTestId(TEST_IDS.ADD_DASHBOARD_MODE_NEW));

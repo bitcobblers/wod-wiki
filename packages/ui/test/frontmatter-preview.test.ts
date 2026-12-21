@@ -10,6 +10,7 @@ import {
   frontmatterReferenceIndex,
   referenceIndexReload,
   resolveFrontmatterBodyAnchor,
+  setFrontmatterSource,
 } from '../src/extensions';
 
 const SAMPLE_NOTE = `---
@@ -1754,6 +1755,114 @@ summaries.totalWork: sum(work)
       widgetRoot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       expect(view.state.selection.main.head).toBe(view.state.doc.length);
       expect(view.state.selection.main.head).toBeGreaterThan(fm.to);
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
+  it('WW-301 & WW-276: renders frontmatter chrome in CM6 top panel outside .cm-content and shows CSS-only empty-body cue', () => {
+    const doc = '---\nslug: qa-panel\nlabel: QA Panel\n---\n\n';
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({ doc, extensions: [sectionField, frontmatterPreview] }),
+    });
+
+    try {
+      const preview = view.dom.querySelector<HTMLElement>('.cm-frontmatter-preview');
+      expect(preview).not.toBeNull();
+      expect(view.contentDOM.contains(preview)).toBe(false);
+      expect(preview!.closest('.cm-panels-top')).not.toBeNull();
+
+      // Accessible textbox content must never contain property chrome text
+      const contentText = view.contentDOM.textContent ?? '';
+      expect(contentText).not.toContain('Properties');
+      expect(contentText).not.toContain('Add property');
+      expect(contentText).not.toContain('Add metric');
+      expect(contentText).not.toContain('Add summary');
+      expect(contentText).not.toContain('Add tag');
+      expect(contentText).not.toContain('qa-panel');
+
+      // Single empty body line carries CSS-only placeholder decoration
+      const lines = Array.from(view.contentDOM.querySelectorAll('.cm-line'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.classList.contains('cm-frontmatter-empty-body')).toBe(true);
+      expect(lines[0]!.getAttribute('data-placeholder')).toBeTruthy();
+      expect(lines[0]!.textContent).toBe('');
+
+      // Editing body preserves focus on an active panel input and clears empty-body cue
+      openDetails(container);
+      const inputs = view.dom.querySelectorAll<HTMLInputElement>(
+        '.cm-frontmatter-preview input[data-frontmatter-field="value"]',
+      );
+      const activeInput = inputs[0]!;
+      activeInput.focus();
+      expect(document.activeElement).toBe(activeInput);
+
+      view.dispatch({
+        changes: { from: view.state.doc.length, insert: 'Body prose' },
+      });
+      expect(document.activeElement).toBe(activeInput);
+      expect(view.contentDOM.querySelector('.cm-frontmatter-empty-body')).toBeNull();
+      expect(view.state.doc.toString()).toBe('---\nslug: qa-panel\nlabel: QA Panel\n---\n\nBody prose');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
+  it('WW-301: renders EmptyFrontmatterWidget and RawYamlHeaderWidget outside .cm-content', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({ doc: 'Plain workout note', extensions: [sectionField, frontmatterPreview] }),
+    });
+
+    try {
+      const emptyPreview = view.dom.querySelector<HTMLElement>('.cm-frontmatter-preview');
+      expect(emptyPreview).not.toBeNull();
+      expect(view.contentDOM.contains(emptyPreview)).toBe(false);
+      expect(view.contentDOM.textContent).toBe('Plain workout note');
+
+      // Switch to a doc with frontmatter and enter raw YAML source mode
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: '---\ntitle: Raw Test\n---\n\nBody' },
+      });
+      view.dispatch({ effects: setFrontmatterSource.of(true), selection: { anchor: 0 } });
+      const rawHeader = view.dom.querySelector<HTMLElement>('[data-testid="editor-property-yaml-header"]');
+      expect(rawHeader).not.toBeNull();
+      expect(view.contentDOM.contains(rawHeader)).toBe(false);
+      expect(view.contentDOM.textContent).not.toContain('YAML Source');
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
+
+  it('PRP-04.01: overrides CM6 sticky z-index 300 on .cm-panels.cm-panels-top so sheets stack above it', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({
+        doc: '---\nslug: panel-z\n---\n\nBody',
+        extensions: [sectionField, frontmatterPreview],
+      }),
+    });
+
+    try {
+      const topPanels = view.dom.querySelector<HTMLElement>('.cm-panels.cm-panels-top');
+      expect(topPanels).not.toBeNull();
+      expect(topPanels!.querySelector('.cm-frontmatter-panel')).not.toBeNull();
+
+      const allStyleText = Array.from(document.querySelectorAll('style'))
+        .map((el) => el.textContent ?? '')
+        .join('\n');
+      expect(allStyleText).toMatch(/\.cm-editor\s*>\s*\.cm-panels\.cm-panels-top\s*\{[^}]*position:\s*static/);
+      expect(allStyleText).toMatch(/\.cm-editor\s*>\s*\.cm-panels\.cm-panels-top\s*\{[^}]*z-index:\s*auto/);
     } finally {
       view.destroy();
       container.remove();

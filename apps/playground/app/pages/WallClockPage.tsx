@@ -39,12 +39,17 @@ import {
 import { sessionDetailPath } from '../lib/routes'
 import { resolveRunReturnTo } from '../lib/launchWorkoutRun'
 import { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer'
-import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
+import {
+  HaltedRunNotice,
+  hasMatchingHaltedRunOrCheckpoint,
+} from '@/components/organisms/editor/RuntimeTimerPanel'
 import { getScopedTagIndex, getSharedReferenceIndex } from '@/app/editor/noteEditorServices'
 import { playgroundRecorder } from '@/services/resultRecorder'
 import {
   clearHaltedRun,
   clearLiveRunCheckpoint,
+  getHaltedRun,
+  getLiveRunCheckpoint,
   saveLiveRunCheckpoint,
   useActiveRunStore,
 } from '@/stores/activeRunStore'
@@ -170,6 +175,9 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   const [cueSheetOpen, setCueSheetOpen] = useState(false)
 
   const executionStatus = useActiveRunStore((state) => state.execution.status)
+  const haltedRun = useActiveRunStore((state) => state.haltedRun)
+  const liveCheckpoint = useActiveRunStore((state) => state.liveCheckpoint)
+  const activeStoreRuntime = useActiveRunStore((state) => state.runtime)
 
   useEffect(() => {
     if (pendingRef.current || !coldNoteParam || !runtimeId) {
@@ -561,6 +569,12 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   }
 
   if (!pending) {
+    const hasRecoveryNotice = hasMatchingHaltedRunOrCheckpoint({
+      runtimeId,
+      haltedRun: haltedRun ?? getHaltedRun(),
+      liveCheckpoint: liveCheckpoint ?? getLiveRunCheckpoint(),
+      activeRuntime: activeStoreRuntime,
+    })
     return (
       <div className="h-full flex flex-col">
         <nav
@@ -599,15 +613,31 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
           className="flex-1 flex flex-col items-center justify-center gap-6 p-8 text-center"
         >
           <HaltedRunNotice runtimeId={runtimeId} />
-          <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted">
-            <FileQuestion className="w-8 h-8 text-muted-foreground" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight">Workout session not found</h1>
-            <p className="text-muted-foreground max-w-sm">
-              Runtime not found. Please start the workout from the editor.
-            </p>
-          </div>
+          {hasRecoveryNotice ? (
+            <>
+              <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted">
+                <PauseCircle className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <div className="space-y-2">
+                <h1 className="text-2xl font-bold tracking-tight">Workout paused on reload</h1>
+                <p className="text-muted-foreground max-w-sm">
+                  Your progress was saved before reload. Use the actions above to view partial results or resume.
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted">
+                <FileQuestion className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <div className="space-y-2">
+                <h1 className="text-2xl font-bold tracking-tight">Workout session not found</h1>
+                <p className="text-muted-foreground max-w-sm">
+                  Runtime not found. Please start the workout from the editor.
+                </p>
+              </div>
+            </>
+          )}
           <button
             type="button"
             data-testid="run-notfound-go-home"

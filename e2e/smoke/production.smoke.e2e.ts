@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { openL3Action } from '../fixtures/playgroundActor';
+import { openL3Action } from '../helpers/l3Actions';
 import { appBaseURL } from '../utils/url-helpers';
 import { waitForFeedReady } from '../helpers/feedReadiness';
 import { seedNote } from '../helpers/wodwikiDb';
@@ -17,7 +17,11 @@ function isCriticalError(message: string): boolean {
 async function probeRoute(page: Page, path: string): Promise<void> {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(path, { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+  expect(
+    !response || response.status() < 400,
+    `probeRoute(${path}) received HTTP ${response?.status()} ${response?.statusText()} (${response?.url()})`,
+  ).toBe(true);
   await waitForFeedReady(page);
   await expect(page.locator('main, [role="main"]').first()).toBeVisible();
   expect(errors.filter(isCriticalError)).toHaveLength(0);

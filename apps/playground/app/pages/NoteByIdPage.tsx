@@ -12,6 +12,7 @@ import { isColdSettlementActive, useColdRouteResolution } from '../hooks/useCold
 import { useNav, useNoteL1Zone } from '../nav/NavContext'
 import { IndexedDBContentProvider } from '@/services/content/IndexedDBContentProvider'
 import { storageService } from '@/services/storage'
+import { notebookService } from '@/services/NotebookService'
 import { useWodHost } from '../host/WodHostContext'
 import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
@@ -479,6 +480,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
     const subroute = parseNotebookSubroute(location.pathname)
     return subroute?.kind === 'note' ? subroute.slug : null
   }, [location.pathname])
+  const redirectedMissingKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!routeSlugForNote || !entry) return
     const memberships = entry.notebookIds ?? (entry.notebookId ? [entry.notebookId] : [])
@@ -493,6 +495,27 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
       { replace: true },
     )
   }, [routeSlugForNote, entry, noteId, navigate])
+  useEffect(() => {
+    if (!missing || tentativeMissing || isSettling || resolving || !routeSlugForNote) return
+    const key = `${routeSlugForNote}:${noteId}`
+    if (redirectedMissingKeyRef.current === key) return
+    redirectedMissingKeyRef.current = key
+    let cancelled = false
+    notebookService
+      .probeNotebook(routeSlugForNote)
+      .then((probe) => {
+        if (cancelled || !probe) return
+        toast({
+          title: 'Note not found',
+          description: `That note is no longer in "${probe.title || routeSlugForNote}". Redirected to the notebook.`,
+        })
+        navigate(`/notebook/${encodeURIComponent(routeSlugForNote)}`, { replace: true })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [missing, tentativeMissing, isSettling, resolving, routeSlugForNote, noteId, navigate])
 
   // ── Source-aware navigation: owning list ("Up"), L1 zone, sourceNote stamps
   const notebookTitlesVersion = useNotebookTitlesVersion()

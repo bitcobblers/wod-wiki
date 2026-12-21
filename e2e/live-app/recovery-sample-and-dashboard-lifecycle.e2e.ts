@@ -116,7 +116,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
 
     await page.reload();
     if (isMobile) {
-      await expect(page.getByLabel('Breadcrumb')).toContainText(/qa[ -]renamed[ -]volume[ -]board/i, { timeout: 15_000 });
+      await expect(page.getByLabel('Breadcrumb')).toContainText(/QA Renamed Volume Board/i, { timeout: 15_000 });
     } else {
       await expect(page.getByRole('heading', { level: 1, name: /QA Renamed Volume Board/i }).first()).toBeVisible({
         timeout: 15_000,

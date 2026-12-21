@@ -6,12 +6,13 @@
  * (absolute URLs) must be dropped at the bridge, never handed to the router.
  */
 
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { LibraryCastBridge } from './LibraryCastBridge';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeProvider';
 import { toLibraryEntries } from '@/hooks/useLibraryList';
+import { storageService } from '@/hooks/useBrowserServices';
 import { FakeRpcTransport } from '@/testing/transport/FakeRpcTransport';
 import { CastTransportProvider } from '@/contexts/CastTransportContext';
 import { sharedCastSessionManager } from '@/hooks/useCastSignaling';
@@ -216,6 +217,26 @@ describe('toLibraryEntries', () => {
             expect(entry.title.length).toBeGreaterThan(0);
             expect(entry.href.startsWith('/')).toBe(true);
             expect(entry.itemCount).toBeGreaterThan(0);
+        }
+    });
+});
+
+describe('WW-289/WW-282 cold-boot scan gating', () => {
+    it('does not scan notes or seed content when no Cast transport is connected', async () => {
+        const getAllSpy = spyOn(storageService, 'getAllNotes').mockResolvedValue([]);
+        const getSeedSpy = spyOn(storageService, 'getSeedContent').mockResolvedValue([]);
+        try {
+            render(
+                <MemoryRouter initialEntries={['/dashboards']}>
+                    <LibraryCastBridge />
+                </MemoryRouter>,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 25));
+            expect(getAllSpy).toHaveBeenCalledTimes(0);
+            expect(getSeedSpy).toHaveBeenCalledTimes(0);
+        } finally {
+            getAllSpy.mockRestore();
+            getSeedSpy.mockRestore();
         }
     });
 });

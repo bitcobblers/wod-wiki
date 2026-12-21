@@ -244,12 +244,16 @@ interface SubscribedCastLibraryState {
     getNotesForNotebook: (slug: string) => CastLibraryNoteInput[];
 }
 
-export function useSubscribedCastLibrary(): SubscribedCastLibraryState {
-    const files = useSeedContent();
+const EMPTY_ENTRIES: RpcLibraryEntry[] = [];
+const EMPTY_GET_NOTES = (): CastLibraryNoteInput[] => [];
+
+export function useSubscribedCastLibrary(enabled = true): SubscribedCastLibraryState {
+    const files = useSeedContent(enabled);
     const [notes, setNotes] = useState<Note[]>([]);
     const [version, setVersion] = useState(0);
 
     useEffect(() => {
+        if (!enabled) return;
         const bump = () => setVersion((v) => v + 1);
         const unsubSub = subscribeFeedSubscriptions(bump);
         const unsubNb = subscribeNotebooks(bump);
@@ -257,9 +261,10 @@ export function useSubscribedCastLibrary(): SubscribedCastLibraryState {
             unsubSub();
             unsubNb();
         };
-    }, []);
+    }, [enabled]);
 
     useEffect(() => {
+        if (!enabled) return;
         let cancelled = false;
         void storageService
             .getAllNotes()
@@ -272,19 +277,26 @@ export function useSubscribedCastLibrary(): SubscribedCastLibraryState {
         return () => {
             cancelled = true;
         };
-    }, [version, files]);
+    }, [enabled, version, files]);
 
     const entries = useMemo(() => {
+        if (!enabled) return EMPTY_ENTRIES;
         void version;
         return toLibraryEntries(files, notes);
-    }, [files, notes, version]);
+    }, [enabled, files, notes, version]);
 
     const getNotesForNotebook = useCallback(
-        (slug: string) => resolveCastNotebookNotes(slug, files, notes),
-        [files, notes],
+        (slug: string) => (enabled ? resolveCastNotebookNotes(slug, files, notes) : []),
+        [enabled, files, notes],
     );
 
-    return useMemo(() => ({ entries, getNotesForNotebook }), [entries, getNotesForNotebook]);
+    return useMemo(
+        () =>
+            enabled
+                ? { entries, getNotesForNotebook }
+                : { entries: EMPTY_ENTRIES, getNotesForNotebook: EMPTY_GET_NOTES },
+        [enabled, entries, getNotesForNotebook],
+    );
 }
 
 export function useLibraryList(): RpcLibraryEntry[] {
