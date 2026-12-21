@@ -17,7 +17,7 @@
  *
  * The bare /dashboard route (no slug) is the WQL explorer — a separate page.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Check, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import {
@@ -216,7 +216,7 @@ function GoalTokensManagerPopover({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const handleAdd = async (e: FormEvent) => {
+  const handleAdd = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const cleanName = newName.trim().replace(/^\$/, '');
     const cleanValue = newValue.trim();
@@ -253,7 +253,7 @@ function GoalTokensManagerPopover({
             type="button"
             variant="outline"
             size="sm"
-            data-testid="goal-tokens-trigger"
+            data-testid={TEST_IDS.GOAL_TOKENS_TRIGGER}
             className="min-h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium"
           />
         }
@@ -269,7 +269,7 @@ function GoalTokensManagerPopover({
       <PopoverContent
         align="end"
         sideOffset={6}
-        data-testid="goal-tokens-popover"
+        data-testid={TEST_IDS.GOAL_TOKENS_POPOVER}
         className="w-80 space-y-3 p-3"
       >
         <div>
@@ -307,7 +307,7 @@ function GoalTokensManagerPopover({
               }}
               placeholder="squatGoal"
               aria-label="New token name"
-              data-testid="goal-token-new-name"
+              data-testid={TEST_IDS.GOAL_TOKEN_NEW_NAME}
               className="min-h-8 max-lg:min-h-11 text-xs max-lg:text-base font-mono"
             />
             <Input
@@ -319,7 +319,7 @@ function GoalTokensManagerPopover({
               }}
               placeholder="200"
               aria-label="New token value"
-              data-testid="goal-token-new-value"
+              data-testid={TEST_IDS.GOAL_TOKEN_NEW_VALUE}
               className="min-h-8 max-lg:min-h-11 text-xs max-lg:text-base font-mono tabular-nums"
             />
           </div>
@@ -332,7 +332,7 @@ function GoalTokensManagerPopover({
             type="submit"
             size="sm"
             disabled={saving}
-            data-testid="goal-token-add-submit"
+            data-testid={TEST_IDS.GOAL_TOKEN_ADD_SUBMIT}
             className="w-full min-h-8 max-lg:min-h-11 text-xs"
           >
             <Plus className="size-3.5 mr-1" aria-hidden="true" />
@@ -607,7 +607,7 @@ export function DashboardViewPage() {
   }, [source?.editable, resolvedTitle]);
 
   const handleConfirmRename = useCallback(
-    async (e: FormEvent) => {
+    async (e: SyntheticEvent<HTMLFormElement>) => {
       e.preventDefault();
       if (!source?.editable || !source.noteId || renaming) return;
       setRenameDirty(true);
@@ -1287,7 +1287,7 @@ export function DashboardViewPage() {
 
         {/* Unified Dashboard Canvas Toolbar — single source of truth for Time Window, Units, WqlComposer Filter, and layout editing across mobile (390px) and desktop (1280px+). */}
         <div
-          data-testid="dashboard-canvas-toolbar"
+          data-testid={TEST_IDS.DASHBOARD_CANVAS_TOOLBAR}
           className="w-full border-b border-border/60 bg-background/60 px-4 py-2.5 md:px-6 lg:px-8"
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1295,7 +1295,7 @@ export function DashboardViewPage() {
               <RangeSelector weeks={weeks} onWeeksChange={handleWeeksChange} allowAll />
               <AnalyticsUnitPreference />
               <div
-                data-testid="dashboard-scope-filter-bar"
+                data-testid={TEST_IDS.DASHBOARD_SCOPE_FILTER_BAR}
                 className="flex flex-col min-w-[240px] flex-1 max-w-lg max-lg:basis-full"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1317,7 +1317,7 @@ export function DashboardViewPage() {
                     <button
                       type="button"
                       aria-label="Clear dashboard filter"
-                      data-testid="dashboard-scope-filter-clear"
+                      data-testid={TEST_IDS.DASHBOARD_SCOPE_FILTER_CLEAR}
                       onClick={handleClearScope}
                       className="inline-flex shrink-0 items-center justify-center min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                     >
@@ -1328,7 +1328,7 @@ export function DashboardViewPage() {
                 {scopeValidationError && (
                   <p
                     role="alert"
-                    data-testid="dashboard-scope-filter-error"
+                    data-testid={TEST_IDS.DASHBOARD_SCOPE_FILTER_ERROR}
                     className="mt-1 text-xs text-warning"
                   >
                     {scopeValidationError}

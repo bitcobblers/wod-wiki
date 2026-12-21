@@ -26,6 +26,7 @@ import {
   SidebarSection,
 } from '@/components/organisms/layout/Sidebar';
 import { parseFrontmatter } from '@/lib/frontmatter';
+import { TEST_IDS } from '@/lib/testIds';
 import { storageService } from '@/services/storage';
 import type { NavPanelProps } from '../navTypes';
 import { useDashboardList, type DashboardListItem } from '../../hooks/useDashboards';
@@ -326,7 +327,7 @@ export function DashboardsNavPanel({
             </button>
             <button
               type="button"
-              data-testid="new-dashboard-create"
+              data-testid={TEST_IDS.NEW_DASHBOARD_CREATE}
               disabled={!canCreate}
               onClick={() => void handleCreate()}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
@@ -337,7 +338,7 @@ export function DashboardsNavPanel({
           </>
         }
       >
-        <div data-testid="new-dashboard-quickstart" className="space-y-4">
+        <div data-testid={TEST_IDS.NEW_DASHBOARD_QUICKSTART} className="space-y-4">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold tracking-wide text-muted-foreground">
               Dashboard title
@@ -354,7 +355,7 @@ export function DashboardsNavPanel({
                 }
               }}
               placeholder="e.g. Spring Squat Block"
-              data-testid="new-dashboard-title"
+              data-testid={TEST_IDS.NEW_DASHBOARD_TITLE}
               className="min-h-11 rounded-lg border border-field-border bg-card px-3 py-1.5 text-sm max-lg:text-base text-foreground placeholder:text-field-placeholder focus:outline-none focus:border-primary"
             />
           </label>
@@ -366,7 +367,7 @@ export function DashboardsNavPanel({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Starting point">
               <button
                 type="button"
-                data-testid="new-dashboard-mode-blank"
+                data-testid={TEST_IDS.NEW_DASHBOARD_MODE_BLANK}
                 aria-pressed={mode === 'blank'}
                 onClick={() => setMode('blank')}
                 className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${
@@ -387,7 +388,7 @@ export function DashboardsNavPanel({
               <button
                 type="button"
                 disabled={seeds.length === 0}
-                data-testid="new-dashboard-mode-template"
+                data-testid={TEST_IDS.NEW_DASHBOARD_MODE_TEMPLATE}
                 aria-pressed={mode === 'template'}
                 onClick={() => setMode('template')}
                 className={`min-h-11 rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${
@@ -407,7 +408,7 @@ export function DashboardsNavPanel({
 
               <button
                 type="button"
-                data-testid="new-dashboard-mode-workout"
+                data-testid={TEST_IDS.NEW_DASHBOARD_MODE_WORKOUT}
                 aria-pressed={mode === 'workout'}
                 onClick={() => setMode('workout')}
                 className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${

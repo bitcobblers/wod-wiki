@@ -821,7 +821,7 @@ function AddToDashboardSheetInner({
                 <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-card px-3 py-2">
                   <input
                     type="checkbox"
-                    data-testid="add-dashboard-full-workout-board"
+                    data-testid={TEST_IDS.ADD_DASHBOARD_FULL_WORKOUT_BOARD}
                     checked={fullWorkoutBoard}
                     onChange={(e) => setFullWorkoutBoard(e.target.checked)}
                     className="mt-0.5 rounded border-field-border"
