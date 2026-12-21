@@ -5,9 +5,12 @@ import {
   defaultTokenValues,
   extractDashboardTokens,
   extractExplicitWindowLabel,
+  extractLockedScopeLabel,
   isDashboardMeta,
   isDashboardWidgetType,
   isProposedMetric,
+  isSystemBindingToken,
+  isWidgetRangeLocked,
   parseDashboardScopeFilters,
   parseQueryWidgetSuffix,
   referencedTokens,
@@ -216,6 +219,38 @@ describe('applyDashboardScopeToQuery & extractExplicitWindowLabel', () => {
     expect(extractExplicitWindowLabel(':session{} last 14d')).toBe('last 14d');
     expect(extractExplicitWindowLabel('sum:totalVolume{} from 2026-01-01 to 2026-03-31')).toBe('2026-01-01..2026-03-31');
     expect(extractExplicitWindowLabel('defaults last 8w\na = sum:tis{}\nshow a')).toBe('last 8w');
+    expect(
+      extractExplicitWindowLabel('sum:totalVolume{} by {week}', { attributes: { ignoreRange: 'true' } }),
+    ).toBe('All time');
+    expect(
+      extractExplicitWindowLabel('sum:totalVolume{} by {week}', undefined, { attributes: { range: 'all' } }),
+    ).toBe('All time');
+  });
+
+  it('identifies system binding tokens, range-locked widgets, and locked scope labels', () => {
+    expect(isSystemBindingToken('block')).toBe(true);
+    expect(isSystemBindingToken('session')).toBe(true);
+    expect(isSystemBindingToken('result')).toBe(true);
+    expect(isSystemBindingToken('squatGoal')).toBe(false);
+    expect(isSystemBindingToken('weeks')).toBe(false);
+
+    expect(isWidgetRangeLocked({ attributes: { ignoreRange: 'true' } })).toBe(true);
+    expect(isWidgetRangeLocked({ attributes: { range: 'all' } })).toBe(true);
+    expect(isWidgetRangeLocked({ rawBody: 'view: bar\nignoreRange: true\nquery: sum:reps{}' })).toBe(true);
+    expect(isWidgetRangeLocked({ attributes: {} })).toBe(false);
+
+    expect(
+      extractLockedScopeLabel('sum:totalVolume{}', 'effort:back-squat', { attributes: { ignoreScope: 'true' } }),
+    ).toBe('Filter locked');
+    expect(
+      extractLockedScopeLabel('max:calc.e1rm{effort:bench-press}', 'effort:back-squat', { attributes: {} }),
+    ).toBe('Pinned filter');
+    expect(
+      extractLockedScopeLabel('sum:totalVolume{}', 'effort:back-squat', { attributes: {} }),
+    ).toBeUndefined();
+    expect(
+      extractLockedScopeLabel('max:calc.e1rm{effort:bench-press}', '', { attributes: {} }),
+    ).toBeUndefined();
   });
 });
 

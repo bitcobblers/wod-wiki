@@ -1,6 +1,6 @@
 "use client";
 
-import type { DashboardToken } from '@bitcobblers/wod-wiki-wql';
+import { isSystemBindingToken, type DashboardToken } from '@bitcobblers/wod-wiki-wql';
 import { RotateCcw } from 'lucide-react';
 import {
   SegmentedControl,
@@ -70,7 +70,8 @@ export function DashboardTokenControls({
   onReset,
   onCloneToSave,
 }: DashboardTokenControlsProps) {
-  if (tokens.length === 0 && !isModified) return null;
+  const visibleTokens = tokens.filter((t) => !isSystemBindingToken(t.name));
+  if (visibleTokens.length === 0 && !isModified) return null;
   const readOnly = !onChange;
 
   return (
@@ -78,7 +79,7 @@ export function DashboardTokenControls({
       data-testid="dashboard-token-controls"
       className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4"
     >
-      {tokens.map((token) => {
+      {visibleTokens.map((token) => {
         const current = values[token.name] ?? token.values[0];
         return (
           <div key={token.name} className="flex items-center gap-2">

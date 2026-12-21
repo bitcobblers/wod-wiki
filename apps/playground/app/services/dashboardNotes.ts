@@ -262,6 +262,12 @@ export interface CloneDashboardOptions {
   title?: string;
   /** Additional widgets appended atomically onto the cloned seed. */
   extraWidgets?: readonly WidgetSpec[];
+  /**
+   * When true, allocate a fresh unique slug derived from `title` instead of
+   * reusing the seed's slug (used by "+ New dashboard → From Template" so
+   * templates aren't shadowed or overwritten).
+   */
+  allocateNewSlug?: boolean;
 }
 
 export interface RenameDashboardResult {
@@ -434,7 +440,6 @@ export function createDashboardNotes({
     async cloneDashboard(slug, seedRawContent, titleOrOptions) {
       const opts: CloneDashboardOptions =
         typeof titleOrOptions === 'string' ? { title: titleOrOptions } : (titleOrOptions ?? {});
-      await deactivateOtherDashboards();
       const { meta } = parseFrontmatter(seedRawContent);
       const resolvedTitle =
         opts.title !== undefined
@@ -442,10 +447,17 @@ export function createDashboardNotes({
           : typeof meta.title === 'string' && meta.title.trim()
             ? meta.title.trim()
             : slug;
+      let targetSlug = slug;
+      if (opts.allocateNewSlug) {
+        const takenSlugs = await collectTakenSlugs();
+        const baseSlug = dashboardSlug(resolvedTitle) || slug;
+        targetSlug = allocateUniqueSlug(baseSlug, takenSlugs).slug;
+      }
+      await deactivateOtherDashboards();
       let rawContent = updateDashboardFrontmatter(seedRawContent, {
         dashboard: true,
         'dashboard.active': true,
-        slug,
+        slug: targetSlug,
         title: resolvedTitle,
       });
       for (const spec of opts.extraWidgets ?? []) {

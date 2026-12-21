@@ -230,12 +230,14 @@ describe('AnalyticsExplorerPage', () => {
     // The calculation composer seeds the EXACT draft (never a sum:{}
     // reconstruction) — the live preview is what gets persisted.
     await waitFor(() => expect(screen.getByTestId('widget-composer-wql').textContent).toContain(':note{tags:pr,source:journal}'));
-    // The seeded find is itself a valid table widget — Apply is ready.
-    expect(screen.getByTestId('widget-composer-apply').getAttribute('disabled')).toBeNull();
-    // Destination defaults to creating a new dashboard.
+    // The seeded find is itself a valid table widget — Step 1 Next is ready.
+    expect(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT).getAttribute('disabled')).toBeNull();
+    // Advance to Step 2 — Destination defaults to creating a new dashboard.
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     await waitFor(() =>
       expect(screen.getByTestId('dashboard-dest-new').getAttribute('aria-pressed')).toBe('true'),
     );
+    expect(screen.getByTestId('widget-composer-apply').getAttribute('disabled')).toBeNull();
   });
 
   it('promotes a seeded find only when the widget sentence action is clicked', async () => {
@@ -251,7 +253,7 @@ describe('AnalyticsExplorerPage', () => {
     expect(screen.getByTestId('widget-sentence-metric')).toHaveProperty('value', 'totalVolume');
     expect(screen.getByTestId('widget-sentence-group')).toHaveProperty('value', 'week');
     expect(screen.getByTestId('widget-legend-bar')).toBeDefined();
-    expect(screen.getByTestId('widget-composer-apply').getAttribute('disabled')).toBeNull();
+    expect(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT).getAttribute('disabled')).toBeNull();
   });
 
   it('Save persists the exact composed WQL as the only widget on a new dashboard (WW-243)', async () => {
@@ -271,6 +273,7 @@ describe('AnalyticsExplorerPage', () => {
     );
 
     fireEvent.change(screen.getByTestId('widget-composer-title'), { target: { value: 'PR Volume' } });
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     const newTitleInput = await waitFor(() => screen.getByTestId('dashboard-new-title'));
     fireEvent.change(newTitleInput, { target: { value: 'My Board' } });
     fireEvent.click(screen.getByTestId('widget-composer-apply'));
@@ -300,9 +303,9 @@ describe('AnalyticsExplorerPage', () => {
     act(() => {
       cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: 'sum:totalVolume{} where :note{tags:pr,source:journal}' } });
     });
-    await waitFor(() => expect(screen.getByTestId('widget-composer-apply').getAttribute('disabled')).toBeNull());
-
-    fireEvent.click(screen.getByTestId('widget-composer-apply'));
+    await waitFor(() => expect(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT).getAttribute('disabled')).toBeNull());
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
+    fireEvent.click(await waitFor(() => screen.getByTestId('widget-composer-apply')));
 
     await waitFor(() =>
       expect(screen.getByTestId('dashboard-save-error').textContent).toContain('quota exceeded'),

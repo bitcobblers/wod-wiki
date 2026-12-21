@@ -602,6 +602,28 @@ describe('dashboardNotes real IndexedDBNotePersistence integration (prebuilt slu
     expect((await persistence.getNote(cloned.id)).rawContent).toContain('title: Cloned Extra Widget');
     expect((await persistence.getNote('seed-recovery-readiness')).rawContent).not.toContain('title: Cloned Extra Widget');
   });
+
+  it('allocates a fresh unique slug when allocateNewSlug: true is passed (From Template)', async () => {
+    const { persistence, journal } = setup();
+    const dashboards = createDashboardNotes({
+      persistence,
+      journal,
+      reservedSlugs: () => ['recovery-readiness'],
+    });
+    const seed = '---\ndashboard: true\ntitle: Recovery & Readiness\nslug: recovery-readiness\n---\n# Recovery & Readiness\n';
+
+    const copy1 = await dashboards.cloneDashboard('recovery-readiness', seed, {
+      title: 'My Recovery',
+      allocateNewSlug: true,
+    });
+    const copy2 = await dashboards.cloneDashboard('recovery-readiness', seed, {
+      title: 'Recovery & Readiness',
+      allocateNewSlug: true,
+    });
+
+    expect(parseFrontmatter((await persistence.getNote(copy1.id)).rawContent).meta['slug']).toBe('my-recovery');
+    expect(parseFrontmatter((await persistence.getNote(copy2.id)).rawContent).meta['slug']).toBe('recovery-readiness-2');
+  });
 });
 
 describe('WW-036 Slice 2: prebuilt dashboard loader avoids full notes scan', () => {

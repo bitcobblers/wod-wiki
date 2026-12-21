@@ -145,8 +145,10 @@ describe('AddToDashboardSheet', () => {
 
     await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_SHEET);
 
-    // Toggle YAML disclosure in Step 1
+    // Open Advanced disclosure and toggle YAML preview (hidden by default)
     fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE));
+    expect(screen.queryByTestId('query-builder-yaml-preview')).toBeNull();
+    fireEvent.click(screen.getByTestId('query-builder-yaml-toggle'));
     expect(screen.getByText(/view:\s*timeseries/)).toBeDefined();
 
     // Advance to Step 2 and commit to existing dashboard
@@ -193,6 +195,7 @@ describe('AddToDashboardSheet', () => {
       </MemoryRouter>,
     );
 
+    // Unmodified default widget creates the clean 4-panel workout board without a duplicate 5th widget
     fireEvent.click(await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_MODE_NEW));
     fireEvent.change(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_NEW_TITLE), {
@@ -202,12 +205,32 @@ describe('AddToDashboardSheet', () => {
 
     await waitFor(() => expect(createdWorkoutCalls).toHaveLength(1));
     expect(createdWorkoutCalls[0]!.title).toBe('Fran Block Tracker');
-    expect(createdWorkoutCalls[0]!.extraWidgets).toHaveLength(1);
+    expect(createdWorkoutCalls[0]!.extraWidgets).toBeUndefined();
     expect(createdWorkoutCalls[0]!.rawContent).toContain('view: summary');
     expect(createdWorkoutCalls[0]!.rawContent).toContain(':session{block:$block}');
     expect(createdWorkoutCalls[0]!.rawContent).toContain('dashboard.block: bc-fran');
     expect(useSeedContentSpy).toHaveBeenCalledTimes(0);
     expect(onNav).toHaveBeenCalledWith('fran-block-tracker');
+  });
+
+  it('preserves chosen metric when switching comparison scope or movement filter', async () => {
+    render(
+      <MemoryRouter>
+        <AddToDashboardSheet open onOpenChange={() => {}} context={CONTEXT} onNavigateDashboard={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_SHEET);
+    // Change metric from totalVolume to reps
+    fireEvent.change(screen.getByTestId('widget-sentence-metric'), { target: { value: 'reps' } });
+    // Switch scope to "All history" — must preserve reps instead of resetting to totalVolume
+    fireEvent.click(screen.getByRole('button', { name: 'All history' }));
+
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
+    fireEvent.click(await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_COMMIT));
+
+    await waitFor(() => expect(appendedCalls).toHaveLength(1));
+    expect(appendedCalls[0]!.spec.wql).toContain('sum:reps');
   });
 
   it('auto-selects first editable vault board after async useDashboardList loads and enforces semantic styling + 12px type floor', async () => {

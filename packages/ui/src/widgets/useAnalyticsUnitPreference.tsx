@@ -127,20 +127,22 @@ export function AnalyticsUnitPreference({ className, unit: unitProp, forced = fa
         }}
         title={forced ? 'Unit forced by query directive in this view' : 'Display unit preference'}
         className={cn(
-          'relative inline-flex items-center rounded-lg border border-border bg-card p-1 overflow-hidden',
+          'relative inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 overflow-hidden',
           forced && 'opacity-70',
         )}
       >
-        <SegmentedControlIndicator />
+        <SegmentedControlIndicator className="border-0 bg-transparent shadow-none" />
         <SegmentedControlItem
           value="kg"
-          className="px-2.5 py-1 rounded-md transition-colors text-xs font-mono text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground data-checked:font-medium"
+          data-testid="unit-option-kg"
+          className="min-h-8 max-lg:min-h-11 max-lg:min-w-11 px-2.5 py-1 rounded-md transition-colors flex items-center justify-center text-xs font-mono text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground data-checked:font-medium"
         >
           kg
         </SegmentedControlItem>
         <SegmentedControlItem
           value="lb"
-          className="px-2.5 py-1 rounded-md transition-colors text-xs font-mono text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground data-checked:font-medium"
+          data-testid="unit-option-lb"
+          className="min-h-8 max-lg:min-h-11 max-lg:min-w-11 px-2.5 py-1 rounded-md transition-colors flex items-center justify-center text-xs font-mono text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground data-checked:font-medium"
         >
           lb
         </SegmentedControlItem>

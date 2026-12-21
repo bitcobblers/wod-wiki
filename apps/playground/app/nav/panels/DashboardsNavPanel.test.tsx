@@ -99,7 +99,7 @@ describe('DashboardsNavPanel', () => {
 
   it('opens quick-start dialog from + New dashboard with Blank, From Template, and From Recent Workout choices', async () => {
     const created: Array<{ title?: string }> = [];
-    const cloned: Array<{ slug: string; title?: string }> = [];
+    const cloned: Array<{ slug: string; title?: string; allocateNewSlug?: boolean }> = [];
     const createdWorkout: Array<{ title: string; resultId: string }> = [];
 
     spyOn(dashboardNotesModule, 'usePrebuiltDashboardSeeds').mockReturnValue(
@@ -137,8 +137,10 @@ describe('DashboardsNavPanel', () => {
       return { id: 'd1', slug: 'spring-squat-block', rawContent: '---\nslug: spring-squat-block\n---\n' };
     }) as never);
     spyOn(dashboardNotes, 'cloneDashboard').mockImplementation((async (slug, _raw, opts) => {
-      cloned.push({ slug, title: typeof opts === 'object' ? opts?.title : opts });
-      return { id: 'd2', slug, rawContent: `---\nslug: ${slug}\n---\n` };
+      const title = typeof opts === 'object' ? opts?.title : opts;
+      const allocateNewSlug = typeof opts === 'object' ? opts?.allocateNewSlug : undefined;
+      cloned.push({ slug, title, allocateNewSlug });
+      return { id: 'd2', slug: 'my-template-copy', rawContent: '---\nslug: my-template-copy\n---\n' };
     }) as never);
     spyOn(dashboardNotes, 'createWorkoutDashboard').mockImplementation((async (opts) => {
       createdWorkout.push({ title: opts.title, resultId: opts.resultId });
@@ -161,12 +163,13 @@ describe('DashboardsNavPanel', () => {
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]!.title).toBe('Spring Squat Block');
 
-    // 2. From Template
+    // 2. From Template allocates a fresh slug instead of shadowing the prebuilt template
     fireEvent.click(screen.getByTestId('dashboards-nav-new'));
     fireEvent.click(await screen.findByTestId('new-dashboard-mode-template'));
     fireEvent.click(screen.getByTestId('new-dashboard-create'));
     await waitFor(() => expect(cloned).toHaveLength(1));
     expect(cloned[0]!.slug).toBe('training-block-review');
+    expect(cloned[0]!.allocateNewSlug).toBe(true);
 
     // 3. From Recent Workout
     fireEvent.click(screen.getByTestId('dashboards-nav-new'));

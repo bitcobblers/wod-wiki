@@ -9,8 +9,10 @@ export interface WidgetFrameProps {
   question: string;
   /** Raw WQL for the widget. Hidden by default — only rendered with showQuery. */
   query?: string;
-  /** Explicit fixed window label (e.g. `last 12w`) when the widget overrides the dashboard date range. */
+  /** Explicit fixed window label (e.g. `last 12w`, `All time`) when the widget overrides the dashboard date range. */
   lockedWindow?: string;
+  /** Label (e.g. `Filter locked` or `Pinned filter`) when the widget opts out of or overrides the board filter. */
+  lockedScope?: string;
   span?: string;
   /** Semantic heading level (h2 when top-level inside a page h1, h3 under a section h2). */
   headingLevel?: 2 | 3;
@@ -39,6 +41,7 @@ export function WidgetFrame({
   question,
   query,
   lockedWindow,
+  lockedScope,
   span,
   headingLevel = 2,
   showQuery = false,
@@ -61,14 +64,25 @@ export function WidgetFrame({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <HeadingTag className="text-sm font-semibold text-foreground">{title}</HeadingTag>
-            {lockedWindow && (
+            {(lockedWindow || lockedScope) && (
               <span
                 data-testid="widget-locked-window-badge"
-                title={`Fixed window (${lockedWindow}) — overrides the dashboard date range`}
+                title={[
+                  lockedWindow ? `Fixed window (${lockedWindow}) — overrides the dashboard date range` : null,
+                  lockedScope ? `${lockedScope} — does not inherit the active board filter` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-xs font-medium text-secondary-foreground tabular-nums shrink-0"
               >
                 <Lock className="size-3 shrink-0" aria-hidden="true" />
-                <span>Locked: {lockedWindow}</span>
+                <span>
+                  {lockedWindow && lockedScope
+                    ? `Locked: ${lockedWindow} · ${lockedScope}`
+                    : lockedWindow
+                      ? `Locked: ${lockedWindow}`
+                      : lockedScope}
+                </span>
               </span>
             )}
           </div>

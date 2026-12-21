@@ -19,6 +19,8 @@ import {
 } from '@bitcobblers/wod-wiki-ui';
 import {
   dashboardSlug,
+  isPipelineQuery,
+  parseQuery,
   queryBlockAttributes,
   queryBlockToDocumentText,
   serializeQueryBlock,
@@ -85,6 +87,21 @@ function buildScopedMetricQuery(params: {
   }
 
   return `${agg}:${measure}{${filters.join(', ')}}${groupBy}`;
+}
+
+function extractCurrentMeasure(obj: QueryBlockObject, ctx: SessionActionContext): string {
+  const raw = primaryQueryOf(obj).trim();
+  if (raw) {
+    const parsed = parseQuery(raw);
+    if (!parsed.error) {
+      if (parsed.family === 'aggregate' && parsed.metric) return parsed.metric;
+      if (isPipelineQuery(parsed)) {
+        const metric = parsed.transforms.at(-1)?.metric;
+        if (metric) return metric;
+      }
+    }
+  }
+  return defaultMeasureForContext(ctx);
 }
 
 function buildInitialDraft(
@@ -246,8 +263,14 @@ function AddToDashboardSheetInner({
     context.blockContentId ? 'block' : 'current',
   );
   const [movementSlug, setMovementSlug] = useState<string>('all');
-  const [draftObj, setDraftObj] = useState<QueryBlockObject>(() =>
-    buildInitialDraft(context, context.blockContentId ? 'block' : 'current', 'all'),
+  const initialDraft = useMemo(
+    () => buildInitialDraft(context, context.blockContentId ? 'block' : 'current', 'all'),
+    [context],
+  );
+  const [draftObj, setDraftObj] = useState<QueryBlockObject>(() => initialDraft);
+  const hasCustomizedWidget = useMemo(
+    () => serializeQueryBlock(draftObj) !== serializeQueryBlock(initialDraft),
+    [draftObj, initialDraft],
   );
   const [validation, setValidation] = useState<QueryObjectValidationState>({ valid: true });
   const [pageSources, setPageSources] = useState<ReadonlyMap<string, PageSourceEntry> | undefined>(
@@ -333,7 +356,7 @@ function AddToDashboardSheetInner({
     setScope(nextScope);
     setDraftObj((prev) => {
       if (prev.view === 'summary') return prev;
-      const measure = defaultMeasureForContext(context);
+      const measure = extractCurrentMeasure(prev, context);
       const nextWql =
         prev.view === 'table' && nextScope === 'current' && movementSlug === 'all'
           ? `:session{result:${context.resultId}}`
@@ -352,7 +375,7 @@ function AddToDashboardSheetInner({
     setMovementSlug(nextMovement);
     setDraftObj((prev) => {
       if (prev.view === 'summary') return prev;
-      const measure = defaultMeasureForContext(context);
+      const measure = extractCurrentMeasure(prev, context);
       const nextWql = buildScopedMetricQuery({
         ctx: context,
         measure,
@@ -450,7 +473,7 @@ function AddToDashboardSheetInner({
               resultId: context.resultId,
               blockContentId: context.blockContentId,
               notebookSlug,
-              extraWidgets: [widgetSpec],
+              ...(hasCustomizedWidget ? { extraWidgets: [widgetSpec] } : {}),
             })
           : await dashboardNotes.createDashboard(title, {
               widgets: [widgetSpec],
@@ -633,7 +656,7 @@ function AddToDashboardSheetInner({
               pageSources={pageSources}
               tokenValues={tokenValues}
               preferredUnit={preferredUnit}
-              defaultShowYaml
+              defaultShowYaml={false}
               advancedToggleTestId={TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE}
               onValidationChange={setValidation}
             />
@@ -818,7 +841,9 @@ function AddToDashboardSheetInner({
                       Full 4-chart Workout Board
                     </span>
                     <span className="text-muted-foreground">
-                      Scaffolds 4 linked panels for this session, workout history, and movements alongside your widget.
+                      {hasCustomizedWidget
+                        ? 'Scaffolds 4 linked panels for this session, workout history, and movements plus your custom widget.'
+                        : 'Scaffolds 4 linked panels for this session, workout history, progress trend, and movements.'}
                     </span>
                   </span>
                 </label>

@@ -139,12 +139,23 @@ interface ChartStyleOption {
   icon: typeof LineChartIcon;
 }
 
-const AGGREGATE_CHART_STYLES: readonly ChartStyleOption[] = [
+const AGGREGATE_PRIMARY_CHART_STYLES: readonly ChartStyleOption[] = [
   { id: 'timeseries', label: 'Trend Line', icon: LineChartIcon },
   { id: 'bar', label: 'Bar', icon: BarChart3 },
   { id: 'value', label: 'KPI', icon: Hash },
-  { id: 'goal-rings', label: 'Goal Ring', icon: Target },
   { id: 'table', label: 'Table', icon: Table2 },
+];
+
+const GOAL_RING_STYLE: ChartStyleOption = {
+  id: 'goal-rings',
+  label: 'Goal Ring',
+  icon: Target,
+};
+
+const AGGREGATE_CHART_STYLES: readonly ChartStyleOption[] = [
+  ...AGGREGATE_PRIMARY_CHART_STYLES.slice(0, 3),
+  GOAL_RING_STYLE,
+  AGGREGATE_PRIMARY_CHART_STYLES[3]!,
 ];
 
 const FIND_CHART_STYLES: readonly ChartStyleOption[] = [
@@ -159,7 +170,24 @@ const SESSION_FIND_CHART_STYLES: readonly ChartStyleOption[] = [
 ];
 
 const SENTENCE_METRICS = ['totalVolume', 'reps', 'tis', 'calc.e1rm', 'calc.readiness'];
+const METRIC_DISPLAY_LABELS: Record<string, string> = {
+  totalVolume: 'Total Volume',
+  reps: 'Total Reps',
+  tis: 'Intensity (TIS)',
+  'calc.e1rm': 'Est. 1RM',
+  'calc.readiness': 'Readiness',
+  elapsed: 'Duration',
+  session: 'Sessions',
+  distance: 'Distance',
+  calories: 'Calories',
+};
+const METRIC_GLOSSES: Record<string, string> = {
+  tis: 'TIS (Time in Sport) measures intensity-weighted active training minutes.',
+  'calc.e1rm': 'Est. 1RM estimates your 1-rep max from logged load and reps.',
+  'calc.readiness': 'Readiness tracks your daily recovery score (sleep, soreness, HRV).',
+};
 const SENTENCE_GROUPS = ['week', 'month', 'day', 'session', 'round', 'effort', 'equipment'];
+const INTERNAL_WIDGET_ATTRIBUTES = new Set(['ignoreRange', 'range', 'ignoreScope']);
 const BASELINE_PERIODS = [4, 12, 2] as const;
 const PREVIEW_DEBOUNCE_MS = 300;
 
@@ -258,15 +286,49 @@ export function getWidgetWindowOf(obj: QueryBlockObject): QueryWindow | undefine
   return extractWindowFromAst(parseQuery(primaryQueryOf(obj).trim()));
 }
 
+/** True when the widget is pinned to All time (`ignoreRange: true` or `range: all`). */
+export function isWidgetAllTimePinned(obj: QueryBlockObject): boolean {
+  const attrs = obj.attributes;
+  if (!attrs) return false;
+  return attrs.ignoreRange === 'true' || attrs.range === 'all';
+}
+
+/** True when the widget opts out of dashboard scope inheritance (`ignoreScope: true`). */
+export function isWidgetFilterLocked(obj: QueryBlockObject): boolean {
+  return obj.attributes?.ignoreScope === 'true';
+}
+
+function updateWidgetAttributes(
+  obj: QueryBlockObject,
+  updater: (next: Record<string, string>) => void,
+): QueryBlockObject {
+  const nextAttrs: Record<string, string> = { ...(obj.attributes ?? {}) };
+  updater(nextAttrs);
+  return {
+    ...obj,
+    attributes: Object.keys(nextAttrs).length > 0 ? nextAttrs : undefined,
+  };
+}
+
 /**
  * Write or clear the widget's explicit `window` clause cleanly across WQL/YAML.
- * Passing `undefined` restores page-range inheritance (`Follow page`).
+ * - Pass a `QueryWindow` to lock to that fixed window (`4w`, `8w`, `16w`).
+ * - Pass `undefined` with `{ pinAllTime: true }` to pin the widget to All time (`ignoreRange: true`).
+ * - Pass `undefined` without `pinAllTime` to restore page-range inheritance (`Follow page`).
  */
 export function setWidgetWindowOnObject(
   obj: QueryBlockObject,
   nextWindow: QueryWindow | undefined,
+  options?: { pinAllTime?: boolean },
 ): QueryBlockObject {
-  const clearedTop: QueryBlockObject = { ...obj, window: undefined };
+  const withAttrs = updateWidgetAttributes(obj, (attrs) => {
+    delete attrs.ignoreRange;
+    delete attrs.range;
+    if (options?.pinAllTime && nextWindow === undefined) {
+      attrs.ignoreRange = 'true';
+    }
+  });
+  const clearedTop: QueryBlockObject = { ...withAttrs, window: undefined };
   if (clearedTop.series && clearedTop.series.length > 0) {
     const nextSeries = clearedTop.series.map((s) =>
       s.query ? { ...s, query: setWindowOnWql(s.query, nextWindow) } : s,
@@ -278,8 +340,25 @@ export function setWidgetWindowOnObject(
   return { ...clearedTop, query: setWindowOnWql(currentWql, nextWindow) };
 }
 
-function windowPresetIdOf(win: QueryWindow | undefined): '4w' | '8w' | '16w' | 'all' | 'custom' {
-  if (!win) return 'all';
+export function setWidgetFilterLockedOnObject(
+  obj: QueryBlockObject,
+  locked: boolean,
+): QueryBlockObject {
+  return updateWidgetAttributes(obj, (attrs) => {
+    if (locked) {
+      attrs.ignoreScope = 'true';
+    } else {
+      delete attrs.ignoreScope;
+    }
+  });
+}
+
+function windowPresetIdOf(
+  win: QueryWindow | undefined,
+  allTimePinned: boolean,
+): 'follow' | '4w' | '8w' | '16w' | 'all' | 'custom' {
+  if (allTimePinned && !win) return 'all';
+  if (!win) return 'follow';
   if (win.kind === 'relative' && win.unit === 'w') {
     if (win.size === 4) return '4w';
     if (win.size === 8) return '8w';
@@ -623,6 +702,7 @@ function formatParamsField(obj: QueryBlockObject): string {
     parts.push(obj.targets.length > 1 ? `targets="${body}"` : `targets=${body}`);
   }
   for (const [k, v] of Object.entries(obj.attributes ?? {})) {
+    if (INTERNAL_WIDGET_ATTRIBUTES.has(k)) continue;
     parts.push(v.includes(' ') ? `${k}="${v}"` : `${k}=${v}`);
   }
   return parts.join(' ');
@@ -752,15 +832,18 @@ export function QueryObjectBuilder({
     defaultAdvancedOpen ?? hasAdvancedConfiguration(value, effectiveParsed),
   );
 
-  // Time Range & Scope override toggle (default: Follow page unless an explicit window exists).
+  // Time Range & Scope override toggle (default: Follow page unless a window or filter override exists).
   const activeWindow = useMemo(() => getWidgetWindowOf(value), [value]);
-  const [overrideRangeOpen, setOverrideRangeOpen] = useState<boolean>(() => Boolean(activeWindow));
+  const isAllTimePinned = isWidgetAllTimePinned(value);
+  const isFilterLocked = isWidgetFilterLocked(value);
+  const hasAnyOverride = Boolean(activeWindow || isAllTimePinned || isFilterLocked);
+  const [overrideRangeOpen, setOverrideRangeOpen] = useState<boolean>(() => hasAnyOverride);
 
   useEffect(() => {
-    if (activeWindow) {
+    if (hasAnyOverride) {
       setOverrideRangeOpen(true);
     }
-  }, [activeWindow]);
+  }, [hasAnyOverride]);
 
   const draftError = value.error ?? (isMultiSeriesDoc ? parsedDoc.diagnostics[0] : parsedPrimary.error);
   const resolvedView: QueryViewKind = value.view || 'table';
@@ -821,7 +904,11 @@ export function QueryObjectBuilder({
     const seq = ++previewSeq.current;
     setPreview({ status: 'loading' });
     const timer = setTimeout(() => {
-      const host = createExecutorDocumentHost(executor, { rangeStart, rangeEnd, preferredUnit });
+      const host = createExecutorDocumentHost(executor, {
+        rangeStart: isAllTimePinned ? undefined : rangeStart,
+        rangeEnd: isAllTimePinned ? undefined : rangeEnd,
+        preferredUnit,
+      });
       const runner = new SharedQueryDocumentRunner(
         host,
         pageSources ? { pageSources, tokens: tokenValues } : tokenValues ? { tokens: tokenValues } : undefined,
@@ -851,6 +938,7 @@ export function QueryObjectBuilder({
     value,
     viewCompatible,
     executor,
+    isAllTimePinned,
     rangeStart,
     rangeEnd,
     preferredUnit,
@@ -941,7 +1029,9 @@ export function QueryObjectBuilder({
     ? isSessionFind
       ? SESSION_FIND_CHART_STYLES
       : FIND_CHART_STYLES
-    : AGGREGATE_CHART_STYLES;
+    : value.goal !== undefined || resolvedView === 'goal-rings'
+      ? AGGREGATE_CHART_STYLES
+      : AGGREGATE_PRIMARY_CHART_STYLES;
 
   const validAdvancedViews: readonly string[] = isFind
     ? isSessionFind
@@ -978,7 +1068,21 @@ export function QueryObjectBuilder({
   const compareActive = seriesList.some((s) => s.id === 'secondary');
 
   const activeRecipes = recipes !== undefined ? recipes : isInline ? [] : DEFAULT_WIDGET_RECIPES;
-  const activeWindowPreset = windowPresetIdOf(activeWindow);
+  const activeWindowPreset = windowPresetIdOf(activeWindow, isAllTimePinned);
+  const lockedWindowLabel = activeWindow
+    ? formatWindowShort(activeWindow)
+    : isAllTimePinned
+      ? 'All time'
+      : undefined;
+  const unifiedOverrideBadge =
+    lockedWindowLabel && isFilterLocked
+      ? `Locked: ${lockedWindowLabel} · Filter locked`
+      : lockedWindowLabel
+        ? `Locked: ${lockedWindowLabel}`
+        : isFilterLocked
+          ? 'Filter locked'
+          : undefined;
+  const sentenceMetricGloss = sentenceMetric ? METRIC_GLOSSES[sentenceMetric] : undefined;
 
   const changeVisualization = (next: string) => {
     if (!isDashboardWidgetType(next)) return;
@@ -1000,14 +1104,14 @@ export function QueryObjectBuilder({
 
   const handleFollowPage = () => {
     setOverrideRangeOpen(false);
-    if (activeWindow) {
-      onChange(setWidgetWindowOnObject(value, undefined));
+    if (hasAnyOverride) {
+      onChange(setWidgetFilterLockedOnObject(setWidgetWindowOnObject(value, undefined), false));
     }
   };
 
   const handleEnableOverride = () => {
     setOverrideRangeOpen(true);
-    if (!activeWindow) {
+    if (!hasAnyOverride) {
       onChange(setWidgetWindowOnObject(value, { kind: 'relative', size: 8, unit: 'w' }));
     }
   };
@@ -1197,7 +1301,7 @@ export function QueryObjectBuilder({
                   {!sentenceMetric && <option value="">Custom query</option>}
                   {metricOptions.map((m) => (
                     <option key={m} value={m}>
-                      {m}
+                      {METRIC_DISPLAY_LABELS[m] ?? m}
                     </option>
                   ))}
                 </select>
@@ -1219,6 +1323,11 @@ export function QueryObjectBuilder({
               </>
             )}
           </div>
+          {!isFind && sentenceMetricGloss && (
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="widget-metric-gloss">
+              {sentenceMetricGloss}
+            </p>
+          )}
         </section>
       )}
 
@@ -1229,12 +1338,12 @@ export function QueryObjectBuilder({
             <span className="text-xs font-semibold tracking-wide text-muted-foreground">
               Time range &amp; scope
             </span>
-            {activeWindow && (
+            {unifiedOverrideBadge && (
               <span
                 data-testid="widget-range-locked-badge"
                 className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-xs text-secondary-foreground"
               >
-                Locked: {formatWindowShort(activeWindow)}
+                {unifiedOverrideBadge}
               </span>
             )}
           </div>
@@ -1277,32 +1386,98 @@ export function QueryObjectBuilder({
             {!overrideRangeOpen ? (
               <p className="text-xs text-muted-foreground">{inheritedSummary}</p>
             ) : (
-              <div
-                className="inline-flex flex-wrap items-center gap-1.5"
-                role="group"
-                aria-label="Widget fixed time window"
-                data-testid="widget-range-window-picker"
-              >
-                {OVERRIDE_WINDOW_OPTIONS.map((opt) => {
-                  const active = activeWindowPreset === opt.id;
-                  return (
+              <div className="space-y-2.5 rounded-lg border border-border/70 bg-muted/20 p-2.5">
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">Time window</span>
+                  <div
+                    className="inline-flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Widget fixed time window"
+                    data-testid="widget-range-window-picker"
+                  >
                     <button
-                      key={opt.id}
                       type="button"
-                      data-testid={`widget-window-${opt.id}`}
-                      aria-pressed={active}
-                      onClick={() => onChange(setWidgetWindowOnObject(value, opt.window))}
+                      data-testid="widget-window-follow"
+                      aria-pressed={activeWindowPreset === 'follow'}
+                      onClick={() => onChange(setWidgetWindowOnObject(value, undefined))}
                       className={cn(
-                        'min-h-11 lg:min-h-8 rounded-lg border px-3 py-1 text-xs font-medium tabular-nums transition-colors',
-                        active
+                        'min-h-11 lg:min-h-8 rounded-lg border px-3 py-1 text-xs font-medium transition-colors',
+                        activeWindowPreset === 'follow'
                           ? 'border-primary bg-primary/10 text-primary'
                           : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                     >
-                      {opt.label}
+                      Board range
                     </button>
-                  );
-                })}
+                    {OVERRIDE_WINDOW_OPTIONS.map((opt) => {
+                      const active = activeWindowPreset === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`widget-window-${opt.id}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onChange(
+                              setWidgetWindowOnObject(
+                                value,
+                                opt.window,
+                                opt.id === 'all' ? { pinAllTime: true } : undefined,
+                              ),
+                            )
+                          }
+                          className={cn(
+                            'min-h-11 lg:min-h-8 rounded-lg border px-3 py-1 text-xs font-medium tabular-nums transition-colors',
+                            active
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">Board filter</span>
+                  <div
+                    className="inline-flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Widget filter inheritance"
+                    data-testid="widget-scope-lock-picker"
+                  >
+                    <button
+                      type="button"
+                      data-testid="widget-scope-follow"
+                      aria-pressed={!isFilterLocked}
+                      onClick={() => onChange(setWidgetFilterLockedOnObject(value, false))}
+                      className={cn(
+                        'min-h-11 lg:min-h-8 rounded-lg border px-3 py-1 text-xs font-medium transition-colors',
+                        !isFilterLocked
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      Follow board filter
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="widget-scope-lock"
+                      aria-pressed={isFilterLocked}
+                      onClick={() => onChange(setWidgetFilterLockedOnObject(value, true))}
+                      className={cn(
+                        'min-h-11 lg:min-h-8 rounded-lg border px-3 py-1 text-xs font-medium transition-colors',
+                        isFilterLocked
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      Lock filter (ignore board filter)
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -1432,7 +1607,7 @@ export function QueryObjectBuilder({
                           key={tok}
                           type="button"
                           onClick={() => onChange(bindTokenToQueryObject(value, tok))}
-                          className="min-h-8 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                          className="min-h-8 max-lg:min-h-11 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
                           title={
                             isGoalTokenName(tok)
                               ? `Set widget goal to $${tok}`
@@ -1449,7 +1624,7 @@ export function QueryObjectBuilder({
                     data-testid="query-builder-yaml-toggle"
                     aria-pressed={showYaml}
                     onClick={() => setShowYaml((v) => !v)}
-                    className="min-h-8 rounded-md border border-border bg-card px-2.5 py-0.5 font-mono text-xs text-muted-foreground hover:text-foreground"
+                    className="min-h-8 max-lg:min-h-11 rounded-md border border-border bg-card px-2.5 py-0.5 font-mono text-xs text-muted-foreground hover:text-foreground"
                   >
                     {showYaml ? 'Hide YAML' : 'YAML'}
                   </button>
@@ -1504,7 +1679,7 @@ export function QueryObjectBuilder({
                       data-testid="legend-chip-goal"
                       aria-pressed={goalActive}
                       onClick={() => onChange(toggleGoalLayer(value))}
-                      className="min-h-9 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                      className="min-h-9 max-lg:min-h-11 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
                     >
                       {goalActive ? 'Goal 150' : '+ Target Goal'}
                     </button>
@@ -1513,7 +1688,7 @@ export function QueryObjectBuilder({
                         type="button"
                         aria-label="Remove goal"
                         onClick={() => onChange(toggleGoalLayer(value))}
-                        className="min-h-8 min-w-8 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         ×
                       </button>
@@ -1525,7 +1700,7 @@ export function QueryObjectBuilder({
                       data-testid="legend-chip-baseline"
                       aria-pressed={Boolean(baselineSeries)}
                       onClick={() => onChange(cycleBaselineLayer(value))}
-                      className="min-h-9 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                      className="min-h-9 max-lg:min-h-11 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
                     >
                       {baselineWeeks ? `${baselineWeeks}w rolling avg` : '+ 4w Baseline'}
                     </button>
@@ -1534,7 +1709,7 @@ export function QueryObjectBuilder({
                         type="button"
                         aria-label="Remove baseline"
                         onClick={() => onChange(removeSeriesLayer(value, baselineSeries.id))}
-                        className="min-h-8 min-w-8 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         ×
                       </button>
@@ -1546,7 +1721,7 @@ export function QueryObjectBuilder({
                       data-testid="legend-chip-compare"
                       aria-pressed={compareActive}
                       onClick={() => onChange(toggleCompareLayer(value))}
-                      className="min-h-9 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                      className="min-h-9 max-lg:min-h-11 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
                     >
                       {compareActive ? 'Compare series' : '+ Compare Series'}
                     </button>
@@ -1555,7 +1730,7 @@ export function QueryObjectBuilder({
                         type="button"
                         aria-label="Remove comparison"
                         onClick={() => onChange(toggleCompareLayer(value))}
-                        className="min-h-8 min-w-8 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         ×
                       </button>
@@ -1584,7 +1759,7 @@ export function QueryObjectBuilder({
                             series: [...seriesList, { id: nextId, formula: `${refId} * 1` }],
                           });
                         }}
-                        className="min-h-8 rounded-md border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        className="min-h-8 max-lg:min-h-11 rounded-md border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                       >
                         + Formula
                       </button>
@@ -1617,7 +1792,7 @@ export function QueryObjectBuilder({
                             type="button"
                             aria-label={`Remove series ${layer.id}`}
                             onClick={() => onChange(removeSeriesLayer(value, layer.id))}
-                            className="min-h-8 min-w-8 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                            className="min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                           >
                             ×
                           </button>
@@ -1739,7 +1914,7 @@ export function QueryObjectBuilder({
                           aria-pressed={active}
                           onClick={() => onChange({ ...value, span: option.span })}
                           className={cn(
-                            'min-h-9 lg:min-h-8 rounded-md px-2.5 py-1 text-xs transition-colors',
+                            'min-h-9 max-lg:min-h-11 lg:min-h-8 rounded-md px-2.5 py-1 text-xs transition-colors',
                             active
                               ? 'bg-primary text-primary-foreground font-medium'
                               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -1767,8 +1942,22 @@ export function QueryObjectBuilder({
                     const next = e.target.value;
                     setParamsText(next);
                     const parsedParams = parseParamsField(next);
-                    lastEmittedParamsRef.current = formatParamsField({ ...value, ...parsedParams });
-                    onChange({ ...value, ...parsedParams });
+                    const preservedInternal: Record<string, string> = {};
+                    for (const [k, v] of Object.entries(value.attributes ?? {})) {
+                      if (INTERNAL_WIDGET_ATTRIBUTES.has(k)) preservedInternal[k] = v;
+                    }
+                    const mergedAttrs = {
+                      ...preservedInternal,
+                      ...(parsedParams.attributes ?? {}),
+                    };
+                    const nextObj: QueryBlockObject = {
+                      ...value,
+                      goal: parsedParams.goal,
+                      targets: parsedParams.targets,
+                      attributes: Object.keys(mergedAttrs).length > 0 ? mergedAttrs : undefined,
+                    };
+                    lastEmittedParamsRef.current = formatParamsField(nextObj);
+                    onChange(nextObj);
                   }}
                   placeholder="300 or goal=$squatGoal"
                   data-testid={isInline ? 'query-inline-goal' : 'widget-composer-params'}

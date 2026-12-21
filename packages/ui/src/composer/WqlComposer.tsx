@@ -731,7 +731,11 @@ export function WqlComposer({
           +{groupedPills.length - 3}
         </button>
       )}
-      {renderInlineInput('Search text, or type + / : for filters…')}
+      {renderInlineInput(
+        placeholder === 'Search text or enter WQL'
+          ? 'Search text, or type + / : for filters…'
+          : placeholder,
+      )}
       {customSlots}
       {ctrl.undo && (
         <button

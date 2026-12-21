@@ -104,9 +104,14 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.change(await screen.findByTestId('widget-composer-title'), { target: { value: 'Saved Volume' } });
+    // Editing the seeded Explorer query offers a 1-click Reset button
+    expect(screen.getByTestId('query-dialog-reset-seed')).toBeDefined();
+
+    // Advance to Step 2 (Destination) and create a new board
+    fireEvent.click(screen.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     const newTitleInput = await screen.findByTestId('dashboard-new-title');
     fireEvent.change(newTitleInput, { target: { value: 'Volume Focus' } });
-    fireEvent.change(screen.getByTestId('widget-composer-title'), { target: { value: 'Saved Volume' } });
     fireEvent.click(screen.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY));
 
     await waitFor(() => expect(createdCalls).toHaveLength(1));
@@ -132,6 +137,7 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     const cloneBtn = await screen.findByTestId(TEST_IDS.DASHBOARD_DEST_CLONE);
     fireEvent.click(cloneBtn);
 
@@ -165,6 +171,8 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
       </MemoryRouter>,
     );
 
+    // Advance to Step 2 while dashboard list is still loading
+    fireEvent.click(await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     expect(screen.getByText('Loading dashboards…')).toBeDefined();
 
     // Async list settles with an editable vault board
@@ -206,6 +214,7 @@ describe('QueryToDashboardDialog — atomic dashboard delegation', () => {
         />
       </MemoryRouter>,
     );
+    fireEvent.click(await screen.findByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     const newTitleInput = await screen.findByTestId('dashboard-new-title');
     expect(newTitleInput.className).toContain('max-lg:text-base');
     expect(container.innerHTML).not.toContain('text-[11px]');

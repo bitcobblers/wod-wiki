@@ -271,4 +271,44 @@ describe('post-run dashboard pinning UX', () => {
       resetStorageForTesting();
     }
   });
+
+  it('matches scaffolded workout dashboards using dashboard.block frontmatter tokens', () => {
+    const matches = findMatchingVaultDashboards(
+      [
+        {
+          slug: 'fran-board',
+          title: 'Fran Dashboard',
+          rawContent: [
+            '---',
+            'dashboard: true',
+            'title: Fran Dashboard',
+            'dashboard.block: blk-fran',
+            '---',
+            '',
+            '```query:timeseries',
+            'sum:totalVolume{block:$block} by {week}',
+            '```',
+          ].join('\n'),
+        },
+        {
+          slug: 'unrelated',
+          title: 'Squat Board',
+          rawContent: [
+            '---',
+            'dashboard: true',
+            'title: Squat Board',
+            'dashboard.block: blk-other',
+            '---',
+            '',
+            '```query:timeseries',
+            'sum:totalVolume{block:$block} by {week}',
+            '```',
+          ].join('\n'),
+        },
+      ],
+      makeCompletedRun(),
+      'note-fran-1',
+    );
+    expect(matches).toEqual([{ slug: 'fran-board', title: 'Fran Dashboard' }]);
+  });
 });

@@ -331,11 +331,11 @@ export function QueryBlockView({
         </QueryBlockShell>
       ) : unknownType ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
-          <WidgetProblemBadge message={unknownWidgetTypeMessage(effectiveWidgetType)} />
+          <WidgetProblemBadge message={unknownWidgetTypeMessage(effectiveWidgetType)} onEdit={onEdit} />
         </QueryBlockShell>
       ) : missing.length > 0 ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
-          <WidgetProblemBadge message={unknownTokensMessage(missing)} />
+          <WidgetProblemBadge message={unknownTokensMessage(missing)} onEdit={onEdit} />
         </QueryBlockShell>
       ) : syntaxError ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
@@ -655,7 +655,7 @@ function QueryBlockShell({
                   aria-label="Add to dashboard"
                   title="Add to dashboard"
                   data-testid="query-add-dashboard"
-                  className="p-1 rounded-[4px] border border-border bg-muted/70 text-muted-foreground hover:text-foreground"
+                  className="inline-flex min-h-7 min-w-7 max-lg:min-h-11 max-lg:min-w-11 items-center justify-center p-1 rounded-[4px] border border-border bg-muted/70 text-muted-foreground hover:text-foreground"
                 >
                   <ChartBar className="w-3.5 h-3.5" />
                 </button>
@@ -664,9 +664,9 @@ function QueryBlockShell({
                 <button
                   type="button"
                   onClick={onEdit}
-                  aria-label="Edit query in Omni-Composer"
-                  title="Edit query in Omni-Composer"
-                  className="p-1 rounded-[4px] border border-border bg-muted/70 text-muted-foreground hover:text-foreground opacity-70 group-hover/block:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
+                  aria-label="Edit query block"
+                  title="Edit query block"
+                  className="inline-flex min-h-7 min-w-7 max-lg:min-h-11 max-lg:min-w-11 items-center justify-center p-1 rounded-[4px] border border-border bg-muted/70 text-muted-foreground hover:text-foreground opacity-70 group-hover/block:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                 </button>

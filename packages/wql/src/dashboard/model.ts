@@ -79,6 +79,14 @@ const TOKEN_PREFIX = 'dashboard.';
 /** System-owned `dashboard.*` frontmatter keys excluded from user token controls. */
 export const RESERVED_DASHBOARD_TOKEN_KEYS: ReadonlySet<string> = new Set(['active', 'scope']);
 
+/** Entity-binding `dashboard.*` tokens resolved during execution but hidden from editable goal inputs. */
+export const HIDDEN_SYSTEM_TOKEN_KEYS: ReadonlySet<string> = new Set(['block', 'session', 'result']);
+
+/** True when a token is an internal entity binding (e.g. `$block`) rather than a user-tuned goal/control. */
+export function isSystemBindingToken(name: string): boolean {
+  return HIDDEN_SYSTEM_TOKEN_KEYS.has(name);
+}
+
 export interface DashboardToken {
   /** Token name without the `dashboard.` prefix (referenced as `$name`). */
   name: string;
@@ -223,14 +231,55 @@ export function parseDashboardScopeFilters(scopeText: string): TagFilter[] {
 }
 
 /** True when a widget explicitly opts out of inheriting `dashboard.scope`. */
-export function isWidgetScopeLocked(widget: Pick<DashboardWidget, 'attributes' | 'rawBody'>): boolean {
-  if (widget.attributes.ignoreScope === 'true' || widget.attributes.scope === 'locked') {
+export function isWidgetScopeLocked(widget: Partial<Pick<DashboardWidget, 'attributes' | 'rawBody'>>): boolean {
+  if (widget.attributes?.ignoreScope === 'true' || widget.attributes?.scope === 'locked') {
     return true;
   }
   if (widget.rawBody && /^\s*(?:ignoreScope\s*:\s*true|scope\s*:\s*locked)\s*$/mi.test(widget.rawBody)) {
     return true;
   }
   return false;
+}
+
+/** True when a widget explicitly pins unbounded all-time history (`ignoreRange: true` or `range: all`), ignoring the board Time Window. */
+export function isWidgetRangeLocked(widget: Partial<Pick<DashboardWidget, 'attributes' | 'rawBody'>>): boolean {
+  if (widget.attributes?.ignoreRange === 'true' || widget.attributes?.range === 'all') {
+    return true;
+  }
+  if (widget.rawBody && /^\s*(?:ignoreRange\s*:\s*true|range\s*:\s*all)\s*$/mi.test(widget.rawBody)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Explain when a widget does not inherit the active board filter (`dashboard.scope`):
+ * returns `'Filter locked'` if the widget explicitly opted out (`ignoreScope`), or
+ * `'Pinned filter'` when the board filter is active yet none of its clauses merged
+ * because the widget pins `result:` or a colliding filter key (e.g. `effort:bench-press`).
+ */
+export function extractLockedScopeLabel(
+  query: string,
+  scopeText: string,
+  widget: Partial<Pick<DashboardWidget, 'attributes' | 'rawBody'>>,
+): string | undefined {
+  if (isWidgetScopeLocked(widget)) {
+    return 'Filter locked';
+  }
+  if (!scopeText.trim()) return undefined;
+  const scopeFilters = parseDashboardScopeFilters(scopeText);
+  if (scopeFilters.length === 0) return undefined;
+  if (widget.rawBody && referencedTokens(widget.rawBody).includes('scope')) {
+    return undefined;
+  }
+  const merged = applyDashboardScopeToQuery(query, scopeText, {
+    ignoreScope: false,
+    rawBody: widget.rawBody,
+  });
+  if (merged === query) {
+    return 'Pinned filter';
+  }
+  return undefined;
 }
 
 function mergeScopeFilters(
@@ -336,7 +385,15 @@ function formatExplicitWindow(w: QueryWindow): string {
 export function extractExplicitWindowLabel(
   resolvedQuery: string,
   queryObject?: QueryBlockObject,
+  widget?: Pick<DashboardWidget, 'attributes' | 'rawBody'>,
 ): string | undefined {
+  if (
+    queryObject?.attributes?.ignoreRange === 'true' ||
+    queryObject?.attributes?.range === 'all' ||
+    (widget && isWidgetRangeLocked(widget))
+  ) {
+    return 'All time';
+  }
   const trimmed = resolvedQuery.trim();
   if (trimmed) {
     const docParse = parseDocument(trimmed);

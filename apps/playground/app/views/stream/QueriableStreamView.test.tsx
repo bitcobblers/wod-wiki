@@ -496,7 +496,7 @@ describe('QueriableStreamView component', () => {
 
     expect(screen.getByTestId('widget-composer-subset').textContent).toBe(filteredQuery)
     expect(screen.getByTestId('widget-composer-wql').textContent).toBe(filteredQuery)
-    expect(screen.getByTestId('widget-composer-apply').getAttribute('disabled')).toBeNull()
+    expect(screen.getByTestId('add-dashboard-step-next').getAttribute('disabled')).toBeNull()
   })
 
   it('passes onAddToToday handler to result and segment cards with noteId', async () => {

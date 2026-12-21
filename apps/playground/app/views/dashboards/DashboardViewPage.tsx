@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Check, Filter, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -44,9 +44,12 @@ import {
 import { queryService } from '@/services/queryService';
 import { TEST_IDS } from '@/lib/testIds';
 import {
+  AnalyticsUnitPreference,
   useAnalyticsUnitPreference,
   DashboardView,
   RangeSelector,
+  WqlComposer,
+  type ClauseType,
   type DashboardHeadingAnchor,
 } from '@bitcobblers/wod-wiki-ui';
 import { useAnalyticsRange } from '../../hooks/useAnalyticsRange';
@@ -80,11 +83,15 @@ import {
   type WidgetOpResult,
   buildDashboardDocument,
   defaultTokenValues,
+  isSystemBindingToken,
   normalizeDashboardTitle,
   validateDashboardTitle,
   setDashboardTokenValue,
   extractNoteWqlOverride,
+  parseDashboardScopeFilters,
+  parseQuery,
   RESERVED_DASHBOARD_TOKEN_KEYS,
+  serialize,
   updateDashboardFrontmatter,
   type DashboardFrontmatterPatch,
   type DashboardToken,
@@ -117,6 +124,64 @@ type ComposerState =
 
 const TOKEN_NAME_RE = /^[A-Za-z_][\w-]*$/;
 
+/** Clause types hidden in the Dashboard Canvas Filter WqlComposer so it stays focused purely on board filter context. */
+const DASHBOARD_FILTER_HIDDEN_CLAUSES: ClauseType[] = [
+  'kind',
+  'target',
+  'source',
+  'time',
+  'groupby',
+  'rollup',
+  'unit',
+  'pipes',
+  'plane',
+  'result',
+  'block',
+  'note',
+  'page',
+  'agg',
+  'metric',
+];
+
+function scopeToComposerQuery(scope: string): string {
+  const trimmed = scope.trim();
+  if (!trimmed) return ':session{}';
+  if (trimmed.startsWith(':')) return trimmed;
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) return `:session${trimmed}`;
+  return `:session{${trimmed}}`;
+}
+
+function composerQueryToScope(wql: string): { scope: string; valid: boolean; error?: string } {
+  const trimmed = wql.trim();
+  if (!trimmed || trimmed === ':session' || trimmed === ':session{}') {
+    return { scope: '', valid: true };
+  }
+  const parsed = parseQuery(trimmed);
+  if (!parsed.error && parsed.family === 'find') {
+    if (parsed.filters.length === 0) return { scope: '', valid: true };
+    const canonical = serialize({ ...parsed, target: 'session', window: undefined, groupBy: [] });
+    const braceMatch = canonical.match(/^:[a-zA-Z]+\{([^}]*)\}/);
+    return { scope: (braceMatch?.[1] ?? '').trim(), valid: true };
+  }
+  const bareFilters = parseDashboardScopeFilters(trimmed);
+  if (bareFilters.length > 0) {
+    const canonical = serialize({
+      family: 'find',
+      raw: trimmed,
+      target: 'session',
+      filters: bareFilters,
+      groupBy: [],
+    });
+    const braceMatch = canonical.match(/^:[a-zA-Z]+\{([^}]*)\}/);
+    return { scope: (braceMatch?.[1] ?? trimmed).trim(), valid: true };
+  }
+  return {
+    scope: trimmed,
+    valid: false,
+    error: 'Use filter syntax like effort:back-squat or notebook:spring',
+  };
+}
+
 function GoalTokensManagerPopover({
   tokens,
   onSaveToken,
@@ -126,6 +191,10 @@ function GoalTokensManagerPopover({
   onSaveToken: (name: string, rawValue: string) => Promise<void>;
   onDeleteToken: (name: string) => Promise<void>;
 }) {
+  const visibleTokens = useMemo(
+    () => tokens.filter((t) => !isSystemBindingToken(t.name)),
+    [tokens],
+  );
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newValue, setNewValue] = useState('');
@@ -140,7 +209,7 @@ function GoalTokensManagerPopover({
       setError('Use letters, numbers, underscores, or hyphens (e.g. squatGoal).');
       return;
     }
-    if (RESERVED_DASHBOARD_TOKEN_KEYS.has(cleanName)) {
+    if (RESERVED_DASHBOARD_TOKEN_KEYS.has(cleanName) || isSystemBindingToken(cleanName)) {
       setError(`"$${cleanName}" is reserved by the dashboard.`);
       return;
     }
@@ -176,9 +245,9 @@ function GoalTokensManagerPopover({
       >
         <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
         <span>Goal tokens</span>
-        {tokens.length > 0 && (
+        {visibleTokens.length > 0 && (
           <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-mono tabular-nums text-muted-foreground">
-            {tokens.length}
+            {visibleTokens.length}
           </span>
         )}
       </PopoverTrigger>
@@ -189,15 +258,15 @@ function GoalTokensManagerPopover({
         className="w-80 space-y-3 p-3"
       >
         <div>
-          <p className="text-xs font-semibold text-foreground">Goal & benchmark tokens</p>
+          <p className="text-xs font-semibold text-foreground">Goal &amp; benchmark tokens</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Reference custom targets as <code className="font-mono text-foreground">$name</code> in widgets.
           </p>
         </div>
 
-        {tokens.length > 0 ? (
+        {visibleTokens.length > 0 ? (
           <div className="space-y-1.5 max-h-48 overflow-y-auto">
-            {tokens.map((token) => (
+            {visibleTokens.map((token) => (
               <GoalTokenRow
                 key={token.name}
                 token={token}
@@ -398,9 +467,22 @@ export function DashboardViewPage() {
     return typeof scopeVal === 'string' ? scopeVal : '';
   }, [source?.rawContent]);
   const [scopeQueryDraft, setScopeQueryDraft] = useState('');
+  const [scopeComposerQuery, setScopeComposerQuery] = useState(':session{}');
+  const [scopeValidationError, setScopeValidationError] = useState<string | null>(null);
+  const scopePersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     setScopeQueryDraft(initialScopeWql);
+    setScopeComposerQuery(scopeToComposerQuery(initialScopeWql));
+    setScopeValidationError(null);
   }, [initialScopeWql]);
+  useEffect(
+    () => () => {
+      if (scopePersistTimerRef.current !== null) {
+        clearTimeout(scopePersistTimerRef.current);
+      }
+    },
+    [],
+  );
   // L3 outline: every entry targets a real surface — doc.title the sticky
   // page header, standalone note headings their own grid heading row, and
   // each query block its widget card. Titled headings (buildDashboardDocument
@@ -568,6 +650,8 @@ export function DashboardViewPage() {
   const handleResetTransient = useCallback(() => {
     setTransientTokens({});
     setScopeQueryDraft(initialScopeWql);
+    setScopeComposerQuery(scopeToComposerQuery(initialScopeWql));
+    setScopeValidationError(null);
   }, [initialScopeWql]);
 
   const [cloning, setCloning] = useState(false);
@@ -635,16 +719,13 @@ export function DashboardViewPage() {
     void navigator.clipboard?.writeText(window.location.href)
   }, [])
 
-  // L3 Slot 1 (Modifiers): controlled Range (`?weeks=`) + Units via AnalyticsControlsNav.
+  // Live view modifiers (Range, Units, Filter, Edit layout) live exclusively on the
+  // Dashboard Canvas Toolbar so L3 stays purely structural ("On this page" outline +
+  // secondary document actions) with zero duplicated controls.
   useEffect(() => {
-    setAnalyticsControls?.({
-      showRange: true,
-      showUnits: true,
-      weeks,
-      onWeeksChange: handleWeeksChange,
-    });
+    setAnalyticsControls?.(null);
     return () => setAnalyticsControls?.(null);
-  }, [setAnalyticsControls, weeks, handleWeeksChange]);
+  }, [setAnalyticsControls]);
 
   // L3 Slot 2 (Goto / "On this page"): pure structural headings + widget anchors.
   useEffect(() => {
@@ -652,31 +733,13 @@ export function DashboardViewPage() {
     return () => setL3Items([]);
   }, [outline.items, setL3Items]);
 
-  // L3 Slot 3 ("Actions"): grouped Edit/Done (editable vault boards ONLY — never
-  // shown on read-only prebuilt boards), Add widget, Rename dashboard,
-  // Clone to vault (prebuilt), Copy link, and separated red Danger Delete dashboard.
+  // L3 Slot 3 ("Actions"): purely document-level secondary actions (Rename, Copy link,
+  // Delete on vault boards; Clone to vault, Copy link on prebuilts). Primary live
+  // authoring (Range, Units, Filter, Add widget, Edit layout) lives on the Canvas Toolbar.
   useEffect(() => {
     const actions: GroupedL3ActionItem[] = [
       ...(source?.editable
         ? [
-            {
-              id: 'helpful-edit',
-              label: editMode ? 'Done' : 'Edit',
-              icon: Pencil,
-              testId: TEST_IDS.DASHBOARD_EDIT_TOGGLE,
-              group: 'primary' as const,
-              onRun: () => setEditMode(v => !v),
-            },
-            {
-              id: 'helpful-add-widget',
-              label: 'Add widget',
-              icon: Plus,
-              group: 'author' as const,
-              onRun: () => {
-                setEditMode(true);
-                setComposer({ mode: 'add', expectedRaw: source.rawContent });
-              },
-            },
             {
               id: 'helpful-rename-dashboard',
               label: 'Rename dashboard',
@@ -724,7 +787,7 @@ export function DashboardViewPage() {
     ];
     setL3Actions?.(actions as L3ActionItem[]);
     return () => setL3Actions?.([]);
-  }, [editMode, cloning, source, openRenameDialog, handleClone, handleCopyLink, setL3Actions]);
+  }, [cloning, source, openRenameDialog, handleClone, handleCopyLink, setL3Actions]);
 
   // Outline clicks scroll and flash. The component `document` (parsed
   // DashboardDocument) shadows the DOM global here — hence globalThis.
@@ -822,18 +885,40 @@ export function DashboardViewPage() {
     [source],
   );
 
+  const handleRestoreRaw = useCallback(
+    async (previousRaw: string) => {
+      if (!source?.editable || !source.noteId) return;
+      const note = await journalNotes.getById(source.noteId);
+      await journalNotes.update(note, previousRaw);
+      notifyDashboardsChanged();
+      setRefreshKey((k) => k + 1);
+    },
+    [source],
+  );
+
   const handleDeleteTokenDefinition = useCallback(
     async (name: string) => {
       if (!source?.editable || !source.noteId) return;
       const note = await journalNotes.getById(source.noteId);
-      const nextRaw = updateDashboardFrontmatter(note.rawContent, {
+      const previousRaw = note.rawContent;
+      const nextRaw = updateDashboardFrontmatter(previousRaw, {
         [`dashboard.${name}`]: undefined,
       });
       await journalNotes.update(note, nextRaw);
       notifyDashboardsChanged();
       setRefreshKey((k) => k + 1);
+      toast({
+        title: `Removed $${name}`,
+        description: `Deleted goal token $${name} from this dashboard.`,
+        action: {
+          label: 'Undo',
+          onAction: () => {
+            void handleRestoreRaw(previousRaw);
+          },
+        },
+      });
     },
-    [source],
+    [source, handleRestoreRaw],
   );
 
   const persistScopeQuery = useCallback(
@@ -859,16 +944,39 @@ export function DashboardViewPage() {
     [source],
   );
 
-  const handleRestoreRaw = useCallback(
-    async (previousRaw: string) => {
-      if (!source?.editable || !source.noteId) return;
-      const note = await journalNotes.getById(source.noteId);
-      await journalNotes.update(note, previousRaw);
-      notifyDashboardsChanged();
-      setRefreshKey((k) => k + 1);
+  const handleScopeComposerChange = useCallback(
+    (nextWql: string) => {
+      setScopeComposerQuery(nextWql);
+      const parsedScope = composerQueryToScope(nextWql);
+      if (!parsedScope.valid) {
+        setScopeValidationError(parsedScope.error ?? 'Invalid filter');
+        return;
+      }
+      setScopeValidationError(null);
+      setScopeQueryDraft(parsedScope.scope);
+      if (scopePersistTimerRef.current !== null) {
+        clearTimeout(scopePersistTimerRef.current);
+      }
+      if (source?.editable) {
+        scopePersistTimerRef.current = setTimeout(() => {
+          scopePersistTimerRef.current = null;
+          persistScopeQuery(parsedScope.scope);
+        }, 280);
+      }
     },
-    [source],
+    [source?.editable, persistScopeQuery],
   );
+
+  const handleClearScope = useCallback(() => {
+    if (scopePersistTimerRef.current !== null) {
+      clearTimeout(scopePersistTimerRef.current);
+      scopePersistTimerRef.current = null;
+    }
+    setScopeValidationError(null);
+    setScopeQueryDraft('');
+    setScopeComposerQuery(':session{}');
+    persistScopeQuery('');
+  }, [persistScopeQuery]);
 
   const handleRemoveWidgetWithUndo = useCallback(
     (expectedRaw: string, widget: ModelWidget) => {
@@ -930,6 +1038,48 @@ export function DashboardViewPage() {
       });
     },
     [mutateNote],
+  );
+
+  const handleSwitchWidgetToTable = useCallback(
+    (expectedRaw: string, widget: ModelWidget) => {
+      runWidgetOp(expectedRaw, (raw) =>
+        updateWidget(raw, widget.key, widget.body, {
+          title: widget.title,
+          question: widget.question,
+          type: 'table',
+          spanCols: widget.spanCols,
+          spanFull: widget.spanFull,
+          wql: widget.body,
+          attributes: widget.attributes,
+          queryObject: widget.queryObject
+            ? { ...widget.queryObject, view: 'table', rawViewType: undefined }
+            : undefined,
+        }),
+      );
+    },
+    [runWidgetOp],
+  );
+
+  const handleDeclareWidgetTokens = useCallback(
+    async (tokens: string[]) => {
+      if (!source?.editable || !source.noteId || tokens.length === 0) return;
+      const note = await journalNotes.getById(source.noteId);
+      const patch: DashboardFrontmatterPatch = {};
+      for (const name of tokens) {
+        if (RESERVED_DASHBOARD_TOKEN_KEYS.has(name) || isSystemBindingToken(name)) continue;
+        patch[`dashboard.${name}`] = 100;
+      }
+      if (Object.keys(patch).length === 0) return;
+      const nextRaw = updateDashboardFrontmatter(note.rawContent, patch);
+      await journalNotes.update(note, nextRaw);
+      notifyDashboardsChanged();
+      setRefreshKey((k) => k + 1);
+      toast({
+        title: tokens.length > 1 ? 'Declared tokens' : `Declared $${tokens[0]}`,
+        description: `Added default target values for ${tokens.map((t) => `$${t}`).join(', ')}.`,
+      });
+    },
+    [source],
   );
 
   const handleComposerApply = useCallback(
@@ -1096,7 +1246,7 @@ export function DashboardViewPage() {
                   aria-label="Rename dashboard"
                   title="Rename dashboard"
                   data-testid={TEST_IDS.DASHBOARD_HEADER_RENAME_BTN}
-                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+                  className="h-7 w-7 max-lg:min-h-11 max-lg:min-w-11 p-0 text-muted-foreground hover:text-foreground shrink-0"
                 >
                   <Pencil className="size-3.5" aria-hidden="true" />
                 </Button>
@@ -1108,50 +1258,51 @@ export function DashboardViewPage() {
           actions={<PageActions mode="notebook-readonly" index={[]} />}
         />
 
-        {/* Compact Dashboard Canvas Toolbar — keeps shared Time Window, shared Filter, and Edit controls directly reachable at 390px and 1280–1440px without opening the L3 drawer. */}
+        {/* Unified Dashboard Canvas Toolbar — single source of truth for Time Window, Units, WqlComposer Filter, and layout editing across mobile (390px) and desktop (1280px+). */}
         <div
           data-testid="dashboard-canvas-toolbar"
           className="w-full border-b border-border/60 bg-background/60 px-4 py-2.5 md:px-6 lg:px-8"
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-              <RangeSelector weeks={weeks} onWeeksChange={setWeeks} allowAll />
-              <div className="relative flex items-center min-w-[200px] flex-1 max-w-xs">
-                <Filter
-                  className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  type="text"
-                  value={scopeQueryDraft}
-                  onValueChange={(next) => {
-                    setScopeQueryDraft(next);
-                  }}
-                  onBlur={() => persistScopeQuery(scopeQueryDraft)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      persistScopeQuery(scopeQueryDraft);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder="Filter (e.g. effort:back-squat)"
-                  aria-label="Filter dashboard widgets"
-                  data-testid="dashboard-scope-filter-input"
-                  className="w-full min-h-8 max-lg:min-h-11 rounded-lg border border-field-border bg-card pl-8 pr-8 py-1 text-xs max-lg:text-base font-mono text-foreground placeholder:text-field-placeholder"
-                />
-                {scopeQueryDraft.trim() !== '' && (
-                  <button
-                    type="button"
-                    aria-label="Clear dashboard filter"
-                    data-testid="dashboard-scope-filter-clear"
-                    onClick={() => {
-                      setScopeQueryDraft('');
-                      persistScopeQuery('');
-                    }}
-                    className="absolute right-1.5 inline-flex items-center justify-center size-6 max-lg:min-h-11 max-lg:min-w-11 rounded text-muted-foreground hover:text-foreground transition-colors"
+              <RangeSelector weeks={weeks} onWeeksChange={handleWeeksChange} allowAll />
+              <AnalyticsUnitPreference />
+              <div
+                data-testid="dashboard-scope-filter-bar"
+                className="flex flex-col min-w-[220px] flex-1 max-w-md max-lg:basis-full"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <WqlComposer
+                      query={scopeComposerQuery}
+                      onQueryChange={handleScopeComposerChange}
+                      compact
+                      surface="popover"
+                      showDiagnostics={false}
+                      hiddenClauseTypes={DASHBOARD_FILTER_HIDDEN_CLAUSES}
+                      placeholder="Filter board (+ or : e.g. effort:back-squat)"
+                    />
+                  </div>
+                  {scopeQueryDraft.trim() !== '' && (
+                    <button
+                      type="button"
+                      aria-label="Clear dashboard filter"
+                      data-testid="dashboard-scope-filter-clear"
+                      onClick={handleClearScope}
+                      className="inline-flex shrink-0 items-center justify-center min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-md border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {scopeValidationError && (
+                  <p
+                    role="alert"
+                    data-testid="dashboard-scope-filter-error"
+                    className="mt-1 text-xs text-warning"
                   >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
+                    {scopeValidationError}
+                  </p>
                 )}
               </div>
             </div>
@@ -1206,7 +1357,7 @@ export function DashboardViewPage() {
                     variant={editMode ? 'default' : 'secondary'}
                     size="sm"
                     aria-pressed={editMode}
-                    data-testid="canvas-edit-layout"
+                    data-testid={TEST_IDS.DASHBOARD_EDIT_TOGGLE}
                     onClick={() => setEditMode((v) => !v)}
                     className="min-h-8 max-lg:min-h-11 gap-1.5 px-3 text-xs font-semibold"
                   >
@@ -1255,7 +1406,7 @@ export function DashboardViewPage() {
               type="button"
               aria-label="Dismiss"
               onClick={() => setActionError(null)}
-              className="font-medium hover:opacity-70 transition-opacity"
+              className="inline-flex min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 items-center justify-center rounded-md font-medium hover:opacity-70 transition-opacity"
             >
               ×
             </button>
@@ -1339,6 +1490,10 @@ export function DashboardViewPage() {
               onRemoveWidget={editable ? (w) => handleRemoveWidgetWithUndo(source.rawContent, w) : undefined}
               onMoveWidget={editable ? (w, delta) => runWidgetOp(source.rawContent, (raw) => moveWidget(raw, w.key, w.body, delta)) : undefined}
               onResizeWidget={editable ? (w, span) => runWidgetOp(source.rawContent, (raw) => resizeWidget(raw, w.key, w.body, span)) : undefined}
+              onSwitchWidgetToTable={editable ? (w) => handleSwitchWidgetToTable(source.rawContent, w) : undefined}
+              onDeclareWidgetToken={editable ? (tokens) => { void handleDeclareWidgetTokens(tokens); } : undefined}
+              onExpandRangeAllTime={weeks !== 'all' ? () => handleWeeksChange('all') : undefined}
+              onClearDashboardScope={scopeQueryDraft.trim() !== '' ? handleClearScope : undefined}
               onInspectWidget={!editable ? (w) => setComposer({ mode: 'inspect', widget: w, expectedRaw: source.rawContent }) : undefined}
               onOpenInExplorer={(w, q) => navigate(analyticsExplorerPath({ q }))}
               onOpenResults={(ctx) => {

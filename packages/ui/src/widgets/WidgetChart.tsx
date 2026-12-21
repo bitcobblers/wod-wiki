@@ -41,6 +41,8 @@ export interface WidgetChartProps {
   onFixProblem?: (action: WidgetProblemRecoveryAction) => void;
   /** Optional widget editor callback forwarded to `WidgetProblemBadge`. */
   onEditWidget?: () => void;
+  /** Optional contextual action buttons rendered inside empty states (e.g. "Show all time", "Clear filter"). */
+  emptyActions?: ReactNode;
 }
 
 function inferChartTypeFromResult(result: QueryResult | undefined): string {
@@ -64,6 +66,7 @@ export function WidgetChart({
   onAddToDashboard,
   onFixProblem,
   onEditWidget,
+  emptyActions,
 }: WidgetChartProps) {
   if (type !== '' && !isDashboardWidgetType(type)) {
     return (
@@ -99,8 +102,9 @@ export function WidgetChart({
       );
     }
     return (
-      <div className="flex items-center justify-center h-full text-xs text-muted-foreground p-4 text-center">
-        No session summary matched this query.
+      <div className="flex flex-col items-center justify-center gap-2 h-full text-xs text-muted-foreground p-4 text-center">
+        <span>No session summary matched this query.</span>
+        {emptyActions}
       </div>
     );
   }
@@ -151,7 +155,7 @@ export function WidgetChart({
   }
 
   if (!result || result.parsed.error || ('series' in result && result.series.length === 0)) {
-    return <WqlEmptyState result={result} />;
+    return <WqlEmptyState result={result} actions={result && !result.parsed.error ? emptyActions : undefined} />;
   }
 
   return (

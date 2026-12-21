@@ -4,9 +4,11 @@ import {
   applyDashboardScopeToQuery,
   defaultTokenValues,
   extractExplicitWindowLabel,
+  extractLockedScopeLabel,
   isDashboardWidgetType,
   isFindQuery,
   isPipelineQuery,
+  isWidgetRangeLocked,
   isWidgetScopeLocked,
   parseDocument,
   parseQuery,
@@ -90,6 +92,14 @@ export interface DashboardViewProps {
   onRemoveWidget?: (widget: DashboardWidget) => void;
   onMoveWidget?: (widget: DashboardWidget, delta: -1 | 1) => void;
   onResizeWidget?: (widget: DashboardWidget, span: WidgetSpanOption) => void;
+  /** 1-click recovery: switch a widget with an incompatible or unknown type to Table. */
+  onSwitchWidgetToTable?: (widget: DashboardWidget) => void;
+  /** 1-click recovery: declare missing dashboard `$tokens` referenced by a widget. */
+  onDeclareWidgetToken?: (tokens: string[], widget: DashboardWidget) => void;
+  /** Empty-state recovery: expand the dashboard range to All time. */
+  onExpandRangeAllTime?: () => void;
+  /** Empty-state recovery: clear the active dashboard scope filter. */
+  onClearDashboardScope?: () => void;
   /** Optional execution range (ms epoch). Omit to use each query's own window. */
   rangeStart?: number;
   rangeEnd?: number;
@@ -199,6 +209,7 @@ function WidgetOverflowMenu({
                   key={option.testId}
                   value={option.testId}
                   data-testid={`${option.testId}-${widget.key}`}
+                  className="max-lg:min-h-11"
                   onClick={() => {
                     setOpen(false);
                     if (!active) onResizeWidget(widget, option.span);
@@ -222,6 +233,7 @@ function WidgetOverflowMenu({
               value="move-up"
               disabled={index === 0}
               data-testid={`widget-move-up-${widget.key}`}
+              className="max-lg:min-h-11"
               onClick={() => {
                 setOpen(false);
                 onMoveWidget(widget, -1);
@@ -234,6 +246,7 @@ function WidgetOverflowMenu({
               value="move-down"
               disabled={index === total - 1}
               data-testid={`widget-move-down-${widget.key}`}
+              className="max-lg:min-h-11"
               onClick={() => {
                 setOpen(false);
                 onMoveWidget(widget, 1);
@@ -249,6 +262,7 @@ function WidgetOverflowMenu({
           <MenuItem
             value="duplicate"
             data-testid={`widget-duplicate-${widget.key}`}
+            className="max-lg:min-h-11"
             onClick={() => {
               setOpen(false);
               onDuplicateWidget(widget);
@@ -263,6 +277,7 @@ function WidgetOverflowMenu({
           <MenuItem
             value="open-in-explorer"
             data-testid={`widget-explorer-${widget.key}`}
+            className="max-lg:min-h-11"
             onClick={() => {
               setOpen(false);
               onOpenInExplorer(widget, query);
@@ -279,7 +294,7 @@ function WidgetOverflowMenu({
             <MenuItem
               value="remove"
               data-testid={`widget-remove-${widget.key}`}
-              className="text-destructive data-highlighted:text-destructive"
+              className="max-lg:min-h-11 text-destructive data-highlighted:text-destructive"
               onClick={() => {
                 setOpen(false);
                 onRemoveWidget(widget);
@@ -323,6 +338,10 @@ export function DashboardView({
   onRemoveWidget,
   onMoveWidget,
   onResizeWidget,
+  onSwitchWidgetToTable,
+  onDeclareWidgetToken,
+  onExpandRangeAllTime,
+  onClearDashboardScope,
   rangeStart,
   rangeEnd,
   refreshKey,
@@ -344,9 +363,12 @@ export function DashboardView({
     () =>
       document.widgets.map((widget) => {
         const { query: substitutedQuery, missing } = substituteTokens(widget.body, values);
-        const lockedWindow = extractExplicitWindowLabel(substitutedQuery, widget.queryObject);
+        const rangeLocked = isWidgetRangeLocked(widget);
+        const scopeLocked = isWidgetScopeLocked(widget);
+        const lockedWindow = extractExplicitWindowLabel(substitutedQuery, widget.queryObject, widget);
+        const lockedScope = extractLockedScopeLabel(substitutedQuery, effectiveScope, widget);
         const query = applyDashboardScopeToQuery(substitutedQuery, effectiveScope, {
-          ignoreScope: isWidgetScopeLocked(widget),
+          ignoreScope: scopeLocked,
           rawBody: widget.body,
         });
         // Fence-tag attributes carry presentation params (`goal=$token`) —
@@ -359,7 +381,16 @@ export function DashboardView({
           attributes[key] = sub.query;
           for (const m of sub.missing) allMissing.add(m);
         }
-        return { widget, query, lockedWindow, missing: [...allMissing], attributes };
+        return {
+          widget,
+          query,
+          rangeLocked,
+          scopeLocked,
+          lockedWindow,
+          lockedScope,
+          missing: [...allMissing],
+          attributes,
+        };
       }),
     [document.widgets, values, effectiveScope],
   );
@@ -373,7 +404,7 @@ export function DashboardView({
 
   const resolvedKey = useMemo(
     () =>
-      resolved.map((r) => `${r.widget.key}:${r.query}`).join('|') +
+      resolved.map((r) => `${r.widget.key}:${r.rangeLocked ? 'all' : 'page'}:${r.query}`).join('|') +
       (pageSources ? `:ps=${[...pageSources.keys()].join(',')}` : ''),
     [resolved, pageSources],
   );
@@ -390,11 +421,12 @@ export function DashboardView({
       const runnable: Array<{
         widget: DashboardWidget;
         query: string;
+        rangeLocked: boolean;
         parsed: AnyParsedQuery;
         attributes: Record<string, string>;
       }> = [];
 
-      for (const { widget, query, missing, attributes } of currentResolved) {
+      for (const { widget, query, rangeLocked, missing, attributes } of currentResolved) {
         if (widget.type !== '' && !isDashboardWidgetType(widget.type)) {
           next[widget.key] = { error: unknownWidgetTypeMessage(widget.type) };
           continue;
@@ -424,7 +456,7 @@ export function DashboardView({
           next[widget.key] = { error: 'aggregate queries return numbers — use a chart or value widget instead' };
           continue;
         }
-        runnable.push({ widget, query, parsed, attributes });
+        runnable.push({ widget, query, rangeLocked, parsed, attributes });
       }
 
       if (!executor) {
@@ -445,16 +477,28 @@ export function DashboardView({
         preferredUnit,
         rollupEnsure: onEnsureRollupFacts,
       });
+      const unboundedHost =
+        rangeStart !== undefined || rangeEnd !== undefined
+          ? createExecutorDocumentHost(executor, {
+              rangeStart: undefined,
+              rangeEnd: undefined,
+              preferredUnit,
+              rollupEnsure: onEnsureRollupFacts,
+            })
+          : host;
 
       if (!cancelled && Object.keys(next).length > 0) {
         setRuns({ ...next });
       }
 
       await Promise.all(
-        runnable.map(async ({ widget, query, parsed, attributes }) => {
+        runnable.map(async ({ widget, query, rangeLocked, parsed, attributes }) => {
           let outcome: WidgetRun;
           try {
-            const runner = new SharedQueryDocumentRunner(host, pageSources ? { pageSources } : undefined);
+            const runner = new SharedQueryDocumentRunner(
+              rangeLocked ? unboundedHost : host,
+              pageSources ? { pageSources } : undefined,
+            );
             const res = await runner.run(query);
             // Merge every shown output — a widget whose document shows
             // several bindings (`show a, b | :stacked-bar{}`) renders all
@@ -500,11 +544,49 @@ export function DashboardView({
       {loading && <div className="text-sm text-muted-foreground mb-3">Loading widgets…</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {resolved.map(({ widget, query, lockedWindow, attributes }, index) => {
+        {resolved.map(({ widget, query, rangeLocked, scopeLocked, lockedWindow, lockedScope, attributes }, index) => {
           const run = runs[widget.key];
           const canArrange = editMode && (onEditWidget || onDuplicateWidget || onRemoveWidget || onMoveWidget || onResizeWidget);
           const before = (headings ?? []).filter((h) => h.beforeWidget === index);
           const hasH2Before = (headings ?? []).some((h) => h.beforeWidget <= index && h.level <= 2);
+          const showExpandAll = Boolean(onExpandRangeAllTime && rangeStart !== undefined && !rangeLocked && !lockedWindow);
+          const showClearScope = Boolean(onClearDashboardScope && effectiveScope !== '' && !scopeLocked);
+          const emptyActions =
+            showExpandAll || showClearScope || onEditWidget ? (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {showExpandAll && onExpandRangeAllTime && (
+                  <button
+                    type="button"
+                    data-testid={`widget-empty-expand-all-${widget.key}`}
+                    onClick={onExpandRangeAllTime}
+                    className="inline-flex min-h-8 max-lg:min-h-11 items-center rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  >
+                    Show all time
+                  </button>
+                )}
+                {showClearScope && onClearDashboardScope && (
+                  <button
+                    type="button"
+                    data-testid={`widget-empty-clear-scope-${widget.key}`}
+                    onClick={onClearDashboardScope}
+                    className="inline-flex min-h-8 max-lg:min-h-11 items-center rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  >
+                    Clear filter
+                  </button>
+                )}
+                {onEditWidget && (
+                  <button
+                    type="button"
+                    data-testid={`widget-empty-edit-${widget.key}`}
+                    onClick={() => onEditWidget(widget)}
+                    className="inline-flex min-h-8 max-lg:min-h-11 items-center rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                  >
+                    Edit widget
+                  </button>
+                )}
+              </div>
+            ) : undefined;
+
           return (
             <Fragment key={widget.key}>
               {before.map((h) => (
@@ -523,6 +605,7 @@ export function DashboardView({
                 question={widget.question ?? ''}
                 query={query}
                 lockedWindow={lockedWindow}
+                lockedScope={lockedScope}
                 span={spanClass(widget)}
                 headingLevel={hasH2Before ? 3 : 2}
                 onInspect={onInspectWidget ? () => onInspectWidget(widget) : undefined}
@@ -549,6 +632,12 @@ export function DashboardView({
               {run?.error ? (
                 <WidgetProblemBadge
                   message={run.error}
+                  onSwitchToTable={onSwitchWidgetToTable ? () => onSwitchWidgetToTable(widget) : undefined}
+                  onDeclareToken={
+                    onDeclareWidgetToken
+                      ? (tokens) => onDeclareWidgetToken(tokens, widget)
+                      : undefined
+                  }
                   onEdit={onEditWidget ? () => onEditWidget(widget) : undefined}
                 />
               ) : (
@@ -566,7 +655,17 @@ export function DashboardView({
                   onOpenNote={onOpenNote}
                   noteHref={noteHref}
                   onOpenResults={onOpenResults}
+                  onFixProblem={(action) => {
+                    if (action.kind === 'switch-to-table' && onSwitchWidgetToTable) {
+                      onSwitchWidgetToTable(widget);
+                    } else if (action.kind === 'declare-token' && onDeclareWidgetToken) {
+                      onDeclareWidgetToken(action.tokens ?? [], widget);
+                    } else if (onEditWidget) {
+                      onEditWidget(widget);
+                    }
+                  }}
                   onEditWidget={onEditWidget ? () => onEditWidget(widget) : undefined}
+                  emptyActions={emptyActions}
                 />
               )}
             </WidgetFrame>

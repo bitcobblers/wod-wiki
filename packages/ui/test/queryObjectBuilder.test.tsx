@@ -188,12 +188,12 @@ describe('QueryObjectBuilder densities', () => {
     expect(advancedDetails.open).toBe(false);
     expect(screen.getByTestId('widget-range-follow').getAttribute('aria-pressed')).toBe('true');
 
-    // Single filtered chart style picker for aggregate queries (no List/Summary)
+    // Single filtered chart style picker capped to 4 primary styles in Simple Mode (Goal Ring appears once a goal is set)
     expect(screen.getByTestId('widget-style-timeseries')).toBeDefined();
     expect(screen.getByTestId('widget-style-bar')).toBeDefined();
     expect(screen.getByTestId('widget-style-value')).toBeDefined();
-    expect(screen.getByTestId('widget-style-goal-rings')).toBeDefined();
     expect(screen.getByTestId('widget-style-table')).toBeDefined();
+    expect(screen.queryByTestId('widget-style-goal-rings')).toBeNull();
     expect(screen.queryByTestId('widget-style-list')).toBeNull();
     expect(screen.queryByTestId('widget-style-summary')).toBeNull();
 
@@ -237,8 +237,39 @@ describe('QueryObjectBuilder densities', () => {
       />,
     );
 
+    // Override -> All pins ignoreRange: 'true' instead of silently re-inheriting board range
+    fireEvent.click(screen.getByTestId('widget-window-all'));
+    expect(current.attributes?.ignoreRange).toBe('true');
+    expect(current.query).toBe('max:calc.e1rm{} by {week}');
+    rerender(
+      <QueryObjectBuilder
+        density="studio"
+        value={current}
+        onChange={onChange}
+        targetLabel="Adding to: Back Squat"
+        tokenValues={{ squatGoal: '315', scope: 'effort:back-squat' }}
+      />,
+    );
+    expect(screen.getByTestId('widget-range-locked-badge').textContent).toBe('Locked: All time');
+
+    // Lock filter pins ignoreScope: 'true' and merges into the unified badge
+    fireEvent.click(screen.getByTestId('widget-scope-lock'));
+    expect(current.attributes?.ignoreScope).toBe('true');
+    rerender(
+      <QueryObjectBuilder
+        density="studio"
+        value={current}
+        onChange={onChange}
+        targetLabel="Adding to: Back Squat"
+        tokenValues={{ squatGoal: '315', scope: 'effort:back-squat' }}
+      />,
+    );
+    expect(screen.getByTestId('widget-range-locked-badge').textContent).toBe('Locked: All time · Filter locked');
+
     fireEvent.click(screen.getByTestId('widget-range-follow'));
     expect(getWidgetWindowOf(current)).toBeUndefined();
+    expect(current.attributes?.ignoreRange).toBeUndefined();
+    expect(current.attributes?.ignoreScope).toBeUndefined();
     expect(current.query).toBe('max:calc.e1rm{} by {week}');
 
     // Clicking a *Goal $token chip sets `goal: { param: 'squatGoal' }` and syncs params input (no stale draft!)

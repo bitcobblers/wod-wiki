@@ -18,7 +18,9 @@ import type { IScriptRuntime } from "@/hooks/useRuntimeTimer";
 import { type Segment, MetricType, OutputStatement, type EventRecord } from '@bitcobblers/wod-wiki-engine';
 import {
   computeRowsRunSummary,
+  defaultTokenValues,
   eventsToStoredLogs,
+  extractDashboardTokens,
   parseDashboardNote,
   parseQuery,
   parseQueryBlock,
@@ -130,10 +132,13 @@ export function findMatchingVaultDashboards(
   for (const board of vaultDashboards) {
     let bestPriority = 0;
     const { meta, sections } = parseDashboardNote(board.rawContent);
-    const tokenDefaults: Record<string, string> = {};
+    const tokenDefaults: Record<string, string> = {
+      ...defaultTokenValues(extractDashboardTokens(meta)),
+    };
     for (const [k, v] of Object.entries(meta)) {
       if (k.startsWith('token.') && typeof v === 'string' && v.trim()) {
-        tokenDefaults[k.slice('token.'.length)] = v.trim();
+        const name = k.slice('token.'.length);
+        if (!(name in tokenDefaults)) tokenDefaults[name] = v.trim();
       }
     }
 

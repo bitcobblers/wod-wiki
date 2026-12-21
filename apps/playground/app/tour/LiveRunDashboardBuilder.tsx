@@ -420,7 +420,7 @@ export function LiveRunDashboardBuilder({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
-              Build graphs from your runs
+              Build charts from your runs
             </h2>
             <span
               className={cn(
@@ -437,7 +437,7 @@ export function LiveRunDashboardBuilder({
           </div>
           <p className="text-xs text-muted-foreground">
             {hasLiveRuns
-              ? 'Plotted directly from your completed sessions above. Tap recipes to add graphs, or save them as a live vault dashboard.'
+              ? 'Plotted directly from your completed sessions above. Tap recipes to add charts, or save them as a live vault dashboard.'
               : 'Tap any metric recipe to snap a chart onto the board. Complete the workout above to replace sample data with your live run.'}
           </p>
         </div>
@@ -887,11 +887,15 @@ export function LiveRunDashboardBuilder({
                     ) : (
                       <div className="space-y-2">
                         {latest.movements.map((mv) => {
+                          const totalMovReps = latest.movements.reduce((acc, item) => acc + item.reps, 0)
                           const totalMovSec = Math.max(
                             1,
                             latest.movements.reduce((acc, item) => acc + item.durationSec, 0),
                           )
-                          const pct = Math.round((mv.durationSec / totalMovSec) * 100)
+                          const pct =
+                            totalMovReps > 0
+                              ? Math.round((mv.reps / totalMovReps) * 100)
+                              : Math.round((mv.durationSec / totalMovSec) * 100)
                           return (
                             <div key={mv.name} className="space-y-1">
                               <div className="flex items-center justify-between gap-2 text-xs">

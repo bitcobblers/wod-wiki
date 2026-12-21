@@ -183,10 +183,12 @@ export function DashboardsNavPanel({
       } else if (mode === 'template') {
         const seed = seeds.find((s) => s.slug === selectedTemplateSlug) ?? seeds[0];
         if (!seed) throw new Error('Select a template dashboard.');
+        const boardTitle = customTitle || seed.title;
         const created = await dashboardNotes.cloneDashboard(seed.slug, seed.rawContent, {
-          title: customTitle || seed.title,
+          title: boardTitle,
+          allocateNewSlug: true,
         });
-        const slug = resolveSlugFromCreated(created, seed.slug);
+        const slug = resolveSlugFromCreated(created, boardTitle);
         setQuickStartOpen(false);
         void navigate(dashboardViewPath(slug));
         closeDrawer();

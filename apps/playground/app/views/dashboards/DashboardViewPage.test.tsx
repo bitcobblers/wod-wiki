@@ -396,18 +396,11 @@ describe('DashboardViewPage L3 3-slot contract', () => {
     expect(within(stickyHeader).getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB).textContent).toContain('Dashboards');
     expect(within(stickyHeader).queryByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE)).toBeNull();
 
-    // Slot 1 (Modifiers): controlled Range + Units via AnalyticsControlsNav.
-    expect(capturedAnalytics).toEqual({
-      showRange: true,
-      showUnits: true,
-      weeks: 16,
-      onWeeksChange: expect.any(Function),
-    });
+    // Slot 1 (Modifiers): null on dashboards — Range, Units, Filter, and Edit layout live exclusively on the Canvas Toolbar.
+    expect(capturedAnalytics).toBeNull();
 
-    // Slot 3 ("Actions"): grouped Edit (primary), Add widget + Rename dashboard (author), Copy link (share), Delete dashboard (danger).
+    // Slot 3 ("Actions"): purely secondary document actions (Rename, Copy link, Delete) — zero duplicated Edit/Add widget.
     expect(capturedActions.map((a) => [a.id, a.group])).toEqual([
-      ['helpful-edit', 'primary'],
-      ['helpful-add-widget', 'author'],
       ['helpful-rename-dashboard', 'author'],
       ['helpful-copy-link', 'share'],
       ['helpful-delete-dashboard', 'danger'],
@@ -824,14 +817,13 @@ describe('DashboardViewPage shared range, filter inheritance, prebuilt token pre
     const { rerender } = renderPage();
     await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
 
-    // Canvas toolbar exposes RangeSelector with 4w / 8w / 16w / All.
+    // Canvas toolbar exposes RangeSelector (4w / 8w / 16w / All) and AnalyticsUnitPreference (kg / lb).
     const toolbar = screen.getByTestId('dashboard-canvas-toolbar');
     expect(within(toolbar).getByTestId('range-option-all')).toBeDefined();
+    expect(within(toolbar).getByTestId('analytics-unit-preference')).toBeDefined();
     fireEvent.click(within(toolbar).getByTestId('range-option-4'));
     expect(setWeeksSpy).toHaveBeenCalledWith(4);
-
-    // L3 range buttons are wired to the same controlled setter.
-    fireEvent.click(screen.getByTestId('l3-range-all'));
+    fireEvent.click(within(toolbar).getByTestId('range-option-all'));
     expect(setWeeksSpy).toHaveBeenCalledWith('all');
 
     // When range is 'all', rangeStart and rangeEnd are undefined (unbounded).
@@ -907,21 +899,25 @@ query: sum:totalVolume{}
     await waitFor(() => expect(screen.getByTestId('prebuilt-tokens-modified')).toBeDefined());
     expect(screen.getByTestId('prebuilt-tokens-modified').textContent).toContain('Modified — Clone to save');
 
-    // Typing a shared filter in the canvas filter bar inherits into widget queries transiently.
-    const filterInput = screen.getByTestId('dashboard-scope-filter-input') as HTMLInputElement;
-    fireEvent.change(filterInput, { target: { value: 'notebook:spring' } });
+    // Entering a shared filter via the WqlComposer Filter bar inherits into widget queries transiently.
+    const filterBar = screen.getByTestId('dashboard-scope-filter-bar');
+    const inlineInput = within(filterBar).getByTestId('wql-inline-text-input');
+    fireEvent.change(inlineInput, { target: { value: 'effort:deadlift' } });
+    fireEvent.keyDown(within(filterBar).getByTestId('wql-picker-search'), { key: 'Enter' });
 
     await waitFor(() => {
       expect(runQuerySpy).toHaveBeenCalledWith(
-        'sum:totalVolume{notebook:spring}',
+        'sum:totalVolume{effort:deadlift}',
         expect.anything(),
       );
     });
+    // Squat widget pins its own effort:back-squat, so it surfaces the unified Pinned filter badge.
+    expect(screen.getByTestId('widget-locked-window-badge').textContent).toContain('Pinned filter');
 
     // Reset clears transient edits cleanly.
     fireEvent.click(screen.getByTestId('reset-transient-tokens'));
     await waitFor(() => expect(screen.queryByTestId('prebuilt-tokens-modified')).toBeNull());
-    expect(filterInput.value).toBe('');
+    expect(screen.queryByTestId('dashboard-scope-filter-clear')).toBeNull();
   });
 
   it('manages custom goal tokens via the Edit-mode Goal tokens popover and offers Undo toast on widget removal', async () => {
@@ -932,8 +928,8 @@ query: sum:totalVolume{}
       renderPage();
       await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
 
-      // Enter Edit mode via canvas toolbar button.
-      fireEvent.click(screen.getByTestId('canvas-edit-layout'));
+      // Enter Edit mode via canvas toolbar button (single canonical DASHBOARD_EDIT_TOGGLE).
+      fireEvent.click(screen.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE));
 
       // Open Goal tokens popover and add a new $squatGoal token.
       fireEvent.click(screen.getByTestId('goal-tokens-trigger'));
