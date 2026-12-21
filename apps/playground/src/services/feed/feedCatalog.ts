@@ -280,6 +280,21 @@ export async function readFeedCatalogManifest(
   }
 }
 
+/**
+ * The notebook chunk ids a feed's cached manifest publishes — the full
+ * sibling set for per-notebook subscription folds. Manifest-only feeds
+ * (41 community notebooks, none in the static registry) need this to avoid
+ * folding `all[feedId] = true` after the first checkbox click (WW-304).
+ */
+export function manifestNotebookChunkIds(manifest?: SeedManifest): string[] | undefined {
+  const notebooks = manifest?.notebooks?.length ? manifest.notebooks : undefined;
+  const chunks = manifest?.chunks.filter((chunk) => chunk.id.startsWith('notebook.')) ?? [];
+  if (notebooks) {
+    return notebooks.map((nb) => nb.notebookId);
+  }
+  return chunks.length > 0 ? chunks.map((chunk) => chunk.id) : undefined;
+}
+
 export async function saveFeedNotebookIndex(
   feedId: string,
   notebookId: string,

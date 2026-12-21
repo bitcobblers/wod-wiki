@@ -30,8 +30,9 @@ export interface FeedCardProps {
   busy?: boolean;
   /** Inline status line from the owning section (progress / error text). */
   status?: { text: string; tone: 'muted' | 'error' };
-  /** Toggle an individual notebook subscription */
-  onToggleNotebookSubscription?: (feedId: string, chunkId: string, subscribed: boolean) => void;
+  /** Toggle an individual notebook subscription. Receives the feed's full
+   *  notebook chunk-id list so fold decisions cover every published sibling. */
+  onToggleNotebookSubscription?: (feedId: string, chunkId: string, subscribed: boolean, allIds?: readonly string[]) => void;
 }
 
 export function FeedCard({ feed, testId = 'feed-card', className, onImport, importing, busy, status, onToggleNotebookSubscription }: FeedCardProps) {
@@ -173,7 +174,7 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        onToggleNotebookSubscription!(feed.feedId!, notebook.chunkId!, !notebook.subscribed);
+                        onToggleNotebookSubscription!(feed.feedId!, notebook.chunkId!, !notebook.subscribed, feed.notebooks.map((nb) => nb.chunkId));
                       }}
                       title={notebook.subscribed ? `Unsubscribe ${notebook.label}` : `Subscribe ${notebook.label}`}
                       aria-label={notebook.subscribed ? `Unsubscribe ${notebook.label}` : `Subscribe ${notebook.label}`}
