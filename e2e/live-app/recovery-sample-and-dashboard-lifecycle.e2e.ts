@@ -85,7 +85,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     await dialog.getByLabel(/^Title$/i).fill('QA Disposable Volume Widget');
     await dialog.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT).click();
     await dialog.getByTestId(TEST_IDS.DASHBOARD_DEST_NEW).click();
-    await dialog.getByTestId(TEST_IDS.ADD_DASHBOARD_NEW_TITLE).fill('QA Disposable Volume Board');
+    await dialog.getByTestId(TEST_IDS.DASHBOARD_NEW_TITLE).fill('QA Disposable Volume Board');
     await dialog.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY).click();
 
     await expect(page).toHaveURL(/\/dashboard\//, { timeout: 15_000 });

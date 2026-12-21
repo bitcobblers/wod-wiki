@@ -460,7 +460,7 @@ function SaveFlow({
                       onChange={(e) => setNewTitle(e.target.value)}
                       placeholder={DEFAULT_DASHBOARD_TITLE}
                       aria-label="New dashboard title"
-                      data-testid="dashboard-new-title"
+                      data-testid={TEST_IDS.DASHBOARD_NEW_TITLE}
                       className="min-h-11 lg:min-h-10 w-full sm:w-80 rounded-lg border border-field-border bg-card px-3 py-1.5 text-sm max-lg:text-base text-foreground placeholder:text-field-placeholder focus:outline-none focus:border-primary"
                     />
                   </label>

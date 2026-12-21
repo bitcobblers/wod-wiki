@@ -388,7 +388,6 @@ const LEGACY_LITERAL_TEST_IDS: Record<string, readonly string[]> = {
   ],
   "apps/playground/app/views/analytics/QueryToDashboardDialog.tsx": [
     "dashboard-dest-new",
-    "dashboard-new-title",
     "dashboard-save-error"
   ],
   "apps/playground/app/views/analytics/SampleDataPrompt.tsx": [
