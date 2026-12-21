@@ -1841,5 +1841,32 @@ summaries.totalWork: sum(work)
       container.remove();
     }
   });
+
+  it('PRP-04.01: overrides CM6 sticky z-index 300 on .cm-panels.cm-panels-top so sheets stack above it', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const view = new EditorView({
+      parent: container,
+      state: EditorState.create({
+        doc: '---\nslug: panel-z\n---\n\nBody',
+        extensions: [sectionField, frontmatterPreview],
+      }),
+    });
+
+    try {
+      const topPanels = view.dom.querySelector<HTMLElement>('.cm-panels.cm-panels-top');
+      expect(topPanels).not.toBeNull();
+      expect(topPanels!.querySelector('.cm-frontmatter-panel')).not.toBeNull();
+
+      const allStyleText = Array.from(document.querySelectorAll('style'))
+        .map((el) => el.textContent ?? '')
+        .join('\n');
+      expect(allStyleText).toMatch(/\.cm-editor\s*>\s*\.cm-panels\.cm-panels-top\s*\{[^}]*position:\s*static/);
+      expect(allStyleText).toMatch(/\.cm-editor\s*>\s*\.cm-panels\.cm-panels-top\s*\{[^}]*z-index:\s*auto/);
+    } finally {
+      view.destroy();
+      container.remove();
+    }
+  });
 });
 

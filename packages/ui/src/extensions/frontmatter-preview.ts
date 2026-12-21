@@ -2962,8 +2962,10 @@ const frontmatterBodyFocus = EditorView.domEventHandlers({
   },
 });
 
-const frontmatterBodyTheme = EditorView.baseTheme({
-  '.cm-panels.cm-panels-top': {
+const frontmatterBodyTheme = EditorView.theme({
+  '&.cm-editor > .cm-panels.cm-panels-top': {
+    position: 'static',
+    zIndex: 'auto',
     backgroundColor: 'transparent',
     borderBottom: 'none',
     color: 'inherit',

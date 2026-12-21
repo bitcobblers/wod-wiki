@@ -28,6 +28,7 @@ import {
   useFeedSyncProgress,
 } from './feedReadiness';
 import { SEED_CLAIM_TTL_MS, type FeedSourceSpec, type FeedSyncProgress } from './feedSync';
+import { BOOT_MARKS, resetBootDiagnosticsForTest } from '../bootDiagnostics';
 
 function snapshot(): string {
   return getFeedReadiness();
@@ -588,5 +589,38 @@ describe('feedReadiness', () => {
     expect(vocabCalls).toBe(1);
     expect(provenanceCalls).toBe(1);
     expect(getFeedReadiness()).toBe('ready');
+  });
+
+  it('stamps corpusReady milestone when feed sync settles ready (imported/current), not on error/disabled', () => {
+    resetBootDiagnosticsForTest();
+    try {
+      markFeedSyncStarted();
+      markFeedSyncSettled('error');
+      expect(performance.getEntriesByName(BOOT_MARKS.corpusReady, 'mark')).toHaveLength(0);
+      expect(document.documentElement.dataset.bootCorpusReady).toBeUndefined();
+
+      resetFeedReadinessForTest();
+      resetBootDiagnosticsForTest();
+      markFeedSyncStarted();
+      markFeedSyncSettled('disabled');
+      expect(performance.getEntriesByName(BOOT_MARKS.corpusReady, 'mark')).toHaveLength(0);
+      expect(document.documentElement.dataset.bootCorpusReady).toBeUndefined();
+
+      resetFeedReadinessForTest();
+      resetBootDiagnosticsForTest();
+      markFeedSyncStarted();
+      markFeedSyncSettled('current');
+      expect(performance.getEntriesByName(BOOT_MARKS.corpusReady, 'mark')).toHaveLength(1);
+      expect(document.documentElement.dataset.bootCorpusReady).toBeDefined();
+
+      resetFeedReadinessForTest();
+      resetBootDiagnosticsForTest();
+      markFeedSyncStarted();
+      markFeedSyncSettled('imported');
+      expect(performance.getEntriesByName(BOOT_MARKS.corpusReady, 'mark')).toHaveLength(1);
+      expect(document.documentElement.dataset.bootCorpusReady).toBeDefined();
+    } finally {
+      resetBootDiagnosticsForTest();
+    }
   });
 });
