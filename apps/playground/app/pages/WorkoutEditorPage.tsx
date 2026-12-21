@@ -47,6 +47,8 @@ import { PageActions } from './shared/PageActions'
 import { useNotePageNav } from './shared/useNotePageNav'
 import {
   NoteContextNav,
+  isLazyBodyStale,
+  needsLazyBodyHydration,
   noteOwnership,
   useNoteContextLinks,
 } from './shared/noteContextLinks'
@@ -151,31 +153,57 @@ export function WorkoutEditorPage({
           (await storageService.getNote(targetId).catch(() => undefined)) ??
           (decodedName !== targetId ? await storageService.getNote(decodedName).catch(() => undefined) : undefined)
         if (cancelled) return
-        if (direct) {
-          setStoredNote(direct)
-          setResolvedRemote(null)
-          return
+        let localMatch = direct
+        if (!localMatch) {
+          const allNotes = await storageService.getAllNotes().catch(() => [] as Note[])
+          if (cancelled) return
+          const nbId = toNotebookId(category)
+          const nameLower = decodedName.toLowerCase()
+          const nameSlug = slugifyNoteTitle(decodedName)
+          const inNotebook = (n: Note): boolean =>
+            n.notebookId === nbId ||
+            Boolean(n.notebookIds?.includes(nbId)) ||
+            (category === 'journal' && (n.type === 'journal' || !n.notebookId))
+          localMatch = allNotes.find((n) =>
+            (remoteParam && n.id === remoteParam) ||
+            n.id === decodedName ||
+            (n.sourceId === `notebook:${category}/${decodedName}`) ||
+            (inNotebook(n) && (
+              n.title?.toLowerCase() === nameLower ||
+              (nameSlug.length > 0 && slugifyNoteTitle(n.title ?? '') === nameSlug)
+            )),
+          )
         }
-        const allNotes = await storageService.getAllNotes().catch(() => [] as Note[])
-        if (cancelled) return
-        const nbId = toNotebookId(category)
-        const nameLower = decodedName.toLowerCase()
-        const nameSlug = slugifyNoteTitle(decodedName)
-        const inNotebook = (n: Note): boolean =>
-          n.notebookId === nbId ||
-          Boolean(n.notebookIds?.includes(nbId)) ||
-          (category === 'journal' && (n.type === 'journal' || !n.notebookId))
-        const matched = allNotes.find((n) =>
-          (remoteParam && n.id === remoteParam) ||
-          n.id === decodedName ||
-          (n.sourceId === `notebook:${category}/${decodedName}`) ||
-          (inNotebook(n) && (
-            n.title?.toLowerCase() === nameLower ||
-            (nameSlug.length > 0 && slugifyNoteTitle(n.title ?? '') === nameSlug)
-          )),
-        )
-        if (matched) {
-          setStoredNote(matched)
+        if (localMatch) {
+          if (needsLazyBodyHydration(localMatch)) {
+            setRemoteLoading(true)
+            const feedIdForStub = feedParam ?? localMatch.feedSourceId
+            const locator = feedIdForStub
+              ? `remote:${feedIdForStub}:${localMatch.id}`
+              : localMatch.id
+            try {
+              const res = await resolveRemoteWorkout(locator, {
+                storage: storageService.storage,
+                forceRefresh: isLazyBodyStale(localMatch),
+                ...(feedIdForStub ? { feedId: feedIdForStub } : {}),
+              })
+              if (cancelled) return
+              if (!res) {
+                setRemoteError('This workout could not be fetched from its feed.')
+              } else {
+                setResolvedRemote(res)
+                setStoredNote(res.note)
+              }
+            } catch (err) {
+              if (!cancelled) {
+                setRemoteError(err instanceof Error ? err.message : 'Unable to fetch workout from feed.')
+              }
+            } finally {
+              if (!cancelled) setRemoteLoading(false)
+            }
+            return
+          }
+          setStoredNote(localMatch)
           setResolvedRemote(null)
           return
         }
@@ -563,7 +591,19 @@ export function WorkoutEditorPage({
               onClosePeek={closePeek}
             />
             {error ? <p role="alert">Save failed. {error instanceof Error ? error.message : String(error)} Your draft is kept.</p> : null}
-            <WorkoutSessionsList sessions={sessions} />
+            <WorkoutSessionsList
+              sessions={sessions}
+              onPeekSession={
+                openPeek
+                  ? (sess) =>
+                      openPeek({
+                        kind: 'session',
+                        sessionId: sess.id,
+                        title: effectiveTitle,
+                      })
+                  : undefined
+              }
+            />
           </div>
         }
       />

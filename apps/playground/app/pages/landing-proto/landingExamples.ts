@@ -8,6 +8,9 @@ interface LandingExample {
   readonly tweakFrom: string;
   readonly tweakTo: string;
   readonly tweakLabel: string;
+  readonly secondTweakFrom: string;
+  readonly secondTweakTo: string;
+  readonly secondTweakLabel: string;
 }
 
 export const LANDING_EXAMPLES: readonly LandingExample[] = [
@@ -18,6 +21,9 @@ export const LANDING_EXAMPLES: readonly LandingExample[] = [
     tweakFrom: '10 Thrusters 95lb',
     tweakTo: '15 Thrusters 95lb',
     tweakLabel: '10 → 15 reps',
+    secondTweakFrom: '10 Pull-ups',
+    secondTweakTo: '400m Run',
+    secondTweakLabel: '→ 400m Run',
     doc: [
       '# Fran Sprint',
       '',
@@ -36,7 +42,10 @@ export const LANDING_EXAMPLES: readonly LandingExample[] = [
     summary: '4 rounds · 0:45 work / 0:15 rest',
     tweakFrom: '12 Kettlebell Swings 24kg',
     tweakTo: '16 Kettlebell Swings 24kg',
-    tweakLabel: '12 → 16 swings',
+    tweakLabel: '12 → 16 reps',
+    secondTweakFrom: '0:15 Rest',
+    secondTweakTo: '200m Row',
+    secondTweakLabel: '→ 200m Row',
     doc: [
       '# EMOM Conditioning',
       '',
@@ -53,9 +62,12 @@ export const LANDING_EXAMPLES: readonly LandingExample[] = [
     id: 'classic-ladder',
     label: '21-15-9 Ladder',
     summary: 'Rep scheme · Descending couplet',
-    tweakFrom: 'Thrusters 43kg',
-    tweakTo: 'Thrusters 50kg',
-    tweakLabel: '43kg → 50kg',
+    tweakFrom: '21-15-9',
+    tweakTo: '15-12-9',
+    tweakLabel: '21-15-9 → 15-12-9',
+    secondTweakFrom: '  Pull-ups',
+    secondTweakTo: '  250m Row',
+    secondTweakLabel: '→ 250m Row',
     doc: [
       '# 21-15-9 Ladder',
       '',

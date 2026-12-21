@@ -276,7 +276,7 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       const defineAction = page.getByTestId('l3-define-zottman-curl').first();
       await openL3Action(page, defineAction);
       await expect(defineAction).toBeVisible({ timeout: 10_000 });
-      await expect(sidebar.getByRole('button', { name: 'Kettlebell', exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(sidebar.getByRole('link', { name: 'Kettlebell', exact: true })).toBeVisible({ timeout: 10_000 });
 
       await defineAction.click();
       const createDialog = page.getByTestId('create-reference-dialog');
@@ -286,9 +286,9 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
 
       await app.journal.expectNotePersisted(noteId, 'Zottman Curl');
 
-      const zottmanBtn = sidebar.getByRole('button', { name: 'Zottman Curl', exact: true });
-      await expect(zottmanBtn).toBeVisible({ timeout: 10_000 });
-      await zottmanBtn.click();
+      const zottmanLink = sidebar.getByRole('link', { name: 'Zottman Curl', exact: true });
+      await expect(zottmanLink).toBeVisible({ timeout: 10_000 });
+      await zottmanLink.click();
       const peekDrawer = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
       await expect(peekDrawer).toBeVisible();
       await peekDrawer.getByTestId(TEST_IDS.ENTITY_PEEK_FILTER_NOTES).click();

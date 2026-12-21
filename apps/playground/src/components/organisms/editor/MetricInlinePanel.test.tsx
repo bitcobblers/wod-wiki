@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { MetricType, ParsedCodeStatement } from '@bitcobblers/wod-wiki-engine';
 import type { IMetric } from '@bitcobblers/wod-wiki-engine';
 import type { ICodeStatement } from '@bitcobblers/wod-wiki-engine';
@@ -320,13 +321,73 @@ describe('MetricInlinePanel chip focus, hover, and palette click', () => {
 
     renderPanel([unknownEffort, unknownTag], unknownEffort);
 
-    // Unknown effort starts collapsed as a quiet "Define ▾" chip until clicked
-    fireEvent.click(screen.getByTestId('editor-define-token'));
+    // Unknown effort starts collapsed as a semantic <button> inside a non-clickable container
+    const unknownContainer = screen.getByTestId('editor-ref-unknown');
+    const defineBtn = screen.getByTestId('editor-define-token');
+    expect(defineBtn.tagName).toBe('BUTTON');
+    expect(defineBtn.querySelectorAll('button').length).toBe(0);
+    expect(unknownContainer.onclick).toBeNull();
+    fireEvent.click(defineBtn);
 
     expect(screen.getByTestId('editor-create-effort-inline')).toBeDefined();
     expect(screen.getByTestId('editor-link-alias-inline')).toBeDefined();
     expect(screen.getByTestId('editor-create-equipment-from-token')).toBeDefined();
     expect(screen.getByTestId('editor-create-tag-inline')).toBeDefined();
+  });
+
+  it('navigates reference chip links via SPA React Router <Link> inside a Router with touch-safe targets', () => {
+    let latestPath = '';
+    function LocProbe() {
+      const loc = useLocation();
+      latestPath = `${loc.pathname}${loc.search}`;
+      return null;
+    }
+    const view = {
+      ...createMockView(),
+      state: {
+        facet: () => () => ({
+          openHref: (kind: string, slug: string) =>
+            kind === 'tag' ? `/t/general/${slug}` : `/effort/${slug}`,
+          createHref: () => '/effort/new',
+        }),
+      } as unknown as EditorState,
+    };
+    const statement = makeStatement([
+      {
+        type: 'intensity',
+        value: 'heavy',
+        image: 'heavy',
+        origin: 'parser',
+        metadata: {
+          tagReference: { slug: 'heavy', label: 'heavy', functions: ['e1rm'] },
+        },
+      } as IMetric,
+    ]);
+    const getCursorFocusState = mock(() => ({
+      section: makeSection(),
+      statement,
+      cursorLine: 1,
+      lineFrom: 0,
+      lineTo: 10,
+      focusedMetric: null,
+    }));
+
+    render(
+      <MemoryRouter initialEntries={['/note/1']}>
+        <LocProbe />
+        <MetricInlinePanel
+          view={view as unknown as EditorView}
+          cursorVersion={1}
+          getCursorFocusState={getCursorFocusState}
+        />
+      </MemoryRouter>,
+    );
+
+    const link = screen.getByLabelText('Open the heavy tag') as HTMLAnchorElement;
+    expect(link.className).toContain('max-lg:min-h-11');
+    expect(link.className).toContain('max-lg:min-w-11');
+    fireEvent.click(link);
+    expect(latestPath).toBe('/t/general/heavy');
   });
 
   it('hides while completion is active, mutes aria-live while busy, and restores cleanly when closed', async () => {

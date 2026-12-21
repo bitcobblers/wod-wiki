@@ -49,7 +49,6 @@ import { formatDuration } from '../../lib/entryMapper'
 import type { StreamGroup } from '../../lib/entryGrouping'
 import { entryOpenHref, entryIsPlayground, entryNotebookHref, entryCanAddToToday, entrySourceNoteHref } from '../../lib/entryActions'
 import { entryCanRun } from '../../lib/entryRun'
-import { entryToPeekTarget } from '../../nav/peekUrl'
 import { MoveToNotebookMenu } from '../library/LibraryRow'
 import type { BatchedItems } from '../../hooks/useBatchedItems'
 
@@ -173,7 +172,7 @@ export interface StreamFeedProps {
   onEditNotebook?: (entry: Entry) => void
   onDeleteNotebook?: (entry: Entry) => void
   onDeleteSession?: (entry: Entry) => void
-  /** Peek-first handler for browse/reference item titles. */
+  /** @deprecated StreamFeed titles now navigate directly because cards render inline previews. */
   onPeekEntry?: (entry: Entry) => void
   /** Viewport `top` for the sticky section header — the live bottom of the
    *  page's sticky boundary (StickyPageHeader on desktop, navbar on mobile),
@@ -181,7 +180,7 @@ export interface StreamFeedProps {
   stickyOffset: number
 }
 
-export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAddToToday, moveNotebookTargets, onMoveNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession, onPeekEntry, stickyOffset }: StreamFeedProps) {
+export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAddToToday, moveNotebookTargets, onMoveNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession, stickyOffset }: StreamFeedProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
   return (
     <div className="flex-1 divide-y divide-border/40" data-testid="stream-feed">
@@ -261,19 +260,9 @@ export function StreamFeed({ groups, batch, onRunEntry, onSendToPlayground, onAd
                           it instead of squeezing the title out. */}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <h3 className="text-sm font-bold text-foreground min-w-0 basis-full sm:basis-auto sm:truncate">
-                          {onPeekEntry && entryToPeekTarget(entry, { browseOnly: true }) ? (
-                            <button
-                              type="button"
-                              onClick={() => onPeekEntry(entry)}
-                              className="text-left hover:text-primary hover:underline transition-colors motion-reduce:transition-none cursor-pointer"
-                            >
-                              {entry.title}
-                            </button>
-                          ) : (
-                            <Link to={openHref} className="hover:text-primary transition-colors">
-                              {entry.title}
-                            </Link>
-                          )}
+                          <Link to={openHref} className="hover:text-primary hover:underline transition-colors">
+                            {entry.title}
+                          </Link>
                         </h3>
                         <span className="text-[9px] font-black uppercase tracking-widest text-muted-foreground/60 border border-border rounded-full px-1.5 py-0.5">
                           {kindLabel}

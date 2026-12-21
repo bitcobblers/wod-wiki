@@ -215,7 +215,7 @@ export function CalendarMonthBar({
           onChange={(e) => {
             if (e.target.value) nav.goToMonth(e.target.value)
           }}
-          className="h-[34px] max-lg:min-h-11 min-w-0 max-w-full flex-1 sm:flex-initial cursor-pointer rounded-lg border border-border/85 bg-card px-2 sm:px-2.5 text-[13px] font-bold tracking-[-0.01em] tabular-nums text-foreground outline-none transition-colors hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="h-[34px] max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11 min-w-0 max-w-full flex-1 sm:flex-initial cursor-pointer rounded-lg border border-border/85 bg-card px-2 sm:px-2.5 text-[13px] font-bold tracking-[-0.01em] tabular-nums text-foreground outline-none transition-colors hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/20"
         />
         <div
           className="inline-flex shrink-0 items-center overflow-hidden rounded-lg border border-border/85 bg-card"
@@ -226,7 +226,7 @@ export function CalendarMonthBar({
             type="button"
             onClick={nav.previous}
             aria-label="Previous month"
-            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex size-8 max-lg:size-11 [@media(pointer:coarse)]:size-11 cursor-pointer items-center justify-center bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <ChevronLeft className="size-3.5" aria-hidden />
           </button>
@@ -234,7 +234,7 @@ export function CalendarMonthBar({
             type="button"
             onClick={nav.next}
             aria-label="Next month"
-            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center border-l border-border/65 bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex size-8 max-lg:size-11 [@media(pointer:coarse)]:size-11 cursor-pointer items-center justify-center border-l border-border/65 bg-transparent text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <ChevronRight className="size-3.5" aria-hidden />
           </button>
@@ -244,7 +244,7 @@ export function CalendarMonthBar({
         <button
           type="button"
           onClick={nav.today}
-          className="inline-flex h-[34px] max-lg:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/25 bg-secondary/75 px-2.5 sm:px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex h-[34px] max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-primary/25 bg-secondary/75 px-2.5 sm:px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <svg
             width="13"
@@ -357,29 +357,24 @@ export function CalendarEntryChip({
     </>
   )
 
-  if (onInspect) {
-    return (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          onInspect(entry)
-        }}
-        className={`flex min-h-6 w-full items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[11px] transition-colors ${chipTone}`}
-        title={`${entry.title} — ${calendarNotebookKey(entry)}`}
-        data-testid="calendar-entry-chip"
-        data-overlay-state={overlayState}
-      >
-        {chipBody}
-      </button>
-    )
-  }
-
   return (
     <Link
       to={entryOpenHref(entry)}
-      onClick={(e) => e.stopPropagation()}
-      className={`flex min-h-6 items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[11px] transition-colors ${chipTone}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (
+          onInspect &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.shiftKey &&
+          !e.altKey &&
+          e.button === 0
+        ) {
+          e.preventDefault()
+          onInspect(entry)
+        }
+      }}
+      className={`flex min-h-6 max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11 w-full items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${chipTone}`}
       title={`${entry.title} — ${calendarNotebookKey(entry)}`}
       data-testid="calendar-entry-chip"
       data-overlay-state={overlayState}
@@ -406,7 +401,7 @@ export function CalendarUndatedShelf({ entries }: { entries: readonly Entry[] })
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
         data-testid={TEST_IDS.CALENDAR_UNDATED_TOGGLE}
-        className="flex w-full items-center gap-1.5 text-left"
+        className="flex w-full max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11 items-center gap-1.5 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
       >
         {expanded ? (
           <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
@@ -431,7 +426,7 @@ export function CalendarUndatedShelf({ entries }: { entries: readonly Entry[] })
               <Link
                 key={entry.id}
                 to={entryOpenHref(entry)}
-                className="inline-flex min-h-7 items-center gap-1.5 rounded border border-border/60 bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted/60"
+                className="inline-flex min-h-7 max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11 items-center gap-1.5 rounded border border-border/60 bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span
                   className={`h-3 w-0.5 shrink-0 rounded-full ${notebookAccent(calendarNotebookKey(entry)).bar}`}

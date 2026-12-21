@@ -658,3 +658,112 @@ describe('DashboardViewPage rename dashboard (WW-254)', () => {
   });
 });
 
+describe('DashboardViewPage working-context peek-first wiring', () => {
+  it('opens Note and Session rows in EntityPeekDrawer via openPeek while preserving Cmd/Ctrl+Click full-page links', async () => {
+    storedRaw = `---
+dashboard: true
+title: Peek Board
+slug: peek-board
+---
+
+## Recent Notes
+
+\`\`\`query:list
+:note{}
+\`\`\`
+
+## Latest Session
+
+\`\`\`query:summary
+:session{}
+\`\`\`
+`;
+
+    spyOn(queryService, 'runFind').mockImplementation((async (parsed?: { target?: string }) => {
+      if (parsed?.target === 'session') {
+        return {
+          parsed: { family: 'find', raw: ':session{}', target: 'session', filters: [] },
+          notes: [],
+          blocks: [],
+          runs: [
+            {
+              resultId: 'sess-dash-1',
+              noteId: 'note-fran-dash',
+              timestamp: Date.parse('2026-10-01T10:00:00Z'),
+              summary: {
+                noteTitle: 'Fran Benchmark',
+                elapsedMs: 245_000,
+                roundsCompleted: 3,
+                totalReps: 90,
+                totalVolumeKg: 1000,
+                totalDistanceM: 0,
+                totalCalories: 0,
+                prs: [],
+                effortRollups: [],
+              },
+              segments: [],
+              events: [],
+            },
+          ],
+          stages: { selected: 1, matched: 1 },
+        };
+      }
+      return {
+        parsed: { family: 'find', raw: ':note{}', target: 'note', filters: [] },
+        notes: [
+          {
+            id: 'note-fran-dash',
+            title: 'Fran Benchmark',
+            createdAt: Date.parse('2026-10-01T10:00:00Z'),
+            type: 'note',
+            sourceId: 'journal',
+          },
+        ],
+        blocks: [],
+        stages: { selected: 1, matched: 1 },
+      };
+    }) as never);
+
+    let observedLocation = '';
+    function SearchProbe() {
+      const loc = useLocation();
+      observedLocation = `${loc.pathname}${loc.search}`;
+      return null;
+    }
+
+    render(
+      <NuqsTestingAdapter>
+        <MemoryRouter initialEntries={['/dashboard/peek-board']} initialIndex={0}>
+          <NavProvider tree={[]}>
+            <SearchProbe />
+            <Routes>
+              <Route path="/dashboard/:slug" element={<DashboardViewPage />} />
+            </Routes>
+          </NavProvider>
+        </MemoryRouter>
+      </NuqsTestingAdapter>,
+    );
+
+    const noteLink = await screen.findByRole('link', { name: 'Fran Benchmark' });
+    expect(noteLink.getAttribute('href')).toBe('/note/note-fran-dash');
+
+    // Cmd/Ctrl+Click must NOT open peek (allows browser native new-tab navigation)
+    fireEvent.click(noteLink, { metaKey: true });
+    fireEvent.click(noteLink, { ctrlKey: true });
+    expect(observedLocation).toBe('/dashboard/peek-board');
+
+    // Normal unmodified click opens EntityPeekDrawer via ?peek=note:... without leaving dashboard
+    fireEvent.click(noteLink);
+    await waitFor(() => {
+      expect(observedLocation).toBe('/dashboard/peek-board?peek=note:note-fran-dash');
+    });
+
+    // Clicking Results on the session summary card peeks the session via ?peek=session:...
+    const resultsBtn = await screen.findByTestId('session-summary-open-results');
+    fireEvent.click(resultsBtn);
+    await waitFor(() => {
+      expect(observedLocation).toBe('/dashboard/peek-board?peek=session:sess-dash-1');
+    });
+  });
+});
+

@@ -83,10 +83,10 @@ export class EquipmentPage {
     return this.notebookEditor().or(this.createEditor()).locator('.cm-content').first();
   }
 
-  /** L2 sidebar section link by label ("Used in", "Efforts", "Up", …) —
-   *  MenuList renders link entries as buttons, not anchors. */
+  /** L3 Connections sidebar link by label ("Used in", "Efforts", "Up", …) —
+   *  scoped to `l3-connections` so inline backlink chips on the page don't collide. */
   contextLink(label: string): Locator {
-    return this.page.getByRole('button', { name: label });
+    return this.page.getByTestId(TEST_IDS.L3_CONNECTIONS).getByRole('link', { name: label });
   }
 
   async waitForListLoaded() {

@@ -191,4 +191,59 @@ describe('NoteEditor frontmatter preview, reference metrics, and property a11y (
     });
     expect(view.state.doc.toString()).not.toContain('tags:');
   });
+
+  it('guards .cm-frontmatter-preview a[href] click handler against modifier keys and dismisses Peek when opening WhiteboardInspectorPopover', async () => {
+    const onPeekEntity = vi.fn();
+    const onClosePeek = vi.fn();
+    let createdView: EditorView | undefined;
+    const { container } = render(
+      <NoteEditor
+        value={BASE_DOC}
+        onChange={() => {}}
+        enablePreview
+        enableLinting={false}
+        onPeekEntity={onPeekEntity}
+        onClosePeek={onClosePeek}
+        onViewCreated={(view) => {
+          createdView = view;
+        }}
+      />,
+    );
+    expect(createdView).toBeTruthy();
+    act(() => {
+      createdView!.dispatch({ selection: { anchor: BASE_DOC.length } });
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector('.cm-frontmatter-preview')).toBeTruthy();
+    });
+    const showDetails = screen.queryByRole('button', { name: 'Show property details' });
+    if (showDetails) fireEvent.click(showDetails);
+
+    const preview = container.querySelector('.cm-frontmatter-preview') as HTMLElement;
+    const effortLink = preview.querySelector<HTMLAnchorElement>('a[href="/effort/burpee"]');
+    expect(effortLink).toBeTruthy();
+
+    // Modified clicks must NOT intercept with Peek
+    fireEvent.click(effortLink!, { metaKey: true, button: 0 });
+    fireEvent.click(effortLink!, { ctrlKey: true, button: 0 });
+    fireEvent.click(effortLink!, { shiftKey: true, button: 0 });
+    fireEvent.click(effortLink!, { altKey: true, button: 0 });
+    fireEvent.click(effortLink!, { button: 1 });
+    expect(onPeekEntity).not.toHaveBeenCalled();
+
+    // Unmodified left-click intercepts with Peek
+    fireEvent.click(effortLink!, { button: 0 });
+    expect(onPeekEntity).toHaveBeenCalledWith({ kind: 'effort', slug: 'burpee' });
+
+    // Opening WhiteboardInspectorPopover via Alt+. dismisses any active EntityPeekDrawer
+    const wodPos = BASE_DOC.indexOf('10 Dumbbell Snatch');
+    act(() => {
+      createdView!.focus();
+      createdView!.dispatch({ selection: { anchor: wodPos + 1 } });
+    });
+    onClosePeek.mockClear();
+    fireEvent.keyDown(createdView!.contentDOM, { key: '.', code: 'Period', altKey: true });
+    expect(onClosePeek).toHaveBeenCalled();
+  });
 });

@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowUpRight, ChevronRight, FileText } from 'lucide-react'
+import { ChevronRight, Eye, FileText } from 'lucide-react'
 import { TEST_IDS } from '@/lib/testIds'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import type { Entry } from '../../lib/entryMapper'
@@ -30,7 +30,7 @@ export interface PropertyTableProps {
   level?: EntityLevel
   visibleFieldIds?: readonly string[]
   onRowClick?: (entry: Entry) => void
-  /** Peek-first handler for browse/reference rows (click or keyboard Space). */
+  /** Secondary Quick Peek handler for browse/reference rows (Eye button, Space, or Shift+Enter). */
   onPeekRow?: (entry: Entry) => void
   emptyMessage?: string
   className?: string
@@ -118,8 +118,6 @@ export function PropertyTable({
   const handleRowClick = (entry: Entry) => {
     if (onRowClick) {
       onRowClick(entry)
-    } else if (onPeekRow && entryToPeekTarget(entry, { browseOnly: true })) {
-      onPeekRow(entry)
     } else {
       void navigate(entryOpenHref(entry))
     }
@@ -164,18 +162,22 @@ export function PropertyTable({
         tabIndex={0}
         onClick={e => {
           if ((e.target as HTMLElement).closest('a, button')) return
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
           handleRowClick(entry)
         }}
         onKeyDown={e => {
-          if ((e.target as HTMLElement).closest('a, button, input, select, textarea')) return
-          if (e.key === ' ') {
+          const target = e.target as HTMLElement
+          if (target.closest('button, input, select, textarea')) return
+          if (target.closest('a') && !target.closest('[data-primary-row-link="true"]')) return
+          if (e.key === ' ' || (e.key === 'Enter' && e.shiftKey)) {
             e.preventDefault()
-            if (onPeekRow && entryToPeekTarget(entry, { browseOnly: true })) {
-              onPeekRow(entry)
-            } else {
+            if (canPeekRow) {
+              onPeekRow?.(entry)
+            } else if (e.key === ' ') {
               handleRowClick(entry)
             }
           } else if (e.key === 'Enter') {
+            if (target.closest('a')) return
             e.preventDefault()
             handleRowClick(entry)
           }
@@ -217,38 +219,12 @@ export function PropertyTable({
                 </Link>
               ) : field.id === 'title' || field.id === 'label' || (fieldIndex === 0 && !activeFields.some(f => f.id === 'title' || f.id === 'label')) ? (
                 <div className="flex items-center gap-2">
-                  {canPeekRow ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation()
-                          onPeekRow?.(entry)
-                        }}
-                        className="flex-1 text-left font-medium text-foreground group-hover:text-primary transition-colors motion-reduce:transition-none hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded cursor-pointer"
-                      >
-                        {formatted}
-                      </button>
-                      {openHref && !notebookHref && (
-                        <Link
-                          to={openHref}
-                          onClick={e => e.stopPropagation()}
-                          onKeyDown={e => e.stopPropagation()}
-                          aria-label={`Open ${formatted}`}
-                          title={`Open ${formatted}`}
-                          data-testid={`property-table-open-${entry.id}`}
-                          className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none"
-                        >
-                          <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                        </Link>
-                      )}
-                    </>
-                  ) : openHref ? (
+                  {openHref ? (
                     <Link
                       to={openHref}
+                      data-primary-row-link="true"
                       onClick={e => e.stopPropagation()}
-                      onKeyDown={e => e.stopPropagation()}
-                      className="text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                      className="flex-1 text-left font-medium text-foreground group-hover:text-primary transition-colors motion-reduce:transition-none hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                     >
                       {formatted}
                     </Link>
@@ -256,9 +232,25 @@ export function PropertyTable({
                     <button
                       type="button"
                       onClick={() => handleRowClick(entry)}
-                      className="text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                      className="flex-1 text-left font-medium text-foreground group-hover:text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                     >
                       {formatted}
+                    </button>
+                  )}
+                  {canPeekRow && (
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation()
+                        onPeekRow?.(entry)
+                      }}
+                      onKeyDown={e => e.stopPropagation()}
+                      aria-label={`Peek ${formatted}`}
+                      title={`Peek ${formatted}`}
+                      data-testid={`property-table-peek-${entry.id}`}
+                      className="inline-flex min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors motion-reduce:transition-none cursor-pointer"
+                    >
+                      <Eye className="size-3.5" aria-hidden="true" />
                     </button>
                   )}
                   {sourceNoteHref && (
@@ -313,7 +305,10 @@ export function PropertyTable({
     const renderMobileCard = (entry: Entry) => {
       const primaryRaw = primaryField ? primaryField.getValue(entry) : entry.title
       const primaryText = primaryField ? primaryField.formatValue(primaryRaw, entry) : entry.title
+      const openHref = entryOpenHref(entry)
       const sourceNoteHref = entry.kind === 'result' ? entrySourceNoteHref(entry) : null
+      const canPeekRow = Boolean(onPeekRow && entryToPeekTarget(entry, { browseOnly: true }))
+      const hasTrailingActions = Boolean(sourceNoteHref || canPeekRow)
       const metaParts = secondaryFields
         .map(field => {
           const val = field.getValue(entry)
@@ -323,12 +318,21 @@ export function PropertyTable({
         })
         .filter((item): item is { field: FieldDefinition; formatted: string } => item !== null)
 
-      const rowButton = (
-        <button
-          key={sourceNoteHref ? undefined : entry.id}
-          type="button"
-          onClick={() => handleRowClick(entry)}
-          data-testid={sourceNoteHref ? undefined : `property-table-row-${entry.id}`}
+      const rowLink = (
+        <Link
+          key={hasTrailingActions ? undefined : entry.id}
+          to={openHref}
+          onClick={
+            onRowClick
+              ? (e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault()
+                    onRowClick(entry)
+                  }
+                }
+              : undefined
+          }
+          data-testid={hasTrailingActions ? undefined : `property-table-row-${entry.id}`}
           className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
         >
           <div className="min-w-0 flex-1 space-y-1">
@@ -364,10 +368,10 @@ export function PropertyTable({
             )}
           </div>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
+        </Link>
       )
 
-      if (!sourceNoteHref) return rowButton
+      if (!hasTrailingActions) return rowLink
 
       return (
         <div
@@ -375,16 +379,30 @@ export function PropertyTable({
           data-testid={`property-table-row-${entry.id}`}
           className="flex items-center gap-1 pr-3"
         >
-          {rowButton}
-          <Link
-            to={sourceNoteHref}
-            data-testid={TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 text-[11px] font-semibold text-primary hover:bg-primary/20 transition-colors"
-            title="Open source note"
-          >
-            <FileText className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>Note</span>
-          </Link>
+          {rowLink}
+          {canPeekRow && (
+            <button
+              type="button"
+              onClick={() => onPeekRow?.(entry)}
+              aria-label={`Peek ${primaryText}`}
+              title={`Peek ${primaryText}`}
+              data-testid={`property-table-peek-${entry.id}`}
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
+            >
+              <Eye className="size-4" aria-hidden="true" />
+            </button>
+          )}
+          {sourceNoteHref && (
+            <Link
+              to={sourceNoteHref}
+              data-testid={TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 text-[11px] font-semibold text-primary hover:bg-primary/20 transition-colors"
+              title="Open source note"
+            >
+              <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Note</span>
+            </Link>
+          )}
         </div>
       )
     }

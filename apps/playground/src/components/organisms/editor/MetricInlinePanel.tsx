@@ -9,6 +9,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import type { EditorView } from "@codemirror/view";
 import { completionStatus } from "@codemirror/autocomplete";
 import {
@@ -72,6 +73,18 @@ import { WhiteboardInspectorPopover } from "@/components/organisms/editor/whiteb
 import { TEST_IDS } from "@/lib/testIds";
 import { cn } from "@/lib/utils";
 import { areCursorFocusEqual, arePanelPositionsEqual } from "./editorSyncGuard";
+
+function RouterSafeLink({
+  to,
+  onClick,
+  ...rest
+}: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return <Link to={to} onClick={onClick} {...rest} />;
+  }
+  return <a href={to} onClick={onClick} {...rest} />;
+}
 
 interface MetricStyle {
   label: string;
@@ -1072,22 +1085,22 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
                     data-inspector-trigger="true"
                     title={`${ref.kind === "effort" ? "Effort" : "Equipment"}: ${ref.label} (${ref.slug})${ref.matchedAlias ? ` · matched alias "${ref.matchedAlias}"` : ""} · click to edit or change`}
                     onClick={(e) => handleRefClick(ref, e)}
-                    className="inline-flex items-center gap-1 cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 max-lg:min-h-11 cursor-pointer hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
                   >
                     <RefIcon weight="bold" className="h-3 w-3 shrink-0" />
                     <span className="sr-only">{ref.kind === "effort" ? "Exercise" : "Equipment"}</span>
                     <span className="font-semibold">{ref.label}</span>
                   </button>
                   {referenceProvider && (
-                    <a
-                      href={referenceProvider.openHref(ref.kind, ref.slug)}
+                    <RouterSafeLink
+                      to={referenceProvider.openHref(ref.kind, ref.slug)}
                       title={`Open ${ref.label} page`}
                       aria-label={`Open ${ref.label} page`}
-                      className="opacity-70 hover:opacity-100 ml-0.5 inline-flex items-center"
+                      className="opacity-70 hover:opacity-100 ml-0.5 inline-flex size-5 max-lg:min-h-11 max-lg:min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <ArrowUpRightIcon weight="bold" className="h-2.5 w-2.5" />
-                    </a>
+                      <ArrowUpRightIcon weight="bold" className="h-3 w-3" aria-hidden="true" />
+                    </RouterSafeLink>
                   )}
                 </div>
               );
@@ -1127,21 +1140,21 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
                       e.currentTarget,
                     );
                   }}
-                  className="inline-flex items-center gap-0.5 cursor-pointer hover:opacity-80"
+                  className="inline-flex items-center gap-0.5 max-lg:min-h-11 cursor-pointer hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
                 >
                   <span>#</span>
                   <span className="font-semibold font-mono">{ref.label}</span>
                 </button>
                 {referenceProvider && (
-                  <a
-                    href={referenceProvider.openHref("tag", ref.slug)}
+                  <RouterSafeLink
+                    to={referenceProvider.openHref("tag", ref.slug)}
                     title={`Open the ${ref.label} tag`}
                     aria-label={`Open the ${ref.label} tag`}
-                    className="opacity-70 hover:opacity-100 ml-0.5 inline-flex items-center"
+                    className="opacity-70 hover:opacity-100 ml-0.5 inline-flex size-5 max-lg:min-h-11 max-lg:min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <ArrowUpRightIcon weight="bold" className="h-2.5 w-2.5" />
-                  </a>
+                    <ArrowUpRightIcon weight="bold" className="h-3 w-3" aria-hidden="true" />
+                  </RouterSafeLink>
                 )}
               </div>
             ))}
@@ -1224,32 +1237,19 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
               const isUnknownEffort = diag.reason === "unknown-effort";
               const diagKey = `${diag.reason}-${tokenText || i}`;
               const isExpanded = !onPeekEntity && (openDiagKey === diagKey || openDiagKey === "all");
-              return (
-                <span
-                  key={diagKey}
-                  data-testid="editor-ref-unknown"
-                  title={diag.message}
-                  onClick={() => {
-                    if (onPeekEntity && tokenText) {
-                      onPeekEntity({ kind: "unrecognized", term: tokenText });
-                      return;
-                    }
-                    if (!isExpanded) setOpenDiagKey(diagKey);
-                  }}
-                  className={cn(
-                    "pointer-events-auto inline-flex flex-wrap items-center gap-1.5 px-2 py-0.5 min-h-[22px] rounded-[6px] border border-dashed text-[11px] leading-tight font-medium bg-warning/10 text-warning border-warning/40 max-w-full",
-                    !isExpanded && "rounded-full whitespace-nowrap cursor-pointer hover:bg-warning/15",
-                  )}
-                >
-                  <span>?</span>
-                  <span className="font-semibold">{diag.token ?? diag.reason}</span>
-                  {!isExpanded ? (
+              if (!isExpanded) {
+                return (
+                  <span
+                    key={diagKey}
+                    data-testid="editor-ref-unknown"
+                    title={diag.message}
+                    className="pointer-events-auto inline-flex items-center rounded-full border border-dashed text-[11px] leading-tight font-medium bg-warning/10 text-warning border-warning/40 max-w-full whitespace-nowrap"
+                  >
                     <button
                       type="button"
                       data-testid="editor-define-token"
-                      className="underline cursor-pointer hover:text-foreground font-semibold"
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 min-h-[22px] max-lg:min-h-11 rounded-full cursor-pointer hover:bg-warning/15 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => {
                         if (onPeekEntity && tokenText) {
                           onPeekEntity({ kind: "unrecognized", term: tokenText });
                           return;
@@ -1257,70 +1257,78 @@ export const MetricInlinePanel: React.FC<MetricInlinePanelProps> = ({
                         setOpenDiagKey(diagKey);
                       }}
                     >
-                      Define
+                      <span aria-hidden="true">?</span>
+                      <span className="font-semibold">{diag.token ?? diag.reason}</span>
+                      <span className="underline font-semibold">Define</span>
                     </button>
-                  ) : (
-                    <span className="inline-flex flex-wrap items-center gap-1.5 pl-1 border-l border-warning/30">
-                      {tokenText && (
-                        <button
-                          type="button"
-                          data-testid={`editor-create-${diagKind}-inline`}
-                          className="underline cursor-pointer hover:text-foreground font-semibold"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleCreateFromToken(diagKind, tokenText);
-                          }}
-                        >
-                          + {diagKind === "effort" ? "Effort" : "Equipment"}
-                        </button>
-                      )}
-                      {tokenText && isUnknownEffort && (
-                        <button
-                          type="button"
-                          data-testid="editor-link-alias-inline"
-                          className="underline cursor-pointer hover:text-foreground font-semibold"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleAddAliasFromToken(tokenText);
-                          }}
-                        >
-                          + Alias
-                        </button>
-                      )}
-                      {tokenText && isUnknownEffort && (
-                        <button
-                          type="button"
-                          data-testid="editor-create-equipment-from-token"
-                          className="underline cursor-pointer hover:text-foreground font-semibold"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleCreateFromToken("equipment", tokenText);
-                          }}
-                        >
-                          + Equipment
-                        </button>
-                      )}
+                  </span>
+                );
+              }
+              return (
+                <span
+                  key={diagKey}
+                  data-testid="editor-ref-unknown"
+                  title={diag.message}
+                  className="pointer-events-auto inline-flex flex-wrap items-center gap-1.5 px-2 py-0.5 min-h-[22px] rounded-[6px] border border-dashed text-[11px] leading-tight font-medium bg-warning/10 text-warning border-warning/40 max-w-full"
+                >
+                  <span aria-hidden="true">?</span>
+                  <span className="font-semibold">{diag.token ?? diag.reason}</span>
+                  <span className="inline-flex flex-wrap items-center gap-1.5 pl-1 border-l border-warning/30">
+                    {tokenText && (
                       <button
                         type="button"
-                        className="underline cursor-pointer hover:text-foreground"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void repairDiagnostic(diag);
+                        data-testid={`editor-create-${diagKind}-inline`}
+                        className="inline-flex items-center max-lg:min-h-11 underline cursor-pointer hover:text-foreground font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                        onClick={() => {
+                          void handleCreateFromToken(diagKind, tokenText);
                         }}
                       >
-                        Select existing
+                        + {diagKind === "effort" ? "Effort" : "Equipment"}
                       </button>
-                      {referenceProvider && (
-                        <a
-                          href={referenceProvider.createHref(diagKind)}
-                          className="underline hover:text-foreground"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          Create page
-                        </a>
-                      )}
-                    </span>
-                  )}
+                    )}
+                    {tokenText && isUnknownEffort && (
+                      <button
+                        type="button"
+                        data-testid="editor-link-alias-inline"
+                        className="inline-flex items-center max-lg:min-h-11 underline cursor-pointer hover:text-foreground font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                        onClick={() => {
+                          void handleAddAliasFromToken(tokenText);
+                        }}
+                      >
+                        + Alias
+                      </button>
+                    )}
+                    {tokenText && isUnknownEffort && (
+                      <button
+                        type="button"
+                        data-testid="editor-create-equipment-from-token"
+                        className="inline-flex items-center max-lg:min-h-11 underline cursor-pointer hover:text-foreground font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                        onClick={() => {
+                          void handleCreateFromToken("equipment", tokenText);
+                        }}
+                      >
+                        + Equipment
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="inline-flex items-center max-lg:min-h-11 underline cursor-pointer hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                      onClick={() => {
+                        void repairDiagnostic(diag);
+                      }}
+                    >
+                      Select existing
+                    </button>
+                    {referenceProvider && (
+                      <RouterSafeLink
+                        to={referenceProvider.createHref(diagKind)}
+                        className="inline-flex items-center max-lg:min-h-11 underline hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        Create page
+                      </RouterSafeLink>
+                    )}
+                  </span>
                 </span>
               );
             })}

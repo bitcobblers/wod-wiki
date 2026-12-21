@@ -715,7 +715,19 @@ export function NotebookItemPage({
               onPeekEntity={openPeek}
               onClosePeek={closePeek}
             />
-            <WorkoutSessionsList sessions={sessions} />
+            <WorkoutSessionsList
+              sessions={sessions}
+              onPeekSession={
+                openPeek
+                  ? (sess) =>
+                      openPeek({
+                        kind: 'session',
+                        sessionId: sess.id,
+                        title: displayTitle,
+                      })
+                  : undefined
+              }
+            />
           </div>
         }
       />

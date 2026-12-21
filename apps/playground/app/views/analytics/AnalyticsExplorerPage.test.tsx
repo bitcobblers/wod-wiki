@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
-import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { parseQuery, isFindQuery, type FindQueryResult, type ParsedAggregateQuery, type ParsedFindQuery, type QueryResult } from '@bitcobblers/wod-wiki-engine';
 import { queryService } from '@/services/queryService';
 import * as sampleModule from '@/services/analytics/sample';
@@ -798,5 +798,98 @@ describe('AnalyticsExplorerPage', () => {
     renderPage('count:note{} by {week}');
     await waitFor(() => expect(screen.getByTestId('explorer-excluded-undated').textContent).toContain('2 undated notes'));
     expect(screen.getByTestId('explorer-excluded-catalog').textContent).toContain('278 reference catalog records');
+  });
+
+  it('renders :effort{} find results as clickable LibraryRow <Link>s with secondary Eye peek', async () => {
+    runFindImpl = async (raw: string) => ({
+      ...findResultOf(raw),
+      efforts: [
+        {
+          id: 'back-squat',
+          slug: 'back-squat',
+          label: 'Back Squat',
+          aliases: ['BS'],
+          registrySource: 'bundled' as const,
+          baseAttributes: { discipline: 'strength', met: 6.0, intensityTier: 'high' },
+        },
+      ],
+      stages: { selected: 1, matched: 1 },
+    });
+
+    let observedLocation = '';
+    function LocProbe() {
+      const loc = useLocation();
+      observedLocation = `${loc.pathname}${loc.search}`;
+      return null;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/analytics/explorer?q=%3Aeffort%7B%7D']} initialIndex={0}>
+        <NuqsAdapter>
+          <NavProvider tree={[]}>
+            <LocProbe />
+            <AnalyticsExplorerPage />
+          </NavProvider>
+        </NuqsAdapter>
+      </MemoryRouter>,
+    );
+
+    const effortLink = await screen.findByRole('link', { name: 'Back Squat' });
+    expect(effortLink.getAttribute('href')).toBe('/effort/back-squat');
+
+    // Secondary Eye peek button opens ?peek=effort:back-squat
+    fireEvent.click(screen.getByRole('button', { name: 'Peek Back Squat' }));
+    await waitFor(() => {
+      expect(observedLocation).toContain('peek=effort:back-squat');
+    });
+  });
+
+  it('wires "Records in this calculation" under an active aggregate chart to openPeek while preserving Cmd/Ctrl+Click', async () => {
+    runQueryImpl = async (raw: string) => ({
+      ...resultOf(raw),
+      series: [{ key: 'totalVolume', label: 'Total volume', points: [{ ts: Date.now(), value: 42 }], unit: 'kg' }],
+      stages: { selected: 1, buckets: 1, aggregated: 1, groups: 1 },
+      scalar: 42,
+      matched: [{ timestamp: Date.now(), value: 42, metricKey: 'totalVolume' } as unknown as QueryResult['matched'][number]],
+    });
+    runFindImpl = async (raw: string) => ({
+      ...findResultOf(raw),
+      notes: [FEED_NOTE],
+      stages: { selected: 1, matched: 1 },
+    });
+
+    let observedLocation = '';
+    function LocProbe() {
+      const loc = useLocation();
+      observedLocation = `${loc.pathname}${loc.search}`;
+      return null;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/analytics/explorer?q=sum%3AtotalVolume%7B%7D']} initialIndex={0}>
+        <NuqsAdapter>
+          <NavProvider tree={[]}>
+            <LocProbe />
+            <AnalyticsExplorerPage />
+          </NavProvider>
+        </NuqsAdapter>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByTestId('records-toggle'));
+    const recordLink = await screen.findByRole('link', { name: 'StrongLifts 5×5' });
+    expect(recordLink.getAttribute('href')).toBe('/notebook/stronglifts');
+
+    // Cmd/Ctrl+Click does NOT open peek
+    const beforeClick = observedLocation;
+    fireEvent.click(recordLink, { metaKey: true });
+    expect(observedLocation).toBe(beforeClick);
+
+    // Unmodified click opens peek without leaving /analytics/explorer or destroying WQL query
+    fireEvent.click(recordLink);
+    await waitFor(() => {
+      expect(observedLocation).toContain('/analytics/explorer');
+      expect(observedLocation).toContain('peek=note:');
+    });
   });
 });

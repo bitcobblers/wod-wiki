@@ -83,7 +83,7 @@ describe('MenuList', () => {
     expect(inactive.className).toContain('text-muted-foreground');
   });
 
-  it('renders 2-part facet links as sibling buttons (entity page vs library filter) and supports onSelect', () => {
+  it('renders 2-part facet links as real <Link> + sibling filter button and supports onSelect', () => {
     const onSelect = mock(() => {});
     renderMenu([
       {
@@ -104,12 +104,13 @@ describe('MenuList', () => {
       },
     ]);
 
-    const primaryBtn = screen.getByText('Fran').closest('button')!;
+    const primaryLink = screen.getByText('Fran').closest('a')!;
+    expect(primaryLink.getAttribute('href')).toBe('/effort/fran');
     const filterBtn = screen.getByTestId('menu-filter-effort:fran');
-    // Accessible sibling buttons — never nested inside each other.
-    expect(primaryBtn.contains(filterBtn)).toBe(false);
+    // Accessible siblings — never nested inside each other.
+    expect(primaryLink.contains(filterBtn)).toBe(false);
 
-    fireEvent.click(primaryBtn);
+    fireEvent.click(primaryLink);
     expect(currentLoc?.pathname).toBe('/effort/fran');
 
     fireEvent.click(filterBtn);
@@ -144,8 +145,8 @@ describe('MenuList', () => {
     expect(heading.className).toContain('text-xs');
     expect(heading.className).not.toContain('text-[10px]');
 
-    const rowBtn = screen.getByText('Grace').closest('button')!;
-    expect(rowBtn.className).toContain('max-lg:min-h-11');
+    const rowLink = screen.getByText('Grace').closest('a')!;
+    expect(rowLink.className).toContain('max-lg:min-h-11');
 
     const filterBtn = screen.getByTestId('menu-filter-effort:grace');
     expect(filterBtn.className).toContain('max-lg:min-h-11');
@@ -160,7 +161,7 @@ describe('MenuList', () => {
     expect(runBtn.className).toContain('group-focus-within:opacity-100');
   });
 
-  it('supports fallback onSelect peek callbacks without navigating away and keeps muted text >=12px', () => {
+  it('supports real <Link> with Peek signifier, intercepts unmodified left-click, and preserves Cmd/Ctrl/middle-click natively', () => {
     const onPeek = mock(() => {});
     render(
       <MemoryRouter initialEntries={['/note/1']}>
@@ -172,6 +173,7 @@ describe('MenuList', () => {
               id: 'effort:fran',
               label: 'Fran',
               to: '/effort/fran',
+              isPeek: true,
               muted: true,
               timestamp: '08:30',
               badge: 'PR',
@@ -182,13 +184,25 @@ describe('MenuList', () => {
       </MemoryRouter>,
     );
 
-    const rowBtn = screen.getByText('Fran').closest('button')!;
-    expect(rowBtn.className).toContain('text-xs');
-    expect(rowBtn.className).not.toContain('text-[11.5px]');
+    const rowLink = screen.getByText('Fran').closest('a')!;
+    expect(rowLink.getAttribute('href')).toBe('/effort/fran');
+    expect(rowLink.getAttribute('title')).toBe('Preview in side panel');
+    expect(rowLink.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    expect(rowLink.className).toContain('text-xs');
+    expect(rowLink.className).not.toContain('text-[11.5px]');
     expect(screen.getByText('08:30').className).toContain('text-xs');
     expect(screen.getByText('PR').className).toContain('text-xs');
 
-    fireEvent.click(rowBtn);
+    // Modified clicks (Cmd/Ctrl/Shift/Alt/middle-click) must NOT invoke peek or preventDefault
+    fireEvent.click(rowLink, { metaKey: true });
+    fireEvent.click(rowLink, { ctrlKey: true });
+    fireEvent.click(rowLink, { shiftKey: true });
+    fireEvent.click(rowLink, { altKey: true });
+    fireEvent.click(rowLink, { button: 1 });
+    expect(onPeek).not.toHaveBeenCalled();
+
+    // Unmodified left-click invokes peek without navigating away
+    fireEvent.click(rowLink, { button: 0 });
     expect(onPeek).toHaveBeenCalledTimes(1);
     expect(currentLoc?.pathname).toBe('/note/1');
   });

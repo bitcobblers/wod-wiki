@@ -2,7 +2,17 @@ import type React from 'react';
 import { useMemo } from 'react';
 import { RangeSetBuilder, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
-import { Code2, Maximize2, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Code2,
+  Dices,
+  Maximize2,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Sparkles,
+} from 'lucide-react';
 import { gutterHighlightsField } from '@bitcobblers/wod-wiki-ui/extensions';
 import { Button, Badge } from '@bitcobblers/wod-wiki-ui/primitives';
 import { NoteEditor, type NoteEditorProps } from '@/components/organisms/editor/NoteEditor';
@@ -21,11 +31,24 @@ interface LandingMarkdownPaneProps {
   readonly onViewCreated: (view: EditorView | null) => void;
   readonly theme: string;
   readonly tweakLabel: string;
+  readonly tweakStage?: 0 | 1 | 2;
   readonly canTweak: boolean;
+  readonly isRandomMode?: boolean;
+  readonly canRevert?: boolean;
+  readonly isLoadingRandom?: boolean;
   readonly onQuickTweak: () => void;
+  readonly onRevertDoc?: () => void;
   readonly editorSlot?: React.ComponentType<NoteEditorProps>;
   readonly suppressExpandedTestId?: boolean;
+  readonly hideExpandedHeader?: boolean;
+  readonly executionStatus?: 'idle' | 'running' | 'paused' | 'completed' | 'error';
+  readonly canStart?: boolean;
+  readonly canNext?: boolean;
+  readonly isCompleted?: boolean;
   readonly onStartWorkout?: () => void;
+  readonly onNextStep?: () => void;
+  readonly onGoToTimer?: () => void;
+  readonly onGoToResults?: () => void;
   readonly castRuntimeActive?: boolean;
 }
 
@@ -78,11 +101,24 @@ export function LandingMarkdownPane({
   onViewCreated,
   theme,
   tweakLabel,
+  tweakStage = 0,
   canTweak,
+  isRandomMode = false,
+  canRevert = false,
+  isLoadingRandom = false,
   onQuickTweak,
+  onRevertDoc,
   editorSlot,
   suppressExpandedTestId = false,
+  hideExpandedHeader = false,
+  executionStatus = 'idle',
+  canStart = true,
+  canNext = false,
+  isCompleted = false,
   onStartWorkout,
+  onNextStep,
+  onGoToTimer,
+  onGoToResults,
   castRuntimeActive = false,
 }: LandingMarkdownPaneProps) {
   const Editor = editorSlot ?? NoteEditor;
@@ -95,6 +131,7 @@ export function LandingMarkdownPane({
     >
       {/* Top header strip */}
       {isExpanded ? (
+        hideExpandedHeader ? null : (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-card text-primary">
@@ -112,53 +149,117 @@ export function LandingMarkdownPane({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {canTweak && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onQuickTweak}
-                className="min-h-9 gap-1.5"
-              >
-                <Sparkles className="size-3.5 text-metric-rep" aria-hidden="true" />
-                <span>Tweak {tweakLabel}</span>
-              </Button>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
             {activeDocLines.length > 0 && (
               <Badge variant="secondary" className="font-mono tabular-nums">
                 Active line {activeDocLines.join(', ')}
               </Badge>
             )}
+            <div className="flex items-center gap-1">
+              {(canTweak || isRandomMode) && (
+                <button
+                  type="button"
+                  onClick={onQuickTweak}
+                  disabled={isLoadingRandom}
+                  className={cn(
+                    'inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
+                    isRandomMode
+                      ? 'border-primary/40 bg-primary/12 font-semibold text-primary hover:bg-primary/20'
+                      : 'border-border bg-card font-medium text-foreground hover:border-primary/40 hover:bg-muted/80',
+                  )}
+                >
+                  {isRandomMode ? (
+                    <Dices className="size-3.5 shrink-0" aria-hidden="true" />
+                  ) : tweakStage === 1 ? (
+                    <ArrowLeftRight className="size-3.5 shrink-0 text-metric-distance" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="size-3.5 shrink-0 text-metric-rep" aria-hidden="true" />
+                  )}
+                  <span className="font-mono tabular-nums">
+                    {isRandomMode ? (isLoadingRandom ? 'Rolling…' : 'Random') : tweakLabel}
+                  </span>
+                </button>
+              )}
+              {onRevertDoc && (
+                <button
+                  type="button"
+                  onClick={onRevertDoc}
+                  disabled={!canRevert}
+                  aria-label="Revert workout changes"
+                  title="Revert to original workout"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-30 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {isCompleted ? (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={onGoToResults}
+                className="min-h-9 gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+              >
+                <span>View Results</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : executionStatus === 'idle' || executionStatus === 'error' ? (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                disabled={!canStart}
+                onClick={() => {
+                  onStartWorkout?.();
+                  onGoToTimer?.();
+                }}
+                className="min-h-9 gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+              >
+                <Play className="size-3.5 fill-current" aria-hidden="true" />
+                <span>Start</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                disabled={!canNext}
+                onClick={() => {
+                  onNextStep?.();
+                }}
+                className="min-h-9 gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+              >
+                <span>Next</span>
+                <SkipForward className="size-3.5" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         </div>
+        )
       ) : (
-        <div className="shrink-0 border-b border-border/60 bg-muted/25">
+        <div className="shrink-0 border-b border-border/50 bg-muted/15">
           <div
             className={cn(
-              'flex h-10 items-center justify-between gap-2 px-4',
+              'flex h-8 items-center justify-between gap-2 px-4',
               !isMobile && 'w-[35%] pr-5',
             )}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <Code2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-                Markdown
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Code2 className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="truncate text-xs font-semibold tracking-tight text-foreground">
+                Plan It
               </span>
             </div>
-            <Badge variant="outline" className="shrink-0 gap-1 font-mono text-[11px] tabular-nums">
-              {parseError ? (
-                <>
-                  <AlertCircle className="size-3 text-destructive" aria-hidden="true" />
-                  <span>Check syntax</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="size-3 text-success" aria-hidden="true" />
-                  <span>{statementCount} steps</span>
-                </>
-              )}
-            </Badge>
+            <button
+              type="button"
+              onClick={onExpand}
+              aria-label="Edit — Expand Plan It"
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-primary cursor-pointer"
+            >
+              <Maximize2 className="size-3" aria-hidden="true" />
+              <span>Edit</span>
+            </button>
           </div>
         </div>
       )}
@@ -210,32 +311,6 @@ export function LandingMarkdownPane({
           />
         )}
       </div>
-
-      {/* Bottom flush footer bar in overview */}
-      {!isExpanded && (
-        <div className="shrink-0 border-t border-border/50 bg-card/80">
-          <div
-            className={cn(
-              'flex h-9 items-center justify-between gap-2 px-4 text-xs text-muted-foreground',
-              !isMobile && 'w-[29.5%] pr-3',
-            )}
-          >
-            <span className="truncate font-mono text-[11px] tabular-nums">
-              {activeDocLines.length > 0
-                ? `Executing line ${activeDocLines.join(', ')}`
-                : 'Plain text compiles live'}
-            </span>
-            <button
-              type="button"
-              onClick={onExpand}
-              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary cursor-pointer hover:text-primary/80"
-            >
-              <Maximize2 className="size-3" aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

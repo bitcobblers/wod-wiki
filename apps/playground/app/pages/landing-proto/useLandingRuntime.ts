@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import {
   detectScriptBlocks,
   type EventRecord,
+  type ICodeStatement,
   type IOutputStatement,
 } from '@bitcobblers/wod-wiki-core';
 import {
@@ -44,6 +45,7 @@ interface UseLandingRuntimeResult {
   readonly activeDocLines: readonly number[];
   readonly blockStartLine: number;
   readonly statementCount: number;
+  readonly compiledStatements: readonly ICodeStatement[];
   readonly parseError: string | null;
   readonly liveOutputs: readonly IOutputStatement[];
   readonly liveEvents: readonly EventRecord[];
@@ -349,6 +351,7 @@ export function useLandingRuntime(
     activeDocLines,
     blockStartLine,
     statementCount: parsed.block?.statements?.length ?? 0,
+    compiledStatements: parsed.block?.statements ?? [],
     parseError: parsed.parseError,
     liveOutputs,
     liveEvents,

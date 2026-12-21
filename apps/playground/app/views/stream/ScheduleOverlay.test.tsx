@@ -197,6 +197,7 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
 
     expect(screen.getByTestId(TEST_IDS.CALENDAR_PEEK_DRAWER)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Unschedule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm unschedule' }))
     await waitFor(() => expect(mutated).toBe(1))
     expect(closed).toBe(true)
     expect(await journalSchedule.listForNote('note-cindy-peek')).toEqual([])
@@ -525,7 +526,11 @@ describe('Doc A/B Calendar Overlay, Peek Drawer, View Popover & Annotations 1–
     )
     const agendaHeaders = screen.getAllByTestId(TEST_IDS.CALENDAR_DAY_HEADER)
     expect(agendaHeaders.length).toBeGreaterThan(0)
-    fireEvent.click(agendaHeaders[0]!)
+    expect(agendaHeaders[0]!.tagName).toBe('A')
+    expect(agendaHeaders[0]!.getAttribute('href')).toBe('/day/2026-11-23')
+    const agendaInspectButtons = screen.getAllByTestId('calendar-agenda-inspect-day')
+    expect(agendaInspectButtons.length).toBeGreaterThan(0)
+    fireEvent.click(agendaInspectButtons[0]!)
     expect(inspectedAgendaDay).toBe('2026-11-23')
     agendaView.unmount()
 

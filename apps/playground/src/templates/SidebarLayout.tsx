@@ -16,6 +16,8 @@ import type { MenuSpec } from '../../app/nav/menuModel'
 import { L3DrawerStateProvider, MobileQuerySlotProvider, MobileQuerySlotTarget } from '../panels/page-shells'
 import { SecondaryNav, useL3HasContent } from '../../app/nav/SecondaryNav'
 import { useNav } from '../../app/nav/NavContext'
+import { PEEK_DOCKED_QUERY, hasForegroundModalAbove } from '../../app/nav/peekLayout'
+import { parsePeekFromSearch } from '../../app/nav/peekUrl'
 import { useIsMobile } from '../../app/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
@@ -29,24 +31,24 @@ import { useActiveImportLabel, useFeedImportPending, useFeedReadiness, useFeedSy
 
 const DESKTOP_2XL_QUERY = '(min-width: 1520px)'
 
-function useIs2xlViewport(): boolean {
-  const [is2xl, setIs2xl] = useState(() =>
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(DESKTOP_2XL_QUERY).matches
+      ? window.matchMedia(query).matches
       : false,
   )
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mql = window.matchMedia(DESKTOP_2XL_QUERY)
-    setIs2xl(mql.matches)
+    const mql = window.matchMedia(query)
+    setMatches(mql.matches)
     if (typeof mql.addEventListener !== 'function') return
-    const onChange = (e: MediaQueryListEvent) => setIs2xl(e.matches)
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches)
     mql.addEventListener('change', onChange)
     return () => mql.removeEventListener('change', onChange)
-  }, [])
+  }, [query])
 
-  return is2xl
+  return matches
 }
 
 function OpenMenuIcon() {
@@ -167,8 +169,11 @@ export function SidebarLayout({
   hideDesktopSidebar?: boolean
 }>) {
   const [showSidebar, setShowSidebarLocal] = useState(false)
-  const is2xl = useIs2xlViewport()
+  const is2xl = useMediaQuery(DESKTOP_2XL_QUERY)
+  const isXl = useMediaQuery(PEEK_DOCKED_QUERY)
+  const isPeekDocked = isXl || is2xl
   const isMobile = useIsMobile()
+  const peekSlotRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
   const {
     navState,
@@ -239,14 +244,18 @@ export function SidebarLayout({
     [railHasContent, openRightDrawer],
   )
 
-  // Dismiss open drawers & active peek on browser Back/Forward so the route
-  // never changes hidden underneath an open overlay.
+  // Dismiss open drawers on browser Back/Forward so the route never changes
+  // hidden underneath an open overlay. For `?peek=`, only close when the
+  // popped URL no longer carries `?peek=` so navigating Back/Forward between
+  // two `?peek=` URLs transitions seamlessly without a 1-frame unmount/flicker.
   useEffect(() => {
     if (!showSidebar && !showRightDrawer && !peekTarget) return
     const onPopState = () => {
       setShowSidebar(false)
       setShowRightDrawer(false)
-      closePeek?.()
+      if (!parsePeekFromSearch(window.location.search)) {
+        closePeek?.()
+      }
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -268,12 +277,14 @@ export function SidebarLayout({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [railHasContent, showRightDrawer, setShowRightDrawer])
 
-  // Esc dismisses an active peekSlot when not already handled by the drawer itself.
+  // Esc dismisses an active peekSlot when not already handled by the drawer itself
+  // or owned by a higher-layer foreground modal/palette.
   useEffect(() => {
     if (!showPeekSlot) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (e.key === 'Escape') {
+        if (hasForegroundModalAbove(peekSlotRef.current, e.target)) return
         e.preventDefault()
         closePeek?.()
       }
@@ -308,8 +319,10 @@ export function SidebarLayout({
           </div>
 
           {/* overflow-hidden: SidebarBody is the single scroll owner; shell
-              wrappers only size (min-h-0) so sticky sections resolve to it. */}
-          <div className={cn('w-60 shrink-0 sticky top-0 self-start h-svh min-h-0 overflow-hidden border-r border-border/60 bg-background/72 backdrop-blur-sm flex flex-col', hideDesktopSidebar && 'lg:hidden')}>
+              wrappers only size (min-h-0) so sticky sections resolve to it.
+              Tighten L2 width at xl (1280–1519px) when the 340px peek/inspector
+              rail is docked so the editor retains comfortable reading width. */}
+          <div className={cn('w-60 shrink-0 sticky top-0 self-start h-svh min-h-0 overflow-hidden border-r border-border/60 bg-background/72 backdrop-blur-sm flex flex-col', inspectorActive && 'xl:max-2xl:w-52', hideDesktopSidebar && 'lg:hidden')}>
             {sidebar}
           </div>
         </div>
@@ -349,11 +362,12 @@ export function SidebarLayout({
         {/* Right edge — 3-state mutually exclusive slot:
             1. Streams / empty L3: 0px (nothing rendered).
             2. Resting L3 at 2xl+: 240px inline `<aside aria-label="Page outline and actions">`.
-            3. Active Inspector or Entity/Schedule Peek:
-               - Below 2xl (<1520px): non-squeezing right overlay (z-[35] above
+            3. Active Inspector or Entity/Schedule Peek (shared 1280px `xl` threshold):
+               - Below xl (<1280px): non-squeezing right modal overlay (z-[35] above
                  StickyPageHeader/MobileQueryFooter z-30, below AppRail z-40) with
-                 subtle backdrop and NO 340px spacer squeezing main content.
-               - At 2xl+ (>=1520px): side-by-side docked peek with 340px spacer. */}
+                 backdrop scrim and NO 340px spacer squeezing main content.
+               - At xl+ (>=1280px): side-by-side docked rail with real 340px spacer
+                 and NO dimming backdrop so page/editor scroll & clicks stay live. */}
         {mountInlineL3 && (
           <aside
             aria-label="Page outline and actions"
@@ -364,32 +378,35 @@ export function SidebarLayout({
           </aside>
         )}
 
-        {is2xl && inspectorActive && (
+        {isPeekDocked && inspectorActive && (
           <div
             aria-hidden="true"
             data-testid={TEST_IDS.INSPECTOR_DRAWER_RAIL_SPACER}
-            className="hidden 2xl:block w-[340px] shrink-0"
+            className="hidden xl:block w-[340px] shrink-0"
           />
         )}
 
         {showPeekSlot && (
           isMobile ? (
-            <div data-testid={TEST_IDS.PEEK_DRAWER_SLOT} className="contents">
+            <div ref={peekSlotRef} data-testid={TEST_IDS.PEEK_DRAWER_SLOT} className="contents">
               {peekSlot}
             </div>
           ) : (
             <>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label="Close peek drawer"
-                data-testid={TEST_IDS.PEEK_DRAWER_BACKDROP}
-                onClick={() => closePeek?.()}
-                className="2xl:hidden fixed inset-0 lg:left-[72px] z-[34] bg-foreground/20 dark:bg-background/50 backdrop-blur-[1px]"
-              />
+              {!isPeekDocked && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Close peek drawer"
+                  data-testid={TEST_IDS.PEEK_DRAWER_BACKDROP}
+                  onClick={() => closePeek?.()}
+                  className="xl:hidden fixed inset-0 lg:left-[72px] z-[34] bg-foreground/20 dark:bg-background/50 backdrop-blur-[1px]"
+                />
+              )}
               <div
+                ref={peekSlotRef}
                 data-testid={TEST_IDS.PEEK_DRAWER_SLOT}
-                className="fixed right-0 top-0 bottom-0 z-[35] flex w-[340px] max-w-[92vw] flex-col overflow-hidden border-l border-border bg-card max-2xl:shadow-2xl 2xl:shadow-none"
+                className="fixed right-0 top-0 bottom-0 z-[35] flex w-[340px] max-w-[92vw] flex-col overflow-hidden border-l border-border bg-card max-xl:shadow-2xl xl:shadow-none"
               >
                 {peekSlot}
               </div>

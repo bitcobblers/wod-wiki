@@ -8,7 +8,7 @@
  */
 import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowUpRight, FileTextIcon, PlayIcon, BarChart3Icon, PlusIcon, Activity, Trophy, Layers, Dumbbell, Rss, LayoutDashboard, Flame, FlaskConical, BookOpen, FolderInput, Tag as TagIcon, Globe, Lock, CloudDownload, Loader2, Copy, Share2, Pencil, Trash2, MoreHorizontal, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Eye, FileTextIcon, PlayIcon, BarChart3Icon, PlusIcon, Activity, Trophy, Layers, Dumbbell, Rss, LayoutDashboard, Flame, FlaskConical, BookOpen, FolderInput, Tag as TagIcon, Globe, Lock, CloudDownload, Loader2, Copy, Share2, Pencil, Trash2, MoreHorizontal, ShieldCheck } from 'lucide-react'
 import { getNotebookCapabilities, isSystemReadOnlyNotebook } from '@bitcobblers/wod-wiki-core'
 import { resolveFeedDisplayLabel } from '@/components/molecules/PublicationPill'
 import { feedSourceById } from '@/services/feed/feedSources'
@@ -25,6 +25,7 @@ import { TEST_IDS } from '@/lib/testIds'
 import type { Entry } from '../../lib/entryMapper'
 import { entryOpenHref, entryCompareHref, entryCanAddToToday, entryNotebookHref, entrySourceNoteHref } from '../../lib/entryActions'
 import { entryCanRun } from '../../lib/entryRun'
+import { entryToPeekTarget } from '../../nav/peekUrl'
 import { effortPath } from '../../lib/routes'
 
 export interface LibraryRowProps {
@@ -74,12 +75,19 @@ export interface LibraryRowProps {
   selected?: boolean
   onToggleSelect?: (entry: Entry) => void
   /**
-   * Peek-first handler: when provided, clicking the stretched row title/body
-   * opens `?peek=<kind>:<id>` instead of hard-routing via `<Link>`.
+   * Secondary Quick Peek handler: when provided for a peekable entry, exposes
+   * an explicit Eye icon button plus Space / Shift+Enter keyboard peek while
+   * keeping primary title/row click as a direct `<Link>`.
    */
   onPeek?: (entry: Entry) => void
-  /** Alias for `onPeek` kept for compatibility with mobile inspect callers. */
+  /** Alias for `onPeek` kept for compatibility with calendar inspect callers. */
   onInspect?: (entry: Entry) => void
+  /**
+   * Working-context opt-in: when true (e.g. "Records in this calculation"
+   * under an active Explorer chart), unmodified title clicks open Peek while
+   * still rendering a real `<Link>` for Cmd/Ctrl+Click, middle-click, and copy-link.
+   */
+  peekPrimary?: boolean
 }
 
 const KIND_ICON: Record<Entry['kind'], React.FC<{ className?: string }>> = {
@@ -145,6 +153,7 @@ export function LibraryRow({
   onToggleSelect,
   onPeek,
   onInspect,
+  peekPrimary = false,
 }: LibraryRowProps) {
   // Annotation 4 — plain `note` kind conflates journal/guide/playground and
   // feed-delivered notebook notes by design; All-view rows pick the
@@ -201,6 +210,9 @@ export function LibraryRow({
   const isPrimary = tone === 'primary'
   const notebookHref = entryNotebookHref(entry)
   const openHref = entryOpenHref(entry)
+  const peekHandler = onPeek ?? onInspect
+  const canPeek = Boolean(peekHandler && entryToPeekTarget(entry, { browseOnly: true }))
+  const isPeekPrimary = Boolean(peekPrimary && canPeek && peekHandler)
   const visibleSet = visibleFieldIds ? new Set(visibleFieldIds) : null
   const showDate = !visibleSet || visibleSet.has('date')
   const showSubtitle =
@@ -224,6 +236,19 @@ export function LibraryRow({
         isPrimary ? 'bg-primary/[0.025]' : ''
       }`}
       data-testid={`library-row-${entry.kind}`}
+      onKeyDown={
+        canPeek && peekHandler
+          ? (e) => {
+              const target = e.target as HTMLElement
+              if (target.closest('button, input, select, textarea')) return
+              if (target.closest('a') && !target.closest('[data-primary-row-link="true"]')) return
+              if (e.key === ' ' || (e.key === 'Enter' && e.shiftKey)) {
+                e.preventDefault()
+                peekHandler(entry)
+              }
+            }
+          : undefined
+      }
     >
       {onToggleSelect && entry.kind === 'note' && (
         <input
@@ -244,22 +269,23 @@ export function LibraryRow({
             title instead of squeezing the truncated title out. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-sm font-bold text-foreground min-w-0 basis-full sm:basis-auto sm:truncate">
-            {onPeek || onInspect ? (
-              <button
-                type="button"
-                onClick={() => (onPeek ?? onInspect)?.(entry)}
-                className="after:absolute after:inset-0 text-left hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer"
-              >
-                {entry.title}
-              </button>
-            ) : (
-              <Link
-                to={openHref}
-                className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-              >
-                {entry.title}
-              </Link>
-            )}
+            <Link
+              to={openHref}
+              data-primary-row-link="true"
+              onClick={
+                isPeekPrimary
+                  ? (e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                        e.preventDefault()
+                        peekHandler?.(entry)
+                      }
+                    }
+                  : undefined
+              }
+              className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+            >
+              {entry.title}
+            </Link>
           </h3>
           {entry.block && (
             <span
@@ -458,6 +484,7 @@ export function LibraryRow({
             onEditNotebook={onEditNotebook}
             onDeleteNotebook={onDeleteNotebook}
             onDeleteSession={onDeleteSession}
+            onPeek={canPeek && !isPeekPrimary ? peekHandler : undefined}
           />
         )}
       </div>
@@ -486,15 +513,22 @@ interface RowActionsProps {
   selected?: boolean
   onToggleSelect?: (entry: Entry) => void
   /**
-   * Peek-first handler: when provided, clicking the stretched row title/body
-   * opens `?peek=<kind>:<id>` instead of hard-routing via `<Link>`.
+   * Secondary Quick Peek handler: when provided for a peekable entry, exposes
+   * an explicit Eye icon button plus Space / Shift+Enter keyboard peek while
+   * keeping primary title/row click as a direct `<Link>`.
    */
   onPeek?: (entry: Entry) => void
-  /** Alias for `onPeek` kept for compatibility with mobile inspect callers. */
+  /** Alias for `onPeek` kept for compatibility with calendar inspect callers. */
   onInspect?: (entry: Entry) => void
+  /**
+   * Working-context opt-in: when true (e.g. "Records in this calculation"
+   * under an active Explorer chart), unmodified title clicks open Peek while
+   * still rendering a real `<Link>` for Cmd/Ctrl+Click, middle-click, and copy-link.
+   */
+  peekPrimary?: boolean
 }
 
-function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession }: RowActionsProps) {
+function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMoveNotebook, onToggleSubscribe, subscribing, onCloneRemote, onPublishFeed, publishing, onTogglePublicNotebook, onEditNotebook, onDeleteNotebook, onDeleteSession, onPeek }: RowActionsProps) {
   const navigate = useNavigate()
   const publishAction = useAsyncAction()
   const isPublishing = Boolean(publishing || publishAction.pending)
@@ -592,6 +626,18 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
           <span>Clone</span>
         </button>
       )}
+      {onPeek && (
+        <button
+          type="button"
+          onClick={() => onPeek(entry)}
+          aria-label={`Peek ${entry.title}`}
+          title={`Peek ${entry.title}`}
+          data-testid={`library-action-peek-${entry.id}`}
+          className="size-8 max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+        >
+          <Eye className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
       {hasPrimaryRun && (
         <ActionButton title="Run" testId={TEST_IDS.LIBRARY_ACTION_RUN} onClick={() => onRunStart?.(entry)}>
           <PlayIcon className="size-3.5" aria-hidden="true" />
@@ -608,7 +654,7 @@ function RowActions({ entry, onAddToToday, onRunStart, moveNotebookTargets, onMo
             aria-label={`Actions for ${entry.title}`}
             title={`Actions for ${entry.title}`}
             data-testid={TEST_IDS.LIBRARY_ROW_OVERFLOW}
-            className="size-8 max-lg:min-h-11 max-lg:min-w-11 inline-flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+            className="size-8 max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 inline-flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
           >
             <MoreHorizontal className="size-4 sm:size-5" aria-hidden="true" />
           </MenuTrigger>
@@ -811,7 +857,7 @@ function ActionButton({ title, testId, onClick, children }: ActionButtonProps) {
       aria-label={title}
       onClick={onClick}
       data-testid={testId}
-      className="size-8 max-lg:min-h-11 max-lg:min-w-11 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+      className="size-8 max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
     >
       {children}
     </button>

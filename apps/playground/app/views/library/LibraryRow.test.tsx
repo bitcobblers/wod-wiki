@@ -639,5 +639,80 @@ describe('LibraryRow — field projection adaptation', () => {
 
     expect(screen.queryByTestId(TEST_IDS.LIBRARY_ROW_SOURCE_NOTE_LINK)).toBeNull()
   })
+
+  it('keeps primary title as direct <Link> when onPeek is provided and exposes secondary Eye peek + Space/Shift+Enter', () => {
+    const peeked: Entry[] = []
+    render(
+      <MemoryRouter>
+        <LibraryRow
+          entry={testEntry}
+          onPeek={(e) => peeked.push(e)}
+          onRunStart={() => {}}
+        />
+      </MemoryRouter>,
+    )
+
+    // Primary title is a real <Link>, never a <button>
+    const titleLink = screen.getByRole('link', { name: 'Journal Entry Title' })
+    expect(titleLink.getAttribute('href')).toBe('/note/test-1')
+
+    // Secondary Eye quick peek button with touch-safe classes
+    const peekBtn = screen.getByRole('button', { name: 'Peek Journal Entry Title' })
+    expect(peekBtn.className).toContain('max-lg:min-h-11')
+    expect(peekBtn.className).toContain('max-lg:min-w-11')
+    fireEvent.click(peekBtn)
+    expect(peeked).toHaveLength(1)
+    expect(peeked[0]?.id).toBe('test-1')
+
+    // Keyboard Space & Shift+Enter on primary link trigger peek
+    fireEvent.keyDown(titleLink, { key: ' ' })
+    expect(peeked).toHaveLength(2)
+    fireEvent.keyDown(titleLink, { key: 'Enter', shiftKey: true })
+    expect(peeked).toHaveLength(3)
+
+    // Plain Enter does NOT hijack direct navigation
+    fireEvent.keyDown(titleLink, { key: 'Enter' })
+    expect(peeked).toHaveLength(3)
+  })
+
+  it('omits secondary Eye peek button for non-peekable container entries like dashboard', () => {
+    const dashEntry: Entry = {
+      id: 'dash-1',
+      kind: 'dashboard',
+      sourceNotebook: 'dashboards',
+      sourceNote: 'training-load',
+      title: 'Training Load',
+      date: null,
+    }
+    render(
+      <MemoryRouter>
+        <LibraryRow entry={dashEntry} onPeek={() => {}} />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('link', { name: 'Training Load' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Peek Training Load' })).toBeNull()
+  })
+
+  it('supports peekPrimary working-context mode with real <Link> and Cmd/Ctrl+Click passthrough', () => {
+    const peeked: Entry[] = []
+    render(
+      <MemoryRouter>
+        <LibraryRow entry={testEntry} onPeek={(e) => peeked.push(e)} peekPrimary />
+      </MemoryRouter>,
+    )
+
+    const titleLink = screen.getByRole('link', { name: 'Journal Entry Title' })
+    expect(titleLink.getAttribute('href')).toBe('/note/test-1')
+
+    // Cmd/Ctrl+Click bypasses peek
+    fireEvent.click(titleLink, { metaKey: true })
+    fireEvent.click(titleLink, { ctrlKey: true })
+    expect(peeked).toHaveLength(0)
+
+    // Plain click opens peek
+    fireEvent.click(titleLink)
+    expect(peeked).toHaveLength(1)
+  })
 })
 

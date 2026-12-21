@@ -164,7 +164,7 @@ describe('HomeTour', () => {
     expect(within(jump).queryByTestId('jump-playgrounds')).toBeNull()
   })
 
-  it('renders the mobile 3-phase swipe showcase with the control pill below the 3 views', async () => {
+  it('renders the mobile 3-phase swipe showcase with universal slide footer controls and no secondary floating bar', async () => {
     await renderHomeTour(false)
     expect(screen.queryByTestId('tour-why-video')).toBeNull()
     expect(screen.queryByTestId('tour-why-watch-again')).toBeNull()
@@ -174,11 +174,10 @@ describe('HomeTour', () => {
 
     const showcase = screen.getByTestId('tour-landing-showcase')
     const carousel = await within(showcase).findByTestId('landing-mobile-carousel')
-    const runtimeBar = within(showcase).getByTestId('landing-mobile-runtime-bar')
+    expect(carousel).toBeTruthy()
     expect(within(showcase).getByTestId('landing-mobile-stage')).toBeTruthy()
-    expect(
-      carousel.compareDocumentPosition(runtimeBar) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(within(showcase).queryByTestId('landing-mobile-runtime-bar')).toBeNull()
+    expect(within(showcase).getByTestId('landing-mobile-runtime-primary')).toBeTruthy()
   })
 
   it('renders the desktop 3-slice showcase and opens the peeking carousel on pill click', async () => {

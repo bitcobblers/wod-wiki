@@ -148,7 +148,7 @@ describe('Mobile Prototype Shell (Bottom Nav, Drill-Down Drawer, Detent Sheets &
     })
   })
 
-  it('opens peek on tap in CalendarAgendaView and mobile PlannerPhone without Link after:inset-0 hijack', () => {
+  it('navigates directly via real Link on CalendarAgendaView and mobile PlannerPhone rows with secondary Eye peek button', () => {
     setViewport(true)
     const entries: Entry[] = [
       {
@@ -176,7 +176,9 @@ describe('Mobile Prototype Shell (Bottom Nav, Drill-Down Drawer, Detent Sheets &
       </MemoryRouter>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Heavy Squat Day' }))
+    const agendaLink = screen.getByRole('link', { name: 'Heavy Squat Day' })
+    expect(agendaLink.getAttribute('href')).toBe('/note/note-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Peek Heavy Squat Day' }))
     expect(onInspectAgenda).toHaveBeenCalledTimes(1)
     expect(onInspectAgenda).toHaveBeenCalledWith(entries[0])
     unmount()
@@ -192,12 +194,14 @@ describe('Mobile Prototype Shell (Bottom Nav, Drill-Down Drawer, Detent Sheets &
       </MemoryRouter>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Heavy Squat Day' }))
+    const plannerLink = screen.getByRole('link', { name: 'Heavy Squat Day' })
+    expect(plannerLink.getAttribute('href')).toBe('/note/note-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Peek Heavy Squat Day' }))
     expect(onInspectPlanner).toHaveBeenCalledTimes(1)
     expect(onInspectPlanner).toHaveBeenCalledWith(entries[0])
   })
 
-  it('renders PropertyTable as zero-overflow full-width cards on mobile and invokes onRowClick on tap', () => {
+  it('renders PropertyTable as zero-overflow full-width Link cards on mobile and invokes onRowClick on tap', () => {
     setViewport(true)
     const onRowClick = vi.fn()
     const entries: Entry[] = [
@@ -227,7 +231,8 @@ describe('Mobile Prototype Shell (Bottom Nav, Drill-Down Drawer, Detent Sheets &
     // No horizontal HTML <table> on mobile
     expect(container.querySelector('table')).toBeNull()
     const row = screen.getByTestId('property-table-row-eff-1')
-    expect(row.tagName).toBe('BUTTON')
+    expect(row.tagName).toBe('A')
+    expect(row.getAttribute('href')).toBe('/effort/back-squat')
     expect(row.textContent).toContain('Back Squat')
     expect(row.textContent).toContain('strength')
     expect(row.textContent).toContain('MET 7.5')

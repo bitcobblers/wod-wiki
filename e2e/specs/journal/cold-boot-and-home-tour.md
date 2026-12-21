@@ -22,10 +22,10 @@ Given a Visitor arriving at '/' on both 1280×900 desktop and 375×812 mobile:
 
 1. Visitor opens '/', waits for core Seed readiness, and verifies `tour-hero` and `tour-landing-showcase` render without the removed legacy video (`tour-why-video`), legacy editor section (`tour-section-editor`), or legacy insights section (`tour-section-insights`).
 2. On desktop, Visitor clicks `landing-pill-markdown` to open the peeking horizontal carousel (`landing-desktop-carousel`), advances via `landing-desktop-carousel-next` to Time It, collapses back via `landing-collapse-stage`, and starts/steps the shared live runtime (`landing-timer-play-pause`, `landing-timer-next`) to emit records into Data.
-3. On 375×812 mobile, Visitor verifies `landing-mobile-stage` and `landing-mobile-carousel` render without bottom dock pills, verifies `landing-mobile-runtime-bar` sits below `landing-mobile-carousel` in the thumb zone with a 44×44px touch-safe `landing-mobile-runtime-primary` control, and taps Start then Next to stream live records.
+3. On 375×812 mobile, Visitor verifies `landing-mobile-stage` and `landing-mobile-carousel` render without bottom dock pills or a secondary floating `landing-mobile-runtime-bar`, verifies the universal slide-footer `landing-mobile-runtime-primary` control is 44×44px touch-safe, and taps Start then Next to stream live records.
 - expect [ui]: Step 1 renders `tour-hero` and `tour-landing-showcase` while leaving `tour-why-video`, `tour-section-editor`, and `tour-section-insights` absent.
-- expect [functional]: Step 2 opens and navigates the desktop peeking carousel cleanly, collapses back to the 3-slice triptych, and streams emitted records into `landing-data-record-count`.
-- expect [functional]: Step 3 places `landing-mobile-runtime-bar` below `landing-mobile-carousel` (thumb-reachable on load), passes 44×44px touch-target verification on `landing-mobile-runtime-primary`, and streams records cleanly on tap.
+- expect [functional]: Step 2 opens and navigates the desktop unified top phase rail cleanly, collapses back to the 3-slice triptych, and streams emitted records into `landing-data-record-count`.
+- expect [functional]: Step 3 renders the universal 44×44px touch-safe `landing-mobile-runtime-primary` control inside the slide footer without a secondary floating bar, and streams records cleanly on tap.
 - expect [console]: the browser console stays clean.
 
 ### JRN-01.02 — Guides & Reference outline scrolls to the 3-track guide directory, opens `/page/guide-start`, `/page/guide-turso-sync`, `/page/guide-github-feeds`, and preserves `/legacy` ADR-0010 boundary

@@ -454,7 +454,7 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
 
   // ── L3 outline: full per-note outline with Run + badges for single-note
   // dates; grouped per-note outline (one entry per note card) otherwise.
-  const { setL3Items, setL3Actions } = useNav();
+  const { setL3Items, setL3Actions, openPeek, closePeek } = useNav();
   // Result badges per note (keyed like blocks). Stable ids key the fetch so
   // content edits don't re-query.
   const [resultsByNote, setResultsByNote] = useState<Record<string, Session[]>>({});
@@ -807,6 +807,8 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
         data={{ efforts: [], related: [], backlinks: [] }}
         up={{ id: 'journal', title: 'Journal', to: '/journal' }}
         calendar={dayCalendar}
+        peekMode
+        onPeekEntity={openPeek}
       />
       <JournalPageShell
           title={journalDate}
@@ -1038,6 +1040,8 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
                 onBlocksChange={(blks) => handleBlocksForNote(notes[0].id, blks)}
                 onCompleteWorkout={(bId, res, resId, runB) => handleCompleteWorkout(bId, res, resId, runB, notes[0].id)}
                 onViewCreated={(view) => handleViewCreatedForNote(notes[0].id, view)}
+                onPeekEntity={openPeek}
+                onClosePeek={closePeek}
               />
             </div>
           ) : (
@@ -1088,6 +1092,8 @@ export function JournalDatePage({ journalDate, theme, onViewCreated }: JournalDa
                     onBlocksChange={(blks) => handleBlocksForNote(note.id, blks)}
                     onCompleteWorkout={(bId, res, resId, runB) => handleCompleteWorkout(bId, res, resId, runB, note.id)}
                     onViewCreated={(view) => handleViewCreatedForNote(note.id, view)}
+                    onPeekEntity={openPeek}
+                    onClosePeek={closePeek}
                   />
                 </div>
               ))}

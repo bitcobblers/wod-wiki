@@ -21,7 +21,7 @@
  * MemoryRouter) and bypassing router listeners on shallow pushes — which
  * makes the required back/forward contract unimplementable through it.
  */
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { parseQuery } from '@bitcobblers/wod-wiki-engine'
 
@@ -165,6 +165,9 @@ export function useComposerQueryState(config: ComposerQueryStateConfig): Compose
   // on identity churn. The default/salvage functions themselves are pure.
   const configRef = useRef(config)
   configRef.current = config
+  const location = useLocation()
+  const locationStateRef = useRef(location.state)
+  locationStateRef.current = location.state
   const [searchParams, setSearchParams] = useSearchParams()
   const q = searchParams.get('q') ?? ''
 
@@ -203,7 +206,7 @@ export function useComposerQueryState(config: ComposerQueryStateConfig): Compose
     for (const key of legacy?.keys ?? []) next.delete(key)
     next.set('q', migrated)
     searchParamsRef.current = next
-    setSearchParams(next, { replace: true })
+    setSearchParams(next, { replace: true, state: locationStateRef.current })
   }, [setSearchParams])
 
   // Editing spells: valid drafts debounce before committing to `?q=`; the
@@ -322,7 +325,7 @@ export function useComposerQueryState(config: ComposerQueryStateConfig): Compose
         prevQRef.current = originQ
         searchParamsRef.current = originParams
         scratchCommittedQRef.current = null
-        setSearchParams(originParams, { replace: true })
+        setSearchParams(originParams, { replace: true, state: locationStateRef.current })
         return
       }
 
@@ -342,7 +345,11 @@ export function useComposerQueryState(config: ComposerQueryStateConfig): Compose
         queryRef.current = next
         prevQRef.current = action.targetQ
         searchParamsRef.current = params
-        setSearchParams(params, { replace: !urlIsCheckpoint.current })
+        const shouldReplace = !urlIsCheckpoint.current
+        setSearchParams(
+          params,
+          shouldReplace ? { replace: true, state: locationStateRef.current } : { replace: false },
+        )
         urlIsCheckpoint.current = false
         scratchCommittedQRef.current = action.targetQ
         settleRef.current = setTimeout(() => {

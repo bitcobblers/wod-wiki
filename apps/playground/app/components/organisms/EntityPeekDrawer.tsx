@@ -20,10 +20,12 @@ import { Link, useInRouterContext, useLocation, useNavigate } from 'react-router
 import { v7 as uuidv7 } from 'uuid';
 import {
   Activity,
+  ArrowLeft,
   ArrowUpRight,
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Dumbbell,
   FileText,
@@ -44,6 +46,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  blockContentId,
   formatDurationMMSS,
   KNOWN_SECTION_WIDGETS,
   parseDocumentSections,
@@ -60,6 +63,7 @@ import {
   forkNoteToUserNotebook,
   listScopedPropertyOverrides,
   notebookSlugFromId,
+  parseRemoteNoteId,
   toNotebookId,
   type JournalDayOverlay,
 } from '@bitcobblers/wod-wiki-engine';
@@ -81,6 +85,11 @@ import { useStickyBoundaryOffset } from '@/panels/page-shells';
 import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { getAppEffortRegistry, hydrateAppEffortRegistry } from '@/services/effortRegistry';
 import { getAppEquipmentRegistry, hydrateAppEquipmentRegistry } from '@/services/equipmentRegistry';
+import {
+  isOfflineIndexedRecordError,
+  lookupRemoteRecord,
+  resolveRemoteWorkout,
+} from '@/services/feed/feedCatalog';
 import { notebookService } from '@/services/NotebookService';
 import { storageService } from '@/services/storage';
 import { resolveTagCategoryNames } from '@/services/storage/StorageService';
@@ -111,6 +120,11 @@ import {
 } from '../../lib/routes';
 import { useOptionalNav } from '../../nav/NavContext';
 import type { EntityPeekTarget } from '../../nav/navTypes';
+import {
+  PEEK_OVERLAY_QUERY,
+  hasForegroundModalAbove,
+  trapFocusInContainer,
+} from '../../nav/peekLayout';
 import { serializePeekTarget } from '../../nav/peekUrl';
 import { notifyReferenceCatalogChanged } from '../../pages/shared/useLiveNoteFacets';
 import {
@@ -126,6 +140,7 @@ export interface EntityPeekScheduleCallbacks {
   onRunEntry?: (entry: Entry) => void;
   onPlanForDate?: (dateKey: string) => void;
   onSelectEntry?: (entry: Entry) => void;
+  onBackToDay?: (dateKey: string) => void;
   onMutated?: () => void;
 }
 
@@ -147,15 +162,67 @@ type CreatableKind = 'effort' | 'equipment' | 'tag';
 const MAX_PREVIEW_NOTES = 5;
 const MAX_PREVIEW_SPLITS = 5;
 const TYPED_WQL_KEYS = new Set<string>(WQL_TYPED_TAG_KEYS);
+const TOUCH_TARGET_CLASS = 'max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11';
+const TOUCH_ICON_TARGET_CLASS =
+  'max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'textarea:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
+function isModifiedOrNonPrimaryClick(event?: React.MouseEvent): boolean {
+  if (!event) return false;
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
+}
+
+function extractEntryWodBlock(
+  note: Note | undefined,
+  preferredBlockId?: string,
+): Entry['wodBlock'] {
+  if (!note?.blocks) return undefined;
+  const wodBlocks = Object.values(note.blocks)
+    .filter((block) => block.kind === 'wod')
+    .sort((a, b) => a.from - b.from);
+  const chosen =
+    (preferredBlockId ? wodBlocks.find((b) => b.id === preferredBlockId) : undefined) ??
+    wodBlocks[0];
+  if (!chosen) return undefined;
+  const rawSlice = (note.rawContent ?? '').slice(chosen.from, chosen.to);
+  const unfenced = rawSlice
+    .replace(/^`{3,}[^\n]*\r?\n?/, '')
+    .replace(/\r?\n?`{3,}\s*$/, '')
+    .trim();
+  const content = unfenced || extractNotePreview(note.rawContent ?? '').wodBlock || '';
+  if (!content) return undefined;
+  return {
+    blockId: chosen.id,
+    blockVersion: chosen.version ?? 1,
+    blockContentId: blockContentId(content),
+    content,
+  };
+}
+
+const PeekLoadingSkeleton: React.FC = () => (
+  <div
+    role="status"
+    aria-label="Loading preview"
+    className="space-y-4 animate-pulse motion-reduce:animate-none"
+  >
+    <span className="sr-only">Loading preview</span>
+    <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+      <div className="space-y-1.5">
+        <div className="h-3 w-14 rounded bg-muted" />
+        <div className="h-4 w-20 rounded bg-muted" />
+      </div>
+      <div className="space-y-1.5">
+        <div className="h-3 w-14 rounded bg-muted" />
+        <div className="h-4 w-16 rounded bg-muted" />
+      </div>
+    </div>
+    <div className="space-y-2">
+      <div className="h-3 w-24 rounded bg-muted" />
+      <div className="h-9 w-full rounded-md bg-muted/70" />
+      <div className="h-9 w-full rounded-md bg-muted/70" />
+      <div className="h-9 w-4/5 rounded-md bg-muted/70" />
+    </div>
+  </div>
+);
 
 /**
  * Forks a canonical Note into an editable user copy in `notebook/journal` and
@@ -438,6 +505,10 @@ interface LoadedNoteData {
   excerpt: string | null;
   schedules: ScheduleItem[];
   sessions: Session[];
+  isIndexedSummary?: boolean;
+  indexedTitle?: string;
+  indexedNotice?: string;
+  indexedEfforts?: string[];
 }
 
 interface LoadedNotebookData {
@@ -514,7 +585,7 @@ const SafeLink: React.FC<{
   to: string;
   replace?: boolean;
   className?: string;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   testId?: string;
   title?: string;
   children: React.ReactNode;
@@ -538,9 +609,10 @@ const SafeLink: React.FC<{
     <a
       href={to}
       onClick={(e) => {
+        if (isModifiedOrNonPrimaryClick(e)) return;
         if (onClick) {
           e.preventDefault();
-          onClick();
+          onClick(e);
         }
       }}
       data-testid={testId}
@@ -765,7 +837,8 @@ const UnrecognizedQuickCreateForm: React.FC<{
                 aria-pressed={active}
                 onClick={() => handleKindChange(option)}
                 className={cn(
-                  'rounded-md px-2 py-1.5 max-lg:min-h-11 text-xs font-semibold capitalize transition-colors motion-reduce:transition-none cursor-pointer',
+                  'rounded-md px-2 py-1.5 text-xs font-semibold capitalize transition-colors motion-reduce:transition-none cursor-pointer',
+                  TOUCH_TARGET_CLASS,
                   active
                     ? 'bg-background text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -790,7 +863,10 @@ const UnrecognizedQuickCreateForm: React.FC<{
           disabled={saving}
           data-testid={TEST_IDS.ENTITY_PEEK_CREATE_LABEL}
           placeholder={kind === 'tag' ? 'ring-work' : 'Ring Dip'}
-          className="h-9 max-lg:min-h-11 w-full rounded-md border border-field-border bg-background px-2.5 text-xs text-foreground placeholder:text-field-placeholder focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            'h-9 w-full rounded-md border border-field-border bg-background px-2.5 text-xs text-foreground placeholder:text-field-placeholder focus-visible:outline-2 focus-visible:outline-ring',
+            TOUCH_TARGET_CLASS,
+          )}
         />
       </div>
 
@@ -809,7 +885,10 @@ const UnrecognizedQuickCreateForm: React.FC<{
           disabled={saving}
           data-testid={TEST_IDS.ENTITY_PEEK_CREATE_SLUG}
           placeholder="ring-dip"
-          className="h-9 max-lg:min-h-11 w-full rounded-md border border-field-border bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-field-placeholder focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            'h-9 w-full rounded-md border border-field-border bg-background px-2.5 font-mono text-xs text-foreground placeholder:text-field-placeholder focus-visible:outline-2 focus-visible:outline-ring',
+            TOUCH_TARGET_CLASS,
+          )}
         />
       </div>
 
@@ -824,7 +903,10 @@ const UnrecognizedQuickCreateForm: React.FC<{
               value={discipline}
               onChange={(e) => setDiscipline(e.target.value)}
               disabled={saving}
-              className="h-9 max-lg:min-h-11 w-full rounded-md border border-field-border bg-background px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(
+                'h-9 w-full rounded-md border border-field-border bg-background px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                TOUCH_TARGET_CLASS,
+              )}
             >
               <option value="">Default</option>
               {EFFORT_DISCIPLINES.map((d) => (
@@ -847,7 +929,10 @@ const UnrecognizedQuickCreateForm: React.FC<{
               value={metValue}
               onChange={(e) => setMetValue(e.target.value)}
               disabled={saving}
-              className="h-9 max-lg:min-h-11 w-full rounded-md border border-field-border bg-background px-2.5 font-mono text-xs tabular-nums text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(
+                'h-9 w-full rounded-md border border-field-border bg-background px-2.5 font-mono text-xs tabular-nums text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                TOUCH_TARGET_CLASS,
+              )}
             />
           </div>
         </div>
@@ -864,7 +949,10 @@ const UnrecognizedQuickCreateForm: React.FC<{
             onChange={(e) => setTagCategory(e.target.value)}
             disabled={saving}
             data-testid={TEST_IDS.ENTITY_PEEK_CREATE_CATEGORY}
-            className="h-9 max-lg:min-h-11 w-full rounded-md border border-field-border bg-background px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className={cn(
+              'h-9 w-full rounded-md border border-field-border bg-background px-2 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+              TOUCH_TARGET_CLASS,
+            )}
           >
             {categories.map((cat) => (
               <option key={cat} value={cat}>
@@ -888,7 +976,10 @@ const UnrecognizedQuickCreateForm: React.FC<{
         type="submit"
         disabled={saving}
         data-testid={TEST_IDS.ENTITY_PEEK_CREATE_SUBMIT}
-        className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-2 max-lg:min-h-11 text-xs font-semibold text-primary-foreground transition-opacity motion-reduce:transition-none hover:opacity-90 disabled:opacity-50 cursor-pointer"
+        className={cn(
+          'inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity motion-reduce:transition-none hover:opacity-90 disabled:opacity-50 cursor-pointer',
+          TOUCH_TARGET_CLASS,
+        )}
       >
         <Sparkles className="size-3.5" aria-hidden="true" />
         <span>{saving ? 'Saving to Catalog…' : 'Save to Catalog'}</span>
@@ -901,16 +992,12 @@ function ScheduleEntryEditorBody({
   entry,
   onClose,
   onNavigateAway,
-  onRunEntry,
   onMutated,
-  onPeekSession,
 }: {
   entry: Entry;
   onClose: () => void;
-  onNavigateAway: () => void;
-  onRunEntry?: (entry: Entry) => void;
+  onNavigateAway: (e?: React.MouseEvent) => void;
   onMutated?: () => void;
-  onPeekSession?: (sessionId: string) => void;
 }) {
   const inRouter = useInRouterContext();
   const navigate = useOptionalRouterNavigate(inRouter);
@@ -925,6 +1012,7 @@ function ScheduleEntryEditorBody({
   const [error, setError] = useState<string | null>(null);
   const [nearbyPlans, setNearbyPlans] = useState<ScheduleItem[]>([]);
   const [statusOverride, setStatusOverride] = useState<ScheduleStatus | undefined>(entry.scheduleStatus);
+  const [confirmingUnschedule, setConfirmingUnschedule] = useState(false);
 
   const entryId = entry.id;
   const entryDate = entry.date;
@@ -943,6 +1031,7 @@ function ScheduleEntryEditorBody({
     setError(null);
     setNearbyPlans([]);
     setStatusOverride(entry.scheduleStatus);
+    setConfirmingUnschedule(false);
 
     if (!entryId) return;
     let cancelled = false;
@@ -1091,6 +1180,7 @@ function ScheduleEntryEditorBody({
     setError(null);
     try {
       await journalSchedule.removeItem(entry.scheduleItemId);
+      setConfirmingUnschedule(false);
       onMutated?.();
       onClose();
     } catch (err) {
@@ -1114,25 +1204,6 @@ function ScheduleEntryEditorBody({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not link session to plan.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRun = async () => {
-    if (onRunEntry) {
-      onRunEntry(entry);
-      onNavigateAway();
-      return;
-    }
-    if (!navigate) return;
-    setBusy(true);
-    setError(null);
-    try {
-      onNavigateAway();
-      await startEntryRun(entry, (to) => navigate(to));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start workout.');
     } finally {
       setBusy(false);
     }
@@ -1194,7 +1265,10 @@ function ScheduleEntryEditorBody({
             disabled={busy}
             placeholder="Add a day-specific cue (canonical Note stays unchanged)…"
             data-testid={TEST_IDS.SCHEDULE_PEEK_DAY_CUE_INPUT}
-            className="w-full rounded-md border border-field-border bg-background px-2.5 py-2 text-xs text-foreground placeholder:text-field-placeholder focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-11"
+            className={cn(
+              'w-full rounded-md border border-field-border bg-background px-2.5 py-2 text-xs text-foreground placeholder:text-field-placeholder focus-visible:outline-2 focus-visible:outline-ring',
+              TOUCH_TARGET_CLASS,
+            )}
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">Applies only to this date.</span>
@@ -1205,7 +1279,7 @@ function ScheduleEntryEditorBody({
               disabled={busy || !cueDirty}
               onClick={() => void handleSaveDayCue()}
               data-testid={TEST_IDS.SCHEDULE_PEEK_DAY_CUE_SAVE}
-              className="h-8 gap-1.5 px-2.5 text-xs max-lg:min-h-11"
+              className={cn('h-8 gap-1.5 px-2.5 text-xs', TOUCH_TARGET_CLASS)}
             >
               <Save className="size-3.5" aria-hidden="true" />
               <span>Save cue</span>
@@ -1223,33 +1297,6 @@ function ScheduleEntryEditorBody({
         )
       )}
 
-      {hasScheduleItem && wodBlocks.length >= 2 && (
-        <div className="space-y-1.5 rounded-md border border-border/60 bg-muted/20 p-3">
-          <label
-            htmlFor="peek-block-select"
-            className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-          >
-            <Layers className="size-3.5" aria-hidden="true" />
-            <span>Target workout block</span>
-          </label>
-          <select
-            id="peek-block-select"
-            value={selectedBlockId}
-            onChange={(e) => void handleSelectBlock(e.target.value)}
-            disabled={busy}
-            data-testid={TEST_IDS.SCHEDULE_PEEK_BLOCK_SELECT}
-            className="h-9 max-lg:min-h-11 w-full rounded-md border border-field-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <option value="">Whole note (all {wodBlocks.length} blocks)</option>
-            {wodBlocks.map((block) => (
-              <option key={block.id} value={block.id}>
-                {block.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
       {paired && (
         <div className="rounded-md border border-success/30 bg-success/10 p-3 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-success">
@@ -1261,20 +1308,14 @@ function ScheduleEntryEditorBody({
               </span>
             )}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            {onPeekSession && (
-              <button
-                type="button"
-                onClick={() => onPeekSession(paired.sessionId)}
-                className="inline-flex items-center gap-1 font-medium text-success underline underline-offset-2 cursor-pointer"
-              >
-                <span>Peek session</span>
-              </button>
-            )}
+          <div className="mt-2">
             <SafeLink
               to={sessionDetailPath(paired.sessionId)}
               onClick={onNavigateAway}
-              className="inline-flex items-center gap-1 font-medium text-success underline underline-offset-2"
+              className={cn(
+                'inline-flex items-center gap-1 font-medium text-success underline underline-offset-2',
+                TOUCH_TARGET_CLASS,
+              )}
             >
               <span>Open session results</span>
               <ArrowUpRight className="size-3" aria-hidden="true" />
@@ -1295,7 +1336,10 @@ function ScheduleEntryEditorBody({
           <SafeLink
             to={sessionDetailPath(entry.adHocSessionId)}
             onClick={onNavigateAway}
-            className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2"
+            className={cn(
+              'inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2',
+              TOUCH_TARGET_CLASS,
+            )}
           >
             <span>Inspect session &amp; attribute</span>
             <ArrowUpRight className="size-3" aria-hidden="true" />
@@ -1313,7 +1357,7 @@ function ScheduleEntryEditorBody({
                   size="sm"
                   disabled={busy}
                   onClick={() => void handleLinkNearby(plan)}
-                  className="h-8 max-lg:min-h-11 w-full justify-start gap-1.5 text-xs"
+                  className={cn('h-8 w-full justify-start gap-1.5 text-xs', TOUCH_TARGET_CLASS)}
                 >
                   <Link2 className="size-3" aria-hidden="true" />
                   <span>
@@ -1327,128 +1371,192 @@ function ScheduleEntryEditorBody({
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
-        {(onRunEntry || (entry.wodBlock && navigate)) && (
-          <Button
-            type="button"
-            onClick={() => void handleRun()}
-            disabled={busy}
-            className="w-full justify-start gap-2 max-lg:min-h-11"
-          >
-            <Play className="size-3.5" aria-hidden="true" />
-            <span>Run workout now</span>
-          </Button>
-        )}
-        <div className="flex gap-2">
-          <SafeLink
-            to={entryOpenHref(entry)}
-            onClick={onNavigateAway}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted max-lg:min-h-11"
-          >
-            <span>Open note</span>
-            <ArrowUpRight className="size-3.5" aria-hidden="true" />
-          </SafeLink>
-          {entry.date && (
-            <SafeLink
-              to={dayPath(entry.date)}
-              onClick={onNavigateAway}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted max-lg:min-h-11"
-            >
-              <span>Open day</span>
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </SafeLink>
-          )}
-        </div>
-        {hasScheduleItem && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => void handleForkForDay()}
-            data-testid={TEST_IDS.SCHEDULE_PEEK_FORK_BTN}
-            className="w-full justify-start gap-2 text-xs max-lg:min-h-11"
-          >
-            <GitFork className="size-3.5" aria-hidden="true" />
-            <span>Fork copy for this day</span>
-          </Button>
-        )}
-      </div>
-
       {hasScheduleItem && (
-        <div className="space-y-3 border-t border-border/60 pt-3">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="peek-reschedule-date"
-              className="text-xs font-semibold text-muted-foreground"
-            >
-              Move to date
-            </label>
-            <div className="flex gap-1.5">
-              <input
-                id="peek-reschedule-date"
-                type="date"
-                value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
-                disabled={busy}
-                className="h-9 max-lg:min-h-11 flex-1 rounded-md border border-field-border bg-background px-2.5 text-xs text-foreground"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy || !targetDate || targetDate === entry.date}
-                onClick={() => void handleReschedule()}
-                className="max-lg:min-h-11"
-              >
-                Move
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {effectiveStatus !== 'skipped' ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleSetStatus('skipped')}
-                className="gap-1.5 text-xs max-lg:min-h-11"
-              >
-                <SkipForward className="size-3.5" aria-hidden="true" />
-                <span>Mark skipped</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleSetStatus('planned')}
-                className="gap-1.5 text-xs max-lg:min-h-11"
-              >
-                <Calendar className="size-3.5" aria-hidden="true" />
-                <span>Restore to planned</span>
-              </Button>
+        <details
+          key={entry.scheduleItemId}
+          onToggle={(e) => {
+            if (!e.currentTarget.open) setConfirmingUnschedule(false);
+          }}
+          className="group rounded-md border border-border/60 bg-muted/20"
+        >
+          <summary
+            className={cn(
+              'flex list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-foreground cursor-pointer select-none hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring rounded-md [&::-webkit-details-marker]:hidden',
+              TOUCH_TARGET_CLASS,
             )}
+          >
+            <span>Manage schedule</span>
+            <ChevronRight
+              className="size-3.5 text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+          </summary>
+
+          <div className="space-y-3 border-t border-border/60 px-3 py-3">
+            {wodBlocks.length >= 2 && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="peek-block-select"
+                  className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  <Layers className="size-3.5" aria-hidden="true" />
+                  <span>Target workout block</span>
+                </label>
+                <select
+                  id="peek-block-select"
+                  value={selectedBlockId}
+                  onChange={(e) => void handleSelectBlock(e.target.value)}
+                  disabled={busy}
+                  data-testid={TEST_IDS.SCHEDULE_PEEK_BLOCK_SELECT}
+                  className={cn(
+                    'h-9 w-full rounded-md border border-field-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                    TOUCH_TARGET_CLASS,
+                  )}
+                >
+                  <option value="">Whole note (all {wodBlocks.length} blocks)</option>
+                  {wodBlocks.map((block) => (
+                    <option key={block.id} value={block.id}>
+                      {block.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="peek-reschedule-date"
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                Move to date
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  id="peek-reschedule-date"
+                  type="date"
+                  value={targetDate}
+                  onChange={(e) => setTargetDate(e.target.value)}
+                  disabled={busy}
+                  className={cn(
+                    'h-9 flex-1 rounded-md border border-field-border bg-background px-2.5 text-xs text-foreground',
+                    TOUCH_TARGET_CLASS,
+                  )}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || !targetDate || targetDate === entry.date}
+                  onClick={() => void handleReschedule()}
+                  className={TOUCH_TARGET_CLASS}
+                >
+                  Move
+                </Button>
+              </div>
+            </div>
 
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => void handleRemove()}
-              className="gap-1.5 border-destructive/40 text-xs text-destructive hover:bg-destructive/10 max-lg:min-h-11"
+              onClick={() => void handleForkForDay()}
+              data-testid={TEST_IDS.SCHEDULE_PEEK_FORK_BTN}
+              className={cn('w-full justify-start gap-2 text-xs', TOUCH_TARGET_CLASS)}
             >
-              <Trash2 className="size-3.5" aria-hidden="true" />
-              <span>Unschedule</span>
+              <GitFork className="size-3.5" aria-hidden="true" />
+              <span>Fork copy for this day</span>
             </Button>
+
+            <div className="flex flex-wrap gap-2">
+              {effectiveStatus !== 'skipped' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void handleSetStatus('skipped')}
+                  className={cn('gap-1.5 text-xs', TOUCH_TARGET_CLASS)}
+                >
+                  <SkipForward className="size-3.5" aria-hidden="true" />
+                  <span>Mark skipped</span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void handleSetStatus('planned')}
+                  className={cn('gap-1.5 text-xs', TOUCH_TARGET_CLASS)}
+                >
+                  <Calendar className="size-3.5" aria-hidden="true" />
+                  <span>Restore to planned</span>
+                </Button>
+              )}
+
+              {!confirmingUnschedule && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmingUnschedule(true)}
+                  className={cn(
+                    'gap-1.5 border-destructive/40 text-xs text-destructive hover:bg-destructive/10',
+                    TOUCH_TARGET_CLASS,
+                  )}
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  <span>Unschedule</span>
+                </Button>
+              )}
+            </div>
+
+            {confirmingUnschedule && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs"
+              >
+                <p className="font-semibold text-destructive">Confirm unschedule?</p>
+                <p className="text-muted-foreground">
+                  Removes only this calendar slot — the canonical Note stays intact.
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void handleRemove()}
+                    className={cn(
+                      'border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs',
+                      TOUCH_TARGET_CLASS,
+                    )}
+                  >
+                    Confirm unschedule
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setConfirmingUnschedule(false)}
+                    className={cn('text-xs', TOUCH_TARGET_CLASS)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {!confirmingUnschedule && (
+              <p className="text-xs text-muted-foreground">
+                Unscheduling removes only this calendar slot — the canonical Note stays intact.
+              </p>
+            )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Unscheduling removes only this calendar slot — the canonical Note stays intact.
-          </p>
-        </div>
+        </details>
       )}
     </div>
   );
@@ -1564,31 +1672,42 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
 }) => {
   const inRouter = useInRouterContext();
   const pathname = useOptionalRouterPathname(inRouter);
+  const routerNavigate = useOptionalRouterNavigate(inRouter);
   const nav = useOptionalNav();
   const isMobile = useIsMobile();
   const stickyTop = useStickyBoundaryOffset(65);
-  const isBelowXl = useMediaQueryMatch('(max-width: 1279px)');
+  const isBelowXl = useMediaQueryMatch(PEEK_OVERLAY_QUERY);
   const isCoarsePointer = useMediaQueryMatch('(pointer: coarse)');
   const isOverlayMode = layout === 'overlay' || isBelowXl;
 
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const backButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousActiveRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
+  const pendingTransitionFocusRef = useRef(false);
 
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<LoadedPeekData | null>(null);
+  const [loadedState, setLoadedState] = useState<{ key: string; data: LoadedPeekData } | null>(null);
   const [createdResult, setCreatedResult] = useState<QuickCreateResult | null>(null);
   const [scheduleTick, setScheduleTick] = useState(0);
+  const [backDayTarget, setBackDayTarget] = useState<Extract<EntityPeekTarget, { kind: 'day' }> | null>(null);
+  const [runningSchedule, setRunningSchedule] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
 
-  // Close handler for Links inside the drawer: clears peek silently so <Link>
-  // navigates cleanly with a single history entry instead of racing navigate(-1).
-  const handleNavigateAway = useCallback(() => {
-    if (inRouter) {
-      nav?.closePeekSilent?.();
-    }
-    onClose();
-  }, [inRouter, nav, onClose]);
+  // Close handler for Links inside the drawer: guards modified/non-primary clicks
+  // (so Cmd/Ctrl+Click opens a new tab without desyncing React state from `?peek=`),
+  // and clears peek silently so `<Link>` navigates with a single history entry.
+  const handleNavigateAway = useCallback(
+    (event?: React.MouseEvent) => {
+      if (isModifiedOrNonPrimaryClick(event)) return;
+      if (inRouter) {
+        nav?.closePeekSilent?.();
+      }
+      onClose();
+    },
+    [inRouter, nav, onClose],
+  );
 
   // Publish live rendered peek state to the zero-dependency WebMCP bridge seam.
   useEffect(() => {
@@ -1612,7 +1731,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (isOverlayMode) {
         queueMicrotask(() => {
-          const targetEl = closeButtonRef.current ?? drawerRef.current;
+          const targetEl = backButtonRef.current ?? closeButtonRef.current ?? drawerRef.current;
           targetEl?.focus?.();
         });
       }
@@ -1628,44 +1747,27 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     wasOpenRef.current = isOpen;
   }, [target, isOverlayMode, isMobile]);
 
-  // Single Escape handler + focus trap on desktop (MobileDetentSheet handles Escape on mobile).
+  // Bubble-phase Escape handler + focus trap on desktop (MobileDetentSheet handles mobile).
+  // Never hijacks higher-layer foreground modals, PaletteShell (Cmd+K), or native selects.
   useEffect(() => {
     if (!target || isMobile) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (hasForegroundModalAbove(drawerRef.current, event.target)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        event.stopPropagation();
         onClose();
         return;
       }
       if (event.key === 'Tab' && isOverlayMode && drawerRef.current) {
-        const focusables = Array.from(
-          drawerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
-        if (focusables.length === 0) {
-          event.preventDefault();
-          drawerRef.current.focus();
-          return;
-        }
-        const first = focusables[0]!;
-        const last = focusables[focusables.length - 1]!;
-        const active = document.activeElement as HTMLElement | null;
-        if (event.shiftKey) {
-          if (!active || active === first || !drawerRef.current.contains(active)) {
-            event.preventDefault();
-            last.focus();
-          }
-        } else if (!active || active === last || !drawerRef.current.contains(active)) {
-          event.preventDefault();
-          first.focus();
-        }
+        trapFocusInContainer(event, drawerRef.current);
       }
     };
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => document.removeEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [target, isMobile, onClose, isOverlayMode]);
 
-  const targetKey = useMemo(() => {
+  const baseTargetKey = useMemo(() => {
     if (!target) return '';
     const base = serializePeekTarget(target) ?? target.kind;
     if (target.kind === 'schedule') {
@@ -1673,24 +1775,63 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
         target.entry && typeof target.entry === 'object'
           ? String((target.entry as Record<string, unknown>).scheduleItemId ?? (target.entry as Record<string, unknown>).id ?? '')
           : '';
-      return `${base}:${entryId}:${scheduleTick}`;
-    }
-    if (target.kind === 'day') {
-      return `${base}:${scheduleTick}`;
+      return `${base}:${entryId}`;
     }
     return base;
-  }, [target, scheduleTick]);
+  }, [target]);
+
+  const targetKey = useMemo(() => {
+    if (!target) return '';
+    if (target.kind === 'schedule' || target.kind === 'day') {
+      return `${baseTargetKey}:${scheduleTick}`;
+    }
+    return baseTargetKey;
+  }, [target, baseTargetKey, scheduleTick]);
+
+  // Clear the 1-hop Day -> Schedule back stack whenever leaving Schedule peek.
+  useEffect(() => {
+    if (!target || target.kind !== 'schedule') {
+      setBackDayTarget(null);
+    }
+    setRunError(null);
+    setRunningSchedule(false);
+  }, [target]);
+
+  // Move focus cleanly to the drawer header/back button on in-drawer transitions
+  // so focus never drops to document.body when clicked controls unmount.
+  useEffect(() => {
+    if (!target) {
+      pendingTransitionFocusRef.current = false;
+      return;
+    }
+    if (!pendingTransitionFocusRef.current) return;
+    pendingTransitionFocusRef.current = false;
+    queueMicrotask(() => {
+      const focusTarget = backButtonRef.current ?? closeButtonRef.current ?? drawerRef.current;
+      focusTarget?.focus?.();
+    });
+  }, [baseTargetKey, backDayTarget, target]);
+
+  const prevBaseTargetKeyRef = useRef(baseTargetKey);
+  const data = loadedState && loadedState.key === baseTargetKey ? loadedState.data : null;
 
   useEffect(() => {
     setCreatedResult(null);
     if (!target) {
-      setData(null);
+      prevBaseTargetKeyRef.current = '';
+      setLoadedState(null);
       setLoading(false);
       return;
     }
 
+    const isNewTarget = prevBaseTargetKeyRef.current !== baseTargetKey;
+    prevBaseTargetKeyRef.current = baseTargetKey;
+    if (isNewTarget) {
+      setLoadedState(null);
+      setLoading(target.kind !== 'unrecognized');
+    }
+
     let cancelled = false;
-    setLoading(true);
 
     const load = async (): Promise<LoadedPeekData> => {
       switch (target.kind) {
@@ -1845,33 +1986,107 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           };
 
         case 'note': {
-          const [note, noteTags, schedules, sessions] = await Promise.all([
-            storageService.getNote(target.noteId).catch(() => undefined),
-            storageService.getTagsForNote(target.noteId).catch(() => [] as Tag[]),
-            journalSchedule.listForNote(target.noteId).catch(() => [] as ScheduleItem[]),
-            storageService.getSessionsForNote(target.noteId).catch(() => [] as Session[]),
+          const parsedRemote = parseRemoteNoteId(target.noteId);
+          const lookupId = parsedRemote.isRemote ? parsedRemote.uuid : target.noteId;
+          const [localNote, noteTags, schedules, sessions] = await Promise.all([
+            storageService.getNote(lookupId).catch(() => undefined),
+            storageService.getTagsForNote(lookupId).catch(() => [] as Tag[]),
+            journalSchedule.listForNote(lookupId).catch(() => [] as ScheduleItem[]),
+            storageService.getSessionsForNote(lookupId).catch(() => [] as Session[]),
           ]);
+
+          let resolvedNote: Note | null = localNote ?? null;
+          let isIndexedSummary = false;
+          let indexedTitle: string | undefined;
+          let indexedNotice: string | undefined;
+          let indexedEfforts: string[] = [];
+          const extraTags: string[] = [];
+
+          const localRetention = (localNote as (Note & { retention?: string }) | undefined)?.retention;
+          const hasLocalBody = Boolean(localNote?.rawContent?.trim());
+          const needsRemoteOrLazy =
+            parsedRemote.isRemote ||
+            (localNote && localRetention === 'indexed' && !hasLocalBody);
+
+          if (needsRemoteOrLazy && (!localNote || !hasLocalBody)) {
+            const feedId = parsedRemote.isRemote
+              ? parsedRemote.feedId
+              : localNote?.feedSourceId;
+            const locator = parsedRemote.isRemote
+              ? target.noteId
+              : feedId
+                ? `remote:${feedId}:${lookupId}`
+                : lookupId;
+            try {
+              const resolved = await resolveRemoteWorkout(locator, {
+                storage: storageService.storage,
+                cache: false,
+                ...(feedId ? { feedId } : {}),
+              });
+              if (resolved?.note) {
+                resolvedNote = resolved.note;
+              }
+            } catch (err) {
+              if (isOfflineIndexedRecordError(err)) {
+                isIndexedSummary = true;
+                indexedTitle = err.outline.title;
+                indexedNotice =
+                  'Indexed feed preview — open the full note to download the complete workout body.';
+                indexedEfforts = err.outline.efforts ?? [];
+                extraTags.push(...(err.outline.tags ?? []));
+              }
+            }
+
+            if (!resolvedNote?.rawContent?.trim()) {
+              const remoteMeta =
+                lookupRemoteRecord(target.noteId) ?? lookupRemoteRecord(lookupId);
+              if (remoteMeta) {
+                isIndexedSummary = true;
+                indexedTitle = indexedTitle ?? remoteMeta.record.title ?? target.title;
+                indexedNotice =
+                  indexedNotice ??
+                  'Remote feed preview — open the full note to load the complete workout body.';
+                if (indexedEfforts.length === 0 && remoteMeta.record.efforts) {
+                  indexedEfforts = [...remoteMeta.record.efforts];
+                }
+                if (remoteMeta.record.tags) {
+                  extraTags.push(...remoteMeta.record.tags);
+                }
+              } else if (localNote && localRetention === 'indexed') {
+                isIndexedSummary = true;
+                indexedTitle = indexedTitle ?? localNote.title;
+                indexedNotice =
+                  indexedNotice ??
+                  'Indexed feed preview — open the full note to load the complete workout body.';
+              }
+            }
+          }
+
           const mergedTags = new Set<string>();
           for (const t of noteTags) {
             if (t.label && !t.label.startsWith('notebook:') && !t.label.startsWith('notebook/')) {
               mergedTags.add(t.label);
             }
           }
-          for (const t of note?.tags ?? []) {
+          for (const t of [...(resolvedNote?.tags ?? []), ...extraTags]) {
             if (t && !t.startsWith('notebook:') && !t.startsWith('notebook/')) {
               mergedTags.add(t);
             }
           }
-          const preview = extractNotePreview(note?.rawContent ?? '');
+          const preview = extractNotePreview(resolvedNote?.rawContent ?? '');
           return {
             kind: 'note',
             noteId: target.noteId,
-            note: note ?? null,
+            note: resolvedNote,
             tags: [...mergedTags],
             wodBlock: preview.wodBlock,
             excerpt: preview.excerpt,
             schedules,
             sessions,
+            isIndexedSummary,
+            indexedTitle,
+            indexedNotice,
+            indexedEfforts,
           };
         }
 
@@ -1950,16 +2165,18 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
             const sess = await storageService.getSessionById(sessionId).catch(() => undefined);
             const note = sess ? await storageService.getNote(sess.noteId).catch(() => undefined) : undefined;
             if (sess) {
+              const wodBlock = extractEntryWodBlock(note, sess.blockId);
               const synthesized: Entry = {
                 id: sess.noteId,
                 kind: 'note',
-                sourceNotebook: 'journal',
+                sourceNotebook: note?.notebookId ? notebookSlugFromId(note.notebookId) : 'journal',
                 sourceNote: sess.noteId,
                 title: note?.title || 'Ad-hoc Workout',
                 date: sess.sessionDate ?? null,
                 overlayKind: 'logged',
                 adHocSessionId: sess.id,
                 noteSourceRevision: sess.noteSourceRevision,
+                ...(wodBlock ? { wodBlock } : {}),
               };
               return {
                 kind: 'schedule',
@@ -1969,6 +2186,120 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                 noteId: sess.noteId,
                 status: 'logged',
               };
+            }
+          } else if (sid?.startsWith('entry:')) {
+            const entryMatch = /^entry:(\d{4}-\d{2}-\d{2}):(.+)$/.exec(sid);
+            if (entryMatch) {
+              const entryDate = entryMatch[1]!;
+              const entryNoteId = entryMatch[2]!;
+              const [note, overlay] = await Promise.all([
+                storageService.getNote(entryNoteId).catch(() => undefined),
+                journalSchedule.getDayOverlay(entryDate).catch(() => null),
+              ]);
+              const matchedPlanned = overlay?.planned.find((p) => p.item.noteId === entryNoteId);
+              if (matchedPlanned) {
+                const { item, note: plannedNote, pairedSessions: linked } = matchedPlanned;
+                const resolvedNote = plannedNote ?? note;
+                const wodBlock = extractEntryWodBlock(resolvedNote, item.blockId);
+                const nbSlug = item.sourceNotebookId
+                  ? notebookSlugFromId(item.sourceNotebookId)
+                  : resolvedNote?.notebookId
+                    ? notebookSlugFromId(resolvedNote.notebookId)
+                    : 'journal';
+                const synthesized: Entry = {
+                  id: item.noteId,
+                  kind: 'note',
+                  sourceNotebook: nbSlug,
+                  sourceNote: item.noteId,
+                  title: resolvedNote?.title || item.fallbackTitle || 'Scheduled Workout',
+                  date: item.date,
+                  overlayKind: 'planned',
+                  scheduleItemId: item.id,
+                  scheduleSlot: item.slot,
+                  scheduleStatus: item.status,
+                  scheduleNotes: item.notes,
+                  pairedSessions: linked.map((s) => ({
+                    sessionId: s.id,
+                    duration: s.duration,
+                    completed: s.completed,
+                    startTime: s.startTime,
+                  })),
+                  ...(wodBlock ? { wodBlock } : {}),
+                };
+                return {
+                  kind: 'schedule',
+                  resolvedEntry: synthesized,
+                  title: synthesized.title,
+                  date: item.date,
+                  noteId: item.noteId,
+                  status: item.status,
+                  notes: item.notes,
+                };
+              }
+              if (note) {
+                const wodBlock = extractEntryWodBlock(note);
+                const nbSlug = note.notebookId ? notebookSlugFromId(note.notebookId) : 'journal';
+                const synthesized: Entry = {
+                  id: note.id,
+                  kind: 'note',
+                  sourceNotebook: nbSlug,
+                  sourceNote: note.id,
+                  title: note.title || note.id,
+                  date: entryDate,
+                  ...(wodBlock ? { wodBlock } : {}),
+                };
+                return {
+                  kind: 'schedule',
+                  resolvedEntry: synthesized,
+                  title: synthesized.title,
+                  date: entryDate,
+                  noteId: note.id,
+                };
+              }
+            }
+          } else if (sid?.startsWith('note:')) {
+            const entryNoteId = sid.slice('note:'.length).trim();
+            if (entryNoteId) {
+              const [note, schedules] = await Promise.all([
+                storageService.getNote(entryNoteId).catch(() => undefined),
+                journalSchedule.listForNote(entryNoteId).catch(() => [] as ScheduleItem[]),
+              ]);
+              const singleItem = schedules.length === 1 ? schedules[0] : undefined;
+              if (note || singleItem) {
+                const wodBlock = extractEntryWodBlock(note, singleItem?.blockId);
+                const nbSlug = singleItem?.sourceNotebookId
+                  ? notebookSlugFromId(singleItem.sourceNotebookId)
+                  : note?.notebookId
+                    ? notebookSlugFromId(note.notebookId)
+                    : 'journal';
+                const synthesized: Entry = {
+                  id: entryNoteId,
+                  kind: 'note',
+                  sourceNotebook: nbSlug,
+                  sourceNote: entryNoteId,
+                  title: note?.title || singleItem?.fallbackTitle || entryNoteId,
+                  date: singleItem?.date ?? schedules[0]?.date ?? null,
+                  ...(singleItem
+                    ? {
+                        overlayKind: 'planned' as const,
+                        scheduleItemId: singleItem.id,
+                        scheduleSlot: singleItem.slot,
+                        scheduleStatus: singleItem.status,
+                        scheduleNotes: singleItem.notes,
+                      }
+                    : {}),
+                  ...(wodBlock ? { wodBlock } : {}),
+                };
+                return {
+                  kind: 'schedule',
+                  resolvedEntry: synthesized,
+                  title: synthesized.title,
+                  date: synthesized.date ?? undefined,
+                  noteId: entryNoteId,
+                  status: singleItem?.status,
+                  notes: singleItem?.notes,
+                };
+              }
             }
           } else if (sid) {
             const item = await storageService.storage
@@ -1990,6 +2321,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
               const nbSlug = item.sourceNotebookId
                 ? notebookSlugFromId(item.sourceNotebookId)
                 : 'journal';
+              const wodBlock = extractEntryWodBlock(note, item.blockId);
               const synthesized: Entry = {
                 id: item.noteId,
                 kind: 'note',
@@ -2003,6 +2335,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                 scheduleStatus: item.status,
                 scheduleNotes: item.notes,
                 pairedSessions,
+                ...(wodBlock ? { wodBlock } : {}),
               };
               return {
                 kind: 'schedule',
@@ -2103,12 +2436,15 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     void load()
       .then((loaded) => {
         if (!cancelled) {
-          setData(loaded);
+          setLoadedState({ key: baseTargetKey, data: loaded });
           setLoading(false);
         }
       })
       .catch(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoadedState(null);
+          setLoading(false);
+        }
       });
 
     return () => {
@@ -2128,6 +2464,29 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
   let filterNotesHref: string | null = null;
   let KindIcon: React.ComponentType<{ className?: string }> = FileText;
 
+  const isMissingEntity =
+    !loading &&
+    data !== null &&
+    ((data.kind === 'effort' && !data.effort) ||
+      (data.kind === 'equipment' && !data.equipment) ||
+      (data.kind === 'tag' && !data.tag && data.totalNotes === 0) ||
+      (data.kind === 'notebook' && !data.notebook) ||
+      (data.kind === 'note' && !data.note && !data.isIndexedSummary) ||
+      (data.kind === 'session' && !data.session));
+
+  const inlineScheduleEntry =
+    target.kind === 'schedule' &&
+    target.entry &&
+    typeof target.entry === 'object' &&
+    typeof (target.entry as Record<string, unknown>).id === 'string' &&
+    typeof (target.entry as Record<string, unknown>).kind === 'string'
+      ? (target.entry as Entry)
+      : null;
+  const resolvedScheduleEntry =
+    target.kind === 'schedule'
+      ? (data?.kind === 'schedule' ? data.resolvedEntry : null) ?? inlineScheduleEntry
+      : null;
+
   switch (target.kind) {
     case 'effort': {
       const eff = data?.kind === 'effort' ? data.effort : null;
@@ -2136,8 +2495,8 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       kindBadge = discipline ? `Effort · ${discipline}` : 'Effort';
       headingTitle = eff?.label || target.label || effSlug;
       slugSubtitle = effSlug;
-      fullPageHref = effortPath(effSlug);
-      filterNotesHref = buildNotesFilterPath('effort', effSlug);
+      fullPageHref = isMissingEntity ? null : effortPath(effSlug);
+      filterNotesHref = isMissingEntity ? null : buildNotesFilterPath('effort', effSlug);
       KindIcon = Dumbbell;
       break;
     }
@@ -2147,8 +2506,8 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       kindBadge = 'Equipment';
       headingTitle = eq?.label || target.label || eqSlug;
       slugSubtitle = eqSlug;
-      fullPageHref = equipmentPath(eqSlug);
-      filterNotesHref = buildNotesFilterPath('equipment', eqSlug);
+      fullPageHref = isMissingEntity ? null : equipmentPath(eqSlug);
+      filterNotesHref = isMissingEntity ? null : buildNotesFilterPath('equipment', eqSlug);
       KindIcon = Wrench;
       break;
     }
@@ -2162,8 +2521,8 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           : 'tags';
       kindBadge = `Tag · ${category}`;
       headingTitle = `#${tagLabel}`;
-      fullPageHref = tagPath(category, tagLabel);
-      filterNotesHref = buildNotesFilterPath(filterKey, tagLabel);
+      fullPageHref = isMissingEntity ? null : tagPath(category, tagLabel);
+      filterNotesHref = isMissingEntity ? null : buildNotesFilterPath(filterKey, tagLabel);
       KindIcon = Hash;
       break;
     }
@@ -2178,10 +2537,15 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     }
     case 'note': {
       const note = data?.kind === 'note' ? data.note : null;
-      kindBadge = note?.type === 'journal' ? 'Note · Journal' : 'Note';
-      headingTitle = note?.title || target.title || target.noteId;
-      fullPageHref = target.href ?? resolveNoteHref(target.noteId);
-      filterNotesHref = buildNotesFilterPath('text', headingTitle);
+      const noteData = data?.kind === 'note' ? data : null;
+      kindBadge = noteData?.isIndexedSummary
+        ? 'Note · Feed Preview'
+        : note?.type === 'journal'
+          ? 'Note · Journal'
+          : 'Note';
+      headingTitle = note?.title || noteData?.indexedTitle || target.title || target.noteId;
+      fullPageHref = isMissingEntity ? null : (target.href ?? resolveNoteHref(target.noteId));
+      filterNotesHref = isMissingEntity ? null : buildNotesFilterPath('text', headingTitle);
       KindIcon = FileText;
       break;
     }
@@ -2191,8 +2555,8 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       kindBadge = 'Notebook';
       headingTitle = nb?.name || target.title || nbSlug;
       slugSubtitle = nbSlug;
-      fullPageHref = notebookPath(nbSlug);
-      filterNotesHref = buildNotesFilterPath('notebook', nbSlug);
+      fullPageHref = isMissingEntity ? null : notebookPath(nbSlug);
+      filterNotesHref = isMissingEntity ? null : buildNotesFilterPath('notebook', nbSlug);
       KindIcon = BookOpen;
       break;
     }
@@ -2210,15 +2574,19 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       const sched = data?.kind === 'schedule' ? data : null;
       kindBadge = 'Schedule Entry';
       headingTitle =
+        resolvedScheduleEntry?.title ??
         sched?.title ??
         (target.entry && typeof target.entry === 'object' && typeof (target.entry as Record<string, unknown>).title === 'string'
           ? String((target.entry as Record<string, unknown>).title)
           : 'Scheduled Workout');
-      fullPageHref = sched?.noteId
-        ? resolveNoteHref(sched.noteId)
-        : sched?.date
-          ? dayPath(sched.date)
-          : null;
+      fullPageHref = resolvedScheduleEntry
+        ? entryOpenHref(resolvedScheduleEntry)
+        : sched?.noteId
+          ? resolveNoteHref(sched.noteId)
+          : sched?.date
+            ? dayPath(sched.date)
+            : null;
+      fullPageLabel = resolvedScheduleEntry || sched?.noteId ? 'Open note' : 'Open day →';
       filterNotesHref = null;
       KindIcon = Calendar;
       break;
@@ -2228,7 +2596,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
       kindBadge = 'Session Analysis';
       headingTitle = sessData?.note?.title || target.title || 'Workout Session';
       slugSubtitle = sessData?.session?.sessionDate ?? null;
-      fullPageHref = sessionDetailPath(target.sessionId);
+      fullPageHref = isMissingEntity ? null : sessionDetailPath(target.sessionId);
       fullPageLabel = 'Open full analysis ↗';
       filterNotesHref = null;
       KindIcon = Activity;
@@ -2252,19 +2620,39 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
   const peekModeAttr = target.kind === 'day' ? 'day' : target.kind === 'schedule' ? 'entry' : target.kind;
 
   // Device & route-aware hint copy (hidden on coarse/touch pointers).
+  // Never claim page scroll/filters stay active when in modal overlay mode (<1280px).
   const footerHint = isCoarsePointer || isMobile
     ? null
-    : isEditorRoute && !isOverlayMode
-      ? 'Editor scroll & cursor stay active · Press Esc to close'
-      : isOverlayMode
-        ? 'Press Esc or Back to close'
+    : isOverlayMode
+      ? 'Press Esc or Back to close'
+      : isEditorRoute
+        ? 'Editor scroll & cursor stay active · Press Esc to close'
         : 'Page scroll & filters stay active · Press Esc or Back to close';
 
   const dayPlanHandler =
     scheduleCallbacks?.onPlanForDate ??
     (nav ? (dateKey: string) => nav.openCreateJournal({ kind: 'journal', date: dateKey }) : undefined);
 
+  const canGoBackToDay = Boolean(
+    target.kind === 'schedule' &&
+      backDayTarget &&
+      (scheduleCallbacks?.onBackToDay || nav?.openPeek),
+  );
+
+  const handleBackToDay = () => {
+    if (!backDayTarget) return;
+    const prevDay = backDayTarget;
+    setBackDayTarget(null);
+    pendingTransitionFocusRef.current = true;
+    if (scheduleCallbacks?.onBackToDay) {
+      scheduleCallbacks.onBackToDay(prevDay.date);
+    } else if (nav?.openPeek) {
+      nav.openPeek(prevDay);
+    }
+  };
+
   const handleDrillScheduleEntry = (item: ScheduleItem, note?: Note, linked?: Session[]) => {
+    const wodBlock = extractEntryWodBlock(note, item.blockId);
     const synthesized: Entry = {
       id: item.noteId,
       kind: 'note',
@@ -2283,7 +2671,12 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
         completed: s.completed,
         startTime: s.startTime,
       })),
+      ...(wodBlock ? { wodBlock } : {}),
     };
+    if (target.kind === 'day') {
+      setBackDayTarget({ kind: 'day', date: target.date });
+      pendingTransitionFocusRef.current = true;
+    }
     if (scheduleCallbacks?.onSelectEntry) {
       scheduleCallbacks.onSelectEntry(synthesized);
     } else if (nav?.openPeek) {
@@ -2291,9 +2684,48 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
     }
   };
 
+  const canRunScheduleEntry = Boolean(
+    resolvedScheduleEntry &&
+      (scheduleCallbacks?.onRunEntry || (resolvedScheduleEntry.wodBlock && routerNavigate)),
+  );
+
+  const handleRunScheduleEntry = async () => {
+    if (!resolvedScheduleEntry) return;
+    if (scheduleCallbacks?.onRunEntry) {
+      scheduleCallbacks.onRunEntry(resolvedScheduleEntry);
+      handleNavigateAway();
+      return;
+    }
+    if (!routerNavigate) return;
+    setRunningSchedule(true);
+    setRunError(null);
+    try {
+      handleNavigateAway();
+      await startEntryRun(resolvedScheduleEntry, (to) => routerNavigate(to));
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : 'Could not start workout.');
+    } finally {
+      setRunningSchedule(false);
+    }
+  };
+
   const headerContent = (
         <header className="flex items-start justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-3">
           <div className="min-w-0 flex-1">
+            {canGoBackToDay && backDayTarget && (
+              <button
+                ref={backButtonRef}
+                type="button"
+                onClick={handleBackToDay}
+                className={cn(
+                  'mb-1.5 -ml-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer',
+                  TOUCH_TARGET_CLASS,
+                )}
+              >
+                <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Back to {formatDayHeading(backDayTarget.date)}</span>
+              </button>
+            )}
             <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
               <KindIcon className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{kindBadge}</span>
@@ -2314,7 +2746,10 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
             aria-label="Close entity peek drawer"
             title={isCoarsePointer ? 'Close' : 'Close (Esc)'}
             data-testid={closeTestIdOverride ?? TEST_IDS.ENTITY_PEEK_CLOSE}
-            className="inline-flex h-8 w-8 max-lg:min-h-11 max-lg:min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
+            className={cn(
+              'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer',
+              TOUCH_ICON_TARGET_CLASS,
+            )}
           >
             <X className="size-4" aria-hidden="true" />
           </button>
@@ -2324,185 +2759,213 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
 
   const bodyContent = (
         <div className="flex-1 space-y-4 overflow-y-auto px-3.5 py-3.5">
-          {loading && target.kind !== 'unrecognized' && (
-            <div role="status" className="text-xs text-muted-foreground">
-              Loading preview…
-            </div>
+          {loading && !data && target.kind !== 'unrecognized' && !inlineScheduleEntry && (
+            <PeekLoadingSkeleton />
+          )}
+
+          {runError && (
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {runError}
+            </p>
           )}
 
           {/* Effort Preview */}
           {data?.kind === 'effort' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Discipline</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.effort?.baseAttributes?.discipline ?? '—'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">MET</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.effort?.baseAttributes?.met !== undefined
-                      ? data.effort.baseAttributes.met.toFixed(1)
-                      : '—'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Intensity</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.effort?.baseAttributes?.intensityTier ?? '—'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Used in</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-              </div>
-
-              {data.effort?.aliases && data.effort.aliases.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Aliases
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.effort.aliases.map((alias) => (
-                      <span
-                        key={alias}
-                        className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
-                      >
-                        {alias}
-                      </span>
-                    ))}
+            data.effort ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Discipline</span>
+                    <strong className="text-sm font-semibold capitalize text-foreground">
+                      {data.effort.baseAttributes?.discipline ?? '—'}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">MET</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.effort.baseAttributes?.met !== undefined
+                        ? data.effort.baseAttributes.met.toFixed(1)
+                        : '—'}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Intensity</span>
+                    <strong className="text-sm font-semibold capitalize text-foreground">
+                      {data.effort.baseAttributes?.intensityTier ?? '—'}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Used in</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+                    </strong>
                   </div>
                 </div>
-              )}
 
-              {data.overrides.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Scoped Overrides ({data.overrides.length})
-                  </h3>
-                  <div className="flex flex-col gap-1">
-                    {data.overrides.map((ov) => {
-                      const nbSlug = notebookSlugFromId(ov.notebookId);
-                      const overrideHref = `${effortPath(data.slug)}?notebook=${encodeURIComponent(nbSlug)}`;
-                      return (
-                        <SafeLink
-                          key={ov.id}
-                          to={overrideHref}
-                          onClick={handleNavigateAway}
-                          className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 max-lg:min-h-11 text-xs text-foreground transition-colors motion-reduce:transition-none hover:bg-muted"
+                {data.effort.aliases && data.effort.aliases.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Aliases
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.effort.aliases.map((alias) => (
+                        <span
+                          key={alias}
+                          className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
                         >
-                          <span className="truncate font-medium">
-                            {nbSlug} · {ov.label}
-                          </span>
-                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        </SafeLink>
-                      );
-                    })}
+                          {alias}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {data.effort?.body?.trim() && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.effort.body.trim().slice(0, 220)}
-                  {data.effort.body.trim().length > 220 ? '…' : ''}
-                </p>
-              )}
+                {data.overrides.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Scoped Overrides ({data.overrides.length})
+                    </h3>
+                    <div className="flex flex-col gap-1">
+                      {data.overrides.map((ov) => {
+                        const nbSlug = notebookSlugFromId(ov.notebookId);
+                        const overrideHref = `${effortPath(data.slug)}?notebook=${encodeURIComponent(nbSlug)}`;
+                        return (
+                          <SafeLink
+                            key={ov.id}
+                            to={overrideHref}
+                            onClick={handleNavigateAway}
+                            className={cn(
+                              'flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 text-xs text-foreground transition-colors motion-reduce:transition-none hover:bg-muted',
+                              TOUCH_TARGET_CLASS,
+                            )}
+                          >
+                            <span className="truncate font-medium">
+                              {nbSlug} · {ov.label}
+                            </span>
+                            <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          </SafeLink>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-              <RelatedNotesSection
-                heading={`Used in Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={buildNotesFilterPath('effort', data.slug)}
-                onNavigate={handleNavigateAway}
-              />
-            </>
+                {data.effort.body?.trim() && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {data.effort.body.trim().slice(0, 220)}
+                    {data.effort.body.trim().length > 220 ? '…' : ''}
+                  </p>
+                )}
+
+                <RelatedNotesSection
+                  heading={`Used in Notes (${data.totalNotes})`}
+                  notes={data.notes}
+                  totalCount={data.totalNotes}
+                  filterHref={buildNotesFilterPath('effort', data.slug)}
+                  onNavigate={handleNavigateAway}
+                />
+              </>
+            ) : (
+              <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                This effort was not found in your catalog.
+              </p>
+            )
           )}
 
           {/* Equipment Preview */}
           {data?.kind === 'equipment' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Source</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.equipment?.registrySource ?? 'catalog'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Related Notes</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-              </div>
-
-              {data.equipment?.aliases && data.equipment.aliases.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Aliases
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.equipment.aliases.map((alias) => (
-                      <span
-                        key={alias}
-                        className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
-                      >
-                        {alias}
-                      </span>
-                    ))}
+            data.equipment ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Source</span>
+                    <strong className="text-sm font-semibold capitalize text-foreground">
+                      {data.equipment.registrySource ?? 'catalog'}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Related Notes</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+                    </strong>
                   </div>
                 </div>
-              )}
 
-              {data.equipment?.body?.trim() && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.equipment.body.trim().slice(0, 220)}
-                  {data.equipment.body.trim().length > 220 ? '…' : ''}
-                </p>
-              )}
+                {data.equipment.aliases && data.equipment.aliases.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Aliases
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.equipment.aliases.map((alias) => (
+                        <span
+                          key={alias}
+                          className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
+                        >
+                          {alias}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              <RelatedNotesSection
-                heading={`Related Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={buildNotesFilterPath('equipment', data.slug)}
-                onNavigate={handleNavigateAway}
-              />
-            </>
+                {data.equipment.body?.trim() && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {data.equipment.body.trim().slice(0, 220)}
+                    {data.equipment.body.trim().length > 220 ? '…' : ''}
+                  </p>
+                )}
+
+                <RelatedNotesSection
+                  heading={`Related Notes (${data.totalNotes})`}
+                  notes={data.notes}
+                  totalCount={data.totalNotes}
+                  filterHref={buildNotesFilterPath('equipment', data.slug)}
+                  onNavigate={handleNavigateAway}
+                />
+              </>
+            ) : (
+              <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                This equipment item was not found in your catalog.
+              </p>
+            )
           )}
 
           {/* Tag Preview */}
           {data?.kind === 'tag' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Category</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.category}
-                  </strong>
+            data.tag || data.totalNotes > 0 ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Category</span>
+                    <strong className="text-sm font-semibold capitalize text-foreground">
+                      {data.category}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Tagged Notes</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+                    </strong>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Tagged Notes</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
-                </div>
-              </div>
 
-              <RelatedNotesSection
-                heading={`Top Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={filterNotesHref ?? ROUTE_PATTERNS.notes}
-                onNavigate={handleNavigateAway}
-              />
-            </>
+                <RelatedNotesSection
+                  heading={`Top Notes (${data.totalNotes})`}
+                  notes={data.notes}
+                  totalCount={data.totalNotes}
+                  filterHref={filterNotesHref ?? ROUTE_PATTERNS.notes}
+                  onNavigate={handleNavigateAway}
+                />
+              </>
+            ) : (
+              <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                This tag was not found in your catalog.
+              </p>
+            )
           )}
 
           {/* Unrecognized Term Inline Quick-Create */}
@@ -2531,103 +2994,133 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
 
           {/* Note Preview */}
           {data?.kind === 'note' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Scheduled</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.schedules.length} {data.schedules.length === 1 ? 'day' : 'days'}
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Sessions</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.sessions.length} logged
-                  </strong>
-                </div>
-              </div>
-
-              {data.tags.length > 0 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Tags
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.tags.map((tagLabel) => (
-                      <span
-                        key={tagLabel}
-                        className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary"
-                      >
-                        #{tagLabel}
-                      </span>
-                    ))}
+            data.note || data.isIndexedSummary ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Scheduled</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.schedules.length} {data.schedules.length === 1 ? 'day' : 'days'}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Sessions</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.sessions.length} logged
+                    </strong>
                   </div>
                 </div>
-              )}
 
-              {data.wodBlock && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Workout Preview
-                  </h3>
-                  <WodBlockCard
-                    dialect="time"
-                    content={data.wodBlock}
-                    size="compact"
-                    maxLines={8}
-                  />
-                </div>
-              )}
+                {data.tags.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Tags
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.tags.map((tagLabel) => (
+                        <span
+                          key={tagLabel}
+                          className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary"
+                        >
+                          #{tagLabel}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              {data.excerpt && (
-                <div className="space-y-1">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Excerpt
-                  </h3>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{data.excerpt}</p>
-                </div>
-              )}
+                {data.indexedEfforts && data.indexedEfforts.length > 0 && !data.wodBlock && (
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Efforts
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.indexedEfforts.map((eff) => (
+                        <span
+                          key={eff}
+                          className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
+                        >
+                          {eff}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              {!data.note && !loading && (
-                <p className="text-xs text-muted-foreground">
-                  This note was not found in local storage.
-                </p>
-              )}
-            </>
+                {data.wodBlock && (
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Workout Preview
+                    </h3>
+                    <WodBlockCard
+                      dialect="time"
+                      content={data.wodBlock}
+                      size="compact"
+                      maxLines={8}
+                    />
+                  </div>
+                )}
+
+                {data.excerpt && (
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Excerpt
+                    </h3>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{data.excerpt}</p>
+                  </div>
+                )}
+
+                {data.indexedNotice && !data.wodBlock && !data.excerpt && (
+                  <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                    {data.indexedNotice}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                This note was not found in local storage.
+              </p>
+            )
           )}
 
           {/* Notebook Preview */}
           {data?.kind === 'notebook' && (
-            <>
-              <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Notes</span>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                    {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
-                  </strong>
+            data.notebook ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5 border-b border-border pb-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Notes</span>
+                    <strong className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {data.totalNotes} {data.totalNotes === 1 ? 'note' : 'notes'}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Origin</span>
+                    <strong className="text-sm font-semibold capitalize text-foreground">
+                      {data.notebook.origin ?? 'notebook'}
+                    </strong>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-xs text-muted-foreground">Origin</span>
-                  <strong className="text-sm font-semibold capitalize text-foreground">
-                    {data.notebook?.origin ?? 'notebook'}
-                  </strong>
-                </div>
-              </div>
 
-              {data.notebook?.description && (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {data.notebook.description}
-                </p>
-              )}
+                {data.notebook.description && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {data.notebook.description}
+                  </p>
+                )}
 
-              <RelatedNotesSection
-                heading={`Recent Notes (${data.totalNotes})`}
-                notes={data.notes}
-                totalCount={data.totalNotes}
-                filterHref={buildNotesFilterPath('notebook', data.slug)}
-                onNavigate={handleNavigateAway}
-              />
-            </>
+                <RelatedNotesSection
+                  heading={`Recent Notes (${data.totalNotes})`}
+                  notes={data.notes}
+                  totalCount={data.totalNotes}
+                  filterHref={buildNotesFilterPath('notebook', data.slug)}
+                  onNavigate={handleNavigateAway}
+                />
+              </>
+            ) : (
+              <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                This notebook was not found in local storage.
+              </p>
+            )
           )}
 
           {/* Day Summary Preview (consolidated from SchedulePeekDrawer) */}
@@ -2684,17 +3177,27 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleDrillScheduleEntry(item, note, linked)}
-                                      className="min-w-0 flex-1 truncate text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+                                      className={cn(
+                                        'inline-flex min-w-0 flex-1 items-center truncate text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer',
+                                        TOUCH_TARGET_CLASS,
+                                      )}
                                     >
-                                      {note?.title || item.fallbackTitle || 'Untitled Workout'}
+                                      <span className="truncate">
+                                        {note?.title || item.fallbackTitle || 'Untitled Workout'}
+                                      </span>
                                     </button>
                                   ) : (
                                     <SafeLink
                                       to={notePath(item.noteId)}
                                       onClick={handleNavigateAway}
-                                      className="min-w-0 flex-1 truncate font-semibold text-foreground hover:underline"
+                                      className={cn(
+                                        'inline-flex min-w-0 flex-1 items-center truncate font-semibold text-foreground hover:underline',
+                                        TOUCH_TARGET_CLASS,
+                                      )}
                                     >
-                                      {note?.title || item.fallbackTitle || 'Untitled Workout'}
+                                      <span className="truncate">
+                                        {note?.title || item.fallbackTitle || 'Untitled Workout'}
+                                      </span>
                                     </SafeLink>
                                   )}
                                   <span
@@ -2738,23 +3241,17 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                               key={sess.id}
                               className="flex items-center justify-between gap-2 rounded-md border border-success/30 bg-success/10 px-3 py-2 text-xs"
                             >
-                              {nav?.openPeek ? (
-                                <button
-                                  type="button"
-                                  onClick={() => nav.openPeek?.({ kind: 'session', sessionId: sess.id, title: note?.title })}
-                                  className="min-w-0 flex-1 truncate text-left font-semibold text-foreground hover:underline cursor-pointer"
-                                >
-                                  {note?.title || 'Logged Session'}
-                                </button>
-                              ) : (
-                                <SafeLink
-                                  to={sessionDetailPath(sess.id)}
-                                  onClick={handleNavigateAway}
-                                  className="min-w-0 flex-1 truncate font-semibold text-foreground hover:underline"
-                                >
-                                  {note?.title || 'Logged Session'}
-                                </SafeLink>
-                              )}
+                              <SafeLink
+                                to={sessionDetailPath(sess.id)}
+                                onClick={handleNavigateAway}
+                                className={cn(
+                                  'inline-flex min-w-0 flex-1 items-center gap-1 font-semibold text-foreground hover:underline',
+                                  TOUCH_TARGET_CLASS,
+                                )}
+                              >
+                                <span className="truncate">{note?.title || 'Logged Session'}</span>
+                                <ArrowUpRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                              </SafeLink>
                               {typeof sess.duration === 'number' && sess.duration > 0 && (
                                 <span className="shrink-0 font-mono text-xs tabular-nums text-success">
                                   {formatDurationMMSS(sess.duration)}
@@ -2768,23 +3265,17 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                               className="flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs"
                             >
                               <div className="min-w-0 flex-1">
-                                {nav?.openPeek ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => nav.openPeek?.({ kind: 'session', sessionId: sess.id, title: note?.title })}
-                                    className="block w-full truncate text-left font-semibold text-foreground hover:underline cursor-pointer"
-                                  >
-                                    {note?.title || 'Ad-hoc Workout'}
-                                  </button>
-                                ) : (
-                                  <SafeLink
-                                    to={sessionDetailPath(sess.id)}
-                                    onClick={handleNavigateAway}
-                                    className="block truncate font-semibold text-foreground hover:underline"
-                                  >
-                                    {note?.title || 'Ad-hoc Workout'}
-                                  </SafeLink>
-                                )}
+                                <SafeLink
+                                  to={sessionDetailPath(sess.id)}
+                                  onClick={handleNavigateAway}
+                                  className={cn(
+                                    'inline-flex w-full items-center gap-1 font-semibold text-foreground hover:underline',
+                                    TOUCH_TARGET_CLASS,
+                                  )}
+                                >
+                                  <span className="truncate">{note?.title || 'Ad-hoc Workout'}</span>
+                                  <ArrowUpRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                </SafeLink>
                                 <span className="text-xs text-muted-foreground">Ad-hoc log</span>
                               </div>
                               {typeof sess.duration === 'number' && sess.duration > 0 && (
@@ -2809,8 +3300,15 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                               {scheduleCallbacks?.onSelectEntry ? (
                                 <button
                                   type="button"
-                                  onClick={() => scheduleCallbacks.onSelectEntry?.(item)}
-                                  className="flex w-full items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted/60 max-lg:min-h-11 cursor-pointer"
+                                  onClick={() => {
+                                    setBackDayTarget({ kind: 'day', date: data.date });
+                                    pendingTransitionFocusRef.current = true;
+                                    scheduleCallbacks.onSelectEntry?.(item);
+                                  }}
+                                  className={cn(
+                                    'flex w-full items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted/60 cursor-pointer',
+                                    TOUCH_TARGET_CLASS,
+                                  )}
                                 >
                                   <span className="min-w-0 flex-1 truncate">
                                     {item.title || 'Untitled Workout'}
@@ -2823,7 +3321,10 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                                 <SafeLink
                                   to={entryOpenHref(item)}
                                   onClick={handleNavigateAway}
-                                  className="flex w-full items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted/60"
+                                  className={cn(
+                                    'flex w-full items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted/60',
+                                    TOUCH_TARGET_CLASS,
+                                  )}
                                 >
                                   <span className="min-w-0 flex-1 truncate">
                                     {item.title || 'Untitled Workout'}
@@ -2844,28 +3345,13 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
 
           {/* Schedule Entry Inspector (consolidated from SchedulePeekDrawer) */}
           {target.kind === 'schedule' && (() => {
-            const inlineEntry =
-              target.entry &&
-              typeof target.entry === 'object' &&
-              typeof (target.entry as Record<string, unknown>).id === 'string' &&
-              typeof (target.entry as Record<string, unknown>).kind === 'string'
-                ? (target.entry as Entry)
-                : null;
-            const resolvedScheduleEntry =
-              (data?.kind === 'schedule' ? data.resolvedEntry : null) ?? inlineEntry;
             if (resolvedScheduleEntry) {
               return (
                 <ScheduleEntryEditorBody
                   entry={resolvedScheduleEntry}
                   onClose={onClose}
                   onNavigateAway={handleNavigateAway}
-                  onRunEntry={scheduleCallbacks?.onRunEntry}
                   onMutated={scheduleCallbacks?.onMutated}
-                  onPeekSession={
-                    nav?.openPeek
-                      ? (sessionId) => nav.openPeek?.({ kind: 'session', sessionId })
-                      : undefined
-                  }
                 />
               );
             }
@@ -2884,7 +3370,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                     </p>
                   )}
                   {!data.date && !data.notes && !loading && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
                       This scheduled item could not be found in local storage.
                     </p>
                   )}
@@ -2991,7 +3477,10 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                       <SafeLink
                         to={resolveNoteHref(data.note.id)}
                         onClick={handleNavigateAway}
-                        className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted"
+                        className={cn(
+                          'flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted',
+                          TOUCH_TARGET_CLASS,
+                        )}
                       >
                         <span className="truncate">{data.note.title || data.note.id}</span>
                         <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -3001,7 +3490,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                 </>
               ) : (
                 !loading && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
                     This workout session was not found in local storage.
                   </p>
                 )
@@ -3059,6 +3548,16 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
 
   );
 
+  // Enforce at most ONE `bg-primary` CTA per drawer state across all peek kinds.
+  const hasSeparatePrimaryButton =
+    (target.kind === 'day' && Boolean(dayPlanHandler)) ||
+    (target.kind === 'schedule' && canRunScheduleEntry);
+
+  const scheduleDayHref =
+    target.kind === 'schedule' && resolvedScheduleEntry?.date
+      ? dayPath(resolvedScheduleEntry.date)
+      : null;
+
   const footerContent = (
         <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-3.5 py-2.5">
           {target.kind === 'day' && dayPlanHandler && (
@@ -3070,10 +3569,22 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
                 dayPlanHandler(target.date);
               }}
               data-testid={TEST_IDS.SCHEDULE_PEEK_PLAN_FOR_DATE}
-              className="w-full justify-center gap-1.5 max-lg:min-h-11"
+              className={cn('w-full justify-center gap-1.5', TOUCH_TARGET_CLASS)}
             >
               <Plus className="size-4" aria-hidden="true" />
               <span>Plan for date</span>
+            </Button>
+          )}
+          {target.kind === 'schedule' && canRunScheduleEntry && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={runningSchedule}
+              onClick={() => void handleRunScheduleEntry()}
+              className={cn('w-full justify-center gap-1.5', TOUCH_TARGET_CLASS)}
+            >
+              <Play className="size-3.5" aria-hidden="true" />
+              <span>Run workout now</span>
             </Button>
           )}
           {fullPageHref && (
@@ -3081,9 +3592,28 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
               to={fullPageHref}
               onClick={handleNavigateAway}
               testId={target.kind === 'day' ? TEST_IDS.SCHEDULE_PEEK_OPEN_DAY : TEST_IDS.ENTITY_PEEK_OPEN_FULL}
-              className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-primary px-3 py-1.5 max-lg:min-h-11 text-xs font-semibold text-primary-foreground transition-opacity motion-reduce:transition-none hover:opacity-90 whitespace-nowrap"
+              className={cn(
+                'inline-flex flex-1 items-center justify-center gap-1 rounded-md px-3 py-1.5 text-xs whitespace-nowrap',
+                TOUCH_TARGET_CLASS,
+                hasSeparatePrimaryButton
+                  ? 'border border-border bg-background font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted'
+                  : 'bg-primary font-semibold text-primary-foreground transition-opacity motion-reduce:transition-none hover:opacity-90',
+              )}
             >
               <span>{fullPageLabel}</span>
+            </SafeLink>
+          )}
+          {scheduleDayHref && scheduleDayHref !== fullPageHref && (
+            <SafeLink
+              to={scheduleDayHref}
+              onClick={handleNavigateAway}
+              className={cn(
+                'inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted whitespace-nowrap',
+                TOUCH_TARGET_CLASS,
+              )}
+            >
+              <span>Open day</span>
+              <ArrowUpRight className="size-3" aria-hidden="true" />
             </SafeLink>
           )}
           {filterNotesHref && (
@@ -3091,7 +3621,10 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
               to={filterNotesHref}
               onClick={handleNavigateAway}
               testId={TEST_IDS.ENTITY_PEEK_FILTER_NOTES}
-              className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted whitespace-nowrap"
+              className={cn(
+                'inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:bg-muted whitespace-nowrap',
+                TOUCH_TARGET_CLASS,
+              )}
             >
               <Filter className="size-3" aria-hidden="true" />
               <span>Filter in Notes →</span>
@@ -3101,7 +3634,10 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground cursor-pointer whitespace-nowrap"
+              className={cn(
+                'inline-flex items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground cursor-pointer whitespace-nowrap',
+                TOUCH_TARGET_CLASS,
+              )}
             >
               {isCoarsePointer ? 'Close' : 'Close (Esc)'}
             </button>
@@ -3139,7 +3675,7 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           data-testid={backdropTestIdOverride ?? TEST_IDS.ENTITY_PEEK_BACKDROP}
           onClick={onClose}
           className={cn(
-            'fixed inset-0 z-[29] bg-foreground/25 dark:bg-background/60 cursor-default',
+            'fixed inset-0 z-[34] bg-foreground/25 dark:bg-background/60 cursor-default',
             layout === 'docked-right' && 'xl:hidden',
           )}
         />
@@ -3162,8 +3698,8 @@ export const EntityPeekDrawer: React.FC<EntityPeekDrawerProps> = ({
           isSlotLayout
             ? 'h-full w-full'
             : layout === 'docked-right'
-              ? 'fixed right-0 bottom-0 z-30 w-[340px] max-w-[92vw] max-xl:top-[var(--peek-sticky-top)] max-xl:shadow-xl xl:top-0 xl:shadow-none'
-              : 'fixed right-0 top-0 bottom-0 z-30 w-[340px] max-w-[92vw] shadow-2xl',
+              ? 'fixed right-0 bottom-0 z-[35] w-[340px] max-w-[92vw] max-xl:top-[var(--peek-sticky-top)] max-xl:shadow-2xl xl:top-0 xl:shadow-none'
+              : 'fixed right-0 top-0 bottom-0 z-[35] w-[340px] max-w-[92vw] shadow-2xl',
         )}
       >
         {headerContent}
@@ -3180,7 +3716,7 @@ const RelatedNotesSection: React.FC<{
   totalCount: number;
   filterHref: string;
   replace?: boolean;
-  onNavigate: () => void;
+  onNavigate: (e?: React.MouseEvent) => void;
 }> = ({ heading, notes, totalCount, filterHref, replace, onNavigate }) => {
   return (
     <div className="space-y-1.5">
@@ -3197,7 +3733,10 @@ const RelatedNotesSection: React.FC<{
               to={item.href}
               replace={replace}
               onClick={onNavigate}
-              className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground no-underline transition-colors motion-reduce:transition-none hover:bg-muted"
+              className={cn(
+                'flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/25 px-2.5 py-1.5 text-xs font-medium text-foreground no-underline transition-colors motion-reduce:transition-none hover:bg-muted',
+                TOUCH_TARGET_CLASS,
+              )}
             >
               <span className="truncate">{item.title}</span>
               <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -3211,7 +3750,10 @@ const RelatedNotesSection: React.FC<{
           replace={replace}
           onClick={onNavigate}
           testId={TEST_IDS.ENTITY_PEEK_VIEW_ALL_NOTES}
-          className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary hover:underline max-lg:min-h-11"
+          className={cn(
+            'inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary hover:underline',
+            TOUCH_TARGET_CLASS,
+          )}
         >
           <span>View all {totalCount} in Notes →</span>
         </SafeLink>

@@ -42,10 +42,13 @@ Object.defineProperty(window.Range.prototype, 'getBoundingClientRect', {
 
 const originalMatchMedia = window.matchMedia;
 
-function mockViewport(opts: { is2xl?: boolean; isMobile?: boolean }) {
+function mockViewport(opts: { is2xl?: boolean; isXl?: boolean; isMobile?: boolean }) {
+  const xl = opts.isXl ?? Boolean(opts.is2xl);
   window.matchMedia = ((query: string) => ({
     matches:
       (Boolean(opts.is2xl) && query.includes('1520px')) ||
+      (xl && query.includes('1280px')) ||
+      (!xl && query.includes('1279px')) ||
       (Boolean(opts.isMobile) && query.includes('1023px')),
     media: query,
     onchange: null,
@@ -175,10 +178,11 @@ describe('Wave 2 Cross-Slice Integration (Shell + EntityPeek + Inspector + WebMC
     // 1. L3 inline rail renders Connections with Back Squat (and L2 stays steady)
     const l3Rail = await screen.findByTestId(TEST_IDS.L3_INLINE_RAIL);
     const connections = await within(l3Rail).findByTestId(TEST_IDS.L3_CONNECTIONS);
-    const effortBtn = await within(connections).findByRole('button', { name: 'Back Squat' });
+    const effortLink = await within(connections).findByRole('link', { name: 'Back Squat' });
+    expect(effortLink.getAttribute('href')).toBe('/effort/back-squat');
 
     // 2. Clicking the L3 connection opens EntityPeekDrawer inside SidebarLayout.peekSlot
-    fireEvent.click(effortBtn);
+    fireEvent.click(effortLink);
 
     const slot = await screen.findByTestId(TEST_IDS.PEEK_DRAWER_SLOT);
     const peekDrawer = within(slot).getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);

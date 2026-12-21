@@ -8,9 +8,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryState } from 'nuqs'
-import { ListFilter } from 'lucide-react'
+import { Eye, ListFilter } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PlayIcon, StopIcon, ArrowTopRightOnSquareIcon, PencilSquareIcon } from '@heroicons/react/20/solid'
 
@@ -18,6 +18,13 @@ import { searchEntries } from '../lib/entrySearch'
 import { useNav } from './NavContext'
 import { useCloseNavigationDrawer } from './NavigationDrawerContext'
 import type { MenuEntry, MenuLink, MenuSection, MenuSpec, MenuWql } from './menuModel'
+
+declare module './menuModel' {
+  interface MenuLink {
+    /** When true, visually signifies that unmodified click previews this item in the Entity Peek side panel. */
+    isPeek?: boolean
+  }
+}
 
 // ── WQL resolution ───────────────────────────────────────────────────────────
 
@@ -103,13 +110,17 @@ export function useActiveSectionId(): string {
 function MenuRow({
   entry,
   active,
+  hasInterceptHandler,
   onActivate,
+  onCloseDrawer,
   onRunAction,
   onFilter,
 }: {
   entry: MenuLink
   active: boolean
+  hasInterceptHandler: boolean
   onActivate: (entry: MenuLink) => void
+  onCloseDrawer: () => void
   onRunAction: (entry: MenuLink) => void
   onFilter: (to: string) => void
 }) {
@@ -125,42 +136,82 @@ function MenuRow({
           ? 'Edit note'
           : 'Start workout'
 
-  const primaryButton = (
-    <button
-      type="button"
-      onClick={() => onActivate(entry)}
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 max-lg:min-h-11 text-left transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
-        !run && !filterTo && 'w-full',
-        entry.muted ? 'text-xs' : 'text-[13px]',
-        active
-          ? 'bg-primary/10 font-semibold text-primary'
-          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-      )}
-    >
+  const rowClassName = cn(
+    'group/row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 max-lg:min-h-11 text-left transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
+    !run && !filterTo && 'w-full',
+    entry.muted ? 'text-xs' : 'text-[13px]',
+    active
+      ? 'bg-primary/10 font-semibold text-primary'
+      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+  )
+
+  const rowInner = (
+    <>
       {entry.icon && <entry.icon aria-hidden="true" className="size-4 shrink-0" />}
       {entry.timestamp && (
         <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
           {entry.timestamp}
         </span>
       )}
-      <span className="min-w-0 flex-1 line-clamp-2 break-words" title={entry.label}>{entry.label}</span>
+      <span
+        className="min-w-0 flex-1 line-clamp-2 break-words"
+        title={entry.isPeek ? undefined : entry.label}
+      >
+        {entry.label}
+      </span>
       {entry.badge && (
         <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
           {entry.badge}
         </span>
       )}
+      {entry.isPeek && (
+        <Eye
+          aria-hidden="true"
+          className="size-3 shrink-0 text-muted-foreground/70 transition-colors motion-reduce:transition-none group-hover/row:text-primary"
+        />
+      )}
+    </>
+  )
+
+  const primaryControl = entry.to ? (
+    <Link
+      to={entry.to}
+      aria-current={active ? 'page' : undefined}
+      title={entry.isPeek ? 'Preview in side panel' : undefined}
+      onClick={(e) => {
+        const isUnmodifiedLeftClick =
+          !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0
+        if (!isUnmodifiedLeftClick) return
+        if (hasInterceptHandler) {
+          e.preventDefault()
+          onActivate(entry)
+          return
+        }
+        onCloseDrawer()
+      }}
+      className={rowClassName}
+    >
+      {rowInner}
+    </Link>
+  ) : (
+    <button
+      type="button"
+      onClick={() => onActivate(entry)}
+      aria-current={active ? 'page' : undefined}
+      title={entry.isPeek ? 'Preview in side panel' : undefined}
+      className={rowClassName}
+    >
+      {rowInner}
     </button>
   )
 
   if (!run && !filterTo) {
-    return primaryButton
+    return primaryControl
   }
 
   return (
     <div className="group flex w-full items-center gap-0.5">
-      {primaryButton}
+      {primaryControl}
       {filterTo && (
         <button
           type="button"
@@ -270,7 +321,9 @@ export function MenuList({
               (activeId != null && entry.sectionId === activeId) ||
               (entry.to != null && (entry.to === currentHref || entry.to === location.pathname))
             }
+            hasInterceptHandler={Boolean(onSection || entry.onSelect || onSelect)}
             onActivate={activate}
+            onCloseDrawer={closeDrawer}
             onRunAction={runAction}
             onFilter={activateFilter}
           />

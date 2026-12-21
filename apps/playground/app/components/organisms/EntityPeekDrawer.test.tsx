@@ -20,8 +20,12 @@ import { notebookService } from '@/services/NotebookService';
 import { TEST_IDS } from '@/lib/testIds';
 import { renderWithPlaygroundHost, setupPlaygroundTestHost, type PlaygroundHostHandle } from '@/testing/host';
 import { exportPlaygroundUiToolsManifest, uiPeekEntitySchema } from '../../agent/uiToolSpecs';
+import { NavProvider, useNav } from '../../nav/NavContext';
 import { journalSchedule } from '../../services/journalSchedule';
 import { EntityPeekDrawer, type EntityPeekTarget } from './EntityPeekDrawer';
+import { MobileDetentSheet } from './MobileDetentSheet';
+import { WhiteboardInspectorDrawer } from '@/components/organisms/editor/whiteboard-inspector/WhiteboardInspectorDrawer';
+import * as feedCatalog from '@/services/feed/feedCatalog';
 
 const zeroRect = {
   x: 0,
@@ -749,7 +753,14 @@ describe('EntityPeekDrawer', () => {
           target={{ kind: 'effort', slug: 'back-squat' }}
           onClose={vi.fn()}
         />,
-        { route: '/note/test-note' },
+        {
+          route: '/note/test-note',
+          world: {
+            propertyNotes: [
+              { kind: 'effort', slug: 'back-squat', label: 'Back Squat' },
+            ],
+          },
+        },
       );
       expect(screen.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).getAttribute('href')).toBe('/effort/back-squat');
     } finally {
@@ -1019,5 +1030,470 @@ describe('EntityPeekDrawer', () => {
       expect(drawer.textContent).toContain('Keep steady cadence.');
     });
     expect(getAllNotesSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not hijack Escape when a foreground modal, top-layer dialog, or native select is active above Peek', async () => {
+    const onClose = vi.fn();
+    render(
+      <EntityPeekDrawer
+        target={{ kind: 'effort', slug: 'back-squat' }}
+        onClose={onClose}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER).textContent).toContain('Back Squat');
+    });
+
+    // 1. Foreground Radix/ui-sdk dialog (e.g. PaletteShell z-[200])
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(0);
+    modal.remove();
+
+    // 2. Native top-layer <dialog open>
+    const nativeDialog = document.createElement('dialog');
+    nativeDialog.setAttribute('open', '');
+    document.body.appendChild(nativeDialog);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(0);
+    nativeDialog.remove();
+
+    // 3. Native <select> owns Escape first
+    const select = document.createElement('select');
+    document.body.appendChild(select);
+    fireEvent.keyDown(select, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(0);
+    select.remove();
+
+    // 4. Once no foreground modal is open, Escape dismisses Peek cleanly
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears stale prior entity content immediately on target change, shows skeleton, and hides broken Open full page on missing entities', async () => {
+    const { rerender } = render(
+      <EntityPeekDrawer
+        target={{ kind: 'effort', slug: 'back-squat' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Back Squat');
+      expect(drawer.textContent).toContain('7.5');
+    });
+
+    // Switch to a missing effort: stale Back Squat MET 7.5 must clear immediately
+    rerender(
+      <EntityPeekDrawer
+        target={{ kind: 'effort', slug: 'does-not-exist-effort' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(drawer.textContent).not.toContain('7.5');
+
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('This effort was not found in your catalog.');
+    });
+    expect(screen.queryByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL)).toBeNull();
+
+    // Missing equipment
+    rerender(<EntityPeekDrawer target={{ kind: 'equipment', slug: 'missing-eq' }} onClose={vi.fn()} />);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('This equipment item was not found in your catalog.');
+    });
+    expect(screen.queryByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL)).toBeNull();
+
+    // Missing tag
+    rerender(<EntityPeekDrawer target={{ kind: 'tag', label: 'missing-tag' }} onClose={vi.fn()} />);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('This tag was not found in your catalog.');
+    });
+    expect(screen.queryByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL)).toBeNull();
+
+    // Missing notebook
+    rerender(<EntityPeekDrawer target={{ kind: 'notebook', slug: 'missing-nb' }} onClose={vi.fn()} />);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('This notebook was not found in local storage.');
+    });
+    expect(screen.queryByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL)).toBeNull();
+  });
+
+  it('preserves peek state on Cmd/Ctrl/Shift/middle-click on SafeLink', async () => {
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/notes?peek=effort:back-squat']}>
+        <EntityPeekDrawer
+          target={{ kind: 'effort', slug: 'back-squat' }}
+          onClose={onClose}
+        />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER).textContent).toContain('Back Squat');
+    });
+
+    const openFull = screen.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL);
+    fireEvent.click(openFull, { metaKey: true });
+    fireEvent.click(openFull, { ctrlKey: true });
+    fireEvent.click(openFull, { shiftKey: true });
+    fireEvent.click(openFull, { button: 1 });
+    expect(onClose).toHaveBeenCalledTimes(0);
+
+    fireEvent.click(openFull, { button: 0 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('hydrates remote:<feedId>:<uuid> and retention="indexed" notes cleanly without not-found error', async () => {
+    const resolveSpy = vi.spyOn(feedCatalog, 'resolveRemoteWorkout').mockResolvedValueOnce({
+      note: {
+        id: 'uuid-remote-1',
+        title: 'Remote Hero WOD',
+        rawContent: '# Remote Hero WOD\n\n```time\n20:00 AMRAP\n10 Pull-up\n```\n',
+        sourceRevision: 1,
+        blocks: {},
+        createdAt: 1_700_000_000_000,
+        tags: ['hero'],
+      },
+      seedRow: {} as never,
+      row: {} as never,
+      feedId: 'daily-feed',
+      canonicalNoteId: 'uuid-remote-1',
+      fromCache: false,
+    });
+
+    const { rerender } = render(
+      <EntityPeekDrawer
+        target={{ kind: 'note', noteId: 'remote:daily-feed:uuid-remote-1', title: 'Remote Hero WOD' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Remote Hero WOD');
+      expect(drawer.textContent).toContain('20:00 AMRAP');
+      expect(drawer.textContent).toContain('#hero');
+    });
+    expect(drawer.textContent).not.toContain('not found in local storage');
+    expect(resolveSpy).toHaveBeenCalled();
+
+    // Indexed lazy-body note when offline falls back to clean indexed preview notice
+    await storageService.storage.readwrite('notes').put({
+      id: 'indexed-stub-1',
+      title: 'Indexed Bench Press',
+      rawContent: '',
+      sourceRevision: 1,
+      blocks: {},
+      createdAt: 1_700_000_000_000,
+      tags: ['bench'],
+      retention: 'indexed',
+      feedOrigin: 'feed',
+      seedOrigin: 'seed',
+      feedSourceId: 'community',
+    } as never);
+    vi.spyOn(feedCatalog, 'resolveRemoteWorkout').mockResolvedValueOnce(undefined);
+
+    rerender(
+      <EntityPeekDrawer
+        target={{ kind: 'note', noteId: 'indexed-stub-1' }}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Indexed Bench Press');
+      expect(drawer.textContent).toContain('Indexed feed preview');
+    });
+    expect(drawer.textContent).not.toContain('not found in local storage');
+  });
+
+  it('hydrates reloaded schedule:entry:<date>:<noteId>, schedule:note:<noteId>, and preserves wodBlock on schedule:adhoc:<sessionId>', async () => {
+    const saved = await storageService.saveNoteSource({
+      noteId: 'note-reload-1',
+      rawContent: '# Reloadable Cindy\n\n```time\n20:00 AMRAP\n5 Pull-up\n```\n',
+      expectedSourceRevision: 0,
+      metadata: { title: 'Reloadable Cindy', type: 'note' },
+    });
+    const wodBlock = Object.values(saved.blocks).find((b) => b.kind === 'wod')!;
+    await storageService.saveSession({
+      id: 'sess-adhoc-reload',
+      noteId: 'note-reload-1',
+      blockId: wodBlock.id,
+      blockVersion: wodBlock.version,
+      sessionDate: '2026-12-10',
+      startTime: 1_700_000_000_000,
+      endTime: 1_700_000_600_000,
+      duration: 600_000,
+      completed: true,
+      createdAt: 1_700_000_600_000,
+      status: 'completed',
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/journal?peek=schedule:adhoc:sess-adhoc-reload']}>
+        <EntityPeekDrawer
+          target={{ kind: 'schedule', scheduleId: 'adhoc:sess-adhoc-reload' }}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Reloadable Cindy');
+      expect(screen.getByRole('button', { name: /Run workout now/i })).toBeDefined();
+    });
+
+    // Dated entry reload: schedule:entry:<date>:<noteId>
+    rerender(
+      <MemoryRouter initialEntries={['/journal?peek=schedule:entry:2026-12-10:note-reload-1']}>
+        <EntityPeekDrawer
+          target={{ kind: 'schedule', scheduleId: 'entry:2026-12-10:note-reload-1' }}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Reloadable Cindy');
+      expect(drawer.textContent).toContain('2026-12-10');
+      expect(screen.getByRole('button', { name: /Run workout now/i })).toBeDefined();
+    });
+
+    // Note-keyed reload: schedule:note:<noteId>
+    rerender(
+      <MemoryRouter initialEntries={['/journal?peek=schedule:note:note-reload-1']}>
+        <EntityPeekDrawer
+          target={{ kind: 'schedule', scheduleId: 'note:note-reload-1' }}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Reloadable Cindy');
+      expect(screen.getByRole('button', { name: /Run workout now/i })).toBeDefined();
+    });
+  });
+
+  it('distills ScheduleEntryEditorBody behind Manage schedule, protects Unschedule with 2-step confirm, enforces <=1 primary CTA, and supports 1-hop Day -> Schedule Back stack', async () => {
+    const saved = await storageService.saveNoteSource({
+      noteId: 'note-distill-1',
+      rawContent: '# Morning Strength\n\n```time\n5x5 Back Squat @100kg\n```\n',
+      expectedSourceRevision: 0,
+      metadata: { title: 'Morning Strength', type: 'note' },
+    });
+    const wodBlock = Object.values(saved.blocks).find((b) => b.kind === 'wod')!;
+    const sched = await journalSchedule.scheduleNote({
+      id: 'sched-distill-1',
+      noteId: 'note-distill-1',
+      date: '2026-12-06',
+      slot: 'AM',
+    });
+    await storageService.saveSession({
+      id: 'sess-day-direct-1',
+      noteId: 'note-distill-1',
+      blockId: wodBlock.id,
+      blockVersion: wodBlock.version,
+      sessionDate: '2026-12-06',
+      startTime: 1_700_000_000_000,
+      endTime: 1_700_000_300_000,
+      duration: 300_000,
+      completed: true,
+      createdAt: 1_700_000_300_000,
+      status: 'completed',
+    });
+
+    function NavPeekHarness() {
+      const { peekTarget, closePeek } = useNav();
+      return <EntityPeekDrawer target={peekTarget ?? null} onClose={() => closePeek?.()} />;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/journal?peek=day:2026-12-06']}>
+        <NavProvider tree={[]}>
+          <NavPeekHarness />
+        </NavProvider>
+      </MemoryRouter>,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await waitFor(() => {
+      expect(drawer.textContent).toContain('Morning Strength');
+      expect(drawer.textContent).toContain('Logged Sessions (1)');
+    });
+
+    // Day peek has at most ONE bg-primary CTA (Plan for date primary, Open day secondary)
+    const dayFooter = drawer.querySelector('footer')!;
+    const dayPrimaryCount = Array.from(dayFooter.querySelectorAll('a, button')).filter((el) =>
+      el.className.includes('bg-primary'),
+    ).length;
+    expect(dayPrimaryCount).toBeLessThanOrEqual(1);
+
+    // Logged session link inside Day peek is a direct-navigate <a href="/results/...">
+    const sessionLink = drawer.querySelector('a[href="/results/sess-day-direct-1"]');
+    expect(sessionLink).not.toBeNull();
+
+    // Drill from Day -> Schedule (1-hop)
+    fireEvent.click(screen.getByRole('button', { name: 'Morning Strength' }));
+    await waitFor(() => {
+      expect(drawer.getAttribute('data-peek-mode')).toBe('entry');
+      expect(screen.getByRole('button', { name: /Back to Sun, Dec 6/i })).toBeDefined();
+    });
+
+    // Focus moved to Back button on transition (never dropped to document.body)
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /Back to Sun, Dec 6/i }));
+    });
+
+    // Deduplicated Open note CTA: only 1 Open note link, at most 1 bg-primary CTA in footer
+    expect(within(drawer).getAllByText('Open note')).toHaveLength(1);
+    const schedFooter = drawer.querySelector('footer')!;
+    const schedPrimaryCount = Array.from(schedFooter.querySelectorAll('a, button')).filter((el) =>
+      el.className.includes('bg-primary'),
+    ).length;
+    expect(schedPrimaryCount).toBeLessThanOrEqual(1);
+
+    // Manage schedule disclosure starts closed
+    const details = drawer.querySelector('details') as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+
+    // Open Manage schedule & test 2-step Unschedule protection
+    fireEvent.click(details.querySelector('summary')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Unschedule' }));
+    expect(screen.getByText('Confirm unschedule?')).toBeDefined();
+    // Still scheduled until confirmed!
+    expect(await storageService.storage.readonly('schedule_items').get(sched.id)).toBeDefined();
+
+    // Test Back to Day returns to Day peek and keeps focus in drawer
+    fireEvent.click(screen.getByRole('button', { name: /Back to Sun, Dec 6/i }));
+    await waitFor(() => {
+      expect(drawer.getAttribute('data-peek-mode')).toBe('day');
+    });
+    expect(document.activeElement).not.toBe(document.body);
+
+    // Drill again and confirm unschedule removes slot while keeping canonical Note
+    fireEvent.click(screen.getByRole('button', { name: 'Morning Strength' }));
+    await waitFor(() => {
+      expect(drawer.getAttribute('data-peek-mode')).toBe('entry');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Unschedule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm unschedule' }));
+    await waitFor(async () => {
+      expect(await storageService.storage.readonly('schedule_items').get(sched.id)).toBeUndefined();
+    });
+    expect(await storageService.getNote('note-distill-1')).toBeDefined();
+  });
+
+  it('hardens MobileDetentSheet: Tab focus trap, fast-flick ref drag dismiss, pointerCancel reset, and foreground modal Escape layering', () => {
+    const onClose = vi.fn();
+    render(
+      <MobileDetentSheet
+        open
+        onClose={onClose}
+        ariaLabel="Test Sheet"
+        testId="test-mobile-sheet"
+        header={<button type="button">Header Btn</button>}
+        footer={<button type="button">Footer Btn</button>}
+      >
+        <div>Sheet body</div>
+      </MobileDetentSheet>,
+    );
+
+    const sheet = screen.getByTestId('test-mobile-sheet');
+    const handle = screen.getByTestId(TEST_IDS.MOBILE_PEEK_HANDLE);
+    const footerBtn = screen.getByRole('button', { name: 'Footer Btn' });
+
+    // 1. Focus trap wraps Tab from last element to first (handle)
+    footerBtn.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(handle);
+
+    // Shift+Tab from first wraps back to last
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(footerBtn);
+
+    // 2. pointerCancel resets drag cleanly without toggling detent
+    expect(sheet.getAttribute('data-detent')).toBe('compact');
+    fireEvent.pointerDown(handle, { clientY: 200, pointerId: 1 });
+    fireEvent.pointerCancel(handle, { pointerId: 1 });
+    expect(sheet.getAttribute('data-detent')).toBe('compact');
+    expect(onClose).toHaveBeenCalledTimes(0);
+
+    // 3. Foreground modal blocks Escape
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(0);
+    modal.remove();
+
+    // 4. Synchronous fast-flick (down > 90px in one tick) uses ref offset and dismisses cleanly
+    fireEvent.pointerDown(handle, { clientY: 100, pointerId: 2 });
+    fireEvent.pointerMove(handle, { clientY: 230, pointerId: 2 });
+    fireEvent.pointerUp(handle, { clientY: 230, pointerId: 2 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('aligns WhiteboardInspectorDrawer to 1280px xl modal overlay (<1280px dialog+z-[35]) vs docked complementary (>=1280px)', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('1279px'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+
+    const onClose = vi.fn();
+    render(
+      <WhiteboardInspectorDrawer
+        open
+        view={null}
+        mode="token"
+        inspection={{
+          contextKind: 'workout',
+          section: null,
+          focus: null,
+          lineNum: 1,
+          lineFrom: 0,
+          lineTo: 0,
+          lineText: '',
+          tokens: [],
+          lintFixes: [],
+        }}
+        token={null}
+        scope={{ tags: [], defaultEquipment: [], customMetricTypes: [] }}
+        docText=""
+        lastEditDiff={null}
+        onClose={onClose}
+      />,
+    );
+
+    const drawer = screen.getByTestId(TEST_IDS.EDITOR_INSPECTOR_DRAWER);
+    expect(drawer.getAttribute('role')).toBe('dialog');
+    expect(drawer.getAttribute('aria-modal')).toBe('true');
+    expect(drawer.className).toContain('z-[35]');
+
+    // Foreground modal blocks Escape
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(0);
+    modal.remove();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

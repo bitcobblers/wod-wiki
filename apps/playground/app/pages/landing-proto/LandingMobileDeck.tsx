@@ -2,16 +2,15 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
 import {
-  AlertCircle,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   BarChart3,
-  CheckCircle2,
   Code2,
   Database,
+  Dices,
   Layers,
   Pause,
-  Pencil,
   Play,
   RotateCcw,
   SkipForward,
@@ -20,7 +19,7 @@ import {
   Terminal,
   Timer,
 } from 'lucide-react';
-import type { EventRecord, IOutputStatement } from '@bitcobblers/wod-wiki-core';
+import type { EventRecord, ICodeStatement, IOutputStatement } from '@bitcobblers/wod-wiki-core';
 import { formatTimeMMSS, type IScriptRuntime } from '@bitcobblers/wod-wiki-engine';
 import { useSessionClockProjection } from '@bitcobblers/wod-wiki-engine/react';
 import {
@@ -34,7 +33,6 @@ import {
   SessionSummaryCard,
 } from '@bitcobblers/wod-wiki-ui';
 import {
-  Badge,
   Button,
   Tabs,
   TabsList,
@@ -49,8 +47,7 @@ import { cn } from '@/lib/utils';
 import type { LandingPhase } from './landingExamples';
 import type { LandingExecutionStatus } from './useLandingRuntime';
 import { landingActiveLineExtension } from './LandingMarkdownPane';
-import { resolvePolarityBadge } from './LandingTimerPane';
-import { formatDurationCompact, summarizeOutput } from './LandingDataPane';
+import { formatDurationCompact, summarizeCompiledStatement, summarizeOutput } from './LandingDataPane';
 
 interface LandingMobileDeckProps {
   readonly activePhase: LandingPhase;
@@ -65,8 +62,13 @@ interface LandingMobileDeckProps {
   readonly onViewCreated: (view: EditorView | null) => void;
   readonly theme: string;
   readonly tweakLabel: string;
+  readonly tweakStage?: 0 | 1 | 2;
   readonly canTweak: boolean;
+  readonly isRandomMode?: boolean;
+  readonly canRevert?: boolean;
+  readonly isLoadingRandom?: boolean;
   readonly onQuickTweak: () => void;
+  readonly onRevertDoc?: () => void;
   readonly editorSlot?: React.ComponentType<NoteEditorProps>;
   readonly runtime: IScriptRuntime | null;
   readonly executionStatus: LandingExecutionStatus;
@@ -80,6 +82,7 @@ interface LandingMobileDeckProps {
   readonly onReset: () => void;
   readonly liveOutputs: readonly IOutputStatement[];
   readonly liveEvents: readonly EventRecord[];
+  readonly compiledStatements?: readonly ICodeStatement[];
   readonly rowsRun: RowsRun | null;
   readonly rowsQueryResult: RowsQueryResult | null;
   readonly advancePulseCount: number;
@@ -101,13 +104,16 @@ export function LandingMobileDeck({
   doc,
   onDocChange,
   activeDocLines,
-  statementCount,
-  parseError,
   onViewCreated,
   theme,
   tweakLabel,
+  tweakStage = 0,
   canTweak,
+  isRandomMode = false,
+  canRevert = false,
+  isLoadingRandom = false,
   onQuickTweak,
+  onRevertDoc,
   editorSlot,
   runtime,
   executionStatus,
@@ -121,6 +127,7 @@ export function LandingMobileDeck({
   onReset,
   liveOutputs,
   liveEvents,
+  compiledStatements = [],
   rowsRun,
   rowsQueryResult,
   advancePulseCount,
@@ -135,7 +142,6 @@ export function LandingMobileDeck({
     [],
   );
 
-  const [isEditingMarkdown, setIsEditingMarkdown] = useState(false);
   const [showTimerStack, setShowTimerStack] = useState(false);
   const [dataTab, setDataTab] = useState<MobileDataTab>('stream');
   const [pulseActive, setPulseActive] = useState(false);
@@ -162,12 +168,17 @@ export function LandingMobileDeck({
   const isPaused = executionStatus === 'paused';
   const isIdle = executionStatus === 'idle';
   const displayMs = isIdle ? 0 : frame.displayMs || elapsedTime;
-  const polarityBadge = resolvePolarityBadge(frame.polarity, executionStatus);
   const hasStarted = !isIdle || liveEvents.length > 0;
   const recordCount = liveEvents.length;
   const summaryStats = rowsRun?.summary;
 
   const newestFirstOutputs = useMemo(() => [...liveOutputs].reverse(), [liveOutputs]);
+
+  const compiledRows = useMemo(() => {
+    const byId = new Map<number, ICodeStatement>();
+    for (const stmt of compiledStatements) byId.set(stmt.id, stmt);
+    return compiledStatements.map((stmt) => summarizeCompiledStatement(stmt, byId));
+  }, [compiledStatements]);
 
   useEffect(() => {
     if (advancePulseCount === 0) return;
@@ -257,17 +268,116 @@ export function LandingMobileDeck({
     });
   }, [activePhase, onSelectPhase]);
 
-  const activeMovementText = isCompleted
-    ? 'Session Complete'
-    : isIdle
-      ? `Ready · ${activeExampleLabel}`
-      : frame.roundCurrent !== undefined && !frame.mainLabel.toLowerCase().startsWith('round')
-        ? `Rd ${frame.roundCurrent}${frame.roundTotal !== undefined ? `/${frame.roundTotal}` : ''} · ${frame.mainLabel}`
-        : frame.mainLabel;
+  void activeExampleLabel;
+  void seamSignalActive;
 
-  const sharedStatusDetail = isIdle
-    ? '1 runtime · Swipe phases →'
-    : `Line ${activeDocLines.length > 0 ? activeDocLines.join(', ') : '—'} · ${recordCount} ${recordCount === 1 ? 'record' : 'records'}`;
+  const slideHeightClass = 'h-[min(64dvh,540px)] min-h-[430px]';
+  const headerChromeClass = 'border-b border-border/60 bg-muted/25';
+  const footerChromeClass =
+    'flex min-h-11 shrink-0 items-center justify-between gap-2 border-t border-border/55 bg-card px-2.5 py-1 text-xs';
+
+  const renderPhaseDots = () => (
+    <div className="flex shrink-0 items-center gap-1.5" role="tablist" aria-label="Workout phases">
+      {PHASE_ORDER.map((phase) => {
+        const active = activePhase === phase;
+        return (
+          <button
+            key={phase}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-label={phase === 'markdown' ? 'Plan It' : phase === 'timer' ? 'Time It' : 'Drill Down'}
+            onClick={() => onSelectPhase(phase, true)}
+            className={cn(
+              'h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+              active ? 'w-6 bg-primary' : 'w-2 bg-border',
+            )}
+          />
+        );
+      })}
+    </div>
+  );
+
+  const renderPrimaryCta = (slidePhase: LandingPhase) => {
+    const isActiveSlide = activePhase === slidePhase;
+    const ctaSizeClass = 'min-h-11 h-11 shrink-0 gap-1.5 rounded-full px-4 text-xs font-semibold';
+
+    if (isCompleted) {
+      if (slidePhase === 'data') {
+        return (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => {
+              onReset();
+              onSelectPhase('markdown', true);
+            }}
+            data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
+            className={ctaSizeClass}
+          >
+            <Code2 className="size-3.5" aria-hidden="true" />
+            <span>Plan Again</span>
+          </Button>
+        );
+      }
+      return (
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          onClick={() => onSelectPhase('data', true)}
+          data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
+          className={ctaSizeClass}
+        >
+          <span>View Results</span>
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Button>
+      );
+    }
+
+    if (isIdle) {
+      return (
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          disabled={!canStart}
+          onClick={() => {
+            onStart();
+            if (slidePhase !== 'timer') {
+              onSelectPhase('timer', true);
+            }
+          }}
+          data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
+          className={ctaSizeClass}
+        >
+          <Play className="size-3 fill-current" aria-hidden="true" />
+          <span>Start</span>
+        </Button>
+      );
+    }
+
+    return (
+      <Button
+        type="button"
+        variant="default"
+        size="sm"
+        disabled={!canNext}
+        onClick={() => {
+          onNext();
+          if (slidePhase === 'markdown') {
+            onSelectPhase('timer', true);
+          }
+        }}
+        data-testid={isActiveSlide ? TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY : undefined}
+        className={ctaSizeClass}
+      >
+        <span>Next</span>
+        <SkipForward className="size-3.5" aria-hidden="true" />
+      </Button>
+    );
+  };
 
   return (
     <div data-testid={TEST_IDS.LANDING_MOBILE_STAGE} className="flex flex-col gap-2">
@@ -294,75 +404,32 @@ export function LandingMobileDeck({
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_MARKDOWN}
           data-active-lines={activeDocLines.join(',')}
           className={cn(
-            'flex h-[min(49dvh,412px)] min-h-[348px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            slideHeightClass,
             activePhase === 'markdown' ? 'border-primary/45' : 'border-border',
           )}
         >
-          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/25 px-3.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
-                1/3
-              </span>
-              <Code2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-                Plan It
-              </span>
-            </div>
+          <div className={cn('shrink-0', headerChromeClass)}>
+            <div className="flex min-h-8 items-center justify-between gap-2 px-3.5 py-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Code2 className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="truncate text-xs font-semibold tracking-tight text-foreground">
+                  Plan It
+                </span>
+              </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Badge variant="outline" className="gap-1 font-mono text-[11px] tabular-nums">
-                {parseError ? (
-                  <>
-                    <AlertCircle className="size-3 text-destructive" aria-hidden="true" />
-                    <span>Syntax</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="size-3 text-success" aria-hidden="true" />
-                    <span>{statementCount} steps</span>
-                  </>
-                )}
-              </Badge>
-              <Button
-                type="button"
-                variant={isEditingMarkdown ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setIsEditingMarkdown((v) => !v)}
-                data-testid={TEST_IDS.LANDING_MOBILE_EDIT_TOGGLE}
-                className="min-h-9 gap-1 rounded-full px-3 text-xs"
-              >
-                <Pencil className="size-3" aria-hidden="true" />
-                <span>{isEditingMarkdown ? 'Done' : 'Edit'}</span>
-              </Button>
+              {renderPhaseDots()}
             </div>
-          </div>
-
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-background px-3.5 py-1.5 text-xs">
-            <span className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
-              {activeDocLines.length > 0
-                ? `Executing line ${activeDocLines.join(', ')}`
-                : 'Compiles live'}
-            </span>
-            {canTweak && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onQuickTweak}
-                className="h-8 gap-1 rounded-full px-2.5 text-xs font-medium text-foreground"
-              >
-                <Sparkles className="size-3 text-metric-rep" aria-hidden="true" />
-                <span>Tweak {tweakLabel}</span>
-              </Button>
+            {activeDocLines.length > 0 && (
+              <div className="flex items-center justify-between gap-2 border-t border-border/45 bg-background px-3.5 py-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                <span className="truncate">
+                  Executing line {activeDocLines.join(', ')}
+                </span>
+              </div>
             )}
           </div>
 
-          <div
-            className={cn(
-              'relative min-h-0 flex-1 overflow-hidden bg-background',
-              !isEditingMarkdown && 'pointer-events-none select-none',
-            )}
-          >
+          <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
             <Editor
               noteId="proto:landing"
               ariaLabel="Landing workout Markdown editor"
@@ -370,8 +437,8 @@ export function LandingMobileDeck({
               onChange={onDocChange}
               onViewCreated={onViewCreated}
               theme={theme}
-              readonly={!isEditingMarkdown}
-              showLineNumbers={true}
+              readonly={false}
+              showLineNumbers={false}
               showFrontmatter={false}
               enableOverlay={false}
               enableInlineRuntime={false}
@@ -381,26 +448,50 @@ export function LandingMobileDeck({
               hideDefaultCommands={true}
               commands={EMPTY_COMMANDS}
               extensions={extensions}
-              autoFocus={isEditingMarkdown}
-              className={cn(
-                'h-full [&_.cm-content]:text-base',
-                !isEditingMarkdown && '[&_.cm-scroller]:!overflow-hidden',
-              )}
+              autoFocus={false}
+              className="h-full [&_.cm-content]:text-base"
             />
           </div>
 
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card/80 px-3.5 text-xs">
-            <span className="truncate text-[11px] text-muted-foreground">
-              {isEditingMarkdown ? 'Editing · compiles live' : 'Tap Edit to type · Swipe for Timer'}
-            </span>
-            <button
-              type="button"
-              onClick={() => onSelectPhase('timer', true)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 font-semibold text-primary cursor-pointer hover:text-primary/80"
-            >
-              <span>Time It</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </button>
+          <div className={footerChromeClass}>
+            <div className="flex min-w-0 items-center gap-1">
+              {(canTweak || isRandomMode) && (
+                <button
+                  type="button"
+                  onClick={onQuickTweak}
+                  disabled={isLoadingRandom}
+                  className={cn(
+                    'inline-flex min-h-8 items-center gap-1.5 truncate rounded-lg border px-2.5 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
+                    isRandomMode
+                      ? 'border-primary/40 bg-primary/12 font-semibold text-primary hover:bg-primary/20'
+                      : 'border-border/75 bg-muted/45 font-medium text-foreground hover:border-primary/40 hover:bg-muted/80',
+                  )}
+                >
+                  {isRandomMode ? (
+                    <Dices className="size-3.5 shrink-0" aria-hidden="true" />
+                  ) : tweakStage === 1 ? (
+                    <ArrowLeftRight className="size-3 shrink-0 text-metric-distance" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="size-3 shrink-0 text-metric-rep" aria-hidden="true" />
+                  )}
+                  <span className="truncate font-mono tabular-nums">
+                    {isRandomMode ? (isLoadingRandom ? 'Rolling…' : 'Random') : tweakLabel}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onRevertDoc}
+                disabled={!canRevert}
+                aria-label="Revert workout changes"
+                title="Revert to original workout"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-30 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {renderPrimaryCta('markdown')}
           </div>
         </section>
 
@@ -412,42 +503,20 @@ export function LandingMobileDeck({
           aria-label="Slide 2 of 3: Time It Live Timer"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_TIMER}
           className={cn(
-            'flex h-[min(49dvh,412px)] min-h-[348px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
+            'flex w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-muted/35 transition-colors duration-200 motion-reduce:transition-none',
+            slideHeightClass,
             activePhase === 'timer' ? 'border-primary/45' : 'border-border',
           )}
         >
-          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/25 px-3.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
-                2/3
-              </span>
-              <Timer className="size-4 shrink-0 text-metric-time" aria-hidden="true" />
-              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+          <div className={cn('flex min-h-8 shrink-0 items-center justify-between gap-2 px-3.5 py-1', headerChromeClass)}>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Timer className="size-3.5 shrink-0 text-metric-time" aria-hidden="true" />
+              <span className="truncate text-xs font-semibold tracking-tight text-foreground">
                 Time It
               </span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span
-                className={cn(
-                  'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold',
-                  polarityBadge.className,
-                )}
-              >
-                {polarityBadge.label}
-              </span>
-              <Button
-                type="button"
-                variant={showTimerStack ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setShowTimerStack((v) => !v)}
-                data-testid={TEST_IDS.LANDING_MOBILE_TIMER_STACK_TOGGLE}
-                className="min-h-9 gap-1 rounded-full px-2.5 text-xs"
-              >
-                <Layers className="size-3.5" aria-hidden="true" />
-                <span>{showTimerStack ? 'Clock' : `Stack (${runtime ? runtime.stack.count : 0})`}</span>
-              </Button>
-            </div>
+            {renderPhaseDots()}
           </div>
 
           {showTimerStack ? (
@@ -496,6 +565,10 @@ export function LandingMobileDeck({
                   <span>{recordCount} records ready in Drill Down</span>
                 ) : frame.upNext ? (
                   <span>Up next: {frame.upNext}</span>
+                ) : isIdle && compiledRows.length > 0 ? (
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {compiledRows.length} compiled {compiledRows.length === 1 ? 'step' : 'steps'} · {compiledRows.slice(0, 2).map((r) => r.title).join(' · ')}
+                  </span>
                 ) : (
                   <span>Step through movements with Next</span>
                 )}
@@ -584,23 +657,32 @@ export function LandingMobileDeck({
             </div>
           )}
 
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card/80 px-3.5 text-xs">
-            <button
-              type="button"
-              onClick={() => onSelectPhase('markdown', true)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-              <span>Plan It</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectPhase('data', true)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 font-semibold text-primary cursor-pointer hover:text-primary/80"
-            >
-              <span>Drill Down{recordCount > 0 ? ` (${recordCount})` : ''}</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </button>
+          <div className={footerChromeClass}>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSelectPhase('markdown', true)}
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                <span>Plan It</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTimerStack((v) => !v)}
+                data-testid={TEST_IDS.LANDING_MOBILE_TIMER_STACK_TOGGLE}
+                className={cn(
+                  'inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  showTimerStack
+                    ? 'border-primary/40 bg-primary/12 text-primary'
+                    : 'border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Layers className="size-3" aria-hidden="true" />
+                <span>{showTimerStack ? 'Clock' : `Stack (${runtime ? runtime.stack.count : 0})`}</span>
+              </button>
+            </div>
+            {renderPrimaryCta('timer')}
           </div>
         </section>
 
@@ -612,60 +694,80 @@ export function LandingMobileDeck({
           aria-label="Slide 3 of 3: Drill Down Session Data"
           data-testid={TEST_IDS.LANDING_MOBILE_SLIDE_DATA}
           className={cn(
-            'flex h-[min(49dvh,412px)] min-h-[348px] w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            'flex w-[calc(100%-1.5rem)] max-w-[540px] shrink-0 snap-center snap-always flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 motion-reduce:transition-none',
+            slideHeightClass,
             activePhase === 'data' ? 'border-primary/45' : 'border-border',
           )}
         >
-          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/25 px-3.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
-                3/3
-              </span>
-              <BarChart3 className="size-4 shrink-0 text-metric-effort" aria-hidden="true" />
-              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+          <div className={cn('flex min-h-8 shrink-0 items-center justify-between gap-2 px-3.5 py-1', headerChromeClass)}>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <BarChart3 className="size-3.5 shrink-0 text-metric-effort" aria-hidden="true" />
+              <span className="truncate text-xs font-semibold tracking-tight text-foreground">
                 Drill Down
               </span>
             </div>
-            <Badge
-              variant={recordCount > 0 ? 'default' : 'outline'}
-              data-testid={TEST_IDS.LANDING_DATA_RECORD_COUNT}
-              className={cn(
-                'shrink-0 font-mono text-[11px] tabular-nums transition-transform duration-300 motion-reduce:transition-none',
-                pulseActive && 'scale-105',
-              )}
-            >
-              {recordCount} {recordCount === 1 ? 'record' : 'records'}
-            </Badge>
+            {renderPhaseDots()}
           </div>
 
           {newestFirstOutputs.length === 0 ? (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-6 text-center">
-              <Database className="size-6 text-primary" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-foreground">Waiting for execution</p>
-                <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-                  Tap Start below or Next on the Timer to emit live EventRecords and WQL rows here in real time.
-                </p>
-              </div>
-              {canStart && (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => {
-                    if (isIdle) {
-                      onStart();
-                    } else if (canNext) {
-                      onNext();
-                    }
-                  }}
-                  className="min-h-11 gap-1.5 rounded-full px-5"
+            compiledRows.length > 0 ? (
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-4 py-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span>Compiled plan · ready to run</span>
+                  <span className="font-semibold text-foreground">{compiledRows.length} steps</span>
+                </div>
+                <ul
+                  className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto"
+                  aria-label="Compiled workout statements"
                 >
-                  <Play className="size-3.5 fill-current" aria-hidden="true" />
-                  <span>{isIdle ? 'Start & Emit' : 'Step Next'}</span>
-                </Button>
-              )}
-            </div>
+                  {compiledRows.map((row, idx) => (
+                    <li
+                      key={`${row.id}-${idx}`}
+                      className="flex items-start justify-between gap-2 px-4 py-2.5 text-xs"
+                    >
+                      <div
+                        className="min-w-0 flex-1"
+                        style={{ paddingLeft: row.depth > 0 ? `${row.depth * 12}px` : undefined }}
+                      >
+                        <span className="block truncate font-medium text-foreground">
+                          {row.title}
+                        </span>
+                        {row.chips.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {row.chips.map((chip) => (
+                              <span
+                                key={chip.key}
+                                className={cn(
+                                  'rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums',
+                                  chip.className,
+                                )}
+                              >
+                                {chip.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {row.line !== undefined && (
+                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                          L{row.line}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-6 text-center">
+                <Database className="size-6 text-primary" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-foreground">Waiting for workout block</p>
+                  <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+                    Add a fenced wod block in Plan It to inspect compiled statements here before starting.
+                  </p>
+                </div>
+              </div>
+            )
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {summaryStats && (
@@ -821,156 +923,27 @@ export function LandingMobileDeck({
             </div>
           )}
 
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/50 bg-card/80 px-3.5 text-xs">
-            <button
-              type="button"
-              onClick={() => onSelectPhase('timer', true)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-              <span>Time It</span>
-            </button>
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums">
-              <Table2 className="size-3" aria-hidden="true" />
-              <span>:session WQL</span>
-            </span>
+          <div className={footerChromeClass}>
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSelectPhase('timer', true)}
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                <span>Time It</span>
+              </button>
+              <span
+                data-testid={TEST_IDS.LANDING_DATA_RECORD_COUNT}
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground tabular-nums"
+              >
+                <Table2 className="size-3" aria-hidden="true" />
+                <span>{recordCount} {recordCount === 1 ? 'record' : 'records'}</span>
+              </span>
+            </div>
+            {renderPrimaryCta('data')}
           </div>
         </section>
-      </div>
-
-      {/* Minimal 3-segment carousel progress indicator */}
-      <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-        {PHASE_ORDER.map((phase) => {
-          const active = activePhase === phase;
-          return (
-            <span
-              key={phase}
-              className={cn(
-                'h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none',
-                active ? 'w-6 bg-primary' : 'w-2 bg-border',
-              )}
-            />
-          );
-        })}
-      </div>
-
-      {/* Persistent Shared Runtime Control Bar — below the 3 views in the thumb zone */}
-      <div
-        data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_BAR}
-        className={cn(
-          'flex items-center justify-between gap-2.5 rounded-xl border bg-card px-3 py-2 transition-colors duration-300 motion-reduce:transition-none',
-          seamSignalActive ? 'border-primary' : 'border-border',
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                'size-2 shrink-0 rounded-full',
-                isRunning
-                  ? 'bg-primary animate-pulse motion-reduce:animate-none'
-                  : isCompleted
-                    ? 'bg-success'
-                    : isPaused
-                      ? 'bg-warning'
-                      : 'bg-muted-foreground/50',
-              )}
-              aria-hidden="true"
-            />
-            <span className="truncate text-xs font-semibold text-foreground">
-              {activeMovementText}
-            </span>
-            <span className="shrink-0 font-mono text-xs font-bold text-foreground tabular-nums">
-              {formatTimeMMSS(displayMs)}
-            </span>
-          </div>
-          <p className="mt-0.5 truncate pl-4 font-mono text-[11px] text-muted-foreground tabular-nums">
-            {sharedStatusDetail}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {isCompleted ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={onReset}
-                aria-label="Reset workout timer"
-                className="min-h-11 min-w-11 rounded-full"
-              >
-                <RotateCcw className="size-4" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={
-                  activePhase === 'data'
-                    ? onReset
-                    : () => onSelectPhase('data', true)
-                }
-                data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
-                className="min-h-11 gap-1.5 rounded-full px-3.5 text-xs font-semibold"
-              >
-                {activePhase === 'data' ? (
-                  <>
-                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                    <span>Again</span>
-                  </>
-                ) : (
-                  <>
-                    <span>View Data</span>
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </>
-                )}
-              </Button>
-            </>
-          ) : isIdle ? (
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={onStart}
-              disabled={!canStart}
-              data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
-              className="min-h-11 gap-1.5 rounded-full px-4 text-xs font-semibold"
-            >
-              <Play className="size-3.5 fill-current" aria-hidden="true" />
-              <span>Start</span>
-            </Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={isRunning ? onPause : onStart}
-                aria-label={isRunning ? 'Pause workout timer' : 'Resume workout timer'}
-                className="min-h-11 min-w-11 rounded-full"
-              >
-                {isRunning ? (
-                  <Pause className="size-4" aria-hidden="true" />
-                ) : (
-                  <Play className="size-4 fill-current" aria-hidden="true" />
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={onNext}
-                disabled={!canNext}
-                data-testid={TEST_IDS.LANDING_MOBILE_RUNTIME_PRIMARY}
-                className="min-h-11 gap-1 rounded-full px-3.5 text-xs font-semibold"
-              >
-                <span>Next</span>
-                <SkipForward className="size-3.5" aria-hidden="true" />
-              </Button>
-            </>
-          )}
-        </div>
       </div>
     </div>
   );

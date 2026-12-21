@@ -169,7 +169,7 @@ export function CommandListView<TPayload>({
       role={embedded ? undefined : 'dialog'}
       aria-modal={embedded ? undefined : 'true'}
       className={cn(
-        'flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900',
+        'flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl',
         className,
       )}
       onKeyDown={(e) => {
@@ -188,8 +188,8 @@ export function CommandListView<TPayload>({
         )}
       >
         {searchRow ?? (
-          <div className="flex items-center gap-2 border-b border-zinc-200 px-3 dark:border-zinc-700">
-            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="flex items-center gap-2 border-b border-border px-3">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
@@ -197,7 +197,7 @@ export function CommandListView<TPayload>({
               onChange={e => onQueryChange(e.target.value)}
               placeholder={placeholder}
               data-testid="palette-search-input"
-              className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+              className="flex-1 bg-transparent py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
             {mobileClose && (
               <button
@@ -207,10 +207,10 @@ export function CommandListView<TPayload>({
                 data-testid="palette-cancel"
                 className="-mr-1 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground hover:text-foreground sm:hidden"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
-            <kbd className="hidden rounded border border-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-500 sm:inline dark:border-zinc-600 dark:text-zinc-400">
+            <kbd className="hidden rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground sm:inline">
               esc
             </kbd>
           </div>
@@ -238,7 +238,7 @@ export function CommandListView<TPayload>({
                 ? (
                     <div className="py-8 text-center text-sm text-muted-foreground">
                       No results found for{' '}
-                      <span className="font-medium text-zinc-600 dark:text-zinc-300">
+                      <span className="font-medium text-foreground">
                         &ldquo;{query}&rdquo;
                       </span>
                     </div>
@@ -247,37 +247,47 @@ export function CommandListView<TPayload>({
                     <div className="py-8 text-center text-sm text-muted-foreground">No results</div>
                   )
             ))
-          : Array.from(state.groups.entries()).map(([group, groupItems]) => (
-              <div key={group} className="mb-1">
-                {group && (
-                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    {group}
-                  </div>
-                )}
-                {groupItems.map(item => {
-                  const itemActions: IItemAction[] = [...(item.actions ?? []), ...(actions?.(item) ?? [])];
-                  const ctx: ListItemContext = {
-                    isSelected: state.selectedIds.has(item.id),
-                    isActive: state.activeId === item.id,
-                    depth: item.depth ?? 0,
-                    actions: itemActions,
-                    onSelect: () => state.selectItem(item),
-                    executeAction: execAction,
-                  };
-                  return (
+          : Array.from(state.groups.entries()).map(([group, groupItems], groupIdx) => {
+              const groupLabelId = group ? `command-list-group-${groupIdx}` : undefined;
+              return (
+                <div
+                  key={group}
+                  role={group ? 'group' : undefined}
+                  aria-labelledby={groupLabelId}
+                  className="mb-1"
+                >
+                  {group && (
                     <div
-                      key={item.id}
-                      id={item.id}
-                      data-item-id={item.id}
-                      className="group"
-                      onMouseEnter={() => state.setActiveId(item.id)}
+                      id={groupLabelId}
+                      className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                     >
-                      {renderItem ? renderItem(item, ctx) : <DefaultListItem item={item} ctx={ctx} />}
+                      {group}
                     </div>
-                  );
-                })}
-              </div>
-            ))}
+                  )}
+                  {groupItems.map(item => {
+                    const itemActions: IItemAction[] = [...(item.actions ?? []), ...(actions?.(item) ?? [])];
+                    const ctx: ListItemContext = {
+                      isSelected: state.selectedIds.has(item.id),
+                      isActive: state.activeId === item.id,
+                      depth: item.depth ?? 0,
+                      actions: itemActions,
+                      onSelect: () => state.selectItem(item),
+                      executeAction: execAction,
+                    };
+                    return (
+                      <div
+                        key={item.id}
+                        data-item-id={item.id}
+                        className="group"
+                        onMouseEnter={() => state.setActiveId(item.id)}
+                      >
+                        {renderItem ? renderItem(item, ctx) : <DefaultListItem item={item} ctx={ctx} optionId={item.id} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
       </div>
       )}
 

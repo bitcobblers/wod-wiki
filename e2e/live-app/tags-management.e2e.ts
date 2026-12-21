@@ -60,9 +60,6 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect(row).toContainText('contributes metric intensity');
 
     await row.click();
-    const peek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
-    await expect(peek).toBeVisible({ timeout: 10_000 });
-    await peek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(`/t/general/${TAG_NAME}`);
 
     await page.getByRole('button', { name: 'Delete' }).click();
@@ -125,6 +122,9 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect(rowingChip).toBeVisible({ timeout: 15_000 });
     await expect(rowingChip).toHaveAttribute('href', '/t/discipline/rowing');
     await rowingChip.click();
+    const rowingPeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(rowingPeek).toBeVisible({ timeout: 10_000 });
+    await rowingPeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(page).toHaveURL(/\/t\/discipline\/rowing$/);
     await expect(page.getByRole('heading', { level: 1, name: '#rowing' })).toBeVisible({ timeout: 10_000 });
 
@@ -134,6 +134,9 @@ test.describe('PRP-05 — Tag Catalog Query Surface & Direct Property Editor', (
     await expect(highChip).toBeVisible({ timeout: 15_000 });
     await expect(highChip).toHaveAttribute('href', '/t/intensitytier/high');
     await highChip.click();
+    const highPeek = page.getByTestId(TEST_IDS.ENTITY_PEEK_DRAWER);
+    await expect(highPeek).toBeVisible({ timeout: 10_000 });
+    await highPeek.getByTestId(TEST_IDS.ENTITY_PEEK_OPEN_FULL).click();
     await expect(page).toHaveURL(/\/t\/intensitytier\/high$/);
     await expect(page.getByRole('heading', { level: 1, name: '#high' })).toBeVisible({ timeout: 10_000 });
 
