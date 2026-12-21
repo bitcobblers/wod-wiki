@@ -12,6 +12,11 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
     },
+    "./access": {
+      "types": "./dist/access/index.d.ts",
+      "import": "./dist/access/index.mjs",
+      "require": "./dist/access/index.cjs"
+    },
     "./sql": {
       "types": "./dist/sql/index.d.ts",
       "import": "./dist/sql/index.mjs",

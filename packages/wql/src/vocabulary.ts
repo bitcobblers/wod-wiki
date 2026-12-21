@@ -46,7 +46,7 @@ export type WqlTypedTagKey = (typeof WQL_TYPED_TAG_KEYS)[number];
 export const WQL_TAG_KEYS = [
   ...WQL_TYPED_TAG_KEYS,
   'effort', 'intensity', 'grade', 'note', 'notebook', 'page', 'origin',
-  'grain', 'metric', 'block', 'result', 'tags',
+  'grain', 'metric', 'block', 'result', 'tags', 'subject', 'author',
 ] as const;
 export type WqlTagKey = (typeof WQL_TAG_KEYS)[number];
 
@@ -57,7 +57,7 @@ export type WqlTagKey = (typeof WQL_TAG_KEYS)[number];
 export const WQL_CONTENT_ONLY_KEYS = ['type', 'text', 'source', 'contributes', 'feed', 'subscribed', 'owner', 'published', 'has'] as const;
 
 /** Canonical ownership filter values for `owner:` on notes, notebooks, and pages. */
-export const WQL_OWNER_VALUES = ['user', 'feed', 'default'] as const;
+export const WQL_OWNER_VALUES = ['user', 'shared', 'feed', 'default'] as const;
 export type WqlOwnerValue = (typeof WQL_OWNER_VALUES)[number];
 
 /** Canonical `has:` filter values (e.g. `has:session` for recorded-session association). */
@@ -69,7 +69,7 @@ export type WqlHasValue = (typeof WQL_HAS_VALUES)[number];
 export const WQL_EFFORT_FILTER_KEYS = ['effort', 'discipline', 'intensity', 'origin', 'text', 'has'] as const;
 
 /** Virtual dimensions — time buckets and stream positions, not fact fields. */
-export const WQL_VIRTUAL_DIMS = ['day', 'week', 'month', 'session', 'round', 'split', 'attempt', 'notebook'] as const;
+export const WQL_VIRTUAL_DIMS = ['day', 'week', 'month', 'session', 'round', 'split', 'attempt', 'notebook', 'subject'] as const;
 export type WqlVirtualDim = (typeof WQL_VIRTUAL_DIMS)[number];
 
 /**

@@ -21,6 +21,7 @@ const PACKAGE_DEPS: Record<string, readonly string[]> = {
   ui: ['core', 'lang', 'wql'],
   engine: ['core', 'lang', 'wql', 'storage'],
   tools: ['core', 'lang', 'wql', 'storage', 'engine'],
+  workspace: ['core', 'lang', 'wql', 'storage', 'engine', 'ui'],
 };
 
 const ALL_PACKAGES = Object.keys(PACKAGE_DEPS);

@@ -21,6 +21,7 @@ export const ACTIVE_RUNNER_RULES: ActiveRunnerRule[] = [
   { name: 'vitest-engine', pattern: /^packages\/engine\/tests\/.*\.test\.ts$/ },
   { name: 'vitest-tools', pattern: /^packages\/tools\/tests\/.*\.test\.ts$/ },
   { name: 'vitest-ui', pattern: /^packages\/ui\/(src|test)\/.*\.(test|spec)\.(ts|tsx)$/ },
+  { name: 'vitest-workspace', pattern: /^packages\/workspace\/tests\/.*\.(test|spec)\.(ts|tsx)$/ },
   { name: 'vitest-playground', pattern: /^apps\/playground\/(src|app)\/.*\.(test|spec)\.(ts|tsx)$/ },
   { name: 'vitest-storybook', pattern: /^apps\/storybook\/test\/.*\.(test|spec)\.(ts|tsx)$/ },
 ];
@@ -28,6 +29,7 @@ export const ACTIVE_RUNNER_RULES: ActiveRunnerRule[] = [
 export const REGRESSION_RUNNER_RULES: ActiveRunnerRule[] = [
   { name: 'vitest-packages-regression', pattern: /^packages\/(core|lang|storage|wql|engine|tools)\/tests\/.*\.regression\.test\.ts$/ },
   { name: 'vitest-ui-regression', pattern: /^packages\/ui\/(src|test)\/.*\.regression\.test\.(ts|tsx)$/ },
+  { name: 'vitest-workspace-regression', pattern: /^packages\/workspace\/tests\/.*\.regression\.test\.(ts|tsx)$/ },
   { name: 'vitest-playground-regression', pattern: /^apps\/playground\/src\/regression\/.*\.regression\.test\.(ts|tsx)$/ },
   { name: 'vitest-storybook-regression', pattern: /^apps\/storybook\/test\/regression\/.*\.regression\.test\.(ts|tsx)$/ },
 ];

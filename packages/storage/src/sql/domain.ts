@@ -19,7 +19,8 @@ import { isRange, keyFromValue, type KeyDTO, type RangeDTO, type TxOp } from '..
 // one decision (ticket 02); `journal` is the resolver's materialized answer.
 import { hasLegacyIdentity, migrateLegacyRow, sourceMatches, sourceShape, WQL_SOURCE_VALUES } from '@bitcobblers/wod-wiki-wql';
 import { rowsEqual, validateStoredPins } from '../validation';
-import type { BlockRevision, Note, Session } from '../entities';
+import type { BlockRevision, Note, ReadAccessScope, Session } from '../entities';
+import { resolveRecordOwnerId, resolveResourceVisibility } from '@bitcobblers/wod-wiki-core';
 
 const TABLES = ['domain_note', 'query_block'] as const;
 
@@ -63,16 +64,19 @@ function ensureDdl(db: Database): Promise<void> {
   const n = db.dialect === 'postgres' ? ' DOUBLE PRECISION' : '';
   const t = db.dialect === 'postgres' ? ' TEXT COLLATE "C"' : ' TEXT';
   const ddl = [
-    `CREATE TABLE IF NOT EXISTS "domain_note" ("note_id"${t} PRIMARY KEY NOT NULL, "note_type"${t}, "source_id"${t}, "source_path"${t}, "title"${t} NOT NULL, "title_search"${t} NOT NULL, "created_at"${n} NOT NULL, "date"${n}, "text_search"${t} NOT NULL, "journal"${n} NOT NULL, "payload"${t} NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS "domain_note" ("note_id"${t} PRIMARY KEY NOT NULL, "note_type"${t}, "source_id"${t}, "source_path"${t}, "title"${t} NOT NULL, "title_search"${t} NOT NULL, "created_at"${n} NOT NULL, "date"${n}, "text_search"${t} NOT NULL, "journal"${n} NOT NULL, "owner_id"${t} NOT NULL, "visibility"${t} NOT NULL, "notebook_id"${t}, "payload"${t} NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS "idx_domain_note_date" ON "domain_note" ("date", "note_id")`,
     `CREATE INDEX IF NOT EXISTS "idx_domain_note_created" ON "domain_note" ("created_at", "note_id")`,
     `CREATE INDEX IF NOT EXISTS "idx_domain_note_source_path" ON "domain_note" ("source_path")`,
-    `CREATE TABLE IF NOT EXISTS "query_block" ("occurrence_id"${t} PRIMARY KEY NOT NULL, "source_note_id"${t}, "parent_note_id"${t}, "content_id"${t}, "section_key"${t}, "ordinal"${n}, "data_type"${t}, "source_id"${t}, "source_path"${t}, "effective_date"${n} NOT NULL, "created_at"${n} NOT NULL, "note_title"${t}, "normalized_text"${t} NOT NULL, "journal"${n} NOT NULL, "payload"${t} NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS "idx_domain_note_owner" ON "domain_note" ("owner_id", "note_id")`,
+    `CREATE INDEX IF NOT EXISTS "idx_domain_note_notebook" ON "domain_note" ("notebook_id", "note_id")`,
+    `CREATE TABLE IF NOT EXISTS "query_block" ("occurrence_id"${t} PRIMARY KEY NOT NULL, "source_note_id"${t}, "parent_note_id"${t}, "content_id"${t}, "section_key"${t}, "ordinal"${n}, "data_type"${t}, "source_id"${t}, "source_path"${t}, "effective_date"${n} NOT NULL, "created_at"${n} NOT NULL, "note_title"${t}, "normalized_text"${t} NOT NULL, "journal"${n} NOT NULL, "owner_id"${t} NOT NULL, "visibility"${t} NOT NULL, "payload"${t} NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS "idx_query_block_type" ON "query_block" ("data_type", "effective_date", "occurrence_id")`,
     `CREATE INDEX IF NOT EXISTS "idx_query_block_parent" ON "query_block" ("parent_note_id", "ordinal")`,
     `CREATE INDEX IF NOT EXISTS "idx_query_block_content" ON "query_block" ("content_id")`,
     `CREATE INDEX IF NOT EXISTS "idx_query_block_source_path" ON "query_block" ("source_path")`,
     `CREATE INDEX IF NOT EXISTS "idx_query_block_source_note" ON "query_block" ("source_note_id")`,
+    `CREATE INDEX IF NOT EXISTS "idx_query_block_owner" ON "query_block" ("owner_id", "occurrence_id")`,
   ];
   return db.transaction(async (tx) => {
     for (const sql of ddl) await tx.exec(sql);
@@ -80,8 +84,8 @@ function ensureDdl(db: Database): Promise<void> {
 }
 
 
-const DOMAIN_NOTE_COLS = ['note_id','note_type','source_id','source_path','title','title_search','created_at','date','text_search','journal','payload'] as const;
-const QUERY_BLOCK_COLS = ['occurrence_id','source_note_id','parent_note_id','content_id','section_key','ordinal','data_type','source_id','source_path','effective_date','created_at','note_title','normalized_text','journal','payload'] as const;
+const DOMAIN_NOTE_COLS = ['note_id','note_type','source_id','source_path','title','title_search','created_at','date','text_search','journal','owner_id','visibility','notebook_id','payload'] as const;
+const QUERY_BLOCK_COLS = ['occurrence_id','source_note_id','parent_note_id','content_id','section_key','ordinal','data_type','source_id','source_path','effective_date','created_at','note_title','normalized_text','journal','owner_id','visibility','payload'] as const;
 
 const conflictUpdate = (table: string, cols: readonly string[], keys: readonly string[]): string =>
   `ON CONFLICT (${keys.map((k) => `"${k}"`).join(', ')}) DO UPDATE SET ` +
@@ -94,6 +98,8 @@ function domainNoteRow(note: Record<string, unknown>): SqlValue[] | undefined {
   const id = text(note.id);
   if (!id) return undefined;
   const source = sourceNote(note);
+  const ownerId = resolveRecordOwnerId(note as Partial<Note>);
+  const visibility = resolveResourceVisibility(note as Partial<Note>);
   return [
     id,
     T(note.type),
@@ -105,6 +111,9 @@ function domainNoteRow(note: Record<string, unknown>): SqlValue[] | undefined {
     num(note.date),
     (text(note.rawContent) ?? '').toLowerCase(),
     sourceMatches(source, 'journal') ? 1 : 0,
+    ownerId,
+    visibility,
+    T(note.notebookId),
     encodeRowJson(note),
   ];
 }
@@ -122,6 +131,10 @@ function queryBlockRow(block: Record<string, unknown>, parent: NoteIdentity | un
   const source = sourceNote(block);
   const createdAt = N(block.createdAt);
   const effective = parent ? (parent.date ?? parent.created_at) : createdAt;
+  const ownerId = parent
+    ? resolveRecordOwnerId(parent.note)
+    : resolveRecordOwnerId(block as { ownerId?: string; userId?: string; seedOrigin?: string });
+  const visibility = parent ? resolveResourceVisibility(parent.note) : 'private';
   return [
     id,
     T(block.noteId),
@@ -137,6 +150,8 @@ function queryBlockRow(block: Record<string, unknown>, parent: NoteIdentity | un
     parent?.note.title ?? T(block.noteTitle),
     (text(block.rawContent) ?? '').toLowerCase(),
     sourceMatches(source, 'journal') ? 1 : 0,
+    ownerId,
+    visibility,
     encodeRowJson(parent ? { ...block, noteTitle: parent.note.title } : block),
   ];
 }
@@ -385,7 +400,7 @@ export async function rebuildProjections(conn: SqlConnection): Promise<void> {
 /** Boot-time derived state: DDL + rebuild only when the guard is incompatible
  * (first run, projection version bump, or an interrupted prior rebuild). */
 export async function initializeDomain(db: Database): Promise<void> {
-  await ensureDdl(db);
+  let needsRebuild = true;
   await db.transaction(async (tx) => {
     await tx.exec(
       `CREATE TABLE IF NOT EXISTS "${SCHEMA_TABLE}" ("key" TEXT PRIMARY KEY, "value" TEXT NOT NULL)`,
@@ -399,7 +414,17 @@ export async function initializeDomain(db: Database): Promise<void> {
         guard = undefined; // corrupt guard → rebuild and restamp
       }
     }
-    if (guard?.version === DOMAIN_PROJECTION_VERSION) return;
+    if (guard?.version === DOMAIN_PROJECTION_VERSION) {
+      needsRebuild = false;
+      return;
+    }
+    // Projection tables are purely derived; drop on version bump so new
+    // columns (e.g., owner_id, visibility) are created cleanly by ensureDdl.
+    for (const t of TABLES) await tx.exec(`DROP TABLE IF EXISTS "${t}"`);
+  });
+  await ensureDdl(db);
+  if (!needsRebuild) return;
+  await db.transaction(async (tx) => {
     await rebuildProjections(tx);
   });
 }
@@ -845,12 +870,69 @@ function planTable(plan: Plan): string {
   return plan === 'blocks' ? '"query_block" q' : '"domain_note" n';
 }
 
-async function execute(conn: SqlConnection, q: ParsedQuery, pg: boolean): Promise<DomainQueryResult> {
+function accessScopeSql(ctx: Sql, scope: ReadAccessScope | undefined, plan: Plan): string {
+  if (!scope) return '';
+  const blocks = plan === 'blocks';
+  const ownerCol = blocks ? 'q."owner_id"' : 'n."owner_id"';
+  const visCol = blocks ? 'q."visibility"' : 'n."visibility"';
+  const noteIdCol = blocks ? 'q."source_note_id"' : 'n."note_id"';
+
+  const ors: string[] = [];
+  const owners = [...scope.fullOwnerIds];
+  if (owners.length > 0) {
+    ors.push(ctx.inList(ownerCol, owners));
+  }
+  if (scope.includePublic) {
+    ors.push(`${visCol} = ${ctx.bind('public')}`);
+  }
+  const noteIds = [...scope.readableNoteIds];
+  if (noteIds.length > 0) {
+    ors.push(ctx.inList(noteIdCol, noteIds));
+  }
+  const nbIds = [...scope.readableNotebookIds];
+  if (nbIds.length > 0) {
+    const nbDirectClause = blocks
+      ? `EXISTS (SELECT 1 FROM "domain_note" dn WHERE dn."note_id" = ${noteIdCol} AND ${ctx.inList('dn."notebook_id"', nbIds)})`
+      : ctx.inList('n."notebook_id"', nbIds);
+    const nbLinkPlaceholders = nbIds.map((v) => ctx.bind(v)).join(', ');
+    ors.push(
+      `(${ctx.inList(noteIdCol, nbIds)} ` +
+        `OR ${nbDirectClause} ` +
+        `OR EXISTS (SELECT 1 FROM "notebook_links" nl WHERE nl."i_by_note_0" = ${noteIdCol} AND nl."i_by_notebook_0" IN (${nbLinkPlaceholders})))`,
+    );
+  }
+  const delegatedSubjects = [
+    ...new Set(
+      scope.delegatedDataGrants
+        .filter((g) => g.target.kind === 'principal-data' && !g.target.scope?.onlySharedNotebookActivity)
+        .map((g) => (g.target.kind === 'principal-data' ? g.target.subjectId : ''))
+        .filter(Boolean),
+    ),
+  ];
+  if (delegatedSubjects.length > 0) {
+    ors.push(ctx.inList(ownerCol, delegatedSubjects));
+  }
+  if (ors.length === 0) return 'FALSE';
+  return `(${ors.join(' OR ')})`;
+}
+
+async function execute(
+  conn: SqlConnection,
+  q: ParsedQuery,
+  pg: boolean,
+  accessScope?: ReadAccessScope,
+): Promise<DomainQueryResult> {
   const plan = q.plan;
   const table = planTable(plan);
 
   const selCtx = new Sql(pg);
-  const selWhere = clausesSql(selCtx, q.selection, plan);
+  const accessClause = accessScopeSql(selCtx, accessScope, plan);
+  const rawSelWhere = clausesSql(selCtx, q.selection, plan);
+  const selWhere = accessClause
+    ? rawSelWhere
+      ? `${rawSelWhere} AND ${accessClause}`
+      : ` WHERE ${accessClause}`
+    : rawSelWhere;
   const filterCtx = new Sql(pg);
   const filterWhere = clausesSql(filterCtx, q.filters, plan);
   const allParams: SqlValue[] = [...selCtx.params, ...filterCtx.params];
@@ -907,12 +989,16 @@ async function execute(conn: SqlConnection, q: ParsedQuery, pg: boolean): Promis
 
 /** Validate, gate, execute on one consistent snapshot (server route and
  * SqlStorage.queryDomain share this entry). */
-export async function handleDomainQuery(db: Database, body: unknown): Promise<DomainQueryResult> {
+export async function handleDomainQuery(
+  db: Database,
+  body: unknown,
+  accessScope?: ReadAccessScope,
+): Promise<DomainQueryResult> {
   const query = parseQuery(body);
   return db.transaction(async (tx) => {
     // Counts and page must share one snapshot; writes keep the default level.
     if (db.dialect === 'postgres') await tx.exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await gate(tx);
-    return execute(tx, query, db.dialect === 'postgres');
+    return execute(tx, query, db.dialect === 'postgres', accessScope);
   });
 }

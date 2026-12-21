@@ -7,6 +7,7 @@
  * reproducible: no `Date.now()`, no `crypto.randomUUID()`.
  */
 import { blockContentId, parseDocumentSections, reconcileNoteBlocks } from './sections';
+import type { AccessGrant, PrincipalId, ResourceVisibility } from './types/access';
 import type { FeedOrigin } from './types/feed';
 import type {
   BlockEquipment,
@@ -57,6 +58,10 @@ export interface TestNoteInput {
   notebookIds?: string[];
   tags?: string[];
   provenance?: NoteProvenance;
+  ownerId?: PrincipalId;
+  createdById?: PrincipalId;
+  visibility?: ResourceVisibility;
+  public?: boolean;
 }
 
 export interface BuiltTestNote {
@@ -274,6 +279,10 @@ export function buildTestNote(input: TestNoteInput): BuiltTestNote {
     ...(effectiveFeedOrigin ? { feedOrigin: effectiveFeedOrigin } : {}),
     ...(input.feedSourceId ? { feedSourceId: input.feedSourceId } : {}),
     ...(input.sourcePath ? { sourcePath: input.sourcePath } : {}),
+    ...(input.ownerId ? { ownerId: input.ownerId, userId: input.ownerId } : {}),
+    ...(input.createdById ? { createdById: input.createdById } : {}),
+    ...(input.visibility ? { visibility: input.visibility } : {}),
+    ...(input.public !== undefined ? { public: input.public } : {}),
   };
 
   return { note, revisions, blockIndex, blockEfforts, blockEquipment, tags, noteTags, notebookLinks };
@@ -418,6 +427,10 @@ export interface TestSessionInput {
   origin?: ResultOrigin;
   isPublic?: boolean;
   notebookIds?: string[];
+  ownerId?: PrincipalId;
+  subjectId?: PrincipalId;
+  recordedById?: PrincipalId;
+  visibility?: ResourceVisibility;
   events?: Array<Partial<EventRecord> & { id?: string }>;
 }
 
@@ -464,6 +477,10 @@ function buildTestSessionAt(input: TestSessionInput, sequence: number): BuiltTes
     completed: true,
     createdAt: startedAt,
     ...(input.isPublic !== undefined ? { public: input.isPublic } : {}),
+    ...(input.visibility ? { visibility: input.visibility } : {}),
+    ...(input.ownerId ? { ownerId: input.ownerId, userId: input.ownerId } : {}),
+    ...(input.subjectId ? { subjectId: input.subjectId } : {}),
+    ...(input.recordedById ? { recordedById: input.recordedById } : {}),
     ...(input.notebookIds ? { notebookIds: input.notebookIds } : {}),
   };
 
@@ -476,6 +493,8 @@ function buildTestSessionAt(input: TestSessionInput, sequence: number): BuiltTes
       grain: 'event',
       outputType: 'event',
       metrics: [],
+      ...(input.ownerId ? { ownerId: input.ownerId, userId: input.ownerId } : {}),
+      ...(input.subjectId ? { subjectId: input.subjectId } : {}),
       ...event,
     };
     if (record.blockId === undefined) record.blockId = blockId;
@@ -510,6 +529,8 @@ export interface TestScheduleItemInput {
   movedFromDate?: string;
   createdAt?: number;
   updatedAt?: number;
+  ownerId?: PrincipalId;
+  assignedById?: PrincipalId;
 }
 
 export function buildTestScheduleItem(input: TestScheduleItemInput, sequence = 1): ScheduleItem {
@@ -529,6 +550,8 @@ export function buildTestScheduleItem(input: TestScheduleItemInput, sequence = 1
     ...(input.movedFromDate !== undefined ? { movedFromDate: input.movedFromDate } : {}),
     createdAt,
     updatedAt: input.updatedAt ?? createdAt,
+    ...(input.ownerId ? { ownerId: input.ownerId, userId: input.ownerId } : {}),
+    ...(input.assignedById ? { assignedById: input.assignedById } : {}),
   };
 }
 
@@ -544,6 +567,7 @@ export interface DomainWorldInput {
   pageNotes?: PageNote[];
   scheduleItems?: TestScheduleItemInput[];
   noteRevisions?: NoteRevision[];
+  accessGrants?: AccessGrant[];
 }
 
 export interface DomainWorld {
@@ -563,6 +587,7 @@ export interface DomainWorld {
   scheduleItems: ScheduleItem[];
   sessions: Session[];
   events: EventRecord[];
+  accessGrants?: AccessGrant[];
 }
 
 /**
@@ -598,6 +623,7 @@ export function buildDomainWorld(input: DomainWorldInput = {}): DomainWorld {
     scheduleItems: (input.scheduleItems ?? []).map((item, idx) => buildTestScheduleItem(item, idx + 1)),
     sessions: [],
     events: [],
+    ...(input.accessGrants ? { accessGrants: [...input.accessGrants] } : {}),
   };
 
   const firstWodBlockByNote = new Map<string, { blockId: string; blockVersion: number; blockContentId?: string }>();

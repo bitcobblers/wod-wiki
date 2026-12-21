@@ -1,4 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import type { ActorContext, IAccessPolicy } from '@bitcobblers/wod-wiki-core';
+import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import { SqlStorage, type Database } from '@bitcobblers/wod-wiki-storage/sql';
 import type { FeedTree } from '@bitcobblers/wod-wiki-engine';
 import { createWodMcpServer } from './createWodMcpServer';
@@ -41,6 +43,12 @@ export interface HandleMcpHttpOptions {
   baseUrl: string;
   readonly?: boolean;
   authToken?: string;
+  /** Optional pre-scoped storage (e.g. `ScopedStorage` for an authenticated principal). */
+  storage?: IStorage;
+  /** Optional authenticated actor context forwarded to domain tools. */
+  actor?: ActorContext;
+  /** Optional access policy forwarded to domain tools. */
+  accessPolicy?: IAccessPolicy;
 }
 
 /**
@@ -75,12 +83,14 @@ export async function handleMcpHttpRequest(
     }
   }
 
-  const storage = new SqlStorage(options.db);
+  const storage = options.storage ?? new SqlStorage(options.db);
   const server = createWodMcpServer({
     storage,
     feedTree: options.feedTree,
     baseUrl: options.baseUrl,
     readonly: options.readonly ?? process.env.WOD_MCP_READONLY === '1',
+    actor: options.actor,
+    accessPolicy: options.accessPolicy,
   });
 
   const transport = new WebStandardStreamableHTTPServerTransport({

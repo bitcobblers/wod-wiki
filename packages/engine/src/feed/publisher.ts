@@ -11,12 +11,15 @@
  */
 
 import {
+  DEFAULT_PRINCIPAL_ID,
   MetricType,
   blockContentId,
   isNonPublishableNotebook,
   isNotebookTag,
   isPublishableNotebookLanding,
   notebookSlugFromId,
+  resolveRecordOwnerId,
+  resolveResourceVisibility,
   toNotebookId,
   parseDocumentSections,
   reconcileNoteBlocks,
@@ -33,6 +36,8 @@ import {
   type NoteRevision,
   type NoteTelemetryBundle,
   type OverridePropertyKind,
+  type PrincipalId,
+  type ResourceVisibility,
   type Session,
 } from '@bitcobblers/wod-wiki-core';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
@@ -139,6 +144,10 @@ export interface PublishFeedOptions {
   signal?: AbortSignal;
   /** Page size for sharded `indexes/<slug>/p<k>.<sha8>.json` files (default 100). */
   pageSize?: number;
+  /** Optional principal ID to scope published notebooks/sessions/checkpoints in multi-user storage. */
+  ownerId?: PrincipalId;
+  /** Optional visibility filter for notebook landings (defaults to `['public']`). */
+  visibilityFilter?: ReadonlyArray<Extract<ResourceVisibility, 'public' | 'shared'>>;
 }
 
 export interface PublishFeedReport {
@@ -823,6 +832,7 @@ async function collectPublicStorageState(
   } catch {
     // Optional store on lightweight mocks
   }
+  const usePrincipalCheckpoint = Boolean(options.ownerId && options.ownerId !== DEFAULT_PRINCIPAL_ID);
   const [allNotes, allSessions, allEvents, allRevisions, efforts, equipment, storedMeta] = await Promise.all([
     storage.readonly('notes').getAll(),
     storage.readonly('sessions').getAll(),
@@ -830,12 +840,26 @@ async function collectPublicStorageState(
     storage.readonly('block_revisions').getAll(),
     storage.readonly('efforts').getAll(),
     storage.readonly('equipment').getAll(),
-    storage.readonly('meta').get(PUBLISHED_FEED_META_KEY),
+    usePrincipalCheckpoint
+      ? storage
+          .readonly('principal_meta')
+          .get([options.ownerId!, PUBLISHED_FEED_META_KEY])
+          .then((row) => row?.value)
+          .catch(() => undefined)
+      : storage.readonly('meta').get(PUBLISHED_FEED_META_KEY),
   ]);
 
-  const notesById = new Map(allNotes.map((n) => [n.id, n]));
+  const matchesOwner = (record: { ownerId?: string; userId?: string }): boolean =>
+    !options.ownerId || resolveRecordOwnerId(record) === options.ownerId;
+
+  const allowedVisibilities = new Set<ResourceVisibility>(options.visibilityFilter ?? ['public']);
+
+  const scopedNotes = allNotes.filter(matchesOwner);
+  const scopedSessions = allSessions.filter(matchesOwner);
+
+  const notesById = new Map(scopedNotes.map((n) => [n.id, n]));
   const landingsBySlug = new Map<string, Note>();
-  for (const n of allNotes) {
+  for (const n of scopedNotes) {
     if (isPublishableNotebookLanding(n)) {
       landingsBySlug.set(notebookSlugFromId(n.id), n);
     }
@@ -846,8 +870,11 @@ async function collectPublicStorageState(
 
   for (const [slug, landing] of landingsBySlug.entries()) {
     if (filterSlug && slug !== filterSlug) continue;
-    const isPublic = landing.public === true || (filterSlug === slug && options.includePrivateWhenFiltered === true);
-    if (!isPublic) continue;
+    const vis = resolveResourceVisibility(landing);
+    const isAllowed =
+      allowedVisibilities.has(vis) ||
+      (filterSlug === slug && options.includePrivateWhenFiltered === true);
+    if (!isAllowed) continue;
     const fm = readFrontmatterMeta(landing.rawContent);
     const desc = typeof fm['description'] === 'string' ? fm['description'].replace(/^"|"$/g, '') : undefined;
     notebooks.set(slug, {
@@ -866,7 +893,7 @@ async function collectPublicStorageState(
     noteLinkSlugsByNoteId.set(link.noteId, set);
   }
 
-  for (const note of allNotes) {
+  for (const note of scopedNotes) {
     if (note.id.startsWith('notebook/') && note.notebookId === note.id) continue;
     if (isPublishableNotebookLanding(note)) continue;
     if (note.feedOrigin === 'feed' || note.seedOrigin === 'seed') {
@@ -911,8 +938,8 @@ async function collectPublicStorageState(
 
   const publicSessionsByNote = new Map<string, Session[]>();
   const includedSessionIds = new Set<string>();
-  for (const s of allSessions) {
-    if (s.public !== true) continue;
+  for (const s of scopedSessions) {
+    if (!allowedVisibilities.has(resolveResourceVisibility(s))) continue;
     const list = publicSessionsByNote.get(s.noteId) ?? [];
     list.push(s);
     publicSessionsByNote.set(s.noteId, list);
@@ -969,7 +996,7 @@ async function collectPublicStorageState(
 export async function recordPublishedFeedCheckpoint(
   storage: IStorage,
   report: Pick<PublishFeedReport, 'manifest' | 'head' | 'manifestSha256'>,
-  meta?: { targetKind?: PublishTargetKind; exportedAt?: string },
+  meta?: { targetKind?: PublishTargetKind; exportedAt?: string; ownerId?: PrincipalId },
 ): Promise<void> {
   const chunkShas: Record<string, string> = {};
   for (const c of report.manifest.chunks) chunkShas[c.id] = c.sha256;
@@ -992,6 +1019,17 @@ export async function recordPublishedFeedCheckpoint(
     chunkShas,
     ...(Object.keys(notebookVersions).length > 0 ? { notebookVersions, notebookShas } : {}),
   };
+  if (meta?.ownerId && meta.ownerId !== DEFAULT_PRINCIPAL_ID) {
+    await storage.transaction(['principal_meta'], 'readwrite', async (tx) => {
+      await tx.readwrite('principal_meta').put({
+        ownerId: meta.ownerId!,
+        key: PUBLISHED_FEED_META_KEY,
+        value: cp,
+        updatedAt: Date.now(),
+      });
+    });
+    return;
+  }
   await storage.transaction(['meta'], 'readwrite', async (tx) => {
     await tx.readwrite('meta').put(cp);
   });
@@ -1724,7 +1762,7 @@ export async function publishFeedFromStorage(
   const shouldCheckpoint = options.recordCheckpoint ?? (layout === 'feed' && !options.notebookSlug);
   if (shouldCheckpoint) {
     options.signal?.throwIfAborted();
-    await recordPublishedFeedCheckpoint(storage, report);
+    await recordPublishedFeedCheckpoint(storage, report, options.ownerId ? { ownerId: options.ownerId } : undefined);
   }
 
   return report;

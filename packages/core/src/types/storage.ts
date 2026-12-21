@@ -1,5 +1,6 @@
 import type { StoredOutputStatement } from './results';
 import type { FeedId, FeedOrigin } from './feed';
+import type { PrincipalId, ResourceVisibility } from './access';
 import type { TagContribution } from '../models/Tag';
 
 export type NoteBlockKind = 'wod' | 'query' | 'widget' | 'embed';
@@ -24,6 +25,8 @@ export interface BlockRevision {
   savedAt: number;
   dialect?: 'time' | 'log';
   sport?: string;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 // ---------------------------------------------------------------------------
 // Note — root container
@@ -131,6 +134,16 @@ export interface Note {
   seedCommit?: string;
   /** Whether a user-owned notebook landing note (`notebook/{slug}`) publishes its member notes to the outbound Feed. */
   public?: boolean;
+  /** Generalized visibility tier (`'private' | 'shared' | 'public'`). `public: true` implies `'public'`. */
+  visibility?: ResourceVisibility;
+  /** Owning Principal identifier (`'default'` locally, `'system'` for bundled seed notes, or opaque multi-user ID). */
+  ownerId?: PrincipalId;
+  /** Legacy storage-stamped owner alias (mirrors `ownerId`). */
+  userId?: string;
+  /** Optional authoring Principal when created inside a group-owned Notebook. */
+  createdById?: PrincipalId;
+  /** Canonical bare slug stored on Notebook landing notes for unique `(ownerId, slug)` indexing. */
+  slug?: string;
   /** Local retention tier for external/feed notes ('indexed' remote preview,
    *  'cached' locally materialized, or 'session-pinned' immutable archival copy). */
   retention?: NoteRetention;
@@ -151,6 +164,8 @@ export interface Page {
   slug?: string;
   title?: string;
   createdAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,6 +177,8 @@ export interface PageNote {
   noteId: string;
   position?: number;
   createdAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -182,6 +199,8 @@ export interface TagTypeRecord {
    */
   contributions?: TagContribution[];
   createdAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 /**
@@ -200,12 +219,16 @@ export interface Tag {
    */
   contributions?: TagContribution[];
   createdAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 export interface NoteTag {
   id: string;
   noteId: string;
   tagId: string;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -289,6 +312,16 @@ export interface Session {
 
   /** Whether this Session's telemetry is published when its parent Note belongs to a public Notebook. */
   public?: boolean;
+  /** Generalized visibility tier (`'private' | 'shared' | 'public'`). */
+  visibility?: ResourceVisibility;
+  /** Owning Principal identifier. */
+  ownerId?: PrincipalId;
+  /** Legacy storage-stamped owner alias. */
+  userId?: string;
+  /** Principal whose performance this Session represents (defaults to `ownerId`). */
+  subjectId?: PrincipalId;
+  /** Optional Principal who recorded/logged this Session (for delegated logging). */
+  recordedById?: PrincipalId;
   /** Many-to-many Notebook memberships this Session is attached/promoted to. */
   notebookIds?: string[];
 }
@@ -308,6 +341,8 @@ export interface NotebookLink {
   /** Owning Note UUID (`targetId` when `targetKind === 'note'`, `session.noteId` when `'session'`). */
   noteId: string;
   createdAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +364,8 @@ export interface ScopedPropertyOverride {
   seedOrigin?: 'seed' | 'user';
   feedSourceId?: FeedId;
   updatedAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 // ---------------------------------------------------------------------------
 // Attachment — external temporal data blobs (GPS / HR)
@@ -346,6 +383,8 @@ export interface Attachment {
     end: number;
   };
   createdAt: number;
+  ownerId?: PrincipalId;
+  userId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -474,6 +513,12 @@ export interface EventRecord {
   summaryCoverage?: SummaryCoverage;
   /** Ticket 14: retained reducer statistics for substitution proofs. */
   reducerStats?: ReducerStats;
+  /** Owning Principal identifier. */
+  ownerId?: PrincipalId;
+  /** Legacy storage-stamped owner alias. */
+  userId?: string;
+  /** Principal whose performance/wellness observation this row belongs to (defaults to `ownerId`). */
+  subjectId?: PrincipalId;
 }
 
 /** Scope descriptor of a substitute summary's coverage (ticket 14). */
@@ -635,7 +680,10 @@ export interface ScheduleItem {
   movedFromDate?: string;
   createdAt: number;
   updatedAt: number;
+  ownerId?: PrincipalId;
   userId?: string;
+  /** Principal who placed this ScheduleItem (differs from `ownerId` for delegated scheduling). */
+  assignedById?: PrincipalId;
 }
 
 // ---------------------------------------------------------------------------
@@ -651,5 +699,6 @@ export interface NoteRevision {
   notebookIds?: string[];
   blocks: Record<string, NoteBlock>;
   savedAt: number;
+  ownerId?: PrincipalId;
   userId?: string;
 }

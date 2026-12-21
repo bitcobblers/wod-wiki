@@ -3,8 +3,8 @@
 > Local-first workout authoring, live timer execution, and WQL analytics powered by the Whiteboard Language.
 
 WOD Wiki exposes identical structured capabilities across three agent surfaces:
-1. **Browser WebMCP (`navigator.modelContext`)**: 29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped) (40 mounted on /, 44 union across all routes) registered dynamically via `@mcp-b/react-webmcp`.
-2. **Stdio & Self-Hosted MCP Server (`wod mcp`; HTTP `/api/mcp` on self-hosted `wod server` only)**: Official `@modelcontextprotocol/sdk` server exposing all 29 domain tools, `wod://*` resources, and guided prompts.
+1. **Browser WebMCP (`navigator.modelContext`)**: 30 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped) (41 mounted on /, 45 union across all routes) registered dynamically via `@mcp-b/react-webmcp`.
+2. **Stdio & Self-Hosted MCP Server (`wod mcp`; HTTP `/api/mcp` on self-hosted `wod server` only)**: Official `@modelcontextprotocol/sdk` server exposing all 30 domain tools, `wod://*` resources, and guided prompts.
 3. **Local CLI (`wod --json`)**: Non-interactive CLI with JSON envelopes, noun-verb parity, and exit code `4` confirmation gates for Tier 2 destructive mutations.
 
 ## WebMCP Invocation Pattern
@@ -13,8 +13,8 @@ WOD Wiki exposes identical structured capabilities across three agent surfaces:
 - Both forms deliver arguments verbatim to the registered handler (`(name, input)` calls resolve the live descriptor from `getTools()`).
 
 ## WebMCP UI Tool Mount Scopes
-- Live Home (`/`): **40 tools** (29 domain + 11 UI) — `ui_get_view_context`, `ui_navigate`, `ui_cast_control`, `ui_editor_draft`, `ui_start_live_workout`, `ui_preferences`, `ui_editor_inspector`, `ui_peek_entity`, `snapshot`, `act`, `query`
-- Full union (all routes): **44 tools** (29 domain + 15 UI)
+- Live Home (`/`): **41 tools** (30 domain + 11 UI) — `ui_get_view_context`, `ui_navigate`, `ui_cast_control`, `ui_editor_draft`, `ui_start_live_workout`, `ui_preferences`, `ui_editor_inspector`, `ui_peek_entity`, `snapshot`, `act`, `query`
+- Full union (all routes): **45 tools** (30 domain + 15 UI)
 - **Always-mounted (7)**: `ui_get_view_context`, `ui_navigate`, `ui_cast_control`, `ui_preferences`, `snapshot`, `act`, `query`
 - **Route/surface-scoped (8, mounted only while their view is active)**: `ui_set_stream_query` (mounted stream routes (/journal, /notes, /notebooks, /sessions, /efforts, /tags, /feeds)); `ui_editor_draft` (mounted Note / Home (`/`) / Journal / Playground editor surfaces); `ui_start_live_workout` (mounted Note / Home (`/`) / Journal / Playground editor surfaces); `ui_clock_control` (mounted live workout timer (FullscreenTimer / RuntimeTimerPanel)); `ui_set_explorer_query` (mounted Metric Explorer route (/dashboards)); `ui_editor_inspector` (mounted Note editor (NoteEditor, including Home `/`)); `ui_results_control` (mounted session results workbench (/results/:sessionId)); `ui_peek_entity` (mounted Playground shell / Home (`/`) / Note editor / Entity Peek surfaces (AppContent / NoteEditor / EntityPeekDrawer))
 
@@ -24,7 +24,7 @@ WOD Wiki exposes identical structured capabilities across three agent surfaces:
 - `<script id="agent-view-state" type="application/json">` — Unbatched route, stream, editor, explorer, results, settings, and live clock snapshot.
 
 ## Key Discovery Documents
-- [Complete Agent & Language Reference](/llms-full.txt): Full Whiteboard Language guide, WQL capabilities, all 29 domain tools, and 15 WebMCP UI tools.
+- [Complete Agent & Language Reference](/llms-full.txt): Full Whiteboard Language guide, WQL capabilities, all 30 domain tools, and 15 WebMCP UI tools.
 - [Machine-Readable Capabilities Manifest](/.well-known/agent-capabilities.json): JSON Schema tool definitions, risk tiers, CLI equivalents, MCP resources, and prompts.
 - [Whiteboard Extraction Skill](/ai-skills/parse.md): Authoring & workout extraction guide.
 

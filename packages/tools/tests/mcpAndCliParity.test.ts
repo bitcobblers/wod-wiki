@@ -58,7 +58,7 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       const capRes = await handler(new Request('http://127.0.0.1:3000/.well-known/agent-capabilities.json'));
       expect(capRes.status).toBe(200);
       const manifest = (await capRes.json()) as { domainTools: Array<{ name: string }> };
-      expect(manifest.domainTools).toHaveLength(29);
+      expect(manifest.domainTools).toHaveLength(30);
 
       // 2. MCP initialize
       const init = await postMcpJsonRpc(handler, {
@@ -83,7 +83,8 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
       });
       expect(toolsList.status).toBe(200);
       const tools = (toolsList.json.result as { tools: Array<{ name: string }> }).tools;
-      expect(tools).toHaveLength(30);
+      expect(tools).toHaveLength(31);
+      expect(tools.some((t) => t.name === 'wod_access_manage')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_graph_query')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_note_upsert')).toBe(true);
       expect(tools.some((t) => t.name === 'wod_schedule_add')).toBe(true);
@@ -304,14 +305,14 @@ describe('MCP Server (/api/mcp) and CLI Noun-Verb Parity', () => {
     expect(deleteConfirmed.code).toBe(0);
     expect(JSON.parse(deleteConfirmed.stdout).data.deleted).toBe(true);
 
-    // 6. wod doctor --json reports 29 domain tools and bundled skills
+    // 6. wod doctor --json reports 30 domain tools and bundled skills
     const doctor = await runCli(['doctor', '--json']);
     expect(doctor.code).toBe(0);
     const doctorData = JSON.parse(doctor.stdout).data as {
       domainToolCount: number;
       bundledSkills: string[];
     };
-    expect(doctorData.domainToolCount).toBe(29);
+    expect(doctorData.domainToolCount).toBe(30);
     expect(doctorData.bundledSkills).toEqual(
       expect.arrayContaining(['wod-extraction', 'wod-cli', 'wod-wql']),
     );

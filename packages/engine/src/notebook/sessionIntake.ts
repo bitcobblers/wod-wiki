@@ -40,6 +40,7 @@ import {
   type EventRecord,
   type Note,
   type NoteBlock,
+  type NoteOwnershipActorContext,
   type NoteOwnershipKind,
   type NoteProvenance,
   type NoteUpstreamStatus,
@@ -47,6 +48,7 @@ import {
   type NotebookLink,
   type Page,
   type PageNote,
+  type PrincipalId,
   type ResolvedNoteOwnership,
   type ResultOrigin,
   type Session,
@@ -155,6 +157,8 @@ export type RemoteWorkoutResolution =
 export interface EnsurePinnedExternalWorkoutInput {
   noteId: string;
   retention?: 'schedule-pinned' | 'session-pinned';
+  /** Optional acting principal ID so shared notes owned by another principal are classified as `'shared'` without cloning or mutating them. */
+  actorId?: PrincipalId;
   remotePayload?: RemoteWorkoutResolution;
   resolveRemoteWorkout?: (noteId: string) => Promise<RemoteWorkoutResolution | undefined>;
   now?: number;
@@ -176,6 +180,12 @@ export interface PrepareJournalSessionRunInput {
   scheduleItemId?: string;
   startedAt?: number;
   origin?: ResultOrigin;
+  /** Optional acting principal ID (multi-user mode). */
+  actorId?: PrincipalId;
+  /** Optional subject principal ID whose activity is being recorded (defaults to `actorId`). */
+  subjectId?: PrincipalId;
+  /** Optional recorder principal ID when an authorized principal logs on another subject's behalf. */
+  recordedById?: PrincipalId;
   remotePayload?: RemoteWorkoutResolution;
   resolveRemoteWorkout?: (noteId: string) => Promise<RemoteWorkoutResolution | undefined>;
 }
@@ -207,6 +217,12 @@ export interface LogSessionAgainstExternalWorkoutInput {
   repsCompleted?: number;
   origin?: ResultOrigin;
   public?: boolean;
+  /** Optional acting principal ID (multi-user mode). */
+  actorId?: PrincipalId;
+  /** Optional subject principal ID whose activity is being recorded (defaults to `actorId`). */
+  subjectId?: PrincipalId;
+  /** Optional recorder principal ID when an authorized principal logs on another subject's behalf. */
+  recordedById?: PrincipalId;
   events?: EventRecord[];
   remotePayload?: RemoteWorkoutResolution;
   resolveRemoteWorkout?: (noteId: string) => Promise<RemoteWorkoutResolution | undefined>;
@@ -573,6 +589,7 @@ async function getOrCreateJournalPageInTx(
   tx: IStorageTransaction,
   journalDate: string,
   now: number,
+  ownerId?: PrincipalId,
 ): Promise<Page> {
   let existingPages: Page[];
   try {
@@ -580,12 +597,16 @@ async function getOrCreateJournalPageInTx(
   } catch {
     existingPages = (await tx.readonly('page').getAll()).filter((p) => p.date === journalDate);
   }
-  if (existingPages[0]) return existingPages[0];
+  const matched = ownerId
+    ? existingPages.find((p) => (p.ownerId ?? p.userId ?? 'default') === ownerId)
+    : existingPages[0];
+  if (matched) return matched;
   const page: Page = {
     id: mintUuid(),
     date: journalDate,
     title: journalDate,
     createdAt: now,
+    ...(ownerId ? { ownerId, userId: ownerId } : {}),
   };
   await tx.readwrite('page').put(page);
   return page;
@@ -668,12 +689,25 @@ export async function ensurePinnedExternalWorkout(
       const targetId = materialized?.canonicalNoteId ?? preloaded?.id ?? initialCandidateId;
       const existing = await tx.readonly('notes').get(targetId);
 
+      const actorCtx: NoteOwnershipActorContext | undefined = input.actorId
+        ? { actorId: input.actorId }
+        : undefined;
+
       if (existing) {
         const ownership = resolveNoteOwnership(
           existing,
           notebookOriginOfItem(existing),
           notebookOfItem(existing),
+          actorCtx,
         );
+        if (ownership.kind === 'shared') {
+          return {
+            note: existing,
+            created: false,
+            promotedFromLocal: false,
+            ownership,
+          };
+        }
         if (ownership.kind === 'user') {
           await ensureNoteBlockRevisionsAndIndexInTx(tx, existing, now);
           return {
@@ -779,9 +813,16 @@ export async function prepareJournalSessionRun(
   const sessionId = input.sessionId ?? mintUuid();
   const journalDate = input.journalDate ?? utcCivilDateKey(startedAt);
 
+  const actorCtx: NoteOwnershipActorContext | undefined = input.actorId
+    ? { actorId: input.actorId }
+    : undefined;
+  const sessionOwnerId = input.subjectId ?? input.actorId;
+  const sessionRecorderId = input.recordedById ?? input.actorId;
+
   // Materialize / promote external or remote workouts first if needed.
   const pinned = await ensurePinnedExternalWorkout(storage, {
     noteId: input.noteId,
+    ...(input.actorId ? { actorId: input.actorId } : {}),
     remotePayload: input.remotePayload,
     resolveRemoteWorkout: input.resolveRemoteWorkout,
     now: startedAt,
@@ -803,7 +844,7 @@ export async function prepareJournalSessionRun(
 
       const nbOrigin = notebookOriginOfItem(sourceNote);
       const resolvedNb = notebookOfItem(sourceNote);
-      const ownership = resolveNoteOwnership(sourceNote, nbOrigin, resolvedNb);
+      const ownership = resolveNoteOwnership(sourceNote, nbOrigin, resolvedNb, actorCtx);
       const selectedSourceBlock = selectWorkoutBlock(
         sourceNote,
         ownership.kind,
@@ -815,7 +856,7 @@ export async function prepareJournalSessionRun(
         throw new Error(`Selected workout block is unavailable on Note '${input.noteId}'.`);
       }
 
-      const targetPage = await getOrCreateJournalPageInTx(tx, journalDate, startedAt);
+      const targetPage = await getOrCreateJournalPageInTx(tx, journalDate, startedAt, sessionOwnerId);
 
       let revision = await tx
         .readonly('block_revisions')
@@ -831,12 +872,24 @@ export async function prepareJournalSessionRun(
           ...(selectedSourceBlock.dialect ? { dialect: selectedSourceBlock.dialect } : {}),
           ...(selectedSourceBlock.sport ? { sport: selectedSourceBlock.sport } : {}),
         };
-        await tx.readwrite('block_revisions').put(revision);
+        if (ownership.kind !== 'shared') {
+          await tx.readwrite('block_revisions').put(revision);
+        }
       }
 
       const cid = computeWodContentId(revision.rawContent);
 
       if (ownership.kind !== 'user') {
+        const sharedNotebooks =
+          ownership.kind === 'shared'
+            ? [
+                ...new Set([
+                  'notebook/journal',
+                  ...(sourceNote.notebookIds ?? []),
+                  ...(sourceNote.notebookId ? [sourceNote.notebookId] : []),
+                ]),
+              ]
+            : ['notebook/journal'];
         const session: Session = {
           id: sessionId,
           noteId: sourceNote.id,
@@ -848,13 +901,15 @@ export async function prepareJournalSessionRun(
           pageId: targetPage.id,
           sessionDate: journalDate,
           ...(input.scheduleItemId ? { scheduleItemId: input.scheduleItemId } : {}),
+          ...(sessionOwnerId ? { ownerId: sessionOwnerId, userId: sessionOwnerId, subjectId: sessionOwnerId } : {}),
+          ...(sessionRecorderId ? { recordedById: sessionRecorderId } : {}),
           status: 'in-progress',
           startTime: startedAt,
           endTime: startedAt,
           duration: 0,
           completed: false,
           createdAt: startedAt,
-          notebookIds: ['notebook/journal'],
+          notebookIds: sharedNotebooks,
         };
 
         return {
@@ -862,7 +917,7 @@ export async function prepareJournalSessionRun(
           revision,
           session,
           clonedFromReadOnly: false,
-          pinnedExternalWorkout: true,
+          pinnedExternalWorkout: ownership.kind !== 'shared',
           upstreamNoteId: sourceNote.id,
         };
       }
@@ -908,6 +963,8 @@ export async function prepareJournalSessionRun(
         pageId: targetPage.id,
         sessionDate: journalDate,
         ...(input.scheduleItemId ? { scheduleItemId: input.scheduleItemId } : {}),
+        ...(sessionOwnerId ? { ownerId: sessionOwnerId, userId: sessionOwnerId, subjectId: sessionOwnerId } : {}),
+        ...(sessionRecorderId ? { recordedById: sessionRecorderId } : {}),
         status: 'in-progress',
         startTime: startedAt,
         endTime: startedAt,
@@ -956,8 +1013,15 @@ export async function logSessionAgainstExternalWorkout(
   const sessionId = input.sessionId ?? mintUuid();
   const journalDate = input.journalDate ?? utcCivilDateKey(startedAt);
 
+  const actorCtx: NoteOwnershipActorContext | undefined = input.actorId
+    ? { actorId: input.actorId }
+    : undefined;
+  const sessionOwnerId = input.subjectId ?? input.actorId;
+  const sessionRecorderId = input.recordedById ?? input.actorId;
+
   const pinnedResult = await ensurePinnedExternalWorkout(storage, {
     noteId: input.noteId,
+    ...(input.actorId ? { actorId: input.actorId } : {}),
     remotePayload: input.remotePayload,
     resolveRemoteWorkout: input.resolveRemoteWorkout,
     now: startedAt,
@@ -977,7 +1041,7 @@ export async function logSessionAgainstExternalWorkout(
         throw new Error(`Session already exists: ${sessionId}`);
       }
 
-      const ownership = resolveNoteOwnership(note, notebookOriginOfItem(note), notebookOfItem(note));
+      const ownership = resolveNoteOwnership(note, notebookOriginOfItem(note), notebookOfItem(note), actorCtx);
       const selectedBlock = selectWorkoutBlock(
         note,
         ownership.kind,
@@ -1002,11 +1066,24 @@ export async function logSessionAgainstExternalWorkout(
           ...(selectedBlock.dialect ? { dialect: selectedBlock.dialect } : {}),
           ...(selectedBlock.sport ? { sport: selectedBlock.sport } : {}),
         };
-        await tx.readwrite('block_revisions').put(revision);
+        if (ownership.kind !== 'shared') {
+          await tx.readwrite('block_revisions').put(revision);
+        }
       }
 
-      const page = await getOrCreateJournalPageInTx(tx, journalDate, startedAt);
+      const page = await getOrCreateJournalPageInTx(tx, journalDate, startedAt, sessionOwnerId);
       const cid = computeWodContentId(revision.rawContent);
+
+      const sessionNotebookIds =
+        ownership.kind === 'shared'
+          ? [
+              ...new Set([
+                'notebook/journal',
+                ...(note.notebookIds ?? []),
+                ...(note.notebookId ? [note.notebookId] : []),
+              ]),
+            ]
+          : ['notebook/journal'];
 
       const session: Session = {
         id: sessionId,
@@ -1019,6 +1096,8 @@ export async function logSessionAgainstExternalWorkout(
         pageId: page.id,
         sessionDate: journalDate,
         ...(input.scheduleItemId ? { scheduleItemId: input.scheduleItemId } : {}),
+        ...(sessionOwnerId ? { ownerId: sessionOwnerId, userId: sessionOwnerId, subjectId: sessionOwnerId } : {}),
+        ...(sessionRecorderId ? { recordedById: sessionRecorderId } : {}),
         status: (input.completed ?? true) ? 'completed' : 'partial',
         startTime: startedAt,
         endTime,
@@ -1029,7 +1108,7 @@ export async function logSessionAgainstExternalWorkout(
         completed: input.completed ?? true,
         createdAt: endTime,
         ...(input.public !== undefined ? { public: input.public } : {}),
-        notebookIds: ['notebook/journal'],
+        notebookIds: sessionNotebookIds,
       };
 
       const links: NotebookLink[] = [
@@ -1040,6 +1119,7 @@ export async function logSessionAgainstExternalWorkout(
           targetId: session.id,
           noteId: note.id,
           createdAt: endTime,
+          ...(sessionOwnerId ? { ownerId: sessionOwnerId, userId: sessionOwnerId } : {}),
         },
       ];
 
@@ -1051,6 +1131,7 @@ export async function logSessionAgainstExternalWorkout(
         blockVersion: revision.version,
         ...(cid ? { blockContentId: cid } : {}),
         pageId: page.id,
+        ...(sessionOwnerId ? { ownerId: sessionOwnerId, userId: sessionOwnerId, subjectId: sessionOwnerId } : {}),
       }));
 
       await tx.readwrite('sessions').put(session);

@@ -332,6 +332,27 @@
         "recharts",
       ],
     },
+    "packages/workspace": {
+      "name": "@bitcobblers/wod-wiki-workspace",
+      "version": "0.11.0",
+      "dependencies": {
+        "@bitcobblers/wod-wiki-core": "^0.11.0",
+        "@bitcobblers/wod-wiki-engine": "^0.11.0",
+        "@bitcobblers/wod-wiki-storage": "^0.11.0",
+        "@bitcobblers/wod-wiki-ui": "^0.11.0",
+        "@bitcobblers/wod-wiki-wql": "^0.11.0",
+      },
+      "devDependencies": {
+        "@types/react": "^19.2.18",
+        "@types/react-dom": "^19.2.4",
+        "react": "^19.2.8",
+        "react-dom": "^19.2.8",
+      },
+      "peerDependencies": {
+        "react": "^18.0.0 || ^19.0.0",
+        "react-dom": "^18.0.0 || ^19.0.0",
+      },
+    },
     "packages/wql": {
       "name": "@bitcobblers/wod-wiki-wql",
       "version": "0.11.0",
@@ -450,6 +471,8 @@
     "@bitcobblers/wod-wiki-tools": ["@bitcobblers/wod-wiki-tools@workspace:packages/tools"],
 
     "@bitcobblers/wod-wiki-ui": ["@bitcobblers/wod-wiki-ui@workspace:packages/ui"],
+
+    "@bitcobblers/wod-wiki-workspace": ["@bitcobblers/wod-wiki-workspace@workspace:packages/workspace"],
 
     "@bitcobblers/wod-wiki-wql": ["@bitcobblers/wod-wiki-wql@workspace:packages/wql"],
 

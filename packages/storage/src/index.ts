@@ -16,3 +16,4 @@ export * from './domain';
 export * from './validation';
 export * from './policy';
 export * from './memory';
+export * from './access';

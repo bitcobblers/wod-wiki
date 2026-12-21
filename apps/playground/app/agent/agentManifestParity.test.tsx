@@ -109,14 +109,14 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
     const fullUnionCount = domainNames.length + uiNames.length;
     const liveHomeCount = domainNames.length + homeUiNames.length;
 
-    // Canonical counts (29 domain + 15 UI = 44 full union; 7 always-mounted + 8 route-scoped; 11 UI / 40 total on live Home `/`)
-    expect(domainNames).toHaveLength(29);
+    // Canonical counts (30 domain + 15 UI = 45 full union; 7 always-mounted + 8 route-scoped; 11 UI / 41 total on live Home `/`)
+    expect(domainNames).toHaveLength(30);
     expect(uiNames).toHaveLength(15);
     expect(alwaysNames).toHaveLength(7);
     expect(routeScopedNames).toHaveLength(8);
     expect(homeUiNames).toHaveLength(11);
-    expect(fullUnionCount).toBe(44);
-    expect(liveHomeCount).toBe(40);
+    expect(fullUnionCount).toBe(45);
+    expect(liveHomeCount).toBe(41);
 
     // 1. /.well-known/agent-capabilities.json matches 1:1 including mountedOnHome flags
     const capabilities = JSON.parse(
@@ -160,7 +160,7 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
     }
   });
 
-  it('registers exact 36 baseline, 40 live Home (/), and 44 full-union tools on navigator.modelContext', async () => {
+  it('registers exact 37 baseline, 41 live Home (/), and 45 full-union tools on navigator.modelContext', async () => {
     const mc = createTrackingModelContext();
     (document as unknown as Record<string, unknown>).modelContext = mc;
 
@@ -189,12 +189,12 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
       }).modelContext;
       expect(navMc).toBeDefined();
 
-      // 1. Baseline (no route-scoped bridges mounted): exact 36 tools (29 domain + 7 always-mounted)
+      // 1. Baseline (no route-scoped bridges mounted): exact 37 tools (30 domain + 7 always-mounted)
       await waitFor(async () => {
         const live = (await navMc!.getTools()).map((t) => t.name).sort();
         expect(live).toEqual(expectedBaseline);
       });
-      expect(expectedBaseline).toHaveLength(36);
+      expect(expectedBaseline).toHaveLength(37);
 
       // 2. Live Home (`/`) bridges (AppContent peek + HomeTour NoteEditor): exact 40 tools matching llms.txt
       act(() => {
@@ -221,7 +221,7 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
         const live = (await navMc!.getTools()).map((t) => t.name).sort();
         expect(live).toEqual(expectedHomeLive);
       });
-      expect(expectedHomeLive).toHaveLength(40);
+      expect(expectedHomeLive).toHaveLength(41);
 
       // 3. Mount remaining route/surface bridges simultaneously -> all 8 route-scoped tools appear (44 total)
       act(() => {
@@ -269,7 +269,7 @@ describe('WebMCP / llms.txt / agent-capabilities.json parity (WW-153)', () => {
         const live = (await navMc!.getTools()).map((t) => t.name).sort();
         expect(live).toEqual(expectedFullUnion);
       });
-      expect(expectedFullUnion).toHaveLength(44);
+      expect(expectedFullUnion).toHaveLength(45);
 
       // Unmount all route bridges -> cleanly returns to exact 36 baseline tools
       act(() => {

@@ -37,6 +37,7 @@
       "@bitcobblers/wod-wiki-engine/react": ["./packages/engine/src/react.ts"],
       "@bitcobblers/wod-wiki-engine": ["./packages/engine/src/index.ts"],
       "@bitcobblers/wod-wiki-storage": ["./packages/storage/src/index.ts"],
+      "@bitcobblers/wod-wiki-storage/access": ["./packages/storage/src/access/index.ts"],
       "@bitcobblers/wod-wiki-storage/sql": ["./packages/storage/src/sql/index.ts"],
       "@bitcobblers/wod-wiki-storage/idb": ["./packages/storage/src/idb/index.ts"],
       "@bitcobblers/wod-wiki-storage/sql/node": ["./packages/storage/src/sql/node.ts"],
@@ -44,7 +45,12 @@
       "@bitcobblers/wod-wiki-tools/server": ["./packages/tools/src/server/app.ts"],
       "@bitcobblers/wod-wiki-ui/primitives": ["./packages/ui/src/primitives/index.ts"],
       "@bitcobblers/wod-wiki-ui/extensions": ["./packages/ui/src/extensions/index.ts"],
-      "@bitcobblers/wod-wiki-ui": ["./packages/ui/src/index.ts"]
+      "@bitcobblers/wod-wiki-ui": ["./packages/ui/src/index.ts"],
+      "@bitcobblers/wod-wiki-workspace/stream": ["./packages/workspace/src/stream.tsx"],
+      "@bitcobblers/wod-wiki-workspace/editor": ["./packages/workspace/src/editor.tsx"],
+      "@bitcobblers/wod-wiki-workspace/timer": ["./packages/workspace/src/timer.tsx"],
+      "@bitcobblers/wod-wiki-workspace/analytics": ["./packages/workspace/src/analytics.tsx"],
+      "@bitcobblers/wod-wiki-workspace": ["./packages/workspace/src/index.ts"]
     }
   },
   "include": [

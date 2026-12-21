@@ -29,6 +29,7 @@ export type EntityScopeKind =
   | 'notebook'
   | 'feed'
   | 'session'
+  | 'principal'
   | 'wql';
 
 export interface EntityScopeDescriptor {
@@ -143,6 +144,9 @@ export function resolveEntityScope(input: ResolveEntityScopeInput): EntityScopeD
     } else if (rawId.startsWith('session/') || rawId.startsWith('result/')) {
       kind = 'session';
       slug = slug || rawId.slice(rawId.indexOf('/') + 1);
+    } else if (rawId.startsWith('principal/') || rawId.startsWith('@')) {
+      kind = 'principal';
+      slug = slug || (rawId.startsWith('principal/') ? rawId.slice('principal/'.length) : rawId.slice(1));
     }
   }
 
@@ -379,6 +383,34 @@ export function resolveEntityScope(input: ResolveEntityScopeInput): EntityScopeD
           scope: scopeFilter,
           result: slug,
           metric: 'tis',
+        },
+      };
+    }
+
+    case 'principal': {
+      const principalSlug = slug.replace(/^principal\//, '').replace(/^@/, '');
+      const safePrincipal = formatFilterValue(principalSlug);
+      const scopeFilter = `subject:${safePrincipal}`;
+      const notesWql = `:note{author:${safePrincipal}}`;
+      const blocksWql = `:block{author:${safePrincipal}}`;
+      const sessionsWql = `:session{${scopeFilter}}`;
+      const recordsWql = `:segment{${scopeFilter}}`;
+      return {
+        kind,
+        id: `principal/${principalSlug}`,
+        slug: principalSlug,
+        label,
+        scopeFilter,
+        notesWql,
+        blocksWql,
+        sessionsWql,
+        recordsWql,
+        primaryWql: explicitWql ?? sessionsWql,
+        tokens: {
+          scope: scopeFilter,
+          subject: principalSlug,
+          principal: principalSlug,
+          metric: 'totalVolume',
         },
       };
     }

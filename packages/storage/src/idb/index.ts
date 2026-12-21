@@ -1417,6 +1417,28 @@ async function migrateSchema(db: IDBPDatabase, oldVersion: number, tx: IDBPTrans
       });
     }
   }
+
+  // V37: relax global unique indexes on page/tags/tag_types so multi-user
+  // owner-scoped composite unique indexes own uniqueness.
+  if (oldVersion > 0 && oldVersion < 37) {
+    const relax: Array<[string, string, string]> = [
+      ['page', 'by-date', 'date'],
+      ['page', 'by-slug', 'slug'],
+      ['tags', 'by-label', 'label'],
+      ['tag_types', 'by-name', 'name'],
+    ];
+    for (const [storeName, indexName, keyPath] of relax) {
+      if (!db.objectStoreNames.contains(storeName)) continue;
+      const s = store(storeName);
+      if (s.indexNames.contains(indexName)) {
+        const existing = s.index(indexName);
+        if (existing.unique) {
+          s.deleteIndex(indexName);
+          s.createIndex(indexName, keyPath, { unique: false });
+        }
+      }
+    }
+  }
 }
 
 async function migrateSegmentsToBlocks(db: IDBPDatabase, tx: IDBPTransaction<unknown, string, 'versionchange'>): Promise<void> {

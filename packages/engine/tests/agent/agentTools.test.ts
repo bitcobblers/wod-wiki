@@ -71,13 +71,13 @@ async function createTestAgentContext(
   };
 }
 
-describe('@bitcobblers/wod-wiki-engine/agent — 29 portable domain tools', () => {
-  it('registers all 29 tools with valid Draft 2020-12 JSON Schemas', () => {
-    expect(DOMAIN_AGENT_TOOLS).toHaveLength(29);
-    expect(DOMAIN_AGENT_TOOLS_BY_NAME.size).toBe(29);
+describe('@bitcobblers/wod-wiki-engine/agent — 30 portable domain tools', () => {
+  it('registers all 30 tools with valid Draft 2020-12 JSON Schemas', () => {
+    expect(DOMAIN_AGENT_TOOLS).toHaveLength(30);
+    expect(DOMAIN_AGENT_TOOLS_BY_NAME.size).toBe(30);
 
     const manifest = exportAgentCapabilitiesManifest();
-    expect(manifest.domainTools).toHaveLength(29);
+    expect(manifest.domainTools).toHaveLength(30);
     for (const entry of manifest.domainTools) {
       expect(entry.name).toMatch(/^wod_/);
       expect(entry.inputSchema['type']).toBe('object');

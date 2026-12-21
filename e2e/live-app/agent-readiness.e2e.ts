@@ -16,10 +16,10 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
     const llmsBody = await llmsRes.text();
     expect(llmsBody).toContain('navigator.modelContext');
     expect(llmsBody).toContain(
-      '29 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped) (40 mounted on /, 44 union across all routes)',
+      '30 portable domain tools + 15 live React UI/Clock tools (7 always-mounted + 8 route-scoped) (41 mounted on /, 45 union across all routes)',
     );
-    expect(llmsBody).toContain('Live Home (`/`): **40 tools** (29 domain + 11 UI)');
-    expect(llmsBody).toContain('Full union (all routes): **44 tools** (29 domain + 15 UI)');
+    expect(llmsBody).toContain('Live Home (`/`): **41 tools** (30 domain + 11 UI)');
+    expect(llmsBody).toContain('Full union (all routes): **45 tools** (30 domain + 15 UI)');
 
     const capRes = await page.request.get('/.well-known/agent-capabilities.json');
     expect(capRes.status()).toBe(200);
@@ -27,12 +27,12 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
       domainTools: unknown[];
       uiTools: Array<{ name: string; mountedOnHome?: boolean }>;
     };
-    expect(capJson.domainTools).toHaveLength(29);
+    expect(capJson.domainTools).toHaveLength(30);
     expect(capJson.uiTools).toHaveLength(15);
     const expectedHomeUiCount = capJson.uiTools.filter((t) => t.mountedOnHome === true).length;
     expect(expectedHomeUiCount).toBe(11);
 
-    // On Home (/), navigator.modelContext.getTools() mirrors document.modelContext.getTools() with exact 40 live tools (WW-112, WW-153)
+    // On Home (/), navigator.modelContext.getTools() mirrors document.modelContext.getTools() with exact 41 live tools (WW-112, WW-153)
     await expect
       .poll(async () => {
         return page.evaluate(async () => {
@@ -52,7 +52,7 @@ test.describe('Browser Agent Readiness & WebMCP Journeys', () => {
           };
         });
       })
-      .toEqual({ navCount: 40, docCount: 40, exactMatch: true });
+      .toEqual({ navCount: 41, docCount: 41, exactMatch: true });
 
     // WW-259: ui_navigate accepts same-origin { href } alias without Zod strictObject unrecognized-key failure
     await page.evaluate(async () => {
