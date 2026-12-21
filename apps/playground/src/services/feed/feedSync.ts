@@ -274,6 +274,8 @@ export interface FeedSyncDeps {
    * subscribed, clear stale update markers, and flush persisted feed state.
    */
   subscribeSucceeded?: boolean;
+  /** Chunk ids already known to the caller; narrows notebook import/offline bookkeeping. */
+  knownChunkIds?: readonly string[];
 }
 
 function defaultBroadcast(message: unknown): void {
