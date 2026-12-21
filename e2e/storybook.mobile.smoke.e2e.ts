@@ -33,9 +33,24 @@ const STORIES = [
   '3-organisms-timer-cast-timer-surfaces--minimal-prompts',
 ];
 
+/**
+ * Guard story navigation against uncaught page errors (#1245): any
+ * `pageerror` in the deployed Storybook artifact is a shipped regression.
+ */
+async function gotoStoryWithoutPageErrors(page: Page, url: string) {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto(url, { waitUntil: 'networkidle' });
+  return {
+    async assertClean() {
+      expect(pageErrors, `Uncaught page errors:\n${pageErrors.join('\n')}`).toEqual([]);
+    },
+  };
+}
+
 for (const storyId of STORIES) {
   test(`${storyId} has no horizontal overflow at 375px`, async ({ page }) => {
-    await page.goto(`/iframe.html?id=${storyId}&viewMode=story`, { waitUntil: 'networkidle' });
+    const story = await gotoStoryWithoutPageErrors(page, `/iframe.html?id=${storyId}&viewMode=story`);
 
     await expect.poll(() => renderedContent(page), { timeout: 15_000 }).toBeGreaterThan(30);
 
@@ -43,11 +58,15 @@ for (const storyId of STORIES) {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
+    await story.assertClean();
   });
 }
 
 test('3-organisms-editor-authoring-noteeditor--universal-note-editor completion menu uses 48px coarse-pointer touch targets at 375px', async ({ page }) => {
-  await page.goto('/iframe.html?id=3-organisms-editor-authoring-noteeditor--universal-note-editor&viewMode=story', { waitUntil: 'networkidle' });
+  const story = await gotoStoryWithoutPageErrors(
+    page,
+    '/iframe.html?id=3-organisms-editor-authoring-noteeditor--universal-note-editor&viewMode=story',
+  );
   const host = page.getByTestId('note-editor-host');
   await expect(host.locator('.cm-content')).toBeVisible({ timeout: 15_000 });
 
@@ -72,4 +91,5 @@ test('3-organisms-editor-authoring-noteeditor--universal-note-editor completion 
   await expect
     .poll(() => menu.locator('li').first().evaluate((row) => getComputedStyle(row).minHeight))
     .toBe('48px');
+  await story.assertClean();
 });

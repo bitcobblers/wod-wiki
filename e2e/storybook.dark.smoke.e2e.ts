@@ -37,9 +37,27 @@ async function paletteProbe(page: Page) {
   }, DARK_BG_RAW);
 }
 
+/**
+ * Guard story navigation against uncaught page errors (#1245): any
+ * `pageerror` in the deployed Storybook artifact is a shipped regression.
+ */
+async function gotoStoryWithoutPageErrors(page: Page, url: string) {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto(url, { waitUntil: 'networkidle' });
+  return {
+    async assertClean() {
+      expect(pageErrors, `Uncaught page errors:\n${pageErrors.join('\n')}`).toEqual([]);
+    },
+  };
+}
+
 for (const storyId of STORIES) {
   test(`dark palette applies on ${storyId}`, async ({ page }) => {
-    await page.goto(`/iframe.html?id=${storyId}&viewMode=story&globals=theme:dark`, { waitUntil: 'networkidle' });
+    const story = await gotoStoryWithoutPageErrors(
+      page,
+      `/iframe.html?id=${storyId}&viewMode=story&globals=theme:dark`,
+    );
 
     await expect.poll(async () => (await paletteProbe(page)).htmlDark, { timeout: 15_000 }).toBe(true);
     const probe = await paletteProbe(page);
@@ -51,13 +69,15 @@ for (const storyId of STORIES) {
     await expect
       .poll(async () => (await page.locator('body').innerText()).trim().length, { timeout: 15_000 })
       .toBeGreaterThan(30);
+    await story.assertClean();
   });
 }
 
 test('dark note editor completion tooltip maintains WCAG AA contrast on 3-organisms-editor-authoring-noteeditor--universal-note-editor', async ({ page }) => {
-  await page.goto('/iframe.html?id=3-organisms-editor-authoring-noteeditor--universal-note-editor&viewMode=story&globals=theme:dark', {
-    waitUntil: 'networkidle',
-  });
+  const story = await gotoStoryWithoutPageErrors(
+    page,
+    '/iframe.html?id=3-organisms-editor-authoring-noteeditor--universal-note-editor&viewMode=story&globals=theme:dark',
+  );
   const host = page.getByTestId('note-editor-host');
   await expect(host.locator('.cm-content')).toBeVisible({ timeout: 15_000 });
 
@@ -130,4 +150,5 @@ test('dark note editor completion tooltip maintains WCAG AA contrast on 3-organi
   expect(metrics.editorContrast).toBeGreaterThanOrEqual(4.5);
   expect(metrics.tooltipContrast).toBeGreaterThanOrEqual(4.5);
   expect(metrics.selectedRowContrast).toBeGreaterThanOrEqual(4.5);
+  await story.assertClean();
 });
