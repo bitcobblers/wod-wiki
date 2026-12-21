@@ -1,19 +1,26 @@
 "use client";
 
 import type { DashboardToken } from '@bitcobblers/wod-wiki-wql';
-import { Input } from '@ui-sdk/react/input';
+import { RotateCcw } from 'lucide-react';
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control';
 import { useEffect, useState } from 'react';
+import { Input } from '../primitives/input';
 import { cn } from '../utils/cn';
 
 export interface DashboardTokenControlsProps {
   tokens: DashboardToken[];
   values: Record<string, string>;
   onChange?: (name: string, value: string) => void;
+  /** True when local transient edits diverge from a read-only prebuilt board's defaults. */
+  isModified?: boolean;
+  /** Reset local transient edits back to defaults. */
+  onReset?: () => void;
+  /** Clone the prebuilt board into the vault preserving transient edits. */
+  onCloneToSave?: () => void;
 }
 
 function ScalarTokenInput({
@@ -50,25 +57,32 @@ function ScalarTokenInput({
         }
       }}
       aria-label={`Token ${name}`}
-      className="w-20 h-auto rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono text-foreground focus:outline-none focus:border-primary disabled:opacity-60"
+      className="w-24 min-h-8 max-lg:min-h-11 rounded-lg border border-field-border bg-card px-2.5 py-1 text-xs max-lg:text-base font-mono tabular-nums text-foreground focus:outline-none focus:border-primary disabled:opacity-60"
     />
   );
 }
 
-export function DashboardTokenControls({ tokens, values, onChange }: DashboardTokenControlsProps) {
-  if (tokens.length === 0) return null;
+export function DashboardTokenControls({
+  tokens,
+  values,
+  onChange,
+  isModified = false,
+  onReset,
+  onCloneToSave,
+}: DashboardTokenControlsProps) {
+  if (tokens.length === 0 && !isModified) return null;
   const readOnly = !onChange;
 
   return (
     <div
       data-testid="dashboard-token-controls"
-      className="flex flex-wrap items-center gap-x-5 gap-y-2 mb-4"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4"
     >
       {tokens.map((token) => {
         const current = values[token.name] ?? token.values[0];
         return (
           <div key={token.name} className="flex items-center gap-2">
-            <span className="font-mono text-[11px] text-muted-foreground">${token.name}</span>
+            <span className="font-mono text-xs text-muted-foreground">${token.name}</span>
             {token.isList ? (
               <SegmentedControl
                 aria-label={`Token ${token.name}`}
@@ -77,15 +91,15 @@ export function DashboardTokenControls({ tokens, values, onChange }: DashboardTo
                 onValueChange={(next) => {
                   if (next && next !== current) onChange?.(token.name, next);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1"
+                className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5"
               >
-                <SegmentedControlIndicator />
+                <SegmentedControlIndicator className="border-0 bg-transparent shadow-none" />
                 {token.values.map((option) => (
                   <SegmentedControlItem
                     key={option}
                     value={option}
                     className={cn(
-                      'text-xs px-2.5 py-1 rounded-md transition-colors text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground data-checked:font-medium',
+                      'min-h-8 max-lg:min-h-11 text-xs px-2.5 py-1 rounded-md transition-colors tabular-nums text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground data-checked:font-medium',
                       readOnly && 'cursor-default',
                     )}
                   >
@@ -94,7 +108,7 @@ export function DashboardTokenControls({ tokens, values, onChange }: DashboardTo
                 ))}
               </SegmentedControl>
             ) : readOnly ? (
-              <span className="text-xs text-foreground font-mono">{current}</span>
+              <span className="text-xs text-foreground font-mono tabular-nums">{current}</span>
             ) : (
               <ScalarTokenInput
                 name={token.name}
@@ -105,6 +119,36 @@ export function DashboardTokenControls({ tokens, values, onChange }: DashboardTo
           </div>
         );
       })}
+
+      {isModified && (
+        <div
+          data-testid="prebuilt-tokens-modified"
+          className="flex flex-wrap items-center gap-2 rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-xs text-warning"
+        >
+          <span className="font-medium">Modified — Clone to save</span>
+          {onReset && (
+            <button
+              type="button"
+              data-testid="reset-transient-tokens"
+              onClick={onReset}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 max-lg:min-h-11 text-xs font-medium text-foreground hover:bg-muted/70 transition-colors"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          )}
+          {onCloneToSave && (
+            <button
+              type="button"
+              data-testid="clone-to-save-tokens"
+              onClick={onCloneToSave}
+              className="inline-flex items-center rounded-md bg-primary px-2 py-0.5 max-lg:min-h-11 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Clone to save
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

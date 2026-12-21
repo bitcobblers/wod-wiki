@@ -32,8 +32,9 @@ export function SampleDashboardPane({ boardSlug }: { boardSlug: string }) {
   const [weeks, setWeeks] = useAnalyticsRange()
   // Refresh the query window only when the selected range changes.
   const [rangeStart, rangeEnd] = useMemo(() => {
+    if (weeks === 'all') return [undefined, undefined] as const
     const end = Date.now()
-    return [end - weeks * 7 * 86400000, end]
+    return [end - weeks * 7 * 86400000, end] as const
   }, [weeks])
 
   const [inspect, setInspect] = useState<ModelWidget | null>(null)

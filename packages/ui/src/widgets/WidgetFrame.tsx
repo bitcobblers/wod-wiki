@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Edit3, ExternalLink, Eye } from 'lucide-react';
+import { Edit3, ExternalLink, Eye, Lock } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 export interface WidgetFrameProps {
@@ -9,6 +9,8 @@ export interface WidgetFrameProps {
   question: string;
   /** Raw WQL for the widget. Hidden by default — only rendered with showQuery. */
   query?: string;
+  /** Explicit fixed window label (e.g. `last 12w`) when the widget overrides the dashboard date range. */
+  lockedWindow?: string;
   span?: string;
   /** Semantic heading level (h2 when top-level inside a page h1, h3 under a section h2). */
   headingLevel?: 2 | 3;
@@ -24,16 +26,29 @@ export interface WidgetFrameProps {
    * WQL explorer (host navigates). */
   onOpenInExplorer?: () => void;
   /**
-   * Edit-mode action cluster (edit / duplicate / remove / reorder / size),
-   * rendered top-right and always visible while present. The host builds it;
-   * the frame only positions it.
+   * Edit-mode action cluster (Edit + overflow menu), rendered top-right when
+   * present. The host builds it; the frame only positions it.
    */
   toolbar?: ReactNode;
   children: ReactNode;
 }
 
-export function WidgetFrame({ id, title, question, query, span, headingLevel = 2, showQuery = false, onInspect, onOpenInExplorer, toolbar, children }: WidgetFrameProps) {
+export function WidgetFrame({
+  id,
+  title,
+  question,
+  query,
+  lockedWindow,
+  span,
+  headingLevel = 2,
+  showQuery = false,
+  onInspect,
+  onOpenInExplorer,
+  toolbar,
+  children,
+}: WidgetFrameProps) {
   const HeadingTag = headingLevel === 3 ? 'h3' : 'h2';
+  const showRightChrome = Boolean(toolbar || onInspect || onOpenInExplorer);
   return (
     <div
       id={id}
@@ -43,43 +58,55 @@ export function WidgetFrame({ id, title, question, query, span, headingLevel = 2
       )}
     >
       <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="min-w-0">
-          <HeadingTag className="text-sm font-semibold text-foreground">{title}</HeadingTag>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <HeadingTag className="text-sm font-semibold text-foreground">{title}</HeadingTag>
+            {lockedWindow && (
+              <span
+                data-testid="widget-locked-window-badge"
+                title={`Fixed window (${lockedWindow}) — overrides the dashboard date range`}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2 py-0.5 text-xs font-medium text-secondary-foreground tabular-nums shrink-0"
+              >
+                <Lock className="size-3 shrink-0" aria-hidden="true" />
+                <span>Locked: {lockedWindow}</span>
+              </span>
+            )}
+          </div>
           {question && <p className="mt-1 text-xs text-muted-foreground text-pretty">{question}</p>}
         </div>
-        {(onInspect || onOpenInExplorer) && (
+        {showRightChrome && (
           <div className="flex shrink-0 items-center gap-1">
-            {onInspect && (
+            {toolbar}
+            {!toolbar && onInspect && (
               <button
                 type="button"
                 onClick={onInspect}
                 title="Inspect widget query"
                 aria-label={`Inspect query for ${title || 'widget'}`}
-                className="inline-flex items-center justify-center p-1 max-lg:min-h-11 max-lg:min-w-11 rounded bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
+                className="inline-flex items-center justify-center p-1.5 max-lg:min-h-11 max-lg:min-w-11 rounded-md bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
               >
-                <Eye className="w-3.5 h-3.5" />
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
-            {onOpenInExplorer && (
+            {!toolbar && onOpenInExplorer && (
               <button
                 type="button"
                 onClick={onOpenInExplorer}
                 title="Open in explorer"
                 aria-label={`Open ${title || 'widget'} in explorer`}
-                className="inline-flex items-center justify-center p-1 max-lg:min-h-11 max-lg:min-w-11 rounded bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
+                className="inline-flex items-center justify-center p-1.5 max-lg:min-h-11 max-lg:min-w-11 rounded-md bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
         )}
       </div>
-      {toolbar && <div className="mb-3">{toolbar}</div>}
       {/* Long WQL wraps in place - an in-card horizontal scrollbar reads as
           a layout bug (dogfood #4). `break-all` covers spaceless fragments
           like `sum:totalVolume{effort:bench-press}`. */}
       {showQuery && query != null && query !== '' && (
-        <div className="font-mono text-[11px] text-primary/90 bg-background/60 rounded px-2 py-1 mb-3 whitespace-pre-wrap break-all">
+        <div className="font-mono text-xs text-primary/90 bg-background/60 rounded px-2 py-1 mb-3 whitespace-pre-wrap break-all">
           {query}
         </div>
       )}
@@ -110,7 +137,7 @@ export function WidgetToolButton({
       aria-label={label}
       disabled={disabled}
       className={cn(
-        'inline-flex items-center justify-center p-1 max-lg:min-h-11 max-lg:min-w-11 rounded bg-muted/80 text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground transition-colors',
+        'inline-flex items-center justify-center p-1.5 max-lg:min-h-11 max-lg:min-w-11 rounded-md bg-muted/80 text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground transition-colors',
         active && 'text-primary bg-primary/10',
       )}
     >
@@ -119,7 +146,7 @@ export function WidgetToolButton({
   );
 }
 
-/** The primary "open the full editor" affordance inside the toolbar. */
+/** The primary "open the full editor" affordance inside the widget header. */
 export function WidgetEditButton({ title, onClick }: { title: string; onClick: () => void }) {
   return (
     <button
@@ -127,9 +154,10 @@ export function WidgetEditButton({ title, onClick }: { title: string; onClick: (
       onClick={onClick}
       title="Edit widget"
       aria-label={`Edit widget ${title || ''}`.trim()}
-      className="inline-flex items-center justify-center p-1 max-lg:min-h-11 max-lg:min-w-11 rounded bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
+      className="inline-flex items-center justify-center gap-1 px-2.5 py-1 min-h-8 max-lg:min-h-11 rounded-md border border-border bg-background text-xs font-medium text-foreground hover:bg-muted transition-colors"
     >
-      <Edit3 className="w-3.5 h-3.5" />
+      <Edit3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span>Edit</span>
     </button>
   );
 }

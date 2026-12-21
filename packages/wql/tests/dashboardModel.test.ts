@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyDashboardScopeToQuery,
   buildDashboardDocument,
   defaultTokenValues,
   extractDashboardTokens,
+  extractExplicitWindowLabel,
   isDashboardMeta,
   isDashboardWidgetType,
   isProposedMetric,
+  parseDashboardScopeFilters,
   parseQueryWidgetSuffix,
   referencedTokens,
   setDashboardTokenValue,
@@ -153,6 +156,66 @@ describe('isDashboardMeta / extractDashboardTokens', () => {
 
   it('ignores empty lists and the bare prefix', () => {
     expect(extractDashboardTokens({ 'dashboard.': 'x', 'dashboard.empty': [] })).toEqual([]);
+  });
+
+  it('excludes reserved system keys (active, scope) from user token controls', () => {
+    const tokens = extractDashboardTokens({
+      dashboard: 'true',
+      'dashboard.active': 'true',
+      'dashboard.scope': 'effort:back-squat',
+      'dashboard.squatGoal': 200,
+    });
+    expect(tokens).toEqual([{ name: 'squatGoal', values: ['200'], isList: false }]);
+  });
+});
+
+describe('applyDashboardScopeToQuery & extractExplicitWindowLabel', () => {
+  it('parses bare clauses, braced clauses, and colon queries as scope filters', () => {
+    expect(parseDashboardScopeFilters('effort:back-squat').map((f) => f.key)).toEqual(['effort']);
+    expect(parseDashboardScopeFilters('{notebook:spring, tags:pr}').map((f) => f.key)).toEqual(['notebook', 'tags']);
+    expect(parseDashboardScopeFilters(':note{notebook:spring}').map((f) => f.key)).toEqual(['notebook']);
+  });
+
+  it('merges dashboard.scope into aggregate, find, pipeline, and multi-line document queries', () => {
+    expect(applyDashboardScopeToQuery('sum:totalVolume{} by {week}', 'effort:back-squat')).toBe(
+      'sum:totalVolume{effort:back-squat} by {week}',
+    );
+    expect(applyDashboardScopeToQuery('sum:totalVolume{discipline:strength} by {week}', 'notebook:spring')).toBe(
+      'sum:totalVolume{discipline:strength,notebook:spring} by {week}',
+    );
+    expect(applyDashboardScopeToQuery(':session{}', 'notebook:spring')).toBe(
+      ':session{notebook:spring}',
+    );
+    const multi = 'a = sum:totalVolume{}\nb = sum:reps{}\nshow a, b';
+    expect(applyDashboardScopeToQuery(multi, 'effort:back-squat')).toBe(
+      'a = sum:totalVolume{effort:back-squat}\nb = sum:reps{effort:back-squat}\nshow a, b',
+    );
+  });
+
+  it('respects widget opt-out, explicit $scope, pinned run result, and already-pinned filter keys', () => {
+    expect(
+      applyDashboardScopeToQuery('sum:totalVolume{}', 'effort:back-squat', { ignoreScope: true }),
+    ).toBe('sum:totalVolume{}');
+    expect(
+      applyDashboardScopeToQuery('sum:totalVolume{effort:back-squat}', 'notebook:spring', {
+        rawBody: 'sum:totalVolume{$scope}',
+      }),
+    ).toBe('sum:totalVolume{effort:back-squat}');
+    expect(
+      applyDashboardScopeToQuery(':session{result:res-123}', 'notebook:spring'),
+    ).toBe(':session{result:res-123}');
+    // Does not overwrite an already-pinned effort, but still merges orthogonal keys
+    expect(
+      applyDashboardScopeToQuery('max:calc.e1rm{effort:bench-press}', 'effort:back-squat, notebook:spring'),
+    ).toBe('max:calc.e1rm{effort:bench-press,notebook:spring}');
+  });
+
+  it('detects explicit fixed windows and returns undefined for inherited queries', () => {
+    expect(extractExplicitWindowLabel('sum:totalVolume{} by {week}')).toBeUndefined();
+    expect(extractExplicitWindowLabel('sum:totalVolume{} by {week} last 12w')).toBe('last 12w');
+    expect(extractExplicitWindowLabel(':session{} last 14d')).toBe('last 14d');
+    expect(extractExplicitWindowLabel('sum:totalVolume{} from 2026-01-01 to 2026-03-31')).toBe('2026-01-01..2026-03-31');
+    expect(extractExplicitWindowLabel('defaults last 8w\na = sum:tis{}\nshow a')).toBe('last 8w');
   });
 });
 

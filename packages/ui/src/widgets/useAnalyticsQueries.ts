@@ -17,7 +17,7 @@ export interface AnalyticsQueriesState {
 
 export function useAnalyticsQueries(
   queries: AnalyticsQueryDef[],
-  weeks: number,
+  weeks: number | 'all',
   executor?: QueryExecutor,
   refreshKey = 0,
   preferredUnit?: string,
@@ -36,13 +36,14 @@ export function useAnalyticsQueries(
       }
 
       const now = Date.now();
-      const rangeStart = now - weeks * WEEK;
+      const rangeStart = weeks === 'all' ? undefined : now - weeks * WEEK;
+      const rangeEnd = weeks === 'all' ? undefined : now;
       // Ticket 19 cutover: widget queries evaluate through the shared
       // document runner — family dispatch (aggregate/find/rows/pipeline),
       // AST-driven rollup-ensure, and one captured context per query run.
       const host = createExecutorDocumentHost(executor, {
         rangeStart,
-        rangeEnd: now,
+        rangeEnd,
         preferredUnit,
         rollupEnsure: onEnsureRollupFacts,
       });

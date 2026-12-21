@@ -316,7 +316,7 @@ describe('DashboardViewPage widget layers', () => {
     fireEvent.click(editBtn);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit widget Volume' }));
 
-    fireEvent.change(await screen.findByTestId('widget-sentence-chart'), { target: { value: 'timeseries' } });
+    fireEvent.change(await screen.findByTestId('widget-composer-type'), { target: { value: 'timeseries' } });
     fireEvent.click(screen.getByTestId('legend-chip-goal'));
     fireEvent.click(screen.getByTestId('legend-chip-baseline'));
     fireEvent.click(screen.getByTestId('legend-chip-compare'));
@@ -396,8 +396,13 @@ describe('DashboardViewPage L3 3-slot contract', () => {
     expect(within(stickyHeader).getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB).textContent).toContain('Dashboards');
     expect(within(stickyHeader).queryByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE)).toBeNull();
 
-    // Slot 1 (Modifiers): Range + Units via AnalyticsControlsNav.
-    expect(capturedAnalytics).toEqual({ showRange: true, showUnits: true });
+    // Slot 1 (Modifiers): controlled Range + Units via AnalyticsControlsNav.
+    expect(capturedAnalytics).toEqual({
+      showRange: true,
+      showUnits: true,
+      weeks: 16,
+      onWeeksChange: expect.any(Function),
+    });
 
     // Slot 3 ("Actions"): grouped Edit (primary), Add widget + Rename dashboard (author), Copy link (share), Delete dashboard (danger).
     expect(capturedActions.map((a) => [a.id, a.group])).toEqual([
@@ -626,16 +631,18 @@ describe('DashboardViewPage rename dashboard (WW-254)', () => {
 
     await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
 
-    // Header Pencil button + L3 PAGE OPTIONS button are both present.
-    const headerRenameBtn = screen.getByTestId(TEST_IDS.DASHBOARD_HEADER_RENAME_BTN);
+    // Header Pencil button + L3 PAGE OPTIONS button are both present in View mode.
+    expect(screen.getByTestId(TEST_IDS.DASHBOARD_HEADER_RENAME_BTN)).toBeDefined();
     expect(await screen.findByTestId(TEST_IDS.L3_DASHBOARD_RENAME)).toBeDefined();
 
-    // Edit-mode toolbar also exposes Rename dashboard (mobile-accessible).
+    // Entering Edit mode hides the header Pencil button so there are no duplicate Rename buttons on the canvas.
     fireEvent.click(screen.getByTestId(TEST_IDS.DASHBOARD_EDIT_TOGGLE));
-    expect(screen.getByTestId(TEST_IDS.RENAME_DASHBOARD_BUTTON)).toBeDefined();
+    expect(screen.queryByTestId(TEST_IDS.DASHBOARD_HEADER_RENAME_BTN)).toBeNull();
+    const editRenameBtn = screen.getByTestId(TEST_IDS.RENAME_DASHBOARD_BUTTON);
+    expect(editRenameBtn).toBeDefined();
 
-    // Open rename dialog via header Pencil button.
-    fireEvent.click(headerRenameBtn);
+    // Open rename dialog via the single Edit-mode Rename button.
+    fireEvent.click(editRenameBtn);
     const dialog = await screen.findByTestId(TEST_IDS.DASHBOARD_RENAME_DIALOG);
     const input = within(dialog).getByTestId(TEST_IDS.DASHBOARD_RENAME_INPUT) as HTMLInputElement;
     expect(input.value).toBe('Stale Board');
@@ -666,7 +673,7 @@ describe('DashboardViewPage rename dashboard (WW-254)', () => {
       const h1 = globalThis.document.querySelector('h1');
       expect(h1?.textContent).toContain('Spring Volume Board');
     });
-    expect(globalThis.document.title).toContain('Spring Volume Board');
+    expect(globalThis.document.title).toBe('WOD Wiki - Spring Volume Board');
     expect(screen.queryByTestId(TEST_IDS.DASHBOARD_RENAME_DIALOG)).toBeNull();
   });
 
@@ -804,6 +811,149 @@ slug: peek-board
     await waitFor(() => {
       expect(observedLocation).toBe('/dashboard/peek-board?peek=session:sess-dash-1');
     });
+  });
+});
+
+describe('DashboardViewPage shared range, filter inheritance, prebuilt token previews, and undo remove', () => {
+  it('wires L3 and canvas RangeSelector (4w / 8w / 16w / All) to setWeeks and clears rangeStart on All', async () => {
+    const setWeeksSpy = mock(() => {});
+    let currentRange: 4 | 8 | 16 | 'all' = 16;
+    spyOn(useAnalyticsRangeModule, 'useAnalyticsRange').mockImplementation((() => [currentRange, setWeeksSpy]) as never);
+    const runQuerySpy = spyOn(queryService, 'runQuery').mockImplementation((async (raw: string) => resultOf(raw)) as never);
+
+    const { rerender } = renderPage();
+    await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
+
+    // Canvas toolbar exposes RangeSelector with 4w / 8w / 16w / All.
+    const toolbar = screen.getByTestId('dashboard-canvas-toolbar');
+    expect(within(toolbar).getByTestId('range-option-all')).toBeDefined();
+    fireEvent.click(within(toolbar).getByTestId('range-option-4'));
+    expect(setWeeksSpy).toHaveBeenCalledWith(4);
+
+    // L3 range buttons are wired to the same controlled setter.
+    fireEvent.click(screen.getByTestId('l3-range-all'));
+    expect(setWeeksSpy).toHaveBeenCalledWith('all');
+
+    // When range is 'all', rangeStart and rangeEnd are undefined (unbounded).
+    runQuerySpy.mockClear();
+    currentRange = 'all';
+    rerender(
+      <NuqsTestingAdapter>
+        <MemoryRouter initialEntries={['/dashboard/stale-board']} initialIndex={0}>
+          <NavProvider tree={[]}>
+            <Routes>
+              <Route path="/dashboard/:slug" element={<DashboardViewPage />} />
+            </Routes>
+            <SecondaryNav />
+          </NavProvider>
+        </MemoryRouter>
+      </NuqsTestingAdapter>,
+    );
+    await waitFor(() => {
+      expect(runQuerySpy).toHaveBeenCalledWith(
+        'sum:totalVolume{}',
+        expect.objectContaining({ rangeStart: undefined, rangeEnd: undefined }),
+      );
+    });
+  });
+
+  it('filters widgets transiently via the canvas Filter bar and allows live goal-token previews on prebuilt boards', async () => {
+    storedRaw = `---
+dashboard: true
+title: Road to a 560 kg Total
+slug: road-to-560-total
+dashboard.squatGoal: 200
+---
+
+\`\`\`query
+title: Squat goal
+view: goal-rings
+goal: $squatGoal
+query: max:calc.e1rm{effort:back-squat}
+\`\`\`
+
+\`\`\`query
+title: Weekly tonnage
+view: value
+query: sum:totalVolume{}
+\`\`\`
+`;
+    spyOn(useDashboardsModule, 'useDashboardSource').mockImplementation(((slug: string | undefined, refreshKey?: number) => {
+      const base = useFakeDashboardSource(slug, refreshKey);
+      return {
+        ...base,
+        source: base.source ? { ...base.source, title: 'Road to a 560 kg Total', editable: false } : null,
+      };
+    }) as never);
+    const runQuerySpy = spyOn(queryService, 'runQuery').mockImplementation((async (raw: string) => resultOf(raw)) as never);
+
+    renderPage('road-to-560-total');
+    await waitFor(() => expect(screen.getByText('Weekly tonnage')).toBeDefined());
+
+    // Prebuilt token input is interactive (never disabled) and shows Modified — Clone to save on change.
+    const squatInput = screen.getByLabelText('Token squatGoal') as HTMLInputElement;
+    expect(squatInput.disabled).toBe(false);
+    fireEvent.change(squatInput, { target: { value: '220' } });
+    fireEvent.blur(squatInput);
+
+    await waitFor(() => expect(screen.getByTestId('prebuilt-tokens-modified')).toBeDefined());
+    expect(screen.getByTestId('prebuilt-tokens-modified').textContent).toContain('Modified — Clone to save');
+
+    // Typing a shared filter in the canvas filter bar inherits into widget queries transiently.
+    const filterInput = screen.getByTestId('dashboard-scope-filter-input') as HTMLInputElement;
+    fireEvent.change(filterInput, { target: { value: 'notebook:spring' } });
+
+    await waitFor(() => {
+      expect(runQuerySpy).toHaveBeenCalledWith(
+        'sum:totalVolume{notebook:spring}',
+        expect.anything(),
+      );
+    });
+
+    // Reset clears transient edits cleanly.
+    fireEvent.click(screen.getByTestId('reset-transient-tokens'));
+    await waitFor(() => expect(screen.queryByTestId('prebuilt-tokens-modified')).toBeNull());
+    expect(filterInput.value).toBe('');
+  });
+
+  it('manages custom goal tokens via the Edit-mode Goal tokens popover and offers Undo toast on widget removal', async () => {
+    const toastModule = await import('@/hooks/use-toast');
+    const toastSpy = spyOn(toastModule, 'toast');
+
+    try {
+      renderPage();
+      await waitFor(() => expect(screen.getByText('Volume')).toBeDefined());
+
+      // Enter Edit mode via canvas toolbar button.
+      fireEvent.click(screen.getByTestId('canvas-edit-layout'));
+
+      // Open Goal tokens popover and add a new $squatGoal token.
+      fireEvent.click(screen.getByTestId('goal-tokens-trigger'));
+      const popover = await screen.findByTestId('goal-tokens-popover');
+      fireEvent.change(within(popover).getByTestId('goal-token-new-name'), { target: { value: 'squatGoal' } });
+      fireEvent.change(within(popover).getByTestId('goal-token-new-value'), { target: { value: '200' } });
+      fireEvent.click(within(popover).getByTestId('goal-token-add-submit'));
+
+      await waitFor(() => expect(storedRaw).toContain('dashboard.squatGoal: 200'));
+
+      // Remove widget via overflow menu and trigger Undo from the toast action.
+      const beforeRemove = storedRaw;
+      fireEvent.click(screen.getByTestId('widget-actions-w0'));
+      fireEvent.click(await screen.findByTestId('widget-remove-w0'));
+
+      await waitFor(() => expect(storedRaw).not.toContain('sum:totalVolume{}'));
+      const undoCall = toastSpy.mock.calls.find(
+        (call) => (call[0] as { title?: unknown })?.title === 'Widget removed',
+      )?.[0] as { action?: { label?: string; onAction?: () => void } } | undefined;
+      expect(undoCall?.action?.label).toBe('Undo');
+
+      await act(async () => {
+        undoCall?.action?.onAction?.();
+      });
+      await waitFor(() => expect(storedRaw).toBe(beforeRemove));
+    } finally {
+      toastSpy.mockRestore();
+    }
   });
 });
 

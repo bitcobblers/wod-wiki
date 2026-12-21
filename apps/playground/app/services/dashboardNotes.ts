@@ -8,7 +8,7 @@
  * one.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { INotePersistence } from '@/services/persistence';
 import { notePersistence } from '@/services/persistence';
 import { subscribeSeedInvalidations, type SeedContentFiles } from '@/services/content/seedContent';
@@ -20,13 +20,18 @@ import {
   buildDashboardFromScope,
   buildDashboardScaffold,
   buildWorkoutDashboardScaffold,
+  collectQueryBlockParams,
   dashboardSlug,
   DEFAULT_DASHBOARD_TITLE,
   normalizeDashboardTitle,
+  referencedTokens,
   renameDashboardContent,
+  renderWidgetGroup,
+  RESERVED_DASHBOARD_TOKEN_KEYS,
   resolveDashboardTitle,
   updateDashboardFrontmatter,
   type BuildScopedDashboardOptions,
+  type DashboardFrontmatterPatch,
   type DashboardScaffoldOptions,
   type WidgetSpec,
   type WorkoutDashboardScaffoldOptions,
@@ -46,6 +51,119 @@ export interface DashboardNotesDependencies {
 export interface LoadPrebuiltDashboardSlugsDeps {
   getSeedFiles?: () => Promise<SeedContentFiles>;
   getDashboardNotes?: () => Promise<Array<{ seedOrigin?: string; sourcePath?: string; rawContent: string }>>;
+}
+
+// ── Reactive dashboard display-title cache (mobile breadcrumbs) ───────────
+
+const resolvedDashboardTitles = new Map<string, string>();
+const dashboardTitleListeners = new Set<() => void>();
+let dashboardTitleVersion = 0;
+
+function emitDashboardTitleChange(): void {
+  dashboardTitleVersion += 1;
+  for (const listener of [...dashboardTitleListeners]) {
+    try {
+      listener();
+    } catch {
+      // Listeners must not break notifications
+    }
+  }
+}
+
+/** Register the resolved human title for a dashboard slug so mobile breadcrumbs never show raw slugs. */
+export function registerDashboardTitle(slug: string, title: string | null | undefined): void {
+  const cleanSlug = slug.trim();
+  const cleanTitle = title?.trim();
+  if (!cleanSlug || !cleanTitle) return;
+  if (resolvedDashboardTitles.get(cleanSlug) === cleanTitle) return;
+  resolvedDashboardTitles.set(cleanSlug, cleanTitle);
+  emitDashboardTitleChange();
+}
+
+/** Resolve a dashboard slug to its registered human title, falling back to a humanized slug. */
+export function resolveDashboardDisplayTitle(slug: string): string {
+  const cleanSlug = slug.trim();
+  if (!cleanSlug) return 'Dashboard';
+  const registered = resolvedDashboardTitles.get(cleanSlug);
+  if (registered) return registered;
+  return (
+    cleanSlug
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ') || 'Dashboard'
+  );
+}
+
+/** React hook that re-renders whenever a dashboard display title is registered. */
+export function useDashboardTitlesVersion(): number {
+  return useSyncExternalStore(
+    (listener) => {
+      dashboardTitleListeners.add(listener);
+      return () => {
+        dashboardTitleListeners.delete(listener);
+      };
+    },
+    () => dashboardTitleVersion,
+    () => dashboardTitleVersion,
+  );
+}
+
+// ── Auto-declaration of referenced widget $tokens ─────────────────────────
+
+function inferDefaultTokenValue(name: string, combinedWidgetText: string): string | number {
+  const lower = name.toLowerCase();
+  if (lower === 'range') return '16w';
+  if (lower === 'weeks') return 16;
+  if (lower === 'metric') return 'totalVolume';
+  if (lower === 'unit') return 'kg';
+  if (lower === 'notebook') return 'journal';
+  if (/goal|target|threshold|limit|cap|max|min|reps|weight|load/i.test(name)) {
+    return 100;
+  }
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?:goal|targets)\\s*[:=][^\\n]*\\$${escaped}\\b`, 'i').test(combinedWidgetText)) {
+    return 100;
+  }
+  if (new RegExp(`\\{[^}]*:\\s*\\$${escaped}\\b`).test(combinedWidgetText)) {
+    return '*';
+  }
+  return 100;
+}
+
+/**
+ * Scan an appended widget's WQL/YAML/attributes for `$token` references and
+ * auto-declare any missing non-reserved tokens in the destination dashboard's
+ * frontmatter with sensible defaults so appending never produces `unknown token`.
+ */
+export function ensureWidgetTokensDeclared(rawContent: string, spec: WidgetSpec): string {
+  const renderedBlock = renderWidgetGroup(spec).join('\n');
+  const attrValues = Object.values(spec.attributes ?? {}).join(' ');
+  const combinedText = `${spec.wql}\n${renderedBlock}\n${attrValues}`;
+
+  const tokenNames = new Set<string>([
+    ...referencedTokens(spec.wql),
+    ...referencedTokens(renderedBlock),
+    ...referencedTokens(attrValues),
+    ...(spec.queryObject ? collectQueryBlockParams(spec.queryObject) : []),
+  ]);
+
+  if (tokenNames.size === 0) return rawContent;
+
+  const { meta } = parseFrontmatter(rawContent);
+  const patch: DashboardFrontmatterPatch = {};
+  let hasMissing = false;
+
+  for (const name of tokenNames) {
+    if (RESERVED_DASHBOARD_TOKEN_KEYS.has(name)) continue;
+    const key = `dashboard.${name}`;
+    if (meta[key] === undefined) {
+      patch[key] = inferDefaultTokenValue(name, combinedText);
+      hasMissing = true;
+    }
+  }
+
+  return hasMissing ? updateDashboardFrontmatter(rawContent, patch) : rawContent;
 }
 
 /**
@@ -274,7 +392,7 @@ export function createDashboardNotes({
         slug,
       });
       for (const spec of options.extraWidgets ?? []) {
-        rawContent = appendWidget(rawContent, spec);
+        rawContent = ensureWidgetTokensDeclared(appendWidget(rawContent, spec), spec);
       }
       const created = await journal.create({
         title: normalizedTitle,
@@ -331,7 +449,7 @@ export function createDashboardNotes({
         title: resolvedTitle,
       });
       for (const spec of opts.extraWidgets ?? []) {
-        rawContent = appendWidget(rawContent, spec);
+        rawContent = ensureWidgetTokensDeclared(appendWidget(rawContent, spec), spec);
       }
       const created = await journal.create({
         title: resolvedTitle,
@@ -362,7 +480,8 @@ export function createDashboardNotes({
       if (note.seedOrigin === 'seed') {
         throw new Error('Prebuilt read-only dashboards must be cloned before adding widgets.');
       }
-      const updated = await journal.update(note, appendWidget(note.rawContent, spec));
+      const nextContent = ensureWidgetTokensDeclared(appendWidget(note.rawContent, spec), spec);
+      const updated = await journal.update(note, nextContent);
       notifyDashboardsChanged();
       return updated;
     },

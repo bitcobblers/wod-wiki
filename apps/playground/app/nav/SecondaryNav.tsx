@@ -99,9 +99,9 @@ export function AnalyticsControlsNav({ controls }: { controls: AnalyticsNavContr
                     type="button"
                     aria-pressed={active}
                     onClick={() => controls.onWeeksChange?.(w)}
-                    data-testid={`l3-range-${w}w`}
+                    data-testid={w === 'all' ? 'l3-range-all' : `l3-range-${w}w`}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 max-lg:min-h-11 text-xs transition-colors',
+                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 max-lg:min-h-11 text-xs tabular-nums transition-colors',
                       active
                         ? 'bg-primary/10 font-semibold text-primary'
                         : 'text-foreground/85 hover:bg-muted/60 hover:text-foreground',
@@ -110,7 +110,7 @@ export function AnalyticsControlsNav({ controls }: { controls: AnalyticsNavContr
                     <span className="w-3.5 text-primary">
                       {active ? <Check className="size-3.5" aria-hidden="true" /> : null}
                     </span>
-                    <span>Past {w} weeks</span>
+                    <span>{w === 'all' ? 'All time' : `Past ${w} weeks`}</span>
                   </button>
                 )
               })}

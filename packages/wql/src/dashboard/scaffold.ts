@@ -75,6 +75,7 @@ export interface WorkoutDashboardScaffoldOptions {
   blockContentId?: string;
   notebookSlug?: string;
   metric?: string;
+  /** @deprecated Workout dashboards now inherit the shared dashboard Time Window by default. */
   range?: string;
   effortSlug?: string;
   view?: 'timeseries' | 'bar' | 'value';
@@ -82,15 +83,15 @@ export interface WorkoutDashboardScaffoldOptions {
 }
 
 /**
- * Scaffold a workout-scoped Dashboard Note with `$block` / `$notebook` / `$range`
+ * Scaffold a workout-scoped Dashboard Note with `$block` / `$notebook` / `$metric`
  * tokens and 4 coherent bound widgets (Latest Summary, Run History, Split /
- * Movement Breakdown, and Notebook Comparison).
+ * Movement Breakdown, and Notebook Comparison) inheriting the dashboard's
+ * shared Time Window cleanly by default.
  */
 export function buildWorkoutDashboardScaffold(options: WorkoutDashboardScaffoldOptions): string {
   const title = options.title.trim() || DEFAULT_DASHBOARD_TITLE;
   const slug = options.slug?.trim() ? dashboardSlug(options.slug) : dashboardSlug(title);
   const metric = options.metric?.trim() || 'totalVolume';
-  const range = options.range?.trim() || '12w';
   const blockId = options.blockContentId?.trim();
   const notebook = options.notebookSlug?.trim().replace(/^notebook\//, '') || 'journal';
   const summaryQuery =
@@ -110,10 +111,6 @@ dashboard.active: true
 title: ${title}
 slug: ${slug}
 ${blockId ? `dashboard.block: ${blockId}\n` : ''}dashboard.notebook: ${notebook}
-dashboard.range:
-  - ${range}
-  - 4w
-  - 24w
 dashboard.metric:
   - ${metric}
   - totalVolume
@@ -134,7 +131,6 @@ title: Run History Trend
 description: How this block progresses across recorded sessions
 view: ${historyView}
 span: 2
-window: last $range
 query: sum:$metric${blockFilter} by {week}
 \`\`\`
 
@@ -143,7 +139,6 @@ title: Split & Movement Breakdown
 description: Distribution by effort and round across runs
 view: bar
 span: 2
-window: last $range
 query: sum:${metric}${blockFilter} by {effort}
 \`\`\`
 
@@ -152,7 +147,6 @@ title: Notebook Volume Trend
 description: Comparison across the bound notebook ($notebook)
 view: timeseries
 span: 4
-window: last $range
 query: sum:${metric}{notebook:$notebook} by {week}
 \`\`\`
 `;

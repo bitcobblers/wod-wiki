@@ -264,24 +264,44 @@ describe('@bitcobblers/wod-wiki-ui presentational widgets & IR consumer suite', 
   });
 
   describe('13. DashboardTokenControls', () => {
-    it('renders list tokens and scalar inputs', () => {
+    it('renders list tokens and scalar inputs and supports transient prebuilt modification chrome', () => {
+      const onReset = vi.fn();
+      const onCloneToSave = vi.fn();
       const tokens = [
         { name: 'movement', values: ['Back Squat', 'Front Squat'], isList: true },
         { name: 'goal', values: ['100'], isList: false },
       ];
-      render(<DashboardTokenControls tokens={tokens} values={{ movement: 'Back Squat', goal: '100' }} />);
+      render(
+        <DashboardTokenControls
+          tokens={tokens}
+          values={{ movement: 'Back Squat', goal: '100' }}
+          onChange={() => {}}
+          isModified
+          onReset={onReset}
+          onCloneToSave={onCloneToSave}
+        />,
+      );
       expect(screen.getByTestId('dashboard-token-controls')).toBeDefined();
       expect(screen.getByText('$movement')).toBeDefined();
       expect(screen.getByText('$goal')).toBeDefined();
+      expect(screen.getByTestId('prebuilt-tokens-modified').textContent).toContain('Modified — Clone to save');
+      fireEvent.click(screen.getByTestId('reset-transient-tokens'));
+      expect(onReset).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('clone-to-save-tokens'));
+      expect(onCloneToSave).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('14. RangeSelector', () => {
-    it('renders range week buttons', () => {
-      render(<RangeSelector weeks={8} onWeeksChange={() => {}} />);
+    it('renders 4w, 8w, 16w, and All range buttons by default', () => {
+      const onChange = vi.fn();
+      render(<RangeSelector weeks={8} onWeeksChange={onChange} />);
       expect(screen.getByText('4w')).toBeDefined();
       expect(screen.getByText('8w')).toBeDefined();
       expect(screen.getByText('16w')).toBeDefined();
+      expect(screen.getByText('All')).toBeDefined();
+      fireEvent.click(screen.getByText('All'));
+      expect(onChange).toHaveBeenCalledWith('all');
     });
   });
 

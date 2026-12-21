@@ -14,6 +14,9 @@
  */
 
 import { WQL_CALC_TARGETS } from '../vocabulary';
+import { parseDocument } from '../document';
+import { serialize } from '../serialize';
+import { parseQuery, type QueryWindow, type TagFilter } from '../wql';
 import {
   isYamlQueryBlockBody,
   parseQueryBlock,
@@ -73,6 +76,9 @@ export type DashboardMeta = Record<string, string | number | string[]>;
 
 const TOKEN_PREFIX = 'dashboard.';
 
+/** System-owned `dashboard.*` frontmatter keys excluded from user token controls. */
+export const RESERVED_DASHBOARD_TOKEN_KEYS: ReadonlySet<string> = new Set(['active', 'scope']);
+
 export interface DashboardToken {
   /** Token name without the `dashboard.` prefix (referenced as `$name`). */
   name: string;
@@ -87,13 +93,13 @@ export function isDashboardMeta(meta: DashboardMeta): boolean {
   return meta['dashboard'] === 'true' || meta['dashboard'] === true as unknown as string;
 }
 
-/** Extract `dashboard.*` dot-keys as tokens, in frontmatter declaration order. */
+/** Extract `dashboard.*` dot-keys as user tokens, in frontmatter declaration order. */
 export function extractDashboardTokens(meta: DashboardMeta): DashboardToken[] {
   const tokens: DashboardToken[] = [];
   for (const [key, value] of Object.entries(meta)) {
     if (!key.startsWith(TOKEN_PREFIX) || key === TOKEN_PREFIX) continue;
     const name = key.slice(TOKEN_PREFIX.length);
-    if (name === '') continue;
+    if (name === '' || RESERVED_DASHBOARD_TOKEN_KEYS.has(name)) continue;
     if (Array.isArray(value)) {
       if (value.length > 0) tokens.push({ name, values: value.map(String), isList: true });
     } else {
@@ -179,6 +185,201 @@ export function referencedTokens(query: string): string[] {
   const names = new Set<string>();
   for (const match of query.matchAll(TOKEN_REF_RE)) names.add(match[1]);
   return [...names];
+}
+
+// ── Shared scope inheritance & explicit window inspection ──────────────────
+
+const CATALOG_FIND_TARGETS: ReadonlySet<string> = new Set(['effort', 'equipment', 'dashboard', 'tag']);
+
+/** Parse a dashboard-level filter string (`effort:back-squat`, `{notebook:spring}`, or `:note{tags:pr}`) into canonical `TagFilter`s. */
+export function parseDashboardScopeFilters(scopeText: string): TagFilter[] {
+  const trimmed = scopeText.trim();
+  if (!trimmed) return [];
+
+  // Full WQL query expression (e.g. `:note{notebook:spring}` or `sum:totalVolume{effort:back-squat}`).
+  if (trimmed.startsWith(':') || /^[a-z]+:[a-zA-Z0-9_.*$]+\{/.test(trimmed)) {
+    const parsed = parseQuery(trimmed);
+    if (!parsed.error) {
+      if (parsed.family === 'aggregate' || parsed.family === 'find') {
+        return parsed.filters.filter((f) => f.kind !== 'spreadParam');
+      }
+      if (parsed.family === 'pipeline' && parsed.source.kind === 'query') {
+        return parsed.source.query.filters.filter((f) => f.kind !== 'spreadParam');
+      }
+    }
+  }
+
+  const inner =
+    trimmed.startsWith('{') && trimmed.endsWith('}')
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
+  if (!inner) return [];
+
+  const wrapped = parseQuery(`:segment{${inner}}`);
+  if (!wrapped.error && wrapped.family === 'find') {
+    return wrapped.filters.filter((f) => f.kind !== 'spreadParam');
+  }
+  return [];
+}
+
+/** True when a widget explicitly opts out of inheriting `dashboard.scope`. */
+export function isWidgetScopeLocked(widget: Pick<DashboardWidget, 'attributes' | 'rawBody'>): boolean {
+  if (widget.attributes.ignoreScope === 'true' || widget.attributes.scope === 'locked') {
+    return true;
+  }
+  if (widget.rawBody && /^\s*(?:ignoreScope\s*:\s*true|scope\s*:\s*locked)\s*$/mi.test(widget.rawBody)) {
+    return true;
+  }
+  return false;
+}
+
+function mergeScopeFilters(
+  existing: readonly TagFilter[],
+  incoming: readonly TagFilter[],
+  findTarget?: string,
+): TagFilter[] {
+  // Queries pinned to a single run (`result:<id>`) never get broadened/narrowed by board scope.
+  if (existing.some((f) => f.key === 'result')) return [...existing];
+  // Catalog entity lookups (`:effort`, `:equipment`, `:dashboard`, `:tag`) have incompatible schemas.
+  if (findTarget && CATALOG_FIND_TARGETS.has(findTarget)) return [...existing];
+
+  const existingKeys = new Set(existing.map((f) => f.key));
+  const extra = incoming.filter((f) => !existingKeys.has(f.key));
+  if (extra.length === 0) return [...existing];
+  return [...existing, ...extra];
+}
+
+function applyScopeFiltersToSingleQuery(singleQuery: string, scopeFilters: readonly TagFilter[]): string {
+  const parsed = parseQuery(singleQuery);
+  if (parsed.error) return singleQuery;
+
+  if (parsed.family === 'aggregate') {
+    const merged = mergeScopeFilters(parsed.filters, scopeFilters);
+    if (merged.length === parsed.filters.length) return singleQuery;
+    return serialize({ ...parsed, filters: merged });
+  }
+  if (parsed.family === 'find') {
+    const merged = mergeScopeFilters(parsed.filters, scopeFilters, parsed.target);
+    if (merged.length === parsed.filters.length) return singleQuery;
+    return serialize({ ...parsed, filters: merged });
+  }
+  if (parsed.family === 'pipeline' && parsed.source.kind === 'query') {
+    const src = parsed.source.query;
+    const merged = mergeScopeFilters(
+      src.filters,
+      scopeFilters,
+      src.family === 'find' ? src.target : undefined,
+    );
+    if (merged.length === src.filters.length) return singleQuery;
+    return serialize({
+      ...parsed,
+      source: { kind: 'query', query: { ...src, filters: merged } },
+    });
+  }
+  return singleQuery;
+}
+
+/**
+ * Automatically inherit dashboard-level `dashboard.scope` filter clauses into a
+ * widget query at execution time, unless the widget opted out (`ignoreScope` /
+ * `scope: locked`), already explicitly referenced `$scope`, or pins its own
+ * incompatible filter key / run `result:`.
+ */
+export function applyDashboardScopeToQuery(
+  query: string,
+  scopeText: string,
+  options?: { ignoreScope?: boolean; rawBody?: string },
+): string {
+  if (options?.ignoreScope) return query;
+  if (!scopeText.trim()) return query;
+  if (options?.rawBody && referencedTokens(options.rawBody).includes('scope')) {
+    return query;
+  }
+
+  const scopeFilters = parseDashboardScopeFilters(scopeText);
+  if (scopeFilters.length === 0) return query;
+
+  const docParse = parseDocument(query);
+  if (!docParse.doc.degenerate && docParse.doc.assignments.length > 0) {
+    const queryAssignNames = new Set(
+      docParse.doc.assignments
+        .filter((a) => a.kind === 'query' && a.queryText)
+        .map((a) => a.name),
+    );
+    if (queryAssignNames.size === 0) return query;
+
+    return query
+      .split('\n')
+      .map((line) => {
+        const m = /^(\s*([A-Za-z_][\w-]*)\s*=\s*)(.+)$/.exec(line);
+        if (!m || !queryAssignNames.has(m[2]!)) return line;
+        const nextExpr = applyScopeFiltersToSingleQuery(m[3]!.trim(), scopeFilters);
+        return `${m[1]!}${nextExpr}`;
+      })
+      .join('\n');
+  }
+
+  return applyScopeFiltersToSingleQuery(query, scopeFilters);
+}
+
+function formatExplicitWindow(w: QueryWindow): string {
+  if (w.kind === 'relative') return `last ${w.size}${w.unit}`;
+  if (w.kind === 'param') return `last $${w.param}${w.unit ? ` ${w.unit}` : ''}`;
+  return w.end ? `${w.start}..${w.end}` : `from ${w.start}`;
+}
+
+/**
+ * Return a concise human-readable label (e.g. `"last 12w"`) when a widget's
+ * resolved query explicitly pins its own time window instead of inheriting the
+ * dashboard's shared Time Window. Returns `undefined` when inherited.
+ */
+export function extractExplicitWindowLabel(
+  resolvedQuery: string,
+  queryObject?: QueryBlockObject,
+): string | undefined {
+  const trimmed = resolvedQuery.trim();
+  if (trimmed) {
+    const docParse = parseDocument(trimmed);
+    if (!docParse.doc.degenerate && docParse.doc.assignments.length > 0) {
+      if (docParse.doc.defaults?.window) {
+        return formatExplicitWindow(docParse.doc.defaults.window);
+      }
+      for (const assign of docParse.doc.assignments) {
+        if (assign.kind !== 'query' || !assign.queryText) continue;
+        const parsedAssign = parseQuery(assign.queryText);
+        if (parsedAssign.error) continue;
+        if ((parsedAssign.family === 'aggregate' || parsedAssign.family === 'find') && parsedAssign.window) {
+          return formatExplicitWindow(parsedAssign.window);
+        }
+        if (parsedAssign.family === 'pipeline') {
+          if (parsedAssign.source.kind === 'query' && parsedAssign.source.query.window) {
+            return formatExplicitWindow(parsedAssign.source.query.window);
+          }
+          const trWin = parsedAssign.transforms.find((t) => t.window)?.window;
+          if (trWin) return formatExplicitWindow(trWin);
+        }
+      }
+    } else {
+      const parsed = parseQuery(trimmed);
+      if (!parsed.error) {
+        if ((parsed.family === 'aggregate' || parsed.family === 'find') && parsed.window) {
+          return formatExplicitWindow(parsed.window);
+        }
+        if (parsed.family === 'pipeline') {
+          if (parsed.source.kind === 'query' && parsed.source.query.window) {
+            return formatExplicitWindow(parsed.source.query.window);
+          }
+          const trWin = parsed.transforms.find((t) => t.window)?.window;
+          if (trWin) return formatExplicitWindow(trWin);
+        }
+      }
+    }
+  }
+
+  if (queryObject?.window && queryObject.window.kind !== 'param') {
+    return formatExplicitWindow(queryObject.window);
+  }
+  return undefined;
 }
 
 // ── Widget body ────────────────────────────────────────────────────────────

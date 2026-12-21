@@ -18,9 +18,8 @@
  * The bare /dashboard route (no slug) is the WQL explorer — a separate page.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Filter, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -38,17 +37,25 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
 } from '@bitcobblers/wod-wiki-ui/primitives';
 import { queryService } from '@/services/queryService';
 import { TEST_IDS } from '@/lib/testIds';
 import {
   useAnalyticsUnitPreference,
   DashboardView,
+  RangeSelector,
   type DashboardHeadingAnchor,
 } from '@bitcobblers/wod-wiki-ui';
 import { useAnalyticsRange } from '../../hooks/useAnalyticsRange';
 import { journalNotes } from '../../services/journalNotes';
-import { dashboardNotes } from '../../services/dashboardNotes';
+import {
+  dashboardNotes,
+  ensureWidgetTokensDeclared,
+  registerDashboardTitle,
+} from '../../services/dashboardNotes';
 import { notifyDashboardsChanged } from '../../services/dashboardEvents';
 import { parseFrontmatter, serializeFrontmatter } from '@/lib/frontmatter';
 import { storageService } from '@/services/storage';
@@ -62,13 +69,9 @@ import { feedProgressLabel } from '@/services/feed/feedProgress';
 import { useFeedImportEpoch, useFeedSyncProgress } from '@/services/feed/feedReadiness';
 import {
   StickyPageHeader,
-  useMobileQuerySlot,
   PAGE_SHELL_CONTAINER_CLASS,
   PAGE_SHELL_CONTENT_SURFACE_CLASS,
 } from '@/panels/page-shells';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { StreamQueryBar } from '../stream/StreamQueryBar';
-import { paletteExecute } from '../../services/wqlSearchSource';
 import { cn } from '@/lib/utils';
 import { toEntry, blockToEntry } from '../../lib/entryMapper';
 import { entryOpenHref } from '../../lib/entryActions';
@@ -81,6 +84,10 @@ import {
   validateDashboardTitle,
   setDashboardTokenValue,
   extractNoteWqlOverride,
+  RESERVED_DASHBOARD_TOKEN_KEYS,
+  updateDashboardFrontmatter,
+  type DashboardFrontmatterPatch,
+  type DashboardToken,
   type DashboardWidget as ModelWidget,
   appendWidget,
   duplicateWidget,
@@ -108,14 +115,219 @@ type ComposerState =
   | { mode: 'add'; expectedRaw: string }
   | { mode: 'edit' | 'inspect'; widget: ModelWidget; expectedRaw: string };
 
+const TOKEN_NAME_RE = /^[A-Za-z_][\w-]*$/;
+
+function GoalTokensManagerPopover({
+  tokens,
+  onSaveToken,
+  onDeleteToken,
+}: {
+  tokens: DashboardToken[];
+  onSaveToken: (name: string, rawValue: string) => Promise<void>;
+  onDeleteToken: (name: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleAdd = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanName = newName.trim().replace(/^\$/, '');
+    const cleanValue = newValue.trim();
+    if (!TOKEN_NAME_RE.test(cleanName)) {
+      setError('Use letters, numbers, underscores, or hyphens (e.g. squatGoal).');
+      return;
+    }
+    if (RESERVED_DASHBOARD_TOKEN_KEYS.has(cleanName)) {
+      setError(`"$${cleanName}" is reserved by the dashboard.`);
+      return;
+    }
+    if (!cleanValue) {
+      setError('Enter a default value (e.g. 200).');
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      await onSaveToken(cleanName, cleanValue);
+      setNewName('');
+      setNewValue('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="goal-tokens-trigger"
+            className="min-h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium"
+          />
+        }
+      >
+        <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        <span>Goal tokens</span>
+        {tokens.length > 0 && (
+          <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-mono tabular-nums text-muted-foreground">
+            {tokens.length}
+          </span>
+        )}
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={6}
+        data-testid="goal-tokens-popover"
+        className="w-80 space-y-3 p-3"
+      >
+        <div>
+          <p className="text-xs font-semibold text-foreground">Goal & benchmark tokens</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Reference custom targets as <code className="font-mono text-foreground">$name</code> in widgets.
+          </p>
+        </div>
+
+        {tokens.length > 0 ? (
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            {tokens.map((token) => (
+              <GoalTokenRow
+                key={token.name}
+                token={token}
+                onSave={onSaveToken}
+                onDelete={onDeleteToken}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-md border border-dashed border-border bg-muted/20 px-2.5 py-2 text-xs text-muted-foreground">
+            No custom tokens yet. Add a target like <code className="font-mono">$squatGoal</code> below.
+          </p>
+        )}
+
+        <form onSubmit={(e) => void handleAdd(e)} className="space-y-2 border-t border-border/60 pt-2.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <Input
+              type="text"
+              value={newName}
+              onValueChange={(v) => {
+                setNewName(v);
+                setError(null);
+              }}
+              placeholder="squatGoal"
+              aria-label="New token name"
+              data-testid="goal-token-new-name"
+              className="min-h-8 max-lg:min-h-11 text-xs max-lg:text-base font-mono"
+            />
+            <Input
+              type="text"
+              value={newValue}
+              onValueChange={(v) => {
+                setNewValue(v);
+                setError(null);
+              }}
+              placeholder="200"
+              aria-label="New token value"
+              data-testid="goal-token-new-value"
+              className="min-h-8 max-lg:min-h-11 text-xs max-lg:text-base font-mono tabular-nums"
+            />
+          </div>
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+          <Button
+            type="submit"
+            size="sm"
+            disabled={saving}
+            data-testid="goal-token-add-submit"
+            className="w-full min-h-8 max-lg:min-h-11 text-xs"
+          >
+            <Plus className="size-3.5 mr-1" aria-hidden="true" />
+            {saving ? 'Saving…' : 'Add token'}
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function GoalTokenRow({
+  token,
+  onSave,
+  onDelete,
+}: {
+  token: DashboardToken;
+  onSave: (name: string, rawValue: string) => Promise<void>;
+  onDelete: (name: string) => Promise<void>;
+}) {
+  const initialDisplay = token.isList ? token.values.join(', ') : token.values[0] ?? '';
+  const [draft, setDraft] = useState(initialDisplay);
+  useEffect(() => setDraft(initialDisplay), [initialDisplay]);
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (trimmed && trimmed !== initialDisplay) {
+      void onSave(token.name, trimmed);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-1.5" data-testid={`goal-token-row-${token.name}`}>
+      <span className="w-24 shrink-0 truncate font-mono text-xs text-muted-foreground" title={`$${token.name}`}>
+        ${token.name}
+      </span>
+      <Input
+        type="text"
+        value={draft}
+        onValueChange={setDraft}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+            e.currentTarget.blur();
+          }
+        }}
+        aria-label={`Edit value for $${token.name}`}
+        className="min-h-8 max-lg:min-h-11 flex-1 text-xs max-lg:text-base font-mono tabular-nums"
+      />
+      <button
+        type="button"
+        onClick={() => void onDelete(token.name)}
+        aria-label={`Delete token $${token.name}`}
+        data-testid={`goal-token-delete-${token.name}`}
+        className="inline-flex items-center justify-center min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+      >
+        <Trash2 className="size-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function DashboardViewPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
-  const mobileSlot = useMobileQuerySlot();
-  const [weeks] = useAnalyticsRange();
+  const [weeks, setWeeks] = useAnalyticsRange();
+  const setWeeksRef = useRef(setWeeks);
+  setWeeksRef.current = setWeeks;
+  const handleWeeksChange = useCallback(
+    (next: 4 | 8 | 16 | 'all') => {
+      setWeeksRef.current(next);
+    },
+    [],
+  );
   const { unit: preferredUnit } = useAnalyticsUnitPreference();
   const { rangeStart, rangeEnd } = useMemo(() => {
+    if (weeks === 'all') return { rangeStart: undefined, rangeEnd: undefined };
     const now = Date.now();
     return { rangeStart: now - weeks * 7 * 86400000, rangeEnd: now };
   }, [weeks]);
@@ -320,15 +532,43 @@ export function DashboardViewPage() {
     [source, renaming, renameValue, navigate],
   );
 
-  // Keep browser tab title synced with the resolved dashboard title.
+  // Keep browser tab title and mobile breadcrumb title synced with the resolved dashboard title.
   useEffect(() => {
     if (!resolvedTitle) return;
+    if (source?.slug) {
+      registerDashboardTitle(source.slug, resolvedTitle);
+    }
     const prevTitle = globalThis.document.title;
-    globalThis.document.title = `Wod.Wiki - ${resolvedTitle}`;
+    globalThis.document.title = `WOD Wiki - ${resolvedTitle}`;
     return () => {
       globalThis.document.title = prevTitle;
     };
-  }, [resolvedTitle]);
+  }, [resolvedTitle, source?.slug]);
+
+  // Transient local token preview values on read-only prebuilt dashboards.
+  const [transientTokens, setTransientTokens] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setTransientTokens({});
+  }, [slug, source?.editable]);
+
+  const baseTokenDefaults = useMemo(
+    () => (document ? defaultTokenValues(document.tokens) : {}),
+    [document],
+  );
+
+  const hasTransientPreview = useMemo(() => {
+    if (source?.editable) return false;
+    const tokenChanged = Object.entries(transientTokens).some(
+      ([k, v]) => v !== (baseTokenDefaults[k] ?? ''),
+    );
+    const scopeChanged = scopeQueryDraft.trim() !== initialScopeWql.trim();
+    return tokenChanged || scopeChanged;
+  }, [source?.editable, transientTokens, baseTokenDefaults, scopeQueryDraft, initialScopeWql]);
+
+  const handleResetTransient = useCallback(() => {
+    setTransientTokens({});
+    setScopeQueryDraft(initialScopeWql);
+  }, [initialScopeWql]);
 
   const [cloning, setCloning] = useState(false);
   const cloningRef = useRef(false);
@@ -337,7 +577,25 @@ export function DashboardViewPage() {
     cloningRef.current = true;
     setCloning(true);
     try {
-      const created = await dashboardNotes.cloneDashboard(source.slug, source.rawContent, source.title);
+      let seedToClone = source.rawContent;
+      if (hasTransientPreview) {
+        const patch: DashboardFrontmatterPatch = {};
+        for (const [k, v] of Object.entries(transientTokens)) {
+          if (v !== (baseTokenDefaults[k] ?? '')) {
+            const num = Number(v);
+            patch[`dashboard.${k}`] = v !== '' && !Number.isNaN(num) && /^\d+(?:\.\d+)?$/.test(v.trim()) ? num : v;
+          }
+        }
+        const trimmedScope = scopeQueryDraft.trim();
+        if (trimmedScope !== initialScopeWql.trim()) {
+          patch['dashboard.scope'] = trimmedScope || undefined;
+        }
+        if (Object.keys(patch).length > 0) {
+          seedToClone = updateDashboardFrontmatter(seedToClone, patch);
+        }
+      }
+      const created = await dashboardNotes.cloneDashboard(source.slug, seedToClone, source.title);
+      setTransientTokens({});
       setRefreshKey((k) => k + 1); // re-resolve → vault clone shadows the seed
       setEditMode(true);
       const targetPath = created?.id ? notePath(created.id) : null;
@@ -372,16 +630,21 @@ export function DashboardViewPage() {
       cloningRef.current = false;
       setCloning(false);
     }
-  }, [source, navigate]);
+  }, [source, navigate, hasTransientPreview, transientTokens, baseTokenDefaults, scopeQueryDraft, initialScopeWql]);
   const handleCopyLink = useCallback(() => {
     void navigator.clipboard?.writeText(window.location.href)
   }, [])
 
-  // L3 Slot 1 (Modifiers): Range + Units via AnalyticsControlsNav.
+  // L3 Slot 1 (Modifiers): controlled Range (`?weeks=`) + Units via AnalyticsControlsNav.
   useEffect(() => {
-    setAnalyticsControls?.({ showRange: true, showUnits: true });
+    setAnalyticsControls?.({
+      showRange: true,
+      showUnits: true,
+      weeks,
+      onWeeksChange: handleWeeksChange,
+    });
     return () => setAnalyticsControls?.(null);
-  }, [setAnalyticsControls]);
+  }, [setAnalyticsControls, weeks, handleWeeksChange]);
 
   // L3 Slot 2 (Goto / "On this page"): pure structural headings + widget anchors.
   useEffect(() => {
@@ -517,7 +780,11 @@ export function DashboardViewPage() {
 
   const handleTokenChange = useCallback(
     async (name: string, value: string) => {
-      if (!source?.editable || !source.noteId) return;
+      if (!source) return;
+      if (!source.editable || !source.noteId) {
+        setTransientTokens((prev) => ({ ...prev, [name]: value }));
+        return;
+      }
       // Fresh read — never patch frontmatter onto a stale rawContent closure.
       const note = await journalNotes.getById(source.noteId);
       const { meta, body } = parseFrontmatter(note.rawContent);
@@ -530,9 +797,47 @@ export function DashboardViewPage() {
     [source],
   );
 
-  const handleScopeQueryChange = useCallback(
+  const handleSaveTokenDefinition = useCallback(
+    async (name: string, rawValue: string) => {
+      if (!source?.editable || !source.noteId) return;
+      const note = await journalNotes.getById(source.noteId);
+      const trimmed = rawValue.trim();
+      let parsedVal: string | number | string[] = trimmed;
+      if (trimmed.includes(',')) {
+        const parts = trimmed
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        parsedVal = parts.length > 1 ? parts : (parts[0] ?? '');
+      } else if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+        parsedVal = Number(trimmed);
+      }
+      const nextRaw = updateDashboardFrontmatter(note.rawContent, {
+        [`dashboard.${name}`]: parsedVal,
+      });
+      await journalNotes.update(note, nextRaw);
+      notifyDashboardsChanged();
+      setRefreshKey((k) => k + 1);
+    },
+    [source],
+  );
+
+  const handleDeleteTokenDefinition = useCallback(
+    async (name: string) => {
+      if (!source?.editable || !source.noteId) return;
+      const note = await journalNotes.getById(source.noteId);
+      const nextRaw = updateDashboardFrontmatter(note.rawContent, {
+        [`dashboard.${name}`]: undefined,
+      });
+      await journalNotes.update(note, nextRaw);
+      notifyDashboardsChanged();
+      setRefreshKey((k) => k + 1);
+    },
+    [source],
+  );
+
+  const persistScopeQuery = useCallback(
     (nextWql: string) => {
-      setScopeQueryDraft(nextWql);
       if (!source?.editable || !source.noteId) return;
       void journalNotes.getById(source.noteId).then(async (note) => {
         const { meta, body } = parseFrontmatter(note.rawContent);
@@ -545,11 +850,60 @@ export function DashboardViewPage() {
           delete nextMeta['dashboard.scope'];
         }
         const raw = `---\n${serializeFrontmatter(nextMeta)}\n---\n${body}`;
-        await journalNotes.update(note, raw);
-        setRefreshKey((k) => k + 1);
+        if (raw !== note.rawContent) {
+          await journalNotes.update(note, raw);
+          setRefreshKey((k) => k + 1);
+        }
       });
     },
     [source],
+  );
+
+  const handleRestoreRaw = useCallback(
+    async (previousRaw: string) => {
+      if (!source?.editable || !source.noteId) return;
+      const note = await journalNotes.getById(source.noteId);
+      await journalNotes.update(note, previousRaw);
+      notifyDashboardsChanged();
+      setRefreshKey((k) => k + 1);
+    },
+    [source],
+  );
+
+  const handleRemoveWidgetWithUndo = useCallback(
+    (expectedRaw: string, widget: ModelWidget) => {
+      setActionError(null);
+      void mutateNote(expectedRaw, (raw) => {
+        const result = removeWidget(raw, widget.key, widget.body);
+        if (!result.ok) {
+          const reason = (result as { reason?: 'not-found' | 'stale-body' }).reason;
+          throw new Error(
+            reason === 'stale-body'
+              ? 'Widget changed since you opened this page — reload and retry.'
+              : 'Widget no longer exists — reload the dashboard.',
+          );
+        }
+        return result;
+      })
+        .then(() => {
+          toast({
+            title: 'Widget removed',
+            description: widget.title
+              ? `Removed "${widget.title}" from this dashboard.`
+              : 'Removed widget from this dashboard.',
+            action: {
+              label: 'Undo',
+              onAction: () => {
+                void handleRestoreRaw(expectedRaw);
+              },
+            },
+          });
+        })
+        .catch((err: unknown) => {
+          setActionError(err instanceof Error ? err.message : String(err));
+        });
+    },
+    [mutateNote, handleRestoreRaw],
   );
   // Toolbar actions (duplicate/remove/reorder/size) start from the revision
   // on screen; a refusal lands in the visible action-error banner.
@@ -584,7 +938,9 @@ export function DashboardViewPage() {
       // Throws on a stale revision — the composer catches, shows the refusal,
       // and keeps the draft open.
       if (composer.mode === 'add') {
-        await mutateNote(composer.expectedRaw, (raw) => appendWidget(raw, spec));
+        await mutateNote(composer.expectedRaw, (raw) =>
+          ensureWidgetTokensDeclared(appendWidget(raw, spec), spec),
+        );
       } else {
         const widget = composer.widget;
         await mutateNote(composer.expectedRaw, (raw) => {
@@ -605,13 +961,15 @@ export function DashboardViewPage() {
   );
 
   const effectiveTokenValues = useMemo(() => {
-    const base = document ? defaultTokenValues(document.tokens) : {};
+    const base = source?.editable
+      ? baseTokenDefaults
+      : { ...baseTokenDefaults, ...transientTokens };
     const trimmed = scopeQueryDraft.trim();
     if (!trimmed) return base;
     const braceMatch = trimmed.match(/^:[a-zA-Z]+\{([^}]*)\}/);
     const scopeClause = braceMatch ? braceMatch[1] : trimmed;
     return { ...base, scope: scopeClause };
-  }, [document, scopeQueryDraft]);
+  }, [source?.editable, baseTokenDefaults, transientTokens, scopeQueryDraft]);
 
   const [contextualPageSources, setContextualPageSourcesState] = useState<
     Awaited<ReturnType<typeof setContextualPageSources>> | undefined
@@ -729,38 +1087,162 @@ export function DashboardViewPage() {
           title={resolvedTitle}
           titleAccessory={
             editable ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={openRenameDialog}
-                aria-label="Rename dashboard"
-                title="Rename dashboard"
-                data-testid={TEST_IDS.DASHBOARD_HEADER_RENAME_BTN}
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
-              >
-                <Pencil className="size-3.5" aria-hidden="true" />
-              </Button>
+              !editMode ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={openRenameDialog}
+                  aria-label="Rename dashboard"
+                  title="Rename dashboard"
+                  data-testid={TEST_IDS.DASHBOARD_HEADER_RENAME_BTN}
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+                >
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                </Button>
+              ) : null
             ) : (
               <Badge variant="secondary">Prebuilt</Badge>
             )
           }
-          queryBar={
-            !isMobile ? (
-              <div className="flex min-w-0 flex-1 items-center gap-2 text-xs" data-testid="dashboard-scope-query-bar">
-                <StreamQueryBar
-                  query={scopeQueryDraft}
-                  onQueryChange={handleScopeQueryChange}
-                  scopeOptions={[]}
-                  execute={paletteExecute}
-                  defaultQuery=""
-                  className="min-w-0 flex-1"
-                />
-              </div>
-            ) : undefined
-          }
           actions={<PageActions mode="notebook-readonly" index={[]} />}
         />
+
+        {/* Compact Dashboard Canvas Toolbar — keeps shared Time Window, shared Filter, and Edit controls directly reachable at 390px and 1280–1440px without opening the L3 drawer. */}
+        <div
+          data-testid="dashboard-canvas-toolbar"
+          className="w-full border-b border-border/60 bg-background/60 px-4 py-2.5 md:px-6 lg:px-8"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+              <RangeSelector weeks={weeks} onWeeksChange={setWeeks} allowAll />
+              <div className="relative flex items-center min-w-[200px] flex-1 max-w-xs">
+                <Filter
+                  className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="text"
+                  value={scopeQueryDraft}
+                  onValueChange={(next) => {
+                    setScopeQueryDraft(next);
+                  }}
+                  onBlur={() => persistScopeQuery(scopeQueryDraft)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      persistScopeQuery(scopeQueryDraft);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="Filter (e.g. effort:back-squat)"
+                  aria-label="Filter dashboard widgets"
+                  data-testid="dashboard-scope-filter-input"
+                  className="w-full min-h-8 max-lg:min-h-11 rounded-lg border border-field-border bg-card pl-8 pr-8 py-1 text-xs max-lg:text-base font-mono text-foreground placeholder:text-field-placeholder"
+                />
+                {scopeQueryDraft.trim() !== '' && (
+                  <button
+                    type="button"
+                    aria-label="Clear dashboard filter"
+                    data-testid="dashboard-scope-filter-clear"
+                    onClick={() => {
+                      setScopeQueryDraft('');
+                      persistScopeQuery('');
+                    }}
+                    className="absolute right-1.5 inline-flex items-center justify-center size-6 max-lg:min-h-11 max-lg:min-w-11 rounded text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {editable ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="add-widget"
+                    onClick={() => setComposer({ mode: 'add', expectedRaw: source.rawContent })}
+                    className="min-h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>Add widget</span>
+                  </Button>
+                  {editMode && document && (
+                    <>
+                      <GoalTokensManagerPopover
+                        tokens={document.tokens}
+                        onSaveToken={handleSaveTokenDefinition}
+                        onDeleteToken={handleDeleteTokenDefinition}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid={TEST_IDS.RENAME_DASHBOARD_BUTTON}
+                        onClick={openRenameDialog}
+                        className="min-h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium"
+                      >
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                        <span>Rename</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="delete-dashboard-button"
+                        onClick={() => setConfirmDeleteOpen(true)}
+                        className="min-h-8 max-lg:min-h-11 gap-1.5 px-2.5 text-xs font-medium border-destructive/40 text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        <span>Delete</span>
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    variant={editMode ? 'default' : 'secondary'}
+                    size="sm"
+                    aria-pressed={editMode}
+                    data-testid="canvas-edit-layout"
+                    onClick={() => setEditMode((v) => !v)}
+                    className="min-h-8 max-lg:min-h-11 gap-1.5 px-3 text-xs font-semibold"
+                  >
+                    {editMode ? (
+                      <>
+                        <Check className="size-3.5" aria-hidden="true" />
+                        <span>Done</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                        <span>Edit layout</span>
+                      </>
+                    )}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  data-testid="clone-dashboard"
+                  disabled={cloning}
+                  aria-busy={cloning}
+                  onClick={() => {
+                    void handleClone().catch(() => {});
+                  }}
+                  className="min-h-8 max-lg:min-h-11 px-3 text-xs font-semibold"
+                >
+                  {cloning ? 'Cloning…' : 'Clone to vault'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="w-full p-4 md:p-6 lg:p-8 flex-1">
         {actionError && (
           <div
@@ -776,53 +1258,6 @@ export function DashboardViewPage() {
               className="font-medium hover:opacity-70 transition-opacity"
             >
               ×
-            </button>
-          </div>
-        )}
-
-        {!editable && (
-          <div className="mb-4 flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-4 py-2 text-xs">
-            <span className="text-foreground">
-              This is a read-only prebuilt. Clone it to edit widgets and tokens.
-            </span>
-            <button
-              type="button"
-              data-testid="clone-dashboard"
-              disabled={cloning}
-              aria-busy={cloning}
-              onClick={() => { void handleClone().catch(() => {}); }}
-              className="font-medium text-primary hover:text-primary/80 transition-colors disabled:opacity-50"
-            >
-              {cloning ? 'Cloning…' : 'Clone to vault'}
-            </button>
-          </div>
-        )}
-
-        {editable && editMode && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-testid="add-widget"
-              onClick={() => setComposer({ mode: 'add', expectedRaw: source.rawContent })}
-              className="flex items-center gap-1.5 rounded-lg border border-dashed border-primary/50 px-4 py-2 text-xs font-semibold text-primary hover:bg-primary/5 transition-colors"
-            >
-              <Plus size={13} /> Add widget
-            </button>
-            <button
-              type="button"
-              data-testid={TEST_IDS.RENAME_DASHBOARD_BUTTON}
-              onClick={openRenameDialog}
-              className="flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
-            >
-              <Pencil size={13} /> Rename dashboard
-            </button>
-            <button
-              type="button"
-              data-testid="delete-dashboard-button"
-              onClick={() => setConfirmDeleteOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-destructive/40 px-4 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
-            >
-              <Trash2 size={13} /> Delete dashboard
             </button>
           </div>
         )}
@@ -892,12 +1327,16 @@ export function DashboardViewPage() {
               headings={outline.headings}
               executor={queryService}
               tokenValues={effectiveTokenValues}
+              dashboardScope={scopeQueryDraft}
               pageSources={contextualPageSources}
-              onTokenChange={editable ? handleTokenChange : undefined}
+              onTokenChange={handleTokenChange}
+              tokensModified={hasTransientPreview}
+              onResetTokens={handleResetTransient}
+              onCloneToSave={!editable ? () => { void handleClone().catch(() => {}); } : undefined}
               editMode={editable && editMode}
               onEditWidget={editable ? (w) => setComposer({ mode: 'edit', widget: w, expectedRaw: source.rawContent }) : undefined}
               onDuplicateWidget={editable ? (w) => runWidgetOp(source.rawContent, (raw) => duplicateWidget(raw, w.key, w.body)) : undefined}
-              onRemoveWidget={editable ? (w) => runWidgetOp(source.rawContent, (raw) => removeWidget(raw, w.key, w.body)) : undefined}
+              onRemoveWidget={editable ? (w) => handleRemoveWidgetWithUndo(source.rawContent, w) : undefined}
               onMoveWidget={editable ? (w, delta) => runWidgetOp(source.rawContent, (raw) => moveWidget(raw, w.key, w.body, delta)) : undefined}
               onResizeWidget={editable ? (w, span) => runWidgetOp(source.rawContent, (raw) => resizeWidget(raw, w.key, w.body, span)) : undefined}
               onInspectWidget={!editable ? (w) => setComposer({ mode: 'inspect', widget: w, expectedRaw: source.rawContent }) : undefined}
@@ -1092,18 +1531,6 @@ export function DashboardViewPage() {
           ) : undefined
         }
       />
-      {isMobile && mobileSlot &&
-        createPortal(
-          <StreamQueryBar
-            compact
-            query={scopeQueryDraft}
-            onQueryChange={handleScopeQueryChange}
-            scopeOptions={[]}
-            execute={paletteExecute}
-            defaultQuery=""
-          />,
-          mobileSlot,
-        )}
     </div>
   );
 }

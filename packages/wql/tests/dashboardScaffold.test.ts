@@ -43,7 +43,7 @@ describe('buildDashboardScaffold', () => {
     expect(meta['dashboard.metric']).toBeUndefined();
     expect(doc.isDashboard).toBe(true);
     expect(doc.widgets).toHaveLength(0);
-    expect(doc.tokens.filter((t) => t.name !== 'active')).toHaveLength(0);
+    expect(doc.tokens).toHaveLength(0);
     expect(raw).not.toContain('Weekly Trend');
   });
 
@@ -92,6 +92,8 @@ describe('buildWorkoutDashboardScaffold', () => {
     expect(doc.widgets).toHaveLength(4);
     expect(meta['dashboard.block']).toBe('bc-fran');
     expect(meta['dashboard.notebook']).toBe('benchmarks');
+    expect(meta['dashboard.range']).toBeUndefined();
+    expect(raw).not.toContain('window: last $range');
   });
 });
 

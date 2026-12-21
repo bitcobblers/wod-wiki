@@ -144,9 +144,11 @@ describe('DashboardView and useAnalyticsQueries with injected QueryExecutor', ()
     expect(runQueryMock).not.toHaveBeenCalled();
   });
 
-  it('edit mode surfaces the arrangement affordances and reports widget actions to the host', async () => {
+  it('edit mode surfaces Edit + overflow menu affordances and reports widget actions to the host', async () => {
     const onEditWidget = vi.fn();
     const onRemoveWidget = vi.fn();
+    const onDuplicateWidget = vi.fn();
+    const onResizeWidget = vi.fn();
     const runQueryMock = vi.fn(async (query: string) => mockQueryResult(query));
     const mockExecutor: QueryExecutor = {
       runQuery: runQueryMock,
@@ -172,6 +174,8 @@ describe('DashboardView and useAnalyticsQueries with injected QueryExecutor', ()
         tokenValues={{ exercise: 'fran' }}
         editMode
         onEditWidget={onEditWidget}
+        onDuplicateWidget={onDuplicateWidget}
+        onResizeWidget={onResizeWidget}
         onRemoveWidget={onRemoveWidget}
       />,
     );
@@ -179,13 +183,70 @@ describe('DashboardView and useAnalyticsQueries with injected QueryExecutor', ()
     // Card renders the result view; view mode keeps the raw WQL off the card.
     await waitFor(() => expect(screen.getByText('100')).toBeDefined());
 
-    // Edit mode: the toolbar's edit affordance reports the widget identity.
+    // Edit mode: the primary Edit button reports widget identity.
     fireEvent.click(screen.getByRole('button', { name: /Edit widget/ }));
     expect(onEditWidget).toHaveBeenCalledWith(expect.objectContaining({ key: 'w0' }));
 
-    // Remove reports the same identity.
-    fireEvent.click(screen.getByRole('button', { name: /Remove/ }));
+    // Overflow menu exposes Width, Duplicate, and Remove cleanly.
+    fireEvent.click(screen.getByTestId('widget-actions-w0'));
+    fireEvent.click(await screen.findByTestId('widget-size-2-w0'));
+    expect(onResizeWidget).toHaveBeenCalledWith(expect.objectContaining({ key: 'w0' }), { spanCols: 2 });
+
+    fireEvent.click(screen.getByTestId('widget-actions-w0'));
+    fireEvent.click(await screen.findByTestId('widget-duplicate-w0'));
+    expect(onDuplicateWidget).toHaveBeenCalledWith(expect.objectContaining({ key: 'w0' }));
+
+    fireEvent.click(screen.getByTestId('widget-actions-w0'));
+    fireEvent.click(await screen.findByTestId('widget-remove-w0'));
     expect(onRemoveWidget).toHaveBeenCalledWith(expect.objectContaining({ key: 'w0' }));
+  });
+
+  it('inherits dashboardScope into widget queries and badges widgets with an explicit window as Locked', async () => {
+    const runQueryMock = vi.fn(async (query: string) => mockQueryResult(query, 125));
+    const mockExecutor: QueryExecutor = {
+      runQuery: runQueryMock,
+      runFind: vi.fn(async () => ({}) as unknown as FindQueryResult),
+      runRows: vi.fn(async () => ({}) as unknown as RowsQueryResult),
+    };
+
+    const doc: DashboardDocument = buildDashboardDocument(
+      [
+        {
+          type: 'query',
+          content: 'sum:totalVolume{} by {week}',
+          widgetType: 'timeseries',
+        },
+        {
+          type: 'query',
+          content: 'sum:totalReps{} last 12w',
+          widgetType: 'value',
+        },
+      ],
+      {},
+    );
+
+    render(
+      <DashboardView
+        document={doc}
+        executor={mockExecutor}
+        dashboardScope="effort:back-squat"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(runQueryMock).toHaveBeenCalledWith(
+        'sum:totalVolume{effort:back-squat} by {week}',
+        expect.anything(),
+      );
+      expect(runQueryMock).toHaveBeenCalledWith(
+        'sum:totalReps{effort:back-squat} last 12w',
+        expect.anything(),
+      );
+    });
+
+    const lockedBadges = screen.getAllByTestId('widget-locked-window-badge');
+    expect(lockedBadges).toHaveLength(1);
+    expect(lockedBadges[0]?.textContent).toContain('Locked: last 12w');
   });
 
   it('view mode renders no arrangement chrome; prebuilt sources get an inspect affordance instead', async () => {

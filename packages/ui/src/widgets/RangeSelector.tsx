@@ -11,18 +11,18 @@ import { cn } from '../utils/cn';
 export type AnalyticsRangeWeeks = 4 | 8 | 16;
 export type AnalyticsRangeValue = AnalyticsRangeWeeks | 'all';
 
-export interface RangeSelectorProps<T extends number | 'all' = number> {
+export interface RangeSelectorProps<T extends number | 'all' = AnalyticsRangeValue> {
   weeks?: T;
   onWeeksChange?: (weeks: T) => void;
-  /** Include an unbounded 'All' segment alongside 4w / 8w / 16w (WW-149). */
+  /** Include an unbounded 'All' segment alongside 4w / 8w / 16w (defaults to true). */
   allowAll?: boolean;
   className?: string;
 }
 
-export function RangeSelector<T extends number | 'all' = number>({
+export function RangeSelector<T extends number | 'all' = AnalyticsRangeValue>({
   weeks: weeksProp,
   onWeeksChange,
-  allowAll = false,
+  allowAll = true,
   className,
 }: RangeSelectorProps<T>) {
   const [internalWeeks, setInternalWeeks] = useState<number | 'all'>(16);
@@ -43,16 +43,21 @@ export function RangeSelector<T extends number | 'all' = number>({
   return (
     <SegmentedControl
       aria-label="Analytics range"
+      data-testid="range-selector"
       value={String(currentWeeks)}
       onValueChange={handleSelect}
-      className={cn('inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1', className)}
+      className={cn(
+        'inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5',
+        className,
+      )}
     >
-      <SegmentedControlIndicator />
+      <SegmentedControlIndicator className="border-0 bg-transparent shadow-none" />
       {options.map((w) => (
         <SegmentedControlItem
           key={w}
           value={String(w)}
-          className="min-h-11 min-w-11 px-3 py-2 text-xs rounded-md transition-colors flex items-center justify-center font-medium text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground"
+          data-testid={`range-option-${w}`}
+          className="min-h-8 max-lg:min-h-11 max-lg:min-w-11 px-2.5 py-1 text-xs rounded-md transition-colors flex items-center justify-center font-medium tabular-nums text-muted-foreground hover:text-foreground data-checked:bg-primary data-checked:text-primary-foreground"
         >
           {w === 'all' ? 'All' : `${w}w`}
         </SegmentedControlItem>

@@ -29,6 +29,7 @@ import {
   outputsToRunResult,
   type WidgetRunResult,
 } from '../widgets/chartData';
+import { useAnalyticsUnitPreference } from '../widgets/useAnalyticsUnitPreference';
 import { extractBlockQueries } from '../utils/blockQueryPatcher';
 import { WqlQueryInspectorModal } from './WqlQueryInspectorModal';
 
@@ -69,6 +70,12 @@ export interface QueryBlockViewProps {
   noteHref?: (item: { id: string; title?: string; blockContentId?: string }) => string;
   /** Optional handler to reveal the raw fenced WQL source in the host editor. */
   onEditSource?: () => void;
+  /** Preferred weight/display unit (`kg` | `lb`). Defaults to the global analytics unit preference. */
+  preferredUnit?: string;
+  /** Optional execution range start (ms epoch). */
+  rangeStart?: number;
+  /** Optional execution range end (ms epoch). */
+  rangeEnd?: number;
 }
 
 export function QueryBlockView({
@@ -90,7 +97,12 @@ export function QueryBlockView({
   onOpenNote,
   noteHref,
   onEditSource,
+  preferredUnit,
+  rangeStart,
+  rangeEnd,
 }: QueryBlockViewProps) {
+  const { unit: storedUnit } = useAnalyticsUnitPreference();
+  const effectivePreferredUnit = preferredUnit ?? storedUnit;
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const yamlObject = useMemo(
@@ -222,7 +234,11 @@ export function QueryBlockView({
     setIsRecalculating(true);
 
     const isSessionFind = !isMultiLineDoc && isFindQuery(currentParsed) && currentParsed.target === 'session';
-    const host = createExecutorDocumentHost(executor);
+    const host = createExecutorDocumentHost(executor, {
+      preferredUnit: effectivePreferredUnit,
+      rangeStart,
+      rangeEnd,
+    });
 
     const executeRun = (attemptCount: number) => {
       const runner = new SharedQueryDocumentRunner(host, pageSources ? { pageSources } : undefined);
@@ -273,7 +289,21 @@ export function QueryBlockView({
       cancelled = true;
       clearTimeout(retryTimer);
     };
-  }, [effectiveQuery, isMultiLineDoc, syntaxError, effectiveWidgetError, unknownType, missingKey, executor, rowsRefreshKey, resolvedAttributesKey, pageSources]);
+  }, [
+    effectiveQuery,
+    isMultiLineDoc,
+    syntaxError,
+    effectiveWidgetError,
+    unknownType,
+    missingKey,
+    executor,
+    rowsRefreshKey,
+    resolvedAttributesKey,
+    pageSources,
+    effectivePreferredUnit,
+    rangeStart,
+    rangeEnd,
+  ]);
 
   const canEdit = onSaveQuery !== undefined && !readOnly;
   const onEdit = canEdit ? () => setIsModalOpen(true) : undefined;
@@ -357,6 +387,7 @@ export function QueryBlockView({
               onOpenResults={onOpenResults}
               onAddToDashboard={onAddToDashboard}
               onEditSource={effectiveEditSource}
+              preferredUnit={effectivePreferredUnit}
               readOnly={readOnly}
             />
           </div>
@@ -398,6 +429,7 @@ function QueryBlockBody({
   onOpenResults,
   onAddToDashboard,
   onEditSource,
+  preferredUnit,
   readOnly = false,
 }: {
   parsed: AnyParsedQuery;
@@ -420,6 +452,7 @@ function QueryBlockBody({
   onOpenResults?: (ctx: SessionActionContext) => void;
   onAddToDashboard?: (ctx?: SessionActionContext) => void;
   onEditSource?: () => void;
+  preferredUnit?: string;
   readOnly?: boolean;
 }) {
   const effectiveType = widgetType != null && widgetType !== '' ? widgetType : result?.chart?.head ?? '';
@@ -551,6 +584,7 @@ function QueryBlockBody({
         type={effectiveType}
         result={result}
         label={fallbackLabel}
+        unit={preferredUnit}
         attributes={mergedAttributes}
         inferDefaultShape={effectiveType === ''}
         onOpenNote={onOpenNote}
@@ -590,7 +624,7 @@ function QueryBlockShell({
         <div className="flex items-start justify-between gap-2 mb-2">
           <div className="min-w-0 flex-1">
             {title && <div className="text-xs font-semibold text-foreground">{title}</div>}
-            {description && <div className="text-[11px] text-muted-foreground text-pretty">{description}</div>}
+            {description && <div className="text-xs text-muted-foreground text-pretty">{description}</div>}
           </div>
           {showActions && (
             <div className="flex shrink-0 items-center gap-1">
@@ -609,7 +643,7 @@ function QueryBlockShell({
                   aria-label="Edit query source"
                   title="Edit raw WQL source"
                   data-testid="query-edit-source"
-                  className="px-1.5 py-0.5 rounded-[4px] border border-border bg-muted/70 text-[10px] font-mono font-medium text-muted-foreground hover:text-foreground opacity-80 hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                  className="px-2 py-0.5 max-lg:min-h-11 rounded-[4px] border border-border bg-muted/70 text-xs font-mono font-medium text-muted-foreground hover:text-foreground opacity-80 hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                 >
                   Source
                 </button>

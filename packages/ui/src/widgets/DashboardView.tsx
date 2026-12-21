@@ -1,8 +1,35 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, Copy, Trash2 } from 'lucide-react';
-import { isFindQuery, isPipelineQuery, parseQuery, parseDocument, type AnyParsedQuery, defaultTokenValues, isDashboardWidgetType, resolveWidgetType, substituteTokens, unknownTokensMessage, unknownWidgetTypeMessage, type DashboardDocument, type DashboardWidget, SharedQueryDocumentRunner } from '@bitcobblers/wod-wiki-wql';
+import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, MoreHorizontal, Trash2 } from 'lucide-react';
+import {
+  applyDashboardScopeToQuery,
+  defaultTokenValues,
+  extractExplicitWindowLabel,
+  isDashboardWidgetType,
+  isFindQuery,
+  isPipelineQuery,
+  isWidgetScopeLocked,
+  parseDocument,
+  parseQuery,
+  resolveWidgetType,
+  SharedQueryDocumentRunner,
+  substituteTokens,
+  unknownTokensMessage,
+  unknownWidgetTypeMessage,
+  type AnyParsedQuery,
+  type DashboardDocument,
+  type DashboardWidget,
+} from '@bitcobblers/wod-wiki-wql';
 import type { QueryExecutor } from '../contracts/query';
-import { WidgetFrame, WidgetToolButton, WidgetEditButton } from './WidgetFrame';
+import {
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from '../primitives';
+import { WidgetFrame, WidgetEditButton } from './WidgetFrame';
 import { WidgetChart, WidgetProblemBadge } from './WidgetChart';
 import { createExecutorDocumentHost, outputsToRunResult, type WidgetRunResult } from './chartData';
 import { DashboardTokenControls } from './DashboardTokenControls';
@@ -37,8 +64,16 @@ export interface DashboardViewProps {
   onEnsureRollupFacts?: () => Promise<void>;
   /** Current token values; defaults to each token's declared default. */
   tokenValues?: Record<string, string>;
-  /** Present when the note is editable — committed control changes write back to frontmatter. */
+  /** Present when token inputs are interactive — commits changes (persistent on vault, transient on prebuilt). */
   onTokenChange?: (name: string, value: string) => void;
+  /** Dashboard-level shared filter (`dashboard.scope`) automatically inherited by widgets unless locked. */
+  dashboardScope?: string;
+  /** True when transient token/filter previews diverge from a read-only prebuilt board. */
+  tokensModified?: boolean;
+  /** Reset local transient preview overrides. */
+  onResetTokens?: () => void;
+  /** Clone a prebuilt board preserving local transient preview overrides. */
+  onCloneToSave?: () => void;
   /**
    * Edit mode: per-widget arrangement chrome (edit / duplicate / remove /
    * reorder / size) renders on every card. View mode stays chrome-free —
@@ -95,17 +130,169 @@ function spanClass(widget: DashboardWidget): string {
   return 'col-span-1 md:col-span-2 lg:col-span-4';
 }
 
-/** Size options in the edit-mode toolbar — column span or a full row. */
-const SIZE_OPTIONS: Array<{ label: string; span: WidgetSpanOption; testId: string }> = [
-  { label: 'Span 1 column', span: { spanCols: 1 }, testId: 'widget-size-1' },
-  { label: 'Span 2 columns', span: { spanCols: 2 }, testId: 'widget-size-2' },
-  { label: 'Span 4 columns', span: { spanCols: 4 }, testId: 'widget-size-4' },
+/** Width options inside the per-widget overflow menu. */
+const WIDTH_OPTIONS: Array<{ label: string; span: WidgetSpanOption; testId: string }> = [
+  { label: 'Auto width', span: {}, testId: 'widget-size-auto' },
+  { label: '1 column', span: { spanCols: 1 }, testId: 'widget-size-1' },
+  { label: '2 columns', span: { spanCols: 2 }, testId: 'widget-size-2' },
+  { label: '4 columns', span: { spanCols: 4 }, testId: 'widget-size-4' },
   { label: 'Full row', span: { spanFull: true }, testId: 'widget-size-full' },
 ];
 
 function sizeIsActive(widget: DashboardWidget, span: WidgetSpanOption): boolean {
   if (span.spanFull) return widget.spanFull === true;
-  return !widget.spanFull && (widget.spanCols ?? null) === (span.spanCols ?? null);
+  if (span.spanCols == null) return !widget.spanFull && widget.spanCols == null;
+  return !widget.spanFull && widget.spanCols === span.spanCols;
+}
+
+function WidgetOverflowMenu({
+  widget,
+  query,
+  index,
+  total,
+  onResizeWidget,
+  onMoveWidget,
+  onDuplicateWidget,
+  onOpenInExplorer,
+  onRemoveWidget,
+}: {
+  widget: DashboardWidget;
+  query: string;
+  index: number;
+  total: number;
+  onResizeWidget?: (widget: DashboardWidget, span: WidgetSpanOption) => void;
+  onMoveWidget?: (widget: DashboardWidget, delta: -1 | 1) => void;
+  onDuplicateWidget?: (widget: DashboardWidget) => void;
+  onOpenInExplorer?: (widget: DashboardWidget, query: string) => void;
+  onRemoveWidget?: (widget: DashboardWidget) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasAny = Boolean(
+    onResizeWidget || onMoveWidget || onDuplicateWidget || onOpenInExplorer || onRemoveWidget,
+  );
+  if (!hasAny) return null;
+
+  const titleLabel = widget.title || 'widget';
+  return (
+    <Menu open={open} onOpenChange={setOpen}>
+      <MenuTrigger
+        render={
+          <button
+            type="button"
+            data-testid={`widget-actions-${widget.key}`}
+            aria-label={`More actions for ${titleLabel}`}
+            title="More widget actions"
+            className="inline-flex items-center justify-center min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          />
+        }
+      >
+        <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent align="end" sideOffset={6} className="w-48">
+        {onResizeWidget && (
+          <MenuGroup>
+            <MenuGroupLabel className="text-xs font-semibold text-muted-foreground">Width</MenuGroupLabel>
+            {WIDTH_OPTIONS.map((option) => {
+              const active = sizeIsActive(widget, option.span);
+              return (
+                <MenuItem
+                  key={option.testId}
+                  value={option.testId}
+                  data-testid={`${option.testId}-${widget.key}`}
+                  onClick={() => {
+                    setOpen(false);
+                    if (!active) onResizeWidget(widget, option.span);
+                  }}
+                >
+                  <span className="inline-flex w-4 items-center justify-center mr-1.5 text-primary">
+                    {active ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+                  </span>
+                  <span>{option.label}</span>
+                </MenuItem>
+              );
+            })}
+          </MenuGroup>
+        )}
+
+        {(onMoveWidget || onDuplicateWidget || onOpenInExplorer) && onResizeWidget && <MenuSeparator />}
+
+        {onMoveWidget && (
+          <>
+            <MenuItem
+              value="move-up"
+              disabled={index === 0}
+              data-testid={`widget-move-up-${widget.key}`}
+              onClick={() => {
+                setOpen(false);
+                onMoveWidget(widget, -1);
+              }}
+            >
+              <ChevronUp className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+              <span>Move up</span>
+            </MenuItem>
+            <MenuItem
+              value="move-down"
+              disabled={index === total - 1}
+              data-testid={`widget-move-down-${widget.key}`}
+              onClick={() => {
+                setOpen(false);
+                onMoveWidget(widget, 1);
+              }}
+            >
+              <ChevronDown className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+              <span>Move down</span>
+            </MenuItem>
+          </>
+        )}
+
+        {onDuplicateWidget && (
+          <MenuItem
+            value="duplicate"
+            data-testid={`widget-duplicate-${widget.key}`}
+            onClick={() => {
+              setOpen(false);
+              onDuplicateWidget(widget);
+            }}
+          >
+            <Copy className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+            <span>Duplicate</span>
+          </MenuItem>
+        )}
+
+        {onOpenInExplorer && (
+          <MenuItem
+            value="open-in-explorer"
+            data-testid={`widget-explorer-${widget.key}`}
+            onClick={() => {
+              setOpen(false);
+              onOpenInExplorer(widget, query);
+            }}
+          >
+            <ExternalLink className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+            <span>Open in Explorer</span>
+          </MenuItem>
+        )}
+
+        {onRemoveWidget && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              value="remove"
+              data-testid={`widget-remove-${widget.key}`}
+              className="text-destructive data-highlighted:text-destructive"
+              onClick={() => {
+                setOpen(false);
+                onRemoveWidget(widget);
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+              <span>Remove</span>
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  );
 }
 
 /**
@@ -124,6 +311,10 @@ export function DashboardView({
   onEnsureRollupFacts,
   tokenValues,
   onTokenChange,
+  dashboardScope,
+  tokensModified = false,
+  onResetTokens,
+  onCloneToSave,
   editMode = false,
   onEditWidget,
   onInspectWidget,
@@ -147,10 +338,17 @@ export function DashboardView({
     [document.tokens, tokenValues],
   );
 
+  const effectiveScope = (dashboardScope ?? values.scope ?? '').trim();
+
   const resolved = useMemo(
     () =>
       document.widgets.map((widget) => {
-        const { query, missing } = substituteTokens(widget.body, values);
+        const { query: substitutedQuery, missing } = substituteTokens(widget.body, values);
+        const lockedWindow = extractExplicitWindowLabel(substitutedQuery, widget.queryObject);
+        const query = applyDashboardScopeToQuery(substitutedQuery, effectiveScope, {
+          ignoreScope: isWidgetScopeLocked(widget),
+          rawBody: widget.body,
+        });
         // Fence-tag attributes carry presentation params (`goal=$token`) —
         // they ride the same token values as the body, and a missing token
         // blocks the widget instead of rendering a NaN target.
@@ -161,9 +359,9 @@ export function DashboardView({
           attributes[key] = sub.query;
           for (const m of sub.missing) allMissing.add(m);
         }
-        return { widget, query, missing: [...allMissing], attributes };
+        return { widget, query, lockedWindow, missing: [...allMissing], attributes };
       }),
-    [document.widgets, values],
+    [document.widgets, values, effectiveScope],
   );
 
   const [runs, setRuns] = useState<Record<string, WidgetRun>>({});
@@ -290,12 +488,19 @@ export function DashboardView({
 
   return (
     <div data-testid="dashboard-view">
-      <DashboardTokenControls tokens={document.tokens} values={values} onChange={onTokenChange} />
+      <DashboardTokenControls
+        tokens={document.tokens}
+        values={values}
+        onChange={onTokenChange}
+        isModified={tokensModified}
+        onReset={onResetTokens}
+        onCloneToSave={onCloneToSave}
+      />
 
       {loading && <div className="text-sm text-muted-foreground mb-3">Loading widgets…</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {resolved.map(({ widget, query, attributes }, index) => {
+        {resolved.map(({ widget, query, lockedWindow, attributes }, index) => {
           const run = runs[widget.key];
           const canArrange = editMode && (onEditWidget || onDuplicateWidget || onRemoveWidget || onMoveWidget || onResizeWidget);
           const before = (headings ?? []).filter((h) => h.beforeWidget === index);
@@ -312,76 +517,35 @@ export function DashboardView({
                 </div>
               ))}
               <WidgetFrame
-              key={widget.key}
-              id={`widget-${widget.key}`}
-              title={widget.title ?? ''}
-              question={widget.question ?? ''}
-              query={query}
-              span={spanClass(widget)}
-              headingLevel={hasH2Before ? 3 : 2}
-              onInspect={onInspectWidget ? () => onInspectWidget(widget) : undefined}
-              onOpenInExplorer={onOpenInExplorer ? () => onOpenInExplorer(widget, query) : undefined}
-              toolbar={
-                canArrange ? (
-                  <div className="flex flex-wrap items-center gap-1.5" data-testid={`widget-toolbar-${widget.key}`}>
-                    {onEditWidget && <WidgetEditButton title={widget.title ?? ''} onClick={() => onEditWidget(widget)} />}
-                    {onMoveWidget && (
-                      <>
-                        <WidgetToolButton
-                          label={`Move ${widget.title || 'widget'} up`}
-                          disabled={index === 0}
-                          onClick={() => onMoveWidget(widget, -1)}
-                        >
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        </WidgetToolButton>
-                        <WidgetToolButton
-                          label={`Move ${widget.title || 'widget'} down`}
-                          disabled={index === resolved.length - 1}
-                          onClick={() => onMoveWidget(widget, 1)}
-                        >
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        </WidgetToolButton>
-                      </>
-                    )}
-                    {onResizeWidget && (
-                      <div className="flex items-center gap-0 rounded bg-muted/60 p-0.5">
-                        {SIZE_OPTIONS.map((option) => (
-                          <button
-                            key={option.testId}
-                            type="button"
-                            data-testid={`${option.testId}-${widget.key}`}
-                            title={option.label}
-                            aria-label={`${option.label} for ${widget.title || 'widget'}`}
-                            aria-pressed={sizeIsActive(widget, option.span)}
-                            disabled={sizeIsActive(widget, option.span)}
-                            onClick={() => onResizeWidget(widget, option.span)}
-                            className="inline-flex items-center justify-center px-1 py-0.5 max-lg:min-h-11 max-lg:min-w-11 text-xs font-mono rounded text-muted-foreground hover:text-foreground disabled:text-primary disabled:bg-primary/10"
-                          >
-                            {option.span.spanFull ? <ChevronRight className="w-3 h-3" /> : option.span.spanCols}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {onDuplicateWidget && (
-                      <WidgetToolButton
-                        label={`Duplicate ${widget.title || 'widget'}`}
-                        onClick={() => onDuplicateWidget(widget)}
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </WidgetToolButton>
-                    )}
-                    {onRemoveWidget && (
-                      <WidgetToolButton
-                        label={`Remove ${widget.title || 'widget'}`}
-                        onClick={() => onRemoveWidget(widget)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </WidgetToolButton>
-                    )}
-                  </div>
-                ) : undefined
-              }
-            >
+                key={widget.key}
+                id={`widget-${widget.key}`}
+                title={widget.title ?? ''}
+                question={widget.question ?? ''}
+                query={query}
+                lockedWindow={lockedWindow}
+                span={spanClass(widget)}
+                headingLevel={hasH2Before ? 3 : 2}
+                onInspect={onInspectWidget ? () => onInspectWidget(widget) : undefined}
+                onOpenInExplorer={onOpenInExplorer ? () => onOpenInExplorer(widget, query) : undefined}
+                toolbar={
+                  canArrange ? (
+                    <div className="flex items-center gap-1" data-testid={`widget-toolbar-${widget.key}`}>
+                      {onEditWidget && <WidgetEditButton title={widget.title ?? ''} onClick={() => onEditWidget(widget)} />}
+                      <WidgetOverflowMenu
+                        widget={widget}
+                        query={query}
+                        index={index}
+                        total={resolved.length}
+                        onResizeWidget={onResizeWidget}
+                        onMoveWidget={onMoveWidget}
+                        onDuplicateWidget={onDuplicateWidget}
+                        onOpenInExplorer={onOpenInExplorer}
+                        onRemoveWidget={onRemoveWidget}
+                      />
+                    </div>
+                  ) : undefined
+                }
+              >
               {run?.error ? (
                 <WidgetProblemBadge message={run.error} />
               ) : (

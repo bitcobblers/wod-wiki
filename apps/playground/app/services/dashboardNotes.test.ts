@@ -18,7 +18,13 @@ import type {
 import { parseFrontmatter } from '@/lib/frontmatter';
 
 import { createJournalNotes, journalNotes } from './journalNotes';
-import { createDashboardNotes, dashboardNotes, loadPrebuiltDashboardSlugs } from './dashboardNotes';
+import {
+  createDashboardNotes,
+  dashboardNotes,
+  loadPrebuiltDashboardSlugs,
+  registerDashboardTitle,
+  resolveDashboardDisplayTitle,
+} from './dashboardNotes';
 import { subscribeDashboardsChanged } from './dashboardEvents';
 
 class MemoryNotePersistence implements Pick<INotePersistence, 'createNote' | 'getNote' | 'listNotes' | 'mutateNote' | 'deleteNote'> {
@@ -362,6 +368,33 @@ describe('createDashboardNotes workout, clone, and append helpers', () => {
     } finally {
       unsub();
     }
+  });
+
+  it('appendWidgetToDashboard auto-declares missing $token references in destination frontmatter with sensible defaults', async () => {
+    const { persistence, dashboards } = setup();
+    const board = await dashboards.createDashboard('Token Target', {
+      tokens: { squatGoal: 180 },
+    });
+
+    await dashboards.appendWidgetToDashboard(board.id, {
+      title: 'Bench Goal',
+      type: 'goal-rings',
+      wql: 'max:calc.e1rm{effort:$lift, $scope}',
+      attributes: { goal: '$benchGoal' },
+    });
+
+    const stored = await persistence.getNote(board.id);
+    const { meta } = parseFrontmatter(stored.rawContent);
+    expect(meta['dashboard.squatGoal']).toBe(180);
+    expect(meta['dashboard.benchGoal']).toBe(100);
+    expect(meta['dashboard.lift']).toBe('*');
+    expect(meta['dashboard.scope']).toBeUndefined();
+  });
+
+  it('registerDashboardTitle resolves human titles for dashboard slugs and humanizes unregistered slugs', () => {
+    expect(resolveDashboardDisplayTitle('road-to-560-total')).toBe('Road To 560 Total');
+    registerDashboardTitle('road-to-560-total', 'Road to a 560 kg Total');
+    expect(resolveDashboardDisplayTitle('road-to-560-total')).toBe('Road to a 560 kg Total');
   });
 });
 

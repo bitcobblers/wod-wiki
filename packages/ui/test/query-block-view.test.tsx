@@ -190,4 +190,51 @@ describe('QueryBlockView with injected QueryExecutor and onResultSaved', () => {
     });
     expect(container.querySelector('[data-recalculating="true"]')).toBeNull();
   });
+
+  it('threads preferredUnit and optional rangeStart/rangeEnd into the executor host', async () => {
+    const runQuery = vi.fn(async (q: string) => mockScalarResult(q, 225));
+    const executor: QueryExecutor = {
+      runQuery,
+      runFind: vi.fn(async () => ({} as never)),
+      runRows: vi.fn(async () => ({} as never)),
+    };
+
+    const { rerender } = render(
+      <QueryBlockView
+        query="max:weight{effort:bench-press}"
+        executor={executor}
+        preferredUnit="lb"
+        rangeStart={1_700_000_000_000}
+        rangeEnd={1_705_000_000_000}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(runQuery).toHaveBeenCalledWith(
+        'max:weight{effort:bench-press}',
+        expect.objectContaining({
+          preferredUnit: 'lb',
+          rangeStart: 1_700_000_000_000,
+          rangeEnd: 1_705_000_000_000,
+        }),
+      );
+    });
+
+    rerender(
+      <QueryBlockView
+        query="max:weight{effort:bench-press}"
+        executor={executor}
+        preferredUnit="kg"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(runQuery).toHaveBeenCalledWith(
+        'max:weight{effort:bench-press}',
+        expect.objectContaining({
+          preferredUnit: 'kg',
+        }),
+      );
+    });
+  });
 });
