@@ -83,6 +83,8 @@ function createDefaultStorage(): IStorage {
 }
 
 let currentStorage: IStorage = createDefaultStorage();
+let hostStorageActive = false;
+let hostSkipClientSeedSync = false;
 
 export const storage: IStorage = {
   readonly<K extends StoreName>(store: K): IReadOnlyStore<StoreType<K>> {
@@ -139,10 +141,12 @@ async function seedTagTypes(): Promise<void> {
 export function whenStorageReady(): Promise<void> {
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
-    if (storageBackend === 'api') {
-      // ApiStorage is ready on first request, but the kinds the app offers
-      // still have to be seeded.
-      await seedTagTypes();
+    if (storageBackend === 'api' || hostStorageActive) {
+      // ApiStorage / host-injected storage is ready on first request; only seed
+      // default tag types client-side when the server does not own core seeding.
+      if (!hostSkipClientSeedSync) {
+        await seedTagTypes();
+      }
       return;
     }
     try {
@@ -273,12 +277,41 @@ export async function readAllLocalRows(): Promise<{ store: string; rows: unknown
 
 export function setStorageForTesting(newStorage: IStorage): void {
   currentStorage = newStorage;
+  hostStorageActive = false;
+  hostSkipClientSeedSync = false;
   readyPromise = undefined;
 }
 
 export function resetStorageForTesting(): void {
   currentStorage = createDefaultStorage();
+  hostStorageActive = false;
+  hostSkipClientSeedSync = false;
   readyPromise = undefined;
+}
+
+/**
+ * Bind an externally supplied `IStorage` implementation (e.g. an authenticated
+ * `ApiStorage` or `ScopedStorage` in a multi-user host app) to Playground's
+ * shared storage plane. Pass `null` to restore the default local backend.
+ */
+export function configureHostStorage(
+  nextStorage: IStorage | null,
+  options?: { skipClientSeedSync?: boolean },
+): void {
+  if (nextStorage) {
+    currentStorage = nextStorage;
+    hostStorageActive = true;
+    hostSkipClientSeedSync = Boolean(options?.skipClientSeedSync);
+  } else {
+    currentStorage = createDefaultStorage();
+    hostStorageActive = false;
+    hostSkipClientSeedSync = false;
+  }
+  readyPromise = undefined;
+}
+
+export function isHostStorageConfigured(): boolean {
+  return hostStorageActive;
 }
 
 // Active-local-database switch. Listeners fire AFTER the new storage is
@@ -306,7 +339,7 @@ export function subscribeActiveLocalDatabase(listener: (localDbName: string) => 
  *
  *  No-op on the API backend — there is no local database to switch. */
 export async function switchActiveLocalDatabase(localDbName: string): Promise<void> {
-  if (storageBackend === 'api') return;
+  if (storageBackend === 'api' || hostStorageActive) return;
   selectLocalDatabase(localDbName);
   await currentStorage.close();
   currentStorage = createDefaultStorage();

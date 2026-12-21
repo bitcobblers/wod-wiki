@@ -114,7 +114,7 @@ export function rowsRunToLiveSnapshot(run: RowsRun, index: number): LiveRunSnaps
       for (const m of event.metrics ?? []) {
         const type = String(m.type ?? '').toLowerCase()
         if ((type === 'effort' || type === 'action') && !effortLabel) {
-          effortLabel = String(m.image ?? m.value ?? '').trim()
+          effortLabel = String(('image' in m ? m.image : undefined) ?? m.value ?? '').trim()
         } else if (type === 'rep' || type === 'reps') {
           reps += readNumericValue(m.value)
         } else if (type === 'resistance' || type === 'weight' || type === 'load') {

@@ -51,3 +51,9 @@ export {
   handleMcpHttpRequest,
   type HandleMcpHttpOptions,
 } from './mcp/httpHandler';
+export {
+  importCoreSeedIntoStorage,
+  resolveCoreSeedDir,
+  type ImportCoreSeedOptions,
+  type ImportCoreSeedResult,
+} from './server/seedCore';
