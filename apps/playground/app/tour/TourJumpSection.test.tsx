@@ -177,7 +177,15 @@ describe('TourJumpSection', () => {
     fireEvent.change(searchInput, { target: { value: 'parkour archive' } })
     expect(cardPresent('feed-card-wayback-zombie-fit')).toBe(true)
 
-    // No matches → empty state with a clear-filters escape hatch
+    // Fuzzy subsequence matches feed and notebook titles (e.g. "cfit" -> CrossFit, "zfit" -> ZombieFit).
+    fireEvent.change(searchInput, { target: { value: 'cfit' } })
+    expect(cardPresent('feed-card-sport-crossfit')).toBe(true)
+    expect(cardPresent('feed-card-sport-swimming')).toBe(false)
+
+    fireEvent.change(searchInput, { target: { value: 'zfit' } })
+    expect(cardPresent('feed-card-wayback-zombie-fit')).toBe(true)
+
+    // No matches → empty state with a clear-search escape hatch
     fireEvent.change(searchInput, { target: { value: 'nonexistent-query-xyz' } })
     expect(screen.getByText(/No feeds match/i)).toBeTruthy()
     fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_CLEAR_FILTERS))
@@ -192,13 +200,13 @@ describe('TourJumpSection', () => {
     expect(screen.queryByTestId('feed-card-local-notebook-core-dashboards')).toBeNull()
   })
 
-  it('name sort reorders the cards inside the static grid', () => {
+  it('renders streamlined fuzzy search without the redundant Filters or Sort drawer', () => {
     renderSection()
-
-    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_SHOW_ALL))
-    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE))
-    fireEvent.click(screen.getByTestId('package-sort-name'))
-    expect(cardIds(screen.getByTestId(TEST_IDS.tour.JUMP_FEED_GRID))).toEqual(feedCardIds())
+    expect(screen.getByTestId(TEST_IDS.tour.JUMP_SEARCH_INPUT)).toBeTruthy()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)).toBeNull()
+    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeNull()
+    expect(screen.queryByTestId('package-sort-updated')).toBeNull()
   })
 
   it('imports a SEED: syncs it, subscribes it, and reports the outcome on the card', async () => {
@@ -246,60 +254,6 @@ describe('TourJumpSection', () => {
     expect((screen.getByTestId('feed-card-sport-hyrox-import') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('filters by subscribed only and by feed', () => {
-    renderSection()
-    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE))
-    // Default: subscribedOnly is false, initial feeds shown
-    expect(screen.getByTestId('feed-card-sport-crossfit')).toBeTruthy()
-    expect(screen.getByTestId('feed-card-sport-swimming')).toBeTruthy()
-
-    // Filter by seed source: only CrossFit should appear
-    const seedSelect = screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)
-    fireEvent.change(seedSelect, { target: { value: 'sport-crossfit' } })
-    expect(screen.getByTestId('feed-card-sport-crossfit')).toBeTruthy()
-    expect(screen.queryByTestId('feed-card-sport-swimming')).toBeNull()
-
-    // Reset feed filter
-    fireEvent.change(seedSelect, { target: { value: '' } })
-    expect(screen.getByTestId('feed-card-sport-swimming')).toBeTruthy()
-
-    // Enable subscribed only when nothing is subscribed -> shows empty state
-    const subCheckbox = screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)
-    fireEvent.click(subCheckbox)
-    expect(screen.getByTestId(TEST_IDS.tour.JUMP_EMPTY)).toBeTruthy()
-    expect(screen.queryAllByTestId('feed-card-sport-crossfit')).toHaveLength(0)
-
-    // Uncheck subscribed only -> feeds visible again
-    fireEvent.click(subCheckbox)
-    expect(screen.queryAllByTestId('feed-card-sport-crossfit').length).toBeGreaterThan(0)
-  })
-
-  it('collapses advanced filters behind a disclosure that announces its state', () => {
-    renderSection()
-
-    // Collapsed by default: search visible, advanced controls absent.
-    const toggle = screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.getAttribute('aria-controls')).toBe('jump-filters-panel')
-    expect(screen.getByTestId(TEST_IDS.tour.JUMP_SEARCH_INPUT)).toBeTruthy()
-    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)).toBeNull()
-    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeNull()
-    expect(screen.queryByTestId('package-sort-updated')).toBeNull()
-
-    // Expanding reveals the advanced controls and updates the announcement.
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_PANEL)).toBeTruthy()
-    expect(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED)).toBeTruthy()
-    expect(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeTruthy()
-    expect(screen.getByTestId('package-sort-updated')).toBeTruthy()
-
-    // Collapsing again hides them.
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE)).toBeNull()
-  })
-
   it('toggles individual notebook subscription and updates chip state', () => {
     renderSection()
     const toggleBtn = screen.getByTestId('feed-card-sport-crossfit-notebook-toggle-community-crossfit-games')
@@ -311,11 +265,10 @@ describe('TourJumpSection', () => {
     expect(synced).toContain('sport-crossfit')
   })
 
-  it('offers Clear filters when subscribed-only and feed filter yield an empty feed list', () => {
+  it('offers Clear search when a fuzzy query yields an empty feed list', () => {
     renderSection()
-    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTERS_TOGGLE))
-    fireEvent.change(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SOURCE), { target: { value: 'sport-crossfit' } })
-    fireEvent.click(screen.getByTestId(TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED))
+    const searchInput = screen.getByTestId(TEST_IDS.tour.JUMP_SEARCH_INPUT)
+    fireEvent.change(searchInput, { target: { value: 'zzz-no-feed-matches' } })
 
     expect(screen.getByTestId(TEST_IDS.tour.JUMP_EMPTY)).toBeTruthy()
     const clearBtn = screen.getByTestId(TEST_IDS.tour.JUMP_CLEAR_FILTERS)

@@ -2,10 +2,10 @@
  * TourJumpSection.tsx — Section 01 ("Start & Community Feeds") on the home page.
  *
  * Thin view over `deriveHomeFeedCatalog` and `createTodayJournalEntry`:
- * renders the single primary journal CTA, secondary Notebooks/Feeds links,
- * compact search + collapsed Filters disclosure, and a static responsive CSS
- * grid of community `FeedCard`s (capped at 6 cards initially with an inline
- * "Show all feeds" reveal — zero animated marquees).
+ * renders a compact split action strip (Journal CTA + Notebooks exit),
+ * a unified fuzzy search bar with an All feeds link, and a static responsive
+ * CSS grid of community `FeedCard`s (capped at 6 cards initially with an
+ * inline "Show all feeds" reveal — zero animated marquees).
  */
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -15,8 +15,6 @@ import {
   CalendarPlus,
   Search,
   X,
-  ChevronDown,
-  type LucideIcon,
 } from 'lucide-react'
 import { telemetry, HOME_EVENTS } from '@/services/telemetry'
 import { journalNotes } from '../services/journalNotes'
@@ -32,60 +30,11 @@ import { syncFeedSource, readFeedCoverage } from '@/services/feed/feedSync'
 import { feedProgressLabel } from '@/services/feed/feedProgress'
 import { subscribeSeedInvalidations } from '@/services/content/seedContent'
 import { storageService, type IndexedNotebookStats } from '@/services/storage'
-import { cn } from '@/lib/utils'
 import { TEST_IDS } from '@/lib/testIds'
 import { TaglineHeader } from './TaglineHeader'
 import { FeedCard } from '../views/notebook-gallery/FeedCard'
-import type { NotebookSort } from '../views/notebook-gallery/notebookGalleryModel'
 import { deriveHomeFeedCatalog } from './homeFeedCatalogModel'
 import { createTodayJournalEntry } from './createTodayJournalAction'
-
-const SORT_OPTIONS: { value: NotebookSort; label: string }[] = [
-  { value: 'updated', label: 'Updated' },
-  { value: 'name', label: 'Name' },
-  { value: 'size', label: 'Size' },
-]
-
-const EXIT_CARD_BASE =
-  'group flex flex-col justify-between rounded-xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-
-function BoxFace(props: {
-  icon: LucideIcon
-  title: string
-  description: string
-  action: string
-  primary?: boolean
-  /** Replaces the action row — used by disabled cards to say why. */
-  note?: string
-}) {
-  const Icon = props.icon
-  return (
-    <>
-      <div>
-        <span
-          className={cn(
-            'flex size-10 items-center justify-center rounded-lg',
-            props.primary
-              ? 'bg-primary text-primary-foreground'
-              : 'border border-border bg-muted/50 text-foreground',
-          )}
-        >
-          <Icon className="size-5" aria-hidden />
-        </span>
-        <h3 className="mt-4 text-base font-semibold text-foreground">{props.title}</h3>
-        <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{props.description}</p>
-      </div>
-      {props.note ? (
-        <span className="mt-4 text-xs font-medium text-muted-foreground">{props.note}</span>
-      ) : (
-        <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <span>{props.action}</span>
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
-        </span>
-      )}
-    </>
-  )
-}
 
 const defaultReadNotebookCatalogStats = (chunkIds?: readonly string[]) =>
   storageService.getNotebookCatalogStats(chunkIds)
@@ -121,13 +70,9 @@ export const TourJumpSection = memo(function TourJumpSection({
 
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [sort, setSort] = useState<NotebookSort>('updated')
   const [showAll, setShowAll] = useState(false)
   const [importingFeedId, setImportingFeedId] = useState<string | null>(null)
   const [statuses, setStatuses] = useState<Record<string, { text: string; tone: 'muted' | 'error' }>>({})
-  const [subscribedOnly, setSubscribedOnly] = useState(false)
-  const [selectedFeedId, setSelectedFeedId] = useState<string | undefined>()
   const [subTick, setSubTick] = useState(0)
   const [seedTick, setSeedTick] = useState(0)
   const [notebookStats, setNotebookStats] = useState<ReadonlyMap<string, IndexedNotebookStats> | null>(null)
@@ -165,7 +110,6 @@ export const TourJumpSection = memo(function TourJumpSection({
     visibleFeeds,
     hiddenCount,
     hasFilters,
-    hasAdvancedFilters,
   } = useMemo(
     () =>
       deriveHomeFeedCatalog({
@@ -175,12 +119,9 @@ export const TourJumpSection = memo(function TourJumpSection({
         feedSources,
         isNotebookSubscribed: (feedId, chunkId) => deps.isNotebookSubscribed(feedId, chunkId),
         search,
-        selectedFeedId,
-        subscribedOnly,
-        sort,
         showAll,
       }),
-    [notebooks, notebookStats, feedSources, subTick, deps, search, selectedFeedId, subscribedOnly, sort, showAll],
+    [notebooks, notebookStats, feedSources, subTick, deps, search, showAll],
   )
 
   const handleLibrary = useCallback(() => {
@@ -282,22 +223,29 @@ export const TourJumpSection = memo(function TourJumpSection({
       <div className="mx-auto w-full max-w-7xl px-5 lg:px-10 2xl:px-16">
         {/* Workspace exits: primary journal CTA + secondary notebooks exit */}
         <div data-testid={TEST_IDS.tour.JUMP_GRID}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             <button
               type="button"
               onClick={() => {
                 void handleNewNote()
               }}
               data-testid={TEST_IDS.tour.JUMP_NEW_NOTE}
-              className={cn(EXIT_CARD_BASE, 'border-primary/35')}
+              className="group flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-left transition-colors cursor-pointer hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
-              <BoxFace
-                icon={CalendarPlus}
-                title="Start today's journal"
-                description="Create today's dated Markdown note and log your first workout."
-                action="Create today's note"
-                primary
-              />
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  <CalendarPlus className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-foreground">
+                    Start today&apos;s journal
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    Create today&apos;s dated Markdown note
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="size-4 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" aria-hidden />
             </button>
 
             {libraryHasContent ? (
@@ -305,152 +253,82 @@ export const TourJumpSection = memo(function TourJumpSection({
                 to={ROUTE_PATTERNS.notebooks}
                 onClick={handleLibrary}
                 data-testid={TEST_IDS.tour.JUMP_LIBRARY}
-                className={EXIT_CARD_BASE}
+                className="group flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-left no-underline transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
-                <BoxFace
-                  icon={Library}
-                  title="Browse Notebooks"
-                  description="Explore imported workout collections and programming tracks offline."
-                  action="Open notebooks"
-                />
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground">
+                    <Library className="size-4" aria-hidden />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-foreground">
+                      Browse Notebooks
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      Explore synced collections offline
+                    </div>
+                  </div>
+                </div>
+                <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden />
               </Link>
             ) : (
               <div
                 data-testid={TEST_IDS.tour.JUMP_LIBRARY}
                 aria-disabled="true"
-                className={`${EXIT_CARD_BASE} cursor-not-allowed opacity-60`}
+                className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 text-left cursor-not-allowed opacity-60"
               >
-                <BoxFace
-                  icon={Library}
-                  title="Browse Notebooks"
-                  description="Explore imported workout collections and programming tracks offline."
-                  action="Open notebooks"
-                  note="0 feeds synchronized"
-                />
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground">
+                    <Library className="size-4" aria-hidden />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-foreground">
+                      Browse Notebooks
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      Subscribe to a feed below to unlock
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                  0 feeds synchronized
+                </span>
               </div>
             )}
           </div>
 
-          {/* Search, collapsed Filters disclosure, and quiet All feeds link */}
-          <div className="mt-8 flex flex-wrap items-center gap-2">
-            <label className="relative w-full sm:w-72">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/60"
-                aria-hidden
-              />
+          {/* Unified fuzzy search strip + quiet All feeds link */}
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-card px-3 transition-colors focus-within:border-primary">
+            <label className="relative flex min-w-0 flex-1 items-center gap-2.5">
+              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search feeds…"
+                placeholder="Search feeds, sports, or notebooks…"
                 aria-label="Search feeds"
                 data-testid={TEST_IDS.tour.JUMP_SEARCH_INPUT}
-                className="h-11 w-full rounded-full border border-border bg-background pl-9 pr-9 text-base lg:text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary/50"
+                className="h-11 lg:h-10 w-full min-w-0 bg-transparent pr-8 text-base lg:text-sm text-foreground placeholder:text-field-placeholder outline-none"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
                   aria-label="Clear search"
-                  className="absolute right-0 top-1/2 -translate-y-1/2 size-11 inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex size-9 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                 >
-                  <X className="size-3.5" />
+                  <X className="size-4" />
                 </button>
               )}
             </label>
 
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((open) => !open)}
-              aria-expanded={filtersOpen}
-              aria-controls="jump-filters-panel"
-              data-testid={TEST_IDS.tour.JUMP_FILTERS_TOGGLE}
-              className={cn(
-                'inline-flex min-h-11 items-center gap-1.5 rounded-full border bg-background px-3.5 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                hasAdvancedFilters
-                  ? 'border-primary/50 text-foreground hover:border-primary'
-                  : 'border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground',
-              )}
-            >
-              Filters
-              {hasAdvancedFilters && !filtersOpen && (
-                <span className="size-1.5 rounded-full bg-primary" aria-hidden />
-              )}
-              <ChevronDown
-                className={cn('size-3.5 transition-transform', filtersOpen && 'rotate-180')}
-                aria-hidden
-              />
-            </button>
-
             <Link
               to={ROUTE_PATTERNS.feeds}
               data-testid={TEST_IDS.tour.JUMP_ALL_FEEDS}
-              className="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+              className="shrink-0 inline-flex min-h-9 items-center gap-1 border-l border-border pl-3 text-xs font-semibold text-muted-foreground no-underline transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span>All feeds</span>
               <ArrowRight className="size-3.5" aria-hidden />
             </Link>
-
-            <div
-              id="jump-filters-panel"
-              data-testid={TEST_IDS.tour.JUMP_FILTERS_PANEL}
-              className={cn('w-full flex-wrap items-center gap-2 pt-1', filtersOpen ? 'flex' : 'hidden')}
-            >
-              {filtersOpen && (
-                <>
-                  <label className="flex min-h-11 items-center gap-2 cursor-pointer select-none text-muted-foreground hover:text-foreground px-2">
-                    <input
-                      type="checkbox"
-                      checked={subscribedOnly}
-                      onChange={(e) => setSubscribedOnly(e.target.checked)}
-                      data-testid={TEST_IDS.tour.JUMP_FILTER_SUBSCRIBED}
-                      className="size-4 accent-primary rounded"
-                    />
-                    <span className="text-[10px] font-black uppercase tracking-widest">
-                      Subscribed only
-                    </span>
-                  </label>
-
-                  <select
-                    value={selectedFeedId ?? ''}
-                    onChange={(e) => setSelectedFeedId(e.target.value ? e.target.value : undefined)}
-                    aria-label="Filter by feed"
-                    data-testid={TEST_IDS.tour.JUMP_FILTER_SOURCE}
-                    className="min-h-11 h-11 rounded-full border border-border bg-background px-3 text-base font-semibold uppercase tracking-widest text-muted-foreground outline-none transition-colors hover:border-foreground/25 focus:border-primary/50 lg:text-[10px] lg:font-black"
-                  >
-                    <option value="">All feeds</option>
-                    {feedSources.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="flex items-center gap-1.5" role="group" aria-label="Sort feeds">
-                    {SORT_OPTIONS.map((option) => {
-                      const active = sort === option.value
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          aria-pressed={active}
-                          data-testid={`package-sort-${option.value}`}
-                          onClick={() => setSort(option.value)}
-                          className={cn(
-                            'inline-flex min-h-11 items-center justify-center rounded-full px-3 text-[10px] font-black uppercase tracking-widest transition-colors',
-                            active
-                              ? 'bg-foreground text-background'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          {option.label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         </div>
 
@@ -497,20 +375,16 @@ export const TourJumpSection = memo(function TourJumpSection({
             >
               <p className="text-sm font-bold text-muted-foreground">No feeds match your search.</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Try a different term or clear the filters.
+                Try a different term or clear your search.
               </p>
               {hasFilters && (
                 <button
                   type="button"
                   data-testid={TEST_IDS.tour.JUMP_CLEAR_FILTERS}
-                  onClick={() => {
-                    setSearch('')
-                    setSelectedFeedId(undefined)
-                    setSubscribedOnly(false)
-                  }}
-                  className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-border px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                  onClick={() => setSearch('')}
+                  className="mt-3 inline-flex min-h-11 lg:min-h-9 items-center justify-center rounded-lg border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary cursor-pointer"
                 >
-                  Clear filters
+                  Clear search
                 </button>
               )}
             </div>

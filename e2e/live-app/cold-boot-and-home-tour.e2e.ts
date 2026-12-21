@@ -163,7 +163,7 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
     { width: 1280, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`[JRN-01.03] Home Tour renders a static feed grid and collapses filters behind a disclosure at ${viewport.width}x${viewport.height}`, async ({
+    test(`[JRN-01.03] Home Tour renders a static feed grid with streamlined fuzzy search at ${viewport.width}x${viewport.height}`, async ({
       app,
     }) => {
       test.setTimeout(90_000);
@@ -172,19 +172,22 @@ test.describe('JRN-01 — Cold Boot & Home Tour', () => {
       await app.goto('/');
       await dismissSettledSyncToasts(page);
 
-      // Static feed grid with zero marquee rows; filters live behind one disclosure.
+      // Static feed grid with zero marquee rows and streamlined fuzzy search (no Filters drawer).
       await page.getByTestId('tour-jump-section').evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await expect(page.getByTestId('jump-feed-grid')).toBeVisible();
       await expect(page.getByTestId('jump-row-a')).toHaveCount(0);
       await expect(page.getByTestId('jump-row-b')).toHaveCount(0);
       await expect(page.getByTestId('jump-row-mobile')).toHaveCount(0);
-
-      const toggle = page.getByTestId('jump-filters-toggle');
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByTestId('jump-filters-toggle')).toHaveCount(0);
       await expect(page.getByTestId('filter-subscribed-only')).toHaveCount(0);
-      await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect(page.getByTestId('filter-subscribed-only')).toBeVisible();
+
+      const searchInput = page.getByTestId('package-search-input');
+      await expect(searchInput).toBeVisible();
+      await searchInput.fill('cfit');
+      await expect(page.getByTestId('feed-card-sport-crossfit')).toBeVisible();
+      await expect(page.getByTestId('feed-card-sport-swimming')).toHaveCount(0);
+      await searchInput.fill('');
+      await expect(page.getByTestId('feed-card-sport-swimming')).toBeVisible();
 
       app.assertCleanConsole();
     });
