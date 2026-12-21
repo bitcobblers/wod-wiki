@@ -670,6 +670,29 @@ export const TEST_IDS = {
   LANDING_WALKTHROUGH_BAR: 'landing-walkthrough-bar',
   LANDING_AUTO_DEMO_TOGGLE: 'landing-auto-demo-toggle',
   LANDING_WALKTHROUGH_ACTION: 'landing-walkthrough-action',
+
+  // Dashboard creation, canvas toolbar, filter bar & goal tokens
+  NEW_DASHBOARD_QUICKSTART: 'new-dashboard-quickstart',
+  NEW_DASHBOARD_TITLE: 'new-dashboard-title',
+  NEW_DASHBOARD_MODE_BLANK: 'new-dashboard-mode-blank',
+  NEW_DASHBOARD_MODE_TEMPLATE: 'new-dashboard-mode-template',
+  NEW_DASHBOARD_MODE_WORKOUT: 'new-dashboard-mode-workout',
+  NEW_DASHBOARD_CREATE: 'new-dashboard-create',
+  TOUR_SAVE_TO_DASHBOARDS: 'tour-save-to-dashboards',
+  EXPLORER_MOBILE_SHEET_ACTIONS: 'explorer-mobile-sheet-actions',
+  EXPLORER_METRIC_GLOSS: 'explorer-metric-gloss',
+  QUERY_DIALOG_RESET_SEED: 'query-dialog-reset-seed',
+  DASHBOARD_DEST_EXISTING: 'dashboard-dest-existing',
+  ADD_DASHBOARD_FULL_WORKOUT_BOARD: 'add-dashboard-full-workout-board',
+  GOAL_TOKENS_TRIGGER: 'goal-tokens-trigger',
+  GOAL_TOKENS_POPOVER: 'goal-tokens-popover',
+  GOAL_TOKEN_NEW_NAME: 'goal-token-new-name',
+  GOAL_TOKEN_NEW_VALUE: 'goal-token-new-value',
+  GOAL_TOKEN_ADD_SUBMIT: 'goal-token-add-submit',
+  DASHBOARD_CANVAS_TOOLBAR: 'dashboard-canvas-toolbar',
+  DASHBOARD_SCOPE_FILTER_BAR: 'dashboard-scope-filter-bar',
+  DASHBOARD_SCOPE_FILTER_CLEAR: 'dashboard-scope-filter-clear',
+  DASHBOARD_SCOPE_FILTER_ERROR: 'dashboard-scope-filter-error',
 } as const;
 
 type LeafValues<T> = T extends string ? T : T extends Record<string, unknown> ? LeafValues<T[keyof T]> : never;
