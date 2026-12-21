@@ -477,30 +477,33 @@ export class NotebookService {
 
     /**
      * Boot-time notebook plane setup:
-     * - `notebook/custom` landing note (user's writable overrides & starter notes),
-     * - migrates retired `template` notes into `notebook/custom`,
+     * - seeds the starter note "My Workout" exclusively into `notebook/journal` (WW-281),
+     * - migrates retired `template` notes into `notebook/custom` (internal property-override scope),
      * - keeps `notebook/defaults` strictly read-only primitives (never mutating it with user starter workouts).
+     *
+     * The hidden `notebook/custom` workspace is NOT materialized as a landing
+     * note anymore: it is reserved for internal override storage only, and
+     * `probeNotebook` rejects hidden slugs so `/notebook/custom` is not a
+     * user-browsable route.
      */
     ensureNotebooks(): Promise<void> {
         if (getHostRuntimeSnapshot().skipClientSeedSync) return Promise.resolve();
         return this.enqueue(async () => {
             // Fast-path readonly check: returning boots skip the 15-store
             // exclusive readwrite transaction and full `notes.getAll()` scan
-            // when onboarding is complete, `notebook/custom` exists, and no
-            // legacy `template` notes remain (WW-036).
+            // when onboarding is complete and no legacy `template` notes
+            // remain (WW-036).
             try {
                 const alreadyReady = await this.store.storage.transaction(
                     ['meta', 'notes'],
                     'readonly',
                     async (tx) => {
-                        const [seededMeta, customLanding, templates] = await Promise.all([
+                        const [seededMeta, templates] = await Promise.all([
                             tx.readonly('meta').get('onboarding:starterSeeded'),
-                            tx.readonly('notes').get(CUSTOM_NOTEBOOK_ID),
                             tx.readonly('notes').getAllFromIndex('by-type', 'template'),
                         ]);
                         return (
                             Boolean((seededMeta as { value?: unknown } | undefined)?.value) &&
-                            Boolean(customLanding && isNotebookLanding(customLanding)) &&
                             templates.length === 0
                         );
                     },
@@ -515,21 +518,10 @@ export class NotebookService {
             await this.store.withTransaction(
                 ['notes', 'block_revisions', 'note_revisions', 'sessions', 'block_index', 'block_efforts', 'block_equipment', 'efforts', 'equipment', 'notebook_links', 'page', 'page_notes', 'meta'],
                 async (scoped) => {
-                    const [customLanding, templateNotes, seededMeta] = await Promise.all([
-                        scoped.getNote(CUSTOM_NOTEBOOK_ID),
+                    const [templateNotes, seededMeta] = await Promise.all([
                         scoped.getNotesByType('template').catch(() => [] as Note[]),
                         scoped.storage.readonly('meta').get('onboarding:starterSeeded'),
                     ]);
-                    if (!customLanding || !isNotebookLanding(customLanding)) {
-                        await this.saveLanding(
-                            CUSTOM_NOTEBOOK_ID,
-                            'Custom',
-                            'User overrides and custom Tags, Efforts, Equipment, and starter workouts.',
-                            'C',
-                            undefined,
-                            scoped,
-                        );
-                    }
                     for (const note of templateNotes) {
                         await scoped.saveNote({
                             ...note,
@@ -559,10 +551,10 @@ export class NotebookService {
                             createdAt: now,
                             metadata: { title: 'My Workout', type: 'note', targetDate: now },
                         });
-                        const memberships: NotebookId[] = ['notebook/journal', CUSTOM_NOTEBOOK_ID];
+                        const memberships: NotebookId[] = ['notebook/journal'];
                         await scoped.saveNote({
                             ...starter,
-                            notebookId: CUSTOM_NOTEBOOK_ID,
+                            notebookId: 'notebook/journal',
                             notebookIds: memberships,
                             seedOrigin: 'user',
                         });
@@ -608,6 +600,10 @@ export class NotebookService {
     ): Promise<NotebookProbeResult | null> {
         const cleanSlug = canonicalNotebookSlug(slug);
         if (!cleanSlug) return null;
+        // Hidden system notebooks (`custom`, `defaults`, `guides`, …) are not
+        // user-browsable workspaces (WW-281): direct navigation resolves to
+        // not-found instead of a stale BUILT-IN probe.
+        if (isHiddenSystemNotebook(cleanSlug) || isHiddenSystemNotebook(slug)) return null;
         const builtinSpec = BUILTIN_NOTEBOOKS.find((b) => b.slug === slug || b.slug === cleanSlug);
         const isBuiltin = Boolean(builtinSpec) || RESERVED_SLUGS.has(slug) || RESERVED_SLUGS.has(cleanSlug);
         const feedMatch = this.getFeedNotebooks({ includeHidden: true }).find(
