@@ -278,7 +278,7 @@ function MobileExplorerSheetActions({
 }) {
   const closeDrawer = useCloseNavigationDrawer();
   return (
-    <div className="flex flex-col gap-2" data-testid="explorer-mobile-sheet-actions">
+    <div className="flex flex-col gap-2" data-testid={TEST_IDS.EXPLORER_MOBILE_SHEET_ACTIONS}>
       <button
         type="button"
         onClick={() => {
@@ -1052,7 +1052,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
         </div>
 
         {activeMetricGloss && (
-          <p data-testid="explorer-metric-gloss" className="text-xs text-muted-foreground">
+          <p data-testid={TEST_IDS.EXPLORER_METRIC_GLOSS} className="text-xs text-muted-foreground">
             <span className="font-semibold text-foreground">
               {activeMetricGloss.term} ({activeMetricGloss.name}):
             </span>{' '}

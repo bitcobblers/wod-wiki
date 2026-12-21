@@ -8,6 +8,7 @@ import {
 } from '@bitcobblers/wod-wiki-wql'
 import { parseFrontmatter } from '@/lib/frontmatter'
 import { dashboardViewPath } from '@/lib/routes'
+import { TEST_IDS } from '@/lib/testIds'
 import { cn } from '@/lib/utils'
 import { useOptionalNavigate } from '@/hooks/useOptionalNavigate'
 import { dashboardNotes } from '../services/dashboardNotes'
@@ -464,7 +465,7 @@ export function LiveRunDashboardBuilder({
           </button>
           <button
             type="button"
-            data-testid="tour-save-to-dashboards"
+            data-testid={TEST_IDS.TOUR_SAVE_TO_DASHBOARDS}
             disabled={savingDashboard || activeCards.length === 0}
             onClick={() => void handleSaveToDashboards()}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

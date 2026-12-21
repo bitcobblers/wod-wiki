@@ -257,7 +257,7 @@ function SaveFlow({
           ) : isEditedFromSeed ? (
             <button
               type="button"
-              data-testid="query-dialog-reset-seed"
+              data-testid={TEST_IDS.QUERY_DIALOG_RESET_SEED}
               onClick={() => setDraftObj(seedObject)}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             >
@@ -357,7 +357,7 @@ function SaveFlow({
                   <button
                     type="button"
                     disabled={editable.length === 0}
-                    data-testid="dashboard-dest-existing"
+                    data-testid={TEST_IDS.DASHBOARD_DEST_EXISTING}
                     aria-pressed={destTab === 'existing'}
                     onClick={() => handleSelectTab('existing')}
                     className={`min-h-11 rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${
