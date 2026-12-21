@@ -169,7 +169,7 @@ const SESSION_FIND_CHART_STYLES: readonly ChartStyleOption[] = [
   { id: 'summary', label: 'Summary', icon: Activity },
 ];
 
-const SENTENCE_METRICS = ['totalVolume', 'reps', 'tis', 'calc.e1rm', 'calc.readiness'];
+const SENTENCE_METRICS = ['totalVolume', 'reps', 'tis', 'calc.e1rm'];
 const METRIC_DISPLAY_LABELS: Record<string, string> = {
   totalVolume: 'Total Volume',
   reps: 'Total Reps',
@@ -1882,7 +1882,7 @@ export function QueryObjectBuilder({
                     />
                   </label>
                   <div className="sm:col-span-2">
-                    <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs text-foreground">
+                    <label className="inline-flex min-h-11 lg:min-h-9 cursor-pointer items-center gap-2 text-xs text-foreground">
                       <input
                         type="checkbox"
                         data-testid="query-inline-compare-pr"
@@ -1893,7 +1893,7 @@ export function QueryObjectBuilder({
                             comparePr: e.target.checked ? undefined : false,
                           })
                         }
-                        className="rounded border-field-border"
+                        className="size-4 rounded border-field-border"
                       />
                       <span>Highlight PRs</span>
                     </label>

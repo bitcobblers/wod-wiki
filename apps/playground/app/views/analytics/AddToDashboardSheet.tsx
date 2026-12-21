@@ -3,7 +3,6 @@ import { useOptionalNavigate } from '@/hooks/useOptionalNavigate';
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   Code2,
   Copy,
   LayoutDashboard,
@@ -276,7 +275,6 @@ function AddToDashboardSheetInner({
   const [pageSources, setPageSources] = useState<ReadonlyMap<string, PageSourceEntry> | undefined>(
     undefined,
   );
-  const [copiedYaml, setCopiedYaml] = useState(false);
 
   // Destination state + async list race fix
   const userSelectedDestRef = useRef(false);
@@ -396,7 +394,6 @@ function AddToDashboardSheetInner({
   };
 
   const compiledWql = useMemo(() => queryBlockToDocumentText(draftObj).trim(), [draftObj]);
-  const serializedYaml = useMemo(() => serializeQueryBlock(draftObj), [draftObj]);
 
   const finishSave = (slug: string) => {
     onOpenChange(false);
@@ -416,14 +413,6 @@ function AddToDashboardSheetInner({
     } else if (navigate) {
       void navigate(analyticsExplorerPath({ q: targetWql }));
     }
-  };
-
-  const handleCopyYaml = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(`\`\`\`query\n${serializedYaml}\n\`\`\``).catch(() => {});
-    }
-    setCopiedYaml(true);
-    setTimeout(() => setCopiedYaml(false), 1500);
   };
 
   const handleCommit = async () => {
@@ -544,7 +533,7 @@ function AddToDashboardSheetInner({
               onClick={() => setStep(2)}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              <span>Destination</span>
+              <span>Choose board</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           ) : (
@@ -556,7 +545,7 @@ function AddToDashboardSheetInner({
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               <Plus className="size-3.5" aria-hidden="true" />
-              <span>{saving ? 'Saving…' : destMode === 'new' ? 'Create Dashboard' : 'Save Widget'}</span>
+              <span>{saving ? 'Saving…' : destMode === 'new' ? 'Create dashboard' : 'Add to dashboard'}</span>
             </button>
           )}
         </>
@@ -660,25 +649,26 @@ function AddToDashboardSheetInner({
               advancedToggleTestId={TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE}
               onValidationChange={setValidation}
             />
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={handleCopyYaml}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
-              >
-                {copiedYaml ? (
-                  <Check className="size-3.5 text-success" aria-hidden="true" />
-                ) : (
-                  <Copy className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                )}
-                <span>{copiedYaml ? 'Copied YAML' : 'Copy YAML'}</span>
-              </button>
-            </div>
           </>
         ) : (
-          /* Step 2: Clean 3-tab Destination Picker */
+          /* Step 2: Clean 3-tab Destination Picker (matches QueryToDashboardDialog) */
           <div className="space-y-4">
+            <div className="rounded-xl border border-border bg-muted/20 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-foreground truncate">
+                  {draftObj.title?.trim() || `${context.noteTitle ?? 'Workout'} Widget`}
+                </span>
+                <span className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                  {draftObj.view || 'table'}
+                </span>
+              </div>
+              {compiledWql && (
+                <code className="mt-1.5 block truncate font-mono text-xs text-muted-foreground">
+                  {compiledWql}
+                </code>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
@@ -706,6 +696,29 @@ function AddToDashboardSheetInner({
 
               <button
                 type="button"
+                data-testid={TEST_IDS.ADD_DASHBOARD_MODE_NEW}
+                aria-pressed={destMode === 'new'}
+                onClick={() => {
+                  userSelectedDestRef.current = true;
+                  setDestMode('new');
+                }}
+                className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${
+                  destMode === 'new'
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>New board</span>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Includes 1-click 4-chart workout board
+                </div>
+              </button>
+
+              <button
+                type="button"
                 disabled={prebuiltDashboards.length === 0}
                 data-testid={TEST_IDS.ADD_DASHBOARD_MODE_CLONE}
                 aria-pressed={destMode === 'clone'}
@@ -725,29 +738,6 @@ function AddToDashboardSheetInner({
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
                   {prebuiltDashboards.length} template{prebuiltDashboards.length === 1 ? '' : 's'}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                data-testid={TEST_IDS.ADD_DASHBOARD_MODE_NEW}
-                aria-pressed={destMode === 'new'}
-                onClick={() => {
-                  userSelectedDestRef.current = true;
-                  setDestMode('new');
-                }}
-                className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${
-                  destMode === 'new'
-                    ? 'border-primary bg-primary/10 text-foreground'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs font-semibold">
-                  <Plus className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>New board</span>
-                </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  Includes 1-click 4-chart workout board
                 </div>
               </button>
             </div>

@@ -13,6 +13,7 @@
  * extensions, the inline block renderer, and the dashboard route all share it.
  */
 
+import { supportsWqlFilterKey } from '../capabilities';
 import { WQL_CALC_TARGETS } from '../vocabulary';
 import { parseDocument } from '../document';
 import { serialize } from '../serialize';
@@ -292,8 +293,13 @@ function mergeScopeFilters(
   // Catalog entity lookups (`:effort`, `:equipment`, `:dashboard`, `:tag`) have incompatible schemas.
   if (findTarget && CATALOG_FIND_TARGETS.has(findTarget)) return [...existing];
 
+  const family: 'find' | 'aggregate' = findTarget ? 'find' : 'aggregate';
   const existingKeys = new Set(existing.map((f) => f.key));
-  const extra = incoming.filter((f) => !existingKeys.has(f.key));
+  const extra = incoming.filter((f) => {
+    if (existingKeys.has(f.key)) return false;
+    if (f.kind === 'spreadParam' || f.key.startsWith('$')) return true;
+    return supportsWqlFilterKey(findTarget ?? '', family, f.key);
+  });
   if (extra.length === 0) return [...existing];
   return [...existing, ...extra];
 }

@@ -118,7 +118,13 @@ const KNOWN_YAML_KEYS = new Set([
   'goal',
   'targets',
   'comparePr',
+  'ignoreRange',
+  'range',
+  'ignoreScope',
+  'scope',
 ]);
+
+const ATTRIBUTE_YAML_KEYS = ['ignoreRange', 'range', 'ignoreScope', 'scope'] as const;
 
 // ── Minimal deterministic 2-space YAML helpers ─────────────────────────────
 
@@ -690,6 +696,17 @@ export function parseQueryBlock(
       if (!Number.isNaN(lim)) obj.limit = lim;
     }
 
+    const parsedAttrs: Record<string, string> = {};
+    for (const key of ATTRIBUTE_YAML_KEYS) {
+      const val = data.scalars[key];
+      if (val !== undefined && val !== '') {
+        parsedAttrs[key] = val;
+      }
+    }
+    if (Object.keys(parsedAttrs).length > 0) {
+      obj.attributes = { ...(obj.attributes ?? {}), ...parsedAttrs };
+    }
+
     if (data.scalars.query !== undefined) {
       const norm = normalizeSingleWqlForObject(data.scalars.query);
       obj.query = norm.query;
@@ -838,6 +855,16 @@ export function serializeQueryBlock(obj: QueryBlockObject, opts: { forceYaml?: b
   }
   if (obj.limit !== undefined) {
     lines.push(`limit: ${obj.limit}`);
+  }
+  if (obj.attributes) {
+    for (const [k, v] of Object.entries(obj.attributes)) {
+      if (v === undefined || v === '') continue;
+      if (v === 'true' || v === 'false') {
+        lines.push(`${k}: ${v}`);
+      } else {
+        lines.push(`${k}: ${quoteYamlString(v)}`);
+      }
+    }
   }
 
   const hasRichSeries =

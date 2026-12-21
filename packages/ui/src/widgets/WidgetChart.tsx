@@ -138,6 +138,7 @@ export function WidgetChart({
           result={runResult}
           onOpenNote={onOpenNote}
           noteHref={noteHref}
+          emptyActions={emptyActions}
         />
       </div>
     );
@@ -149,6 +150,7 @@ export function WidgetChart({
           result={runResult}
           onOpenNote={onOpenNote}
           noteHref={noteHref}
+          emptyActions={emptyActions}
         />
       </div>
     );
@@ -476,10 +478,12 @@ function ContentRecordsTable({
   result,
   onOpenNote,
   noteHref,
+  emptyActions,
 }: {
   result: WidgetRunResult | undefined;
   onOpenNote?: (item: { id: string; title?: string; blockContentId?: string }) => void;
   noteHref?: (item: { id: string; title?: string; blockContentId?: string }) => string;
+  emptyActions?: ReactNode;
 }) {
   const parsed = result?.parsed as unknown as {
     target?: string;
@@ -504,8 +508,9 @@ function ContentRecordsTable({
 
   if (items.length === 0) {
     return (
-      <div className="text-xs text-muted-foreground py-4 text-center" data-testid="content-records-table-empty">
-        No {target}s matched this query.
+      <div className="flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground py-4 text-center" data-testid="content-records-table-empty">
+        <span>No {target}s matched this query.</span>
+        {emptyActions}
       </div>
     );
   }
@@ -584,10 +589,12 @@ function ThingList({
   result,
   onOpenNote,
   noteHref,
+  emptyActions,
 }: {
   result: WidgetRunResult | undefined;
   onOpenNote?: (item: { id: string; title?: string; blockContentId?: string }) => void;
   noteHref?: (item: { id: string; title?: string; blockContentId?: string }) => string;
+  emptyActions?: ReactNode;
 }) {
   const parsed = result?.parsed as unknown as {
     target?: string;
@@ -612,8 +619,9 @@ function ThingList({
 
   if (items.length === 0) {
     return (
-      <div className="text-xs text-muted-foreground py-2" data-testid="thing-list">
-        No {target}s matched this query.
+      <div className="flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground py-4 text-center" data-testid="thing-list">
+        <span>No {target}s matched this query.</span>
+        {emptyActions}
       </div>
     );
   }

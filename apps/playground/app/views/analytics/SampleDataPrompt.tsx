@@ -115,7 +115,7 @@ export function SampleDataPrompt({
         onClick={() => { void handlePurge(); }}
         disabled={pending}
         aria-busy={pendingAction === 'purge'}
-        className="font-medium text-destructive hover:text-destructive/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex min-h-8 max-lg:min-h-11 items-center rounded-md px-2 font-medium text-destructive hover:text-destructive/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {pendingAction === 'purge' ? 'Purging sample data…' : 'Purge sample data'}
       </button>
@@ -128,7 +128,7 @@ export function SampleDataPrompt({
         type="button"
         onClick={() => setDismissed(true)}
         disabled={pending}
-        className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+        className="inline-flex min-h-8 min-w-8 max-lg:min-h-11 max-lg:min-w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
         aria-label="Dismiss"
       >
         <X size={14} />
@@ -155,7 +155,7 @@ export function SampleDataPrompt({
           disabled={pending}
           aria-busy={pendingAction === 'load'}
           data-testid={TEST_IDS.SAMPLE_DATA_LOAD_BUTTON}
-          className="inline-flex items-center gap-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground px-3 py-1.5 hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed"
+          className="inline-flex min-h-9 max-lg:min-h-11 items-center gap-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground px-3 py-1.5 hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {pendingAction === 'load' && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
           <span>{pendingAction === 'load' ? 'Loading sample data…' : 'Load sample data'}</span>

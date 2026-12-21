@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parseQueryBlock, serializeQueryBlock } from '../src/queryBlockCodec';
+import { updateWidget } from '../src/dashboard/noteOps';
 import {
   applyDashboardScopeToQuery,
   buildDashboardDocument,
@@ -251,6 +253,61 @@ describe('applyDashboardScopeToQuery & extractExplicitWindowLabel', () => {
     expect(
       extractLockedScopeLabel('max:calc.e1rm{effort:bench-press}', '', { attributes: {} }),
     ).toBeUndefined();
+  });
+
+  it('never merges content-only keys like text: into aggregate queries', () => {
+    expect(applyDashboardScopeToQuery('sum:totalVolume{} by {week}', 'text:squat')).toBe(
+      'sum:totalVolume{} by {week}',
+    );
+    expect(
+      applyDashboardScopeToQuery('sum:totalVolume{} by {week}', 'text:squat, effort:back-squat'),
+    ).toBe('sum:totalVolume{effort:back-squat} by {week}');
+    expect(applyDashboardScopeToQuery(':session{}', 'text:squat')).toBe(':session{text:squat}');
+  });
+
+  it('round-trips ignoreRange and ignoreScope through serializeQueryBlock, parseQueryBlock, and updateWidget', () => {
+    const serialized = serializeQueryBlock({
+      view: 'timeseries',
+      title: 'All-time Squat',
+      query: 'max:calc.e1rm{effort:back-squat} by {week}',
+      attributes: { ignoreRange: 'true', ignoreScope: 'true' },
+    });
+    expect(serialized).toContain('ignoreRange: true');
+    expect(serialized).toContain('ignoreScope: true');
+
+    const reparsed = parseQueryBlock(serialized);
+    expect(reparsed.error).toBeUndefined();
+    expect(reparsed.attributes).toEqual({ ignoreRange: 'true', ignoreScope: 'true' });
+
+    const note = [
+      '---',
+      'dashboard: true',
+      'title: Strength',
+      '---',
+      '',
+      '```query',
+      'title: Squat',
+      'view: timeseries',
+      'query: max:calc.e1rm{} by {week}',
+      '```',
+      '',
+    ].join('\n');
+    const updated = updateWidget(note, 'w0', 'max:calc.e1rm{} by {week}', {
+      title: 'Squat',
+      type: 'timeseries',
+      wql: 'max:calc.e1rm{} by {week}',
+      queryObject: {
+        view: 'timeseries',
+        title: 'Squat',
+        query: 'max:calc.e1rm{} by {week}',
+        attributes: { ignoreRange: 'true', ignoreScope: 'true' },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.note).toContain('ignoreRange: true');
+      expect(updated.note).toContain('ignoreScope: true');
+    }
   });
 });
 

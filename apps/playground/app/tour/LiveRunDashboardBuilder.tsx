@@ -485,7 +485,7 @@ export function LiveRunDashboardBuilder({
       <div
         className="mt-3 flex flex-wrap items-center gap-2"
         role="group"
-        aria-label="Dashboard graph recipes"
+        aria-label="Dashboard chart recipes"
       >
         {GRAPH_RECIPES.map((recipe) => {
           const active = activeCards.includes(recipe.id)
@@ -516,7 +516,7 @@ export function LiveRunDashboardBuilder({
       {/* Live Graph Grid */}
       {activeCards.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-          Select a metric recipe above to generate your first live graph.
+          Select a metric recipe above to generate your first live chart.
         </div>
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
@@ -576,7 +576,7 @@ export function LiveRunDashboardBuilder({
                     <button
                       type="button"
                       onClick={() => toggleCard(cardId)}
-                      aria-label={`Remove ${meta.label} graph`}
+                      aria-label={`Remove ${meta.label} chart`}
                       className="inline-flex min-h-11 min-w-11 lg:min-h-9 lg:min-w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
                       <X className="size-4" aria-hidden="true" />
@@ -903,8 +903,8 @@ export function LiveRunDashboardBuilder({
                                   {mv.name}
                                 </span>
                                 <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                                  {mv.reps > 0 ? `${mv.reps} reps · ` : ''}
-                                  {formatRunClock(mv.durationSec)} ({pct}%)
+                                  {mv.reps > 0 ? `${mv.reps} reps (${pct}%) · ` : ''}
+                                  {formatRunClock(mv.durationSec)}
                                 </span>
                               </div>
                               <div className="h-2 overflow-hidden rounded-full bg-muted/60">

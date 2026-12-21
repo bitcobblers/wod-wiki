@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Code2, X } from 'lucide-react';
+import { Code2, Plus, X } from 'lucide-react';
 import { isPipelineQuery, type AnyParsedQuery } from '@bitcobblers/wod-wiki-wql';
 import { cn } from '../utils/cn';
 import { ClauseIcon } from './ClauseIcon';
@@ -49,6 +49,12 @@ export interface WqlComposerProps {
   segmentEditRequest?: WqlSegmentEditRequest;
   /** Hide the zone Scope Map below `lg` while keeping the single text editor interactive (e.g. mobile palette Results view). */
   hideScopeMap?: boolean;
+  /** Hide the `Composer | WQL` mode toggle for compact filter bars (e.g. Dashboard Canvas Toolbar). */
+  hideModeToggle?: boolean;
+  /** Render a visible `+ Filter` chip button inside the pill strip so beginners can discover the filter catalog in 1 tap. */
+  showAddFilterButton?: boolean;
+  /** Keep the compact pill strip in normal document flow instead of `absolute` floating header positioning (popover still floats below). */
+  disableFloatingBar?: boolean;
   /** Optional display formatter for pill values (e.g. notebook slug -> display title) without mutating raw WQL. */
   formatClauseValue?: (type: string, value: string) => string;
   onScopeOpenChange?: (open: boolean) => void;
@@ -83,6 +89,9 @@ export function WqlComposer({
   className,
   segmentEditRequest,
   hideScopeMap = false,
+  hideModeToggle = false,
+  showAddFilterButton = false,
+  disableFloatingBar = false,
   formatClauseValue,
   onScopeOpenChange,
 }: WqlComposerProps) {
@@ -118,10 +127,18 @@ export function WqlComposer({
     }
   };
 
+  const textFilterHidden = Boolean(hiddenClauseTypes?.includes('text'));
+
   const commitQuickText = (raw: string) => {
     clearQuickTextTimer();
     const trimmed = raw.trim();
     if (!trimmed) return;
+    if (textFilterHidden) {
+      setQuickText('');
+      ctrl.openAddFilter(true);
+      ctrl.setSearch(trimmed);
+      return;
+    }
     const existing = ctrl.visiblePills.find((pill) => pill.type === 'text');
     const ok = ctrl.updateClause(
       existing ?? { id: 'inline-text', type: 'text', label: 'text', value: '' },
@@ -187,13 +204,13 @@ export function WqlComposer({
 
   useEffect(() => {
     clearQuickTextTimer();
-    if (isInlineDrivenPicker || !quickText.trim()) return;
+    if (textFilterHidden || isInlineDrivenPicker || !quickText.trim()) return;
     quickTextTimerRef.current = setTimeout(() => {
       quickTextTimerRef.current = null;
       commitQuickTextRef.current(quickText);
     }, 350);
     return clearQuickTextTimer;
-  }, [quickText, isInlineDrivenPicker]);
+  }, [quickText, isInlineDrivenPicker, textFilterHidden]);
 
   const findCatalogMatch = (rawKey: string) => {
     const key = rawKey.trim().toLowerCase();
@@ -300,7 +317,7 @@ export function WqlComposer({
       ? '+ filter:'
       : isValuePicker && activeClauseMeta
         ? `${activeClauseMeta.label}:`
-        : quickText.length > 0
+        : !textFilterHidden && quickText.length > 0
           ? 'text:'
           : null;
 
@@ -426,7 +443,7 @@ export function WqlComposer({
               suppressNextBlurCommitRef.current = false;
               return;
             }
-            if (!isInlineDrivenPicker && quickText.trim()) {
+            if (!textFilterHidden && !isInlineDrivenPicker && quickText.trim()) {
               commitQuickText(quickText);
             }
           }}
@@ -634,7 +651,8 @@ export function WqlComposer({
   const showEditPopover = ctrl.isScopeOpen && ctrl.guided;
   const activeBarExpanded = isInlineDrivenPicker;
   const isAttachedPopover = showEditPopover && ctrl.effectiveSurface === 'popover' && !hideScopeMap;
-  const isFloatingHeaderBar = compact && ctrl.effectiveSurface === 'popover' && !showDiagnostics;
+  const isFloatingHeaderBar =
+    compact && ctrl.effectiveSurface === 'popover' && !showDiagnostics && !disableFloatingBar;
 
   const renderPillStrip = () => (
     <div
@@ -646,20 +664,36 @@ export function WqlComposer({
         }
       }}
       className={cn(
-        'group/bar flex min-w-0 items-center gap-1.5 border bg-card px-1.5 py-1 shadow-xs cursor-text transition-colors',
-        isAttachedPopover ? 'rounded-t-xl rounded-b-none' : 'rounded-xl',
+        'group/bar flex min-w-0 items-center gap-1.5 border bg-card px-1.5 shadow-xs cursor-text transition-colors',
+        disableFloatingBar ? 'py-0.5 rounded-lg' : 'py-1',
+        !disableFloatingBar && (isAttachedPopover ? 'rounded-t-xl rounded-b-none' : 'rounded-xl'),
+        disableFloatingBar && isAttachedPopover && 'rounded-b-none',
         activeBarExpanded
           ? cn(
               'h-auto flex-wrap overflow-visible border-primary/75 ring-2 ring-ring/20',
               isFloatingHeaderBar && 'shadow-md',
             )
           : cn(
-              'min-h-11 sm:min-h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
+              disableFloatingBar
+                ? 'min-h-8 max-lg:min-h-11 flex-wrap border-border focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20'
+                : 'min-h-11 sm:min-h-[2.375rem] flex-nowrap overflow-hidden border-border focus-within:h-auto focus-within:flex-wrap focus-within:overflow-visible focus-within:border-primary/75 focus-within:ring-2 focus-within:ring-ring/20',
               isFloatingHeaderBar && 'focus-within:shadow-md',
             ),
         !compact && 'p-2',
       )}
     >
+      {showAddFilterButton && !showEditPopover && (
+        <button
+          type="button"
+          data-testid="wql-add-filter-pill"
+          aria-label="Add filter"
+          onClick={() => ctrl.openAddFilter(true)}
+          className="inline-flex shrink-0 min-h-7 max-lg:min-h-11 items-center gap-1 rounded-md border border-border bg-muted/60 px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        >
+          <Plus className="size-3" aria-hidden="true" />
+          <span>Filter</span>
+        </button>
+      )}
       {!showEditPopover && groupedPills.map((group, idx) => {
         const meta = getClauseMeta(group.primary.type);
         const isHead = ['kind', 'target', 'agg', 'metric'].includes(group.primary.type);
@@ -749,7 +783,7 @@ export function WqlComposer({
           Undo removal
         </button>
       )}
-      {renderModeToggle('composer')}
+      {!hideModeToggle && renderModeToggle('composer')}
     </div>
   );
 
@@ -821,7 +855,7 @@ export function WqlComposer({
             </button>
           )}
           {customSlots}
-          {!ctrl.expandedByDefault && ctrl.guided && renderModeToggle('wql')}
+          {!hideModeToggle && !ctrl.expandedByDefault && ctrl.guided && renderModeToggle('wql')}
         </div>
       )}
 

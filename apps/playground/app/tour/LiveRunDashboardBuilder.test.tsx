@@ -203,8 +203,8 @@ describe('LiveRunDashboardBuilder', () => {
       })
 
       // Remove both default cards -> Save CTA disables
-      fireEvent.click(screen.getByRole('button', { name: 'Remove Run Pace graph' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Remove Round Splits graph' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Run Pace chart' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Round Splits chart' }))
       expect(saveBtn.disabled).toBe(true)
     } finally {
       createSpy.mockRestore()

@@ -325,9 +325,7 @@ export function QueryBlockView({
     <div data-testid="query-block-view">
       {effectiveWidgetError ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
-          <div className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded p-2">
-            {effectiveWidgetError}
-          </div>
+          <WidgetProblemBadge message={effectiveWidgetError} onEdit={onEdit} />
         </QueryBlockShell>
       ) : unknownType ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
@@ -339,15 +337,11 @@ export function QueryBlockView({
         </QueryBlockShell>
       ) : syntaxError ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
-          <div className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded p-2">
-            Query syntax error: {syntaxError}
-          </div>
+          <WidgetProblemBadge message={`Query syntax error: ${syntaxError}`} onEdit={onEdit} />
         </QueryBlockShell>
       ) : runError ? (
         <QueryBlockShell title={yamlObject?.title} description={yamlObject?.description} onEdit={onEdit} onEditSource={effectiveEditSource} readOnly={readOnly} onAddToDashboard={onAddToDashboard}>
-          <div className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded p-2">
-            Query execution error: {runError}
-          </div>
+          <WidgetProblemBadge message={`Query execution error: ${runError}`} onEdit={onEdit} />
         </QueryBlockShell>
       ) : (
         <QueryBlockShell

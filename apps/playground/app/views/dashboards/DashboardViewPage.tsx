@@ -129,6 +129,7 @@ const DASHBOARD_FILTER_HIDDEN_CLAUSES: ClauseType[] = [
   'kind',
   'target',
   'source',
+  'text',
   'time',
   'groupby',
   'rollup',
@@ -159,12 +160,26 @@ function composerQueryToScope(wql: string): { scope: string; valid: boolean; err
   const parsed = parseQuery(trimmed);
   if (!parsed.error && parsed.family === 'find') {
     if (parsed.filters.length === 0) return { scope: '', valid: true };
+    if (parsed.filters.some((f) => f.key === 'text')) {
+      return {
+        scope: trimmed,
+        valid: false,
+        error: 'Pick a movement, tag, or notebook filter (e.g. effort:back-squat)',
+      };
+    }
     const canonical = serialize({ ...parsed, target: 'session', window: undefined, groupBy: [] });
     const braceMatch = canonical.match(/^:[a-zA-Z]+\{([^}]*)\}/);
     return { scope: (braceMatch?.[1] ?? '').trim(), valid: true };
   }
   const bareFilters = parseDashboardScopeFilters(trimmed);
   if (bareFilters.length > 0) {
+    if (bareFilters.some((f) => f.key === 'text')) {
+      return {
+        scope: trimmed,
+        valid: false,
+        error: 'Pick a movement, tag, or notebook filter (e.g. effort:back-squat)',
+      };
+    }
     const canonical = serialize({
       family: 'find',
       raw: trimmed,
@@ -178,7 +193,7 @@ function composerQueryToScope(wql: string): { scope: string; valid: boolean; err
   return {
     scope: trimmed,
     valid: false,
-    error: 'Use filter syntax like effort:back-squat or notebook:spring',
+    error: 'Pick a movement, tag, or notebook filter (e.g. effort:back-squat)',
   };
 }
 
@@ -403,6 +418,9 @@ export function DashboardViewPage() {
 
   // refreshKey forces re-resolution after a clone or an edit write-back.
   const [refreshKey, setRefreshKey] = useState(0);
+  // scopeSyncKey keeps source.rawContent fresh after local dashboard.scope writes
+  // without re-triggering DashboardView's full widget refreshKey wave.
+  const [scopeSyncKey, setScopeSyncKey] = useState(0);
   // dataRefreshKey invalidates widget queries & empty-state probes on store writes
   // (saved workout runs, sample data load/purge, or finished feed imports) without
   // reloading the underlying dashboard note definition.
@@ -449,7 +467,7 @@ export function DashboardViewPage() {
     });
     return () => { cancelled = true; };
   }, [refreshKey, dataRefreshKey]);
-  const { source, loading } = useDashboardSource(slug, refreshKey);
+  const { source, loading } = useDashboardSource(slug, refreshKey + scopeSyncKey);
 
   const parsed = useMemo(() => {
     if (!source?.rawContent) return null;
@@ -469,16 +487,21 @@ export function DashboardViewPage() {
   const [scopeQueryDraft, setScopeQueryDraft] = useState('');
   const [scopeComposerQuery, setScopeComposerQuery] = useState(':session{}');
   const [scopeValidationError, setScopeValidationError] = useState<string | null>(null);
-  const scopePersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scopeApplyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLocalScopeRef = useRef<string | null>(null);
   useEffect(() => {
+    if (lastLocalScopeRef.current !== null && initialScopeWql.trim() === lastLocalScopeRef.current) {
+      lastLocalScopeRef.current = null;
+      return;
+    }
     setScopeQueryDraft(initialScopeWql);
     setScopeComposerQuery(scopeToComposerQuery(initialScopeWql));
     setScopeValidationError(null);
   }, [initialScopeWql]);
   useEffect(
     () => () => {
-      if (scopePersistTimerRef.current !== null) {
-        clearTimeout(scopePersistTimerRef.current);
+      if (scopeApplyTimerRef.current !== null) {
+        clearTimeout(scopeApplyTimerRef.current);
       }
     },
     [],
@@ -936,8 +959,9 @@ export function DashboardViewPage() {
         }
         const raw = `---\n${serializeFrontmatter(nextMeta)}\n---\n${body}`;
         if (raw !== note.rawContent) {
+          lastLocalScopeRef.current = trimmed;
           await journalNotes.update(note, raw);
-          setRefreshKey((k) => k + 1);
+          setScopeSyncKey((k) => k + 1);
         }
       });
     },
@@ -953,24 +977,24 @@ export function DashboardViewPage() {
         return;
       }
       setScopeValidationError(null);
-      setScopeQueryDraft(parsedScope.scope);
-      if (scopePersistTimerRef.current !== null) {
-        clearTimeout(scopePersistTimerRef.current);
+      if (scopeApplyTimerRef.current !== null) {
+        clearTimeout(scopeApplyTimerRef.current);
       }
-      if (source?.editable) {
-        scopePersistTimerRef.current = setTimeout(() => {
-          scopePersistTimerRef.current = null;
+      scopeApplyTimerRef.current = setTimeout(() => {
+        scopeApplyTimerRef.current = null;
+        setScopeQueryDraft(parsedScope.scope);
+        if (source?.editable) {
           persistScopeQuery(parsedScope.scope);
-        }, 280);
-      }
+        }
+      }, 250);
     },
     [source?.editable, persistScopeQuery],
   );
 
   const handleClearScope = useCallback(() => {
-    if (scopePersistTimerRef.current !== null) {
-      clearTimeout(scopePersistTimerRef.current);
-      scopePersistTimerRef.current = null;
+    if (scopeApplyTimerRef.current !== null) {
+      clearTimeout(scopeApplyTimerRef.current);
+      scopeApplyTimerRef.current = null;
     }
     setScopeValidationError(null);
     setScopeQueryDraft('');
@@ -1103,7 +1127,10 @@ export function DashboardViewPage() {
                 : 'Widget no longer exists — reload the dashboard.',
             );
           }
-          return result;
+          return {
+            ...result,
+            note: ensureWidgetTokensDeclared(result.note, spec),
+          };
         });
       }
     },
@@ -1269,7 +1296,7 @@ export function DashboardViewPage() {
               <AnalyticsUnitPreference />
               <div
                 data-testid="dashboard-scope-filter-bar"
-                className="flex flex-col min-w-[220px] flex-1 max-w-md max-lg:basis-full"
+                className="flex flex-col min-w-[240px] flex-1 max-w-lg max-lg:basis-full"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <div className="min-w-0 flex-1">
@@ -1279,8 +1306,11 @@ export function DashboardViewPage() {
                       compact
                       surface="popover"
                       showDiagnostics={false}
+                      hideModeToggle
+                      showAddFilterButton
+                      disableFloatingBar
                       hiddenClauseTypes={DASHBOARD_FILTER_HIDDEN_CLAUSES}
-                      placeholder="Filter board (+ or : e.g. effort:back-squat)"
+                      placeholder="effort:back-squat, tag:pr…"
                     />
                   </div>
                   {scopeQueryDraft.trim() !== '' && (
@@ -1444,6 +1474,7 @@ export function DashboardViewPage() {
               <Button
                 type="button"
                 size="sm"
+                className="min-h-9 max-lg:min-h-11"
                 onClick={() => {
                   setEditMode(true);
                   setComposer({ mode: 'add', expectedRaw: source.rawContent });
@@ -1454,7 +1485,7 @@ export function DashboardViewPage() {
               </Button>
               <Link
                 to={analyticsExplorerPath()}
-                className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors no-underline"
+                className="inline-flex min-h-9 max-lg:min-h-11 items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors no-underline"
               >
                 Explore metrics
               </Link>
@@ -1679,7 +1710,7 @@ export function DashboardViewPage() {
                   })
                   .catch(() => {});
               }}
-              className="px-3 py-1.5 text-xs font-medium text-primary hover:text-primary/80 rounded-lg border border-primary/40 hover:bg-primary/10 transition-colors disabled:opacity-50"
+              className="min-h-9 max-lg:min-h-11 px-3 py-1.5 text-xs font-medium text-primary hover:text-primary/80 rounded-lg border border-primary/40 hover:bg-primary/10 transition-colors disabled:opacity-50"
             >
               {cloning ? 'Cloning…' : 'Clone to vault to edit'}
             </button>
