@@ -32,7 +32,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     // WW-028: Recovery & Readiness renders real charts with sample data
     await app.goto('/dashboard/recovery-readiness');
     if (isMobile) {
-      await expect(page.getByLabel('Breadcrumb')).toContainText('recovery-readiness');
+      await expect(page.getByLabel('Breadcrumb')).toContainText(/Recovery & Readiness/i);
     } else {
       await expect(page.getByRole('heading', { name: /Recovery & Readiness/i }).first()).toBeVisible();
     }
@@ -78,12 +78,15 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
     }
     await app.goto('/dashboards?q=sum%3AtotalVolume%7B%7D+by+%7Bweek%7D');
 
-    // Save widget into a new user dashboard
+    // Save widget into a new user dashboard (2-step flow: shape widget -> choose board)
     await page.getByTestId('save-query').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await dialog.getByLabel(/^Title$/i).fill('QA Disposable Volume Widget');
-    await dialog.getByTestId('widget-composer-apply').click();
+    await dialog.getByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT).click();
+    await dialog.getByTestId(TEST_IDS.DASHBOARD_DEST_NEW).click();
+    await dialog.getByTestId(TEST_IDS.DASHBOARD_NEW_TITLE).fill('QA Disposable Volume Board');
+    await dialog.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY).click();
 
     await expect(page).toHaveURL(/\/dashboard\//, { timeout: 15_000 });
 
@@ -113,7 +116,7 @@ test.describe('ANL-05 — Recovery Sample Coverage, Precision & User Dashboard D
 
     await page.reload();
     if (isMobile) {
-      await expect(page.getByLabel('Breadcrumb')).toContainText('qa-renamed-volume-board', { timeout: 15_000 });
+      await expect(page.getByLabel('Breadcrumb')).toContainText(/qa[ -]renamed[ -]volume[ -]board/i, { timeout: 15_000 });
     } else {
       await expect(page.getByRole('heading', { level: 1, name: /QA Renamed Volume Board/i }).first()).toBeVisible({
         timeout: 15_000,

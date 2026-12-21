@@ -42,7 +42,7 @@ test.describe('ANL-01 — Per-Surface Query Settings & Explorer Navigation', () 
 
     // 1. Query settings entry & system default readout
     await openQuerySettings(page);
-    await expect(page.getByRole('heading', { name: 'Journal query settings' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Journal query defaults' })).toBeVisible();
     await expect(
       page.getByTestId('query-settings-panel').getByText(':note{owner:user}'),
     ).toBeVisible();

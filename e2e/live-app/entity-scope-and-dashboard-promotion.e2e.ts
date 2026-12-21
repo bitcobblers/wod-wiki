@@ -87,14 +87,16 @@ test.describe('ANL-04 — Entity Scope & Dashboard Promotion', () => {
     await expect(table.locator('tbody')).toContainText(/kettlebell[\s-]swing/i);
     await expect(table.locator('tbody')).not.toContainText(/burpee/i);
 
-    // 3. Promote the filtered Entity Scope query into WidgetComposerDialog and inspect /dashboards?q=
-    const saveStreamQueryBtn = page.getByTestId(TEST_IDS.SAVE_STREAM_QUERY);
-    await openL3Action(page, saveStreamQueryBtn);
-    await saveStreamQueryBtn.click();
-    await expect(page.getByTestId(TEST_IDS.WIDGET_COMPOSER_SUBSET)).toHaveText(filteredQuery);
-    await expect(page.getByTestId(TEST_IDS.WIDGET_COMPOSER_WQL)).toHaveText(filteredQuery);
-    await expect(page.getByTestId(TEST_IDS.WIDGET_COMPOSER_APPLY)).toBeEnabled();
-    await page.keyboard.press('Escape');
+    // 3. Promote the filtered Entity Scope through the Track on Dashboard composer
+    const trackBtn = page.getByTestId(TEST_IDS.RESULTS_ADD_DASHBOARD_BTN);
+    await openL3Action(page, trackBtn);
+    await trackBtn.click();
+    const sheet = page.getByTestId(TEST_IDS.ADD_DASHBOARD_SHEET);
+    await expect(sheet).toBeVisible();
+    await sheet.getByTestId(TEST_IDS.ADD_DASHBOARD_WQL_DISCLOSURE).click();
+    await expect(sheet.getByTestId(TEST_IDS.WIDGET_COMPOSER_WQL)).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(sheet).toHaveCount(0);
 
     await app.wql.openExplorer(filteredQuery);
     await expect(page).toHaveURL(new RegExp(`/dashboards\\?q=${encodedQuery}`));

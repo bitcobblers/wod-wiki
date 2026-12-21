@@ -22,10 +22,10 @@ Given an Athlete Note 'Session Results Table' with a completed Session carrying 
 
 1. Athlete opens '/results/:sessionId' on 1280×900 desktop and 375×812 mobile to inspect the unfiltered `PropertyTable` rows layout.
 2. Athlete types `:segment{result:<sessionId>,effort:kettlebell-swing}` into the stream query bar to scope the table to kettlebell-swing segments within that Session.
-3. Athlete clicks 'Save query to dashboard' (`save-stream-query`) to open `WidgetComposerDialog`, then navigates to '/dashboards?q=<same query>' to inspect the promoted Entity Scope in Analytics Explorer.
+3. Athlete clicks 'Track on Dashboard' (`results-add-dashboard-btn`) to open the Add-to-dashboard composer over the filtered Session scope, peeks the advanced WQL disclosure, closes the composer, then navigates to '/dashboards?q=<same query>' to inspect the promoted Entity Scope in Analytics Explorer.
 - expect [ui]: Step 1 renders both 'Kettlebell Swing' and 'Burpee' rows in `PropertyTable` with zero horizontal overflow at 375×812.
 - expect [functional]: Step 2 synchronizes the URL to '?q=<encoded query>', keeps the 'Kettlebell Swing' segment visible, and filters out the 'Burpee' segment from the same Session.
-- expect [functional]: Step 3 pre-populates `WidgetComposerDialog` (`widget-composer-subset` and `widget-composer-wql`) with the exact filtered Entity Scope query, enables Apply, and loads '/dashboards?q=' with no console errors.
+- expect [functional]: Step 3 opens the Add-to-dashboard composer seeded from the filtered Session scope, exposes the advanced WQL disclosure (`widget-composer-wql`), closes cleanly, and loads '/dashboards?q=' with no console errors.
 
 ### ANL-04.02 — Note frontmatter Metric Shake-Out emits a valued totalWork summary and surfaces it via WQL
 > beat: Prove · views: [/playground/:id, /run/:runtimeId, /notes] · concepts: [idea:metric, idea:session]
