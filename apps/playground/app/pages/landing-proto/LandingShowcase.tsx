@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { type ScriptRuntime } from '@bitcobblers/wod-wiki-engine';
 import { ScriptRuntimeProvider } from '@bitcobblers/wod-wiki-engine/react';
+import type { RowsRun } from '@bitcobblers/wod-wiki-wql';
 import { Button } from '@bitcobblers/wod-wiki-ui/primitives';
 import type { NoteEditorProps } from '@/components/organisms/editor/NoteEditor';
 import { useSessionCastBridge } from '@/hooks/useSessionCastBridge';
@@ -45,6 +46,7 @@ export interface LandingShowcaseProps {
   readonly showWalkthrough?: boolean;
   readonly editorSlot?: React.ComponentType<NoteEditorProps>;
   readonly mobileBleedClassName?: string;
+  readonly onRunCompleted?: (run: RowsRun) => void;
 }
 
 interface PillMeta {
@@ -100,6 +102,7 @@ export function LandingShowcase({
   showWalkthrough = false,
   editorSlot,
   mobileBleedClassName,
+  onRunCompleted,
 }: LandingShowcaseProps) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [activeExampleId, setActiveExampleId] = useState(LANDING_EXAMPLES[0]!.id);
@@ -168,6 +171,15 @@ export function LandingShowcase({
     const timer = window.setTimeout(() => setSeamSignalActive(false), 650);
     return () => window.clearTimeout(timer);
   }, [advancePulseCount]);
+
+  // Emit completed runs once per runtime instance for downstream on-the-fly dashboards.
+  const emittedCompletedRuntimeRef = useRef<unknown>(null);
+  useEffect(() => {
+    if (!isCompleted || !rowsRun || !runtime) return;
+    if (emittedCompletedRuntimeRef.current === runtime) return;
+    emittedCompletedRuntimeRef.current = runtime;
+    onRunCompleted?.(rowsRun);
+  }, [isCompleted, rowsRun, runtime, onRunCompleted]);
 
   // Track start/step completion for the guided walkthrough.
   useEffect(() => {
