@@ -158,9 +158,16 @@ describe('normalizeClockKey (NumLock amendment)', () => {
   it('maps n/N to primary in both key modes when live', () => {
     for (const mode of ['navigation', 'keypad'] as const) {
       const ctx = { entryOpen: false, mode };
-      expect(normalizeClockKey({ key: 'n' }, ctx)).toEqual({ kind: 'primary' });
-      expect(normalizeClockKey({ key: 'N' }, ctx)).toEqual({ kind: 'primary' });
+      expect(normalizeClockKey({ key: 'n' }, ctx)).toEqual({ kind: 'primary', laptopAlias: true });
+      expect(normalizeClockKey({ key: 'N' }, ctx)).toEqual({ kind: 'primary', laptopAlias: true });
     }
+    // Real Enter keys must stay alias-free so stop-confirmation can tell
+    // them apart (WW-303): Numpad Enter is primary, ambiguous main Enter is
+    // primary only in keypad mode, and neither carries laptopAlias.
+    expect(normalizeClockKey({ key: 'Enter', code: 'NumpadEnter', location: 3 }, live))
+      .toEqual({ kind: 'primary' });
+    expect(normalizeClockKey({ key: 'Enter', code: 'Enter', location: 0 }, { ...live, mode: 'keypad' }))
+      .toEqual({ kind: 'primary', ambiguous: true });
   });
 
   it('maps p/P to playback in both key modes when live', () => {

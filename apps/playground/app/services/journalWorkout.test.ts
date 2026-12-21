@@ -107,6 +107,39 @@ describe('Journal workout cloning & read-only Session intake', () => {
     expect(await storageService.getAllNotes()).toHaveLength(1);
   });
 
+  it('Add to today invoked twice for the same note and date creates exactly one schedule_items row (WW-302)', async () => {
+    const raw = '# Add Me Twice\n\n```time\n10 Burpees\n```\n';
+    const blocks = reconcileNoteBlocks(raw, { sourceRevision: 1 });
+    await storageService.saveNoteSource({
+      noteId: 'user-dup-id',
+      rawContent: raw,
+      blocks,
+      expectedSourceRevision: 0,
+      metadata: { title: 'Add Me Twice', type: 'note' },
+    });
+    const baseDup = await storageService.getNote('user-dup-id');
+    await storageService.saveNote({
+      ...baseDup!,
+      notebookId: 'notebook/custom',
+      notebookIds: ['notebook/custom'],
+    } as Note);
+
+    const input = {
+      workoutName: 'Add Me Twice',
+      category: 'custom',
+      sourceNoteId: 'user-dup-id',
+      wodContent: '10 Burpees',
+      date: new Date('2026-11-10T12:00:00Z'),
+    };
+    await createJournalNoteFromWorkout(input);
+    await createJournalNoteFromWorkout(input);
+
+    const all = await storageService.storage.readonly('schedule_items').getAll();
+    const forNote = all.filter((s) => s.noteId === 'user-dup-id');
+    expect(forNote).toHaveLength(1);
+    expect(forNote[0]?.date).toBe('2026-11-10');
+  });
+
   it('IndexedDBNotePersistence.startSession pins a single archival copy for read-only Seed/Feed Notes without 0s phantom sessions (WW-052)', async () => {
     const raw = '# Helen\n\n```time\n3 Rounds\n  400m Run\n  21 Kettlebell Swings\n  12 Pull-ups\n```\n';
     const blocks = reconcileNoteBlocks(raw, { sourceRevision: 1 });
