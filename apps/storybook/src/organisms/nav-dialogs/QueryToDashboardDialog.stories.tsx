@@ -225,9 +225,10 @@ export const SelectNewDashboardAndCancel: StoryObj = {
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByTestId(TEST_IDS.ADD_DASHBOARD_STEP_NEXT));
     const newDashBtn = await body.findByTestId(TEST_IDS.DASHBOARD_DEST_NEW);
     await userEvent.click(newDashBtn);
-    await expect(await body.findByTestId('dashboard-new-title')).toBeVisible();
+    await expect(await body.findByTestId(TEST_IDS.DASHBOARD_NEW_TITLE)).toBeVisible();
     await userEvent.click(body.getByRole('button', { name: 'Cancel' }));
   },
 };
