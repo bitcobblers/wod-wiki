@@ -8,7 +8,7 @@ name: CI – Pull Request
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+    types: [opened, synchronize, reopened, ready_for_review, closed, unlabeled]
     branches: ["main"]
   workflow_dispatch:
 
@@ -20,14 +20,14 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
-  group: pr-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: pr-${{ github.event.pull_request.number || github.ref }}-${{ contains(fromJSON('["closed","unlabeled"]'), github.event.action) && 'destroy' || 'build' }}
+  cancel-in-progress: ${{ !contains(fromJSON('["closed","unlabeled"]'), github.event.action) }}
 
 jobs:
   slug:
     name: Slug
     runs-on: ubuntu-22.04
-    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed' && github.event.action != 'unlabeled'
     outputs:
       slug: ${{ steps.meta.outputs.slug }}
       preview-version: ${{ steps.meta.outputs.version }}
@@ -86,7 +86,7 @@ jobs:
 
   build-verify:
     name: Build Verify
-    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed' && github.event.action != 'unlabeled'
     needs: [slug]
     uses: ./.github/workflows/_verify.yml
     secrets: inherit
@@ -96,7 +96,7 @@ jobs:
 
   deploy-playground:
     name: Build Deploy Playground -> s3
-    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed' && github.event.action != 'unlabeled'
     needs: [slug]
     uses: ./.github/workflows/_deploy-playground.yml
     secrets: inherit
@@ -109,7 +109,7 @@ jobs:
 
   deploy-receiver:
     name: Build Deploy Chrome 92 Receiver -> s3
-    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed' && github.event.action != 'unlabeled'
     needs: [slug]
     uses: ./.github/workflows/_deploy-receiver.yml
     secrets: inherit
@@ -119,7 +119,7 @@ jobs:
 
   deploy-storybook:
     name: Build Deploy Storybook -> s3
-    if: github.server_url == 'https://github.com' && github.event.action != 'closed'
+    if: github.server_url == 'https://github.com' && github.event.action != 'closed' && github.event.action != 'unlabeled'
     needs: [slug]
     uses: ./.github/workflows/_storybook.yml
     secrets: inherit
@@ -130,7 +130,7 @@ jobs:
   report:
     name: Report
     runs-on: ubuntu-22.04
-    if: always() && github.server_url == 'https://github.com' && github.event_name == 'pull_request' && github.event.action != 'closed'
+    if: always() && github.server_url == 'https://github.com' && github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.action != 'unlabeled'
     needs: [slug, build-verify, deploy-playground, deploy-receiver, deploy-storybook]
     permissions:
       contents: read
@@ -213,10 +213,64 @@ jobs:
               });
             }
 
+  defer-destroy:
+    name: Defer Preview Destroy (qa-testing active)
+    runs-on: ubuntu-22.04
+    if: github.server_url == 'https://github.com' && github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'qa-testing')
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Post deferred teardown comment
+        continue-on-error: true
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          retries: 3
+          script: |
+            const merged = context.payload.pull_request?.merged;
+            const action = merged ? 'merged' : 'closed';
+            const pr = context.payload.pull_request?.number;
+            const marker = `<!-- wod-wiki-preview-${pr} -->`;
+            const body = `${marker}\n` +
+              `## ⏳ Preview teardown deferred\n\n` +
+              `PR #${pr} was **${action}** while the \`qa-testing\` label is still active. ` +
+              `Keeping the S3 preview online so active QA checks can finish; teardown will run automatically once \`qa-testing\` is removed.`;
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: parseInt(pr, 10),
+            });
+
+            const existing = comments.find((c) =>
+              c.user.type === 'Bot' && c.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: parseInt(pr, 10),
+                body,
+              });
+            }
+
   destroy:
     name: Destroy Preview
     runs-on: ubuntu-22.04
-    if: github.server_url == 'https://github.com' && github.event.action == 'closed'
+    if: >-
+      github.server_url == 'https://github.com' && (
+        (github.event.action == 'closed' && !contains(github.event.pull_request.labels.*.name, 'qa-testing')) ||
+        (github.event.action == 'unlabeled' && github.event.label.name == 'qa-testing' && github.event.pull_request.state == 'closed')
+      )
     permissions:
       contents: read
       pull-requests: write
@@ -228,13 +282,39 @@ jobs:
       CF_DISTRIBUTION_ID: ${{ secrets.AWS_PREVIEW_CF_DISTRIBUTION_ID }}
       PR_BRANCH: ${{ github.event.pull_request.head.ref }}
     steps:
+      - name: Re-check live PR state and qa-testing label
+        id: check-qa-label
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          retries: 3
+          script: |
+            const pr = parseInt(context.payload.pull_request?.number, 10);
+            const { data: prData } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr,
+            });
+            const labels = prData.labels || [];
+            const isClosed = prData.state === 'closed';
+            const hasQaTesting = labels.some((l) => l.name === 'qa-testing');
+            core.info(`Live PR #${pr}: state=${prData.state}, labels=${labels.map((l) => l.name).join(', ') || '(none)'}`);
+            if (!isClosed) {
+              core.info('PR is no longer closed (reopened) — skipping preview teardown.');
+            } else if (hasQaTesting) {
+              core.info('qa-testing is still present — skipping preview teardown.');
+            }
+            core.setOutput('proceed', isClosed && !hasQaTesting ? 'true' : 'false');
+
       - name: Derive branch slug
         id: slug
+        if: steps.check-qa-label.outputs.proceed == 'true'
         run: |
           SLUG=$(echo "$PR_BRANCH" | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-\+//;s/-\+$//' | tr '[:upper:]' '[:lower:]')
           echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
 
       - name: Delete S3 prefix objects
+        if: steps.check-qa-label.outputs.proceed == 'true'
         run: |
           set -euo pipefail
           PREFIX="${{ steps.slug.outputs.slug }}/"
@@ -242,6 +322,7 @@ jobs:
           aws s3 rm "s3://$S3_BUCKET/$PREFIX" --recursive 2>&1
 
       - name: Create CloudFront invalidation for deleted path (best-effort)
+        if: steps.check-qa-label.outputs.proceed == 'true'
         continue-on-error: true
         run: |
           set -uo pipefail
@@ -255,6 +336,7 @@ jobs:
           fi
 
       - name: Post destroy comment
+        if: steps.check-qa-label.outputs.proceed == 'true'
         continue-on-error: true
         uses: actions/github-script@v9
         with:

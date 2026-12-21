@@ -1,5 +1,5 @@
-import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
-import type { DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, showPanel, WidgetType, keymap } from "@codemirror/view";
+import type { DecorationSet, Panel, ViewUpdate } from "@codemirror/view";
 import { StateField, StateEffect, EditorState, RangeSetBuilder, Facet, Prec } from "@codemirror/state";
 import type { Extension, Transaction } from "@codemirror/state";
 import { parseFrontmatterBody, type ParsedFrontmatter } from "@bitcobblers/wod-wiki-wql";
@@ -2525,60 +2525,217 @@ class RawYamlHeaderWidget extends WidgetType {
   }
 }
 
+const EMPTY_BODY_PLACEHOLDER = "Write notes, cues, or workout blocks…";
+
+function computeFrontmatterReplaceTo(state: EditorState, fmTo: number): number {
+  const docLen = state.doc.length;
+  if (fmTo >= docLen) return fmTo;
+  if (fmTo + 1 < docLen && state.doc.sliceString(fmTo, fmTo + 2) === "\n\n") {
+    return fmTo + 1;
+  }
+  return fmTo;
+}
+
+function isFrontmatterBodyEmpty(state: EditorState, fmTo: number): boolean {
+  return state.doc.sliceString(fmTo).trim() === "";
+}
+
+type FrontmatterPanelSpec =
+  | {
+      mode: "raw";
+      sectionId: string;
+    }
+  | {
+      mode: "default";
+      sectionId: string;
+      rawContent: string;
+      readOnly: boolean;
+      detailed: boolean;
+      debugMode: boolean;
+      reloadVersion: number;
+    }
+  | {
+      mode: "empty";
+      detailed: boolean;
+      reloadVersion: number;
+    };
+
+function resolveFrontmatterPanelSpec(state: EditorState): FrontmatterPanelSpec | null {
+  const visible = state.facet(frontmatterVisibility);
+  if (!visible) return null;
+  const { sections } = state.field(sectionField);
+  const fm = sections.find((s) => s.type === "frontmatter");
+  const reloadVersion = state.field(referenceReloadVersion, false) ?? 0;
+
+  if (fm) {
+    const detailed = state.field(frontmatterDetailed);
+    const selected = !state.readOnly && state.field(frontmatterSource);
+    if (selected) {
+      return { mode: "raw", sectionId: fm.id };
+    }
+    return {
+      mode: "default",
+      sectionId: fm.id,
+      rawContent: state.doc.sliceString(fm.from, fm.to),
+      readOnly: state.readOnly,
+      detailed,
+      debugMode: state.facet(frontmatterDebugMode),
+      reloadVersion,
+    };
+  }
+
+  if (!state.readOnly) {
+    return {
+      mode: "empty",
+      detailed: state.field(frontmatterDetailed),
+      reloadVersion,
+    };
+  }
+  return null;
+}
+
+function frontmatterPanelSpecsEqual(
+  a: FrontmatterPanelSpec | null,
+  b: FrontmatterPanelSpec | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.mode !== b.mode) return false;
+  if (a.mode === "raw" && b.mode === "raw") {
+    return a.sectionId === b.sectionId;
+  }
+  if (a.mode === "empty" && b.mode === "empty") {
+    return a.detailed === b.detailed && a.reloadVersion === b.reloadVersion;
+  }
+  if (a.mode === "default" && b.mode === "default") {
+    return (
+      a.sectionId === b.sectionId &&
+      a.rawContent === b.rawContent &&
+      a.readOnly === b.readOnly &&
+      a.detailed === b.detailed &&
+      a.debugMode === b.debugMode &&
+      a.reloadVersion === b.reloadVersion
+    );
+  }
+  return false;
+}
+
+function renderFrontmatterPanelChild(view: EditorView, spec: FrontmatterPanelSpec): HTMLElement {
+  if (spec.mode === "raw") {
+    return new RawYamlHeaderWidget(spec.sectionId).toDOM(view);
+  }
+  if (spec.mode === "empty") {
+    return new EmptyFrontmatterWidget(spec.detailed, spec.reloadVersion).toDOM(view);
+  }
+  return new DefaultFrontmatterWidget(
+    spec.sectionId,
+    spec.rawContent,
+    spec.readOnly,
+    spec.detailed,
+    spec.debugMode,
+    spec.reloadVersion,
+  ).toDOM(view);
+}
+
+// Singleton panel constructor so CM6 never tears down/recreates the panel DOM
+// across body edits or cursor moves (preserving focus, drafts, and popups).
+function createFrontmatterPanel(view: EditorView): Panel {
+  const dom = document.createElement("div");
+  dom.className = "cm-frontmatter-panel";
+
+  let currentSpec: FrontmatterPanelSpec | null = null;
+  let currentChild: HTMLElement | null = null;
+
+  const cleanupChild = () => {
+    if (!currentChild) return;
+    widgetCleanup.get(currentChild)?.forEach((close) => close());
+    widgetCleanup.delete(currentChild);
+    currentChild = null;
+  };
+
+  const applySpec = (nextSpec: FrontmatterPanelSpec | null) => {
+    if (frontmatterPanelSpecsEqual(currentSpec, nextSpec)) return;
+    cleanupChild();
+    currentSpec = nextSpec;
+    if (!nextSpec) {
+      dom.replaceChildren();
+      return;
+    }
+    const nextChild = renderFrontmatterPanelChild(view, nextSpec);
+    currentChild = nextChild;
+    dom.replaceChildren(nextChild);
+  };
+
+  applySpec(resolveFrontmatterPanelSpec(view.state));
+
+  return {
+    dom,
+    top: true,
+    update(update: ViewUpdate) {
+      applySpec(resolveFrontmatterPanelSpec(update.state));
+    },
+    destroy() {
+      cleanupChild();
+      dom.replaceChildren();
+    },
+  };
+}
+
+const frontmatterPanelFacet = showPanel.compute(
+  [
+    sectionField,
+    frontmatterDetailed,
+    frontmatterSource,
+    referenceReloadVersion,
+    frontmatterVisibility,
+    frontmatterDebugMode,
+    EditorState.readOnly,
+  ],
+  (state) => (resolveFrontmatterPanelSpec(state) ? createFrontmatterPanel : null),
+);
+
 function buildFrontmatterDecos(state: EditorState): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { sections } = state.field(sectionField);
 
   const visible = state.facet(frontmatterVisibility);
-  const reloadVersion = state.field(referenceReloadVersion, false) ?? 0;
-  let hasFrontmatter = false;
   for (const section of sections) {
     if (section.type !== "frontmatter") continue;
-    hasFrontmatter = true;
 
     if (!visible) {
-      const to = section.to < state.doc.length ? section.to + 1 : section.to;
+      const to = computeFrontmatterReplaceTo(state, section.to);
       builder.add(section.from, to, Decoration.replace({ block: true }));
       continue;
     }
 
-    const detailed = state.field(frontmatterDetailed);
     const selected = !state.readOnly && state.field(frontmatterSource);
     if (selected) {
-      builder.add(
-        section.from,
-        section.from,
-        Decoration.widget({
-          widget: new RawYamlHeaderWidget(section.id),
-          side: -1,
-          block: true,
-        }),
-      );
+      // Raw YAML editing stays inline inside `.cm-content`; header renders in the top panel.
       continue;
     }
 
-    const rawContent = state.doc.sliceString(section.from, section.to);
-    const debugMode = state.facet(frontmatterDebugMode);
-    builder.add(
-      section.from,
-      section.to,
-      Decoration.replace({
-        widget: new DefaultFrontmatterWidget(section.id, rawContent, state.readOnly, detailed, debugMode, reloadVersion),
-        block: true,
-      }),
-    );
-  }
+    const replaceTo = computeFrontmatterReplaceTo(state, section.to);
+    builder.add(section.from, replaceTo, Decoration.replace({ block: true }));
 
-  if (visible && !hasFrontmatter && !state.readOnly) {
-    builder.add(
-      0,
-      0,
-      Decoration.widget({
-        widget: new EmptyFrontmatterWidget(state.field(frontmatterDetailed), reloadVersion),
-        side: -1,
-        block: true,
-      }),
-    );
+    // WW-276: CSS-only placeholder cue on the first empty body line (zero DOM text pollution).
+    if (
+      !state.readOnly &&
+      isFrontmatterBodyEmpty(state, section.to) &&
+      replaceTo < state.doc.length
+    ) {
+      const bodyLine = state.doc.lineAt(Math.min(replaceTo + 1, state.doc.length));
+      if (bodyLine.from >= replaceTo) {
+        builder.add(
+          bodyLine.from,
+          bodyLine.from,
+          Decoration.line({
+            attributes: {
+              class: "cm-frontmatter-empty-body",
+              "data-placeholder": EMPTY_BODY_PLACEHOLDER,
+            },
+          }),
+        );
+      }
+    }
   }
 
   return builder.finish();
@@ -2610,11 +2767,13 @@ export const frontmatterPreviewField = StateField.define<DecorationSet>({
         prevFm.id === nextFm.id &&
         prevFm.from === nextFm.from &&
         prevFm.to === nextFm.to &&
-        !tr.changes.touchesRange(0, prevFm.to)
+        !tr.changes.touchesRange(0, prevFm.to) &&
+        isFrontmatterBodyEmpty(tr.startState, prevFm.to) === isFrontmatterBodyEmpty(tr.state, nextFm.to) &&
+        computeFrontmatterReplaceTo(tr.startState, prevFm.to) === computeFrontmatterReplaceTo(tr.state, nextFm.to)
       ) {
         return deco;
       }
-      if (!prevFm && !nextFm && !tr.changes.touchesRange(0, 0)) {
+      if (!prevFm && !nextFm) {
         return deco;
       }
       return buildFrontmatterDecos(tr.state);
@@ -2623,9 +2782,7 @@ export const frontmatterPreviewField = StateField.define<DecorationSet>({
   },
   provide: (f) => [
     EditorView.decorations.from(f),
-    EditorView.atomicRanges.of((view) =>
-      view.state.facet(frontmatterVisibility) ? Decoration.none : view.state.field(f),
-    ),
+    EditorView.atomicRanges.of((view) => view.state.field(f)),
   ],
 });
 const frontmatterDetailSync = EditorView.updateListener.of((update) => {
@@ -2692,8 +2849,9 @@ export const frontmatterKeymap = Prec.highest(
         if (!fm) return false;
 
         const cursorLine = view.state.doc.lineAt(head);
-        const fmEndLine = view.state.doc.lineAt(fm.to);
-        if (cursorLine.number > fmEndLine.number + 1) return false;
+        const replaceTo = computeFrontmatterReplaceTo(view.state, fm.to);
+        const firstBodyLine = view.state.doc.lineAt(Math.min(replaceTo + 1, view.state.doc.length));
+        if (cursorLine.number > firstBodyLine.number) return false;
 
         const allInputs = view.dom.querySelectorAll<HTMLInputElement>(
           '.cm-frontmatter-preview input[data-frontmatter-field]:not([disabled])',
@@ -2805,8 +2963,26 @@ const frontmatterBodyFocus = EditorView.domEventHandlers({
 });
 
 const frontmatterBodyTheme = EditorView.baseTheme({
-  '.cm-frontmatter-preview ~ .cm-line:last-child': {
+  '.cm-panels.cm-panels-top': {
+    backgroundColor: 'transparent',
+    borderBottom: 'none',
+    color: 'inherit',
+  },
+  '.cm-frontmatter-panel': {
+    backgroundColor: 'transparent',
+  },
+  '.cm-frontmatter-empty-body': {
+    position: 'relative',
     minHeight: '1.5em',
+  },
+  '.cm-frontmatter-empty-body::before': {
+    content: 'attr(data-placeholder)',
+    color: 'hsl(var(--muted-foreground) / 0.65)',
+    pointerEvents: 'none',
+    position: 'absolute',
+    left: '0',
+    top: '0',
+    fontStyle: 'normal',
   },
 });
 
@@ -2814,6 +2990,7 @@ export const frontmatterPreview: Extension = [
   referenceReloadVersion,
   frontmatterDetailed,
   frontmatterSource,
+  frontmatterPanelFacet,
   frontmatterPreviewField,
   frontmatterDetailSync,
   frontmatterKeymap,

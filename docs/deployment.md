@@ -11,7 +11,7 @@ E2E testing on `main` is executed externally against the S3 staging environment,
 | Event | Workflow | Does |
 |---|---|---|
 | PR opened/updated | `pull-request.yml` | verify → S3 preview `<slug>.preview.wod.wiki` + `<slug>.story.wod.wiki` → live preview E2E |
-| PR closed | `pull-request.yml` | delete the S3 preview and invalidate its cache |
+| PR closed | `pull-request.yml` | delete the S3 preview and invalidate its cache (deferred while `qa-testing` is present; runs automatically when `qa-testing` is removed on a closed/merged PR) |
 | Merge/push to `main` | `main.yml` | compute version → verify & upload `packages-dist` → build & upload `playground-dist` → stage Playground & Storybook to S3 |
 | Tag `prod` (or `prod-*` / `prod/*`) | `deploy-prod.yml` → `_publish.yml` | resolve `main.yml` artifacts → publish npm `@bitcobblers/*` + GitHub Pages (`https://wod.wiki`) → create `v<version>` tag/release |
 

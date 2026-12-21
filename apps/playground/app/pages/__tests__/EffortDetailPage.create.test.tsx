@@ -362,6 +362,11 @@ describe('EffortDetailPage — create mode persistence & body prose preservation
     });
 
     const contentEl = editorContainer.querySelector('.cm-content') as HTMLElement;
+    const previewEl = editorContainer.querySelector('.cm-frontmatter-preview') as HTMLElement;
+    expect(contentEl.contains(previewEl)).toBe(false);
+    expect(contentEl.querySelectorAll('.cm-line')).toHaveLength(1);
+    expect(contentEl.querySelector('.cm-frontmatter-empty-body')?.getAttribute('data-placeholder')).toBeTruthy();
+
     const detailView = EditorView.findFromDOM(contentEl)!;
     expect(detailView.state.readOnly).toBe(false);
     expect(detailView.state.doc.toString().endsWith('\n\n')).toBe(true);
@@ -377,6 +382,7 @@ describe('EffortDetailPage — create mode persistence & body prose preservation
       selection: { anchor: insertAt + 'Typed empty-body cues'.length },
     });
     expect(detailView.state.doc.toString()).toContain('---\n\nTyped empty-body cues');
+    expect(contentEl.querySelector('.cm-frontmatter-empty-body')).toBeNull();
   });
 });
 

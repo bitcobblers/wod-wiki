@@ -41,7 +41,12 @@ export async function gotoFeedSurface(
   url: string,
   options?: FeedGotoOptions,
 ): Promise<void> {
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000, ...options });
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000, ...options });
+  if (response && response.status() >= 400) {
+    throw new Error(
+      `gotoFeedSurface(${url}) received HTTP ${response.status()} ${response.statusText()} (${response.url()})`,
+    );
+  }
   await waitForFeedReady(page);
 }
 

@@ -36,6 +36,7 @@ import {
   sameRunNoteId,
   saveLiveRunCheckpoint,
   useActiveRunStore,
+  type HaltedRunMarker,
   type LiveRunCheckpoint,
 } from "@/stores/activeRunStore";
 import {
@@ -178,6 +179,48 @@ function RouterNavigateBridge({ onReady }: { onReady: (nav: (to: string) => void
   return null;
 }
 
+export interface HaltedRunMatchParams {
+  runtimeId?: string | null;
+  noteId?: string | null;
+  haltedRun?: HaltedRunMarker | null;
+  liveCheckpoint?: LiveRunCheckpoint | null;
+  activeRuntime?: unknown;
+}
+
+export function resolveMatchingHaltedRunOrCheckpoint({
+  runtimeId,
+  noteId,
+  haltedRun,
+  liveCheckpoint,
+  activeRuntime,
+}: HaltedRunMatchParams): {
+  activeMarker: HaltedRunMarker | null;
+  activeCheckpoint: LiveRunCheckpoint | null;
+} {
+  const markerMatchesNote = Boolean(haltedRun && sameRunNoteId(noteId, haltedRun.noteId));
+  const markerMatchesRuntime =
+    !runtimeId ||
+    Boolean(haltedRun && (haltedRun.runtimeId === runtimeId || haltedRun.sessionId === runtimeId));
+  const activeMarker = markerMatchesNote && markerMatchesRuntime ? haltedRun ?? null : null;
+
+  const checkpointMatchesRuntime =
+    !runtimeId || Boolean(liveCheckpoint && liveCheckpoint.sessionId === runtimeId);
+  const activeCheckpoint: LiveRunCheckpoint | null =
+    !activeRuntime &&
+    liveCheckpoint &&
+    sameRunNoteId(noteId, liveCheckpoint.noteId) &&
+    checkpointMatchesRuntime
+      ? liveCheckpoint
+      : null;
+
+  return { activeMarker, activeCheckpoint };
+}
+
+export function hasMatchingHaltedRunOrCheckpoint(params: HaltedRunMatchParams): boolean {
+  const { activeMarker, activeCheckpoint } = resolveMatchingHaltedRunOrCheckpoint(params);
+  return Boolean(activeMarker || activeCheckpoint);
+}
+
 export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({
   noteId,
   runtimeId,
@@ -218,23 +261,13 @@ export const HaltedRunNotice: React.FC<HaltedRunNoticeProps> = ({
     });
   }, []);
 
-  const marker = haltedRun ?? getHaltedRun();
-  const markerMatchesNote = Boolean(marker && sameRunNoteId(noteId, marker.noteId));
-  const markerMatchesRuntime =
-    !runtimeId ||
-    Boolean(marker && (marker.runtimeId === runtimeId || marker.sessionId === runtimeId));
-  const activeMarker = markerMatchesNote && markerMatchesRuntime ? marker : null;
-
-  const checkpointCandidate = liveCheckpoint ?? getLiveRunCheckpoint();
-  const checkpointMatchesRuntime =
-    !runtimeId || Boolean(checkpointCandidate && checkpointCandidate.sessionId === runtimeId);
-  const activeCheckpoint: LiveRunCheckpoint | null =
-    !activeRuntime &&
-    checkpointCandidate &&
-    sameRunNoteId(noteId, checkpointCandidate.noteId) &&
-    checkpointMatchesRuntime
-      ? checkpointCandidate
-      : null;
+  const { activeMarker, activeCheckpoint } = resolveMatchingHaltedRunOrCheckpoint({
+    runtimeId,
+    noteId,
+    haltedRun: haltedRun ?? getHaltedRun(),
+    liveCheckpoint: liveCheckpoint ?? getLiveRunCheckpoint(),
+    activeRuntime,
+  });
 
   const handleResumeCheckpoint = useCallback((cp: LiveRunCheckpoint) => {
     launchResumedCheckpointRun(cp, goTo, {

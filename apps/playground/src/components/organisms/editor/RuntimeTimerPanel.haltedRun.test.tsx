@@ -225,7 +225,7 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(link.getAttribute('href')).toBe('/results/sess-note-route-7');
   });
 
-  it('surfaces HaltedRunNotice alongside fallback text when reloading /run/:runtimeId cold', () => {
+  it('surfaces HaltedRunNotice with coherent recovery copy when reloading /run/:runtimeId cold', () => {
     recordHaltedRun({
       sessionId: 'sess-wallclock-9',
       runtimeId: 'sess-wallclock-9',
@@ -246,9 +246,11 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(
       screen.getByRole('link', { name: /partial results/i }).getAttribute('href'),
     ).toBe('/results/sess-wallclock-9');
+    expect(screen.getByText('Workout paused on reload')).toBeDefined();
+    expect(screen.queryByText('Workout session not found')).toBeNull();
     expect(
-      screen.getByText('Runtime not found. Please start the workout from the editor.'),
-    ).toBeDefined();
+      screen.queryByText('Runtime not found. Please start the workout from the editor.'),
+    ).toBeNull();
 
     cleanup();
     // Unrelated /run/invalid-id must NOT surface another session's HaltedRunNotice (WW-202)
@@ -260,6 +262,10 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId('halted-run-notice')).toBeNull();
+    expect(screen.getByText('Workout session not found')).toBeDefined();
+    expect(
+      screen.getByText('Runtime not found. Please start the workout from the editor.'),
+    ).toBeDefined();
   });
 
   it('clears a stale haltedRun marker as soon as a new workout run transitions to live', async () => {

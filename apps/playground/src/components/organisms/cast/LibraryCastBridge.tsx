@@ -46,7 +46,8 @@ export const LibraryCastBridge: React.FC = () => {
     const { theme } = useTheme();
     const navigate = useNavigate();
     const location = useLocation();
-    const { entries, getNotesForNotebook } = useSubscribedCastLibrary();
+    const castConnected = Boolean(castTransport?.connected);
+    const { entries, getNotesForNotebook } = useSubscribedCastLibrary(castConnected);
 
     const [queriesByNotebook, setQueriesByNotebook] = useState<Record<string, CastLibraryQuery>>({});
     const [resolvedTheme, setResolvedTheme] = useState<CastReceiverTheme>(() =>
