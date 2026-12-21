@@ -4,6 +4,7 @@ name: Build Verify
 # run in serge/wod-wiki-qa on Gitea prior to GitHub promotion):
 #   t=0s fan-out:
 #     - static-gates:    lint, typed-lint on changed PR files, package/E2E typechecks, skills/test-ids/e2e-specs/docs/scripts
+#     - ontology-gate:   LinkML 8-layer schema/fixture validation (`ontology/validate.sh`) & ontology portal smoke build
 #     - packages-tests:  headless vitest workspace (packages/*)
 #     - playground-node: pure-Node playground unit tests (zero JSDOM)
 #     - playground-dom:  JSDOM playground host/component tests (2 parallel shards)
@@ -92,6 +93,28 @@ jobs:
           bun scripts/check-e2e-specs.ts
           bun run docs:check
           bun run test:validation-scripts
+
+  ontology-gate:
+    name: Ontology LinkML & portal gate
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up environment (Bun + caches, no browsers)
+        uses: ./.github/actions/setup-env
+        with:
+          browsers: ''
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Validate 8-layer LinkML schemas & fixtures
+        run: bash ontology/validate.sh
+
+      - name: Build & verify 8-layer Ontology Portal
+        run: bun run build:ontology-portal
 
   packages-tests:
     name: Packages unit & integration tests
@@ -219,6 +242,7 @@ jobs:
     if: always()
     needs:
       - static-gates
+      - ontology-gate
       - packages-tests
       - playground-node
       - playground-dom
@@ -232,6 +256,7 @@ jobs:
         id: agg
         env:
           STATIC_RES: ${{ needs.static-gates.result }}
+          ONTOLOGY_RES: ${{ needs.ontology-gate.result }}
           PKG_TESTS_RES: ${{ needs.packages-tests.result }}
           BUILD_RES: ${{ needs.build-packages.result }}
           API_RES: ${{ needs.api-and-types.result }}
@@ -239,7 +264,7 @@ jobs:
           PG_DOM_RES: ${{ needs.playground-dom.result }}
         run: |
           set -euo pipefail
-          if [ "$STATIC_RES" = "success" ] && [ "$PKG_TESTS_RES" = "success" ] && [ "$BUILD_RES" = "success" ] && [ "$API_RES" = "success" ]; then
+          if [ "$STATIC_RES" = "success" ] && [ "$ONTOLOGY_RES" = "success" ] && [ "$PKG_TESTS_RES" = "success" ] && [ "$BUILD_RES" = "success" ] && [ "$API_RES" = "success" ]; then
             echo "packages-status=success" >> "$GITHUB_OUTPUT"
           else
             echo "packages-status=failure" >> "$GITHUB_OUTPUT"
@@ -252,6 +277,7 @@ jobs:
           fi
 
           if [ "$STATIC_RES" != "success" ] || \
+             [ "$ONTOLOGY_RES" != "success" ] || \
              [ "$PKG_TESTS_RES" != "success" ] || \
              [ "$BUILD_RES" != "success" ] || \
              [ "$API_RES" != "success" ] || \

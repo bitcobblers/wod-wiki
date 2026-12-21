@@ -2,10 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import yaml from 'yaml';
 import { InMemoryStorage } from '@bitcobblers/wod-wiki-storage';
+import { VIEW_REGISTRY } from '../../../apps/playground/src/lib/viewRegistry';
 import { cliMain } from '../src/cli/runner';
 import {
   GRAPH_LAYERS,
+  buildGraphIndexFromSources,
   canonicalLayer,
   computeImpact,
   findOrphans,
@@ -298,18 +301,132 @@ describe('7-layer Graph Query + CLI & MCP Adapters', () => {
     expect(stats.byLevel?.patterns).toBe(1);
   });
 
-  it('compiles a live fallback graph from ontology/ sources without a cached index', () => {
-    const repoRoot = path.resolve(import.meta.dirname, '../..');
+  it('compiles a live 8-layer fallback graph from ontology/ sources with zero dangling edges and delivery drivers', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+    const { index, warnings } = buildGraphIndexFromSources(repoRoot);
+    expect(warnings).toEqual([]);
+    expect(index.schemaVersion).toBe('3.0');
+    expect(index.layers).toEqual(GRAPH_LAYERS);
+
+    const nodeIds = new Set(index.nodes.map((n) => n.id));
+    expect(nodeIds.size).toBe(index.nodes.length);
+
+    // Zero dangling edges across the entire compiled 8-layer graph (ADR-0016)
+    const dangling = index.edges.filter((e) => !nodeIds.has(e.source) || !nodeIds.has(e.target));
+    expect(dangling).toEqual([]);
+
+    // All 8 layers populated — including code and delivery
+    for (const layer of GRAPH_LAYERS) {
+      expect(index.stats.byLayer?.[layer]).toBeGreaterThan(0);
+      expect(index.stats.byLevel?.[layer]).toBeGreaterThan(0);
+    }
+    // Wire-format parity for wod-wiki/qa ontology_router.py consumers
+    expect(index.levels).toEqual(GRAPH_LAYERS);
+    expect(index.bridges?.length ?? 0).toBeGreaterThan(10);
+    expect(index.linkContracts?.length ?? 0).toBeGreaterThan(0);
+    expect(index.stats.byLevel?.idea).toBe(index.stats.byLayer?.domain);
+    expect(index.stats.byLevel?.process).toBe(index.stats.byLayer?.workflow);
+    expect(index.stats.byLevel?.test).toBe(index.stats.byLayer?.qa);
+
+    // No view:view:* double prefixing; all 44 VIEW_REGISTRY views present
+    const viewNodes = index.nodes.filter((n) => n.kind === 'view');
+    expect(viewNodes.length).toBeGreaterThanOrEqual(44);
+    expect(viewNodes.some((v) => v.id.startsWith('view:view:'))).toBe(false);
+    expect(nodeIds.has('view:day')).toBe(true);
+
+    // Tree-root serialization containers excluded from domain/architecture nodes
+    expect(nodeIds.has('architecture:ArchitectureData')).toBe(false);
+    expect(nodeIds.has('domain:CoreDataset')).toBe(false);
+
+    // Every qa-seam and domain-enum has at least one edge (no isolated seams/enums)
+    const degree = new Map<string, number>();
+    for (const e of index.edges) {
+      degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
+      degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
+    }
+    for (const n of index.nodes) {
+      if (n.kind === 'qa-seam' || n.kind === 'domain-enum' || n.kind === 'surface' || n.kind === 'adr') {
+        expect(degree.get(n.id) ?? 0, `expected non-zero degree for ${n.id}`).toBeGreaterThan(0);
+      }
+    }
+
+    // Impact on /day/:date returns views, journeys, quality gates, and skills
+    const impact = computeImpact(index, ['/day/:date'], { hops: 4 });
+    expect(impact.seeds.map((s) => s.id)).toEqual(['view:day']);
+    expect(impact.impactedWorkflows.some((w) => w.id === 'workflow:daily-note-authoring')).toBe(true);
+    expect(impact.recommendedTests.tier3.some((t) => t.id === 'qa:journey:JRN-02')).toBe(true);
+    expect(impact.recommendedGates.some((g) => g.id === 'delivery:gate:check-test-ids')).toBe(true);
+    expect(impact.recommendedSkills.some((s) => s.id === 'delivery:skill:wod-wiki-testing')).toBe(true);
+
+    // loadGraphIndex works identically via auto-discovery
     const loaded = loadGraphIndex({ cwd: repoRoot });
     expect(loaded.graph.schemaVersion).toBe('3.0');
     expect(loaded.graph.layers).toEqual(GRAPH_LAYERS);
-    const layersPresent = new Set(loaded.graph.nodes.map((n) => n.level));
-    expect(layersPresent.has('domain')).toBe(true);
-    expect(layersPresent.has('view')).toBe(true);
-    expect(layersPresent.has('workflow')).toBe(true);
-    expect(layersPresent.has('architecture')).toBe(true);
-    const viewNodes = loaded.graph.nodes.filter((n) => n.kind === 'view');
-    expect(viewNodes.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it('enforces 1:1 parity between ontology/data/*.yaml and live code registries (VIEW_REGISTRY, package.json, CI/skills)', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../../..');
+
+    // 1. view_bindings.yaml <-> VIEW_REGISTRY 1:1 parity
+    const viewBindingsDoc = yaml.parse(
+      fs.readFileSync(path.join(repoRoot, 'ontology/data/view_bindings.yaml'), 'utf8'),
+    ) as {
+      views: Array<{
+        id: string;
+        route_key: string;
+        route_pattern: string;
+        area: string;
+        page_kind: string;
+        screen_module: string;
+        test_id_prefixes: string[];
+        web_mcp_tools: string[];
+      }>;
+    };
+    expect(viewBindingsDoc.views.map((v) => v.id)).toEqual(VIEW_REGISTRY.map((v) => v.id));
+    for (const reg of VIEW_REGISTRY) {
+      const bound = viewBindingsDoc.views.find((v) => v.id === reg.id);
+      expect(bound, `missing view_bindings entry for ${reg.id}`).toBeDefined();
+      expect(bound!.route_key).toBe(reg.routeKey);
+      expect(bound!.route_pattern).toBe(reg.routePattern);
+      expect(bound!.area).toBe(reg.area);
+      expect(bound!.page_kind).toBe(reg.pageKind);
+      expect(bound!.screen_module).toBe(reg.screenModule);
+      expect(bound!.test_id_prefixes).toEqual([...reg.testIdPrefixes]);
+      expect(bound!.web_mcp_tools).toEqual([...reg.webMcpTools]);
+    }
+
+    // 2. architecture.yaml covers every workspace package/app directory
+    const archDoc = yaml.parse(
+      fs.readFileSync(path.join(repoRoot, 'ontology/data/architecture.yaml'), 'utf8'),
+    ) as { packages: Array<{ package_dir: string }> };
+    const curatedDirs = new Set(archDoc.packages.map((p) => p.package_dir));
+    for (const root of ['packages', 'apps']) {
+      for (const entry of fs.readdirSync(path.join(repoRoot, root), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        if (!fs.existsSync(path.join(repoRoot, root, entry.name, 'package.json'))) continue;
+        expect(curatedDirs.has(`${root}/${entry.name}`), `missing ${root}/${entry.name} in architecture.yaml`).toBe(true);
+      }
+    }
+
+    // 3. delivery.yaml workflow/skill/script paths exist on disk
+    const deliveryDoc = yaml.parse(
+      fs.readFileSync(path.join(repoRoot, 'ontology/data/delivery.yaml'), 'utf8'),
+    ) as {
+      ci_workflows: Array<{ workflow_file: string }>;
+      agent_skills: Array<{ skill_path: string }>;
+      quality_gates: Array<{ gate_script?: string }>;
+    };
+    for (const wf of deliveryDoc.ci_workflows) {
+      expect(fs.existsSync(path.join(repoRoot, wf.workflow_file)), `missing workflow ${wf.workflow_file}`).toBe(true);
+    }
+    for (const sk of deliveryDoc.agent_skills) {
+      expect(fs.existsSync(path.join(repoRoot, sk.skill_path)), `missing skill ${sk.skill_path}`).toBe(true);
+    }
+    for (const g of deliveryDoc.quality_gates) {
+      if (g.gate_script) {
+        expect(fs.existsSync(path.join(repoRoot, g.gate_script)), `missing gate script ${g.gate_script}`).toBe(true);
+      }
+    }
   });
 
   it(

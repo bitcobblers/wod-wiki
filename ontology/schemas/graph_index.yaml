@@ -1,10 +1,12 @@
 id: https://wod.wiki/ontology/graph_index
 name: graph_index
-title: WOD Wiki — Compiled 7-Layer GraphIndex Wire Schema
-description: 'Wire schema for the compiled 7-layer `graph-index.json` consumed by
-  the `wod graph` CLI and the read-only `wod_graph_query` MCP tool (schemaVersion
-  3.0), plus dataset container classes so the curated YAML files under ontology/data/
-  validate via linkml-validate against the modular sub-schemas.
+title: WOD Wiki — Compiled 8-Layer GraphIndex Wire Schema
+description: 'Wire schema for the compiled GraphIndex JSON (`graph-index.json`)
+  consumed by the `wod graph` CLI and the read-only `wod_graph_query` MCP tool
+  (schemaVersion 3.0; 7-layer ADR-0013 + L8 delivery ADR-0016). Tree-root
+  dataset containers live exclusively in their owning sub-schemas
+  (architecture_code.yaml, workflow.yaml, view.yaml, delivery.yaml) to prevent
+  duplicate class definitions across the unified import graph.
 
   '
 license: MIT
@@ -22,7 +24,7 @@ enums:
       '2.0':
         description: "Legacy 5-level format (idea, process, view, test, code). Read for backward compatibility."
       '3.0':
-        description: "Current 7-layer LinkML spine (patterns, workflow, domain, view, qa, architecture, code)."
+        description: "Current LinkML spine (patterns, workflow, domain, view, qa, architecture, code, delivery)."
 classes:
   LayerDescriptor:
     description: One navigable layer of the compiled graph.
@@ -31,7 +33,7 @@ classes:
         identifier: true
         range: string
         description: Layer slug (patterns, workflow, domain, view, qa, architecture,
-          code).
+          code, delivery).
       kind:
         range: string
         required: true
@@ -40,7 +42,7 @@ classes:
         range: integer
         required: true
         minimum_value: 1
-        maximum_value: 7
+        maximum_value: 8
         description: Canonical layerOrder rank controlling vertical layout.
       accent_token:
         range: string
@@ -212,44 +214,3 @@ classes:
       stats:
         range: GraphStats
         description: Compilation statistics.
-  ArchitectureData:
-    description: Container for ontology/data/architecture.yaml curated instances.
-    tree_root: true
-    attributes:
-      surfaces:
-        range: uriorcurie
-        multivalued: true
-        description: Curated HostSurface entries (inlined records).
-      adapters:
-        range: uriorcurie
-        multivalued: true
-        description: Curated StorageAdapter entries.
-      packages:
-        range: uriorcurie
-        multivalued: true
-        description: Curated WorkspacePackage ownership entries.
-      decisions:
-        range: uriorcurie
-        multivalued: true
-        description: Curated ArchitectureDecision entries.
-  WorkflowData:
-    description: Container for ontology/data/workflows.yaml curated instances.
-    tree_root: true
-    attributes:
-      actors:
-        range: uriorcurie
-        multivalued: true
-        description: Canonical actors across all areas.
-      workflows:
-        range: uriorcurie
-        multivalued: true
-        description: Canonical workflows wired to domain classes, views, surfaces,
-          journeys.
-  ViewData:
-    description: Container for ontology/data/view_bindings.yaml curated instances.
-    tree_root: true
-    attributes:
-      views:
-        range: uriorcurie
-        multivalued: true
-        description: ViewSpec bindings for canonical VIEW_REGISTRY views.

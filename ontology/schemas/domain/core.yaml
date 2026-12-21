@@ -179,6 +179,9 @@ classes:
       status:
         range: SessionStatusEnum
         description: Lifecycle status; legacy rows with absent status read as completed.
+      visibility:
+        range: ResourceVisibilityEnum
+        description: Sharing visibility tier of this Session (private, shared, public; ADR-0015).
       has_event:
         range: uriorcurie
         multivalued: true
@@ -498,6 +501,102 @@ classes:
       relation_kind:
         range: string
         description: Optional opaque relationship tag supplied by downstream applications.
+  ActorContext:
+    class_uri: core:ActorContext
+    description: 'Authenticated runtime identity (actorId, resolved memberOf group
+      Principals, optional delegation subject and claims) evaluated by an AccessPolicy
+      on every read, query, and mutation (ADR-0015).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: mode
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0015"]'
+      glossary_term: Actor Context
+    attributes:
+      actor_id:
+        identifier: true
+        range: string
+        description: Authenticated PrincipalId executing the request or command.
+      member_of:
+        range: string
+        multivalued: true
+        description: Resolved group PrincipalIds this actor belongs to.
+      acting_on_behalf_of:
+        range: string
+        description: Optional delegated subject PrincipalId.
+  AccessPolicy:
+    class_uri: core:AccessPolicy
+    description: 'Pluggable authorization boundary (IAccessPolicy) resolving per-actor
+      ReadAccessScope pushdowns and mutation permissions for ScopedStorage
+      (SingleUserAccessPolicy locally, GrantBasedAccessPolicy for stored grants,
+      or custom downstream policies).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: role
+      implemented_by: '["@bitcobblers/wod-wiki-core", "@bitcobblers/wod-wiki-storage"]'
+      governed_by_adrs: '["0015"]'
+      glossary_term: Access Policy
+    attributes:
+      policy_id:
+        identifier: true
+        range: string
+        description: Policy identifier (single-user, grant-based, or custom).
+  ScopedStorage:
+    class_uri: core:ScopedStorage
+    description: 'IStorage decorator wrapping any storage backend with an ActorContext
+      and AccessPolicy to enforce tenant isolation, SQL domain-projection pushdowns,
+      and write ownership invariants across engine services, WQL, HTTP, and MCP/CLI.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["@bitcobblers/wod-wiki-storage"]'
+      governed_by_adrs: '["0015"]'
+      glossary_term: Scoped Storage
+    attributes:
+      scoped_storage_id:
+        identifier: true
+        range: string
+        description: Durable identifier of the scoped storage boundary instance.
+      enforces_policy:
+        range: uriorcurie
+        description: AccessPolicy evaluated on every storage operation.
+  SessionClockProjection:
+    class_uri: core:SessionClockProjection
+    description: 'Unified live runtime projection of primary, session, and deduplicated
+      secondary clocks, semantic Work/Rest/Final-5s/Paused/Overrun polarity, required-timer
+      lock state, lookahead, and Effort rep targets across Minimal, General, Detail,
+      and Cast views (ADR-0003).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0003"]'
+      glossary_term: Session Clock Projection
+    attributes:
+      projection_id:
+        identifier: true
+        range: string
+        description: Snapshot identifier of the active session clock projection.
+  LiveSessionTelemetry:
+    class_uri: core:LiveSessionTelemetry
+    description: 'Ephemeral in-run snapshot of typed SummaryMetrics and round-over-round
+      Effort split deltas derived from an active SessionRun prior to finalization.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0003", "0008"]'
+      glossary_term: Live Session Telemetry
+    attributes:
+      telemetry_id:
+        identifier: true
+        range: string
+        description: Identifier of the ephemeral in-run telemetry snapshot.
 
   CoreDataset:
     description: Tree-root dataset container for examples and curated data (CoreDataset).

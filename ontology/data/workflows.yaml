@@ -1,102 +1,232 @@
-# Canonical Actors and Workflows across all areas, wired to domain classes
-# (orchestrates_class), canonical views (uses_view), host surfaces
+# Canonical Actors and Workflows across all product areas, wired to domain
+# classes (orchestrates_class), canonical views (uses_view), host surfaces
 # (delivered_on_surface), E2E journeys (verified_by_suite), and governing ADRs.
 actors:
   - actor_id: athlete
     label: Athlete
-    description: "End user authoring daily workout notes, running live workout timers, and reviewing training analytics."
+    description: "End user authoring daily workout notes, scheduling training, running live workout timers, and reviewing analytics."
   - actor_id: curator-coach
     label: Curator / Coach
-    description: "Program author organizing workouts into notebooks, defining scoped movement/equipment overrides, and curating benchmarks."
+    description: "Program author organizing workouts into notebooks, defining scoped movement/equipment overrides, sharing access grants, and curating benchmarks."
   - actor_id: feed-publisher
     label: Feed Publisher
     description: "Publisher compiling public notebooks into portable feeds and static seed corpora for subscribers."
   - actor_id: co-driver-agent
     label: Co-Driver Agent
-    description: "Autonomous WebMCP agent co-driving the app through ui_* and wod_* tools with human/agent parity."
+    description: "Autonomous AI agent co-driving WOD Wiki via Browser WebMCP, HTTP/stdio MCP, or the wod CLI with human/agent parity."
 
 workflows:
+  - workflow_id: cold-boot-and-home-tour
+    workflow_area: journal
+    performed_by:
+      - workflow:actor:athlete
+    enables_workflow:
+      - workflow:daily-note-authoring
+      - workflow:live-workout-run
+    orchestrates_class:
+      - app:Note
+      - app:Seed
+      - app:Configuration
+    uses_view:
+      - view:home
+      - view:playground
+      - view:playgroundRoot
+      - view:aiFirst
+    delivered_on_surface:
+      - arch:surface:playground-spa
+      - arch:surface:feed-sync-worker
+    verified_by_suite:
+      - qa:journey:JRN-00
+      - qa:journey:JRN-01
+    governed_by_decision:
+      - arch:adr:0004
+
   - workflow_id: daily-note-authoring
     workflow_area: journal
     performed_by:
       - workflow:actor:athlete
       - workflow:actor:co-driver-agent
+    enables_workflow:
+      - workflow:workout-scheduling-and-overlay
+      - workflow:live-workout-run
     orchestrates_class:
       - app:Note
       - app:NoteSegment
       - app:Page
       - app:PageNote
+      - lang:ScriptBlock
+      - lang:Statement
     uses_view:
       - view:day
       - view:journal
       - view:note
+      - view:notes
+      - view:playground
     delivered_on_surface:
       - arch:surface:playground-spa
+      - arch:surface:browser-webmcp
+      - arch:surface:wod-cli-mcp
     verified_by_suite:
       - qa:journey:JRN-02
+      - qa:journey:JRN-03
     governed_by_decision:
       - arch:adr:0006
+      - arch:adr:0010
+
+  - workflow_id: workout-scheduling-and-overlay
+    workflow_area: journal
+    performed_by:
+      - workflow:actor:athlete
+      - workflow:actor:curator-coach
+      - workflow:actor:co-driver-agent
+    enables_workflow:
+      - workflow:live-workout-run
+    orchestrates_class:
+      - app:ScheduleItem
+      - app:Note
+      - app:NoteRevision
+      - core:SessionRecord
+    uses_view:
+      - view:journal
+      - view:day
+      - view:plan
+      - view:loadJournal
+      - view:loadJournalDate
+    delivered_on_surface:
+      - arch:surface:playground-spa
+      - arch:surface:hono-api
+      - arch:surface:wod-cli-mcp
+    verified_by_suite:
+      - qa:journey:JRN-03
+      - qa:journey:JRN-05
+    governed_by_decision:
+      - arch:adr:0009
 
   - workflow_id: live-workout-run
     workflow_area: runtime
     performed_by:
       - workflow:actor:athlete
+      - workflow:actor:co-driver-agent
+    enables_workflow:
+      - workflow:analytics-querying
     orchestrates_class:
       - core:SessionRun
       - core:SessionRecord
+      - core:WorkoutEvent
       - core:EventRecord
+      - core:SessionClockProjection
+      - core:LiveSessionTelemetry
       - lang:ScriptRuntime
+      - lang:MetricShakeOutQueue
+      - app:NoteProvenance
     uses_view:
       - view:run
+      - view:tracker
+      - view:sessions
       - view:sessionDetail
+      - view:sessionDate
     delivered_on_surface:
       - arch:surface:playground-spa
       - arch:surface:cast-receiver
+      - arch:surface:browser-webmcp
+      - arch:surface:wod-cli-mcp
     verified_by_suite:
       - qa:journey:RUN-01
       - qa:journey:RUN-02
+      - qa:journey:RUN-03
     governed_by_decision:
+      - arch:adr:0003
       - arch:adr:0008
+      - arch:adr:0009
 
   - workflow_id: catalog-authoring
     workflow_area: properties
     performed_by:
       - workflow:actor:curator-coach
       - workflow:actor:co-driver-agent
+    enables_workflow:
+      - workflow:scoped-property-overrides
     orchestrates_class:
       - lang:Effort
       - lang:Equipment
+      - app:PropertyNote
       - app:Tag
       - app:TagType
+      - app:NoteTag
     uses_view:
       - view:efforts
+      - view:effort
       - view:equipment
+      - view:equipmentSlug
       - view:tags
+      - view:tagCategory
+      - view:tag
+      - view:settingsTags
+    delivered_on_surface:
+      - arch:surface:playground-spa
+      - arch:surface:wod-cli-mcp
+    verified_by_suite:
+      - qa:journey:PRP-01
+      - qa:journey:PRP-02
+      - qa:journey:PRP-03
+      - qa:journey:PRP-05
+    governed_by_decision:
+      - arch:adr:0006
+
+  - workflow_id: scoped-property-overrides
+    workflow_area: properties
+    performed_by:
+      - workflow:actor:curator-coach
+      - workflow:actor:athlete
+    orchestrates_class:
+      - app:ScopedPropertyOverride
+      - app:PropertyNote
+      - app:Notebook
+      - lang:Effort
+      - lang:Equipment
+    uses_view:
+      - view:effort
+      - view:equipmentSlug
+      - view:tag
+      - view:notebook
     delivered_on_surface:
       - arch:surface:playground-spa
     verified_by_suite:
-      - qa:journey:PRP-01
+      - qa:journey:PRP-04
     governed_by_decision:
       - arch:adr:0006
+      - arch:adr:0011
 
   - workflow_id: notebook-curation
     workflow_area: notebooks
     performed_by:
       - workflow:actor:curator-coach
       - workflow:actor:athlete
+    enables_workflow:
+      - workflow:feed-publication
+      - workflow:principal-access-sharing
     orchestrates_class:
       - app:Notebook
+      - app:NotebookLink
+      - app:NoteProvenance
       - app:Page
+      - app:PageNote
       - app:QueryCollectionPage
     uses_view:
       - view:notebooks
       - view:notebook
+      - view:notebookTarget
+      - view:notebookItem
       - view:pages
+      - view:page
     delivered_on_surface:
       - arch:surface:playground-spa
+      - arch:surface:wod-cli-mcp
     verified_by_suite:
       - qa:journey:NBK-01
       - qa:journey:NBK-02
+      - qa:journey:NBK-03
+      - qa:journey:NBK-04
     governed_by_decision:
       - arch:adr:0006
       - arch:adr:0010
@@ -105,21 +235,27 @@ workflows:
     workflow_area: feeds
     performed_by:
       - workflow:actor:feed-publisher
+    enables_workflow:
+      - workflow:feed-subscription-and-lazy-sync
     orchestrates_class:
       - app:Feed
+      - app:Seed
       - app:NoteRevision
       - app:Notebook
     uses_view:
       - view:feeds
       - view:feed
+      - view:notebook
+      - view:settingsSync
     delivered_on_surface:
       - arch:surface:hono-api
       - arch:surface:wod-cli-mcp
     verified_by_suite:
-      - qa:journey:FED-01
+      - qa:journey:FED-03
     governed_by_decision:
       - arch:adr:0001
       - arch:adr:0005
+      - arch:adr:0010
       - arch:adr:0011
 
   - workflow_id: feed-subscription-and-lazy-sync
@@ -129,17 +265,47 @@ workflows:
     orchestrates_class:
       - app:Feed
       - app:NoteRevision
+      - app:Seed
     uses_view:
       - view:subscribe
+      - view:feeds
       - view:feed
+      - view:settingsSync
     delivered_on_surface:
       - arch:surface:feed-sync-worker
       - arch:surface:playground-spa
     verified_by_suite:
+      - qa:journey:FED-01
       - qa:journey:FED-02
     governed_by_decision:
       - arch:adr:0002
       - arch:adr:0011
+
+  - workflow_id: portable-backup-and-intake
+    workflow_area: feeds
+    performed_by:
+      - workflow:actor:athlete
+      - workflow:actor:curator-coach
+    orchestrates_class:
+      - app:Note
+      - app:Notebook
+      - app:ScheduleItem
+      - core:SessionRecord
+      - app:Configuration
+    uses_view:
+      - view:load
+      - view:loadJournal
+      - view:loadJournalDate
+      - view:settingsStorage
+    delivered_on_surface:
+      - arch:surface:playground-spa
+      - arch:surface:wod-cli-mcp
+    verified_by_suite:
+      - qa:journey:FED-04
+      - qa:journey:JRN-05
+    governed_by_decision:
+      - arch:adr:0005
+      - arch:adr:0009
 
   - workflow_id: analytics-querying
     workflow_area: analytics
@@ -148,18 +314,51 @@ workflows:
       - workflow:actor:co-driver-agent
     orchestrates_class:
       - app:WQLQuery
+      - app:EntityScope
       - app:AnalyticsDataPoint
+      - app:BlockIndexRow
       - app:Dashboard
       - app:DashboardWidget
+      - lang:SummaryMetric
     uses_view:
       - view:dashboards
       - view:dashboardView
+      - view:settingsQueries
     delivered_on_surface:
       - arch:surface:playground-spa
+      - arch:surface:hono-api
+      - arch:surface:wod-cli-mcp
     verified_by_suite:
       - qa:journey:ANL-01
+      - qa:journey:ANL-04
+      - qa:journey:ANL-05
+      - qa:journey:ANL-06
     governed_by_decision:
       - arch:adr:0008
+
+  - workflow_id: principal-access-sharing
+    workflow_area: notebooks
+    performed_by:
+      - workflow:actor:curator-coach
+      - workflow:actor:athlete
+      - workflow:actor:co-driver-agent
+    orchestrates_class:
+      - core:Principal
+      - core:AccessGrant
+      - core:ActorContext
+      - core:AccessPolicy
+      - core:ScopedStorage
+      - app:Notebook
+      - core:SessionRecord
+    uses_view:
+      - view:settingsProfile
+      - view:settingsStorage
+      - view:notebook
+    delivered_on_surface:
+      - arch:surface:hono-api
+      - arch:surface:wod-cli-mcp
+    governed_by_decision:
+      - arch:adr:0015
 
   - workflow_id: agent-codriving
     workflow_area: agent
@@ -170,14 +369,35 @@ workflows:
       - app:Note
       - core:SessionRun
       - app:WQLQuery
+      - app:ScheduleItem
     uses_view:
       - view:home
       - view:playground
       - view:note
+      - view:day
+      - view:settingsSystem
     delivered_on_surface:
       - arch:surface:browser-webmcp
       - arch:surface:wod-cli-mcp
+      - arch:surface:hono-api
     verified_by_suite:
       - qa:journey:JRN-06
     governed_by_decision:
       - arch:adr:0012
+      - arch:adr:0015
+
+  - workflow_id: ui-component-verification
+    workflow_area: agent
+    performed_by:
+      - workflow:actor:co-driver-agent
+    orchestrates_class:
+      - view:ViewSpec
+    uses_view:
+      - view:settingsAppearance
+      - view:settingsSoundProfiles
+      - view:settings
+    delivered_on_surface:
+      - arch:surface:storybook-workbench
+    governed_by_decision:
+      - arch:adr:0008
+      - arch:adr:0016

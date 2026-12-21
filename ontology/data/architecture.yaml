@@ -1,166 +1,421 @@
 # Curated architecture instances: the 7 canonical HostSurfaces, 4 StorageAdapters,
-# workspace package ownership, and ADR governance. Consumed by `wod graph` when no
-# cached graph-index.json exists, and validated by ontology/validate.sh against
+# all 8 workspace packages + 3 apps, and all 16 ADRs (0001..0016).
+# Consumed by `wod graph` and validated by ontology/validate.sh against
 # schemas/architecture_code.yaml.
 surfaces:
   - surface_id: playground-spa
     surface_label: "Playground SPA"
-    description: "React SPA host — the primary authoring & runtime surface."
+    description: "React SPA host — primary authoring, scheduling, runtime, and analytics surface."
     consumes_boundary:
-      - arch:boundary:core-dot
-      - arch:boundary:engine-react
-      - arch:boundary:ui-react
+      - code:subpath:@bitcobblers/wod-wiki-core/.
+      - code:subpath:@bitcobblers/wod-wiki-lang/.
+      - code:subpath:@bitcobblers/wod-wiki-wql/.
+      - code:subpath:@bitcobblers/wod-wiki-storage/idb
+      - code:subpath:@bitcobblers/wod-wiki-engine/react
+      - code:subpath:@bitcobblers/wod-wiki-ui/.
+      - code:subpath:@bitcobblers/wod-wiki-workspace/app
     mounts_adapter:
       - arch:adapter:indexeddb
+      - arch:adapter:api
   - surface_id: feed-sync-worker
     surface_label: "Feed Sync Worker"
-    description: "Web Worker running priority-lane feed sync off the main thread."
+    description: "Web Worker running priority-lane feed and seed sync off the main thread."
     consumes_boundary:
-      - arch:boundary:engine-dot
+      - code:subpath:@bitcobblers/wod-wiki-core/.
+      - code:subpath:@bitcobblers/wod-wiki-engine/.
+      - code:subpath:@bitcobblers/wod-wiki-storage/idb
     mounts_adapter:
       - arch:adapter:indexeddb
   - surface_id: cast-receiver
     surface_label: "Cast Receiver"
     description: "Google Cast receiver surface mirroring the live workout wall clock."
     consumes_boundary:
-      - arch:boundary:engine-dot
+      - code:subpath:@bitcobblers/wod-wiki-engine/.
   - surface_id: storybook-workbench
     surface_label: "Storybook Workbench"
-    description: "7-tier Atomic Design component workbench with Tier 2b story tests."
+    description: "Atomic Design component workbench with Tier 2b play() and a11y story tests."
     consumes_boundary:
-      - arch:boundary:ui-react
+      - code:subpath:@bitcobblers/wod-wiki-ui/.
+      - code:subpath:@bitcobblers/wod-wiki-engine/react
+      - code:subpath:@bitcobblers/wod-wiki-storage/.
+    mounts_adapter:
+      - arch:adapter:in-memory
   - surface_id: hono-api
     surface_label: "Hono API Server"
-    description: "Node/Bun HTTP server hosting the shared engine HTTP handler."
+    description: "Node/Bun HTTP server wrapping @bitcobblers/wod-wiki-tools/server with ScopedStorage."
     consumes_boundary:
-      - arch:boundary:engine-server
-      - arch:boundary:core-dot
+      - code:subpath:@bitcobblers/wod-wiki-tools/server
+      - code:subpath:@bitcobblers/wod-wiki-storage/sql
+      - code:subpath:@bitcobblers/wod-wiki-storage/access
+      - code:subpath:@bitcobblers/wod-wiki-wql/.
     mounts_adapter:
       - arch:adapter:sql
-      - arch:adapter:api
   - surface_id: wod-cli-mcp
     surface_label: "wod CLI & stdio MCP"
-    description: "Headless CLI and Model Context Protocol stdio server."
+    description: "Headless CLI (--json), stdio MCP server, and local SQLite/API storage runner."
     consumes_boundary:
-      - arch:boundary:core-dot
-      - arch:boundary:engine-dot
-      - arch:boundary:tools-dot
+      - code:subpath:@bitcobblers/wod-wiki-core/.
+      - code:subpath:@bitcobblers/wod-wiki-engine/.
+      - code:subpath:@bitcobblers/wod-wiki-engine/agent
+      - code:subpath:@bitcobblers/wod-wiki-storage/sql
+      - code:subpath:@bitcobblers/wod-wiki-tools/.
     mounts_adapter:
       - arch:adapter:in-memory
       - arch:adapter:sql
+      - arch:adapter:api
   - surface_id: browser-webmcp
     surface_label: "Browser WebMCP"
-    description: "In-page WebMCP agent surface exposing ui_* and wod_* tools."
+    description: "In-page navigator.modelContext surface exposing ui_*, @ui-sdk/react/agent, and wod_* tools."
     consumes_boundary:
-      - arch:boundary:engine-react
+      - code:subpath:@bitcobblers/wod-wiki-engine/agent
+      - code:subpath:@bitcobblers/wod-wiki-engine/react
 
 adapters:
   - adapter_id: in-memory
     adapter_label: "InMemoryStorage"
-    description: "Volatile in-memory IStorage adapter for tests and CLI runs."
+    description: "Volatile in-memory IStorage adapter for Tier 1/2 tests, Storybook, and headless CLI runs."
     mounts_in_surface:
       - arch:surface:wod-cli-mcp
-    implemented_in_package: arch:package:storage
+      - arch:surface:storybook-workbench
+    implemented_in_package: arch:package:packages/storage
   - adapter_id: sql
     adapter_label: "SqlStorage"
-    description: "SQLite / Turso libSQL persistence adapter for server hosting."
+    description: "SQLite / Turso libSQL / PostgreSQL persistence adapter for wod server and CLI."
     mounts_in_surface:
       - arch:surface:hono-api
-    implemented_in_package: arch:package:storage
+      - arch:surface:wod-cli-mcp
+    implemented_in_package: arch:package:packages/storage
   - adapter_id: indexeddb
     adapter_label: "IndexedDBStorage"
-    description: "Browser IndexedDB persistence adapter for the SPA."
+    description: "Browser IndexedDB persistence adapter for Playground SPA and Feed Sync Worker."
     mounts_in_surface:
       - arch:surface:playground-spa
       - arch:surface:feed-sync-worker
-    implemented_in_package: arch:package:storage
+    implemented_in_package: arch:package:packages/storage
   - adapter_id: api
     adapter_label: "ApiStorage"
-    description: "HTTP-backed IStorage adapter delegating to the Hono API."
+    description: "HTTP client IStorage adapter delegating reads/mutations to the Hono API server."
     mounts_in_surface:
-      - arch:surface:hono-api
-    implemented_in_package: arch:package:storage
+      - arch:surface:playground-spa
+      - arch:surface:wod-cli-mcp
+    implemented_in_package: arch:package:packages/storage
 
 packages:
   - package_name: "@bitcobblers/wod-wiki-core"
     package_dir: packages/core
     owns_domain_class:
+      - core:SessionRun
       - core:SessionRecord
+      - core:WorkoutEvent
       - core:EventRecord
+      - core:SegmentEvent
+      - core:SummaryEvent
+      - core:BlockContentHash
+      - core:FieldCatalogEntry
+      - core:FieldSourceRecord
+      - core:FieldValueRecord
+      - core:CatalogBackfillState
+      - core:Principal
+      - core:AccessGrant
+      - core:ActorContext
+      - core:AccessPolicy
+      - app:Note
       - app:NoteSegment
+      - app:Notebook
+      - app:NotebookLink
+      - app:ScheduleItem
+      - app:NoteProvenance
+      - app:PropertyNote
+      - app:Tag
+      - app:TagType
       - lang:MetricObservation
     verified_at_seam:
-      - qa:suite:storage-conformance
+      - qa:seam:T1a-compute
+      - qa:seam:T1b-storage
+      - qa:seam:T1c-domain
+    governed_by_adr:
+      - arch:adr:0005
+      - arch:adr:0006
+      - arch:adr:0009
+      - arch:adr:0015
   - package_name: "@bitcobblers/wod-wiki-lang"
     package_dir: packages/lang
+    depends_on_package:
+      - arch:package:packages/core
     owns_domain_class:
       - lang:Effort
+      - lang:Equipment
+      - lang:Metric
+      - lang:SummaryMetric
+      - lang:ScriptBlock
       - lang:Statement
-      - lang:DialectEnum
       - lang:RuntimeStack
+      - lang:RuntimeBlock
+      - lang:RuntimeClock
       - lang:RuntimeAction
     verified_at_seam:
-      - qa:suite:fixture-table
+      - qa:seam:T1a-compute
+    governed_by_adr:
+      - arch:adr:0006
+      - arch:adr:0008
   - package_name: "@bitcobblers/wod-wiki-wql"
     package_dir: packages/wql
+    depends_on_package:
+      - arch:package:packages/core
     owns_domain_class:
       - app:WQLQuery
       - app:AnalyticsDataPoint
+      - app:BlockIndexRow
+      - app:EntityScope
       - app:Dashboard
       - app:DashboardWidget
+      - lang:MetricVocabulary
     verified_at_seam:
-      - qa:suite:fixture-table
+      - qa:seam:T1a-compute
+      - qa:seam:T1c-domain
+    governed_by_adr:
+      - arch:adr:0008
+      - arch:adr:0015
   - package_name: "@bitcobblers/wod-wiki-storage"
     package_dir: packages/storage
+    depends_on_package:
+      - arch:package:packages/core
+      - arch:package:packages/lang
+      - arch:package:packages/wql
     owns_domain_class:
+      - core:ScopedStorage
       - arch:StorageAdapter
     verified_at_seam:
-      - qa:suite:storage-conformance
+      - qa:seam:T1b-storage
+    governed_by_adr:
+      - arch:adr:0009
+      - arch:adr:0015
   - package_name: "@bitcobblers/wod-wiki-engine"
     package_dir: packages/engine
+    depends_on_package:
+      - arch:package:packages/core
+      - arch:package:packages/lang
+      - arch:package:packages/storage
+      - arch:package:packages/wql
     owns_domain_class:
       - lang:ScriptRuntime
+      - lang:OutputEmitter
+      - lang:Activity
+      - lang:PrepareJournalSessionRun
       - lang:FinalizeSummaries
       - lang:ProjectEventToFacts
+      - lang:MetricShakeOutQueue
+      - lang:SkippedDependencyDiagnostic
+      - core:SessionClockProjection
+      - core:LiveSessionTelemetry
       - app:NoteRevision
       - app:Feed
+      - app:Seed
+      - app:ScopedPropertyOverride
     verified_at_seam:
-      - qa:suite:domain-scenario
+      - qa:seam:T1c-domain
+    governed_by_adr:
+      - arch:adr:0001
+      - arch:adr:0002
+      - arch:adr:0003
+      - arch:adr:0005
+      - arch:adr:0009
+      - arch:adr:0011
+      - arch:adr:0015
   - package_name: "@bitcobblers/wod-wiki-tools"
     package_dir: packages/tools
+    depends_on_package:
+      - arch:package:packages/core
+      - arch:package:packages/engine
+      - arch:package:packages/lang
+      - arch:package:packages/storage
+      - arch:package:packages/wql
     owns_domain_class:
       - gi:GraphIndex
       - arch:LinkContract
     verified_at_seam:
-      - qa:suite:tier0-contract
+      - qa:seam:T0-contract
+      - qa:seam:T1c-domain
+    governed_by_adr:
+      - arch:adr:0012
+      - arch:adr:0013
+      - arch:adr:0015
+      - arch:adr:0016
   - package_name: "@bitcobblers/wod-wiki-ui"
     package_dir: packages/ui
-    owns_domain_class:
-      - view:ViewSpec
+    depends_on_package:
+      - arch:package:packages/core
+      - arch:package:packages/lang
+      - arch:package:packages/wql
+    verified_at_seam:
+      - qa:seam:T2b-story
+    governed_by_adr:
+      - arch:adr:0003
   - package_name: "@bitcobblers/wod-wiki-workspace"
     package_dir: packages/workspace
+    depends_on_package:
+      - arch:package:packages/core
+      - arch:package:packages/engine
+      - arch:package:packages/storage
+      - arch:package:packages/ui
+      - arch:package:packages/wql
+    verified_at_seam:
+      - qa:seam:T2a-host
+      - qa:seam:T2b-story
+    governed_by_adr:
+      - arch:adr:0015
+  - package_name: "@bitcobblers/wod-wiki-playground"
+    package_dir: apps/playground
+    depends_on_package:
+      - arch:package:packages/core
+      - arch:package:packages/engine
+      - arch:package:packages/lang
+      - arch:package:packages/storage
+      - arch:package:packages/ui
+      - arch:package:packages/wql
     owns_domain_class:
       - view:ViewSpec
+      - app:Page
+      - app:PageNote
+      - app:NoteTag
+      - app:Attachment
+      - app:Collection
+      - app:StaticCollection
+      - app:QueryCollectionPage
+      - app:Configuration
+    verified_at_seam:
+      - qa:seam:T0-contract
+      - qa:seam:T2a-host
+      - qa:seam:T3-journey
+    governed_by_adr:
+      - arch:adr:0004
+      - arch:adr:0006
+      - arch:adr:0010
+      - arch:adr:0012
+  - package_name: "@bitcobblers/wod-wiki-api"
+    package_dir: apps/api
+    depends_on_package:
+      - arch:package:packages/tools
+      - arch:package:packages/storage
+      - arch:package:packages/wql
+    verified_at_seam:
+      - qa:seam:T1b-storage
+      - qa:seam:T3-journey
+    governed_by_adr:
+      - arch:adr:0005
+      - arch:adr:0015
+  - package_name: "@bitcobblers/wod-wiki-storybook"
+    package_dir: apps/storybook
+    depends_on_package:
+      - arch:package:packages/engine
+      - arch:package:packages/lang
+      - arch:package:packages/storage
+      - arch:package:packages/wql
+      - arch:package:packages/ui
+    verified_at_seam:
+      - qa:seam:T2b-story
+    governed_by_adr:
+      - arch:adr:0008
 
 decisions:
   - adr_number: "0001"
     adr_title: "Feed seed data contract (publisher -> engine)"
     adr_status: Accepted
     adr_file: docs/adrs/0001-feed-seed-data-contract.md
+    shapes_domain_class:
+      - app:Feed
+      - app:Seed
+  - adr_number: "0002"
+    adr_title: "Feed lifecycle in the app (consumer side)"
+    adr_status: Accepted
+    adr_file: docs/adrs/0002-feed-lifecycle.md
+    shapes_domain_class:
+      - app:Feed
+      - app:NoteRevision
+  - adr_number: "0003"
+    adr_title: "Timer surface tiers and session clock projection"
+    adr_status: Accepted
+    adr_file: docs/adrs/0003-timer-surface-tiers.md
+    shapes_domain_class:
+      - core:SessionClockProjection
+      - core:LiveSessionTelemetry
+  - adr_number: "0004"
+    adr_title: "Bundle-owned Home route and cold boot"
+    adr_status: Accepted
+    adr_file: docs/adrs/0004-playground-home-cold-boot.md
+    shapes_domain_class:
+      - app:Note
+      - app:Configuration
   - adr_number: "0005"
     adr_title: "Portable data formats, publication visibility, and distributed feed planes"
     adr_status: Accepted
     adr_file: docs/adrs/0005-portable-data-and-distributed-feeds.md
+    shapes_domain_class:
+      - app:Feed
+      - app:Seed
+      - app:NoteProvenance
+      - app:NoteRevision
   - adr_number: "0006"
     adr_title: "Content lifecycle, many-to-many notebook membership, and scoped property overrides"
     adr_status: Accepted
     adr_file: docs/adrs/0006-content-lifecycle-notebook-membership-and-scoped-overrides.md
+    shapes_domain_class:
+      - app:Note
+      - app:Notebook
+      - app:NotebookLink
+      - app:PropertyNote
+      - app:ScopedPropertyOverride
+      - app:Tag
+      - app:TagType
+  - adr_number: "0007"
+    adr_title: "Python/uv ontology validation stack exception"
+    adr_status: "Superseded by 0012"
+    adr_file: docs/adrs/0007-python-uv-ontology-validation.md
+    shapes_domain_class:
+      - gi:GraphIndex
+  - adr_number: "0008"
+    adr_title: "System Meta-Ontology and 4-Kind Sub-Ontology governance"
+    adr_status: "Superseded by 0012"
+    adr_file: docs/adrs/0008-system-meta-ontology-and-slice-kinds.md
+    shapes_domain_class:
+      - core:SessionRecord
+      - core:EventRecord
+      - lang:MetricShakeOutQueue
+      - app:WQLQuery
+  - adr_number: "0009"
+    adr_title: "Many-to-many schedule items, session overlay attribution, and versioned session notes"
+    adr_status: Accepted
+    adr_file: docs/adrs/0009-schedule-items-session-overlay-and-note-versioning.md
+    shapes_domain_class:
+      - app:ScheduleItem
+      - app:NoteRevision
+      - core:SessionRecord
+      - app:NoteProvenance
+  - adr_number: "0010"
+    adr_title: "Unified notebook workspace, note-type visibility consolidation, and three-plane feed publishing"
+    adr_status: Accepted
+    adr_file: docs/adrs/0010-unified-notebook-workspace-and-three-plane-publishing.md
+    shapes_domain_class:
+      - app:Notebook
+      - app:NotebookLink
+      - app:Note
+      - app:NoteSegment
+      - app:NoteRevision
+  - adr_number: "0011"
+    adr_title: "Layered global overrides and per-notebook offline feeds"
+    adr_status: Accepted
+    adr_file: docs/adrs/0011-layered-global-overrides-and-per-notebook-offline-feeds.md
+    shapes_domain_class:
+      - app:ScopedPropertyOverride
+      - app:Feed
+      - app:NoteRevision
   - adr_number: "0012"
     adr_title: "Five-Level TypeScript Graph Schema & Registry-Derived Index"
     adr_status: "Superseded by 0013"
     adr_file: docs/adrs/0012-five-level-typescript-graph-schema.md
     shapes_domain_class:
       - gi:GraphIndex
+      - view:ViewSpec
   - adr_number: "0013"
     adr_title: "Canonical 7-Layer LinkML Ontology"
     adr_status: Accepted
@@ -168,6 +423,14 @@ decisions:
     shapes_domain_class:
       - gi:GraphIndex
       - arch:LinkContract
+  - adr_number: "0014"
+    adr_title: "Markdown Scenario Expectations & QA Verification Alignment"
+    adr_status: Accepted
+    adr_file: docs/adrs/0014-markdown-scenario-expectations-and-qa-verification-alignment.md
+    shapes_domain_class:
+      - qa:Journey
+      - qa:QaScenario
+      - qa:QaExpectation
   - adr_number: "0015"
     adr_title: "Domain-neutral principals, directional access grants, scoped storage, and workspace package extraction"
     adr_status: Accepted
@@ -175,4 +438,17 @@ decisions:
     shapes_domain_class:
       - core:Principal
       - core:AccessGrant
-      - arch:StorageAdapter
+      - core:ActorContext
+      - core:AccessPolicy
+      - core:ScopedStorage
+      - app:EntityScope
+  - adr_number: "0016"
+    adr_title: "Unified 8-Layer Ontology Alignment, Zero-Dangling Graph Compiler & Delivery Control Plane"
+    adr_status: Accepted
+    adr_file: docs/adrs/0016-ontology-code-alignment-and-delivery-layer.md
+    shapes_domain_class:
+      - gi:GraphIndex
+      - delivery:CiWorkflow
+      - delivery:QualityGate
+      - delivery:PromotionGate
+      - delivery:AgentSkill

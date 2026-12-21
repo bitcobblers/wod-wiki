@@ -1,0 +1,576 @@
+# Curated Layer 8 (delivery) instances — Dev, QA & Delivery control plane
+# driving CI verification, contract gates, build artifacts, deployment targets,
+# promotion gates, agent skills, and storage schema migrations (ADR-0016).
+ci_workflows:
+  - workflow_id: verify
+    label: "Build Verify (Reusable)"
+    workflow_file: .github/workflows/_verify.yml
+    triggers:
+      - workflow_call
+  - workflow_id: pull-request
+    label: "Pull Request Verification"
+    workflow_file: .github/workflows/pull-request.yml
+    triggers:
+      - pull_request
+    calls_workflow:
+      - delivery:ci-workflow:verify
+      - delivery:ci-workflow:deploy-playground
+      - delivery:ci-workflow:storybook
+  - workflow_id: main-release
+    label: "Build & Release — Main"
+    workflow_file: .github/workflows/main.yml
+    triggers:
+      - push
+      - workflow_dispatch
+    calls_workflow:
+      - delivery:ci-workflow:verify
+      - delivery:ci-workflow:deploy-playground
+      - delivery:ci-workflow:storybook
+      - delivery:ci-workflow:publish
+  - workflow_id: deploy-playground
+    label: "Build & Deploy Playground -> S3"
+    workflow_file: .github/workflows/_deploy-playground.yml
+    triggers:
+      - workflow_call
+  - workflow_id: deploy-receiver
+    label: "Build & Deploy Cast Receiver"
+    workflow_file: .github/workflows/_deploy-receiver.yml
+    triggers:
+      - workflow_call
+  - workflow_id: storybook
+    label: "Build & Deploy Storybook -> S3"
+    workflow_file: .github/workflows/_storybook.yml
+    triggers:
+      - workflow_call
+  - workflow_id: publish
+    label: "Publish (npm + GitHub Pages)"
+    workflow_file: .github/workflows/_publish.yml
+    triggers:
+      - workflow_call
+  - workflow_id: codeql
+    label: "CodeQL Security Analysis"
+    workflow_file: .github/workflows/codeql.yml
+    triggers:
+      - push
+      - pull_request
+      - schedule
+
+ci_jobs:
+  - job_id: static-gates
+    label: "Static & contract gates"
+    in_workflow: delivery:ci-workflow:verify
+    executes_gate:
+      - delivery:gate:lint
+      - delivery:gate:typecheck-packages
+      - delivery:gate:typecheck-e2e
+      - delivery:gate:check-skills
+      - delivery:gate:check-test-ids
+      - delivery:gate:check-e2e-specs
+      - delivery:gate:docs-check
+      - delivery:gate:validation-scripts
+    runs_seam:
+      - qa:seam:T0-contract
+  - job_id: ontology-gate
+    label: "Ontology LinkML & portal gate"
+    in_workflow: delivery:ci-workflow:verify
+    executes_gate:
+      - delivery:gate:ontology-validate
+    runs_seam:
+      - qa:seam:T0-contract
+    produces_artifact:
+      - delivery:artifact:ontology-portal-bundle
+  - job_id: packages-tests
+    label: "Packages Vitest workspace"
+    in_workflow: delivery:ci-workflow:verify
+    runs_seam:
+      - qa:seam:T1a-compute
+      - qa:seam:T1b-storage
+      - qa:seam:T1c-domain
+      - qa:seam:regression
+  - job_id: playground-node
+    label: "Playground pure-Node unit tests"
+    in_workflow: delivery:ci-workflow:verify
+    runs_seam:
+      - qa:seam:T2a-host
+  - job_id: playground-dom
+    label: "Playground JSDOM host tests (2 shards)"
+    in_workflow: delivery:ci-workflow:verify
+    runs_seam:
+      - qa:seam:T2a-host
+  - job_id: build-packages
+    label: "Build workspace packages & CLI assets"
+    in_workflow: delivery:ci-workflow:verify
+    produces_artifact:
+      - delivery:artifact:packages-dist
+      - delivery:artifact:cli-web-assets
+  - job_id: api-and-types
+    label: "Playground types, agent parity, CLI & API SQLite E2E"
+    in_workflow: delivery:ci-workflow:verify
+    depends_on_job:
+      - delivery:ci-job:build-packages
+    executes_gate:
+      - delivery:gate:check-agent-parity
+      - delivery:gate:check-playground-types
+      - delivery:gate:cli-extension-check
+      - delivery:gate:server-sql-check
+    runs_seam:
+      - qa:seam:T0-contract
+      - qa:seam:T1b-storage
+      - qa:seam:T3-journey
+      - qa:seam:api-hosted
+  - job_id: deploy-playground-s3
+    label: "Build & deploy Playground SPA + Receiver to S3"
+    in_workflow: delivery:ci-workflow:deploy-playground
+    produces_artifact:
+      - delivery:artifact:playground-spa-dist
+      - delivery:artifact:cast-receiver-dist
+    deploys_to:
+      - delivery:target:s3-preview-playground
+  - job_id: deploy-cast-receiver
+    label: "Build & verify Cast Receiver bundle"
+    in_workflow: delivery:ci-workflow:deploy-receiver
+    executes_gate:
+      - delivery:gate:receiver-css-compat
+    runs_seam:
+      - qa:seam:cast-hw
+    produces_artifact:
+      - delivery:artifact:cast-receiver-dist
+    deploys_to:
+      - delivery:target:github-pages-prod
+      - delivery:target:laboratory-cast-tv
+  - job_id: codeql-analyze
+    label: "CodeQL TypeScript/JavaScript static security scan"
+    in_workflow: delivery:ci-workflow:codeql
+    runs_seam:
+      - qa:seam:T0-contract
+  - job_id: deploy-storybook-s3
+    label: "Build & deploy Storybook to S3"
+    in_workflow: delivery:ci-workflow:storybook
+    produces_artifact:
+      - delivery:artifact:storybook-static
+    runs_seam:
+      - qa:seam:T2b-story
+    deploys_to:
+      - delivery:target:s3-storybook
+  - job_id: publish-npm-and-pages
+    label: "Publish @bitcobblers/* to npm & wod.wiki to GitHub Pages"
+    in_workflow: delivery:ci-workflow:publish
+    depends_on_job:
+      - delivery:ci-job:static-gates
+      - delivery:ci-job:packages-tests
+      - delivery:ci-job:playground-node
+      - delivery:ci-job:playground-dom
+      - delivery:ci-job:api-and-types
+    produces_artifact:
+      - delivery:artifact:packages-dist
+      - delivery:artifact:playground-spa-dist
+    deploys_to:
+      - delivery:target:npm-registry
+      - delivery:target:github-pages-prod
+
+quality_gates:
+  - gate_id: lint
+    label: "Workspace ESLint (syntax + PR typed-lint)"
+    gate_command: "bun run lint"
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:packages/core
+      - arch:package:packages/engine
+      - arch:package:apps/playground
+  - gate_id: typecheck-packages
+    label: "Package TypeScript check"
+    gate_command: "bun run typecheck:package"
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:packages/core
+      - arch:package:packages/lang
+      - arch:package:packages/wql
+      - arch:package:packages/storage
+      - arch:package:packages/engine
+      - arch:package:packages/tools
+      - arch:package:packages/ui
+      - arch:package:packages/workspace
+  - gate_id: typecheck-e2e
+    label: "E2E Playwright TypeScript check"
+    gate_command: "bun run typecheck:e2e"
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+      - qa:seam:T3-journey
+  - gate_id: check-skills
+    label: "Packaged AI skills sync drift check"
+    gate_command: "bun run check:skills"
+    gate_script: scripts/sync-skills.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:packages/tools
+      - arch:package:apps/playground
+  - gate_id: check-test-ids
+    label: "TEST_IDS registry crosswalk check"
+    gate_command: "bun run check:test-ids"
+    gate_script: scripts/check-test-ids.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:apps/playground
+  - gate_id: check-e2e-specs
+    label: "ADR-0014 E2E Markdown <-> Playwright scenario parity check"
+    gate_command: "bun scripts/check-e2e-specs.ts"
+    gate_script: scripts/check-e2e-specs.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+      - qa:seam:T3-journey
+  - gate_id: check-agent-parity
+    label: "Tri-surface WebMCP / MCP / CLI agent parity check"
+    gate_command: "bun run check:agent-parity"
+    gate_script: scripts/check-agent-parity.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:packages/engine
+      - arch:package:packages/tools
+      - arch:package:apps/playground
+  - gate_id: check-playground-types
+    label: "Playground TypeScript baseline ratchet"
+    gate_command: "bun run check:playground-types"
+    gate_script: scripts/check-playground-types.mjs
+    blocking_mode: baseline-ratchet
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:apps/playground
+  - gate_id: docs-check
+    label: "Documentation & ADR Markdown link check"
+    gate_command: "bun run docs:check"
+    gate_script: scripts/check-docs-links.cjs
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+  - gate_id: validation-scripts
+    label: "Validation script self-tests & zero-orphan tests check"
+    gate_command: "bun run test:validation-scripts"
+    gate_script: scripts/check-orphan-tests.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+  - gate_id: cli-extension-check
+    label: "Relocated CLI hosting & SQLite persistence check"
+    gate_command: "bun packages/tools/tests/cli-extension-check.ts"
+    gate_script: packages/tools/tests/cli-extension-check.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T1c-domain
+    guards_package:
+      - arch:package:packages/tools
+      - arch:package:apps/api
+  - gate_id: server-sql-check
+    label: "SQLite / API server contract check"
+    gate_command: "bun packages/storage/tests/sql-check.ts && bun run check:server"
+    gate_script: packages/storage/tests/sql-check.ts
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T1b-storage
+    guards_package:
+      - arch:package:packages/storage
+      - arch:package:apps/api
+  - gate_id: ontology-validate
+    label: "LinkML 8-layer ontology generator & positive/negative fixture gate"
+    gate_command: "bash ontology/validate.sh"
+    gate_script: ontology/validate.sh
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:packages/tools
+  - gate_id: receiver-css-compat
+    label: "Cast Receiver Chromecast CSS compatibility check"
+    gate_command: "node scripts/check-receiver-css-compat.cjs"
+    gate_script: scripts/check-receiver-css-compat.cjs
+    blocking_mode: blocking
+    enforces_seam:
+      - qa:seam:T0-contract
+    guards_package:
+      - arch:package:apps/playground
+
+artifacts:
+  - artifact_id: packages-dist
+    label: "@bitcobblers/wod-wiki-* ESM+CJS+DTS workspace packages"
+    artifact_kind: npm-package
+    built_from_package:
+      - arch:package:packages/core
+      - arch:package:packages/lang
+      - arch:package:packages/wql
+      - arch:package:packages/storage
+      - arch:package:packages/engine
+      - arch:package:packages/tools
+      - arch:package:packages/ui
+      - arch:package:packages/workspace
+    deployed_to:
+      - delivery:target:npm-registry
+  - artifact_id: cli-web-assets
+    label: "Bundled CLI Playground/API web assets & skills"
+    artifact_kind: cli-bundle
+    built_from_package:
+      - arch:package:packages/tools
+      - arch:package:apps/playground
+      - arch:package:apps/api
+    deployed_to:
+      - delivery:target:local-wod-server
+      - delivery:target:npm-registry
+  - artifact_id: playground-spa-dist
+    label: "Playground static SPA production bundle"
+    artifact_kind: static-spa
+    built_from_package:
+      - arch:package:apps/playground
+    deployed_to:
+      - delivery:target:github-pages-prod
+      - delivery:target:s3-preview-playground
+  - artifact_id: cast-receiver-dist
+    label: "Google Cast Receiver static bundle"
+    artifact_kind: cast-receiver
+    built_from_package:
+      - arch:package:apps/playground
+      - arch:package:packages/engine
+    deployed_to:
+      - delivery:target:github-pages-prod
+      - delivery:target:laboratory-cast-tv
+  - artifact_id: storybook-static
+    label: "Static Storybook 10 workbench"
+    artifact_kind: storybook-static
+    built_from_package:
+      - arch:package:apps/storybook
+      - arch:package:packages/ui
+    deployed_to:
+      - delivery:target:s3-storybook
+  - artifact_id: seed-corpus-bundle
+    label: "Compiled core seed corpus (apps/*/public/seed/core)"
+    artifact_kind: seed-corpus
+    built_from_package:
+      - arch:package:packages/tools
+      - arch:package:apps/playground
+      - arch:package:apps/storybook
+    deployed_to:
+      - delivery:target:github-pages-prod
+      - delivery:target:s3-storybook
+  - artifact_id: ontology-portal-bundle
+    label: "Compiled graph-index.json, LinkML docs, ER diagrams & Pydantic/TS codegen"
+    artifact_kind: ontology-index
+    built_from_package:
+      - arch:package:packages/tools
+    deployed_to:
+      - delivery:target:ontology-pages-portal
+
+deployment_targets:
+  - target_id: github-pages-prod
+    label: "GitHub Pages Production (wod.wiki)"
+    environment_kind: production
+    base_url: "https://wod.wiki"
+    hosts_surface:
+      - arch:surface:playground-spa
+      - arch:surface:feed-sync-worker
+      - arch:surface:cast-receiver
+      - arch:surface:browser-webmcp
+  - target_id: npm-registry
+    label: "npm Registry (@bitcobblers/*)"
+    environment_kind: production
+    base_url: "https://www.npmjs.com/org/bitcobblers"
+    hosts_surface:
+      - arch:surface:wod-cli-mcp
+  - target_id: s3-preview-playground
+    label: "S3 Preview Playground"
+    environment_kind: preview
+    hosts_surface:
+      - arch:surface:playground-spa
+      - arch:surface:feed-sync-worker
+      - arch:surface:browser-webmcp
+  - target_id: s3-storybook
+    label: "S3 Storybook Workbench (main.story.wod.wiki)"
+    environment_kind: preview
+    base_url: "https://main.story.wod.wiki"
+    hosts_surface:
+      - arch:surface:storybook-workbench
+  - target_id: gitea-qa-staging
+    label: "Gitea QA & Dogfood Staging (serge/wod-wiki-qa)"
+    environment_kind: staging-qa
+    hosts_surface:
+      - arch:surface:playground-spa
+      - arch:surface:hono-api
+      - arch:surface:storybook-workbench
+  - target_id: ontology-pages-portal
+    label: "Ontology Explorer & LinkML Docs Portal (pages.golos.casa)"
+    environment_kind: staging-qa
+    base_url: "https://pages.golos.casa/wod-wiki/ontology/index.html"
+    hosts_surface:
+      - arch:surface:wod-cli-mcp
+  - target_id: local-wod-server
+    label: "Self-Hosted Local `wod server` & CLI"
+    environment_kind: local-dev
+    hosts_surface:
+      - arch:surface:hono-api
+      - arch:surface:wod-cli-mcp
+  - target_id: laboratory-cast-tv
+    label: "Laboratory Chromecast / Google TV Hardware"
+    environment_kind: hardware-device
+    hosts_surface:
+      - arch:surface:cast-receiver
+
+promotion_gates:
+  - promotion_id: pr-to-gitea-qa
+    label: "PR Verification -> Gitea QA Readiness Gate"
+    from_target: delivery:target:s3-preview-playground
+    to_target: delivery:target:gitea-qa-staging
+    requires_gate:
+      - delivery:gate:lint
+      - delivery:gate:typecheck-packages
+      - delivery:gate:check-test-ids
+      - delivery:gate:check-e2e-specs
+      - delivery:gate:check-agent-parity
+      - delivery:gate:check-skills
+      - delivery:gate:docs-check
+      - delivery:gate:ontology-validate
+    requires_seam:
+      - qa:seam:T0-contract
+      - qa:seam:T1a-compute
+      - qa:seam:T1b-storage
+      - qa:seam:T1c-domain
+      - qa:seam:T2a-host
+  - promotion_id: gitea-qa-to-prod
+    label: "Gitea QA Dogfood + WebKit + Storybook -> GitHub Main Production Release"
+    from_target: delivery:target:gitea-qa-staging
+    to_target: delivery:target:github-pages-prod
+    requires_gate:
+      - delivery:gate:check-playground-types
+      - delivery:gate:cli-extension-check
+      - delivery:gate:server-sql-check
+      - delivery:gate:receiver-css-compat
+    requires_seam:
+      - qa:seam:T2b-story
+      - qa:seam:T3-journey
+
+agent_skills:
+  - skill_id: wod-agent-parity
+    label: "WOD Agent Parity (WebMCP / MCP / CLI)"
+    skill_path: skills/wod-agent-parity/SKILL.md
+    triggers_on_layer:
+      - view
+      - workflow
+      - code
+    enforced_by_gate:
+      - delivery:gate:check-agent-parity
+      - delivery:gate:check-skills
+  - skill_id: wod-wiki-testing
+    label: "WOD Wiki Nested Tiers 0-3 Testing"
+    skill_path: skills/wod-wiki-testing/SKILL.md
+    triggers_on_layer:
+      - qa
+      - view
+      - domain
+    enforced_by_gate:
+      - delivery:gate:check-e2e-specs
+      - delivery:gate:check-test-ids
+      - delivery:gate:validation-scripts
+  - skill_id: wod-code-to-ontology
+    label: "Code-to-Ontology Impact & Alignment"
+    skill_path: skills/wod-code-to-ontology/SKILL.md
+    triggers_on_layer:
+      - domain
+      - view
+      - qa
+      - architecture
+      - code
+      - delivery
+    enforced_by_gate:
+      - delivery:gate:ontology-validate
+  - skill_id: wod-ontology-to-code
+    label: "Ontology-to-Code Alignment"
+    skill_path: skills/wod-ontology-to-code/SKILL.md
+    triggers_on_layer:
+      - patterns
+      - workflow
+      - domain
+      - view
+      - qa
+      - architecture
+      - delivery
+    enforced_by_gate:
+      - delivery:gate:ontology-validate
+      - delivery:gate:check-test-ids
+      - delivery:gate:check-agent-parity
+  - skill_id: wod-playwright-recorder
+    label: "Playwright Live Journey Recorder"
+    skill_path: skills/wod-playwright-recorder/SKILL.md
+    triggers_on_layer:
+      - view
+      - qa
+    enforced_by_gate:
+      - delivery:gate:check-e2e-specs
+  - skill_id: wod-cli
+    label: "WOD CLI & MCP Operator"
+    skill_path: skills/wod-cli/SKILL.md
+    triggers_on_layer:
+      - workflow
+      - architecture
+    enforced_by_gate:
+      - delivery:gate:cli-extension-check
+  - skill_id: wod-wql
+    label: "WQL Query Authoring"
+    skill_path: skills/wod-wql/SKILL.md
+    triggers_on_layer:
+      - domain
+      - view
+    enforced_by_gate:
+      - delivery:gate:typecheck-packages
+  - skill_id: wod-extraction
+    label: "Workout Text Extraction to Whiteboard Language"
+    skill_path: skills/wod-extraction/SKILL.md
+    triggers_on_layer:
+      - domain
+    enforced_by_gate:
+      - delivery:gate:check-skills
+
+schema_migrations:
+  - migration_id: db-v17
+    label: "Storage V17 — Reference-counted typed field catalog"
+    db_version: 17
+    migrates_class:
+      - core:FieldCatalogEntry
+      - core:FieldSourceRecord
+      - core:FieldValueRecord
+      - core:CatalogBackfillState
+    verified_by_seam:
+      - qa:seam:T1b-storage
+    governed_by_adr:
+      - arch:adr:0008
+  - migration_id: db-v35
+    label: "Storage V35 — ScheduleItems, NoteRevisions & Session overlay attribution"
+    db_version: 35
+    migrates_class:
+      - app:ScheduleItem
+      - app:NoteRevision
+      - core:SessionRecord
+    verified_by_seam:
+      - qa:seam:T1b-storage
+      - qa:seam:T3-journey
+    governed_by_adr:
+      - arch:adr:0009
+  - migration_id: db-v37
+    label: "Storage V37 — Owner-scoped stores, principal_meta & AccessGrants"
+    db_version: 37
+    migrates_class:
+      - core:Principal
+      - core:AccessGrant
+      - core:ScopedStorage
+      - app:Notebook
+    verified_by_seam:
+      - qa:seam:T1b-storage
+    governed_by_adr:
+      - arch:adr:0015

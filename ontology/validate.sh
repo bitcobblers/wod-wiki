@@ -44,6 +44,8 @@ uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/workflow.yaml" \
   "$ONTOLOGY_DIR/data/workflows.yaml" || fail "data/workflows.yaml"
 uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/view.yaml" \
   "$ONTOLOGY_DIR/data/view_bindings.yaml" || fail "data/view_bindings.yaml"
+uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/delivery.yaml" \
+  "$ONTOLOGY_DIR/data/delivery.yaml" || fail "data/delivery.yaml"
 
 # Valid examples must validate clean against their domain sub-schema.
 uv run --with linkml linkml-validate -s "$ONTOLOGY_DIR/schemas/domain/core.yaml" \
@@ -71,6 +73,7 @@ assert_fails "$ONTOLOGY_DIR/schemas/domain/core.yaml"   "$ONTOLOGY_DIR/examples/
 assert_fails "$ONTOLOGY_DIR/schemas/domain/app_wql.yaml" "$ONTOLOGY_DIR/examples/invalid/broken-notebook.yaml"
 assert_fails "$ONTOLOGY_DIR/schemas/qa.yaml"             "$ONTOLOGY_DIR/examples/invalid/broken-bridge.yaml"
 assert_fails "$ONTOLOGY_DIR/schemas/qa.yaml"             "$ONTOLOGY_DIR/examples/invalid/broken-qa-scenario.yaml"
+assert_fails "$ONTOLOGY_DIR/schemas/delivery.yaml"       "$ONTOLOGY_DIR/examples/invalid/broken-delivery.yaml"
 
 echo
 echo "ontology validation: ALL GREEN"
