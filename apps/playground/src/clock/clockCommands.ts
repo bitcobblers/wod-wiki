@@ -369,7 +369,7 @@ type RawClockKey =
   | { type: 'plus' }
   | { type: 'minus' }
   | { type: 'values' }
-  | { type: 'primary' }
+  | { type: 'primary'; laptopAlias?: boolean }
   | { type: 'playback'; laptopAlias?: boolean }
   | { type: 'backspace' }
   | { type: 'escape' }
@@ -413,7 +413,7 @@ function classifyClockKey(key: string, code: string | undefined, location: numbe
     case 'MediaPlayPause': return { type: 'playback' };
     case 'Escape': return { type: 'escape' };
     // Laptop aliases (WW-286): n = primary command, p = playback toggle.
-    case 'n': case 'N': return { type: 'primary' };
+    case 'n': case 'N': return { type: 'primary', laptopAlias: true };
     case 'p': case 'P': return { type: 'playback', laptopAlias: true };
     case '+': return { type: 'plus' };
     case '-': return { type: 'minus' };
@@ -431,7 +431,7 @@ export type ClockKeyAction =
   | { kind: 'direction'; direction: ClockDirection }
   | { kind: 'digit'; digit: string }
   /** Context primary command: Next live, commit draft during entry, dismiss at review. */
-  | { kind: 'primary'; ambiguous?: boolean }
+  | { kind: 'primary'; ambiguous?: boolean; laptopAlias?: boolean }
   /** Activate the focused control (native click). Navigation-mode main Enter. */
   | { kind: 'select' }
   | { kind: 'playback' }
@@ -486,7 +486,7 @@ export function normalizeClockKey(
       // WW-286 laptop aliases stay inert while value entry owns the keys —
       // commit stays on Enter/Numpad Enter, playback stays on `/`.
       if (context.entryOpen) return { kind: 'none' };
-      return { kind: 'primary' };
+      return raw.laptopAlias ? { kind: 'primary', laptopAlias: true } : { kind: 'primary' };
     case 'playback':
       if (raw.laptopAlias && context.entryOpen) return { kind: 'none' };
       return { kind: 'playback' };
@@ -635,9 +635,19 @@ function handleClockKeyDown(e: KeyboardEvent): void {
         const inClock = !active || active === document.body || (panel !== null && panel.contains(active));
         if (!inClock) break;
       }
-      // Confirmation dialog takes priority over everything behind it.
+      // Confirmation dialog takes priority over everything behind it — but
+      // only real Enter/Numpad Enter (or clicking the button) confirms the
+      // stop (WW-303): the laptop `n`/`N` alias stays a safe no-op here so
+      // an accidental `n` while the dialog is open can never finalize the
+      // run. The alias still drives ready-start/next below.
       if (snapshot.stopRequested) {
-        consumed = handler({ kind: 'stop-confirm' });
+        if (!resolved.laptopAlias) {
+          consumed = handler({ kind: 'stop-confirm' });
+        } else {
+          // Consume without dispatching: the dialog owns the moment and a
+          // silent swallow beats a surprising Next behind it.
+          consumed = true;
+        }
         break;
       }
       if (entry) {

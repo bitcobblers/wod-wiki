@@ -248,6 +248,24 @@ export async function scheduleNoteOnDate(
       } catch {
         existingForDate = (await tx.readonly('schedule_items').getAll()).filter((s) => s.date === dateKey);
       }
+
+      // WW-302 idempotency: re-adding the same note to the same date reuses
+      // the existing item instead of inserting a duplicate `schedule_items`
+      // row (which duplicated SCHEDULED PLANS cards on /day/:date). AM/PM
+      // slots stay distinct per the V35 contract; an explicit `input.id`
+      // always wins (rename/re-point flows), and a same-note item whose slot
+      // matches (both absent = the plain default) is the duplicate case.
+      const requestSlot = input.slot?.trim() ?? '';
+      if (!input.id) {
+        const duplicate = existingForDate.find(
+          (item) =>
+            item.noteId === note.id &&
+            (item.slot?.trim() ?? '') === requestSlot &&
+            (!input.blockId || item.blockId === input.blockId),
+        );
+        if (duplicate) return duplicate;
+      }
+
       const nextPos =
         input.position ??
         (existingForDate.reduce((max, item) => Math.max(max, item.position), -1) + 1);
