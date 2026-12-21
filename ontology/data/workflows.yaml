@@ -178,6 +178,6 @@ workflows:
       - arch:surface:browser-webmcp
       - arch:surface:wod-cli-mcp
     verified_by_suite:
-      - qa:journey:AGT-01
+      - qa:journey:JRN-06
     governed_by_decision:
       - arch:adr:0012
