@@ -22,7 +22,7 @@ If the local SQLite database is not initialized yet:
 wod init --db ./wodwiki.db
 ```
 
-To target a running `wod server` instance instead of a local database file, pass `--server <url>` to any noun-verb command:
+To target a running `wod server` instance instead of a local database file, pass `--server <url>` (and optional `--token <jwt>` or `WOD_AUTH_TOKEN` for authenticated multi-user deployments) to any noun-verb command:
 ```bash
 wod note list --server http://127.0.0.1:3000 --json
 ```
@@ -115,6 +115,24 @@ wod tag upsert kettlebell --type equipment --json
 wod feed list --json
 wod feed status --json
 wod export note <noteId> -o -
+```
+
+### 8. Access Grants & Multi-User Visibility
+```bash
+# List outgoing and incoming AccessGrants
+wod access list --json
+
+# Grant a Principal or Group read/subscribe access to a Notebook
+wod access grant --grantee group:cohort-1 --target-kind notebook --target-id nb:principal-a:program --capabilities note:read,notebook:subscribe --json
+
+# Accept a pending grant
+wod access accept <grantId> --json
+
+# Update Note/Notebook/Session visibility (private | shared | public)
+wod access visibility <noteId> shared --json
+
+# Revoke a grant (Tier 2 — requires --yes <grantId>, exits 4 if omitted)
+wod access revoke <grantId> --yes <grantId> --json
 ```
 
 ---

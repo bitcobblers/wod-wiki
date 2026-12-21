@@ -58,12 +58,34 @@ The versioned, content-addressed publication bundle (`manifest.json`, per-Notebo
 _Avoid_: Static bundle, dump
 
 **Session**:
-A recorded execution of a pinned workout block on a Note, owning its runtime, loading, and parsing EventRecords and carrying its own `public` opt-in controlling whether that Session's telemetry is published when its Note belongs to a public Notebook.
+A recorded execution of a pinned workout block on a Note, owning its runtime, loading, and parsing EventRecords, carrying optional `subjectId` (the Principal whose performance is recorded) and `recordedById` attribution, and carrying its own `visibility` / `public` opt-in controlling whether that Session's telemetry is shared or published when its Note belongs to a shared or public Notebook.
 _Avoid_: Workout result, run row
 
 **Publication Visibility**:
-The effective exposure state derived across all user Notebooks linked to a Note and its Sessions: `Private` when zero linked user Notebooks are public, `Published Note` when one or more linked user Notebooks are public and zero Sessions on the Note are marked public, or `Published Note + Data` when one or more linked user Notebooks are public and one or more Sessions on the Note are marked public.
+The effective exposure state derived across all user Notebooks linked to a Note, its active Access Grants, and its Sessions: `Private` when zero linked Notebooks are shared or public, `Shared` when shared via targeted Access Grants without public Feed exposure, `Published Note` when one or more linked user Notebooks are public and zero Sessions on the Note are marked public, or `Published Note + Data` when one or more linked user Notebooks are public and one or more Sessions on the Note are marked public.
 _Avoid_: Share flag, public toggle
+
+### Multi-User Identity, Access & Scoping
+
+**Principal**:
+An addressable, domain-neutral owner, actor, or sharing target (`user`, `group`, or `service`) identified by `PrincipalId` (`'default'` in local-first single-user mode, `'system'` for bundled core assets, or an opaque principal identifier in multi-user deployments).
+_Avoid_: Hardcoded role, coach/athlete enum in core
+
+**Actor Context**:
+The authenticated runtime identity (`actorId`, resolved `memberOf` group Principals, optional delegation subject and claims) evaluated by an Access Policy on every read, query, and mutation.
+_Avoid_: Ambient global user singleton
+
+**Access Grant**:
+A directional, revocable capability record (`grantorId -> granteeId`) authorizing typed `AccessCapability` operations over a Notebook, Note, or scoped Principal training-data slice (`AccessDataScope`) without leaking private records outside the granted scope.
+_Avoid_: Boolean share flag, hardcoded role ACL
+
+**Access Policy**:
+The pluggable authorization boundary (`IAccessPolicy`) resolving per-actor `ReadAccessScope` pushdowns and mutation permissions for Scoped Storage (`SingleUserAccessPolicy` locally, `GrantBasedAccessPolicy` for stored grants, or custom downstream policies).
+_Avoid_: Scattered ad-hoc route permission checks
+
+**Scoped Storage**:
+The `IStorage` decorator wrapping any storage backend with an Actor Context and Access Policy to enforce tenant isolation, SQL domain-projection pushdowns, and write ownership invariants transparently across engine services, WQL queries, HTTP routes, and MCP/CLI tools.
+_Avoid_: Direct unscoped database access in multi-user mode
 ### Metrics, Summaries & Evaluation
 
 **Metric**:

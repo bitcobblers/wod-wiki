@@ -13,6 +13,7 @@ const workspaceAliases = {
   '@wod-wiki/lang-harness': resolve(import.meta.dirname, 'packages/lang/tests/harness'),
   '@bitcobblers/wod-wiki-core/testing': resolve(import.meta.dirname, 'packages/core/src/testing.ts'),
   '@bitcobblers/wod-wiki-core': resolve(import.meta.dirname, 'packages/core/src'),
+  '@bitcobblers/wod-wiki-storage/access': resolve(import.meta.dirname, 'packages/storage/src/access/index.ts'),
   '@bitcobblers/wod-wiki-storage/sql': resolve(import.meta.dirname, 'packages/storage/src/sql/index.ts'),
   '@bitcobblers/wod-wiki-storage/idb': resolve(import.meta.dirname, 'packages/storage/src/idb/index.ts'),
   '@bitcobblers/wod-wiki-storage': resolve(import.meta.dirname, 'packages/storage/src'),
@@ -23,6 +24,11 @@ const workspaceAliases = {
   '@bitcobblers/wod-wiki-tools/server': resolve(import.meta.dirname, 'packages/tools/src/server/app.ts'),
   '@bitcobblers/wod-wiki-tools': resolve(import.meta.dirname, 'packages/tools/src'),
   '@bitcobblers/wod-wiki-ui': resolve(import.meta.dirname, 'packages/ui/src'),
+  '@bitcobblers/wod-wiki-workspace/stream': resolve(import.meta.dirname, 'packages/workspace/src/stream.tsx'),
+  '@bitcobblers/wod-wiki-workspace/editor': resolve(import.meta.dirname, 'packages/workspace/src/editor.tsx'),
+  '@bitcobblers/wod-wiki-workspace/timer': resolve(import.meta.dirname, 'packages/workspace/src/timer.tsx'),
+  '@bitcobblers/wod-wiki-workspace/analytics': resolve(import.meta.dirname, 'packages/workspace/src/analytics.tsx'),
+  '@bitcobblers/wod-wiki-workspace': resolve(import.meta.dirname, 'packages/workspace/src/index.ts'),
 };
 
 const REGRESSION_EXCLUDE = [...configDefaults.exclude, '**/regression/**', '**/*.regression.test.{ts,tsx}'];
@@ -53,6 +59,7 @@ export default defineConfig({
       sourceProject('engine', 'packages/engine'),
       sourceProject('tools', 'packages/tools', 'forks'),
       'packages/ui',
+      'packages/workspace',
     ],
   },
 });

@@ -14,11 +14,13 @@
  */
 
 import {
+  isScopedNotebookId,
   resolveNoteOwnership,
   toNotebookId,
   type Note,
   type NoteRevision,
   type Page,
+  type PrincipalId,
   type ScheduleItem,
   type ScheduleStatus,
   type Session,
@@ -88,12 +90,17 @@ async function getOrCreatePageForDateInTx(
   tx: IStorageTransaction,
   dateKey: string,
   now: number,
+  ownerId?: PrincipalId,
 ): Promise<Page> {
   let existing: Page[];
   try {
-    existing = await tx.readonly('page').getAllFromIndex('by-date', dateKey);
+    existing = ownerId
+      ? await tx.readonly('page').getAllFromIndex('by-owner-date', [ownerId, dateKey])
+      : await tx.readonly('page').getAllFromIndex('by-date', dateKey);
   } catch {
-    existing = (await tx.readonly('page').getAll()).filter((p) => p.date === dateKey);
+    existing = (await tx.readonly('page').getAll()).filter(
+      (p) => p.date === dateKey && (!ownerId || p.ownerId === ownerId || p.userId === ownerId),
+    );
   }
   if (existing[0]) return existing[0];
   const created: Page = {
@@ -101,6 +108,7 @@ async function getOrCreatePageForDateInTx(
     date: dateKey,
     title: dateKey,
     createdAt: now,
+    ...(ownerId ? { ownerId, userId: ownerId } : {}),
   };
   await tx.readwrite('page').put(created);
   return created;
@@ -194,6 +202,10 @@ export interface ScheduleNoteOnDateInput {
   position?: number;
   status?: ScheduleStatus;
   sourceNotebookId?: string;
+  /** Optional target calendar owner (for delegated scheduling when granted `schedule:write`). */
+  ownerId?: PrincipalId;
+  /** Optional assigning actor (differs from `ownerId` for delegated scheduling). */
+  assignedById?: PrincipalId;
   now?: number;
   remotePayload?: RemoteWorkoutResolution;
   resolveRemoteWorkout?: (noteId: string) => Promise<RemoteWorkoutResolution | undefined>;
@@ -216,6 +228,7 @@ export async function scheduleNoteOnDate(
 
   const pinned = await ensurePinnedExternalWorkout(storage, {
     noteId: input.noteId,
+    ...(input.assignedById ? { actorId: input.assignedById } : {}),
     remotePayload: input.remotePayload,
     resolveRemoteWorkout: input.resolveRemoteWorkout,
     retention: 'schedule-pinned',
@@ -227,7 +240,7 @@ export async function scheduleNoteOnDate(
     'readwrite',
     async (tx) => {
       const note = (await tx.readonly('notes').get(pinned.note.id)) ?? pinned.note;
-      const page = await getOrCreatePageForDateInTx(tx, dateKey, now);
+      const page = await getOrCreatePageForDateInTx(tx, dateKey, now, input.ownerId);
 
       let existingForDate: ScheduleItem[];
       try {
@@ -249,7 +262,7 @@ export async function scheduleNoteOnDate(
         date: dateKey,
         noteId: note.id,
         pageId: page.id,
-        ...(resolvedNb ? { sourceNotebookId: toNotebookId(resolvedNb) } : {}),
+        ...(resolvedNb ? { sourceNotebookId: isScopedNotebookId(resolvedNb) ? resolvedNb : toNotebookId(resolvedNb) } : {}),
         ...(note.title ? { fallbackTitle: note.title } : {}),
         ...(input.blockId ? { blockId: input.blockId } : {}),
         position: nextPos,
@@ -258,6 +271,8 @@ export async function scheduleNoteOnDate(
         ...(input.notes !== undefined && input.notes.trim() ? { notes: input.notes.trim() } : {}),
         createdAt: now,
         updatedAt: now,
+        ...(input.ownerId ? { ownerId: input.ownerId, userId: input.ownerId } : {}),
+        ...(input.assignedById ? { assignedById: input.assignedById } : {}),
       };
 
       await tx.readwrite('schedule_items').put(item);
@@ -561,14 +576,22 @@ export function resolveSessionCivilDate(
 export async function getJournalDayOverlay(
   storage: IStorage,
   rawDate?: string,
+  options?: { subjectId?: PrincipalId },
 ): Promise<JournalDayOverlay> {
   const dateKey = normalizeCivilDate(rawDate);
-  const [pages, daySchedules, allSessions, allNotes] = await Promise.all([
+  const subjectId = options?.subjectId?.trim() || undefined;
+  const [pages, rawDaySchedules, rawSessions, allNotes] = await Promise.all([
     storage.readonly('page').getAll().catch(() => [] as Page[]),
     listScheduleItemsByDateRange(storage, dateKey, dateKey),
     storage.readonly('sessions').getAll().catch(() => [] as Session[]),
     storage.readonly('notes').getAll().catch(() => [] as Note[]),
   ]);
+  const daySchedules = subjectId
+    ? rawDaySchedules.filter((s) => (s.ownerId ?? s.userId) === subjectId)
+    : rawDaySchedules;
+  const allSessions = subjectId
+    ? rawSessions.filter((s) => (s.subjectId ?? s.ownerId ?? s.userId) === subjectId)
+    : rawSessions;
 
   const pageDateById = new Map<string, string>();
   let pageId: string | null = null;

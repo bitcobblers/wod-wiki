@@ -35,13 +35,16 @@ Common filters inside `{...}`:
 - `tags:<slug>` — filter by tag
 - `effort:<slug>` — filter notes/blocks/sessions involving a movement
 - `time:<window>` — relative time window (`7d`, `14d`, `30d`, `90d`, `1y`) or ISO date range
+- `subject:<principalId>` — filter sessions and telemetry facts by subject principal (multi-user scoped storage)
+- `author:<principalId>` — filter notes by owning/authoring principal
+- `owner:shared` — filter resources shared with the active principal via an `AccessGrant`
 
 ### 2. Aggregate Queries (`:<agg>{...} [by {<dim>}]`)
 Roll up recorded workout metrics over time or movement dimensions:
 
 - **Aggregators**: `:sum`, `:count`, `:max`, `:min`, `:avg`
 - **Metric families**: `metric:reps`, `metric:weight`, `metric:distance`, `metric:time`, `metric:rounds`, `metric:volume`
-- **Grouping dimensions (`by {...}`)**: `day`, `week`, `month`, `effort`, `notebook`
+- **Grouping dimensions (`by {...}`)**: `day`, `week`, `month`, `effort`, `notebook`, `subject`
 
 Examples:
 ```wql

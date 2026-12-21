@@ -413,6 +413,9 @@ export function buildQueryServiceStoresFromStorage(
         ...(s.completed !== undefined ? { completed: s.completed } : {}),
         ...(s.sessionDate ? { sessionDate: s.sessionDate } : {}),
         ...(s.scheduleItemId ? { scheduleItemId: s.scheduleItemId } : {}),
+        ...(s.ownerId ? { ownerId: s.ownerId } : {}),
+        ...(s.userId ? { userId: s.userId } : {}),
+        ...(s.subjectId ? { subjectId: s.subjectId } : {}),
       }));
     },
   };

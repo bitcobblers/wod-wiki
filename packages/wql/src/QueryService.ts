@@ -1860,6 +1860,7 @@ function factTagValue(
     case 'metric': return row.metricKey;
     case 'block': return row.blockContentId;
     case 'result': return row.resultId;
+    case 'subject': return row.dimensions?.['subject'];
     case 'tags': return ctx.noteTags.get(row.noteId) ?? [];
     case 'equipment': {
       const explicit = row.dimensions?.['equipment'];
@@ -2429,17 +2430,23 @@ export class QueryService {
         (s.blockContentId !== undefined && blockIds.includes(s.blockContentId))
       );
     };
-    const nonNotebookFactFilters = normalizedFactFilters.filter((f) => f.key !== 'notebook');
+    const nonNotebookFactFilters = normalizedFactFilters.filter((f) => f.key !== 'notebook' && f.key !== 'subject');
     const notebookFactFilters = normalizedFactFilters.filter((f) => f.key === 'notebook');
+    const subjectFactFilters = normalizedFactFilters.filter((f) => f.key === 'subject');
     if (this.sessionStore && planeFilters.length === 0 && nonNotebookFactFilters.length === 0 && blockIds.length === 0) {
       const seen = new Set(runs.map((r) => r.resultId));
       for (const s of allSessions) {
         if (seen.has(s.id)) continue;
         if (!matchesPosSessionUnion(s)) continue;
         if (!matchesSessionScope({ resultId: s.id, noteId: s.noteId, blockContentId: s.blockContentId })) continue;
-        if (notebookFactFilters.length > 0) {
-          const dummyFact = { resultId: s.id, noteId: s.noteId } as AnalyticsDataPoint;
-          if (!matchesFilters(dummyFact, notebookFactFilters, sessionDims)) continue;
+        if (notebookFactFilters.length > 0 || subjectFactFilters.length > 0) {
+          const subjectVal = s.subjectId ?? s.ownerId ?? s.userId;
+          const dummyFact = {
+            resultId: s.id,
+            noteId: s.noteId,
+            ...(subjectVal ? { dimensions: { subject: subjectVal } } : {}),
+          } as AnalyticsDataPoint;
+          if (!matchesFilters(dummyFact, [...notebookFactFilters, ...subjectFactFilters], sessionDims)) continue;
         }
         const ts = s.completedAt ?? s.startedAt ?? s.createdAt ?? 0;
         const effectiveTs = s.sessionDate ? zonedNoon(s.sessionDate, ctx.timeZone) : ts;
@@ -3174,12 +3181,19 @@ export class QueryService {
       }
     }
 
-    // owner: filter (user | feed | default)
+    // owner: filter (user | shared | feed | default) and author: filter (principalId)
     for (const filter of parsed.filters) {
       if (filter.key === 'owner') {
         const wanted = new Set(filter.values.map((v) => v.value));
         notes = notes.filter((n) => {
           const hit = wanted.has(ownerOfNote(n));
+          return filter.negate ? !hit : hit;
+        });
+      } else if (filter.key === 'author') {
+        const wanted = new Set(filter.values.map((v) => v.value.replace(/^@/, '')));
+        notes = notes.filter((n) => {
+          const author = (n.ownerId ?? n.userId ?? '').replace(/^@/, '');
+          const hit = Boolean(author) && wanted.has(author);
           return filter.negate ? !hit : hit;
         });
       }

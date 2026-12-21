@@ -5,6 +5,7 @@
  */
 
 import type {
+  AccessGrant,
   Attachment,
   BlockEffort,
   BlockEquipment,
@@ -18,6 +19,8 @@ import type {
   NotebookLink,
   Page,
   PageNote,
+  PrincipalMetaRecord,
+  ReadAccessScope,
   ScheduleItem,
   ScopedPropertyOverride,
   Session,
@@ -59,6 +62,8 @@ export interface StorageSchema {
   property_overrides: ScopedPropertyOverride;
   meta: unknown;
   memberships: Membership;
+  principal_meta: PrincipalMetaRecord;
+  access_grants: AccessGrant;
 }
 
 export type StoreName = keyof StorageSchema;
@@ -87,7 +92,7 @@ export interface IStorageTransaction {
 }
 
 export interface IStorage {
-  queryDomain?(query: DomainQuery): Promise<DomainQueryResult | undefined>;
+  queryDomain?(query: DomainQuery, accessScope?: ReadAccessScope): Promise<DomainQueryResult | undefined>;
   readonly<K extends StoreName>(store: K): IReadOnlyStore<StoreType<K>>;
   readwrite<K extends StoreName>(store: K): IReadWriteStore<StoreType<K>>;
   transaction<K extends StoreName, R>(

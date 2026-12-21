@@ -9,6 +9,7 @@ import type {
   StoreType,
 } from '../contract';
 import type { DomainQuery, DomainQueryResult } from '../domain';
+import type { ReadAccessScope } from '../entities';
 import { stampUserOwned } from '../membership';
 import { STORE_DEFS, type StoreDef } from '../schema';
 import {
@@ -114,10 +115,10 @@ export class SqlStorage implements IStorage {
     return this.makeView(store, this.db, true);
   }
 
-  async queryDomain(query: DomainQuery): Promise<DomainQueryResult | undefined> {
+  async queryDomain(query: DomainQuery, accessScope?: ReadAccessScope): Promise<DomainQueryResult | undefined> {
     await this.ensureReady();
     try {
-      return await handleDomainQuery(this.db, query);
+      return await handleDomainQuery(this.db, query, accessScope);
     } catch (e) {
       // Same stale-projection fallback as ApiStorage's 409 mapping.
       if (e instanceof StorageError && e.code === 'domain_projection_unavailable') return undefined;

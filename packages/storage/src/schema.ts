@@ -39,7 +39,12 @@ import type { StoreName } from './contract';
 // V36 adds the `by-seed-chunk` index (`seedChunkId`) on `notes` so small seed
 // chunks (such as `canvas`) and per-notebook counts resolve via O(k) index
 // lookups instead of full-corpus scans (WW-036).
-export const DB_VERSION = 36;
+// V37 adds multi-user principal scoping (ADR 0015): `principal_meta` and
+// `access_grants` stores, `by-owner` indexes across all user-owned stores
+// (including revisions and field catalog), `by-subject` / `by-subject-date` /
+// `by-subject-timestamp` on sessions/events, and owner-scoped unique indexes
+// on `page`, `tags`, `tag_types`, and notebook landings (`notes.by-owner-slug`).
+export const DB_VERSION = 37;
 
 /**
  * Typed field metadata — column type per extracted field path, shared with
@@ -106,6 +111,8 @@ export const COLUMN_TYPES: Record<StoreName, Record<string, StorageColumnType>> 
   property_overrides: { updatedAt: 'number' },
   meta: {},
   memberships: { createdAt: 'number' },
+  principal_meta: { updatedAt: 'number' },
+  access_grants: { createdAt: 'number', updatedAt: 'number', expiresAt: 'number', revokedAt: 'number' },
 };
 
 export interface IndexDef {
@@ -131,12 +138,17 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-type', keyPath: ['type'] },
     { name: 'by-seed-chunk', keyPath: ['seedChunkId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
+    { name: 'by-owner-slug', keyPath: ['ownerId', 'slug'], unique: true },
   ] },
   // 2. page
   { name: 'page', keyPath: ['id'], indexes: [
-    { name: 'by-date', keyPath: ['date'], unique: true },
-    { name: 'by-slug', keyPath: ['slug'], unique: true },
+    { name: 'by-date', keyPath: ['date'] },
+    { name: 'by-slug', keyPath: ['slug'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
+    { name: 'by-owner-date', keyPath: ['ownerId', 'date'], unique: true },
+    { name: 'by-owner-slug', keyPath: ['ownerId', 'slug'], unique: true },
   ] },
   // 2b. page_notes (V22)
   { name: 'page_notes', keyPath: ['id'], indexes: [
@@ -144,17 +156,22 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-note', keyPath: ['noteId'] },
     { name: 'by-page-note', keyPath: ['pageId', 'noteId'], unique: true },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 3. tags
   { name: 'tags', keyPath: ['id'], indexes: [
-    { name: 'by-label', keyPath: ['label'], unique: true },
+    { name: 'by-label', keyPath: ['label'] },
     { name: 'by-type', keyPath: ['type'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
+    { name: 'by-owner-label', keyPath: ['ownerId', 'label'], unique: true },
   ] },
   // 3a. tag_types (V23)
   { name: 'tag_types', keyPath: ['id'], indexes: [
-    { name: 'by-name', keyPath: ['name'], unique: true },
+    { name: 'by-name', keyPath: ['name'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
+    { name: 'by-owner-name', keyPath: ['ownerId', 'name'], unique: true },
   ] },
   // 4. note_tags
   { name: 'note_tags', keyPath: ['id'], indexes: [
@@ -162,13 +179,16 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-tag', keyPath: ['tagId'] },
     { name: 'by-note-tag', keyPath: ['noteId', 'tagId'], unique: true },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   { name: 'block_revisions', keyPath: ['noteId', 'blockId', 'version'], indexes: [
     { name: 'by-note', keyPath: ['noteId'] },
     { name: 'by-block', keyPath: ['noteId', 'blockId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   { name: 'note_revisions', keyPath: ['noteId', 'version'], indexes: [
     { name: 'by-note', keyPath: ['noteId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 6. sessions
   { name: 'sessions', keyPath: ['id'], indexes: [
@@ -181,6 +201,9 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-schedule-item', keyPath: ['scheduleItemId'] },
     { name: 'by-origin', keyPath: ['origin'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
+    { name: 'by-subject', keyPath: ['subjectId'] },
+    { name: 'by-subject-date', keyPath: ['subjectId', 'sessionDate'] },
   ] },
   // 8. attachments
   { name: 'attachments', keyPath: ['id'], indexes: [
@@ -189,6 +212,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-page', keyPath: ['pageId'] },
     { name: 'by-result', keyPath: ['resultId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 9. events
   { name: 'events', keyPath: ['id'], indexes: [
@@ -200,26 +224,37 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-grain', keyPath: ['grain'] },
     { name: 'by-metric-date', keyPath: ['metricDateKeys'], multiEntry: true },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
+    { name: 'by-subject', keyPath: ['subjectId'] },
+    { name: 'by-subject-timestamp', keyPath: ['subjectId', 'timestamp'] },
   ] },
   // 10. field catalog
   { name: 'field_catalog', keyPath: ['id'], indexes: [
     { name: 'by-path', keyPath: ['path'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
-  { name: 'field_sources', keyPath: ['id'], indexes: [] },
+  { name: 'field_sources', keyPath: ['id'], indexes: [
+    { name: 'by-owner', keyPath: ['ownerId'] },
+  ] },
   { name: 'field_values', keyPath: ['key'], indexes: [
     { name: 'by-field', keyPath: ['fieldId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
-  { name: 'field_catalog_meta', keyPath: ['id'], indexes: [] },
+  { name: 'field_catalog_meta', keyPath: ['id'], indexes: [
+    { name: 'by-owner', keyPath: ['ownerId'] },
+  ] },
   // 11. efforts
   { name: 'efforts', keyPath: ['slug'], indexes: [
     { name: 'by-discipline', keyPath: ['baseAttributes.discipline'] },
     { name: 'by-source', keyPath: ['registrySource'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 11b. equipment (V31) — canonical equipment definitions, keyed by slug
   { name: 'equipment', keyPath: ['slug'], indexes: [
     { name: 'by-source', keyPath: ['registrySource'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 12. block_index
   { name: 'block_index', keyPath: ['id'], indexes: [
@@ -228,6 +263,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-type', keyPath: ['dataType'] },
     { name: 'by-source', keyPath: ['sourceId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 13. block_efforts
   { name: 'block_efforts', keyPath: ['id'], indexes: [
@@ -235,6 +271,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-effort', keyPath: ['effortSlug'] },
     { name: 'by-block', keyPath: ['blockContentId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 13b. block_equipment (V31) — containment links, mirroring block_efforts
   { name: 'block_equipment', keyPath: ['id'], indexes: [
@@ -242,6 +279,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-equipment', keyPath: ['equipmentSlug'] },
     { name: 'by-block', keyPath: ['blockContentId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 13c. notebook_links (V33) — many-to-many Note & Session <-> Notebook links
   { name: 'notebook_links', keyPath: ['id'], indexes: [
@@ -250,6 +288,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-target', keyPath: ['targetKind', 'targetId'] },
     { name: 'by-notebook-target', keyPath: ['notebookId', 'targetKind', 'targetId'], unique: true },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 13d. property_overrides (V33) — Notebook-scoped Property Note overrides
   { name: 'property_overrides', keyPath: ['id'], indexes: [
@@ -257,6 +296,7 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-kind-slug', keyPath: ['kind', 'slug'] },
     { name: 'by-owner-note', keyPath: ['ownerNoteId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 13e. schedule_items (V35) — M:N scheduling link from calendar dates to Notes
   { name: 'schedule_items', keyPath: ['id'], indexes: [
@@ -265,10 +305,22 @@ export const STORE_DEFS: StoreDef[] = [
     { name: 'by-page', keyPath: ['pageId'] },
     { name: 'by-date-note', keyPath: ['date', 'noteId'] },
     { name: 'by-user', keyPath: ['userId'] },
+    { name: 'by-owner', keyPath: ['ownerId'] },
   ] },
   // 14. meta
   { name: 'meta', keyPath: ['key'], indexes: [] },
   // 15. memberships (V25, system — survives wipe; truth lives in
   // localStorage locally, in the SQL table on the API)
   { name: 'memberships', keyPath: ['id'], indexes: [], system: true },
+  // 16. principal_meta (V37) — per-principal settings/checkpoints
+  { name: 'principal_meta', keyPath: ['ownerId', 'key'], indexes: [
+    { name: 'by-owner', keyPath: ['ownerId'] },
+  ] },
+  // 17. access_grants (V37) — directional capability grants between Principals
+  { name: 'access_grants', keyPath: ['id'], indexes: [
+    { name: 'by-grantor', keyPath: ['grantorId'] },
+    { name: 'by-grantee', keyPath: ['granteeId'] },
+    { name: 'by-target-notebook', keyPath: ['target.notebookId'] },
+    { name: 'by-target-subject', keyPath: ['target.subjectId'] },
+  ] },
 ];

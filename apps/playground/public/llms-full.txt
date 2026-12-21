@@ -83,7 +83,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     "metric",
     "block",
     "result",
-    "tags"
+    "tags",
+    "subject",
+    "author"
   ],
   "virtualDimensions": [
     "day",
@@ -93,7 +95,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
     "round",
     "split",
     "attempt",
-    "notebook"
+    "notebook",
+    "subject"
   ],
   "contentGroupingDimensions": [
     "date",
@@ -180,7 +183,9 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "page",
       "origin",
       "grain",
-      "tags"
+      "tags",
+      "subject",
+      "author"
     ],
     "segment": [
       "domain",
@@ -201,6 +206,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "metric",
       "block",
       "result",
+      "subject",
+      "author",
       "tags"
     ],
     "event": [
@@ -222,6 +229,8 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "metric",
       "block",
       "result",
+      "subject",
+      "author",
       "tags"
     ],
     "notebook": [
@@ -290,12 +299,12 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
 - `const tools = await navigator.modelContext.getTools();` then `await navigator.modelContext.executeTool(tool, { ...input });`
 - The single-envelope shape is also accepted: `await navigator.modelContext.executeTool({ name: 'ui_navigate', arguments: { path: '/journal' } });`
 - Both forms deliver arguments verbatim to the registered handler (`(name, input)` calls resolve the live descriptor from `getTools()`).
-- Live Home (`/`): **40 tools** (29 domain + 11 UI)
-- Full union (all routes): **44 tools** (29 domain + 15 UI)
+- Live Home (`/`): **41 tools** (30 domain + 11 UI)
+- Full union (all routes): **45 tools** (30 domain + 15 UI)
 
 ---
 
-## Portable Domain Tools (29 tools — WebMCP + MCP Server + CLI)
+## Portable Domain Tools (30 tools — WebMCP + MCP Server + CLI)
 
 ### `wod_parse_script` (Tier 0 — script)
 - **Title**: Parse Whiteboard Script
@@ -1461,6 +1470,146 @@ Fence tags: ```time (alias ```wod or ```whiteboard; optional sport suffix e.g. `
       "type": "string"
     }
   },
+  "additionalProperties": false
+}
+```
+
+### `wod_access_manage` (Tier 2 — access)
+- **Title**: Manage Access Grants & Visibility
+- **Description**: List, grant, accept, or revoke directional AccessGrants between Principals, or update Note/Notebook/Session visibility (private, shared, public).
+- **CLI Equivalent**: `wod access <list|grant|accept|revoke|visibility> --json`
+- **Input Schema**:
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "list",
+        "grant",
+        "accept",
+        "revoke",
+        "set-visibility"
+      ]
+    },
+    "grantId": {
+      "description": "Grant ID for accept/revoke actions.",
+      "type": "string"
+    },
+    "grantorId": {
+      "description": "Grantor principal ID (defaults to active actorId or default).",
+      "type": "string"
+    },
+    "granteeId": {
+      "description": "Grantee user or group principal ID for grant/list actions.",
+      "type": "string"
+    },
+    "targetKind": {
+      "type": "string",
+      "enum": [
+        "notebook",
+        "note",
+        "principal-data"
+      ]
+    },
+    "targetId": {
+      "description": "Notebook ID, Note ID, or Subject Principal ID.",
+      "type": "string"
+    },
+    "capabilities": {
+      "description": "Capabilities to grant.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "notebook:read",
+          "notebook:write",
+          "notebook:subscribe",
+          "note:read",
+          "note:write",
+          "note:fork",
+          "session:read",
+          "session:write",
+          "schedule:read",
+          "schedule:write",
+          "analytics:query"
+        ]
+      }
+    },
+    "relationKind": {
+      "description": "Optional opaque downstream relationship tag.",
+      "type": "string"
+    },
+    "expiresAt": {
+      "description": "Optional epoch-ms expiration timestamp.",
+      "type": "number"
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "notebookIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "noteKinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fromDate": {
+          "type": "string"
+        },
+        "toDate": {
+          "type": "string"
+        },
+        "telemetryLevel": {
+          "type": "string",
+          "enum": [
+            "none",
+            "summary",
+            "full"
+          ]
+        },
+        "onlySharedNotebookActivity": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resourceStore": {
+      "description": "Store for set-visibility.",
+      "type": "string",
+      "enum": [
+        "notes",
+        "sessions"
+      ]
+    },
+    "visibility": {
+      "description": "Target visibility for set-visibility.",
+      "type": "string",
+      "enum": [
+        "private",
+        "shared",
+        "public"
+      ]
+    },
+    "activeOnly": {
+      "description": "When listing grants, filter to active grants only.",
+      "type": "boolean"
+    },
+    "confirmId": {
+      "description": "Explicit grantId confirming Tier 2 revoke.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "action"
+  ],
   "additionalProperties": false
 }
 ```

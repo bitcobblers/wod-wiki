@@ -106,6 +106,7 @@ export interface CliParsedArgs {
     | 'catalog'
     | 'tag'
     | 'feed'
+    | 'access'
     | 'mcp'
     | 'graph'
     | 'tools'
@@ -131,6 +132,17 @@ export interface CliParsedArgs {
   validateOnly?: boolean;
   /** Target a running `wod server` HTTP API instead of opening a local DB (`--server <url>`). */
   serverUrl?: string;
+  /** Optional Bearer token forwarded to `--server <url>` (`--token <jwt>`). */
+  token?: string;
+  /** Multi-user AccessGrant CLI flags (`wod access`). */
+  grantor?: string;
+  grantee?: string;
+  targetKind?: string;
+  targetId?: string;
+  capabilities?: string;
+  relation?: string;
+  visibility?: string;
+  resourceStore?: string;
   /** Explicit Note / Block / Notebook / Date / Filter options for agent noun-verb commands. */
   noteId?: string;
   sourceNoteId?: string;
@@ -248,6 +260,15 @@ type CliValueFlagArgs = Pick<
   | 'port'
   | 'dist'
   | 'serverUrl'
+  | 'token'
+  | 'grantor'
+  | 'grantee'
+  | 'targetKind'
+  | 'targetId'
+  | 'capabilities'
+  | 'relation'
+  | 'visibility'
+  | 'resourceStore'
   | 'noteId'
   | 'sourceNoteId'
   | 'scheduleItemId'
@@ -298,6 +319,15 @@ const VALUE_FLAGS: ReadonlyArray<readonly [flag: string, key: keyof CliValueFlag
   ['--port', 'port'],
   ['--dist', 'dist'],
   ['--server', 'serverUrl'],
+  ['--token', 'token'],
+  ['--grantor', 'grantor'],
+  ['--grantee', 'grantee'],
+  ['--target-kind', 'targetKind'],
+  ['--target-id', 'targetId'],
+  ['--capabilities', 'capabilities'],
+  ['--relation', 'relation'],
+  ['--visibility', 'visibility'],
+  ['--resource-store', 'resourceStore'],
   ['--note', 'noteId'],
   ['--source-note', 'sourceNoteId'],
   ['--schedule-item', 'scheduleItemId'],
@@ -577,6 +607,7 @@ export function parseCliArgs(args: string[]): CliParsedArgs {
         arg === 'catalog' ||
         arg === 'tag' ||
         arg === 'feed' ||
+        arg === 'access' ||
         arg === 'mcp' ||
         arg === 'graph' ||
         arg === 'tools' ||
@@ -1620,6 +1651,7 @@ export async function cliMain(
       parsed.subcommand === 'catalog' ||
       parsed.subcommand === 'tag' ||
       parsed.subcommand === 'feed' ||
+      parsed.subcommand === 'access' ||
       parsed.subcommand === 'tools' ||
       parsed.subcommand === 'doctor'
     ) {

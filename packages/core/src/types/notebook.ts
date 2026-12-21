@@ -7,6 +7,12 @@
  */
 import type { FeedId } from './feed';
 import type { NoteRetention, NoteUpstreamStatus } from './storage';
+import {
+  DEFAULT_PRINCIPAL_ID,
+  SYSTEM_PRINCIPAL_ID,
+  type AccessCapability,
+  type PrincipalId,
+} from './access';
 
 /** Predefined default notebook slugs always present in the application. */
 export const DEFAULT_NOTEBOOK_SLUGS = ['journal', 'playground', 'defaults', 'custom', 'guides'] as const;
@@ -37,12 +43,37 @@ export function isHiddenSystemNotebook(slugOrId: string): boolean {
  *  'default' = one of the predefined notebooks. */
 export type NotebookOrigin = 'default' | 'user' | 'feed';
 
-/** Extract the bare slug from a `notebook/{slug}` or `notebook:{slug}` or bare identifier. */
-export function notebookSlugFromId(slugOrId: string): string {
+/** Prefix for owner-qualified multi-user Notebook IDs (`nb:<ownerId>:<slug>`). */
+export const SCOPED_NOTEBOOK_PREFIX = 'nb:';
+
+/** True when `id` is an owner-qualified multi-user Notebook ID (`nb:<ownerId>:<slug>`). */
+export function isScopedNotebookId(id: string): boolean {
+  const trimmed = id.trim();
+  if (!trimmed.startsWith(SCOPED_NOTEBOOK_PREFIX)) return false;
+  const rest = trimmed.slice(SCOPED_NOTEBOOK_PREFIX.length);
+  const sep = rest.lastIndexOf(':');
+  return sep > 0 && sep < rest.length - 1;
+}
+
+/** Parse either `'notebook/<slug>'`, `'notebook:<slug>'`, `'nb:<ownerId>:<slug>'`, or bare slug. */
+export function parseScopedNotebookId(slugOrId: string): { ownerId?: PrincipalId; slug: string } {
   const trimmed = slugOrId.trim();
-  if (trimmed.startsWith('notebook/')) return trimmed.slice('notebook/'.length);
-  if (trimmed.startsWith('notebook:')) return trimmed.slice('notebook:'.length);
-  return trimmed;
+  if (isScopedNotebookId(trimmed)) {
+    const rest = trimmed.slice(SCOPED_NOTEBOOK_PREFIX.length);
+    const sep = rest.lastIndexOf(':');
+    return {
+      ownerId: rest.slice(0, sep),
+      slug: rest.slice(sep + 1),
+    };
+  }
+  if (trimmed.startsWith('notebook/')) return { slug: trimmed.slice('notebook/'.length) };
+  if (trimmed.startsWith('notebook:')) return { slug: trimmed.slice('notebook:'.length) };
+  return { slug: trimmed };
+}
+
+/** Extract the bare slug from `'notebook/{slug}'`, `'notebook:{slug}'`, `'nb:{ownerId}:{slug}'`, or bare identifier. */
+export function notebookSlugFromId(slugOrId: string): string {
+  return parseScopedNotebookId(slugOrId).slug;
 }
 
 /** Normalize any notebook slug or id to the canonical `notebook/{slug}` form. */
@@ -50,22 +81,48 @@ export function toNotebookId(slugOrId: string): NotebookId {
   return `notebook/${notebookSlugFromId(slugOrId)}`;
 }
 
-export type NoteOwnershipKind = 'user' | 'feed' | 'system' | 'feed-archived';
+/** Build an owner-qualified Notebook ID for multi-user principals (`nb:<ownerId>:<slug>`),
+ *  or canonical `'notebook/<slug>'` for default/system single-user principals. */
+export function toScopedNotebookId(slugOrId: string, ownerId?: PrincipalId): string {
+  const parsed = parseScopedNotebookId(slugOrId);
+  const resolvedOwner = ownerId?.trim() || parsed.ownerId;
+  if (
+    !resolvedOwner ||
+    resolvedOwner === DEFAULT_PRINCIPAL_ID ||
+    resolvedOwner === SYSTEM_PRINCIPAL_ID ||
+    isSystemReadOnlyNotebook(parsed.slug)
+  ) {
+    return `notebook/${parsed.slug}`;
+  }
+  return `${SCOPED_NOTEBOOK_PREFIX}${resolvedOwner}:${parsed.slug}`;
+}
+
+export type NoteOwnershipKind = 'user' | 'shared' | 'feed' | 'system' | 'feed-archived';
 
 export interface ResolvedNoteOwnership {
   kind: NoteOwnershipKind;
-  /** Only `'user'` notes are editable in place. */
+  /** True when the actor can edit this note in place (`'user'`, or `'shared'` with `'note:write'`). */
   editable: boolean;
   /** Only `'user'` notes outside non-publishable notebooks can publish. */
   canPublish: boolean;
+  /** True when a `'shared'` note may be forked/cloned by the actor. */
+  canFork?: boolean;
+  ownerId?: PrincipalId;
   feedSourceId?: string;
   sourceNotebookId?: string;
   upstreamStatus?: NoteUpstreamStatus;
 }
 
+export interface NoteOwnershipActorContext {
+  actorId?: PrincipalId;
+  grantedCapabilities?: readonly AccessCapability[];
+}
+
 export interface NoteOwnershipInput {
   id?: string;
   type?: string | null;
+  ownerId?: PrincipalId | null;
+  userId?: string | null;
   seedOrigin?: string | null;
   feedOrigin?: string | null;
   feedSourceId?: string | null;
@@ -205,11 +262,14 @@ export function resolveNoteOwnership(
   note: NoteOwnershipInput,
   notebookOrigin?: NotebookOrigin,
   resolvedNotebookId?: string,
+  actorContext?: NoteOwnershipActorContext,
 ): ResolvedNoteOwnership {
   const feedSourceId =
     note.feedSourceId?.trim() ||
     note.provenance?.feedSourceId?.trim() ||
     undefined;
+  const noteOwnerId = note.ownerId?.trim() || note.userId?.trim() || undefined;
+  const actorId = actorContext?.actorId?.trim() || undefined;
   const localDefaultNb: NotebookId | undefined = isUserLocalJournalOrPlayground(note)
     ? note.type === 'playground'
       ? 'notebook/playground'
@@ -243,12 +303,18 @@ export function resolveNoteOwnership(
     note.type === 'dashboard' &&
     !hasExplicitSystemOrFeedStamp(note, feedSourceId, isRemotePreview) &&
     (targetNb === 'notebook/dashboards' || !targetNb);
+  const isOwnedByOtherPrincipal = Boolean(
+    actorId &&
+      noteOwnerId &&
+      noteOwnerId !== actorId &&
+      noteOwnerId !== SYSTEM_PRINCIPAL_ID,
+  );
 
   let kind: NoteOwnershipKind;
   if (isArchivedExternal) {
     kind = 'feed-archived';
   } else if (isIntrinsicUserDashboard) {
-    kind = 'user';
+    kind = isOwnedByOtherPrincipal ? 'shared' : 'user';
   } else if (isRemotePreview) {
     kind = isSystemNb && (!feedSourceId || feedSourceId === 'core') ? 'system' : 'feed';
   } else if (
@@ -261,11 +327,18 @@ export function resolveNoteOwnership(
     kind = isSystemNb && (!feedSourceId || feedSourceId === 'core') ? 'system' : 'feed';
   } else if (isSystemNb) {
     kind = 'system';
+  } else if (isOwnedByOtherPrincipal) {
+    kind = 'shared';
   } else {
     kind = 'user';
   }
 
-  const editable = kind === 'user';
+  const granted = actorContext?.grantedCapabilities;
+  const editable =
+    kind === 'user' ||
+    (kind === 'shared' && Boolean(granted?.includes('note:write') || granted?.includes('notebook:write')));
+  const canFork =
+    kind === 'shared' ? (granted ? granted.includes('note:fork') : true) : undefined;
 
   let canPublish = false;
   if (kind === 'user') {
@@ -286,6 +359,8 @@ export function resolveNoteOwnership(
     kind,
     editable,
     canPublish,
+    ...(canFork !== undefined ? { canFork } : {}),
+    ...(noteOwnerId ? { ownerId: noteOwnerId } : {}),
     ...(feedSourceId ? { feedSourceId } : {}),
     ...(sourceNotebookId ? { sourceNotebookId } : {}),
     ...(upstreamStatus ? { upstreamStatus } : {}),
@@ -304,7 +379,11 @@ export function isNoteEditable(
   note: NoteOwnershipInput,
   notebookOrigin?: NotebookOrigin,
   resolvedNotebookId?: string,
+  actorContext?: NoteOwnershipActorContext,
 ): boolean {
+  if (actorContext?.actorId) {
+    return resolveNoteOwnership(note, notebookOrigin, resolvedNotebookId, actorContext).editable;
+  }
   const isRemotePreview =
     Boolean(note.id?.startsWith('remote:')) || note.retention === 'indexed';
   if (isRemotePreview) return false;
@@ -467,9 +546,12 @@ export const fromNotebookTag = (tag: string): string | null =>
 export const isNotebookTag = (tag: string): boolean =>
   tag.startsWith(NOTEBOOK_TAG_PREFIX);
 
-/** True when a note row is a Notebook landing page (`notebook/{slug}`). */
+/** True when a note row is a Notebook landing page (`notebook/{slug}` or `nb:{ownerId}:{slug}`). */
 export function isNotebookLanding(note: { id: string; notebookId?: string | null }): boolean {
-  return note.id.startsWith('notebook/') && note.notebookId === note.id;
+  return (
+    (note.id.startsWith('notebook/') || isScopedNotebookId(note.id)) &&
+    note.notebookId === note.id
+  );
 }
 
 /** Built-in notebook slugs whose user-facing metadata (title, description, icon, README) is editable while slug/id remain fixed and non-deletable. */

@@ -379,8 +379,12 @@ export function projectEventToFacts(record: EventRecord, filter?: ProjectEventTo
     // anchor instant's civil date in the execution timezone at query time.
     const temporal = record.metricTemporal?.[0];
     // Partition identity (groupTags metadata) is a queryable dim set —
-    // `{coach:greg}` / `by {coach}` resolve through factTagValue's fallback.
-    const dims = readGroupTags(m.metadata);
+    // `{coach:greg}` / `by {coach}` and `{subject:...}` / `by {subject}` resolve through factTagValue.
+    const baseDims = readGroupTags(m.metadata);
+    const recordSubject = record.subjectId ?? record.ownerId ?? record.userId;
+    const dims = recordSubject
+      ? { ...(baseDims ?? {}), subject: recordSubject }
+      : baseDims;
     return [{
       id: `${record.id}:0`,
       noteId: record.noteId,
@@ -445,6 +449,8 @@ export function projectEventToFacts(record: EventRecord, filter?: ProjectEventTo
   // of its own but names a dimension of every fact the statement emits —
   // queryable as `{coach:greg}` / `by {coach}` after factTagValue's switch.
   const dims: Record<string, string> = {};
+  const recordSubject = record.subjectId ?? record.ownerId ?? record.userId;
+  if (recordSubject) dims.subject = recordSubject;
   for (const m of metrics) {
     // Structural markers are display/compile-time plumbing, not user dims.
     if (m.type === MetricType.Label || m.type === 'label' || m.type === MetricType.Hint || m.type === 'hint') continue;

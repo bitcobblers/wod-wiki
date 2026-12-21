@@ -33,6 +33,7 @@ export {
   exportAgentCapabilitiesManifest,
   readAgentResource,
   renderAgentPrompt,
+  wodAccessManageTool,
   wodCatalogDeleteTool,
   wodCatalogLookupTool,
   wodCatalogUpsertTool,

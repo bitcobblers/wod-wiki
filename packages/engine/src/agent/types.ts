@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { ActorContext, IAccessPolicy } from '@bitcobblers/wod-wiki-core';
 import type { IStorage, StoreName } from '@bitcobblers/wod-wiki-storage';
 import type { FeedTree } from '../feed/tree';
 
@@ -13,6 +14,7 @@ export type AgentDomainName =
   | 'session'
   | 'catalog'
   | 'feed'
+  | 'access'
   | 'system';
 
 export interface AgentToolAnnotations {
@@ -71,6 +73,10 @@ export interface AgentFeedLifecycleAdapter {
 
 export interface AgentDomainContext {
   storage: IStorage;
+  /** Optional authenticated caller identity (multi-user ADR 0015). */
+  actor?: ActorContext;
+  /** Optional pluggable access policy enforced over `storage`. */
+  accessPolicy?: IAccessPolicy;
   /** Base origin for canonical deep links (e.g. https://wod.wiki or http://127.0.0.1:3000). */
   baseUrl?: string;
   /** Optional feed tree for `wod_feed_manage` (`publish` / `status` on server or CLI). */

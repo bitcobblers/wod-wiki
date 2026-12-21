@@ -283,6 +283,9 @@ export interface QueryServiceStores {
       completed?: boolean;
       sessionDate?: string;
       scheduleItemId?: string;
+      ownerId?: string;
+      subjectId?: string;
+      userId?: string;
     }>>;
   };
 }

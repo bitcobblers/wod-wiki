@@ -1,9 +1,11 @@
+import { ALL_ACCESS_CAPABILITIES, type AccessCapability } from '@bitcobblers/wod-wiki-core';
 import { ApiStorage, type IStorage } from '@bitcobblers/wod-wiki-storage';
 import { MemoryFeedTree, type FeedTree } from '@bitcobblers/wod-wiki-engine';
 import {
   AgentConfirmationRequiredError,
   DOMAIN_AGENT_TOOLS,
   exportAgentCapabilitiesManifest,
+  wodAccessManageTool,
   wodCatalogDeleteTool,
   wodCatalogLookupTool,
   wodCatalogUpsertTool,
@@ -57,7 +59,17 @@ async function openStorageSession(env: AgentCliExecutionEnv): Promise<StorageSes
     const trimmed = env.parsed.serverUrl.replace(/\/+$/, '');
     const apiBase = trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
     const baseUrl = trimmed.endsWith('/api') ? trimmed.slice(0, -4) : trimmed;
-    const storage = new ApiStorage(apiBase);
+    const token = env.parsed.token ?? process.env.WOD_AUTH_TOKEN?.trim();
+    const fetchWithAuth: typeof fetch = token
+      ? (((input: RequestInfo | URL, init?: RequestInit) => {
+          const headers = new Headers(init?.headers);
+          if (!headers.has('authorization')) {
+            headers.set('authorization', `Bearer ${token}`);
+          }
+          return globalThis.fetch(input, { ...init, headers });
+        }) as typeof fetch)
+      : globalThis.fetch.bind(globalThis);
+    const storage = new ApiStorage(apiBase, fetchWithAuth);
     return {
       storage,
       feedTree: new MemoryFeedTree(),
@@ -953,6 +965,65 @@ export async function runAgentNounVerbCommand(env: AgentCliExecutionEnv): Promis
           wodFeedManageTool.name,
           out,
           summary,
+        );
+      }
+
+      if (noun === 'access') {
+        const rawAction = verb ?? 'list';
+        const action = rawAction === 'visibility' ? 'set-visibility' : rawAction;
+        if (
+          action !== 'list' &&
+          action !== 'grant' &&
+          action !== 'accept' &&
+          action !== 'revoke' &&
+          action !== 'set-visibility'
+        ) {
+          throw new Error(
+            `Unknown access verb "${rawAction}" (expected: list | grant | accept | revoke | visibility)`,
+          );
+        }
+
+        const capSet = new Set<string>(ALL_ACCESS_CAPABILITIES);
+        const parsedCaps = parsed.capabilities
+          ? parsed.capabilities
+              .split(',')
+              .map((c) => c.trim())
+              .filter(Boolean)
+          : undefined;
+        if (parsedCaps) {
+          for (const cap of parsedCaps) {
+            if (!capSet.has(cap)) {
+              throw new Error(`Unknown access capability "${cap}"`);
+            }
+          }
+        }
+
+        const targetKind = parsed.targetKind as 'notebook' | 'note' | 'principal-data' | undefined;
+        const visibility = (parsed.visibility ?? arg2) as 'private' | 'shared' | 'public' | undefined;
+        const resourceStore = parsed.resourceStore as 'notes' | 'sessions' | undefined;
+        const out = await wodAccessManageTool.execute(
+          {
+            action,
+            ...(action === 'accept' || action === 'revoke' ? { grantId: arg1 ?? parsed.targetId } : {}),
+            ...(parsed.grantor ? { grantorId: parsed.grantor } : {}),
+            ...(parsed.grantee ? { granteeId: parsed.grantee } : {}),
+            ...(targetKind ? { targetKind } : {}),
+            ...(parsed.targetId ?? (action === 'set-visibility' ? arg1 : undefined)
+              ? { targetId: parsed.targetId ?? (action === 'set-visibility' ? arg1 : undefined) }
+              : {}),
+            ...(parsedCaps ? { capabilities: parsedCaps as AccessCapability[] } : {}),
+            ...(parsed.relation ? { relationKind: parsed.relation } : {}),
+            ...(resourceStore ? { resourceStore } : {}),
+            ...(visibility && action === 'set-visibility' ? { visibility } : {}),
+            ...(parsed.yes ? { confirmId: parsed.yes } : {}),
+          },
+          ctx,
+        );
+        return emitSuccess(
+          env,
+          wodAccessManageTool.name,
+          out,
+          `[wod access ${rawAction}] ok`,
         );
       }
 

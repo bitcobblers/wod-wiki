@@ -1536,6 +1536,158 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "name": "wod_access_manage",
+      "title": "Manage Access Grants & Visibility",
+      "description": "List, grant, accept, or revoke directional AccessGrants between Principals, or update Note/Notebook/Session visibility (private, shared, public).",
+      "tier": 2,
+      "domain": "access",
+      "surfaces": [
+        "webmcp",
+        "mcp",
+        "cli"
+      ],
+      "cliEquivalent": "wod access <list|grant|accept|revoke|visibility> --json",
+      "annotations": {
+        "title": "Manage Access Grants & Visibility",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "grant",
+              "accept",
+              "revoke",
+              "set-visibility"
+            ]
+          },
+          "grantId": {
+            "description": "Grant ID for accept/revoke actions.",
+            "type": "string"
+          },
+          "grantorId": {
+            "description": "Grantor principal ID (defaults to active actorId or default).",
+            "type": "string"
+          },
+          "granteeId": {
+            "description": "Grantee user or group principal ID for grant/list actions.",
+            "type": "string"
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "notebook",
+              "note",
+              "principal-data"
+            ]
+          },
+          "targetId": {
+            "description": "Notebook ID, Note ID, or Subject Principal ID.",
+            "type": "string"
+          },
+          "capabilities": {
+            "description": "Capabilities to grant.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "notebook:read",
+                "notebook:write",
+                "notebook:subscribe",
+                "note:read",
+                "note:write",
+                "note:fork",
+                "session:read",
+                "session:write",
+                "schedule:read",
+                "schedule:write",
+                "analytics:query"
+              ]
+            }
+          },
+          "relationKind": {
+            "description": "Optional opaque downstream relationship tag.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "Optional epoch-ms expiration timestamp.",
+            "type": "number"
+          },
+          "scope": {
+            "type": "object",
+            "properties": {
+              "notebookIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "noteKinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fromDate": {
+                "type": "string"
+              },
+              "toDate": {
+                "type": "string"
+              },
+              "telemetryLevel": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "summary",
+                  "full"
+                ]
+              },
+              "onlySharedNotebookActivity": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "resourceStore": {
+            "description": "Store for set-visibility.",
+            "type": "string",
+            "enum": [
+              "notes",
+              "sessions"
+            ]
+          },
+          "visibility": {
+            "description": "Target visibility for set-visibility.",
+            "type": "string",
+            "enum": [
+              "private",
+              "shared",
+              "public"
+            ]
+          },
+          "activeOnly": {
+            "description": "When listing grants, filter to active grants only.",
+            "type": "boolean"
+          },
+          "confirmId": {
+            "description": "Explicit grantId confirming Tier 2 revoke.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "uiTools": [

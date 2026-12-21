@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ActorContext, IAccessPolicy } from '@bitcobblers/wod-wiki-core';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
 import type { FeedTree } from '@bitcobblers/wod-wiki-engine';
 import {
@@ -27,6 +28,8 @@ export interface CreateWodMcpServerOptions {
   feedTree?: FeedTree;
   baseUrl?: string;
   readonly?: boolean;
+  actor?: ActorContext;
+  accessPolicy?: IAccessPolicy;
   onMutated?: () => Promise<void> | void;
 }
 
@@ -54,6 +57,8 @@ export function createWodMcpServer(options: CreateWodMcpServerOptions): McpServe
     storage: options.storage,
     feedTree: options.feedTree,
     baseUrl: options.baseUrl,
+    actor: options.actor,
+    accessPolicy: options.accessPolicy,
     onMutated: options.onMutated,
     // Over MCP HTTP/stdio, explicit confirm="<targetId>" inside tool arguments
     // satisfies Tier 2 confirmation; when omitted, requireAgentConfirmation throws

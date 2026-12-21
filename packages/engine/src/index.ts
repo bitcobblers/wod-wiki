@@ -634,5 +634,6 @@ export * from './notebook/membership';
 export * from './notebook/schedule';
 export * from './notebook/sessionIntake';
 export * from './notebook/propertyInheritance';
+export * from './access/grantService';
 export * from './storage';
 export * from './sample';

@@ -1,8 +1,10 @@
 import type { Note } from './types/storage';
+import type { ResourceVisibility } from './types/access';
 import {
   isHiddenSystemNotebook,
   isNonPublishableNotebook,
   isNotebookLanding,
+  isScopedNotebookId,
   isSystemReadOnlyNotebook,
   notebookSlugFromId,
   resolveNotebookName,
@@ -15,11 +17,13 @@ import {
 
 export type PublicationVisibility =
   | 'Private'
+  | 'Shared'
   | 'Published Note'
   | 'Published Note + Data';
 
 export type PublicationStatusLabel =
   | PublicationVisibility
+  | 'Shared Notebook'
   | 'Subscribed Feed'
   | 'Archived Feed'
   | 'System';
@@ -64,7 +68,7 @@ export function isPublishableNotebookLanding(
   note: Pick<Note, 'id' | 'notebookId' | 'feedOrigin' | 'seedOrigin' | 'retention' | 'upstreamStatus'>,
 ): boolean {
   return (
-    note.id.startsWith('notebook/') &&
+    (note.id.startsWith('notebook/') || isScopedNotebookId(note.id)) &&
     note.notebookId === note.id &&
     !isNonPublishableNotebook(note.id) &&
     resolveNoteOwnership(note).kind === 'user'
@@ -151,6 +155,7 @@ export function derivePublicationStatusLabel(
   ownership?: Pick<ResolvedNoteOwnership, 'kind'>,
 ): PublicationStatusLabel {
   if (!ownership || ownership.kind === 'user') return visibility;
+  if (ownership.kind === 'shared') return 'Shared Notebook';
   if (ownership.kind === 'feed') return 'Subscribed Feed';
   if (ownership.kind === 'feed-archived') return 'Archived Feed';
   return 'System';
@@ -158,6 +163,8 @@ export function derivePublicationStatusLabel(
 
 export function derivePublicationVisibility(input: {
   notebookPublic?: boolean;
+  notebookShared?: boolean;
+  resourceVisibility?: ResourceVisibility;
   publicSessions: number;
   totalSessions: number;
   notebookId?: string;
@@ -170,14 +177,21 @@ export function derivePublicationVisibility(input: {
     input.ownership ??
     (input.note ? resolveNoteOwnership(input.note, undefined, input.notebookId) : undefined);
   const nonOwned = Boolean(ownership && ownership.kind !== 'user');
-  const notebookPublic = nonOwned ? false : input.notebookPublic === true;
+  const notebookPublic = nonOwned
+    ? false
+    : input.notebookPublic === true || input.resourceVisibility === 'public';
+  const notebookShared = nonOwned
+    ? false
+    : input.notebookShared === true || input.resourceVisibility === 'shared';
   const publicSessions = nonOwned ? 0 : Math.max(0, Math.trunc(input.publicSessions));
   const totalSessions = Math.max(publicSessions, Math.trunc(input.totalSessions));
-  const visibility: PublicationVisibility = !notebookPublic
-    ? 'Private'
-    : publicSessions > 0
+  const visibility: PublicationVisibility = notebookPublic
+    ? publicSessions > 0
       ? 'Published Note + Data'
-      : 'Published Note';
+      : 'Published Note'
+    : notebookShared
+      ? 'Shared'
+      : 'Private';
   const displayLabel = derivePublicationStatusLabel(visibility, ownership);
   const canPublish = ownership ? ownership.canPublish : !nonOwned;
 

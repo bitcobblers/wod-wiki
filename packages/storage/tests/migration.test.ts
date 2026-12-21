@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { SqlStorage, libsqlDatabase, type Database } from '../src/sql';
+import { DB_VERSION } from '../src/schema';
 import type { Note } from '../src/entities';
 
 const SCHEMA_TABLE = '_wodwiki_schema';
@@ -211,7 +212,26 @@ describe('SQL additive index migration (v35 → v36, WW-036)', () => {
     expect(await migrated.readonly('notes').countFromIndex('by-seed-chunk', 'notebook.crossfit-girls')).toBe(1);
     expect(await migrated.readonly('notes').get('plain-1')).toMatchObject({ id: 'plain-1', title: note.title });
     const schemaRow = await db.query<{ value: string }>(`SELECT "value" FROM "${SCHEMA_TABLE}" WHERE "key" = 'schema'`);
-    expect(JSON.parse(schemaRow[0]!.value).version).toBe(36);
+    expect(JSON.parse(schemaRow[0]!.value).version).toBe(DB_VERSION);
+    await migrated.close();
+  });
+
+  it('migrates a v36 database forward to v37 adding principal_meta and access_grants while preserving rows', async () => {
+    const db = libsqlDatabase(createClient({ url: ':memory:' }));
+    const initial = new SqlStorage(db);
+    await initial.readwrite('notes').put(note);
+    await db.transaction(async (tx) => {
+      await tx.exec(`DROP TABLE IF EXISTS "principal_meta"`);
+      await tx.exec(`DROP TABLE IF EXISTS "access_grants"`);
+      await tx.exec(`INSERT INTO "${SCHEMA_TABLE}" ("key", "value") VALUES ('schema', '{"version":36}') ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value"`);
+    });
+
+    const migrated = new SqlStorage(db);
+    expect(await migrated.readonly('notes').get(note.id)).toMatchObject({ id: note.id, title: note.title });
+    await migrated.readwrite('principal_meta').put({ ownerId: 'u1', key: 'pref', value: true });
+    expect((await migrated.readonly('principal_meta').get(['u1', 'pref']))?.value).toBe(true);
+    const schemaRow = await db.query<{ value: string }>(`SELECT "value" FROM "${SCHEMA_TABLE}" WHERE "key" = 'schema'`);
+    expect(JSON.parse(schemaRow[0]!.value).version).toBe(DB_VERSION);
     await migrated.close();
   });
 });

@@ -137,6 +137,10 @@ packages:
     package_dir: packages/ui
     owns_domain_class:
       - view:ViewSpec
+  - package_name: "@bitcobblers/wod-wiki-workspace"
+    package_dir: packages/workspace
+    owns_domain_class:
+      - view:ViewSpec
 
 decisions:
   - adr_number: "0001"
@@ -164,3 +168,11 @@ decisions:
     shapes_domain_class:
       - gi:GraphIndex
       - arch:LinkContract
+  - adr_number: "0015"
+    adr_title: "Domain-neutral principals, directional access grants, scoped storage, and workspace package extraction"
+    adr_status: Accepted
+    adr_file: docs/adrs/0015-principals-access-grants-and-scoped-storage.md
+    shapes_domain_class:
+      - core:Principal
+      - core:AccessGrant
+      - arch:StorageAdapter

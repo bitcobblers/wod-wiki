@@ -69,6 +69,8 @@ export interface PublicationPillProps {
 const PILL_STYLES: Record<PublicationVisibility, string> = {
   Private:
     'border-[#D9D7D0] dark:border-zinc-700 bg-[#F7F6F3] dark:bg-zinc-900 text-[#4F4E4A] dark:text-zinc-200 hover:text-[#111111] dark:hover:text-zinc-100',
+  Shared:
+    'border-[#B3DCF6] dark:border-sky-500/40 bg-[#E1F3FE] dark:bg-sky-950/60 text-[#14527A] dark:text-sky-200',
   'Published Note':
     'border-[#BDD8BC] dark:border-emerald-500/40 bg-[#EDF3EC] dark:bg-emerald-950/60 text-[#224F26] dark:text-emerald-200',
   'Published Note + Data':
@@ -233,6 +235,24 @@ export function resolveOwnershipPresentation(
       badgeClassName:
         'border-sky-700/35 bg-sky-500/15 text-sky-900 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-100',
       isEditable: false,
+      isNonOwned: true,
+      isArchived: false,
+    };
+  }
+
+  if (ownership.kind === 'shared') {
+    return {
+      ownership,
+      kind: 'shared',
+      feedLabel,
+      badgeLabel: ownership.editable ? 'Shared · Editable' : 'Shared · Read-only',
+      shortLabel: ownership.editable ? 'Shared · Editable' : 'Shared · Read-only',
+      guidanceCopy: ownership.editable
+        ? 'Shared with you with edit access. Changes apply directly to the shared note.'
+        : 'Shared with you read-only. Start or log a workout directly against this note, or fork it to My Notes to customize.',
+      badgeClassName:
+        'border-sky-700/35 bg-sky-500/15 text-sky-900 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-100',
+      isEditable: ownership.editable,
       isNonOwned: true,
       isArchived: false,
     };

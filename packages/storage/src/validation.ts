@@ -33,6 +33,7 @@ export function validateStorageRow(store: StoreName, value: unknown): void {
     && store !== 'sessions'
     && store !== 'block_index'
     && store !== 'schedule_items'
+    && store !== 'access_grants'
   ) return;
   const row = record(value);
   const positive = (field: string): boolean => typeof row[field] === 'number' && Number.isSafeInteger(row[field]) && row[field] > 0;
@@ -55,6 +56,10 @@ export function validateStorageRow(store: StoreName, value: unknown): void {
       || (row.seedVersion !== undefined && !(typeof row.seedVersion === 'number' && Number.isSafeInteger(row.seedVersion) && row.seedVersion >= 0))
       || (row.tags !== undefined && (!Array.isArray(row.tags) || !row.tags.every(tag => typeof tag === 'string')))
       || (row.public !== undefined && typeof row.public !== 'boolean')
+      || (row.visibility !== undefined && row.visibility !== 'private' && row.visibility !== 'shared' && row.visibility !== 'public')
+      || (row.ownerId !== undefined && typeof row.ownerId !== 'string')
+      || (row.createdById !== undefined && typeof row.createdById !== 'string')
+      || (row.slug !== undefined && typeof row.slug !== 'string')
       || (row.notebookIds !== undefined && (!Array.isArray(row.notebookIds) || !row.notebookIds.every(nb => typeof nb === 'string')))
       || (row.provenance !== undefined && (typeof row.provenance !== 'object' || row.provenance === null || Array.isArray(row.provenance) || typeof (row.provenance as Record<string, unknown>).sourceNoteId !== 'string'))
       || ['type', 'sourceId', 'sourcePath', 'notebookId', 'seedChunkId', 'feedSourceId'].some(field => row[field] !== undefined && typeof row[field] !== 'string')) {
@@ -92,10 +97,21 @@ export function validateStorageRow(store: StoreName, value: unknown): void {
       || !['planned', 'completed', 'skipped', 'moved'].includes(String(row.status))
       || typeof row.createdAt !== 'number' || !Number.isFinite(row.createdAt)
       || typeof row.updatedAt !== 'number' || !Number.isFinite(row.updatedAt)
-      || ['pageId', 'sourceNotebookId', 'fallbackTitle', 'blockId', 'slot', 'notes', 'movedFromDate'].some(
+      || ['pageId', 'sourceNotebookId', 'fallbackTitle', 'blockId', 'slot', 'notes', 'movedFromDate', 'ownerId', 'userId', 'assignedById'].some(
         field => row[field] !== undefined && typeof row[field] !== 'string',
       )) {
       throw new StorageError(400, 'invalid schedule item', 'invalid_schedule_item');
+    }
+  } else if (store === 'access_grants') {
+    const target = row.target as Record<string, unknown> | undefined;
+    if (!required('id') || !required('grantorId') || !required('granteeId')
+      || !Array.isArray(row.capabilities) || row.capabilities.length === 0
+      || !row.capabilities.every(c => typeof c === 'string')
+      || !['pending', 'active', 'revoked', 'expired'].includes(String(row.status))
+      || typeof row.createdAt !== 'number' || !Number.isFinite(row.createdAt)
+      || !target || typeof target !== 'object' || Array.isArray(target)
+      || !['notebook', 'note', 'principal-data'].includes(String(target.kind))) {
+      throw new StorageError(400, 'invalid access grant', 'invalid_access_grant');
     }
   } else if (store === 'sessions') {
     if (!required('noteId') || !required('blockId') || !positive('blockVersion')
@@ -103,6 +119,8 @@ export function validateStorageRow(store: StoreName, value: unknown): void {
       || (row.sessionDate !== undefined && typeof row.sessionDate !== 'string')
       || (row.scheduleItemId !== undefined && typeof row.scheduleItemId !== 'string')
       || (row.public !== undefined && typeof row.public !== 'boolean')
+      || (row.visibility !== undefined && row.visibility !== 'private' && row.visibility !== 'shared' && row.visibility !== 'public')
+      || ['ownerId', 'userId', 'subjectId', 'recordedById'].some(field => row[field] !== undefined && typeof row[field] !== 'string')
       || (row.notebookIds !== undefined && (!Array.isArray(row.notebookIds) || !row.notebookIds.every(nb => typeof nb === 'string')))
       || ['segmentId', 'segmentVersion', 'version', 'rawContent', 'script', 'serializedScript', 'source', 'data', 'logs'].some(field => field in row)) {
       throw new StorageError(400, 'Session requires immutable block pin', 'invalid_session_pin');

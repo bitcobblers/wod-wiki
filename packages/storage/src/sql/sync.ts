@@ -87,6 +87,18 @@ const BINARY_FIELD: Record<string, string> = { attachments: 'data' };
 const STORE_NAMES: Record<string, true> = Object.fromEntries(STORE_DEFS.map((d) => [d.name, true]));
 
 const STATE_KEY = 'meta';
+const DEFAULT_SYNC_OWNER = 'default';
+
+function stateKeyForOwner(ownerId?: string): string {
+  const clean = ownerId?.trim();
+  if (!clean || clean === DEFAULT_SYNC_OWNER) return STATE_KEY;
+  return `${STATE_KEY}:${clean}`;
+}
+
+function normalizeSyncOwner(ownerId?: string): string {
+  const clean = ownerId?.trim();
+  return clean || DEFAULT_SYNC_OWNER;
+}
 
 function isSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value);
@@ -168,8 +180,9 @@ async function tableExists(conn: SqlConnection, dialect: Database['dialect'], na
 }
 
 /** Read + validate the sync state row (trusted shape afterwards). */
-async function readSyncState(tx: SqlConnection): Promise<SyncStateRow> {
-  const rows = await tx.query(`SELECT "value" FROM "${SYNC_STATE_TABLE}" WHERE "key" = ?`, [STATE_KEY]);
+async function readSyncState(tx: SqlConnection, ownerId?: string): Promise<SyncStateRow> {
+  const key = stateKeyForOwner(ownerId);
+  const rows = await tx.query(`SELECT "value" FROM "${SYNC_STATE_TABLE}" WHERE "key" = ?`, [key]);
   if (!rows[0]) throw new StorageError(409, 'sync target is not initialized', 'sync_not_initialized');
   let parsed: unknown;
   try {
@@ -188,9 +201,9 @@ async function readSyncState(tx: SqlConnection): Promise<SyncStateRow> {
 }
 
 /** Classify the sync target WITHOUT mutating it. */
-export async function probeSyncTarget(db: Database): Promise<SyncTargetKind> {
+export async function probeSyncTarget(db: Database, ownerId?: string): Promise<SyncTargetKind> {
   if (await tableExists(db, db.dialect, SYNC_STATE_TABLE)) {
-    const state = await readSyncState(db);
+    const state = await readSyncState(db, ownerId);
     return { kind: 'current', schemaVersion: state.schema, rev: state.rev };
   }
   if (await tableExists(db, db.dialect, SCHEMA_TABLE)) {
@@ -215,19 +228,23 @@ export async function probeSyncTarget(db: Database): Promise<SyncTargetKind> {
 
 /** Create the sync tables + state row. Only for empty targets; existing
  *  state (current, legacy or unknown) is never overwritten by init. */
-export async function initSyncTarget(db: Database, schemaVersion: number): Promise<void> {
+export async function initSyncTarget(db: Database, schemaVersion: number, ownerId?: string): Promise<void> {
+  const key = stateKeyForOwner(ownerId);
   await db.transaction(async (tx) => {
     await tx.exec(`CREATE TABLE IF NOT EXISTS "${SYNC_STATE_TABLE}" ("key" TEXT PRIMARY KEY, "value" TEXT NOT NULL)`);
     await tx.exec(
       `CREATE TABLE IF NOT EXISTS "${SYNC_OPS_TABLE}" (` +
-        `"op_id" TEXT PRIMARY KEY, "rev" INTEGER NOT NULL, "idx" INTEGER NOT NULL, "at" INTEGER NOT NULL, "data" TEXT NOT NULL)`,
+        `"op_id" TEXT PRIMARY KEY, "owner_id" TEXT NOT NULL DEFAULT 'default', "rev" INTEGER NOT NULL, "idx" INTEGER NOT NULL, "at" INTEGER NOT NULL, "data" TEXT NOT NULL)`,
     );
     await tx.exec(
       `CREATE INDEX IF NOT EXISTS "${SYNC_OPS_TABLE}_rev" ON "${SYNC_OPS_TABLE}" ("rev", "idx")`,
     );
     await tx.exec(
+      `CREATE INDEX IF NOT EXISTS "${SYNC_OPS_TABLE}_owner_rev" ON "${SYNC_OPS_TABLE}" ("owner_id", "rev", "idx")`,
+    );
+    await tx.exec(
       `INSERT INTO "${SYNC_STATE_TABLE}" ("key", "value") VALUES (?, ?) ON CONFLICT ("key") DO NOTHING`,
-      [STATE_KEY, JSON.stringify({ schema: schemaVersion, rev: 0 } satisfies SyncStateRow)],
+      [key, JSON.stringify({ schema: schemaVersion, rev: 0 } satisfies SyncStateRow)],
     );
   });
 }
@@ -265,6 +282,8 @@ export interface ApplySyncBatchOptions {
   /** Schema the caller verified at probe time — rechecked INSIDE the write
    *  transaction so a schema change between probe and append aborts. */
   expectSchema?: number;
+  /** Optional principal partition (`owner_id`) isolating multi-user sync streams (defaults to `'default'`). */
+  ownerId?: string;
 }
 
 /**
@@ -281,8 +300,11 @@ export async function applySyncBatch(
 ): Promise<number> {
   if (entries.length === 0) return 0;
   for (const entry of entries) validateEntry(entry);
+  const owner = normalizeSyncOwner(opts.ownerId);
+  const stateKey = stateKeyForOwner(opts.ownerId);
+  const opPrefix = owner === DEFAULT_SYNC_OWNER ? '' : `${owner}:`;
   return db.transaction(async (tx) => {
-    const state = await readSyncState(tx);
+    const state = await readSyncState(tx, opts.ownerId);
     if (opts.expectSchema !== undefined && state.schema !== opts.expectSchema) {
       throw new StorageError(
         409,
@@ -292,7 +314,7 @@ export async function applySyncBatch(
     }
     // Group presence: one lookup on every group's first op id. Groups are
     // written whole by construction, so first-op presence ⇔ group present.
-    const firstIds = entries.map((entry) => `${entry.id}:0`);
+    const firstIds = entries.map((entry) => `${opPrefix}${entry.id}:0`);
     const present = new Set<string>();
     for (let i = 0; i < firstIds.length; i += 100) {
       const chunk = firstIds.slice(i, i + 100);
@@ -306,21 +328,21 @@ export async function applySyncBatch(
     let rev = state.rev;
     let committed = 0;
     for (const entry of entries) {
-      if (present.has(`${entry.id}:0`)) continue;
+      if (present.has(`${opPrefix}${entry.id}:0`)) continue;
       rev += 1;
       committed += 1;
       entry.ops.forEach((mutation, idx) => {
         statements.push({
           sql:
-            `INSERT INTO "${SYNC_OPS_TABLE}" ("op_id", "rev", "idx", "at", "data") VALUES (?, ?, ?, ?, ?) ` +
+            `INSERT INTO "${SYNC_OPS_TABLE}" ("op_id", "owner_id", "rev", "idx", "at", "data") VALUES (?, ?, ?, ?, ?, ?) ` +
             `ON CONFLICT ("op_id") DO NOTHING`,
-          params: [`${entry.id}:${idx}`, rev, idx, entry.at, encodeMutation(mutation)],
+          params: [`${opPrefix}${entry.id}:${idx}`, owner, rev, idx, entry.at, encodeMutation(mutation)],
         });
       });
     }
     statements.push({
       sql: `UPDATE "${SYNC_STATE_TABLE}" SET "value" = ? WHERE "key" = ?`,
-      params: [JSON.stringify({ schema: state.schema, rev } satisfies SyncStateRow), STATE_KEY],
+      params: [JSON.stringify({ schema: state.schema, rev } satisfies SyncStateRow), stateKey],
     });
     await runStatements(tx, statements);
     return committed;
@@ -334,15 +356,27 @@ export async function applySyncBatch(
  * cursor advanced to the last returned rev never splits a group. A single
  * group larger than `limit` is returned whole — the atomicity ceiling.
  */
-export async function fetchSyncOps(db: Database, afterRev: number, limit: number): Promise<StoredSyncOp[]> {
+export async function fetchSyncOps(
+  db: Database,
+  afterRev: number,
+  limit: number,
+  ownerId?: string,
+): Promise<StoredSyncOp[]> {
   if (!isSafeInt(afterRev) || afterRev < 0) {
     throw new StorageError(400, 'fetchSyncOps cursor must be a non-negative safe integer', 'bad_sync_cursor');
   }
   const bounded = Math.min(Math.max(1, Math.floor(limit)), 0xffffffff);
-  const revRows = await db.query(
-    `SELECT DISTINCT "rev" FROM (SELECT "rev" FROM "${SYNC_OPS_TABLE}" WHERE "rev" > ? ORDER BY "rev" ASC LIMIT ?)`,
-    [afterRev, bounded],
-  );
+  const hasExplicitOwner = Boolean(ownerId?.trim());
+  const owner = normalizeSyncOwner(ownerId);
+  const revRows = hasExplicitOwner
+    ? await db.query(
+        `SELECT DISTINCT "rev" FROM (SELECT "rev" FROM "${SYNC_OPS_TABLE}" WHERE "owner_id" = ? AND "rev" > ? ORDER BY "rev" ASC LIMIT ?)`,
+        [owner, afterRev, bounded],
+      )
+    : await db.query(
+        `SELECT DISTINCT "rev" FROM (SELECT "rev" FROM "${SYNC_OPS_TABLE}" WHERE "rev" > ? ORDER BY "rev" ASC LIMIT ?)`,
+        [afterRev, bounded],
+      );
   const revs = revRows.map((row) => {
     const rev = Number(row.rev);
     if (!Number.isSafeInteger(rev) || rev < 0) {
@@ -351,10 +385,15 @@ export async function fetchSyncOps(db: Database, afterRev: number, limit: number
     return rev;
   });
   if (revs.length === 0) return [];
-  const rows = await db.query(
-    `SELECT "op_id", "rev", "idx", "at", "data" FROM "${SYNC_OPS_TABLE}" WHERE "rev" IN (${revs.map(() => '?').join(', ')}) ORDER BY "rev", "idx"`,
-    revs,
-  );
+  const rows = hasExplicitOwner
+    ? await db.query(
+        `SELECT "op_id", "rev", "idx", "at", "data" FROM "${SYNC_OPS_TABLE}" WHERE "owner_id" = ? AND "rev" IN (${revs.map(() => '?').join(', ')}) ORDER BY "rev", "idx"`,
+        [owner, ...revs],
+      )
+    : await db.query(
+        `SELECT "op_id", "rev", "idx", "at", "data" FROM "${SYNC_OPS_TABLE}" WHERE "rev" IN (${revs.map(() => '?').join(', ')}) ORDER BY "rev", "idx"`,
+        revs,
+      );
   return rows.map((row, at) => {
     const opId = row.op_id;
     const rev = Number(row.rev);

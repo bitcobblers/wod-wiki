@@ -42,6 +42,7 @@ const ADDED_STORES_BY_VERSION: Readonly<Record<number, readonly string[]>> = {
   31: ['equipment', 'block_equipment'],
   33: ['notebook_links', 'property_overrides'],
   35: ['schedule_items', 'note_revisions'],
+  37: ['principal_meta', 'access_grants'],
 };
 
 /** Store tables this server may create on a database stamped `stored`. */
@@ -765,6 +766,15 @@ export async function initializeStore(db: Database): Promise<void> {
         // Only recognized additive stores are missing — ensureStoreTables
         // below creates them; the stored rows are never touched. Everything
         // else equalities hold and only the guard version moves forward.
+        if (stored < 37) {
+          // V37 relaxes global unique indexes on page/tags/tag_types in favor of
+          // owner-scoped composite unique indexes (by-owner-date, by-owner-slug,
+          // by-owner-label, by-owner-name). Drop the old global unique indexes
+          // so ensureStoreTables recreates them as non-unique lookup indexes.
+          for (const legacyIdx of ['page__by_date', 'page__by_slug', 'tags__by_label', 'tag_types__by_name']) {
+            await tx.exec(`DROP INDEX IF EXISTS "${legacyIdx}"`);
+          }
+        }
       }
     } else if ([...tableNames].some((name) => storeTables.has(name))) {
       throw new StorageError(

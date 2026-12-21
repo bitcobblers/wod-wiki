@@ -12,9 +12,11 @@
  */
 
 import {
+  DEFAULT_PRINCIPAL_ID,
   KNOWN_SECTION_WIDGETS,
   createTagIndex,
   isNonPublishableNotebook,
+  isScopedNotebookId,
   isSystemReadOnlyNotebook,
   notebookSlugFromId,
   patchFrontmatterProperty,
@@ -24,6 +26,7 @@ import {
   type Note,
   type NotebookId,
   type OverridePropertyKind,
+  type PrincipalId,
   type ScopedPropertyOverride,
   type Tag,
   type TagContribution,
@@ -134,14 +137,29 @@ export interface NotebookRulePrecedenceMeta {
 export async function getNotebookRulePrecedence(
   storage: IStorage,
   notebookId?: string,
+  ownerId?: PrincipalId,
 ): Promise<CanonicalPropertyInheritanceMode> {
   if (!notebookId) return 'global-first';
-  const normalized = toNotebookId(notebookId);
+  const normalized = isScopedNotebookId(notebookId) ? notebookId.trim() : toNotebookId(notebookId);
+  if (ownerId && ownerId !== DEFAULT_PRINCIPAL_ID) {
+    try {
+      const pRow = await storage
+        .readonly('principal_meta')
+        .get([ownerId, NOTEBOOK_RULE_PRECEDENCE_META_KEY]);
+      const modes = (pRow?.value as { modes?: Record<string, CanonicalPropertyInheritanceMode> } | undefined)?.modes;
+      const saved = modes?.[normalized] ?? modes?.[toNotebookId(notebookId)];
+      if (saved === 'notebook-first' || saved === 'global-first') {
+        return saved;
+      }
+    } catch {
+      // Optional principal_meta store on lightweight test doubles
+    }
+  }
   try {
     const row = (await storage
       .readonly('meta')
       .get(NOTEBOOK_RULE_PRECEDENCE_META_KEY)) as NotebookRulePrecedenceMeta | undefined;
-    const saved = row?.modes?.[normalized];
+    const saved = row?.modes?.[normalized] ?? row?.modes?.[toNotebookId(notebookId)];
     if (saved === 'notebook-first' || saved === 'global-first') {
       return saved;
     }
@@ -155,8 +173,30 @@ export async function setNotebookRulePrecedence(
   storage: IStorage,
   notebookId: string,
   mode: CanonicalPropertyInheritanceMode,
+  ownerId?: PrincipalId,
 ): Promise<CanonicalPropertyInheritanceMode> {
-  const normalized = toNotebookId(notebookId);
+  const normalized = isScopedNotebookId(notebookId) ? notebookId.trim() : toNotebookId(notebookId);
+  if (ownerId && ownerId !== DEFAULT_PRINCIPAL_ID) {
+    await storage.transaction(['principal_meta'], 'readwrite', async (tx) => {
+      const store = tx.readwrite('principal_meta');
+      const existing = await store.get([ownerId, NOTEBOOK_RULE_PRECEDENCE_META_KEY]);
+      const prevModes =
+        (existing?.value as { modes?: Record<string, CanonicalPropertyInheritanceMode> } | undefined)?.modes ?? {};
+      const nextModes: Record<string, CanonicalPropertyInheritanceMode> = { ...prevModes };
+      if (mode === 'global-first') {
+        delete nextModes[normalized];
+      } else {
+        nextModes[normalized] = mode;
+      }
+      await store.put({
+        ownerId,
+        key: NOTEBOOK_RULE_PRECEDENCE_META_KEY,
+        value: { modes: nextModes },
+        updatedAt: Date.now(),
+      });
+    });
+    return mode;
+  }
   await storage.transaction(['meta'], 'readwrite', async (tx) => {
     const store = tx.readwrite('meta');
     const existing = (await store.get(NOTEBOOK_RULE_PRECEDENCE_META_KEY)) as
@@ -757,6 +797,11 @@ function deriveSourceScopes(context: PropertyResolutionContext): string[] {
     if (!raw || !raw.trim()) return;
     if (raw.startsWith('feed:')) {
       if (!scopes.includes(raw)) scopes.push(raw);
+      return;
+    }
+    if (isScopedNotebookId(raw)) {
+      const scoped = raw.trim();
+      if (!scopes.includes(scoped)) scopes.push(scoped);
       return;
     }
     const nb = toNotebookId(raw);

@@ -22,6 +22,11 @@ import { realpathSync, createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { HttpError } from './errors';
 import {
+  DEFAULT_PRINCIPAL_ID,
+  type ActorContext,
+  type IAccessPolicy,
+} from '@bitcobblers/wod-wiki-core';
+import {
   SqlStorage,
   handleDomainQuery,
   refreshDomain,
@@ -35,7 +40,20 @@ import {
   wipeRows,
   type Database,
 } from '@bitcobblers/wod-wiki-storage/sql';
-import { keyFromValue, type KeyDTO, type RangeDTO, type TxOp } from '@bitcobblers/wod-wiki-storage';
+import {
+  keyFromValue,
+  type DomainQuery,
+  type IStorage,
+  type KeyDTO,
+  type RangeDTO,
+  type StoreName,
+  type TxOp,
+} from '@bitcobblers/wod-wiki-storage';
+import {
+  GrantBasedAccessPolicy,
+  ScopedStorage,
+  SingleUserAccessPolicy,
+} from '@bitcobblers/wod-wiki-storage/access';
 import {
   FeedTreeError,
   MemoryFeedTree,
@@ -256,6 +274,115 @@ async function staticResponse(distRoot: string | undefined, method: string, path
 }
 
 // ── API routing ──────────────────────────────────────────────────────────────
+
+async function scopedStoreRoutes(
+  storage: IStorage,
+  method: string,
+  sub: string,
+  url: URL,
+  req: Request,
+): Promise<Response> {
+  let inner = sub.slice('/v1/'.length);
+  if (inner.endsWith('/')) inner = inner.slice(0, -1);
+  if (inner === '') return notFound();
+  const segments = inner.split('/');
+  let name: string;
+  let action: string | undefined;
+  if (segments.length === 1) {
+    name = segments[0];
+  } else if (segments.length === 2) {
+    [name, action] = segments;
+  } else if (segments.length === 3 && segments[1] === 'index' && segments[2] !== '') {
+    [name, , action] = segments;
+    action = `index/${action}`;
+  } else {
+    return notFound();
+  }
+  const def = storeDefinition(name);
+  const storeName = def.name;
+  const range = rangeParam(url);
+  const count = countParam(url);
+
+  if (action === 'get' && method === 'GET') {
+    const key = jsonParam(url, 'key');
+    if (key === undefined) throw new HttpError(400, 'missing ?key');
+    const row = await storage.readonly(storeName).get(key as IDBValidKey);
+    return row === undefined ? notFound() : json(row, 200);
+  }
+  if (action === 'all' && method === 'GET') {
+    const rows = await storage.readonly(storeName).getAll(range as IDBKeyRange | undefined, count);
+    return json(rows, 200);
+  }
+  if (action === 'count' && method === 'GET') {
+    const indexName = qget(url, 'index');
+    const n = indexName
+      ? await storage.readonly(storeName).countFromIndex(indexName, range as IDBKeyRange | undefined)
+      : await storage.readonly(storeName).count(range as IDBKeyRange | undefined);
+    return json({ count: Number(n) }, 200);
+  }
+  if (action === 'clear' && method === 'POST') {
+    await storage.transaction([storeName], 'readwrite', async (tx) => {
+      await tx.readwrite(storeName).clear();
+    });
+    return noContent();
+  }
+  if (action?.startsWith('index/') && method === 'GET') {
+    const indexName = action.slice('index/'.length);
+    const rows = await storage
+      .readonly(storeName)
+      .getAllFromIndex(indexName, range as IDBKeyRange | undefined, count);
+    return json(rows, 200);
+  }
+  if (action === undefined && method === 'PUT') {
+    const parsed = await readJsonBody(req);
+    const value =
+      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) && 'value' in parsed
+        ? parsed.value
+        : undefined;
+    if (value === undefined) throw new HttpError(400, 'body must be {value: ...}');
+    const key = await storage.transaction([storeName], 'readwrite', async (tx) => {
+      return tx.readwrite(storeName).put(value as never);
+    });
+    return json({ key }, 200);
+  }
+  if (action === undefined && method === 'DELETE') {
+    const keyParam = jsonParam(url, 'key');
+    const target = keyParam !== undefined ? keyParam : range;
+    if (target === undefined || target === null) throw new HttpError(400, 'DELETE requires ?key or ?range');
+    await storage.transaction([storeName], 'readwrite', async (tx) => {
+      await tx.readwrite(storeName).delete(target as IDBValidKey | IDBKeyRange);
+    });
+    return noContent();
+  }
+  return methodNotAllowed();
+}
+
+async function runScopedTx(storage: IStorage, ops: readonly TxOp[]): Promise<unknown[]> {
+  const stores = [...new Set<StoreName>(ops.map((o) => o.store))];
+  return storage.transaction(stores, 'readwrite', async (tx) => {
+    const results: unknown[] = [];
+    for (const op of ops) {
+      if (op.op === 'check') {
+        const existing = await tx.readonly(op.store).get(op.key as IDBValidKey);
+        const actual = existing ?? null;
+        if (JSON.stringify(actual) !== JSON.stringify(op.value)) {
+          throw new StorageError(409, 'transaction_conflict', 'transaction_conflict');
+        }
+        results.push(null);
+      } else if (op.op === 'put') {
+        const key = await tx.readwrite(op.store).put(op.value as never);
+        results.push(key);
+      } else if (op.op === 'delete') {
+        await tx.readwrite(op.store).delete(op.key as IDBValidKey);
+        results.push(null);
+      } else if (op.op === 'clear') {
+        await tx.readwrite(op.store).clear();
+        results.push(null);
+      }
+    }
+    return results;
+  });
+}
 
 async function storeRoutes(db: Database, method: string, sub: string, url: URL, req: Request): Promise<Response> {
   let inner = sub.slice('/v1/'.length);
@@ -563,11 +690,19 @@ async function apiRoutes(
   method: string,
   sub: string,
   url: URL,
-  mcpOptions?: { readonly?: boolean; authToken?: string; cloudUsername?: string },
+  mcpOptions?: {
+    readonly?: boolean;
+    authToken?: string;
+    cloudUsername?: string;
+    actor?: ActorContext;
+    accessPolicy?: IAccessPolicy;
+    scopedStorage?: IStorage;
+  },
 ): Promise<Response> {
   if (sub === '/health') {
     return json({ ok: true, driver: db.dialect }, 200);
   }
+  const scoped = mcpOptions?.scopedStorage;
   if (sub === '/mcp') {
     return handleMcpHttpRequest(req, {
       db,
@@ -575,6 +710,9 @@ async function apiRoutes(
       baseUrl: url.origin,
       readonly: mcpOptions?.readonly,
       authToken: mcpOptions?.authToken,
+      storage: scoped,
+      actor: mcpOptions?.actor,
+      accessPolicy: mcpOptions?.accessPolicy,
     });
   }
   const cloudUsername = mcpOptions?.cloudUsername;
@@ -583,10 +721,18 @@ async function apiRoutes(
     ? resolveCloudFeedUrl(url.origin, cloudUsername)
     : resolveSelfHostedFeedUrl(url.origin);
   const subscribeUrl = resolveSubscribeUrl(url.origin, activeFeedUrl);
+  const actorOwnerId =
+    mcpOptions?.actor && mcpOptions.actor.actorId !== DEFAULT_PRINCIPAL_ID
+      ? mcpOptions.actor.actorId
+      : undefined;
 
   if (sub === '/v1/feed/status' && method === 'GET') {
-    const storage = new SqlStorage(db);
-    const status = await checkUnpublishedFeedChanges(storage, feedTree);
+    const storage = scoped ?? new SqlStorage(db);
+    const status = await checkUnpublishedFeedChanges(
+      storage,
+      feedTree,
+      actorOwnerId ? { ownerId: actorOwnerId } : undefined,
+    );
     return json(
       {
         ...status,
@@ -601,9 +747,10 @@ async function apiRoutes(
   if (sub === '/v1/feed/publish' && method === 'POST') {
     const body = req.headers.get('content-length') === '0' ? {} : await readJsonBody(req).catch(() => ({}));
     const opts = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
-    const storage = new SqlStorage(db);
+    const storage = scoped ?? new SqlStorage(db);
     const report = await publishFeedFromStorage(storage, feedTree, {
       layout: 'feed',
+      ...(actorOwnerId ? { ownerId: actorOwnerId } : {}),
       ...(typeof opts.name === 'string' ? { name: opts.name } : {}),
       ...(typeof opts.description === 'string' ? { description: opts.description } : {}),
       ...(typeof opts.repositoryUrl === 'string' ? { repositoryUrl: opts.repositoryUrl } : {}),
@@ -624,6 +771,10 @@ async function apiRoutes(
     );
   }
   if (sub === '/v1/wipe' && method === 'POST') {
+    if (scoped) {
+      await scoped.wipe();
+      return noContent();
+    }
     await db.transaction(async (tx) => {
       // System memberships survive; derived projections follow (empty is consistent).
       await wipeRows(tx);
@@ -635,15 +786,28 @@ async function apiRoutes(
     const parsed = await readJsonBody(req);
     const ops = typeof parsed === 'object' && parsed !== null && 'ops' in parsed ? parsed.ops : undefined;
     const parsedOps = txOps(ops);
+    if (scoped) {
+      const results = await runScopedTx(scoped, parsedOps);
+      return json({ results }, 200);
+    }
     const results = await db.transaction((tx) => refreshDomain(tx, parsedOps));
     return json({ results }, 200);
   }
   if (sub === '/v1/query') {
     if (method !== 'POST') return methodNotAllowed();
     const body = await readJsonBody(req, MAX_BODY);
+    if (scoped?.queryDomain) {
+      const result = await scoped.queryDomain(body as DomainQuery);
+      if (!result) throw new StorageError(409, 'domain_projection_unavailable', 'domain_projection_unavailable');
+      return json(result, 200);
+    }
     return json(await handleDomainQuery(db, body), 200);
   }
-  if (sub.startsWith('/v1/')) return storeRoutes(db, method, sub, url, req);
+  if (sub.startsWith('/v1/')) {
+    return scoped
+      ? scopedStoreRoutes(scoped, method, sub, url, req)
+      : storeRoutes(db, method, sub, url, req);
+  }
   return notFound();
 }
 
@@ -658,17 +822,42 @@ function distRootOf(playgroundDist: string | undefined): string | undefined {
   }
 }
 
+export interface MountedRouteContext {
+  db: Database | null;
+  actor: ActorContext | null;
+  storage: IStorage | null;
+  policy: IAccessPolicy;
+  url: URL;
+}
+
+export interface CreateHandlerOptions {
+  playgroundDist: string;
+  feedDir?: string;
+  feedTree?: FeedTree;
+  mcpReadonly?: boolean;
+  mcpToken?: string;
+  /** Optional cloud account handle (`@username` or `username`) enabling `/@<username>/feed/*` & `/@<username>/<slug>`. */
+  cloudUsername?: string;
+  /**
+   * Optional request authenticator for multi-user deployments (e.g. OIDC JWT/session cookie).
+   * When omitted, the server operates in unauthenticated local single-user mode (`DEFAULT_PRINCIPAL_ID`).
+   * When provided and returning `null`, protected `/api/*` requests receive `401 Unauthorized`.
+   */
+  authenticate?: (req: Request) => Promise<ActorContext | null>;
+  /**
+   * Optional `IAccessPolicy` enforcing multi-user isolation and `AccessGrant` evaluation.
+   * Defaults to `GrantBasedAccessPolicy` when `authenticate` is provided, or `SingleUserAccessPolicy` otherwise.
+   */
+  accessPolicy?: IAccessPolicy;
+  /** Optional dynamic feed resolver for multi-user `/@<handle>/feed/*` endpoints. */
+  resolveFeedTree?: (handle: string, actor: ActorContext | null) => Promise<FeedTree | null>;
+  /** Optional custom route extension hook (e.g. `/api/auth/*`, downstream domain routes). Return `null` to fall through. */
+  mountRoutes?: (req: Request, ctx: MountedRouteContext) => Promise<Response | null>;
+}
+
 export function createHandler(
   db: Database | null,
-  options: {
-    playgroundDist: string;
-    feedDir?: string;
-    feedTree?: FeedTree;
-    mcpReadonly?: boolean;
-    mcpToken?: string;
-    /** Optional cloud account handle (`@username` or `username`) enabling `/@<username>/feed/*` & `/@<username>/<slug>`. */
-    cloudUsername?: string;
-  },
+  options: CreateHandlerOptions,
 ): (request: Request) => Promise<Response> {
   const distRoot = distRootOf(options.playgroundDist);
   const feedTree: FeedTree =
@@ -682,27 +871,68 @@ export function createHandler(
     }
     return clean;
   })();
+  const multiUserMode = Boolean(options.authenticate || options.accessPolicy);
+  const rawStorage = db ? new SqlStorage(db) : null;
+  const effectivePolicy: IAccessPolicy =
+    options.accessPolicy ??
+    (options.authenticate && rawStorage
+      ? new GrantBasedAccessPolicy(rawStorage)
+      : new SingleUserAccessPolicy());
+
   return async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
       const method = request.method === 'HEAD' ? 'GET' : request.method; // Bun strips HEAD bodies
       const path = url.pathname;
+      const isHealthCheck = path === '/api/health';
+
+      let actor: ActorContext | null = null;
+      let scopedStorage: IStorage | null = null;
+      if (options.authenticate && !isHealthCheck) {
+        actor = await options.authenticate(request);
+      } else if (!options.authenticate) {
+        actor = { actorId: DEFAULT_PRINCIPAL_ID, memberOf: [] };
+      }
+
+      if (rawStorage && actor) {
+        scopedStorage = multiUserMode
+          ? new ScopedStorage(rawStorage, actor, effectivePolicy)
+          : rawStorage;
+      }
+
+      if (options.mountRoutes) {
+        const mounted = await options.mountRoutes(request, {
+          db,
+          actor,
+          storage: scopedStorage,
+          policy: effectivePolicy,
+          url,
+        });
+        if (mounted) return mounted;
+      }
+
       if (path === '/api' || path.startsWith('/api/')) {
-        return db
-          ? await apiRoutes(
-              db,
-              feedTree,
-              request,
-              request.method === 'OPTIONS' ? 'OPTIONS' : method,
-              path.slice('/api'.length) || '/',
-              url,
-              {
-                readonly: options.mcpReadonly,
-                authToken: options.mcpToken,
-                cloudUsername: normalizedCloudUsername,
-              },
-            )
-          : notFound();
+        if (!db) return notFound();
+        const sub = path.slice('/api'.length) || '/';
+        if (options.authenticate && sub !== '/health' && request.method !== 'OPTIONS' && !actor) {
+          return json({ error: 'unauthorized' }, 401);
+        }
+        return await apiRoutes(
+          db,
+          feedTree,
+          request,
+          request.method === 'OPTIONS' ? 'OPTIONS' : method,
+          sub,
+          url,
+          {
+            readonly: options.mcpReadonly,
+            authToken: options.mcpToken,
+            cloudUsername: normalizedCloudUsername,
+            actor: actor ?? undefined,
+            accessPolicy: effectivePolicy,
+            scopedStorage: multiUserMode && scopedStorage ? scopedStorage : undefined,
+          },
+        );
       }
       if (db && path === '/.well-known/agent-capabilities.json' && method === 'GET') {
         const res = await staticResponse(distRoot, method, path);
@@ -726,6 +956,17 @@ export function createHandler(
         if (path.startsWith('/@')) {
           const parsedCloud = parseCloudHandlePath(path);
           if (parsedCloud?.kind === 'feed') {
+            if (options.resolveFeedTree) {
+              const resolvedTree = await options.resolveFeedTree(parsedCloud.username, actor);
+              if (!resolvedTree) return notFound();
+              return await servePublishedFeed(
+                resolvedTree,
+                request,
+                url,
+                request.method === 'OPTIONS' ? 'OPTIONS' : method,
+                parsedCloud.assetPath,
+              );
+            }
             if (!normalizedCloudUsername || parsedCloud.username !== normalizedCloudUsername) {
               return notFound();
             }
@@ -739,6 +980,17 @@ export function createHandler(
           }
           const cloudFeedFallback = !parsedCloud ? parseCloudFeedAssetFallback(path) : null;
           if (cloudFeedFallback) {
+            if (options.resolveFeedTree) {
+              const resolvedTree = await options.resolveFeedTree(cloudFeedFallback.username, actor);
+              if (!resolvedTree) return notFound();
+              return await servePublishedFeed(
+                resolvedTree,
+                request,
+                url,
+                request.method === 'OPTIONS' ? 'OPTIONS' : method,
+                cloudFeedFallback.assetPath,
+              );
+            }
             if (!normalizedCloudUsername || cloudFeedFallback.username !== normalizedCloudUsername) {
               return notFound();
             }
@@ -751,7 +1003,7 @@ export function createHandler(
             );
           }
           // `/@<username>/<notebook-slug>` falls through to SPA shell when handle matches
-          if (parsedCloud?.kind === 'notebook' && normalizedCloudUsername && parsedCloud.username !== normalizedCloudUsername) {
+          if (parsedCloud?.kind === 'notebook' && !options.resolveFeedTree && normalizedCloudUsername && parsedCloud.username !== normalizedCloudUsername) {
             return notFound();
           }
         }

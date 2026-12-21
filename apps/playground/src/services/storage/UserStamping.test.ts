@@ -18,9 +18,10 @@ for (const backend of ['indexeddb', 'memory'] as const) describe(`${backend} own
       await tx.readwrite('notes').put(seedRow);
       await tx.readwrite('notes').put(row);
     });
-    expect(await storage.readonly('notes').get('n1')).toEqual({ ...row, userId: 'user-1' });
+    expect(await storage.readonly('notes').get('n1')).toEqual({ ...row, ownerId: 'user-1', userId: 'user-1' });
     expect(await storage.readonly('notes').get('n2')).toEqual(seedRow);
-    expect(await storage.readonly('notes').getAllFromIndex('by-user', 'user-1')).toEqual([{ ...row, userId: 'user-1' }]);
+    expect(await storage.readonly('notes').getAllFromIndex('by-user', 'user-1')).toEqual([{ ...row, ownerId: 'user-1', userId: 'user-1' }]);
+    expect(await storage.readonly('notes').getAllFromIndex('by-owner', 'user-1')).toEqual([{ ...row, ownerId: 'user-1', userId: 'user-1' }]);
     const membership = { id: 'default', displayName: 'Me', createdAt: 1 };
     await storage.readwrite('memberships').put(membership);
     await storage.wipe();

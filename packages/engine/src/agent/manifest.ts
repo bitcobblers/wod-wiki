@@ -10,6 +10,7 @@ import {
   WQL_VIRTUAL_DIMS,
   wqlFilterKeys,
 } from '@bitcobblers/wod-wiki-wql';
+import { ACCESS_AGENT_TOOLS, wodAccessManageTool } from './tools/accessTools';
 import {
   CATALOG_AGENT_TOOLS,
   wodCatalogDeleteTool,
@@ -71,6 +72,7 @@ export const DOMAIN_AGENT_TOOLS: readonly AnyAgentToolSpec[] = [
   ...SESSION_AGENT_TOOLS,
   ...CATALOG_AGENT_TOOLS,
   ...FEED_AGENT_TOOLS,
+  ...ACCESS_AGENT_TOOLS,
 ];
 
 export const DOMAIN_AGENT_TOOLS_BY_NAME: ReadonlyMap<string, AnyAgentToolSpec> = new Map(
@@ -490,6 +492,7 @@ export function exportAgentCapabilitiesManifest(options?: {
 }
 
 export {
+  wodAccessManageTool,
   wodCatalogDeleteTool,
   wodCatalogLookupTool,
   wodCatalogUpsertTool,

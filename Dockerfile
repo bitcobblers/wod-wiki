@@ -9,6 +9,7 @@ COPY packages/storage/package.json packages/storage/
 COPY packages/wql/package.json packages/wql/
 COPY packages/engine/package.json packages/engine/
 COPY packages/ui/package.json packages/ui/
+COPY packages/workspace/package.json packages/workspace/
 COPY apps/playground/package.json apps/playground/
 COPY apps/storybook/package.json apps/storybook/
 COPY apps/api/package.json apps/api/
@@ -39,6 +40,7 @@ COPY packages/storage/package.json packages/storage/
 COPY packages/wql/package.json packages/wql/
 COPY packages/engine/package.json packages/engine/
 COPY packages/ui/package.json packages/ui/
+COPY packages/workspace/package.json packages/workspace/
 COPY apps/playground/package.json apps/playground/
 COPY apps/storybook/package.json apps/storybook/
 COPY apps/api/package.json apps/api/
@@ -52,6 +54,7 @@ COPY --from=build /app/packages/storage/dist ./packages/storage/dist
 COPY --from=build /app/packages/wql/dist ./packages/wql/dist
 COPY --from=build /app/packages/engine/dist ./packages/engine/dist
 COPY --from=build /app/packages/ui/dist ./packages/ui/dist
+COPY --from=build /app/packages/workspace/dist ./packages/workspace/dist
 COPY --from=build /app/apps/playground/dist-api ./apps/playground/dist-api
 COPY apps/api/src ./apps/api/src
 

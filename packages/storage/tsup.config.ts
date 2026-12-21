@@ -3,7 +3,7 @@ import { defineConfig } from 'tsup';
 const runtimeOnly = process.env.TSUP_RUNTIME_ONLY === '1';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/sql/index.ts', 'src/sql/node.ts', 'src/idb/index.ts'],
+  entry: ['src/index.ts', 'src/access/index.ts', 'src/sql/index.ts', 'src/sql/node.ts', 'src/idb/index.ts'],
   format: runtimeOnly ? ['esm'] : ['esm', 'cjs'],
   dts: !runtimeOnly,
   sourcemap: !runtimeOnly,

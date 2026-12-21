@@ -47,6 +47,57 @@ enums:
         description: Backfill pass still running.
       complete:
         description: Field catalog fully populated from existing records.
+  ResourceVisibilityEnum:
+    description: Visibility tier of a Note, Notebook landing, or Session.
+    in_subset:
+    - domain
+    permissible_values:
+      private:
+        description: Visible only to the owning Principal.
+      shared:
+        description: Visible to Principals authorized by an active AccessGrant without public Feed exposure.
+      public:
+        description: Published to outbound public Feeds.
+  AccessGrantStatusEnum:
+    description: Lifecycle state of a directional AccessGrant.
+    in_subset:
+    - domain
+    permissible_values:
+      pending:
+        description: Grant proposed and awaiting acceptance.
+      active:
+        description: Grant currently enforced by AccessPolicy.
+      revoked:
+        description: Grant explicitly revoked by grantor or grantee.
+      expired:
+        description: Grant past its expires_at timestamp.
+  AccessCapabilityEnum:
+    description: Typed capability granted by an AccessGrant over a resource or principal training-data slice.
+    in_subset:
+    - domain
+    permissible_values:
+      notebook:read:
+        description: Read a shared Notebook and its metadata.
+      notebook:write:
+        description: Add or modify member Notes and overrides in a shared Notebook.
+      notebook:subscribe:
+        description: Subscribe to or mirror a shared Notebook feed.
+      note:read:
+        description: Read a shared Note and its pinned revisions.
+      note:write:
+        description: Edit a shared Note in place.
+      note:fork:
+        description: Clone a shared Note into the grantee's own Notebook.
+      session:read:
+        description: Read a Principal's Session headers and permitted EventRecords.
+      session:write:
+        description: Record Sessions for a subject Principal.
+      schedule:read:
+        description: Read a Principal's planned ScheduleItems.
+      schedule:write:
+        description: Place or update ScheduleItems on a subject Principal's calendar.
+      analytics:query:
+        description: Execute WQL aggregations across permitted training-data slices.
 classes:
   SessionRun:
     class_uri: core:SessionRun
@@ -383,10 +434,83 @@ classes:
         required: true
         description: Current backfill pass status.
 
+  Principal:
+    class_uri: core:Principal
+    description: 'Domain-neutral addressable owner, actor, or sharing target (user,
+      group, or service) identified by PrincipalId. Never hardcodes downstream roles
+      such as coach or athlete in core.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '["@bitcobblers/wod-wiki-core"]'
+      governed_by_adrs: '["0015"]'
+      glossary_term: Principal
+    attributes:
+      principal_id:
+        identifier: true
+        range: string
+        description: Stable opaque principal identifier ('default', 'system', or multi-user ID).
+      principal_kind:
+        range: string
+        required: true
+        description: Open principal kind ('user', 'group', 'service', or downstream extension).
+      handle:
+        range: string
+        description: Optional namespace-safe handle used for /@<handle>/feed/ routing.
+      display_name:
+        range: string
+        description: Human-readable display label.
+  AccessGrant:
+    class_uri: core:AccessGrant
+    description: 'Directional, revocable capability record (grantor -> grantee) authorizing
+      AccessCapability operations over a Notebook, Note, or scoped Principal training-data
+      slice. Repo store: access_grants.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["@bitcobblers/wod-wiki-core", "@bitcobblers/wod-wiki-storage", "@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0015"]'
+      glossary_term: Access Grant
+    attributes:
+      grant_id:
+        identifier: true
+        range: string
+        description: Stable UUID of the AccessGrant row.
+      grantor_id:
+        range: string
+        required: true
+        description: Owning Principal granting access.
+      grantee_id:
+        range: string
+        required: true
+        description: Receiving user or group Principal.
+      capabilities:
+        range: AccessCapabilityEnum
+        multivalued: true
+        required: true
+        description: Set of granted capabilities.
+      status:
+        range: AccessGrantStatusEnum
+        required: true
+        description: Lifecycle status of the grant.
+      relation_kind:
+        range: string
+        description: Optional opaque relationship tag supplied by downstream applications.
+
   CoreDataset:
     description: Tree-root dataset container for examples and curated data (CoreDataset).
     tree_root: true
     attributes:
+      principals:
+        range: Principal
+        multivalued: true
+        inlined_as_list: true
+      access_grants:
+        range: AccessGrant
+        multivalued: true
+        inlined_as_list: true
       sessions:
         range: SessionRecord
         multivalued: true
