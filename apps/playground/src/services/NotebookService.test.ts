@@ -24,40 +24,45 @@ describe('NotebookService (notes-store backed)', () => {
         } as Note);
     };
 
-    it('ensureNotebooks seeds custom notebook with a starter note while keeping defaults read-only', async () => {
+    it('ensureNotebooks seeds the starter note exclusively into journal and keeps custom landing unmaterialized (WW-281)', async () => {
         await service.ensureNotebooks();
         await service.ensureNotebooks();
 
-        const customLanding = await store.getNote(CUSTOM_NOTEBOOK_ID);
-        expect(customLanding?.title).toBe('Custom');
-        expect(customLanding?.notebookId).toBe(CUSTOM_NOTEBOOK_ID);
+        const starters = await service.listNotes('notebook/journal');
+        const starter = starters.find((n) => n.title === 'My Workout');
+        expect(starter).toBeDefined();
+        expect(starter!.type).toBe('note');
+        expect(starter!.seedOrigin).toBe('user');
+        expect(starter!.notebookIds).toEqual(['notebook/journal']);
+        expect(starter!.notebookId).toBe('notebook/journal');
 
-        const starters = await service.listNotes(CUSTOM_NOTEBOOK_ID);
-        expect(starters).toHaveLength(1);
-        expect(starters[0]!.type).toBe('note');
-        expect(starters[0]!.seedOrigin).toBe('user');
+        // The hidden notebook/custom workspace is no longer materialized as a
+        // user-browsable landing note, and the starter is NOT linked to it.
+        expect(await store.getNote(CUSTOM_NOTEBOOK_ID)).toBeUndefined();
+        expect(await service.listNotes(CUSTOM_NOTEBOOK_ID)).toEqual([]);
+        expect(await service.probeNotebook('custom')).toBeNull();
 
         // Read-only defaults rejects user note moves
-        await expect(service.moveNote(starters[0]!.id, DEFAULTS_NOTEBOOK_ID)).rejects.toThrow(/read-only/);
+        await expect(service.moveNote(starter!.id, DEFAULTS_NOTEBOOK_ID)).rejects.toThrow(/read-only/);
     });
 
     it('places seeded starter note on today civil date page and indexes it for /day/:date and calendar dots without duplicates (WW-278)', async () => {
         await service.ensureNotebooks();
 
-        const starters = await service.listNotes(CUSTOM_NOTEBOOK_ID);
-        expect(starters).toHaveLength(1);
-        const starter = starters[0]!;
-        expect(starter.type).toBe('note');
-        expect(starter.date).toBe(starter.createdAt);
+        const starters = await service.listNotes('notebook/journal');
+        const starter = starters.find((n) => n.title === 'My Workout');
+        expect(starter).toBeDefined();
+        expect(starter!.type).toBe('note');
+        expect(starter!.date).toBe(starter!.createdAt);
 
-        const todayKey = localCivilDateKey(starter.createdAt);
+        const todayKey = localCivilDateKey(starter!.createdAt);
         const page = await store.getPageByDate(todayKey);
         expect(page).toBeDefined();
         const placements = await store.getPageNotes(page!.id);
-        expect(placements.map((p) => p.noteId)).toEqual([starter.id]);
+        expect(placements.map((p) => p.noteId)).toEqual([starter!.id]);
 
         const dayIds = await store.getNoteIdsForJournalDate(todayKey);
-        expect(dayIds).toContain(starter.id);
+        expect(dayIds).toContain(starter!.id);
 
         const entryDates = await store.getJournalEntryDates();
         expect(entryDates.has(todayKey)).toBe(true);
@@ -208,7 +213,7 @@ describe('NotebookService (notes-store backed)', () => {
             await expect(service.delete(`notebook/${slug}`))
                 .rejects.toThrow(/always present/);
         }
-        expect((await store.getNote(CUSTOM_NOTEBOOK_ID))?.title).toBe('Custom');
+        expect(await store.getNote(CUSTOM_NOTEBOOK_ID)).toBeUndefined();
         for (const slug of ['playground', 'defaults', 'guides']) {
             expect(await store.getNote(`notebook/${slug}`)).toBeUndefined();
         }
@@ -293,18 +298,17 @@ describe('NotebookService (notes-store backed)', () => {
         expect(readLandingBody(afterReadme!)).toBe('Warm up before every session');
     });
 
-    it('ensureNotebooks recreates the custom landing independently, keeping other notebooks', async () => {
+    it('ensureNotebooks never resurrects the custom landing and keeps other notebooks (WW-281)', async () => {
         const survivor = await service.create('Trip 2026');
         await service.ensureNotebooks();
-        await store.deleteNote(CUSTOM_NOTEBOOK_ID);
         expect(await store.getNote(CUSTOM_NOTEBOOK_ID)).toBeUndefined();
+        expect(await service.probeNotebook('custom')).toBeNull();
 
         await service.ensureNotebooks();
 
-        const restored = await store.getNote(CUSTOM_NOTEBOOK_ID);
-        expect(restored?.title).toBe('Custom');
-        expect(restored?.notebookId).toBe(CUSTOM_NOTEBOOK_ID);
-        expect((await service.getAll()).map((n) => n.id)).toEqual(['notebook/trip-2026', CUSTOM_NOTEBOOK_ID]);
+        expect(await store.getNote(CUSTOM_NOTEBOOK_ID)).toBeUndefined();
+        expect(await service.probeNotebook('custom')).toBeNull();
+        expect((await service.getAll()).map((n) => n.id)).toEqual(['notebook/trip-2026']);
         expect(await store.getNote(survivor.id)).toBeDefined();
     });
 
@@ -399,19 +403,20 @@ describe('NotebookService (notes-store backed)', () => {
         expect(landing?.notebookId).toBe(nb.id);
 
         await service.ensureNotebooks();
-        const firstStarters = await service.listNotes(CUSTOM_NOTEBOOK_ID);
-        expect(firstStarters).toHaveLength(1);
-        const starterId = firstStarters[0]!.id;
+        const firstStarters = await service.listNotes('notebook/journal');
+        const firstStarter = firstStarters.find((n) => n.title === 'My Workout');
+        expect(firstStarter).toBeDefined();
+        const starterId = firstStarter!.id;
 
-        // Moving starter out of Custom + running ensureNotebooks() again must not re-mint.
+        // Moving starter out of Journal + running ensureNotebooks() again must not re-mint.
         await service.moveNote(starterId, nb.id);
         await service.ensureNotebooks();
-        expect(await service.listNotes(CUSTOM_NOTEBOOK_ID)).toEqual([]);
+        expect((await service.listNotes('notebook/journal')).filter((n) => n.title === 'My Workout')).toEqual([]);
 
         // Deleting starter completely + running ensureNotebooks() again must not resurrect it.
         await store.deleteNote(starterId);
         await service.ensureNotebooks();
-        expect(await service.listNotes(CUSTOM_NOTEBOOK_ID)).toEqual([]);
+        expect((await service.listNotes('notebook/journal')).filter((n) => n.title === 'My Workout')).toEqual([]);
         expect(await store.getNote(starterId)).toBeUndefined();
     });
 

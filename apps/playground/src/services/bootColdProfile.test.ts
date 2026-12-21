@@ -266,19 +266,21 @@ describe('WW-036 Cold-profile boot scan budget & indexed read facade', () => {
     const nbService = new NotebookService(service);
     resetBootDiagnosticsForTest();
 
-    // Cold ensureNotebooks seeds custom landing + starter without getAllNotes()
+    // Cold ensureNotebooks seeds the journal-only starter without getAllNotes()
     await nbService.ensureNotebooks();
-    expect(await service.getNote(CUSTOM_NOTEBOOK_ID)).toBeDefined();
+    expect(await service.getNote(CUSTOM_NOTEBOOK_ID)).toBeUndefined();
     const { localCivilDateKey } = await import('@bitcobblers/wod-wiki-engine');
-    const seededStarters = await nbService.listNotes(CUSTOM_NOTEBOOK_ID);
+    const seededStarters = (await nbService.listNotes('notebook/journal')).filter((n) => n.title === 'My Workout');
     expect(seededStarters).toHaveLength(1);
     const todayKey = localCivilDateKey(seededStarters[0]!.createdAt);
     expect(await service.getNoteIdsForJournalDate(todayKey)).toContain(seededStarters[0]!.id);
+    // WW-281: hidden notebook/custom is not a user-browsable workspace.
+    expect(await nbService.probeNotebook('custom', { catalogNotebooks: [] })).toBeNull();
 
     // getAll discovers landings + linked notebooks without getAllNotes()
     const allUser = await nbService.getAll();
     expect(allUser.map((n) => n.slug)).toEqual(
-      expect.arrayContaining(['open-prep', 'strength', 'custom', 'journal']),
+      expect.arrayContaining(['open-prep', 'strength', 'journal']),
     );
 
     // listNotes uses notebook_links + getNotesByIds without getAllNotes()
