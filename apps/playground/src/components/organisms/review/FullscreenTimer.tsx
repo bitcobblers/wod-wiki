@@ -16,12 +16,22 @@ import { useDebugMode } from "@/contexts/DebugModeContext";
 import { getAnalyticsFromLogs } from "@/hooks/useWorkbenchServices";
 import type { IScriptRuntime } from "@/hooks/useRuntimeTimer";
 import { type Segment, MetricType, OutputStatement, type EventRecord } from '@bitcobblers/wod-wiki-engine';
-import { computeRowsRunSummary, eventsToStoredLogs, type RowsQueryResult, type RowsRun } from '@bitcobblers/wod-wiki-wql';
+import {
+  computeRowsRunSummary,
+  eventsToStoredLogs,
+  parseDashboardNote,
+  parseQuery,
+  parseQueryBlock,
+  type RowsQueryResult,
+  type RowsRun,
+} from '@bitcobblers/wod-wiki-wql';
 import { storageService, telemetry, engagementMs, captureMetricCorrection, clearMetricCorrection, captureSessionRpe } from '@/hooks/useBrowserServices';
+import { toast } from '@/hooks/use-toast';
 import { queryService } from "@/hooks/useCastSignaling";
 import { FocusedDialog } from "@/components/molecules/FocusedDialog";
 import { TEST_IDS } from "@/lib/testIds";
-import { sessionDetailPath } from "@/lib/routes";
+import { dashboardViewPath, sessionDetailPath } from "@/lib/routes";
+import { partitionDashboardNotes, useDashboardList, type VaultDashboard } from "../../../../app/hooks/useDashboards";
 import { AddToDashboardSheet } from "../../../../app/views/analytics/AddToDashboardSheet";
 import { CastButtonRpc } from "@/components/organisms/cast/CastButtonRpc";
 import { AudioToggle } from "@/components/atoms/AudioToggle";
@@ -44,6 +54,176 @@ import {
 
 /** Stable empty override map — post-run queue items drop via local sets instead. */
 const NO_OVERRIDES = new Map();
+
+const MAX_MATCHING_DASHBOARD_PILLS = 4;
+
+function formatDashboardSlugFallback(slug: string): string {
+  return slug
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function wildcardMatches(pattern: string, candidate: string): boolean {
+  const normPattern = pattern.trim().toLowerCase();
+  const normCandidate = candidate.trim().toLowerCase();
+  if (!normPattern || !normCandidate) return false;
+  if (!normPattern.includes('*')) return normPattern === normCandidate;
+  const escaped = normPattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${escaped}$`, 'i').test(normCandidate);
+}
+
+function resolveFilterValue(raw: string, tokenDefaults: Readonly<Record<string, string>>): string {
+  if (!raw.startsWith('$')) return raw;
+  const tokenName = raw.slice(1).trim();
+  return tokenDefaults[tokenName] ?? raw;
+}
+
+function runProducesMetric(run: RowsRun, metricName: string): boolean {
+  const s = run.summary;
+  if (!s) return false;
+  const key = metricName.trim().toLowerCase();
+  if (key === 'elapsed' || key === 'duration') return s.elapsedMs > 0;
+  if (key === 'totalvolume' || key === 'volume' || key === 'totalwork' || key === 'resistance') {
+    return s.totalVolume > 0;
+  }
+  if (key === 'reps' || key === 'rep') return s.totalReps > 0;
+  if (key === 'distance') return s.totalDistance > 0;
+  if (key === 'tis') return s.tis !== undefined;
+  if (key === 'sessionload') return s.sessionLoad !== undefined;
+  if (key === 'rpe') return s.rpe !== undefined;
+  if (key === 'calc.e1rm') return s.totalVolume > 0;
+  return false;
+}
+
+/**
+ * Lightweight matcher determining which editable vault dashboards already have
+ * a live WQL query capturing the completed run's block, note, efforts, or
+ * produced metrics.
+ */
+export function findMatchingVaultDashboards(
+  vaultDashboards: readonly Pick<VaultDashboard, 'slug' | 'title' | 'rawContent'>[],
+  run: RowsRun,
+  noteId?: string,
+): { slug: string; title: string }[] {
+  const blockContentId = run.summary?.blockContentId?.trim().toLowerCase() ?? '';
+  const runResultId = run.resultId?.trim().toLowerCase() ?? '';
+  const runNoteId = (noteId || run.noteId || '').trim().toLowerCase();
+  const efforts = new Set<string>();
+  for (const effort of run.summary?.efforts ?? []) {
+    const clean = effort.trim().toLowerCase();
+    if (clean) efforts.add(clean);
+  }
+  for (const ev of run.events ?? []) {
+    const clean = ev.effortSlug?.trim().toLowerCase();
+    if (clean) efforts.add(clean);
+  }
+  const notebooks = new Set<string>();
+  for (const nb of run.summary?.notebooks ?? []) {
+    const clean = nb.replace(/^notebook\//, '').trim().toLowerCase();
+    if (clean) notebooks.add(clean);
+  }
+
+  const scored: Array<{ slug: string; title: string; priority: number }> = [];
+
+  for (const board of vaultDashboards) {
+    let bestPriority = 0;
+    const { meta, sections } = parseDashboardNote(board.rawContent);
+    const tokenDefaults: Record<string, string> = {};
+    for (const [k, v] of Object.entries(meta)) {
+      if (k.startsWith('token.') && typeof v === 'string' && v.trim()) {
+        tokenDefaults[k.slice('token.'.length)] = v.trim();
+      }
+    }
+
+    for (const section of sections) {
+      if (section.type !== 'query') continue;
+      const obj = parseQueryBlock(section.content, { fenceTag: section.fenceTag });
+      const wql = obj.query?.trim();
+      if (!wql) continue;
+      const parsed = parseQuery(wql);
+      if ('error' in parsed && parsed.error) continue;
+      if (parsed.family !== 'aggregate' && parsed.family !== 'find') continue;
+
+      const filters = parsed.filters ?? [];
+      let excluded = false;
+      let hasScopingFilter = false;
+      let sectionPriority = 0;
+
+      for (const filter of filters) {
+        const key = filter.key.toLowerCase();
+        if (key !== 'block' && key !== 'result' && key !== 'note' && key !== 'effort' && key !== 'notebook') {
+          continue;
+        }
+        hasScopingFilter = true;
+        const resolvedValues = filter.values
+          .map((v) => resolveFilterValue(v.value, tokenDefaults).trim().toLowerCase())
+          .filter((v) => Boolean(v) && !v.startsWith('$'));
+
+        if (resolvedValues.length === 0) {
+          excluded = true;
+          break;
+        }
+
+        let matchedValue = false;
+        let hitPriority = 0;
+
+        if (key === 'block' && blockContentId) {
+          matchedValue = resolvedValues.some((v) => wildcardMatches(v, blockContentId));
+          hitPriority = 3;
+        } else if (key === 'result' && runResultId) {
+          matchedValue = resolvedValues.some((v) => wildcardMatches(v, runResultId));
+          hitPriority = 3;
+        } else if (key === 'note' && runNoteId) {
+          matchedValue = resolvedValues.some((v) => wildcardMatches(v, runNoteId));
+          hitPriority = 3;
+        } else if (key === 'effort' && efforts.size > 0) {
+          matchedValue = resolvedValues.some((v) =>
+            Array.from(efforts).some((e) => wildcardMatches(v, e)),
+          );
+          hitPriority = 2;
+        } else if (key === 'notebook' && notebooks.size > 0) {
+          matchedValue = resolvedValues.some((v) =>
+            Array.from(notebooks).some((n) => wildcardMatches(v.replace(/^notebook\//, ''), n)),
+          );
+          hitPriority = 2;
+        }
+
+        if (filter.negate) {
+          if (matchedValue) {
+            excluded = true;
+            break;
+          }
+        } else if (!matchedValue) {
+          excluded = true;
+          break;
+        } else {
+          sectionPriority = Math.max(sectionPriority, hitPriority);
+        }
+      }
+
+      if (excluded) continue;
+
+      if (!hasScopingFilter) {
+        if (parsed.family === 'aggregate' && runProducesMetric(run, parsed.metric)) {
+          sectionPriority = Math.max(sectionPriority, 1);
+        }
+      }
+
+      bestPriority = Math.max(bestPriority, sectionPriority);
+    }
+
+    if (bestPriority > 0) {
+      scored.push({ slug: board.slug, title: board.title, priority: bestPriority });
+    }
+  }
+
+  return scored
+    .sort((a, b) => b.priority - a.priority || a.title.localeCompare(b.title))
+    .slice(0, MAX_MATCHING_DASHBOARD_PILLS)
+    .map(({ slug, title }) => ({ slug, title }));
+}
 
 export interface FullscreenTimerProps {
   block: ScriptBlock;
@@ -350,6 +530,78 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
 
   const navigate = useOptionalNavigate();
   const [dashboardSheetCtx, setDashboardSheetCtx] = useState<SessionActionContext | null>(null);
+  const { items: dashboardItems } = useDashboardList();
+  const [vaultDashboards, setVaultDashboards] = useState<VaultDashboard[]>([]);
+
+  const editableDashboardSignature = useMemo(
+    () =>
+      dashboardItems
+        .filter((d) => d.editable)
+        .map((d) => `${d.slug}:${d.title}`)
+        .join('|'),
+    [dashboardItems],
+  );
+
+  useEffect(() => {
+    if (completedSegments === null) return;
+    let cancelled = false;
+    storageService
+      .getNotesByType('dashboard')
+      .then((raws) => {
+        if (cancelled) return;
+        const { vault } = partitionDashboardNotes(raws);
+        setVaultDashboards(vault);
+      })
+      .catch(() => {
+        if (!cancelled) setVaultDashboards([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [completedSegments, editableDashboardSignature]);
+
+  const handleOpenDashboard = useCallback(
+    (slug: string) => {
+      if (!navigate) return;
+      onClose();
+      void navigate(dashboardViewPath(slug));
+    },
+    [navigate, onClose],
+  );
+
+  const handleDashboardAdded = useCallback(
+    (slug: string) => {
+      const matched = dashboardItems.find((item) => item.slug === slug);
+      const boardLabel = matched?.title ?? formatDashboardSlugFallback(slug);
+      const targetPath = dashboardViewPath(slug);
+      toast({
+        title: `Added to ${boardLabel}`,
+        description: 'Widget saved. Finish your review or open the board when ready.',
+        variant: 'success',
+        ...(navigate
+          ? {
+              action: {
+                label: 'Open dashboard →',
+                href: targetPath,
+                onAction: (event) => {
+                  const mouseEvent = event as MouseEvent | undefined;
+                  if (
+                    mouseEvent &&
+                    (mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey || mouseEvent.altKey)
+                  ) {
+                    return;
+                  }
+                  event?.preventDefault();
+                  onClose();
+                  void navigate(targetPath);
+                },
+              },
+            }
+          : {}),
+      });
+    },
+    [dashboardItems, navigate, onClose],
+  );
 
   const handleSkipQueueItem = useCallback((item: CollectionItem) => {
     // Actual unknown stays unknown — skip only drops the prompt.
@@ -539,6 +791,10 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
 
   const reviewRun = useMemo<RowsRun | undefined>(() => reviewResult?.runs?.[0], [reviewResult]);
   const reviewBlockContentId = reviewRun?.summary?.blockContentId;
+  const matchingDashboards = useMemo(
+    () => (reviewRun ? findMatchingVaultDashboards(vaultDashboards, reviewRun, noteId) : []),
+    [vaultDashboards, reviewRun, noteId],
+  );
   const { prHighlights: reviewPrHighlights } = useSessionPrHighlights(
     reviewRun,
     reviewBlockContentId,
@@ -605,6 +861,8 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
               <SessionSummaryCard
                 run={reviewRun}
                 prHighlights={reviewPrHighlights}
+                matchingDashboards={matchingDashboards}
+                onOpenDashboard={navigate ? handleOpenDashboard : undefined}
                 onCaptureRpe={handleCaptureRpe}
                 onOpenResults={
                   navigate
@@ -632,6 +890,7 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
                   if (!open) setDashboardSheetCtx(null);
                 }}
                 context={dashboardSheetCtx}
+                onNavigateDashboard={handleDashboardAdded}
               />
             </div>
           ) : reviewResult ? (

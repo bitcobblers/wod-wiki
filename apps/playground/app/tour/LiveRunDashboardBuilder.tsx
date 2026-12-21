@@ -1,7 +1,16 @@
 import { useMemo, useState } from 'react'
-import { BarChart3, Check, Plus, RotateCcw, X } from 'lucide-react'
-import type { RowsRun } from '@bitcobblers/wod-wiki-wql'
+import { ArrowRight, BarChart3, Check, Plus, RotateCcw, X } from 'lucide-react'
+import {
+  dashboardSlug,
+  type QueryBlockObject,
+  type RowsRun,
+  type WidgetSpec,
+} from '@bitcobblers/wod-wiki-wql'
+import { parseFrontmatter } from '@/lib/frontmatter'
+import { dashboardViewPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
+import { useOptionalNavigate } from '@/hooks/useOptionalNavigate'
+import { dashboardNotes } from '../services/dashboardNotes'
 
 export interface LiveRunRoundSplit {
   readonly round: number
@@ -11,7 +20,7 @@ export interface LiveRunRoundSplit {
 export interface LiveRunMovementSplit {
   readonly name: string
   readonly reps: number
-  readonly volumeLb: number
+  readonly volume: number
   readonly durationSec: number
 }
 
@@ -22,7 +31,7 @@ export interface LiveRunSnapshot {
   readonly completedAt: string
   readonly totalSec: number
   readonly totalReps: number
-  readonly totalVolumeLb: number
+  readonly totalVolume: number
   readonly volumeUnit: string
   readonly rounds: readonly LiveRunRoundSplit[]
   readonly movements: readonly LiveRunMovementSplit[]
@@ -37,7 +46,7 @@ const INITIAL_SAMPLE_RUNS: readonly LiveRunSnapshot[] = [
     completedAt: 'Sample · 10m ago',
     totalSec: 222,
     totalReps: 60,
-    totalVolumeLb: 2850,
+    totalVolume: 2850,
     volumeUnit: 'lb',
     rounds: [
       { round: 1, durationSec: 66 },
@@ -45,8 +54,8 @@ const INITIAL_SAMPLE_RUNS: readonly LiveRunSnapshot[] = [
       { round: 3, durationSec: 80 },
     ],
     movements: [
-      { name: 'Thrusters 95 lb', reps: 30, volumeLb: 2850, durationSec: 128 },
-      { name: 'Pull-ups', reps: 30, volumeLb: 0, durationSec: 94 },
+      { name: 'Thrusters 95 lb', reps: 30, volume: 2850, durationSec: 128 },
+      { name: 'Pull-ups', reps: 30, volume: 0, durationSec: 94 },
     ],
     isSample: true,
   },
@@ -57,7 +66,7 @@ const INITIAL_SAMPLE_RUNS: readonly LiveRunSnapshot[] = [
     completedAt: 'Sample · Just now',
     totalSec: 208,
     totalReps: 60,
-    totalVolumeLb: 2850,
+    totalVolume: 2850,
     volumeUnit: 'lb',
     rounds: [
       { round: 1, durationSec: 63 },
@@ -65,12 +74,14 @@ const INITIAL_SAMPLE_RUNS: readonly LiveRunSnapshot[] = [
       { round: 3, durationSec: 74 },
     ],
     movements: [
-      { name: 'Thrusters 95 lb', reps: 30, volumeLb: 2850, durationSec: 118 },
-      { name: 'Pull-ups', reps: 30, volumeLb: 0, durationSec: 90 },
+      { name: 'Thrusters 95 lb', reps: 30, volume: 2850, durationSec: 118 },
+      { name: 'Pull-ups', reps: 30, volume: 0, durationSec: 90 },
     ],
     isSample: true,
   },
 ]
+
+const LB_PER_KG = 2.2046226218
 
 function formatRunClock(sec: number): string {
   const safe = Math.max(0, Math.round(sec))
@@ -89,10 +100,29 @@ function readNumericValue(value: unknown): number {
   return 0
 }
 
+function readUnitValue(metric: { readonly unit?: unknown; readonly value?: unknown }): string | undefined {
+  if (typeof metric.unit === 'string' && metric.unit.trim()) return metric.unit.trim()
+  if (typeof metric.value === 'object' && metric.value !== null) {
+    const rec = metric.value as Record<string, unknown>
+    if (typeof rec.unit === 'string' && rec.unit.trim()) return rec.unit.trim()
+  }
+  return undefined
+}
+
+function convertVolume(amount: number, fromUnit: string, toUnit: string): number {
+  const from = fromUnit.trim().toLowerCase()
+  const to = toUnit.trim().toLowerCase()
+  if (!Number.isFinite(amount) || from === to) return amount
+  if (from === 'kg' && (to === 'lb' || to === 'lbs')) return amount * LB_PER_KG
+  if ((from === 'lb' || from === 'lbs') && to === 'kg') return amount / LB_PER_KG
+  return amount
+}
+
 export function rowsRunToLiveSnapshot(run: RowsRun, index: number): LiveRunSnapshot {
-  const movementMap = new Map<string, { reps: number; volumeLb: number; durationMs: number }>()
+  const movementMap = new Map<string, { reps: number; volume: number; durationMs: number }>()
   const segmentDurationsMs: number[] = []
   const milestoneDurationsMs: number[] = []
+  let detectedVolumeUnit: string | undefined
 
   for (const event of run.events) {
     const durationMs =
@@ -114,19 +144,23 @@ export function rowsRunToLiveSnapshot(run: RowsRun, index: number): LiveRunSnaps
       for (const m of event.metrics ?? []) {
         const type = String(m.type ?? '').toLowerCase()
         if ((type === 'effort' || type === 'action') && !effortLabel) {
-          effortLabel = String(('image' in m ? m.image : undefined) ?? m.value ?? '').trim()
+          const rawLabel = 'image' in m && m.image !== undefined ? m.image : m.value
+          effortLabel = String(rawLabel ?? '').trim()
         } else if (type === 'rep' || type === 'reps') {
           reps += readNumericValue(m.value)
         } else if (type === 'resistance' || type === 'weight' || type === 'load') {
           load = Math.max(load, readNumericValue(m.value))
+          if (!detectedVolumeUnit) {
+            detectedVolumeUnit = readUnitValue(m)
+          }
         }
       }
 
       const name = effortLabel || event.text?.trim() || 'Movement'
-      const prev = movementMap.get(name) ?? { reps: 0, volumeLb: 0, durationMs: 0 }
+      const prev = movementMap.get(name) ?? { reps: 0, volume: 0, durationMs: 0 }
       movementMap.set(name, {
         reps: prev.reps + reps,
-        volumeLb: prev.volumeLb + (reps > 0 && load > 0 ? reps * load : 0),
+        volume: prev.volume + (reps > 0 && load > 0 ? reps * load : 0),
         durationMs: prev.durationMs + Math.max(1000, durationMs),
       })
     }
@@ -153,7 +187,7 @@ export function rowsRunToLiveSnapshot(run: RowsRun, index: number): LiveRunSnaps
   const movements: LiveRunMovementSplit[] = Array.from(movementMap.entries()).map(([name, agg]) => ({
     name,
     reps: agg.reps,
-    volumeLb: Math.round(agg.volumeLb),
+    volume: Math.round(agg.volume),
     durationSec: Math.max(1, Math.round(agg.durationMs / 1000)),
   }))
 
@@ -164,8 +198,8 @@ export function rowsRunToLiveSnapshot(run: RowsRun, index: number): LiveRunSnaps
     completedAt: 'Completed just now',
     totalSec,
     totalReps: run.summary.totalReps,
-    totalVolumeLb: Math.round(run.summary.totalVolume),
-    volumeUnit: run.summary.volumeUnit ?? 'lb',
+    totalVolume: Math.round(run.summary.totalVolume),
+    volumeUnit: run.summary.volumeUnit?.trim() || detectedVolumeUnit || 'lb',
     rounds,
     movements,
     isSample: false,
@@ -187,12 +221,12 @@ function createSimulatedFollowUpRun(existing: readonly LiveRunSnapshot[]): LiveR
       ? prev.movements.map((mv) => ({
           name: mv.name,
           reps: mv.reps,
-          volumeLb: Math.round(mv.volumeLb * volumeScale),
+          volume: Math.round(mv.volume * volumeScale),
           durationSec: Math.max(5, Math.round((mv.durationSec / Math.max(prev.totalSec, 1)) * baseSec)),
         }))
       : [
-          { name: 'Thrusters 95 lb', reps: 30, volumeLb: Math.round(2850 * volumeScale), durationSec: Math.round(baseSec * 0.56) },
-          { name: 'Pull-ups', reps: 30, volumeLb: 0, durationSec: Math.round(baseSec * 0.44) },
+          { name: 'Thrusters 95 lb', reps: 30, volume: Math.round(2850 * volumeScale), durationSec: Math.round(baseSec * 0.56) },
+          { name: 'Pull-ups', reps: 30, volume: 0, durationSec: Math.round(baseSec * 0.44) },
         ]
 
   return {
@@ -202,7 +236,7 @@ function createSimulatedFollowUpRun(existing: readonly LiveRunSnapshot[]): LiveR
     completedAt: 'Simulated',
     totalSec: baseSec,
     totalReps: prev?.totalReps ?? 60,
-    totalVolumeLb: Math.round((prev?.totalVolumeLb ?? 2850) * volumeScale),
+    totalVolume: Math.round((prev?.totalVolume ?? 2850) * volumeScale),
     volumeUnit: prev?.volumeUnit ?? 'lb',
     rounds,
     movements,
@@ -210,29 +244,91 @@ function createSimulatedFollowUpRun(existing: readonly LiveRunSnapshot[]): LiveR
   }
 }
 
-type RecipeCardId = 'pace' | 'rounds' | 'volume' | 'movements'
+export type RecipeCardId = 'pace' | 'rounds' | 'volume' | 'movements'
 
-const GRAPH_RECIPES: readonly {
+export interface GraphRecipeSpec {
   readonly id: RecipeCardId
   readonly label: string
+  readonly description: string
   readonly wql: string
   readonly metricTone: string
-}[] = [
-  { id: 'pace', label: 'Run Pace', wql: ':agg duration by(run)', metricTone: 'text-metric-time' },
-  { id: 'rounds', label: 'Round Splits', wql: ':agg duration by(round)', metricTone: 'text-metric-rounds' },
-  { id: 'volume', label: 'Barbell Volume', wql: ':agg sum(volume) by(run)', metricTone: 'text-metric-resistance' },
-  { id: 'movements', label: 'Movement Split', wql: ':agg duration by(effort)', metricTone: 'text-metric-effort' },
+}
+
+export const GRAPH_RECIPES: readonly GraphRecipeSpec[] = [
+  {
+    id: 'pace',
+    label: 'Run Pace',
+    description: 'Average elapsed time per workout session',
+    wql: 'avg:elapsed{} by {session}',
+    metricTone: 'text-metric-time',
+  },
+  {
+    id: 'rounds',
+    label: 'Round Splits',
+    description: 'Average elapsed split duration by round',
+    wql: 'avg:elapsed{} by {round}',
+    metricTone: 'text-metric-rounds',
+  },
+  {
+    id: 'volume',
+    label: 'Barbell Volume',
+    description: 'Total resistance volume per workout session',
+    wql: 'sum:totalVolume{} by {session}',
+    metricTone: 'text-metric-resistance',
+  },
+  {
+    id: 'movements',
+    label: 'Movement Split',
+    description: 'Total reps completed grouped by movement',
+    wql: 'sum:reps{} by {effort}',
+    metricTone: 'text-metric-effort',
+  },
 ]
+
+export function buildLiveRunWidgetSpecs(
+  activeCards: readonly RecipeCardId[],
+  chartModes: Readonly<Record<RecipeCardId, 'bar' | 'line'>>,
+): WidgetSpec[] {
+  return activeCards.map((cardId) => {
+    const recipe = GRAPH_RECIPES.find((r) => r.id === cardId)!
+    const view: 'bar' | 'timeseries' =
+      (cardId === 'pace' || cardId === 'rounds') && chartModes[cardId] === 'line'
+        ? 'timeseries'
+        : 'bar'
+    const queryObject: QueryBlockObject = {
+      view,
+      title: recipe.label,
+      description: recipe.description,
+      query: recipe.wql,
+    }
+    return {
+      title: recipe.label,
+      question: recipe.description,
+      type: view,
+      wql: recipe.wql,
+      queryObject,
+    }
+  })
+}
 
 export interface LiveRunDashboardBuilderProps {
   readonly liveRuns: readonly LiveRunSnapshot[]
   readonly onClearLiveRuns?: () => void
 }
 
+const SVG_WIDTH = 340
+const SVG_HEIGHT = 124
+const PLOT_BASELINE_Y = 98
+const PLOT_TOP_Y = 24
+const PLOT_HEIGHT = PLOT_BASELINE_Y - PLOT_TOP_Y
+const LINE_PAD_X = 36
+const AXIS_LABEL_Y = 117
+
 export function LiveRunDashboardBuilder({
   liveRuns,
   onClearLiveRuns,
 }: LiveRunDashboardBuilderProps) {
+  const navigate = useOptionalNavigate()
   const [sampleRuns, setSampleRuns] = useState<readonly LiveRunSnapshot[]>(INITIAL_SAMPLE_RUNS)
   const [simulatedExtras, setSimulatedExtras] = useState<readonly LiveRunSnapshot[]>([])
   const [activeCards, setActiveCards] = useState<readonly RecipeCardId[]>(['pace', 'rounds'])
@@ -242,6 +338,8 @@ export function LiveRunDashboardBuilder({
     volume: 'bar',
     movements: 'bar',
   })
+  const [savingDashboard, setSavingDashboard] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const hasLiveRuns = liveRuns.length > 0
   const runs = useMemo(
@@ -250,7 +348,12 @@ export function LiveRunDashboardBuilder({
   )
 
   const toggleCard = (id: RecipeCardId) => {
+    setSaveError(null)
     setActiveCards((prev) => (prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]))
+  }
+
+  const setCardChartMode = (id: RecipeCardId, mode: 'bar' | 'line') => {
+    setChartModes((prev) => (prev[id] === mode ? prev : { ...prev, [id]: mode }))
   }
 
   const handleLogSimulatedRun = () => {
@@ -264,18 +367,49 @@ export function LiveRunDashboardBuilder({
   const handleResetRuns = () => {
     setSimulatedExtras([])
     setSampleRuns(INITIAL_SAMPLE_RUNS)
+    setSaveError(null)
     onClearLiveRuns?.()
   }
 
   const latest = runs[runs.length - 1]!
   const volumeUnit = latest.volumeUnit || 'lb'
+  const normalizedRunVolumes = runs.map((r) => convertVolume(r.totalVolume, r.volumeUnit || volumeUnit, volumeUnit))
+  const cumulativeVolume = Math.round(normalizedRunVolumes.reduce((sum, vol) => sum + vol, 0))
   const maxRunSec = Math.max(...runs.map((r) => r.totalSec), 1)
-  const maxVol = Math.max(...runs.map((r) => r.totalVolumeLb), 1)
+  const maxVol = Math.max(...normalizedRunVolumes, 1)
   const maxRoundSec = Math.max(...latest.rounds.map((r) => r.durationSec), 1)
   const roundDrift =
     latest.rounds.length > 1
       ? latest.rounds[latest.rounds.length - 1]!.durationSec - latest.rounds[0]!.durationSec
       : 0
+
+  const handleSaveToDashboards = async () => {
+    if (savingDashboard || activeCards.length === 0) return
+    setSavingDashboard(true)
+    setSaveError(null)
+    try {
+      const title = `${latest.workout || 'Workout'} Dashboard`
+      const widgets = buildLiveRunWidgetSpecs(activeCards, chartModes)
+      const created = await dashboardNotes.createDashboard(title, { widgets })
+      const { meta } = parseFrontmatter(created.rawContent)
+      const resolvedSlug =
+        typeof created.slug === 'string' && created.slug
+          ? dashboardSlug(created.slug)
+          : typeof meta.slug === 'string' && meta.slug
+            ? dashboardSlug(meta.slug)
+            : dashboardSlug(title)
+      if (navigate) {
+        void navigate(dashboardViewPath(resolvedSlug))
+      }
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save dashboard. Please try again.')
+    } finally {
+      setSavingDashboard(false)
+    }
+  }
+
+  const compactRunLabel = (run: LiveRunSnapshot, idx: number) =>
+    runs.length > 6 ? `R${idx + 1}` : run.label
 
   return (
     <div
@@ -303,12 +437,12 @@ export function LiveRunDashboardBuilder({
           </div>
           <p className="text-xs text-muted-foreground">
             {hasLiveRuns
-              ? 'Plotted directly from your completed sessions above. Tap recipes to add graphs or run again to compare splits.'
+              ? 'Plotted directly from your completed sessions above. Tap recipes to add graphs, or save them as a live vault dashboard.'
               : 'Tap any metric recipe to snap a chart onto the board. Complete the workout above to replace sample data with your live run.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(hasLiveRuns || sampleRuns.length > INITIAL_SAMPLE_RUNS.length) && (
             <button
               type="button"
@@ -328,8 +462,24 @@ export function LiveRunDashboardBuilder({
             <Plus className="size-3.5" aria-hidden="true" />
             <span>Simulate Run #{runs.length + 1}</span>
           </button>
+          <button
+            type="button"
+            data-testid="tour-save-to-dashboards"
+            disabled={savingDashboard || activeCards.length === 0}
+            onClick={() => void handleSaveToDashboards()}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <span>{savingDashboard ? 'Saving…' : 'Save to Dashboards'}</span>
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </button>
         </div>
       </div>
+
+      {saveError && (
+        <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+          {saveError}
+        </p>
+      )}
 
       {/* Recipe chips */}
       <div
@@ -346,16 +496,16 @@ export function LiveRunDashboardBuilder({
               onClick={() => toggleCard(recipe.id)}
               aria-pressed={active}
               className={cn(
-                'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 active
                   ? 'border-primary/50 bg-primary text-primary-foreground'
                   : 'border-border bg-card text-foreground hover:border-primary/40',
               )}
             >
               {active ? (
-                <Check className="size-3" aria-hidden="true" />
+                <Check className="size-3.5" aria-hidden="true" />
               ) : (
-                <Plus className="size-3" aria-hidden="true" />
+                <Plus className="size-3.5" aria-hidden="true" />
               )}
               <span>{recipe.label}</span>
             </button>
@@ -384,60 +534,87 @@ export function LiveRunDashboardBuilder({
                       <BarChart3 className={cn('size-3.5 shrink-0', meta.metricTone)} aria-hidden="true" />
                       <h3 className="truncate text-sm font-semibold text-foreground">{meta.label}</h3>
                     </div>
-                    <code className="mt-1 inline-block rounded bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                    <code className="mt-1 inline-block rounded-sm bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                       {meta.wql}
                     </code>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {(cardId === 'pace' || cardId === 'rounds') && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setChartModes((prev) => ({
-                            ...prev,
-                            [cardId]: prev[cardId] === 'bar' ? 'line' : 'bar',
-                          }))
-                        }
-                        className="inline-flex h-7 items-center rounded-md border border-border px-2 font-mono text-xs text-muted-foreground hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      <div
+                        role="group"
+                        aria-label={`${meta.label} chart mode`}
+                        className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
                       >
-                        {mode === 'bar' ? 'Line' : 'Bars'}
-                      </button>
+                        <button
+                          type="button"
+                          aria-pressed={mode === 'bar'}
+                          onClick={() => setCardChartMode(cardId, 'bar')}
+                          className={cn(
+                            'inline-flex min-h-11 lg:min-h-9 items-center rounded-md px-2.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                            mode === 'bar'
+                              ? 'bg-primary text-primary-foreground font-semibold'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          Bars
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={mode === 'line'}
+                          onClick={() => setCardChartMode(cardId, 'line')}
+                          className={cn(
+                            'inline-flex min-h-11 lg:min-h-9 items-center rounded-md px-2.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                            mode === 'line'
+                              ? 'bg-primary text-primary-foreground font-semibold'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          Line
+                        </button>
+                      </div>
                     )}
                     <button
                       type="button"
                       onClick={() => toggleCard(cardId)}
                       aria-label={`Remove ${meta.label} graph`}
-                      className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="inline-flex min-h-11 min-w-11 lg:min-h-9 lg:min-w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                      <X className="size-3.5" aria-hidden="true" />
+                      <X className="size-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
                 {cardId === 'pace' && (
                   <div className="space-y-2">
-                    <div className="flex items-baseline justify-between font-mono tabular-nums">
+                    <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
                       <span className="text-xl font-bold text-foreground">
                         {formatRunClock(latest.totalSec)}
                       </span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="truncate text-xs text-muted-foreground">
                         Latest ({latest.label} · {latest.workout})
                       </span>
                     </div>
                     <svg
-                      viewBox="0 0 280 92"
-                      className="h-24 w-full"
+                      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                      className="h-32 w-full"
                       role="img"
                       aria-label="Run pace across completed runs"
                     >
-                      <line x1="0" y1="74" x2="280" y2="74" stroke="hsl(var(--border))" strokeWidth="1" />
+                      <line
+                        x1="0"
+                        y1={PLOT_BASELINE_Y}
+                        x2={SVG_WIDTH}
+                        y2={PLOT_BASELINE_Y}
+                        stroke="hsl(var(--border))"
+                        strokeWidth="1"
+                      />
                       {mode === 'bar' ? (
                         runs.map((run, idx) => {
-                          const slot = 280 / Math.max(runs.length, 1)
-                          const barW = Math.min(44, slot * 0.56)
+                          const slot = SVG_WIDTH / Math.max(runs.length, 1)
+                          const barW = Math.min(48, slot * 0.56)
                           const x = idx * slot + (slot - barW) / 2
-                          const h = Math.max(10, (run.totalSec / maxRunSec) * 58)
-                          const y = 74 - h
+                          const h = Math.max(12, (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 4))
+                          const y = PLOT_BASELINE_Y - h
                           return (
                             <g key={run.id}>
                               <rect
@@ -454,19 +631,19 @@ export function LiveRunDashboardBuilder({
                               />
                               <text
                                 x={x + barW / 2}
-                                y="88"
+                                y={AXIS_LABEL_Y}
                                 textAnchor="middle"
-                                fontSize="9"
+                                fontSize="12"
                                 fill="hsl(var(--muted-foreground))"
                                 fontFamily="monospace"
                               >
-                                {run.label}
+                                {compactRunLabel(run, idx)}
                               </text>
                               <text
                                 x={x + barW / 2}
-                                y={Math.max(11, y - 4)}
+                                y={Math.max(14, y - 6)}
                                 textAnchor="middle"
-                                fontSize="9"
+                                fontSize="12"
                                 fill="hsl(var(--foreground))"
                                 fontFamily="monospace"
                               >
@@ -487,9 +664,9 @@ export function LiveRunDashboardBuilder({
                               .map((run, idx) => {
                                 const x =
                                   runs.length === 1
-                                    ? 140
-                                    : 24 + (idx / (runs.length - 1)) * 232
-                                const y = 70 - (run.totalSec / maxRunSec) * 52
+                                    ? SVG_WIDTH / 2
+                                    : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                                const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 12)
                                 return `${x},${y}`
                               })
                               .join(' ')}
@@ -497,21 +674,31 @@ export function LiveRunDashboardBuilder({
                           {runs.map((run, idx) => {
                             const x =
                               runs.length === 1
-                                ? 140
-                                : 24 + (idx / (runs.length - 1)) * 232
-                            const y = 70 - (run.totalSec / maxRunSec) * 52
+                                ? SVG_WIDTH / 2
+                                : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                            const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 12)
                             return (
                               <g key={run.id}>
-                                <circle cx={x} cy={y} r="4" fill="hsl(var(--metric-time))" />
+                                <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-time))" />
                                 <text
                                   x={x}
-                                  y="88"
+                                  y={Math.max(14, y - 9)}
                                   textAnchor="middle"
-                                  fontSize="9"
+                                  fontSize="12"
+                                  fill="hsl(var(--foreground))"
+                                  fontFamily="monospace"
+                                >
+                                  {formatRunClock(run.totalSec)}
+                                </text>
+                                <text
+                                  x={x}
+                                  y={AXIS_LABEL_Y}
+                                  textAnchor="middle"
+                                  fontSize="12"
                                   fill="hsl(var(--muted-foreground))"
                                   fontFamily="monospace"
                                 >
-                                  {run.label}
+                                  {compactRunLabel(run, idx)}
                                 </text>
                               </g>
                             )
@@ -524,7 +711,7 @@ export function LiveRunDashboardBuilder({
 
                 {cardId === 'rounds' && (
                   <div className="space-y-2">
-                    <div className="flex items-baseline justify-between font-mono tabular-nums">
+                    <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
                       <span className="text-xl font-bold text-foreground">
                         {latest.rounds.length > 1
                           ? `${roundDrift >= 0 ? '+' : ''}${roundDrift}s`
@@ -537,12 +724,19 @@ export function LiveRunDashboardBuilder({
                       </span>
                     </div>
                     <svg
-                      viewBox="0 0 280 92"
-                      className="h-24 w-full"
+                      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                      className="h-32 w-full"
                       role="img"
                       aria-label="Split durations for latest run"
                     >
-                      <line x1="0" y1="74" x2="280" y2="74" stroke="hsl(var(--border))" strokeWidth="1" />
+                      <line
+                        x1="0"
+                        y1={PLOT_BASELINE_Y}
+                        x2={SVG_WIDTH}
+                        y2={PLOT_BASELINE_Y}
+                        stroke="hsl(var(--border))"
+                        strokeWidth="1"
+                      />
                       {mode === 'line' ? (
                         <>
                           <polyline
@@ -554,9 +748,9 @@ export function LiveRunDashboardBuilder({
                               .map((r, idx) => {
                                 const x =
                                   latest.rounds.length === 1
-                                    ? 140
-                                    : 28 + (idx / (latest.rounds.length - 1)) * 224
-                                const y = 70 - (r.durationSec / maxRoundSec) * 52
+                                    ? SVG_WIDTH / 2
+                                    : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                                const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 12)
                                 return `${x},${y}`
                               })
                               .join(' ')}
@@ -564,17 +758,17 @@ export function LiveRunDashboardBuilder({
                           {latest.rounds.map((r, idx) => {
                             const x =
                               latest.rounds.length === 1
-                                ? 140
-                                : 28 + (idx / (latest.rounds.length - 1)) * 224
-                            const y = 70 - (r.durationSec / maxRoundSec) * 52
+                                ? SVG_WIDTH / 2
+                                : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                            const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 12)
                             return (
                               <g key={r.round}>
-                                <circle cx={x} cy={y} r="4" fill="hsl(var(--metric-rounds))" />
+                                <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-rounds))" />
                                 <text
                                   x={x}
-                                  y={Math.max(11, y - 7)}
+                                  y={Math.max(14, y - 9)}
                                   textAnchor="middle"
-                                  fontSize="9"
+                                  fontSize="12"
                                   fill="hsl(var(--foreground))"
                                   fontFamily="monospace"
                                 >
@@ -582,9 +776,9 @@ export function LiveRunDashboardBuilder({
                                 </text>
                                 <text
                                   x={x}
-                                  y="88"
+                                  y={AXIS_LABEL_Y}
                                   textAnchor="middle"
-                                  fontSize="9"
+                                  fontSize="12"
                                   fill="hsl(var(--muted-foreground))"
                                   fontFamily="monospace"
                                 >
@@ -596,11 +790,11 @@ export function LiveRunDashboardBuilder({
                         </>
                       ) : (
                         latest.rounds.map((r, idx) => {
-                          const slot = 280 / Math.max(latest.rounds.length, 1)
-                          const barW = Math.min(38, slot * 0.56)
+                          const slot = SVG_WIDTH / Math.max(latest.rounds.length, 1)
+                          const barW = Math.min(44, slot * 0.56)
                           const x = idx * slot + (slot - barW) / 2
-                          const h = Math.max(10, (r.durationSec / maxRoundSec) * 56)
-                          const y = 74 - h
+                          const h = Math.max(12, (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 4))
+                          const y = PLOT_BASELINE_Y - h
                           return (
                             <g key={r.round}>
                               <rect
@@ -613,9 +807,19 @@ export function LiveRunDashboardBuilder({
                               />
                               <text
                                 x={x + barW / 2}
-                                y="88"
+                                y={Math.max(14, y - 6)}
                                 textAnchor="middle"
-                                fontSize="9"
+                                fontSize="12"
+                                fill="hsl(var(--foreground))"
+                                fontFamily="monospace"
+                              >
+                                {r.durationSec}s
+                              </text>
+                              <text
+                                x={x + barW / 2}
+                                y={AXIS_LABEL_Y}
+                                textAnchor="middle"
+                                fontSize="12"
                                 fill="hsl(var(--muted-foreground))"
                                 fontFamily="monospace"
                               >
@@ -633,32 +837,35 @@ export function LiveRunDashboardBuilder({
                   <div className="space-y-2">
                     <div className="flex items-baseline justify-between font-mono tabular-nums">
                       <span className="text-xl font-bold text-foreground">
-                        {runs.reduce((s, r) => s + r.totalVolumeLb, 0).toLocaleString()} {volumeUnit}
+                        {cumulativeVolume.toLocaleString()} {volumeUnit}
                       </span>
                       <span className="text-xs text-muted-foreground">Cumulative load</span>
                     </div>
                     <div className="space-y-1.5">
-                      {runs.map((run) => (
-                        <div
-                          key={run.id}
-                          className="flex items-center gap-2 font-mono text-xs tabular-nums"
-                        >
-                          <span className="w-12 shrink-0 text-muted-foreground">{run.label}</span>
-                          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted/60">
-                            <div
-                              className="h-full rounded-full bg-metric-resistance"
-                              style={{
-                                width: `${Math.round((run.totalVolumeLb / maxVol) * 100)}%`,
-                              }}
-                            />
+                      {runs.map((run, idx) => {
+                        const normalized = normalizedRunVolumes[idx] ?? 0
+                        return (
+                          <div
+                            key={run.id}
+                            className="flex items-center gap-2 font-mono text-xs tabular-nums"
+                          >
+                            <span className="w-12 shrink-0 text-muted-foreground">{run.label}</span>
+                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted/60">
+                              <div
+                                className="h-full rounded-full bg-metric-resistance"
+                                style={{
+                                  width: `${Math.round((normalized / maxVol) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="w-20 shrink-0 text-right text-foreground">
+                              {run.totalVolume > 0
+                                ? `${run.totalVolume.toLocaleString()} ${run.volumeUnit}`
+                                : '—'}
+                            </span>
                           </div>
-                          <span className="w-18 shrink-0 text-right text-foreground">
-                            {run.totalVolumeLb > 0
-                              ? `${run.totalVolumeLb.toLocaleString()} ${run.volumeUnit}`
-                              : '—'}
-                          </span>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   </div>
                 )}

@@ -34,9 +34,9 @@ export interface SessionActionContext {
 }
 
 const RPE_HINTS: readonly { range: string; label: string; toneClass: string }[] = [
-  { range: '1–3', label: 'Easy', toneClass: 'text-emerald-800 dark:text-emerald-300' },
-  { range: '4–6', label: 'Moderate', toneClass: 'text-amber-900 dark:text-amber-200' },
-  { range: '7–8', label: 'Hard', toneClass: 'text-orange-800 dark:text-orange-300' },
+  { range: '1–3', label: 'Easy', toneClass: 'text-success' },
+  { range: '4–6', label: 'Moderate', toneClass: 'text-warning' },
+  { range: '7–8', label: 'Hard', toneClass: 'text-metric-rep' },
   { range: '9–10', label: 'Max', toneClass: 'text-destructive' },
 ];
 
@@ -44,10 +44,10 @@ function rpeChipClass(rpe: number, selected: boolean): string {
   if (selected) {
     return 'bg-primary text-primary-foreground border-primary font-bold';
   }
-  if (rpe <= 3) return 'border-border bg-background text-foreground hover:bg-emerald-500/15';
-  if (rpe <= 6) return 'border-border bg-background text-foreground hover:bg-amber-500/20';
-  if (rpe <= 8) return 'border-border bg-background text-foreground hover:bg-orange-500/20';
-  return 'border-border bg-background text-foreground hover:bg-destructive/20';
+  if (rpe <= 3) return 'border-border bg-background text-foreground hover:bg-success/15';
+  if (rpe <= 6) return 'border-border bg-background text-foreground hover:bg-warning/15';
+  if (rpe <= 8) return 'border-border bg-background text-foreground hover:bg-metric-rep/15';
+  return 'border-border bg-background text-foreground hover:bg-destructive/15';
 }
 
 export function formatSummaryDurationMMSS(ms: number): string {
@@ -224,6 +224,10 @@ export interface SessionSummaryCardProps {
   onCaptureRpe?: (resultId: string, rpe: number) => Promise<void> | void;
   onOpenResults?: (ctx: SessionActionContext) => void;
   onAddToDashboard?: (ctx: SessionActionContext) => void;
+  /** Vault dashboards whose live WQL already captures this workout or its efforts. */
+  matchingDashboards?: readonly { slug: string; title: string }[];
+  /** Called when the user opens one of the `matchingDashboards` pill links. */
+  onOpenDashboard?: (slug: string) => void;
   onEditSource?: () => void;
   readOnly?: boolean;
   /** Omit outer card border/background when already hosted inside an enclosing shell/frame. */
@@ -245,6 +249,8 @@ export function SessionSummaryCard({
   onCaptureRpe,
   onOpenResults,
   onAddToDashboard,
+  matchingDashboards,
+  onOpenDashboard,
   onEditSource,
   readOnly = false,
   bare = false,
@@ -351,7 +357,7 @@ export function SessionSummaryCard({
           <h3 className="text-base font-semibold tracking-tight text-foreground truncate">{title}</h3>
           {prCount > 0 && <PRBadge label={prCount > 1 ? `${prCount} PRs` : undefined} />}
           {summary.completed === false && (
-            <span className="inline-flex items-center rounded-full border border-amber-400/50 bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+            <span className="inline-flex items-center rounded-full border border-warning/40 bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
               Partial
             </span>
           )}
@@ -387,10 +393,10 @@ export function SessionSummaryCard({
               type="button"
               data-testid="session-summary-add-dashboard"
               onClick={() => onAddToDashboard(actionContext)}
-              className="inline-flex items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-11 sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary/15 transition-colors min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <BarChart3 className="size-3.5 text-primary" aria-hidden="true" />
-              <span>Dashboard</span>
+              <BarChart3 className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Track on Dashboard</span>
             </button>
           )}
           {!hideDrillActions && onOpenResults && (
@@ -407,53 +413,84 @@ export function SessionSummaryCard({
         </div>
       </header>
 
+      {matchingDashboards && matchingDashboards.length > 0 && (
+        <div
+          data-testid="session-summary-matching-dashboards"
+          className="flex flex-wrap items-center gap-1.5 border-b border-border/50 py-2 text-xs text-muted-foreground"
+        >
+          <span>Already tracked on:</span>
+          {matchingDashboards.map((board) =>
+            onOpenDashboard ? (
+              <button
+                key={board.slug}
+                type="button"
+                data-testid={`session-summary-dashboard-link-${board.slug}`}
+                onClick={() => onOpenDashboard(board.slug)}
+                className="inline-flex min-h-11 lg:min-h-7 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <BarChart3 className="size-3 shrink-0" aria-hidden="true" />
+                <span className="max-w-[14rem] truncate">{board.title}</span>
+              </button>
+            ) : (
+              <span
+                key={board.slug}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-foreground"
+              >
+                <BarChart3 className="size-3 shrink-0 text-primary" aria-hidden="true" />
+                <span className="max-w-[14rem] truncate">{board.title}</span>
+              </span>
+            ),
+          )}
+        </div>
+      )}
+
       <div className={cn("pt-3 grid grid-cols-1 gap-4", rollups.length > 0 && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:divide-x divide-border/60")}>
         <dl
           data-testid="session-summary-kpis"
           className="grid grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-3 lg:pr-5"
         >
           <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-muted-foreground">Duration</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Duration</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {formatSummaryDurationMMSS(summary.elapsedMs)}
             </dd>
             {summary.roundsCompleted > 0 && (
-              <dd className="text-[11px] text-muted-foreground tabular-nums">
+              <dd className="text-xs text-muted-foreground tabular-nums">
                 {summary.roundsCompleted} {summary.roundsCompleted === 1 ? 'rd' : 'rds'} completed
               </dd>
             )}
           </div>
           <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-muted-foreground">{primaryWorkLabel}</dt>
+            <dt className="text-xs font-medium text-muted-foreground">{primaryWorkLabel}</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {primaryWorkValue}
             </dd>
-            {primaryWorkSub && <dd className="text-[11px] text-muted-foreground tabular-nums">{primaryWorkSub}</dd>}
+            {primaryWorkSub && <dd className="text-xs text-muted-foreground tabular-nums">{primaryWorkSub}</dd>}
           </div>
           <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-muted-foreground">Total Reps</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Total Reps</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {summary.totalReps > 0 ? formatCompactNum(summary.totalReps) : '—'}
             </dd>
             {summary.splitCount > 0 && (
-              <dd className="text-[11px] text-muted-foreground tabular-nums">
+              <dd className="text-xs text-muted-foreground tabular-nums">
                 across {summary.splitCount} {summary.splitCount === 1 ? 'segment' : 'segments'}
               </dd>
             )}
           </div>
           <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-muted-foreground">{intensityLabel}</dt>
+            <dt className="text-xs font-medium text-muted-foreground">{intensityLabel}</dt>
             <dd className="text-lg font-semibold font-mono tabular-nums text-foreground">
               {intensityValue}
             </dd>
-            {intensitySub && <dd className="text-[11px] text-muted-foreground tabular-nums">{intensitySub}</dd>}
+            {intensitySub && <dd className="text-xs text-muted-foreground tabular-nums">{intensitySub}</dd>}
           </div>
         </dl>
 
         {rollups.length > 0 && (
           <section className="lg:pl-5 flex flex-col" aria-label="Movement breakdown">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Movements ({rollups.length})
               </span>
               {rollups.length > (compactMobile ? 2 : 3) && (
@@ -485,7 +522,7 @@ export function SessionSummaryCard({
                     <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="font-medium text-foreground truncate">{item.label}</span>
                       {prHit && <PRBadge improvement={prHit.improvement} unit={prHit.unit} />}
-                      <span className="text-[11px] text-muted-foreground tabular-nums">
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {item.splits} {item.splits === 1 ? 'set' : 'sets'}
                         {item.totalReps > 0 ? ` · ${formatCompactNum(item.totalReps)} reps` : ''}
                       </span>
