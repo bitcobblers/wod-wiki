@@ -15,6 +15,7 @@ import {
   setNotebookSubscribed,
   subscribeFeedSubscriptions,
 } from './feedSubscriptions';
+import { saveFeedCatalogManifest } from './feedCatalog';
 import { PENDING_SUBSCRIPTIONS_KEY } from './feedRegistryStore';
 import { subscribeFeed, syncNotebook, toggleNotebookSubscription } from './feedSync';
 import type { IStorage } from '@/services/storage/IStorage';
@@ -496,5 +497,80 @@ describe('feedSubscriptions (Slice 2)', () => {
     resetFeedSubscriptionsForTest();
     await hydrateFeedStateFromStorage(storage.storageInstance);
     expect(isFeedSubscribed('sport-yoga')).toBe(true);
+  });
+
+  it('WW-304: checking one unchecked manifest-only notebook stays partial (2 registry + 3 manifest-only; never folds to full)', async () => {
+    // sport-track publishes 2 notebooks in the static registry; its manifest
+    // lists 5 — 3 exist only in the manifest.
+    const known = [
+      'notebook.hs-track-400m', 'notebook.hs-track-sprints',
+      'notebook.track-community-a', 'notebook.track-community-b', 'notebook.track-community-c',
+    ];
+    const manifest = {
+      schema: SEED_SCHEMA,
+      version: 1,
+      builtAt: new Date(1).toISOString(),
+      chunks: known.map((id, i) => ({ id, path: `chunks/${id}.json`, sha256: String(i).repeat(64), bytes: 10, count: 1 })),
+    };
+    const rows = Object.fromEntries(known.map((id, i) => [
+      `chunks/${id}.json`,
+      [compileSeedRow(`markdown/notebooks/track-${i}/wod.md`, `# Track ${i}\n\n\`\`\`time\n400m Run\n\`\`\`\n`)],
+    ]));
+    const source = new InMemoryFeedSource(manifest, rows);
+    const sources = [{ id: 'sport-track', label: 'Track', source, url: 'https://test/track/', embeddedVersion: 0 }];
+    const storage = new InMemoryFeedStorage();
+    await saveFeedCatalogManifest('sport-track', manifest, storage.storageInstance);
+
+    // 2 checked (registry), 3 unchecked (manifest-only).
+    await toggleNotebookSubscription('sport-track', 'notebook.hs-track-400m', true, { sources, storage, isEnabled: () => true });
+    await toggleNotebookSubscription('sport-track', 'notebook.hs-track-sprints', true, { sources, storage, isEnabled: () => true });
+    expect(getFeedSubscriptionMode('sport-track')).toBe('partial');
+
+    // Check 1 unchecked manifest-only notebook: 3 checked, 2 unchecked — never 5.
+    await toggleNotebookSubscription('sport-track', 'notebook.track-community-a', true, { sources, storage, isEnabled: () => true });
+    expect(getFeedSubscriptionMode('sport-track')).toBe('partial');
+    expect(isNotebookSubscribed('sport-track', 'notebook.track-community-a')).toBe(true);
+    expect(getSubscribedNotebooks('sport-track')?.sort()).toEqual([
+      'notebook.hs-track-400m', 'notebook.hs-track-sprints', 'notebook.track-community-a',
+    ]);
+    expect(isNotebookSubscribed('sport-track', 'notebook.track-community-b')).toBe(false);
+    expect(isNotebookSubscribed('sport-track', 'notebook.track-community-c')).toBe(false);
+  });
+
+  it('WW-304: unchecking one manifest-only notebook from a full feed keeps manifest siblings checked (never collapses to registry-only)', async () => {
+    const known = [
+      'notebook.hs-track-400m', 'notebook.hs-track-sprints',
+      'notebook.track-community-a', 'notebook.track-community-b', 'notebook.track-community-c',
+    ];
+    const manifest = {
+      schema: SEED_SCHEMA,
+      version: 1,
+      builtAt: new Date(1).toISOString(),
+      chunks: known.map((id, i) => ({ id, path: `chunks/${id}.json`, sha256: String(i).repeat(64), bytes: 10, count: 1 })),
+    };
+    const rows = Object.fromEntries(known.map((id, i) => [
+      `chunks/${id}.json`,
+      [compileSeedRow(`markdown/notebooks/track-${i}/wod.md`, `# Track ${i}\n\n\`\`\`time\n400m Run\n\`\`\`\n`)],
+    ]));
+    const source = new InMemoryFeedSource(manifest, rows);
+    const sources = [{ id: 'sport-track', label: 'Track', source, url: 'https://test/track/', embeddedVersion: 0 }];
+    const storage = new InMemoryFeedStorage();
+    await saveFeedCatalogManifest('sport-track', manifest, storage.storageInstance);
+
+    // Feed fully subscribed: all 5 manifest notebooks effectively checked.
+    setFeedSubscribed('sport-track', true);
+
+    // Uncheck 1 manifest-only notebook: 4 checked, 1 unchecked — the 3
+    // manifest-only siblings must NOT cascade off with the registry pair.
+    await toggleNotebookSubscription('sport-track', 'notebook.track-community-a', false, { sources, storage, isEnabled: () => true });
+    expect(getFeedSubscriptionMode('sport-track')).toBe('partial');
+    expect(isNotebookSubscribed('sport-track', 'notebook.track-community-a')).toBe(false);
+    expect(isNotebookSubscribed('sport-track', 'notebook.hs-track-400m')).toBe(true);
+    expect(isNotebookSubscribed('sport-track', 'notebook.hs-track-sprints')).toBe(true);
+    expect(isNotebookSubscribed('sport-track', 'notebook.track-community-b')).toBe(true);
+    expect(isNotebookSubscribed('sport-track', 'notebook.track-community-c')).toBe(true);
+    expect(getSubscribedNotebooks('sport-track')?.sort()).toEqual([
+      'notebook.hs-track-400m', 'notebook.hs-track-sprints', 'notebook.track-community-b', 'notebook.track-community-c',
+    ]);
   });
 });

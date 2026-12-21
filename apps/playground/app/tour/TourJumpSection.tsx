@@ -248,8 +248,8 @@ export const TourJumpSection = memo(function TourJumpSection({
     }
   }, [importingFeedId, deps])
 
-  const handleToggleNotebook = useCallback(async (feedId: string, chunkId: string, sub: boolean) => {
-    deps.setNotebookSubscribed(feedId, chunkId, sub)
+  const handleToggleNotebook = useCallback(async (feedId: string, chunkId: string, sub: boolean, allIds?: readonly string[]) => {
+    deps.setNotebookSubscribed(feedId, chunkId, sub, allIds)
     if (sub) {
       void deps.syncFeedSource(feedId, { force: false })
     }

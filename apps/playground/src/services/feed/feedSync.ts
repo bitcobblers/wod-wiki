@@ -72,6 +72,7 @@ import {
   type StoredNotebookIndexMeta,
 } from './feedSyncCore';
 import {
+  manifestNotebookChunkIds,
   probeFeedManifest,
   readFeedCatalogManifest,
   saveFeedCatalogManifest,
@@ -273,6 +274,8 @@ export interface FeedSyncDeps {
    * subscribed, clear stale update markers, and flush persisted feed state.
    */
   subscribeSucceeded?: boolean;
+  /** Chunk ids already known to the caller; narrows notebook import/offline bookkeeping. */
+  knownChunkIds?: readonly string[];
 }
 
 function defaultBroadcast(message: unknown): void {
@@ -1162,8 +1165,14 @@ export async function toggleNotebookSubscription(
   if (storage.storageInstance && !isFeedStateHydrated()) {
     await hydrateFeedStateFromStorage(storage.storageInstance).catch(() => undefined);
   }
+  // WW-304: fold decisions inside setNotebookSubscribed need the feed's real
+  // notebook set (the published manifest), not the small static registry.
+  // Without it, checking one manifest-only notebook makes every sibling look
+  // subscribed and folds `all[feedId] = true` — flipping all checkboxes.
+  const manifest = await readFeedCatalogManifest(feedId, deps.storage?.storageInstance);
+  const knownChunkIds = deps.knownChunkIds ?? manifestNotebookChunkIds(manifest);
   if (subscribed) {
-    setNotebookSubscribed(feedId, chunkId, true);
+    setNotebookSubscribed(feedId, chunkId, true, knownChunkIds);
     await flushFeedStatePersistence();
     const policy = deps.offlinePolicy ?? getFeedOfflinePolicy(feedId);
     const outcome = await syncFeedSource(feedId, {
@@ -1175,7 +1184,7 @@ export async function toggleNotebookSubscription(
     });
     return { outcome };
   } else {
-    setNotebookSubscribed(feedId, chunkId, false);
+    setNotebookSubscribed(feedId, chunkId, false, knownChunkIds);
     await flushFeedStatePersistence();
     await storage.deleteMeta?.(feedIndexMetaKey(feedId, chunkId)).catch(() => undefined);
 
