@@ -1156,7 +1156,7 @@ export function DashboardViewPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               {editable ? (
                 <>
                   <Button

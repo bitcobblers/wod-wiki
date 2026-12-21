@@ -267,7 +267,7 @@ function deriveWorkout(
   // Named routes without params
   const named: Record<string, string> = {
     '/': 'Home',
-    '/dashboards': 'Dashboards',
+    '/dashboards': 'Metric Explorer',
   }
   const cleanPath = cleanRoutePath(pathname)
   // Stream surfaces take their name from the profile registry — one source of

@@ -547,7 +547,10 @@ export function DashboardView({
                 }
               >
               {run?.error ? (
-                <WidgetProblemBadge message={run.error} />
+                <WidgetProblemBadge
+                  message={run.error}
+                  onEdit={onEditWidget ? () => onEditWidget(widget) : undefined}
+                />
               ) : (
                 <WidgetChart
                   type={widget.type !== '' ? widget.type : (run?.result?.chart?.head ?? '')}
@@ -563,6 +566,7 @@ export function DashboardView({
                   onOpenNote={onOpenNote}
                   noteHref={noteHref}
                   onOpenResults={onOpenResults}
+                  onEditWidget={onEditWidget ? () => onEditWidget(widget) : undefined}
                 />
               )}
             </WidgetFrame>

@@ -324,9 +324,11 @@ test.describe('NBK-03 — Page Placements & Shell Navigation', () => {
       await app.wql.openExplorer();
       const dashNav = page.getByTestId('dashboards-nav-panel');
       await dashNav.getByTestId('dashboards-nav-new').click();
+      await page.getByTestId('new-dashboard-create').click();
       await expect(page).toHaveURL(/\/dashboard\/new-dashboard$/, { timeout: 15_000 });
       await expect(dashNav.getByTestId('dashboard-nav-item-new-dashboard')).toBeVisible({ timeout: 10_000 });
       await dashNav.getByTestId('dashboards-nav-new').click();
+      await page.getByTestId('new-dashboard-create').click();
       await expect(page).toHaveURL(/\/dashboard\/new-dashboard-2$/, { timeout: 15_000 });
       await expect(dashNav.getByTestId('dashboard-nav-item-new-dashboard-2')).toBeVisible({ timeout: 15_000 });
 

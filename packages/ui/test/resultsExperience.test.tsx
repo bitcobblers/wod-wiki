@@ -148,11 +148,11 @@ describe('Results Experience Phase 2 UI components', () => {
     expect(onEditSource).toHaveBeenCalledTimes(1);
   });
 
-  it('uses high-contrast amber tokens on PRBadge for light mode', () => {
+  it('uses high-contrast semantic warning tokens on PRBadge', () => {
     render(<PRBadge isPR improvement={2.5} unit="kg" />);
     const badge = screen.getByTestId('pr-badge');
-    expect(badge.className).toContain('bg-amber-100');
-    expect(badge.className).toContain('text-amber-900');
+    expect(badge.className).toContain('bg-warning/15');
+    expect(badge.className).toContain('text-warning');
   });
 
   it('renders ResultsSpreadsheetGrid 4 tabs, sorting, presets, edit & clear override, and custom summaries strip', async () => {

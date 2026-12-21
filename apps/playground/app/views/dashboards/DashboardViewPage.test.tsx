@@ -878,11 +878,19 @@ view: value
 query: sum:totalVolume{}
 \`\`\`
 `;
+    let cachedSource: ReturnType<typeof useFakeDashboardSource>['source'] = null;
+    let cachedBaseSource: ReturnType<typeof useFakeDashboardSource>['source'] = null;
     spyOn(useDashboardsModule, 'useDashboardSource').mockImplementation(((slug: string | undefined, refreshKey?: number) => {
       const base = useFakeDashboardSource(slug, refreshKey);
+      if (base.source !== cachedBaseSource) {
+        cachedBaseSource = base.source;
+        cachedSource = base.source
+          ? { ...base.source, title: 'Road to a 560 kg Total', editable: false }
+          : null;
+      }
       return {
         ...base,
-        source: base.source ? { ...base.source, title: 'Road to a 560 kg Total', editable: false } : null,
+        source: cachedSource,
       };
     }) as never);
     const runQuerySpy = spyOn(queryService, 'runQuery').mockImplementation((async (raw: string) => resultOf(raw)) as never);
