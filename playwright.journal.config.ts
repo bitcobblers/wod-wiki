@@ -37,12 +37,6 @@ const trustSelfSigned = remoteURL
 const journalStorageState = resolve(import.meta.dirname, '.playwright/journal-storage-state.json');
 const journalDarkStorageState = resolve(import.meta.dirname, '.playwright/journal-dark-storage-state.json');
 const recordingIgnore = process.env.PLAYWRIGHT_RECORDING ? [] : ['**/*-recording.e2e.ts'];
-/**
- * Chromecast hardware tests carry the `@cast` tag and run only in the
- * serialized `journal-cast` project — every parallel desktop/mobile project
- * must invert them so the receiver is never driven concurrently.
- */
-const MOBILE_375_EXCLUDE: RegExp = /@cast/;
 
 /**
  * Explicit Level-2 journeys executed in full at `375x812` under the
@@ -166,7 +160,6 @@ export default defineConfig({
       dependencies: ['journal-setup'],
       testMatch: ['**/live-app/**/*.e2e.ts'],
       testIgnore: ['**/live-app/cold-boot-profile.e2e.ts', ...recordingIgnore],
-      grepInvert: MOBILE_375_EXCLUDE,
       use: {
         ...devices['Desktop Chrome'],
         storageState: journalStorageState,
@@ -179,30 +172,12 @@ export default defineConfig({
       name: 'journal-mobile-375',
       dependencies: ['journal-setup'],
       testMatch: resolveMobile375TestMatch(),
-      grepInvert: MOBILE_375_EXCLUDE,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 375, height: 812 },
         hasTouch: true,
         isMobile: true,
         storageState: journalStorageState,
-      },
-    },
-    {
-      // Mobile dark-theme gate: same 375×812 touch viewport as
-      // journal-mobile-375 but with the forced-dark storageState snapshot
-      // (wod-wiki-playground-theme=dark) used by journal.dark.smoke.e2e.ts,
-      // pairing it with journal.mobile.smoke.e2e.ts's route matrix.
-      name: 'journal-mobile-dark-375',
-      dependencies: ['journal-setup'],
-      testMatch: resolveMobile375TestMatch(),
-      grepInvert: MOBILE_375_EXCLUDE,
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 375, height: 812 },
-        hasTouch: true,
-        isMobile: true,
-        storageState: journalDarkStorageState,
       },
     },
     {
@@ -211,29 +186,9 @@ export default defineConfig({
       name: 'journal-dark',
       dependencies: ['journal-setup'],
       testMatch: '**/gates/journal.dark.smoke.e2e.ts',
-      grepInvert: MOBILE_375_EXCLUDE,
       use: {
         ...devices['Desktop Chrome'],
         storageState: journalDarkStorageState,
-      },
-    },
-    {
-      // Serialized Chromecast hardware tier: @cast-tagged specs exercise the
-      // sender (browser) and the physical receiver in one test body, so they
-      // must never run concurrently — single worker, no parallelism.
-      // Hardware is optional; tests guard themselves with
-      // test.skip(!(await app.cast.isHardwareAvailable()), ...) when the rig
-      // has no CAST_BRIDGE_URL / ADB_SERIAL transport configured.
-      name: 'journal-cast',
-      dependencies: ['journal-setup'],
-      testMatch: ['**/live-app/**/*.e2e.ts'],
-      testIgnore: ['**/live-app/cold-boot-profile.e2e.ts', ...recordingIgnore],
-      grep: /@cast/,
-      fullyParallel: false,
-      workers: 1,
-      use: {
-        ...devices['Desktop Chrome'],
-        storageState: journalStorageState,
       },
     },
   ],

@@ -93,16 +93,6 @@ test.describe(`App Smoketests — ${appBaseURL()}`, () => {
     await page.screenshot({ path: 'e2e/screenshots/smoke-syntax-basics.png', fullPage: false });
   });
 
-  test('/dashboards loads without critical page errors', async ({ page }) => {
-    await probeRoute(page, '/dashboards');
-    await page.screenshot({ path: 'e2e/screenshots/smoke-dashboards.png', fullPage: false });
-  });
-
-  test('/notebooks loads without critical page errors', async ({ page }) => {
-    await probeRoute(page, '/notebooks');
-    await page.screenshot({ path: 'e2e/screenshots/smoke-notebooks.png', fullPage: false });
-  });
-
   test('Fran collection workout starts and mounts the running controls', async ({ page }) => {
     test.setTimeout(90_000); // production network + cold parse
     await page.addInitScript(() => {

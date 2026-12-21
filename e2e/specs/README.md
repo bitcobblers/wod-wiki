@@ -41,7 +41,7 @@ oracle: both             # playwright | dogfood | both
 - `- expect: <observable outcome>.` — outcome assertions as bullets.
 - `- expect [<category>]: <observable outcome>.` — ADR-0014 typed outcome bullets; `<category>` ∈ `{functional, persistence, ui, latency, a11y, parity, console}`. Omitting `[<category>]` defaults to `functional`.
 
-## Journey taxonomy (6 domains, 26 authored canonical pairs)
+## Journey taxonomy (6 domains, 25 authored canonical pairs)
 
 | Domain | Journey | Slug | Priority |
 |---|---|---|---|
@@ -68,7 +68,6 @@ oracle: both             # playwright | dogfood | both
 | analytics | ANL-05 | [recovery-sample-and-dashboard-lifecycle](analytics/recovery-sample-and-dashboard-lifecycle.md) | P1-core |
 | analytics | ANL-06 | [wql-composer-and-palette](analytics/wql-composer-and-palette.md) | P1-core |
 | feeds | FED-01 | [feed-subscription-and-autosync](feeds/feed-subscription-and-autosync.md) | P0-gate |
-| feeds | FED-02 | [metadata-full-lazy-sync-and-versioning](feeds/metadata-full-lazy-sync-and-versioning.md) | P1-core |
 | feeds | FED-03 | [publication-visibility-and-feed-export](feeds/publication-visibility-and-feed-export.md) | P0-gate |
 | feeds | FED-04 | [portable-codecs-and-backup-restore](feeds/portable-codecs-and-backup-restore.md) | P1 |
 
@@ -88,8 +87,6 @@ The fixture under [e2e/fixtures/playgroundActor.ts](../fixtures/playgroundActor.
 | `app.runtime` | FastClock protocol, workout start/advance/stop, timer tiers, cast receiver |
 | `app.wql` | Stream query bar, `?q=` route queries, stream layout, dashboard navigation |
 | `app.feeds` | Feed readiness/sync, publication visibility ladder, portable `.zip` export/import |
-
-Beyond the namespaces, the actor exposes `app.cast` (a [CastRig](../fixtures/castRig.ts) dual-surface Chromecast driver driven by `CAST_BRIDGE_URL`/`ADB_SERIAL`, degrading gracefully without hardware), `app.step(label, fn)` / `app.captureStep(label)` ([StepRecorder](../fixtures/stepRecorder.ts) numbered QA screenshots attached as `qa-steps-manifest` for `wod-wiki/qa` timelines). `@cast`-tagged tests run only in the serialized `journal-cast` Playwright project.
 
 DOM hooks come from the shared contract in [e2e/contracts/TestIdContract.ts](../contracts/TestIdContract.ts) (`TEST_IDS`), never ad-hoc selectors.
 

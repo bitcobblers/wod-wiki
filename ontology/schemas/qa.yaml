@@ -65,20 +65,7 @@ enums:
       T2b-story:
         description: Storybook interaction & visual.
       T3-journey:
-        description: 'Live-app end-to-end journeys (playwright.journal.config.ts
-          projects, including the serialized journal-cast hardware tier and
-          api-hosted suites; cast-hw-tagged tests additionally drive physical
-          Chromecast receivers via the CastRig).'
-      api-hosted:
-        description: Hosted `wod server` API-surface suite tier (playwright.api.config.ts
-          against SQLite-backed hosting).
-      cast-hw:
-        description: Chromecast hardware-in-the-loop suite tier exercising real
-          receiver devices (@cast-tagged tests; skipped without CAST_BRIDGE_URL
-          or ADB_SERIAL transport).
-      regression:
-        description: Regression suites pinning previously fixed defects
-          (vitest.regression configs and e2e/regression specs).
+        description: Live-app end-to-end journeys.
   BeatEnum:
     description: Hermes O1-O5 causal beat classification for a QA journey step.
     in_subset:
@@ -163,9 +150,6 @@ enums:
         description: Covering suite exists and runs.
       tier12:
         description: Covered by a Tier 1/2 suite; no T3 journey yet.
-      regression:
-        description: Guarded by a regression suite pinning a previously fixed
-          defect so it cannot silently reappear.
       resolved:
         description: Coverage restored after a fix.
   CategoryEnum:

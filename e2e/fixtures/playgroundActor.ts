@@ -32,8 +32,6 @@ import { WallClockPage } from '../pages/WallClockPage';
 import { currentDocument, replaceDocument } from '../utils/noteEditor';
 import { installFastClock } from '../utils/fastClock';
 import { isIgnoredSpa404ConsoleMessage } from '../utils/console-filters';
-import { createCastRig, type CastRig } from './castRig';
-import { createStepRecorder } from './stepRecorder';
 
 export interface SeedWorldResult {
   world: DomainWorld;
@@ -62,15 +60,9 @@ export interface ExportedFeedZipSummary {
 
 export interface PlaygroundTestActor {
   readonly page: Page;
-  /** Chromecast dual-surface rig (degrades gracefully without hardware). */
-  readonly cast: CastRig;
   goto(path: string): Promise<void>;
   assertCleanConsole(): void;
   allowPageErrors(): void;
-  /** Wrap `test.step(label, fn)` capturing numbered QA screenshots. */
-  step<T>(label: string, fn: () => Promise<T> | T): Promise<T>;
-  /** Capture a numbered QA screenshot without wrapping a step body. */
-  captureStep(label: string): Promise<void>;
 
   readonly seed: {
     world(input: DomainWorldInput): Promise<SeedWorldResult>;
@@ -228,24 +220,12 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
       });
     }
 
-    const cast = createCastRig(page);
-    const stepRecorder = createStepRecorder({ page, testInfo, cast });
-
     const actor: PlaygroundTestActor = {
       page,
-      cast,
 
       async goto(path: string): Promise<void> {
         await gotoFeedSurface(page, path);
         await expect(page.locator('body')).toHaveAttribute('data-app-hydrated', 'true', { timeout: 20_000 });
-      },
-
-      async step<T>(label: string, fn: () => Promise<T> | T): Promise<T> {
-        return stepRecorder.step(label, fn);
-      },
-
-      async captureStep(label: string): Promise<void> {
-        await stepRecorder.captureStep(label);
       },
 
       assertCleanConsole(): void {
@@ -932,8 +912,6 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
     // eslint-disable-next-line react-hooks/rules-of-hooks
     await use(actor);
-
-    stepRecorder.attachManifest();
 
     if (!pageErrorsAllowed) {
       expect(pageErrors, `Uncaught page errors:\n${pageErrors.join('\n')}`).toEqual([]);
