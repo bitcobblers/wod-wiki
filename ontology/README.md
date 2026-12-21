@@ -1,15 +1,13 @@
-# WOD Wiki Canonical 7-Layer LinkML Ontology
+# WOD Wiki Canonical 8-Layer LinkML Ontology
 
-The semantic spine of WOD Wiki, authored cleanly in **modular
-[LinkML](https://linkml.io/) YAML** under [`schemas/`](schemas/). This rescues
-100% of the domain models, constraints, UFO patterns, the 7-seam QA pyramid,
-the 5-beat causal chains, and the architecture topology from the pre-collapse
-RDF/Turtle/TriG/SHACL stack (commit `d9c4699f0`) while keeping the first-class
-`View` registry and **zero committed generated dumps**. See
-[ADR-0013](../docs/adrs/0013-linkml-seven-layer-ontology.md) (supersedes
-ADR-0012).
+The semantic spine and Dev/QA/Delivery control plane of WOD Wiki, authored
+cleanly in **modular [LinkML](https://linkml.io/) YAML** under
+[`schemas/`](schemas/). See
+[ADR-0013](../docs/adrs/0013-linkml-seven-layer-ontology.md),
+[ADR-0014](../docs/adrs/0014-markdown-scenario-expectations-and-qa-verification-alignment.md),
+and [ADR-0016](../docs/adrs/0016-ontology-code-alignment-and-delivery-layer.md).
 
-## The 7-Layer Spine
+## The 8-Layer Spine
 
 Canonical `layerOrder` (declared as LinkML `subsets:` in the root manifest
 [`schemas/wod_ontology.yaml`](schemas/wod_ontology.yaml)):
@@ -18,11 +16,12 @@ Canonical `layerOrder` (declared as LinkML `subsets:` in the root manifest
 |---|--------|------|--------|----------|
 | 1 | `patterns` | Global | [`schemas/patterns.yaml`](schemas/patterns.yaml) | `UfoStereotypeEnum` (kind, relator, phase, role, event, perdurant, mode, quantity, information_object) + pattern mixins (`RecordVsOccurrencePattern`, `RelatorJunctionPattern`, `DerivedProjectionPattern`, `FiveBeatJourneyPattern`) |
 | 2 | `workflow` | Local | [`schemas/workflow.yaml`](schemas/workflow.yaml) | `Actor`, `Workflow` (`workflow_area`, `performed_by`, `enables_workflow`, `orchestrates_class`, `uses_view`, `delivered_on_surface`, `verified_by_suite`, `governed_by_decision`) |
-| 3 | `domain` | Local | [`schemas/domain/core.yaml`](schemas/domain/core.yaml), [`lang_engine.yaml`](schemas/domain/lang_engine.yaml), [`app_wql.yaml`](schemas/domain/app_wql.yaml) | Record-vs-occurrence split (`SessionRun` vs `SessionRecord`), efforts/metrics/QUDT units, runtime verbs, notes/segments/pages/taxonomy/library, WQL queries/dashboards, distributed-notes-v10 lazy-body cache (`NoteRevision`, `Feed`) |
-| 4 | `view` | Local | [`schemas/view.yaml`](schemas/view.yaml) | `ViewAreaEnum` + `ViewSpec` 1:1 with [`apps/playground/src/lib/viewRegistry.ts`](../apps/playground/src/lib/viewRegistry.ts) |
-| 5 | `qa` | Local | [`schemas/qa.yaml`](schemas/qa.yaml) | 7-seam pyramid (`T0-contract` … `T3-journey`), 5-beat `BeatEnum` (`Seed→Enter→Sense→Drive→Prove`), suites/journeys/steps/runs/issues — `gen-pydantic` ready for `wod-wiki/qa` |
-| 6 | `architecture` | Local | [`schemas/architecture_code.yaml`](schemas/architecture_code.yaml) | `WorkspacePackage`, `SubpathBoundary`, 7 `HostSurface`s, 4 `StorageAdapter`s, `ArchitectureDecision` (ADRs), `LinkContract`s |
+| 3 | `domain` | Local | [`schemas/domain/core.yaml`](schemas/domain/core.yaml), [`lang_engine.yaml`](schemas/domain/lang_engine.yaml), [`app_wql.yaml`](schemas/domain/app_wql.yaml) | Record-vs-occurrence split (`SessionRun` vs `SessionRecord`), efforts/metrics/QUDT units, `MetricShakeOutQueue`, notes/segments/pages/schedules/notebooks/overrides/feeds, `Principal`/`AccessGrant`/`ScopedStorage`, WQL queries & dashboards |
+| 4 | `view` | Local | [`schemas/view.yaml`](schemas/view.yaml) | `ViewAreaEnum` + `ViewSpec` 1:1 with all 44 views in [`apps/playground/src/lib/viewRegistry.ts`](../apps/playground/src/lib/viewRegistry.ts) |
+| 5 | `qa` | Local | [`schemas/qa.yaml`](schemas/qa.yaml) | 7-seam pyramid (`T0-contract` … `T3-journey`), 5-beat `BeatEnum` (`Seed→Enter→Sense→Drive→Prove`), suites/journeys/scenarios/expectations/runs/issues — `gen-pydantic` ready for `wod-wiki/qa` |
+| 6 | `architecture` | Local | [`schemas/architecture_code.yaml`](schemas/architecture_code.yaml) | `WorkspacePackage`, `SubpathBoundary`, 7 `HostSurface`s, 4 `StorageAdapter`s, `ArchitectureDecision` (ADRs 0001–0016), `LinkContract`s |
 | 7 | `code` | Generated | [`schemas/architecture_code.yaml`](schemas/architecture_code.yaml) | SCIP-style `CodeFile`, `CodeSymbol`, `CodeRoute`, `TestIdPrefix`, `WebMcpTool`, `CodeStory` — build-derived, never committed |
+| 8 | `delivery` | Local | [`schemas/delivery.yaml`](schemas/delivery.yaml) | `CiWorkflow`, `CiJob`, `QualityGate`, `BuildArtifact`, `DeploymentTarget`, `PromotionGate`, `AgentSkill`, `SchemaMigration` — drives local gates, CI, skills, and promotion |
 
 Cross-layer edges are declared as slots with curated instance data in
 [`data/`](data/), and the compiled wire format is defined in
@@ -45,11 +44,13 @@ ontology/
     view.yaml               ViewSpec registry mirror (layer 4)
     qa.yaml                 7-seam QA pyramid & 5-beat journeys (layer 5)
     architecture_code.yaml  Packages/surfaces/adapters/ADRs + code entities (layers 6-7)
+    delivery.yaml           CI workflows/jobs, quality gates, artifacts, targets, skills, migrations (layer 8)
     graph_index.yaml        Compiled GraphIndex wire schema (v3.0)
   data/                     Curated instances (validated)
-    architecture.yaml       7 host surfaces, 4 storage adapters, package ownership
+    architecture.yaml       7 host surfaces, 4 storage adapters, packages/apps, ADRs 0001-0016
     workflows.yaml          Canonical actors & workflows across all areas
-    view_bindings.yaml      Domain bindings for canonical VIEW_REGISTRY views
+    view_bindings.yaml      Domain bindings for all 44 canonical VIEW_REGISTRY views
+    delivery.yaml           CI jobs, quality gates, build artifacts, deploy targets, promotion gates, skills, migrations
   examples/
     valid/                  MUST pass linkml-validate
     invalid/                MUST FAIL linkml-validate (constraint proof)

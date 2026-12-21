@@ -1,5 +1,5 @@
 name: Feature / Bug / Refactor (dev-pocock-factory)
-description: Start a Matt Pocock grill -> spec -> TDD workflow grounded in serge/wod-wiki-ontology.
+description: Start a Matt Pocock grill -> spec -> TDD workflow grounded in the in-repo 8-layer ontology (ontology/).
 title: "[dev] "
 labels:
   - "factory:run"
@@ -8,7 +8,7 @@ body:
     attributes:
       value: |
         Submit a feature idea, bug report, or architectural refactoring.
-        `factory/dev-pocock-factory` will fast-track `grill-me` + `to-spec` against `serge/wod-wiki` and `serge/wod-wiki-ontology`, then pause for `/approve` (or `/slice` / `/grill`) before Red-Green-Refactor TDD implementation.
+        `factory/dev-pocock-factory` will fast-track `grill-me` + `to-spec` against `wod-wiki/wod-wiki` (`ontology/` + `wod graph impact`), then pause for `/approve` (or `/slice` / `/grill`) before Red-Green-Refactor TDD implementation.
   - type: textarea
     id: summary
     attributes:
@@ -33,5 +33,5 @@ body:
       label: Ontology / Acceptance Notes
       description: Any affected domains, packages, GLOSSARY terms, or non-goals.
       value: |
-        - Consult `serge/wod-wiki-ontology` (`ontology/core/`, `ontology/lang/`, `ontology/generated/chains.md`)
+        - Consult in-repo 8-layer ontology (`ontology/schemas/`, `ontology/data/`, and `bun run wod -- graph impact <path> --json`)
         - Follow Red-Green-Refactor TDD at the lowest sufficient Tier 0-3 seam

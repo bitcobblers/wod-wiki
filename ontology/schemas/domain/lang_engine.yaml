@@ -545,6 +545,63 @@ classes:
         multivalued: true
         description: Derived metric keys (mPace, mTotalVolume, mTotalDistance, mTis,
           mSessionLoad).
+  SummaryMetric:
+    class_uri: lang:SummaryMetric
+    description: 'A workout-level or WQL query-level equation authored under `summaries:`
+      in frontmatter that aggregates or combines Metrics across a logged block,
+      workout, or WQL query window.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: quantity
+      implemented_by: '["@bitcobblers/wod-wiki-lang", "@bitcobblers/wod-wiki-engine", "@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Summary Metric
+    attributes:
+      summary_key:
+        identifier: true
+        range: string
+        description: Canonical summary metric key.
+      expression:
+        range: string
+        description: Declarative equation over statement metrics.
+  MetricShakeOutQueue:
+    class_uri: lang:MetricShakeOutQueue
+    description: 'Dependency-ordered evaluation pass collecting static Metrics and
+      statement-level equations from a statement and all stacked PropertyNotes,
+      resolving equations in waves as required inputs become available.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: perdurant
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Metric Shake-Out Queue
+    attributes:
+      queue_id:
+        identifier: true
+        range: string
+        description: Evaluation pass identifier.
+  SkippedDependencyDiagnostic:
+    class_uri: lang:SkippedDependencyDiagnostic
+    description: 'Diagnostic record emitted by the MetricShakeOutQueue onto a logged
+      statement when a Metric equation cannot evaluate because a required input
+      Metric remains absent after execution.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0008"]'
+      glossary_term: Skipped-Dependency Diagnostic
+    attributes:
+      diagnostic_id:
+        identifier: true
+        range: string
+        description: Diagnostic record identifier.
+      missing_metric_key:
+        range: string
+        description: Required input metric key that remained absent.
 
   LangDataset:
     description: Tree-root dataset container for examples and curated data (LangDataset).

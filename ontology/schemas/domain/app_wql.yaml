@@ -105,6 +105,20 @@ enums:
         description: Tag-classified content population.
       :note:
         description: Note metadata/content search population.
+  PublicationVisibilityEnum:
+    description: 'Effective exposure state derived across all user Notebooks linked
+      to a Note, its active AccessGrants, and its Sessions (ADR-0005 / ADR-0015).'
+    in_subset:
+    - domain
+    permissible_values:
+      Private:
+        description: Zero linked Notebooks are shared or public.
+      Shared:
+        description: Shared via targeted AccessGrants without public Feed exposure.
+      PublishedNote:
+        description: Public Notebook linked with zero public Sessions.
+      PublishedNoteAndData:
+        description: Public Notebook linked with one or more public Sessions.
 classes:
   Note:
     class_uri: app:Note
@@ -143,6 +157,9 @@ classes:
       seed_origin:
         range: SeedOriginEnum
         description: Whether this note was seed-imported or user-authored.
+      publication_visibility:
+        range: PublicationVisibilityEnum
+        description: Effective derived visibility across linked Notebooks, AccessGrants, and Sessions (ADR-0005 / ADR-0015).
       has_segment:
         range: uriorcurie
         multivalued: true
@@ -689,6 +706,143 @@ classes:
           and further chart kinds) — not a new stored segment kind.
 
           '
+  PropertyNote:
+    class_uri: app:PropertyNote
+    is_a: Note
+    description: 'A Note at /t/:category or /t/:category/:slug defining either a Tag
+      Category or an individual Tag within a category, combining Markdown prose and
+      DashboardWidgets with frontmatter metrics: and summaries: that stack onto
+      referencing notes and blocks.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: role
+      implemented_by: '["@bitcobblers/wod-wiki-core", "apps/playground"]'
+      governed_by_adrs: '["0006", "0011"]'
+      glossary_term: Property Note
+  NotebookLink:
+    class_uri: app:NotebookLink
+    description: 'Canonical many-to-many membership relator binding a Note or promoted
+      Session to a Notebook (store: notebook_links; ADR-0006 / ADR-0010).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["@bitcobblers/wod-wiki-core", "@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0006", "0010"]'
+      glossary_term: Notebook
+    attributes:
+      link_id:
+        identifier: true
+        range: string
+        description: Unique membership key over (notebookId, noteId).
+      notebook_ref:
+        range: uriorcurie
+        required: true
+        description: Owning Notebook reference.
+      note_ref:
+        range: uriorcurie
+        required: true
+        description: Member Note reference.
+  ScheduleItem:
+    class_uri: app:ScheduleItem
+    description: 'Many-to-many calendar scheduling record placing a canonical Note onto
+      a civil date (store: schedule_items, DB V35; ADR-0009). Decouples workout
+      storage in Notebooks from daily scheduling and pairs with recorded Sessions.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '["@bitcobblers/wod-wiki-core", "@bitcobblers/wod-wiki-engine", "@bitcobblers/wod-wiki-storage"]'
+      governed_by_adrs: '["0009", "0015"]'
+      glossary_term: Note
+    attributes:
+      schedule_item_id:
+        identifier: true
+        range: string
+        description: Stable UUID of the ScheduleItem row.
+      scheduled_date:
+        range: string
+        pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+        required: true
+        description: Civil date YYYY-MM-DD on the calendar.
+      scheduled_note:
+        range: uriorcurie
+        required: true
+        description: Canonical Note scheduled on this date.
+      linked_session:
+        range: uriorcurie
+        description: Optional SessionRecord paired when executed.
+  ScopedPropertyOverride:
+    class_uri: app:ScopedPropertyOverride
+    description: 'Notebook-scoped PropertyNote definition keyed by (notebookId, kind,
+      slug) layering subscribed Feed Notebook overrides, shared user Notebook
+      overrides, and personal notebook/custom overrides over notebook/defaults
+      primitives (ADR-0006 / ADR-0011).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: role
+      implemented_by: '["@bitcobblers/wod-wiki-engine", "apps/playground"]'
+      governed_by_adrs: '["0006", "0011"]'
+      glossary_term: Scoped Property Override
+    attributes:
+      override_key:
+        identifier: true
+        range: string
+        description: Composite override key (notebookId, kind, slug).
+  NoteProvenance:
+    class_uri: app:NoteProvenance
+    description: 'Structured lineage (sourceNoteId, sourceVersion, sourceCommit,
+      feedSourceId, sourceNotebookId, sourcePath) stamped onto a Journal or user
+      Notebook clone when snapshotting a read-only Note (ADR-0005 / ADR-0009 / ADR-0010).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-core", "@bitcobblers/wod-wiki-engine"]'
+      governed_by_adrs: '["0005", "0009", "0010"]'
+      glossary_term: Note Provenance
+    attributes:
+      provenance_id:
+        identifier: true
+        range: string
+        description: Durable lineage record identifier.
+  EntityScope:
+    class_uri: app:EntityScope
+    description: 'Canonical WQL query predicates and $scope tokens associated with a
+      Note, PropertyNote, Notebook, Feed, or Principal selecting the Notes, Sessions,
+      and statement records belonging to that entity.'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-wql"]'
+      governed_by_adrs: '["0015"]'
+      glossary_term: Entity Scope
+    attributes:
+      scope_id:
+        identifier: true
+        range: string
+        description: Canonical entity scope identifier.
+  Seed:
+    class_uri: app:Seed
+    description: 'Versioned, content-addressed publication bundle (manifest.json,
+      per-Notebook indexes, compiled chunks, and landing page) emitted by a Feed
+      Publisher from authored Markdown Notes and companion JSONL Session logs
+      (ADR-0001 / ADR-0005).'
+    in_subset:
+    - domain
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["@bitcobblers/wod-wiki-engine", "@bitcobblers/wod-wiki-tools"]'
+      governed_by_adrs: '["0001", "0005"]'
+      glossary_term: Seed
+    attributes:
+      seed_id:
+        identifier: true
+        range: string
+        description: Content-addressed seed bundle identifier.
 
   AppDataset:
     description: Tree-root dataset container for examples and curated data (AppDataset).
@@ -704,10 +858,6 @@ classes:
         inlined_as_list: true
       note_revisions:
         range: NoteRevision
-        multivalued: true
-        inlined_as_list: true
-      segments:
-        range: NoteSegment
         multivalued: true
         inlined_as_list: true
       pages:

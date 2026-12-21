@@ -48,6 +48,7 @@ bun run test                      # test:packages + test:validation-scripts + ch
 ```
 
 **Conditional MR gates** (matching `.github/workflows/_verify.yml`):
+- When `ontology/**`, `viewRegistry.ts`, or `packages/tools/src/graph/**` change: also run `bash ontology/validate.sh` and `bun run build:ontology-portal`.
 - When `packages/*` or `apps/api` change: also run `bun run build:cli:assets && bun packages/tools/tests/cli-extension-check.ts`, `bun packages/storage/tests/sql-check.ts && bun run check:server`, and `bun run test:e2e:api`.
 - When UI, routes, or E2E specs change: also run `bun run build:app` and targeted `E2E_TARGET=preview bun x playwright test --config playwright.journal.config.ts <affected-specs>` (or `bun run test:e2e:preview`).
 - **Authoring, recording, or updating tests**: Load [`skills/wod-wiki-testing/SKILL.md`](skills/wod-wiki-testing/SKILL.md) (mirrored in `.agents/skills/wod-wiki-testing/SKILL.md`), [`skills/wod-wiki-testing/references/catalog.md`](skills/wod-wiki-testing/references/catalog.md), and [`skills/wod-wiki-testing/references/markdown-to-playwright.md`](skills/wod-wiki-testing/references/markdown-to-playwright.md); when recording live or collaborative human+agent browser flows into Markdown specs, load [`skills/wod-playwright-recorder/SKILL.md`](skills/wod-playwright-recorder/SKILL.md) and [`skills/wod-playwright-recorder/references/ui-ontology.md`](skills/wod-playwright-recorder/references/ui-ontology.md).

@@ -110,22 +110,22 @@ export function createWodMcpServer(options: CreateWodMcpServerOptions): McpServe
   server.registerTool(
     'wod_graph_query',
     {
-      title: 'Query 7-Layer Architecture Graph',
+      title: 'Query 8-Layer Architecture & Delivery Graph',
       description:
-        'Search, trace multi-hop dependencies, compute file/route impact, check orphans, or inspect stats across the 7-layer WOD Wiki ontology spine (patterns -> workflow -> domain -> view -> qa -> architecture -> code). Legacy ADR-0012 level aliases (idea, process, view, test, code) are accepted and normalized.',
+        'Search, trace multi-hop dependencies, compute file/route impact (including quality gates, skills, and deploy targets), check orphans, or inspect stats across the 8-layer WOD Wiki ontology spine (patterns -> workflow -> domain -> view -> qa -> architecture -> code -> delivery). Legacy ADR-0012 level aliases (idea, process, view, test, code) are accepted and normalized.',
       inputSchema: z.strictObject({
         action: z.enum(['search', 'trace', 'impact', 'orphans', 'stats']),
         query: z.string().optional().describe('Search text for action="search".'),
-        nodeId: z.string().optional().describe('Root node ID for action="trace" (e.g. "domain:Note", "view:view:day").'),
+        nodeId: z.string().optional().describe('Root node ID for action="trace" (e.g. "domain:Note", "view:day").'),
         targets: z
           .array(z.string())
           .optional()
           .describe('Node IDs, route patterns, or repo file paths for action="impact".'),
         level: z
-          .enum(['patterns', 'workflow', 'domain', 'view', 'qa', 'architecture', 'code', 'idea', 'process', 'test'])
+          .enum(['patterns', 'workflow', 'domain', 'view', 'qa', 'architecture', 'code', 'delivery', 'idea', 'process', 'test'])
           .optional(),
         levels: z
-          .array(z.enum(['patterns', 'workflow', 'domain', 'view', 'qa', 'architecture', 'code', 'idea', 'process', 'test']))
+          .array(z.enum(['patterns', 'workflow', 'domain', 'view', 'qa', 'architecture', 'code', 'delivery', 'idea', 'process', 'test']))
           .optional(),
         direction: z.enum(['in', 'out', 'both']).optional(),
         hops: z.number().int().min(1).max(5).optional(),

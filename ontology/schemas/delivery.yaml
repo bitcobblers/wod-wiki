@@ -1,0 +1,427 @@
+id: https://wod.wiki/ontology/delivery
+name: delivery
+title: WOD Wiki — Dev, QA & Delivery Control Plane (Layer 8)
+description: >
+  Operational control plane driving development, QA orchestration, and release
+  delivery for WOD Wiki (ADR-0016). Models CI workflows and jobs, executable
+  contract quality gates, build artifacts, deployment targets, promotion gates,
+  agent skills, and storage schema migrations so `wod graph impact` can route
+  any code change directly to the required gates, tests, skills, and targets.
+license: MIT
+prefixes:
+  linkml: https://w3id.org/linkml/
+  delivery: https://wod.wiki/ontology/delivery#
+default_prefix: delivery
+default_range: string
+imports:
+  - linkml:types
+
+enums:
+  CiTriggerEnum:
+    description: Trigger mechanism activating a GitHub Actions or Gitea CI workflow.
+    in_subset:
+      - delivery
+    permissible_values:
+      push:
+        description: Branch or tag push trigger.
+      pull_request:
+        description: Pull request validation trigger.
+      workflow_call:
+        description: Reusable workflow invoked by an upstream pipeline.
+      workflow_dispatch:
+        description: Manual operator dispatch trigger.
+      schedule:
+        description: Scheduled cron trigger.
+
+  GateBlockingModeEnum:
+    description: Enforcement posture of a QualityGate in CI and pre-push checks.
+    in_subset:
+      - delivery
+    permissible_values:
+      blocking:
+        description: Hard failure prevents merge, promotion, or release.
+      baseline-ratchet:
+        description: Fails on regressions above a checked-in baseline file.
+      advisory:
+        description: Reports warnings or diagnostics without blocking merge.
+
+  ArtifactKindEnum:
+    description: Kind of build or publication artifact emitted by the monorepo.
+    in_subset:
+      - delivery
+    permissible_values:
+      npm-package:
+        description: Versioned @bitcobblers/* npm workspace package tarball.
+      static-spa:
+        description: Static Playground SPA dist bundle (GitHub Pages / S3).
+      cast-receiver:
+        description: Google Cast receiver web bundle.
+      storybook-static:
+        description: Static Storybook workbench build.
+      cli-bundle:
+        description: Relocatable CLI web assets + skills package payload.
+      seed-corpus:
+        description: Compiled static seed corpus manifest and chunks.
+      ontology-index:
+        description: Derived graph-index.json + LinkML docs/diagrams bundle.
+      linkml-codegen:
+        description: Derived Pydantic / TypeScript / JSON-Schema contracts.
+
+  EnvironmentKindEnum:
+    description: Operational class of a DeploymentTarget.
+    in_subset:
+      - delivery
+    permissible_values:
+      production:
+        description: Live user-facing production deployment or registry.
+      preview:
+        description: Branch or PR preview environment.
+      staging-qa:
+        description: Pre-promotion QA & dogfooding verification environment.
+      local-dev:
+        description: Self-hosted local CLI/server developer runtime.
+      hardware-device:
+        description: Physical hardware test target (e.g. Laboratory Cast TV).
+
+classes:
+  CiWorkflow:
+    class_uri: delivery:CiWorkflow
+    description: >
+      A version-controlled CI/CD workflow file under .github/workflows/
+      orchestrating verification, preview deployment, or production release.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '[".github/workflows"]'
+      governed_by_adrs: '["0016"]'
+    attributes:
+      workflow_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Short durable kebab-case workflow identifier.
+      label:
+        range: string
+        required: true
+        description: Human-readable workflow name.
+      workflow_file:
+        range: string
+        required: true
+        pattern: ^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$
+        description: Repo-relative workflow YAML path.
+      triggers:
+        range: CiTriggerEnum
+        multivalued: true
+        required: true
+        description: Events triggering this workflow.
+      calls_workflow:
+        range: uriorcurie
+        multivalued: true
+        description: Reusable CiWorkflows invoked by this workflow.
+
+  CiJob:
+    class_uri: delivery:CiJob
+    description: >
+      One executable job inside a CiWorkflow running quality gates, test
+      suites, builds, or deployments.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '[".github/workflows"]'
+      governed_by_adrs: '["0016"]'
+    attributes:
+      job_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Durable kebab-case job identifier.
+      label:
+        range: string
+        required: true
+        description: Human-readable job label.
+      in_workflow:
+        range: uriorcurie
+        required: true
+        description: Owning CiWorkflow id.
+      depends_on_job:
+        range: uriorcurie
+        multivalued: true
+        description: Upstream CiJob ids required via `needs:`.
+      executes_gate:
+        range: uriorcurie
+        multivalued: true
+        description: QualityGate ids executed by this job.
+      runs_seam:
+        range: uriorcurie
+        multivalued: true
+        description: QA seam ids (qa:seam:*) exercised by this job.
+      produces_artifact:
+        range: uriorcurie
+        multivalued: true
+        description: BuildArtifact ids produced by this job.
+      deploys_to:
+        range: uriorcurie
+        multivalued: true
+        description: DeploymentTarget ids updated by this job.
+
+  QualityGate:
+    class_uri: delivery:QualityGate
+    description: >
+      A deterministic static, contract, or regression check script enforcing
+      invariants locally (pre-push MR gate) and in CI.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["scripts", "ontology"]'
+      governed_by_adrs: '["0013", "0014", "0016"]'
+    attributes:
+      gate_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Durable kebab-case gate identifier.
+      label:
+        range: string
+        required: true
+        description: Human-readable gate name.
+      gate_command:
+        range: string
+        required: true
+        description: Canonical Bun or Bash command running the gate.
+      gate_script:
+        range: string
+        description: Repo-relative backing script path, when applicable.
+      blocking_mode:
+        range: GateBlockingModeEnum
+        required: true
+        description: Whether failures block merge or ratchet against a baseline.
+      enforces_seam:
+        range: uriorcurie
+        multivalued: true
+        description: QA seam(s) (qa:seam:*) this gate guards.
+      guards_package:
+        range: uriorcurie
+        multivalued: true
+        description: WorkspacePackage ids whose contracts this gate verifies.
+      baseline_file:
+        range: string
+        description: Repo-relative checked-in baseline file, if baseline-ratchet.
+
+  BuildArtifact:
+    class_uri: delivery:BuildArtifact
+    description: >
+      A versioned build output or distributable bundle emitted from workspace
+      packages or apps for publishing or deployment.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["scripts", "packages/tools"]'
+      governed_by_adrs: '["0016"]'
+    attributes:
+      artifact_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Durable kebab-case artifact identifier.
+      label:
+        range: string
+        required: true
+        description: Human-readable artifact name.
+      artifact_kind:
+        range: ArtifactKindEnum
+        required: true
+        description: Category of build artifact.
+      built_from_package:
+        range: uriorcurie
+        multivalued: true
+        description: WorkspacePackage ids compiled into this artifact.
+      deployed_to:
+        range: uriorcurie
+        multivalued: true
+        description: DeploymentTarget ids receiving this artifact.
+
+  DeploymentTarget:
+    class_uri: delivery:DeploymentTarget
+    description: >
+      A concrete runtime environment, hosting portal, package registry, or
+      physical hardware target where WOD Wiki surfaces run.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: kind
+      implemented_by: '[".github/workflows", "apps/api"]'
+      governed_by_adrs: '["0016"]'
+    attributes:
+      target_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Durable kebab-case deployment target identifier.
+      label:
+        range: string
+        required: true
+        description: Human-readable environment name.
+      environment_kind:
+        range: EnvironmentKindEnum
+        required: true
+        description: Operational class of the target environment.
+      base_url:
+        range: string
+        description: Public or internal base URL when applicable.
+      hosts_surface:
+        range: uriorcurie
+        multivalued: true
+        description: HostSurface ids (arch:surface:*) running on this target.
+
+  PromotionGate:
+    class_uri: delivery:PromotionGate
+    description: >
+      A release readiness gate governing promotion between environments (e.g.
+      PR verification -> Gitea QA dogfood -> GitHub main production release).
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: relator
+      implemented_by: '[".github/workflows", "wod-wiki/qa"]'
+      governed_by_adrs: '["0014", "0016"]'
+    attributes:
+      promotion_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Durable kebab-case promotion gate identifier.
+      label:
+        range: string
+        required: true
+        description: Human-readable promotion gate name.
+      from_target:
+        range: uriorcurie
+        description: Source DeploymentTarget before promotion.
+      to_target:
+        range: uriorcurie
+        required: true
+        description: Target DeploymentTarget unlocked upon passing.
+      requires_gate:
+        range: uriorcurie
+        multivalued: true
+        description: QualityGate ids required to pass before promotion.
+      requires_seam:
+        range: uriorcurie
+        multivalued: true
+        description: QA seam ids (qa:seam:*) required to pass before promotion.
+
+  AgentSkill:
+    class_uri: delivery:AgentSkill
+    description: >
+      A packaged agent instruction skill under skills/<name>/SKILL.md governing
+      authoring, testing, parity, ontology alignment, or CLI usage.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: information_object
+      implemented_by: '["skills", "packages/tools"]'
+      governed_by_adrs: '["0013", "0016"]'
+    attributes:
+      skill_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Canonical skill directory name (e.g. 'wod-agent-parity').
+      label:
+        range: string
+        required: true
+        description: Human-readable skill title.
+      skill_path:
+        range: string
+        required: true
+        pattern: ^skills/[a-z0-9-]+/SKILL\.md$
+        description: Repo-relative SKILL.md path.
+      triggers_on_layer:
+        range: string
+        multivalued: true
+        description: Ontology layer slugs whose changes activate this skill.
+      enforced_by_gate:
+        range: uriorcurie
+        multivalued: true
+        description: QualityGate ids verifying compliance with this skill.
+
+  SchemaMigration:
+    class_uri: delivery:SchemaMigration
+    description: >
+      A versioned storage schema milestone (IndexedDB / SQL DB_VERSION or
+      portability codec version) linking domain model evolution to conformance
+      verification.
+    in_subset:
+      - delivery
+    annotations:
+      ufo_stereotype: event
+      implemented_by: '["@bitcobblers/wod-wiki-storage"]'
+      governed_by_adrs: '["0009", "0015", "0016"]'
+    attributes:
+      migration_id:
+        identifier: true
+        range: string
+        pattern: ^[a-z0-9-]+$
+        description: Durable migration identifier (e.g. 'db-v35', 'db-v37').
+      label:
+        range: string
+        required: true
+        description: Human-readable migration milestone name.
+      db_version:
+        range: integer
+        minimum_value: 1
+        required: true
+        description: Monotonic storage DB_VERSION number.
+      migrates_class:
+        range: uriorcurie
+        multivalued: true
+        description: Domain classes added or evolved by this migration.
+      verified_by_seam:
+        range: uriorcurie
+        multivalued: true
+        description: QA seam(s) proving backward-compatible upgrade safety.
+      governed_by_adr:
+        range: uriorcurie
+        multivalued: true
+        description: ArchitectureDecision id(s) authorizing this migration.
+
+  DeliveryData:
+    description: Container root for ontology/data/delivery.yaml curated instances.
+    tree_root: true
+    attributes:
+      ci_workflows:
+        range: CiWorkflow
+        multivalued: true
+        inlined_as_list: true
+      ci_jobs:
+        range: CiJob
+        multivalued: true
+        inlined_as_list: true
+      quality_gates:
+        range: QualityGate
+        multivalued: true
+        inlined_as_list: true
+      artifacts:
+        range: BuildArtifact
+        multivalued: true
+        inlined_as_list: true
+      deployment_targets:
+        range: DeploymentTarget
+        multivalued: true
+        inlined_as_list: true
+      promotion_gates:
+        range: PromotionGate
+        multivalued: true
+        inlined_as_list: true
+      agent_skills:
+        range: AgentSkill
+        multivalued: true
+        inlined_as_list: true
+      schema_migrations:
+        range: SchemaMigration
+        multivalued: true
+        inlined_as_list: true

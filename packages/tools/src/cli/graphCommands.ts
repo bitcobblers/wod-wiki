@@ -97,6 +97,7 @@ export function runGraphCommand(env: GraphCliExecutionEnv): number {
       `Impact for ${targets.join(', ')} (${impact.seeds.length} seed(s)):`,
       `  domain classes: ${impact.impactedDomainClasses.length}, workflows: ${impact.impactedWorkflows.length}, views: ${impact.impactedViews.length}`,
       `  recommended tests: T1=${impact.recommendedTests.tier1.length}, T2=${impact.recommendedTests.tier2.length}, T3=${impact.recommendedTests.tier3.length}`,
+      `  delivery drivers: gates=${impact.recommendedGates.length}, skills=${impact.recommendedSkills.length}, targets=${impact.impactedTargets.length}`,
     ].join('\n');
     emitResult(env, impact, summary);
     return 0;

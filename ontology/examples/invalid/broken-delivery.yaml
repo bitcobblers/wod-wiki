@@ -1,0 +1,23 @@
+# Broken example: deliberate defects in Layer 8 (delivery) schema. Validation MUST fail.
+# Expected violations:
+#   1. workflow_file "ci/verify.yml"  -> CiWorkflow.workflow_file pattern ^\.github/workflows/.*\.ya?ml$
+#   2. triggers ["manual"]            -> CiWorkflow.triggers closed CiTriggerEnum
+#   3. blocking_mode "strict"         -> QualityGate.blocking_mode closed GateBlockingModeEnum
+#   4. db_version 0                   -> SchemaMigration.db_version minimum_value 1
+ci_workflows:
+  - workflow_id: broken-wf
+    label: "Broken workflow"
+    workflow_file: ci/verify.yml
+    triggers:
+      - manual
+
+quality_gates:
+  - gate_id: broken-gate
+    label: "Broken gate"
+    gate_command: "bun run broken"
+    blocking_mode: strict
+
+schema_migrations:
+  - migration_id: db-v0
+    label: "Invalid version 0"
+    db_version: 0
