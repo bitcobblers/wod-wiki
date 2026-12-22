@@ -1,0 +1,54 @@
+/**
+ * NavbarBreadcrumb — the L1 › page-identity breadcrumb in the top navbar.
+ *
+ * On mobile (`< sm`) the breadcrumb is the only page identity (the page header
+ * is hidden below lg), so when a distinct L2 title is present the L1 crumb
+ * compacts to a back-chevron (still navigates to the L1 route and keeps its
+ * accessible name via aria-label), freeing width for the untruncated page
+ * title. On `sm+` the full `Analyze › Recovery & Readiness` trail renders.
+ */
+import type { ReactNode } from 'react'
+import { ChevronLeft } from 'lucide-react'
+import type { NavItem } from './navTypes'
+
+interface NavbarBreadcrumbProps {
+  activeL1: NavItem | null
+  crumbTitle: string
+  /** Navigates to the L1 route (react-router navigate). */
+  onNavigate: (to: string) => void
+  canvasTitleAccessory?: ReactNode
+}
+
+export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, canvasTitleAccessory }: NavbarBreadcrumbProps) {
+  const hasSubCrumb = Boolean(
+    activeL1 && crumbTitle && crumbTitle.toLowerCase() !== activeL1.label.toLowerCase(),
+  )
+
+  return (
+    <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+      {activeL1 && (
+        <button
+          type="button"
+          aria-current={
+            !crumbTitle || crumbTitle.toLowerCase() === activeL1.label.toLowerCase() ? 'page' : undefined
+          }
+          aria-label={hasSubCrumb ? activeL1.label : undefined}
+          onClick={() => activeL1?.action?.type === 'route' && onNavigate(activeL1.action.to)}
+          className="min-h-11 min-w-9 sm:min-w-11 inline-flex items-center justify-center rounded-lg px-1 sm:px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
+        >
+          <ChevronLeft className="size-4 sm:hidden" aria-hidden="true" />
+          <span className={hasSubCrumb ? 'hidden sm:inline' : undefined}>{activeL1.label}</span>
+        </button>
+      )}
+      {activeL1 && !!crumbTitle && crumbTitle.toLowerCase() !== activeL1.label.toLowerCase() && (
+        <span aria-hidden="true" className="hidden sm:inline text-muted-foreground/50 shrink-0">›</span>
+      )}
+      {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
+        <span aria-current="page" className="min-w-0 truncate text-sm font-semibold text-foreground">
+          {crumbTitle}
+        </span>
+      )}
+      {canvasTitleAccessory}
+    </nav>
+  )
+}

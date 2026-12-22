@@ -517,7 +517,7 @@ export function WqlComposer({
               event.stopPropagation();
             }
           }}
-          className="min-w-0 flex-1 bg-transparent text-base lg:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
+          className="min-h-11 sm:min-h-7 min-w-0 flex-1 bg-transparent text-base lg:text-xs text-foreground placeholder:text-[hsl(var(--field-placeholder))] focus:outline-none"
         />
       </div>
     );

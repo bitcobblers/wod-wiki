@@ -617,3 +617,13 @@ describe('WQL text editor keyboard and lint', () => {
     expect(scopeMap.textContent).toContain('notebook:week-4-heavy-day');
   });
 });
+
+describe('WW-315 — inline quick-filter input touch target', () => {
+  it('inline filter input meets the 44px mobile touch target (min-h-11) and stays compact on sm+ (sm:min-h-7)', () => {
+    render(<WqlComposer compact surface="popover" initialQuery=':note{tags:crossfit}' />);
+    const input = screen.getByTestId('wql-inline-text-input');
+    expect(input).toBeTruthy();
+    expect(input.className).toContain('min-h-11');
+    expect(input.className).toContain('sm:min-h-7');
+  });
+});

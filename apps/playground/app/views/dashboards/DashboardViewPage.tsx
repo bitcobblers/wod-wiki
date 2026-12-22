@@ -1444,11 +1444,13 @@ export function DashboardViewPage() {
         )}
 
         {hasFacts === false ? (
-          <SampleDataPrompt
-            layout="card"
-            refreshKey={refreshKey + dataRefreshKey}
-            onChanged={() => setDataRefreshKey((k) => k + 1)}
-          />
+          <div className="mb-4">
+            <SampleDataPrompt
+              layout="card"
+              refreshKey={refreshKey + dataRefreshKey}
+              onChanged={() => setDataRefreshKey((k) => k + 1)}
+            />
+          </div>
         ) : (
           <div className="mb-4">
             <SampleDataPrompt
