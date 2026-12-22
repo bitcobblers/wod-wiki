@@ -448,6 +448,31 @@ describe('ConditionsNavPanel', () => {
     expect(screen.getByTestId('conditions-nav-editor-layout-rows').className).toContain('max-lg:min-h-11')
   })
 
+  it('WW-313: keeps Edit saved views accessible name while rendering compact visible text', () => {
+    renderPanel('/feeds')
+
+    // Header truncation: 'Saved views' span must truncate, never force overflow.
+    const headerRow = screen.getByTestId('conditions-nav-edit-toggle').closest('div.mb-1')
+    expect(headerRow).not.toBeNull()
+    const savedViewsSpan = headerRow!.querySelector('span.text-xs') as HTMLElement | null
+    expect(savedViewsSpan).not.toBeNull()
+    expect(savedViewsSpan!.className).toContain('truncate')
+    expect(savedViewsSpan!.className).toContain('min-w-0')
+    expect(savedViewsSpan!.className).not.toContain('whitespace-nowrap')
+
+    // Visible label compact ('Edit'), accessible name stays 'Edit saved views'
+    // so screen readers and getByRole queries keep working.
+    const editToggle = screen.getByTestId('conditions-nav-edit-toggle')
+    expect(editToggle.getAttribute('aria-label')).toBe('Edit saved views')
+    expect(editToggle.textContent).toContain('Edit')
+    expect(editToggle.textContent).not.toContain('Edit saved views')
+
+    // Manage mode keeps 'Done' with its own accessible name.
+    fireEvent.click(editToggle)
+    expect(editToggle.getAttribute('aria-label')).toBe('Done editing saved views')
+    expect(editToggle.textContent).toContain('Done')
+  })
+
   it('binds layout in inline editor, navigates to targetRoute with ?layout=, and supports 1-click dirty layout save', async () => {
     let closed = 0
     // Start from a detail sub-route to also verify targetRoute navigation

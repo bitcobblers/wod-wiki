@@ -544,7 +544,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
       <div className="-mx-4 flex flex-col gap-1 py-2" data-testid="conditions-nav-panel">
         <SidebarSection className="px-4">
           <div className="mb-1 flex items-center justify-between gap-1 px-2 min-w-0">
-            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0">
+            <span className="text-xs font-medium text-muted-foreground min-w-0 truncate">
               Saved views
             </span>
             <div className="flex items-center gap-0.5 shrink-0">
@@ -585,7 +585,7 @@ export function createConditionsNavPanel(spec: ConditionsPanelSpec) {
                 ) : (
                   <Pencil className="size-3 shrink-0" aria-hidden="true" />
                 )}
-                <span>{manageMode ? 'Done' : 'Edit saved views'}</span>
+                <span>{manageMode ? 'Done' : 'Edit'}</span>
               </button>
             </div>
           </div>

@@ -9,9 +9,9 @@ import {
   Dices,
   Maximize2,
   Play,
-  RotateCcw,
   SkipForward,
   Sparkles,
+  Undo2,
 } from 'lucide-react';
 import { gutterHighlightsField } from '@bitcobblers/wod-wiki-ui/extensions';
 import { Button, Badge } from '@bitcobblers/wod-wiki-ui/primitives';
@@ -187,9 +187,9 @@ export function LandingMarkdownPane({
                   disabled={!canRevert}
                   aria-label="Revert workout changes"
                   title="Revert to original workout"
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-30 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  <Undo2 className="size-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -242,7 +242,7 @@ export function LandingMarkdownPane({
           <div
             className={cn(
               'flex h-8 items-center justify-between gap-2 px-4',
-              !isMobile && 'w-[35%] pr-5',
+              !isMobile && 'w-[32%] pr-3',
             )}
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -269,6 +269,7 @@ export function LandingMarkdownPane({
         className={cn(
           'relative min-h-0 flex-1 overflow-hidden bg-background',
           !isExpanded && isMobile && 'max-h-[192px]',
+          !isExpanded && !isMobile && 'w-[32%]',
         )}
       >
         <Editor

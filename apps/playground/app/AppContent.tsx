@@ -9,6 +9,7 @@ import type { RefObject, ReactNode } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { SidebarLayout } from '@/templates/SidebarLayout'
 import { Navbar } from '@/components/organisms/layout/Navbar'
+import { NavbarBreadcrumb } from './nav/NavbarBreadcrumb'
 import { NavSidebar } from './nav/NavSidebar'
 import { useRouteView } from './lib/useRouteView'
 import { useSelectWorkout } from './lib/useSelectWorkout'
@@ -514,31 +515,12 @@ export function AppContent({
     <SidebarLayout
       navbar={
         <Navbar>
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-            {activeL1 && (
-              <button
-                type="button"
-                aria-current={
-                  !crumbTitle || crumbTitle.toLowerCase() === activeL1.label.toLowerCase()
-                    ? 'page'
-                    : undefined
-                }
-                onClick={() => activeL1?.action?.type === 'route' && navigate(activeL1.action.to)}
-                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
-              >
-                {activeL1.label}
-              </button>
-            )}
-            {activeL1 && !!crumbTitle && crumbTitle.toLowerCase() !== activeL1.label.toLowerCase() && (
-              <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">›</span>
-            )}
-            {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
-              <span aria-current="page" className="min-w-0 truncate text-sm font-semibold text-foreground">
-                {crumbTitle}
-              </span>
-            )}
-            {canvasTitleAccessory}
-          </nav>
+          <NavbarBreadcrumb
+            activeL1={activeL1}
+            crumbTitle={crumbTitle}
+            onNavigate={navigate}
+            canvasTitleAccessory={canvasTitleAccessory}
+          />
           {/* Cast, sync status, and page-pinned actions (Edit toggle, Create CTA)
               stay in the mobile header alongside Search & Page options (⋮). */}
           <div className="ml-auto flex shrink-0 items-center gap-0.5">

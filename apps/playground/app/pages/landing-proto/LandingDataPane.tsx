@@ -265,7 +265,7 @@ export function LandingDataPane({
           <div
             className={cn(
               'flex h-8 items-center justify-between gap-2 px-4',
-              !isMobile && 'ml-[70%] w-[30%] pl-4 pr-4',
+              !isMobile && 'ml-[68%] w-[32%] pl-3.5 pr-4',
             )}
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -308,7 +308,7 @@ export function LandingDataPane({
                   <div
                     className={cn(
                       'flex items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-mono text-muted-foreground tabular-nums',
-                      !isMobile && 'ml-[69%] w-[31%] pl-3.5 pr-4',
+                      !isMobile && 'ml-[68%] w-[32%] pl-3.5 pr-4',
                     )}
                   >
                     <span>Compiled plan</span>
@@ -327,7 +327,7 @@ export function LandingDataPane({
                       <div
                         className={cn(
                           'flex items-start justify-between gap-2 px-4 py-2 text-xs',
-                          !isMobile && 'ml-[67%] w-[33%] pl-3.5 pr-4',
+                          !isMobile && 'ml-[68%] w-[32%] pl-3.5 pr-4',
                         )}
                       >
                         <div
@@ -367,7 +367,7 @@ export function LandingDataPane({
               <div
                 className={cn(
                   'flex flex-1 flex-col items-center justify-center gap-1.5 px-4 py-4 text-center',
-                  !isMobile && 'ml-[68.5%] w-[31.5%]',
+                  !isMobile && 'ml-[68%] w-[32%] pl-3.5 pr-4',
                 )}
               >
                 <Database className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -384,7 +384,7 @@ export function LandingDataPane({
                   <div
                     className={cn(
                       'grid grid-cols-3 gap-2 px-4 py-1.5 text-[11px]',
-                      !isMobile && 'ml-[70%] w-[30%] pl-3.5 pr-4',
+                      !isMobile && 'ml-[68%] w-[32%] pl-3.5 pr-4',
                     )}
                   >
                     <div>
@@ -430,7 +430,7 @@ export function LandingDataPane({
                       <div
                         className={cn(
                           'flex items-center justify-between gap-2 px-4 py-2 text-xs',
-                          !isMobile && 'ml-[70%] w-[30%] pl-3.5 pr-4',
+                          !isMobile && 'ml-[68%] w-[32%] pl-3.5 pr-4',
                         )}
                       >
                         <div className="min-w-0 flex-1">

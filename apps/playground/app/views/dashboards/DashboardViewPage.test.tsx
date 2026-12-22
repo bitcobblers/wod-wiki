@@ -961,3 +961,20 @@ query: sum:totalVolume{}
   });
 });
 
+
+describe('DashboardViewPage sample-data card spacing (WW-315)', () => {
+  it('wraps the layout="card" SampleDataPrompt in an mb-4 margin wrapper at 375px', async () => {
+    // Empty vault: countEvents -> 0 puts the page in the hasFacts === false
+    // branch that renders the card-layout prompt (installSpies mocks
+    // hasSampleData -> false so the card shows the load prompt).
+    spyOn(storageService, 'countEvents').mockImplementation((async () => 0) as never);
+
+    renderPage();
+
+    const loadButton = await screen.findByTestId(TEST_IDS.SAMPLE_DATA_LOAD_BUTTON);
+    // The prompt must sit inside a trailing-margin wrapper so the first
+    // widget card keeps vertical spacing at 375px.
+    const wrapper = loadButton.closest('div.mb-4');
+    expect(wrapper).toBeTruthy();
+  });
+});
