@@ -377,7 +377,7 @@ describe('TimerStackView', () => {
     expect(nextCalls).toBe(0);
   });
 
-  it('WW-127: constrains long up-next caption within flex containers to prevent mobile horizontal overflow', () => {
+  it('WW-127/WW-314: constrains long up-next caption and renders it above the controls row, not inside the Next Block column', () => {
     render(
       <TimerStackView
         {...baseProps}
@@ -395,22 +395,87 @@ describe('TimerStackView', () => {
     );
 
     const caption = screen.getByTestId('timer-up-next-caption');
+    expect(caption.textContent).toContain('Up next:');
     expect(caption.textContent).toContain('15 Kettlebell Swings 24 kg');
     expect(caption.className).toContain('max-w-full');
     expect(caption.className).toContain('overflow-hidden');
     expect(caption.className).toContain('text-ellipsis');
     expect(caption.className).toContain('whitespace-nowrap');
 
-    const nextColumn = caption.parentElement;
-    expect(nextColumn).not.toBeNull();
-    expect(nextColumn!.className).toContain('min-w-0');
-    expect(nextColumn!.className).toContain('max-w-full');
-    expect(nextColumn!.className).toContain('shrink');
+    // Caption sits in its own full-width slot, NOT inside the Next Block
+    // button wrapper — otherwise it shifts Next Block off the shared baseline.
+    const captionSlot = caption.parentElement!;
+    expect(captionSlot.className).toContain('w-full');
 
-    const controlsRow = nextColumn!.parentElement;
-    expect(controlsRow).not.toBeNull();
-    expect(controlsRow!.className).toContain('w-full');
-    expect(controlsRow!.className).toContain('min-w-0');
-    expect(controlsRow!.className).toContain('max-w-full');
+    const nextButton = screen.getByTestId('timer-next-block');
+    const nextColumn = nextButton.parentElement!;
+    expect(nextColumn.className).toContain('min-w-0');
+    expect(nextColumn.className).toContain('max-w-full');
+    expect(nextColumn.contains(caption)).toBe(false);
+
+    // Stop, Start and Next Block columns are siblings inside the single
+    // controls row, sharing one horizontal control bar.
+    const controlsRow = nextColumn.parentElement!;
+    expect(controlsRow.className).toContain('w-full');
+    expect(controlsRow.className).toContain('min-w-0');
+    expect(controlsRow.className).toContain('max-w-full');
+    expect(controlsRow.contains(screen.getByTestId('timer-stop-session'))).toBe(true);
+    expect(controlsRow.contains(screen.getByTestId('timer-play-pause'))).toBe(true);
+    expect(controlsRow.contains(nextButton)).toBe(true);
+    // Caption slot precedes the controls row (renders above it).
+    expect(captionSlot.compareDocumentPosition(controlsRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('WW-314: pre-start styles Start as primary CTA and Next Block as secondary outline', () => {
+    render(
+      <TimerStackView
+        {...baseProps}
+        isRunning={false}
+        isPaused={false}
+        primaryTimer={{
+          id: 'timer-1',
+          ownerId: 'block-1',
+          timerMemoryId: '',
+          label: 'Workout',
+          format: 'up',
+        }}
+      />,
+    );
+
+    const playPause = screen.getByTestId('timer-play-pause');
+    expect(playPause.className).toContain('bg-primary');
+    expect(playPause.className).toContain('text-primary-foreground');
+
+    const nextBlock = screen.getByTestId('timer-next-block');
+    expect(nextBlock.className).not.toContain('bg-primary');
+    expect(nextBlock.className).toContain('bg-surface-container-low');
+    expect(nextBlock.className).toContain('border-outline-variant');
+  });
+
+  it('WW-314: running flips Next Block to primary and Pause to secondary outline', () => {
+    render(
+      <TimerStackView
+        {...baseProps}
+        isRunning={true}
+        isPaused={false}
+        primaryTimer={{
+          id: 'timer-1',
+          ownerId: 'block-1',
+          timerMemoryId: '',
+          label: 'Workout',
+          format: 'up',
+        }}
+      />,
+    );
+
+    const playPause = screen.getByTestId('timer-play-pause');
+    expect(playPause.className).not.toContain('bg-primary');
+    expect(playPause.className).toContain('bg-surface-container-low');
+    expect(playPause.className).toContain('border-outline-variant');
+
+    const nextBlock = screen.getByTestId('timer-next-block');
+    expect(nextBlock.className).toContain('bg-primary');
+    expect(nextBlock.className).toContain('text-primary-foreground');
+    expect(nextBlock.className).toContain('shadow-xl');
   });
 });

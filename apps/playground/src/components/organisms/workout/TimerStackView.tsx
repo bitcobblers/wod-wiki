@@ -180,6 +180,8 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
 
     const isNextDisabled = disableNext ?? isPaused;
     const primaryControlLabel = isPaused ? 'Continue' : isRunning ? 'Pause' : 'Start';
+    // Pre-start: session not yet started. Start is the primary CTA; Next Block demotes to secondary.
+    const isPreStart = !isRunning && !isPaused;
 
     const handleNext = useCallback(() => {
         if (isNextDisabled) return;
@@ -423,6 +425,20 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                 </div>
             </div>
 
+            {/* Up next caption — dedicated single-line slot above the controls
+                row so Stop, Start/Pause and Next Block share one baseline and
+                the caption can never shift the Next Block column (WW-314). */}
+            {!compact && !dense && upNext && (
+                <div className="flex w-full min-w-0 max-w-full flex-shrink-0 items-start justify-center px-2">
+                    <p
+                        data-testid={TEST_IDS.TIMER_UP_NEXT_CAPTION}
+                        className="block w-full max-w-full sm:max-w-[200px] overflow-hidden text-ellipsis whitespace-nowrap text-center text-xs text-muted-foreground"
+                    >
+                        Up next: <b className="font-semibold text-foreground">{upNext}</b>
+                    </p>
+                </div>
+            )}
+
             {/* Controls Row — adapts between mobile (bottom bar) and desktop (centered buttons).
                 Sizing follows the dense tier so short embedded contexts keep controls
                 usable instead of pushing them out of the panel; the shape (pill vs
@@ -451,16 +467,16 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                         type="button"
                         onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
                         {...(getFocusProps ? getFocusProps('btn-pause') : {})}
-                        className={`tv-focusable group flex items-center justify-center rounded-full transition-all active:scale-95 ${dense ? 'min-h-12 min-w-12 gap-1.5 px-3.5 bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'w-20 h-20 bg-surface-container-low border border-outline-variant hover:bg-surface-variant shadow-sm'}`}
+                        className={`tv-focusable group flex items-center justify-center rounded-full transition-all active:scale-95 ${dense ? 'min-h-12 min-w-12 gap-1.5 px-3.5 bg-primary text-primary-foreground shadow-lg shadow-primary/20' : isRunning ? 'w-20 h-20 bg-surface-container-low border border-outline-variant hover:bg-surface-variant shadow-sm' : 'w-20 h-20 bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:opacity-95'}`}
                         aria-label={primaryControlLabel}
                         title={primaryControlLabel}
                         data-testid={TEST_IDS.TIMER_PLAY_PAUSE}
                     >
                         {isPaused
-                            ? <Play aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-foreground ml-1'} shrink-0`} />
+                            ? <Play aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-primary-foreground ml-1'} shrink-0`} />
                             : isRunning
                             ? <Pause aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-foreground'} shrink-0`} />
-                            : <Play aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-foreground ml-1'} shrink-0`} />
+                            : <Play aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-primary-foreground ml-1'} shrink-0`} />
                         }
                         {dense && <span className="text-xs font-semibold">{primaryControlLabel}</span>}
                     </button>
@@ -488,21 +504,13 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                     /* Desktop: circular button with icon above a small NEXT
                         label (prototype .dt-now-ctrl .btn-next). */
                     <div className="flex min-w-0 max-w-full shrink flex-col items-center gap-1.5">
-                        {upNext && !dense && (
-                            <p
-                                data-testid={TEST_IDS.TIMER_UP_NEXT_CAPTION}
-                                className="block w-full max-w-full sm:max-w-[200px] overflow-hidden text-ellipsis whitespace-nowrap text-center text-xs text-muted-foreground"
-                            >
-                                Up next: <b className="font-semibold text-foreground">{upNext}</b>
-                            </p>
-                        )}
                         <button
                             type="button"
                             onClick={handleNext}
                             disabled={isNextDisabled}
                             aria-disabled={isNextDisabled ? 'true' : undefined}
                             {...(getFocusProps ? getFocusProps('btn-next') : {})}
-                            className={`tv-focusable flex items-center justify-center gap-1 rounded-full transition-all shadow-xl ${dense ? 'min-h-12 min-w-12 px-3.5' : 'flex-col w-20 h-20'} ${isNextDisabled ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60' : 'bg-primary text-primary-foreground hover:opacity-95 active:scale-90'}`}
+                            className={`tv-focusable flex items-center justify-center gap-1 rounded-full transition-all ${dense ? 'min-h-12 min-w-12 px-3.5' : 'flex-col w-20 h-20'} ${isNextDisabled ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60' : isPreStart ? 'bg-surface-container-low border border-outline-variant text-foreground hover:bg-surface-variant shadow-sm active:scale-90' : 'bg-primary text-primary-foreground shadow-xl hover:opacity-95 active:scale-90'}`}
                             aria-label="Next Block"
                             title="Next Block"
                             data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
