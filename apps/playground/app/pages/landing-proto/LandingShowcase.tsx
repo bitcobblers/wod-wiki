@@ -16,6 +16,7 @@ import {
   SkipForward,
   Sparkles,
   Timer,
+  Undo2,
 } from 'lucide-react';
 import { type ScriptRuntime } from '@bitcobblers/wod-wiki-engine';
 import { ScriptRuntimeProvider } from '@bitcobblers/wod-wiki-engine/react';
@@ -91,10 +92,10 @@ const FALLBACK_RANDOM_BLOCKS: readonly string[] = [
   '# Grace Benchmark\n\n```wod\n1 round\n  30 Clean & Jerks 135lb\n```',
 ];
 
-function desktopClipPath(phase: LandingPhase): string {
-  if (phase === 'markdown') return 'polygon(0% 0%, 36% 0%, 30% 100%, 0% 100%)';
-  if (phase === 'timer') return 'polygon(36% 0%, 70% 0%, 64% 100%, 30% 100%)';
-  return 'polygon(70% 0%, 100% 0%, 100% 100%, 64% 100%)';
+export function desktopClipPath(phase: LandingPhase): string {
+  if (phase === 'markdown') return 'polygon(0% 0%, 34% 0%, 32% 100%, 0% 100%)';
+  if (phase === 'timer') return 'polygon(34% 0%, 68% 0%, 66% 100%, 32% 100%)';
+  return 'polygon(68% 0%, 100% 0%, 100% 100%, 66% 100%)';
 }
 
 export function LandingShowcase({
@@ -852,9 +853,9 @@ export function LandingShowcase({
               disabled={!canRevert}
               aria-label="Revert workout changes"
               title="Revert to original workout"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-30 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <RotateCcw className="size-3.5" aria-hidden="true" />
+              <Undo2 className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -1054,9 +1055,9 @@ export function LandingShowcase({
                   className="pointer-events-none absolute inset-0 z-20 h-full w-full"
                 >
                   <line
-                    x1="36"
+                    x1="34"
                     y1="0"
-                    x2="30"
+                    x2="32"
                     y2="100"
                     vectorEffect="non-scaling-stroke"
                     strokeWidth={seamSignalActive ? 2.5 : 1.5}
@@ -1064,9 +1065,9 @@ export function LandingShowcase({
                     className="transition-colors duration-300 motion-reduce:transition-none"
                   />
                   <line
-                    x1="70"
+                    x1="68"
                     y1="0"
-                    x2="64"
+                    x2="66"
                     y2="100"
                     vectorEffect="non-scaling-stroke"
                     strokeWidth={seamSignalActive ? 2.5 : 1.5}

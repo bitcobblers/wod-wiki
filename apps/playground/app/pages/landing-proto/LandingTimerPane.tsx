@@ -132,7 +132,7 @@ export function LandingTimerPane({
           <div
             className={cn(
               'flex h-8 items-center justify-between gap-2 px-4',
-              !isMobile && 'ml-[36%] w-[33.5%]',
+              !isMobile && 'ml-[34%] w-[32%]',
             )}
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -156,7 +156,7 @@ export function LandingTimerPane({
         <div
           className={cn(
             'flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-3 text-center',
-            !isMobile && 'mx-auto w-[30%] px-2',
+            !isMobile && 'ml-[34%] w-[32%] px-3',
           )}
         >
           <div className="mb-1 flex flex-wrap items-center justify-center gap-1.5">
@@ -169,7 +169,7 @@ export function LandingTimerPane({
                 </span>
               </span>
             )}
-            <span className="max-w-[16rem] truncate text-xs font-semibold text-foreground">
+            <span className="inline-flex max-w-[16rem] items-center truncate rounded-full border border-border/70 bg-card px-2.5 py-0.5 text-xs font-semibold text-foreground">
               {isCompleted ? 'Session Complete' : isIdle ? 'Ready to Start' : frame.mainLabel}
             </span>
           </div>
@@ -233,7 +233,7 @@ export function LandingTimerPane({
               <>
                 <Button
                   type="button"
-                  variant={isIdle ? 'default' : 'outline'}
+                  variant={!isMobile && !isExpanded ? 'outline' : isIdle ? 'default' : 'outline'}
                   size="sm"
                   onClick={stopBubble(isRunning ? onPause : onStart)}
                   disabled={!isRunning && !canStart}
@@ -255,7 +255,7 @@ export function LandingTimerPane({
 
                 <Button
                   type="button"
-                  variant={isIdle ? 'outline' : 'default'}
+                  variant={!isMobile && !isExpanded ? 'outline' : isIdle ? 'outline' : 'default'}
                   size="sm"
                   onClick={stopBubble(onNext)}
                   disabled={!canNext}
