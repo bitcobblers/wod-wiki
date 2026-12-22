@@ -446,18 +446,36 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
             <div className={`flex w-full min-w-0 max-w-full flex-shrink-0 items-center justify-center flex-wrap ${tight ? 'gap-3 px-2 py-1' : compact ? 'px-4 py-3 bg-background border-t border-border gap-3' : dense ? 'gap-6 px-2 py-1' : 'gap-4 sm:gap-8 px-2 pb-8'}`}>
                 {/* Stop Button */}
                 <div className={`flex flex-col items-center ${dense ? 'gap-1' : 'gap-2'}`}>
-                    <button
-                        type="button"
-                        onClick={handleStop}
-                        {...(getFocusProps ? getFocusProps('btn-stop') : {})}
-                        className={`tv-focusable group flex items-center justify-center rounded-full border transition-all active:scale-95 ${dense ? 'min-h-12 min-w-12 gap-1.5 px-3 bg-muted border-border' : 'w-16 h-16 bg-surface-container-low border-outline-variant hover:bg-surface-variant shadow-sm'}`}
-                        aria-label="Stop Session"
-                        title="Stop Session"
-                        data-testid={TEST_IDS.TIMER_STOP_SESSION}
-                    >
-                        <Square aria-hidden="true" className={`${dense ? 'w-4 h-4' : 'w-7 h-7'} shrink-0 text-foreground group-hover:text-destructive transition-colors`} />
-                        {dense && <span className="text-xs font-medium">Stop</span>}
-                    </button>
+                    {!dense ? (
+                        // 80px alignment slot: centers the 64px circle on the
+                        // same Y as the 80px Start/Pause and Next circles (WW-314).
+                        <div className="flex h-20 items-center justify-center">
+                            <button
+                                type="button"
+                                onClick={handleStop}
+                                {...(getFocusProps ? getFocusProps('btn-stop') : {})}
+                                className="tv-focusable group flex items-center justify-center rounded-full border transition-all active:scale-95 w-16 h-16 bg-surface-container-low border-outline-variant hover:bg-surface-variant shadow-sm"
+                                aria-label="Stop Session"
+                                title="Stop Session"
+                                data-testid={TEST_IDS.TIMER_STOP_SESSION}
+                            >
+                                <Square aria-hidden="true" className="w-7 h-7 shrink-0 text-foreground group-hover:text-destructive transition-colors" />
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={handleStop}
+                            {...(getFocusProps ? getFocusProps('btn-stop') : {})}
+                            className="tv-focusable group flex items-center justify-center rounded-full border transition-all active:scale-95 min-h-12 min-w-12 gap-1.5 px-3 bg-muted border-border"
+                            aria-label="Stop Session"
+                            title="Stop Session"
+                            data-testid={TEST_IDS.TIMER_STOP_SESSION}
+                        >
+                            <Square aria-hidden="true" className="w-4 h-4 shrink-0 text-foreground group-hover:text-destructive transition-colors" />
+                            <span className="text-xs font-medium">Stop</span>
+                        </button>
+                    )}
                     {!dense && <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">Stop</span>}
                 </div>
 
@@ -501,23 +519,25 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                         <SkipForward aria-hidden="true" className="w-5 h-5" />
                     </button>
                 ) : (
-                    /* Desktop: circular button with icon above a small NEXT
-                        label (prototype .dt-now-ctrl .btn-next). */
-                    <div className="flex min-w-0 max-w-full shrink flex-col items-center gap-1.5">
+                    /* Desktop: circular button matching the Stop/Start columns —
+                        icon-only circle when not dense, with a mono NEXT caption
+                        below so all three columns share one baseline (WW-314). */
+                    <div className="flex min-w-0 max-w-full shrink flex-col items-center gap-2">
                         <button
                             type="button"
                             onClick={handleNext}
                             disabled={isNextDisabled}
                             aria-disabled={isNextDisabled ? 'true' : undefined}
                             {...(getFocusProps ? getFocusProps('btn-next') : {})}
-                            className={`tv-focusable flex items-center justify-center gap-1 rounded-full transition-all ${dense ? 'min-h-12 min-w-12 px-3.5' : 'flex-col w-20 h-20'} ${isNextDisabled ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60' : isPreStart ? 'bg-surface-container-low border border-outline-variant text-foreground hover:bg-surface-variant shadow-sm active:scale-90' : 'bg-primary text-primary-foreground shadow-xl hover:opacity-95 active:scale-90'}`}
+                            className={`tv-focusable flex items-center justify-center gap-1 rounded-full transition-all ${dense ? 'min-h-12 min-w-12 px-3.5' : 'w-20 h-20'} ${isNextDisabled ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60' : isPreStart ? 'bg-surface-container-low border border-outline-variant text-foreground hover:bg-surface-variant shadow-sm active:scale-90' : 'bg-primary text-primary-foreground shadow-xl hover:opacity-95 active:scale-90'}`}
                             aria-label="Next Block"
                             title="Next Block"
                             data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
                         >
-                            <SkipForward aria-hidden="true" className={`font-bold shrink-0 ${dense ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                            <span className={dense ? 'text-xs font-semibold uppercase tracking-wider leading-none' : 'text-[10px] font-bold uppercase tracking-widest leading-none'}>Next</span>
+                            <SkipForward aria-hidden="true" className={`font-bold shrink-0 ${dense ? 'w-4 h-4' : 'w-7 h-7'}`} />
+                            {dense && <span className="text-xs font-semibold uppercase tracking-wider leading-none">Next</span>}
                         </button>
+                        {!dense && <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">Next</span>}
                     </div>
                 )}
             </div>

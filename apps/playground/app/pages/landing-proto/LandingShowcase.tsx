@@ -174,13 +174,15 @@ export function LandingShowcase({
   }, [advancePulseCount]);
 
   // Emit completed runs once per runtime instance for downstream on-the-fly dashboards.
+  // hasStartedOrStepped is defense-in-depth against WW-316: a runtime that was
+  // disposed idle (doc edit debounce) must never emit a phantom completed run.
   const emittedCompletedRuntimeRef = useRef<unknown>(null);
   useEffect(() => {
-    if (!isCompleted || !rowsRun || !runtime) return;
+    if (!isCompleted || !rowsRun || !runtime || !hasStartedOrStepped) return;
     if (emittedCompletedRuntimeRef.current === runtime) return;
     emittedCompletedRuntimeRef.current = runtime;
     onRunCompleted?.(rowsRun);
-  }, [isCompleted, rowsRun, runtime, onRunCompleted]);
+  }, [isCompleted, rowsRun, runtime, hasStartedOrStepped, onRunCompleted]);
 
   // Track start/step completion for the guided walkthrough.
   useEffect(() => {

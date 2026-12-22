@@ -84,4 +84,23 @@ describe('NavbarBreadcrumb (WW-308 mobile compaction)', () => {
     const l1Button = screen.getByRole('button', { name: 'Analyze' });
     expect(l1Button.className).toContain('min-h-11');
   });
+
+  it('WW-308: mobile compaction classes keep Recovery & Readiness untruncated at 375px', () => {
+    renderBreadcrumb();
+
+    // Tighter gap on mobile, restored on sm+.
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav.className).toContain('gap-0.5 sm:gap-1');
+
+    // Tighter L1 paddings/min-width on mobile; touch height preserved.
+    const l1Button = screen.getByRole('button', { name: 'Analyze' });
+    expect(l1Button.className).toContain('px-0.5 sm:px-1.5');
+    expect(l1Button.className).toContain('min-w-8 sm:min-w-11');
+    expect(l1Button.className).toContain('min-h-11');
+
+    // 13px mobile crumb title; text-sm restored on sm+.
+    const title = within(nav).getByText('Recovery & Readiness');
+    expect(title.className).toContain('text-[13px] sm:text-sm');
+    expect(title.className).toContain('truncate');
+  });
 });

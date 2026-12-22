@@ -118,6 +118,11 @@ export function useLandingRuntime(
   const [advancePulseCount, setAdvancePulseCount] = useState(0);
   const hasMountedRuntimeRef = useRef(false);
   const prevResetNonceRef = useRef(0);
+  // Runtimes disposed by the doc-edit debounce cleanup. Disposing an idle
+  // runtime pops its root block and flips execution.status to 'completed';
+  // completions from these instances must never surface downstream (WW-316).
+  const disposedRuntimesRef = useRef<WeakSet<IScriptRuntime>>(new WeakSet());
+  const [hasUserStarted, setHasUserStarted] = useState(false);
   const latestBlockRef = useRef<{ block: ScriptBlock | null; doc: string }>({
     block: parsed.block,
     doc,
@@ -136,6 +141,7 @@ export function useLandingRuntime(
       if (!block || !block.statements || block.statements.length === 0) {
         setRuntime(null);
         setActiveDocLines([]);
+        setHasUserStarted(false);
         return;
       }
       try {
@@ -143,9 +149,13 @@ export function useLandingRuntime(
         activeRuntime = created;
         setRuntime(created);
         setActiveDocLines([]);
+        // A fresh runtime instance starts un-started: only start()/next() may
+        // re-arm completion emission (WW-316).
+        setHasUserStarted(false);
       } catch {
         setRuntime(null);
         setActiveDocLines([]);
+        setHasUserStarted(false);
       }
     };
 
@@ -161,6 +171,7 @@ export function useLandingRuntime(
         disposed = true;
         window.clearTimeout(timer);
         if (activeRuntime) {
+          disposedRuntimesRef.current.add(activeRuntime);
           activeRuntime.dispose();
           activeRuntime = null;
         }
@@ -170,6 +181,7 @@ export function useLandingRuntime(
     return () => {
       disposed = true;
       if (activeRuntime) {
+        disposedRuntimesRef.current.add(activeRuntime);
         activeRuntime.dispose();
         activeRuntime = null;
       }
@@ -312,6 +324,7 @@ export function useLandingRuntime(
       runtime.handle(new NextEvent(undefined, runtime.nowProvider));
     }
     if (runtime.stack.count > 0) {
+      setHasUserStarted(true);
       execution.start();
     }
   }, [runtime, execution]);
@@ -328,6 +341,7 @@ export function useLandingRuntime(
     }
     runtime.handle(new NextEvent(undefined, runtime.nowProvider));
     if (wasIdle && runtime.stack.count > 0) {
+      setHasUserStarted(true);
       execution.start();
     }
     setAdvancePulseCount((count) => count + 1);
@@ -335,11 +349,17 @@ export function useLandingRuntime(
 
   const reset = useCallback(() => {
     execution.stop();
+    setHasUserStarted(false);
     setActiveDocLines([]);
     setResetNonce((n) => n + 1);
   }, [execution]);
 
-  const isCompleted = execution.status === 'completed';
+  const isCompleted = Boolean(
+    runtime &&
+      !disposedRuntimesRef.current.has(runtime) &&
+      hasUserStarted &&
+      execution.status === 'completed',
+  );
   const canStart = Boolean(runtime && !isCompleted && execution.status !== 'running');
   const canNext = Boolean(runtime && !isCompleted && runtime.stack.count > 0);
 
