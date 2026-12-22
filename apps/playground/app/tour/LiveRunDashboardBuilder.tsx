@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, BarChart3, Check, Plus, RotateCcw, X } from 'lucide-react'
+import { ArrowRight, Plus, RotateCcw, X } from 'lucide-react'
 import {
   dashboardSlug,
   type QueryBlockObject,
@@ -317,13 +317,21 @@ export interface LiveRunDashboardBuilderProps {
   readonly onClearLiveRuns?: () => void
 }
 
-const SVG_WIDTH = 340
-const SVG_HEIGHT = 124
-const PLOT_BASELINE_Y = 98
-const PLOT_TOP_Y = 24
+const METRIC_DOT_CLASS: Readonly<Record<RecipeCardId, string>> = {
+  pace: 'bg-metric-time',
+  rounds: 'bg-metric-rounds',
+  volume: 'bg-metric-resistance',
+  movements: 'bg-metric-effort',
+}
+
+const SVG_WIDTH = 560
+const SVG_HEIGHT = 116
+const PLOT_BASELINE_Y = 92
+const PLOT_MID_Y = 54
+const PLOT_TOP_Y = 26
 const PLOT_HEIGHT = PLOT_BASELINE_Y - PLOT_TOP_Y
-const LINE_PAD_X = 36
-const AXIS_LABEL_Y = 117
+const LINE_PAD_X = 48
+const AXIS_LABEL_Y = 110
 
 export function LiveRunDashboardBuilder({
   liveRuns,
@@ -415,12 +423,12 @@ export function LiveRunDashboardBuilder({
   return (
     <div
       id="tour-live-dashboard"
-      className="mt-3 w-full max-w-7xl border-t border-border/55 pt-6 text-left"
+      className="mt-6 w-full max-w-7xl border-t border-border pt-5 text-left"
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-col gap-3 pb-4 md:flex-row md:items-end md:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
+            <h2 className="text-lg font-bold tracking-tight text-foreground">
               Build charts from your runs
             </h2>
             <span
@@ -438,8 +446,8 @@ export function LiveRunDashboardBuilder({
           </div>
           <p className="text-xs text-muted-foreground">
             {hasLiveRuns
-              ? 'Plotted directly from your completed sessions above. Tap recipes to add charts, or save them as a live vault dashboard.'
-              : 'Tap any metric recipe to snap a chart onto the board. Complete the workout above to replace sample data with your live run.'}
+              ? 'Recorded from your sessions above. Pick recipes below or save directly to Dashboards.'
+              : 'Complete the workout above to replace sample data, or simulate additional runs to inspect trends.'}
           </p>
         </div>
 
@@ -449,7 +457,7 @@ export function LiveRunDashboardBuilder({
               type="button"
               onClick={handleResetRuns}
               aria-label="Reset dashboard runs"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-11 lg:min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
               <span>Reset</span>
@@ -458,7 +466,7 @@ export function LiveRunDashboardBuilder({
           <button
             type="button"
             onClick={handleLogSimulatedRun}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex min-h-11 lg:min-h-9 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <Plus className="size-3.5" aria-hidden="true" />
             <span>Simulate Run #{runs.length + 1}</span>
@@ -468,7 +476,7 @@ export function LiveRunDashboardBuilder({
             data-testid={TEST_IDS.TOUR_SAVE_TO_DASHBOARDS}
             disabled={savingDashboard || activeCards.length === 0}
             onClick={() => void handleSaveToDashboards()}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex min-h-11 lg:min-h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <span>{savingDashboard ? 'Saving…' : 'Save to Dashboards'}</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -477,69 +485,101 @@ export function LiveRunDashboardBuilder({
       </div>
 
       {saveError && (
-        <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+        <p role="alert" className="mb-3 text-xs font-medium text-destructive">
           {saveError}
         </p>
       )}
 
-      {/* Recipe chips */}
-      <div
-        className="mt-3 flex flex-wrap items-center gap-2"
-        role="group"
-        aria-label="Dashboard chart recipes"
-      >
-        {GRAPH_RECIPES.map((recipe) => {
-          const active = activeCards.includes(recipe.id)
-          return (
-            <button
-              key={recipe.id}
-              type="button"
-              onClick={() => toggleCard(recipe.id)}
-              aria-pressed={active}
-              className={cn(
-                'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                active
-                  ? 'border-primary/50 bg-primary text-primary-foreground'
-                  : 'border-border bg-card text-foreground hover:border-primary/40',
-              )}
-            >
-              {active ? (
-                <Check className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Plus className="size-3.5" aria-hidden="true" />
-              )}
-              <span>{recipe.label}</span>
-            </button>
-          )
-        })}
+      {/* Compact Ruled Recipe Selector Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-y border-border bg-muted/35 px-3 py-2">
+        <div
+          className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap"
+          role="group"
+          aria-label="Dashboard chart recipes"
+        >
+          {GRAPH_RECIPES.map((recipe) => {
+            const active = activeCards.includes(recipe.id)
+            return (
+              <button
+                key={recipe.id}
+                type="button"
+                onClick={() => toggleCard(recipe.id)}
+                aria-pressed={active}
+                className={cn(
+                  'inline-flex min-h-11 lg:min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  active
+                    ? 'border-border bg-card font-semibold text-foreground'
+                    : 'border-transparent font-medium text-muted-foreground hover:bg-card/70 hover:text-foreground',
+                )}
+              >
+                <span
+                  className={cn('size-2 shrink-0 rounded-full', METRIC_DOT_CLASS[recipe.id])}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{recipe.label}</span>
+              </button>
+            )
+          })}
+        </div>
+        <span className="hidden font-mono text-xs text-muted-foreground tabular-nums lg:inline">
+          {latest.workout} · {latest.label} ({formatRunClock(latest.totalSec)})
+        </span>
       </div>
 
-      {/* Live Graph Grid */}
+      {/* Horizontal Ruled Ledger Bands */}
       {activeCards.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-          Select a metric recipe above to generate your first live chart.
+        <div className="border-b border-border py-10 text-center text-xs text-muted-foreground">
+          Select a metric recipe in the bar above to display its readout band.
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
+        <div>
           {activeCards.map((cardId) => {
             const meta = GRAPH_RECIPES.find((r) => r.id === cardId)!
             const mode = chartModes[cardId]
+            const kpi =
+              cardId === 'pace'
+                ? formatRunClock(latest.totalSec)
+                : cardId === 'rounds'
+                  ? latest.rounds.length > 1
+                    ? `${roundDrift >= 0 ? '+' : ''}${roundDrift}s`
+                    : `${latest.rounds[0]?.durationSec ?? 0}s`
+                  : cardId === 'volume'
+                    ? `${cumulativeVolume.toLocaleString()} ${volumeUnit}`
+                    : `${latest.totalReps} reps`
+            const detail =
+              cardId === 'pace'
+                ? `${latest.label} · ${latest.workout}`
+                : cardId === 'rounds'
+                  ? latest.rounds.length > 1
+                    ? `Split 1 → ${latest.rounds.length} drift`
+                    : 'Single split'
+                  : cardId === 'volume'
+                    ? 'Cumulative resistance'
+                    : `${latest.label} movement share`
+
             return (
               <article
                 key={cardId}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-border/65 bg-card p-4"
+                className="grid grid-cols-1 items-center gap-2.5 border-b border-border/75 px-1 py-3 md:grid-cols-[230px_minmax(0,1fr)] md:gap-6 md:px-2"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-2 md:flex-col md:gap-1">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <BarChart3 className={cn('size-3.5 shrink-0', meta.metricTone)} aria-hidden="true" />
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn('size-2 shrink-0 rounded-full', METRIC_DOT_CLASS[cardId])}
+                        aria-hidden="true"
+                      />
                       <h3 className="truncate text-sm font-semibold text-foreground">{meta.label}</h3>
                     </div>
-                    <code className="mt-1 inline-block rounded-sm bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                      {meta.wql}
-                    </code>
+                    <div className="mt-1 flex items-baseline gap-2 md:flex-col md:gap-0.5">
+                      <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                        {kpi}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{detail}</span>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+
+                  <div className="flex shrink-0 items-center gap-1.5 md:mt-2">
                     {(cardId === 'pace' || cardId === 'rounds') && (
                       <div
                         role="group"
@@ -551,9 +591,9 @@ export function LiveRunDashboardBuilder({
                           aria-pressed={mode === 'bar'}
                           onClick={() => setCardChartMode(cardId, 'bar')}
                           className={cn(
-                            'inline-flex min-h-11 lg:min-h-9 items-center rounded-md px-2.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                            'inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                             mode === 'bar'
-                              ? 'bg-primary text-primary-foreground font-semibold'
+                              ? 'bg-card text-foreground font-semibold'
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
@@ -564,9 +604,9 @@ export function LiveRunDashboardBuilder({
                           aria-pressed={mode === 'line'}
                           onClick={() => setCardChartMode(cardId, 'line')}
                           className={cn(
-                            'inline-flex min-h-11 lg:min-h-9 items-center rounded-md px-2.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                            'inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                             mode === 'line'
-                              ? 'bg-primary text-primary-foreground font-semibold'
+                              ? 'bg-card text-foreground font-semibold'
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
@@ -578,29 +618,30 @@ export function LiveRunDashboardBuilder({
                       type="button"
                       onClick={() => toggleCard(cardId)}
                       aria-label={`Remove ${meta.label} chart`}
-                      className="inline-flex min-h-11 min-w-11 lg:min-h-9 lg:min-w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="inline-flex min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                      <X className="size-4" aria-hidden="true" />
+                      <X className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
-                {cardId === 'pace' && (
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
-                      <span className="text-xl font-bold text-foreground">
-                        {formatRunClock(latest.totalSec)}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        Latest ({latest.label} · {latest.workout})
-                      </span>
-                    </div>
+                <div className="min-w-0 py-1">
+                  {cardId === 'pace' && (
                     <svg
                       viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-                      className="h-32 w-full"
+                      className="h-28 w-full"
                       role="img"
                       aria-label="Run pace across completed runs"
                     >
+                      <line
+                        x1="0"
+                        y1={PLOT_MID_Y}
+                        x2={SVG_WIDTH}
+                        y2={PLOT_MID_Y}
+                        stroke="hsl(var(--border) / 0.5)"
+                        strokeDasharray="3 3"
+                        strokeWidth="1"
+                      />
                       <line
                         x1="0"
                         y1={PLOT_BASELINE_Y}
@@ -612,9 +653,9 @@ export function LiveRunDashboardBuilder({
                       {mode === 'bar' ? (
                         runs.map((run, idx) => {
                           const slot = SVG_WIDTH / Math.max(runs.length, 1)
-                          const barW = Math.min(48, slot * 0.56)
+                          const barW = Math.min(54, slot * 0.48)
                           const x = idx * slot + (slot - barW) / 2
-                          const h = Math.max(12, (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 4))
+                          const h = Math.max(12, (run.totalSec / maxRunSec) * PLOT_HEIGHT)
                           const y = PLOT_BASELINE_Y - h
                           return (
                             <g key={run.id}>
@@ -627,7 +668,7 @@ export function LiveRunDashboardBuilder({
                                 fill={
                                   idx === runs.length - 1
                                     ? 'hsl(var(--metric-time))'
-                                    : 'hsl(var(--primary) / 0.35)'
+                                    : 'hsl(var(--primary) / 0.32)'
                                 }
                               />
                               <text
@@ -636,7 +677,7 @@ export function LiveRunDashboardBuilder({
                                 textAnchor="middle"
                                 fontSize="12"
                                 fill="hsl(var(--muted-foreground))"
-                                fontFamily="monospace"
+                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
                               >
                                 {compactRunLabel(run, idx)}
                               </text>
@@ -646,7 +687,7 @@ export function LiveRunDashboardBuilder({
                                 textAnchor="middle"
                                 fontSize="12"
                                 fill="hsl(var(--foreground))"
-                                fontFamily="monospace"
+                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
                               >
                                 {formatRunClock(run.totalSec)}
                               </text>
@@ -667,7 +708,7 @@ export function LiveRunDashboardBuilder({
                                   runs.length === 1
                                     ? SVG_WIDTH / 2
                                     : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                                const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 12)
+                                const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 8)
                                 return `${x},${y}`
                               })
                               .join(' ')}
@@ -677,7 +718,7 @@ export function LiveRunDashboardBuilder({
                               runs.length === 1
                                 ? SVG_WIDTH / 2
                                 : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                            const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 12)
+                            const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 8)
                             return (
                               <g key={run.id}>
                                 <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-time))" />
@@ -687,7 +728,7 @@ export function LiveRunDashboardBuilder({
                                   textAnchor="middle"
                                   fontSize="12"
                                   fill="hsl(var(--foreground))"
-                                  fontFamily="monospace"
+                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
                                 >
                                   {formatRunClock(run.totalSec)}
                                 </text>
@@ -697,7 +738,7 @@ export function LiveRunDashboardBuilder({
                                   textAnchor="middle"
                                   fontSize="12"
                                   fill="hsl(var(--muted-foreground))"
-                                  fontFamily="monospace"
+                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
                                 >
                                   {compactRunLabel(run, idx)}
                                 </text>
@@ -707,29 +748,24 @@ export function LiveRunDashboardBuilder({
                         </>
                       )}
                     </svg>
-                  </div>
-                )}
+                  )}
 
-                {cardId === 'rounds' && (
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
-                      <span className="text-xl font-bold text-foreground">
-                        {latest.rounds.length > 1
-                          ? `${roundDrift >= 0 ? '+' : ''}${roundDrift}s`
-                          : `${latest.rounds[0]?.durationSec ?? 0}s`}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {latest.rounds.length > 1
-                          ? `Split 1 → ${latest.rounds.length} drift`
-                          : 'Single split'}
-                      </span>
-                    </div>
+                  {cardId === 'rounds' && (
                     <svg
                       viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-                      className="h-32 w-full"
+                      className="h-28 w-full"
                       role="img"
                       aria-label="Split durations for latest run"
                     >
+                      <line
+                        x1="0"
+                        y1={PLOT_MID_Y}
+                        x2={SVG_WIDTH}
+                        y2={PLOT_MID_Y}
+                        stroke="hsl(var(--border) / 0.5)"
+                        strokeDasharray="3 3"
+                        strokeWidth="1"
+                      />
                       <line
                         x1="0"
                         y1={PLOT_BASELINE_Y}
@@ -751,7 +787,7 @@ export function LiveRunDashboardBuilder({
                                   latest.rounds.length === 1
                                     ? SVG_WIDTH / 2
                                     : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                                const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 12)
+                                const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 8)
                                 return `${x},${y}`
                               })
                               .join(' ')}
@@ -761,7 +797,7 @@ export function LiveRunDashboardBuilder({
                               latest.rounds.length === 1
                                 ? SVG_WIDTH / 2
                                 : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                            const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 12)
+                            const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 8)
                             return (
                               <g key={r.round}>
                                 <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-rounds))" />
@@ -771,7 +807,7 @@ export function LiveRunDashboardBuilder({
                                   textAnchor="middle"
                                   fontSize="12"
                                   fill="hsl(var(--foreground))"
-                                  fontFamily="monospace"
+                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
                                 >
                                   {r.durationSec}s
                                 </text>
@@ -781,7 +817,7 @@ export function LiveRunDashboardBuilder({
                                   textAnchor="middle"
                                   fontSize="12"
                                   fill="hsl(var(--muted-foreground))"
-                                  fontFamily="monospace"
+                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
                                 >
                                   S{r.round}
                                 </text>
@@ -792,9 +828,9 @@ export function LiveRunDashboardBuilder({
                       ) : (
                         latest.rounds.map((r, idx) => {
                           const slot = SVG_WIDTH / Math.max(latest.rounds.length, 1)
-                          const barW = Math.min(44, slot * 0.56)
+                          const barW = Math.min(54, slot * 0.48)
                           const x = idx * slot + (slot - barW) / 2
-                          const h = Math.max(12, (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 4))
+                          const h = Math.max(12, (r.durationSec / maxRoundSec) * PLOT_HEIGHT)
                           const y = PLOT_BASELINE_Y - h
                           return (
                             <g key={r.round}>
@@ -812,7 +848,7 @@ export function LiveRunDashboardBuilder({
                                 textAnchor="middle"
                                 fontSize="12"
                                 fill="hsl(var(--foreground))"
-                                fontFamily="monospace"
+                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
                               >
                                 {r.durationSec}s
                               </text>
@@ -822,7 +858,7 @@ export function LiveRunDashboardBuilder({
                                 textAnchor="middle"
                                 fontSize="12"
                                 fill="hsl(var(--muted-foreground))"
-                                fontFamily="monospace"
+                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
                               >
                                 S{r.round}
                               </text>
@@ -831,35 +867,25 @@ export function LiveRunDashboardBuilder({
                         })
                       )}
                     </svg>
-                  </div>
-                )}
+                  )}
 
-                {cardId === 'volume' && (
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between font-mono tabular-nums">
-                      <span className="text-xl font-bold text-foreground">
-                        {cumulativeVolume.toLocaleString()} {volumeUnit}
-                      </span>
-                      <span className="text-xs text-muted-foreground">Cumulative load</span>
-                    </div>
-                    <div className="space-y-1.5">
+                  {cardId === 'volume' && (
+                    <div className="space-y-2">
                       {runs.map((run, idx) => {
                         const normalized = normalizedRunVolumes[idx] ?? 0
                         return (
                           <div
                             key={run.id}
-                            className="flex items-center gap-2 font-mono text-xs tabular-nums"
+                            className="flex items-center gap-3 font-mono text-xs tabular-nums"
                           >
                             <span className="w-12 shrink-0 text-muted-foreground">{run.label}</span>
-                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted/60">
+                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted/65">
                               <div
                                 className="h-full rounded-full bg-metric-resistance"
-                                style={{
-                                  width: `${Math.round((normalized / maxVol) * 100)}%`,
-                                }}
+                                style={{ width: `${Math.round((normalized / maxVol) * 100)}%` }}
                               />
                             </div>
-                            <span className="w-20 shrink-0 text-right text-foreground">
+                            <span className="w-24 shrink-0 text-right text-foreground">
                               {run.totalVolume > 0
                                 ? `${run.totalVolume.toLocaleString()} ${run.volumeUnit}`
                                 : '—'}
@@ -868,26 +894,16 @@ export function LiveRunDashboardBuilder({
                         )
                       })}
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {cardId === 'movements' && (
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between font-mono tabular-nums">
-                      <span className="text-xl font-bold text-foreground">
-                        {latest.totalReps} reps
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {latest.label} breakdown
-                      </span>
-                    </div>
-                    {latest.movements.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        No movement splits emitted yet.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {latest.movements.map((mv) => {
+                  {cardId === 'movements' && (
+                    <div className="space-y-2.5">
+                      {latest.movements.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          No movement splits emitted yet.
+                        </p>
+                      ) : (
+                        latest.movements.map((mv) => {
                           const totalMovReps = latest.movements.reduce((acc, item) => acc + item.reps, 0)
                           const totalMovSec = Math.max(
                             1,
@@ -908,7 +924,7 @@ export function LiveRunDashboardBuilder({
                                   {formatRunClock(mv.durationSec)}
                                 </span>
                               </div>
-                              <div className="h-2 overflow-hidden rounded-full bg-muted/60">
+                              <div className="h-2 overflow-hidden rounded-full bg-muted/65">
                                 <div
                                   className="h-full rounded-full bg-metric-effort"
                                   style={{ width: `${pct}%` }}
@@ -916,11 +932,11 @@ export function LiveRunDashboardBuilder({
                               </div>
                             </div>
                           )
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
               </article>
             )
           })}

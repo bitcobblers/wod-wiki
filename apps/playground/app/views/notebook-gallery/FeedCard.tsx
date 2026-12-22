@@ -2,15 +2,15 @@
  * FeedCard — one FEED in the home Library & Community Feeds section.
  *
  * The feed is the unit a reader subscribes to, so the card is the feed:
- * cover identity (deterministic monogram tile tinted by feed id), the
- * repository label and description, and — because one Subscribe brings
- * the feed's notebooks — the notebooks the feed publishes as chips.
+ * compact monogram emblem (or cover thumbnail), repository label and
+ * description, a structured list of published notebooks with per-notebook
+ * subscription toggles, and an aligned footer action bar.
  */
 import { Link } from 'react-router-dom';
-import { ArrowRight, CloudDownload, Layers, Loader2 } from 'lucide-react';
+import { ArrowRight, CloudDownload, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { feedPath } from '../../lib/routes';
-import { formatNotebookDate as formatDate, monogramLetter, monogramTint } from './notebookGalleryModel';
+import { formatNotebookDate as formatDate, monogramLetter } from './notebookGalleryModel';
 import type { FeedSummary } from './notebookGalleryModel';
 
 /** Notebooks listed on a card before the rest collapse into a count. */
@@ -36,8 +36,6 @@ export interface FeedCardProps {
 }
 
 export function FeedCard({ feed, testId = 'feed-card', className, onImport, importing, busy, status, onToggleNotebookSubscription }: FeedCardProps) {
-  const tint = monogramTint(feed.slug);
-  const [background, foreground] = tint.split(' ');
   const updated = formatDate(feed.latestDate);
   const shown = feed.notebooks.slice(0, MAX_NOTEBOOK_CHIPS);
   const overflow = feed.notebooks.length - shown.length;
@@ -45,106 +43,62 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
   const open = feed.installed && feed.feedId ? feed.href : previewHref;
   const coverImage = feed.notebooks.find((notebook) => notebook.image)?.image;
 
-  const meta = (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-      <span className="tabular-nums">
-        {feed.notebooks.length} {feed.notebooks.length === 1 ? 'notebook' : 'notebooks'}
-      </span>
-      {feed.installed && feed.itemCount > 0 && (
-        <>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">
-            {feed.itemCount} {feed.itemCount === 1 ? 'item' : 'items'}
-          </span>
-        </>
-      )}
-      {feed.installed && updated && (
-        <>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">updated {updated}</span>
-        </>
-      )}
-      {!feed.installed && <span aria-hidden="true">·</span>}
-      {!feed.installed && <span>{feed.subscribed ? 'index active' : 'not subscribed'}</span>}
-    </div>
-  );
-
-  const cover = (
-    <div className={cn('relative overflow-hidden bg-muted/40 aspect-[16/10]', background)}>
-      {coverImage ? (
-        <img src={coverImage} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className={cn('text-7xl font-black tracking-tighter select-none', foreground)} aria-hidden="true">
-            {monogramLetter(feed.label)}
-          </span>
-          <Layers className={cn('absolute bottom-4 right-4 size-6 opacity-50', foreground)} aria-hidden="true" />
-        </div>
-      )}
-    </div>
-  );
-
   return (
     <article
       data-testid={testId}
       data-installed={feed.installed}
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card',
-        'transition-colors hover:border-foreground/25 focus-within:border-foreground/25',
+        'group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card',
+        'transition-colors hover:border-primary/55 focus-within:border-primary/55',
         className,
       )}
     >
-      <Link
-        to={open}
-        data-testid={`${testId}-open`}
-        className="block outline-none no-underline"
-        aria-label={`Open ${feed.label}`}
-      >
-        {cover}
-      </Link>
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div className="flex items-start gap-3">
+          <Link
+            to={open}
+            data-testid={`${testId}-open`}
+            aria-label={`Open ${feed.label}`}
+            className="no-underline flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/55 font-mono text-base font-bold text-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {coverImage ? (
+              <img src={coverImage} alt="" loading="lazy" className="size-full object-cover" />
+            ) : (
+              <span aria-hidden="true">{monogramLetter(feed.label)}</span>
+            )}
+          </Link>
 
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 text-sm font-bold leading-snug text-foreground">
-            <Link to={open} className="no-underline text-foreground transition-colors hover:text-primary">
-              {feed.label}
-            </Link>
-          </h3>
-          {feed.installed || !onImport || !feed.feedId ? (
-            <Link
-              to={open}
-              data-testid={`${testId}-cta`}
-              aria-label={`Open ${feed.label}`}
-              className="no-underline flex min-h-11 min-w-11 size-11 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
-            >
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          ) : (
-            <button
-              type="button"
-              data-testid={`${testId}-import`}
-              disabled={importing || busy}
-              onClick={() => onImport(feed.feedId!)}
-              className={cn(
-                'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4',
-                'text-[11px] font-bold uppercase tracking-wider',
-                'border-primary/30 bg-primary/10 text-primary',
-                'transition-colors hover:bg-primary/20',
-                'disabled:cursor-wait disabled:opacity-60',
-              )}
-            >
-              {importing ? <Loader2 className="size-3 animate-spin" aria-hidden="true" /> : <CloudDownload className="size-3" aria-hidden="true" />}
-              {importing ? 'Importing' : 'Subscribe'}
-            </button>
-          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="truncate text-base font-semibold tracking-tight text-foreground">
+                <Link to={open} className="no-underline text-foreground transition-colors hover:text-primary">
+                  {feed.label}
+                </Link>
+              </h3>
+              <span
+                className={cn(
+                  'shrink-0 rounded-full border px-2 py-0.5 font-mono text-xs tabular-nums',
+                  feed.installed || feed.subscribed
+                    ? 'border-metric-effort/40 bg-metric-effort/12 text-metric-effort'
+                    : 'border-border bg-muted/40 text-muted-foreground',
+                )}
+              >
+                {feed.installed ? 'Synced' : feed.subscribed ? 'Indexed' : `${feed.notebooks.length} nb`}
+              </span>
+            </div>
+            {feed.description && (
+              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground text-pretty">
+                {feed.description}
+              </p>
+            )}
+          </div>
         </div>
 
-        {feed.description && (
-          <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground text-pretty">{feed.description}</p>
-        )}
-
         {feed.notebooks.length > 0 && (
-          <div className="flex flex-wrap gap-2" data-testid={`${testId}-notebooks`}>
+          <div
+            className="flex flex-col divide-y divide-border/55 overflow-hidden rounded-lg border border-border/70 bg-background/55"
+            data-testid={`${testId}-notebooks`}
+          >
             {shown.map((notebook) => {
               const notebookHref = notebook.installed
                 ? notebook.href
@@ -155,16 +109,13 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
                   key={notebook.packageId}
                   data-testid={`${testId}-notebook-${notebook.packageId}`}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-full border text-[11px] font-semibold tracking-wide transition-colors',
-                    hasToggle ? 'pl-2.5 pr-1 py-0.5' : 'px-2.5 py-1',
-                    notebook.subscribed
-                      ? 'border-emerald-600/30 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                      : 'border-border text-muted-foreground',
+                    'flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs',
+                    notebook.subscribed ? 'font-medium text-metric-effort' : 'text-foreground',
                   )}
                 >
                   <Link
                     to={notebookHref}
-                    className="no-underline text-current hover:text-primary"
+                    className="min-w-0 truncate no-underline text-current transition-colors hover:text-primary"
                   >
                     {notebook.label}
                   </Link>
@@ -179,7 +130,12 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
                       title={notebook.subscribed ? `Unsubscribe ${notebook.label}` : `Subscribe ${notebook.label}`}
                       aria-label={notebook.subscribed ? `Unsubscribe ${notebook.label}` : `Subscribe ${notebook.label}`}
                       data-testid={`${testId}-notebook-toggle-${notebook.packageId}`}
-                      className="inline-flex size-7 items-center justify-center rounded-full font-bold hover:bg-foreground/10 hover:text-foreground"
+                      className={cn(
+                        'inline-flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                        notebook.subscribed
+                          ? 'border-metric-effort/40 bg-metric-effort/12 text-metric-effort hover:bg-metric-effort/20'
+                          : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary',
+                      )}
                     >
                       {notebook.subscribed ? '✓' : '+'}
                     </button>
@@ -188,28 +144,56 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
               );
             })}
             {overflow > 0 && (
-              <span className="rounded-full border border-dashed border-border px-2.5 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
-                +{overflow} more
+              <span className="flex items-center justify-between gap-2 px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
+                +{overflow} more {overflow === 1 ? 'notebook' : 'notebooks'}
               </span>
             )}
           </div>
         )}
 
-        <div className="mt-auto pt-1">
-          {meta}
-          {status && (
-            <p
-              role={status.tone === 'error' ? 'alert' : 'status'}
-              data-testid={`${testId}-status`}
-              className={cn(
-                'mt-1.5 flex items-start gap-1.5 text-xs',
-                status.tone === 'error' ? 'text-destructive' : 'text-muted-foreground',
-              )}
-            >
-              <span>{status.text}</span>
-            </p>
-          )}
+        {status && (
+          <p
+            role={status.tone === 'error' ? 'alert' : 'status'}
+            data-testid={`${testId}-status`}
+            className={cn(
+              'mt-auto text-xs',
+              status.tone === 'error' ? 'font-medium text-destructive' : 'text-muted-foreground',
+            )}
+          >
+            {status.text}
+          </p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-border/75 bg-muted/32 px-4 py-2.5">
+        <div className="min-w-0 truncate font-mono text-xs text-muted-foreground tabular-nums">
+          {feed.notebooks.length} {feed.notebooks.length === 1 ? 'notebook' : 'notebooks'}
+          {feed.installed && feed.itemCount > 0 ? ` · ${feed.itemCount} items` : ''}
+          {feed.installed && updated ? ` · ${updated}` : ''}
         </div>
+
+        {feed.installed || !onImport || !feed.feedId ? (
+          <Link
+            to={open}
+            data-testid={`${testId}-cta`}
+            aria-label={`Open ${feed.label}`}
+            className="no-underline inline-flex min-h-11 lg:min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <span>Open</span>
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            data-testid={`${testId}-import`}
+            disabled={importing || busy}
+            onClick={() => onImport(feed.feedId!)}
+            className="inline-flex min-h-11 lg:min-h-8 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-55 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {importing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <CloudDownload className="size-3.5" aria-hidden="true" />}
+            <span>{importing ? 'Importing' : 'Subscribe'}</span>
+          </button>
+        )}
       </div>
     </article>
   );

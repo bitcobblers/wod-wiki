@@ -13,7 +13,7 @@ oracle: both
 
 # JRN-01 — Cold Boot & Home Tour
 
-The Playground landing surface (`/`) must render its hero and the 3-phase interactive showcase before background Seed sync completes, let a Visitor interact with the 3-phase showcase across desktop (triptych + peeking horizontal carousel + live timer/data streaming) and 375×812 mobile (swipe deck with the touch-safe Start/Pause/Next control bar positioned below the 3 views in the thumb zone), keep the Start & Community Feeds section in a static responsive grid with filters collapsed behind one disclosure, navigate into the Guides & Reference 3-track directory and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
+The Playground landing surface (`/`) must render its hero and the 3-phase interactive showcase before background Seed sync completes, let a Visitor interact with the 3-phase showcase across desktop (triptych + peeking horizontal carousel + live timer/data streaming) and 375×812 mobile (swipe deck with the touch-safe Start/Pause/Next control bar positioned below the 3 views in the thumb zone), keep the Start & Community Feeds section in a static responsive grid with a streamlined fuzzy search bar, navigate into the Guides & Reference 3-track directory and `/legacy` without onboarding bleed, and pass WCAG A/AA rules.
 
 ### JRN-01.01 — Home Tour renders hero and interactive 3-phase showcase across desktop and 375×812 mobile
 > beat: Prove · views: [/] · concepts: [idea:home-tour]
@@ -40,14 +40,14 @@ Given a Visitor on '/' at desktop viewport:
 - expect [ui]: `/legacy` renders ('Build and preview widget-driven workout pages.') without Home Tour onboarding banners (`Step 1 of N` or 'Getting started').
 - expect [console]: the browser console stays clean.
 
-### JRN-01.03 — Home Tour renders Start & Community Feeds as a static grid with filters collapsed behind one disclosure
+### JRN-01.03 — Home Tour renders Start & Community Feeds as a static grid with streamlined fuzzy search
 > beat: Prove · views: [/] · concepts: [idea:home-tour]
 
 Given a Visitor on '/' at 1280×900 desktop and 375×812 mobile viewports:
 
-1. Visitor scrolls to 'Start & Community Feeds' (`tour-jump-section`), verifies the static feed grid (`jump-feed-grid`) renders without marquee rows, and activates the `Filters` disclosure (`jump-filters-toggle`).
-- expect [ui]: the feed grid renders statically without `jump-row-a`, `jump-row-b`, or `jump-row-mobile`.
-- expect [functional]: the disclosure starts collapsed with `aria-expanded="false"` and `filter-subscribed-only` absent; activating it reveals `filter-subscribed-only` and flips `aria-expanded` to `"true"`.
+1. Visitor scrolls to 'Start & Community Feeds' (`tour-jump-section`), verifies the static feed grid (`jump-feed-grid`) renders without marquee rows, and types a fuzzy query into `package-search-input`.
+- expect [ui]: the feed grid renders statically without `jump-row-a`, `jump-row-b`, or `jump-row-mobile`, and without the removed `jump-filters-toggle` drawer.
+- expect [functional]: entering a fuzzy query such as `cfit` filters the grid to matching feeds (`feed-card-sport-crossfit`), and clearing the search restores the full initial feed grid.
 - expect [console]: the browser console stays clean.
 
 ### JRN-01.04 — The home route spends the full content width at desktop

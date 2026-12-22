@@ -297,6 +297,8 @@ describe('filterFeeds / sortFeeds', () => {
   it('matches the seed copy and the notebooks it publishes', () => {
     expect(filterFeeds(catalog, { text: 'crossfit' })).toHaveLength(1);
     expect(filterFeeds(catalog, { text: 'BENCHMARK' })).toHaveLength(1);
+    expect(filterFeeds(catalog, { text: 'cfit' })).toHaveLength(1);
+    expect(filterFeeds(catalog, { text: 'cfit bench' })).toHaveLength(1);
     expect(filterFeeds(catalog, { text: 'zzz-nothing' })).toHaveLength(0);
   });
 

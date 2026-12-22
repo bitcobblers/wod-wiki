@@ -335,22 +335,45 @@ export function buildFeedCatalog(
   });
 }
 
-/** Text matches the feed or any of its notebooks. */
+/** Ordered-character subsequence match (e.g. "cfit" -> "CrossFit", "hyx" -> "HYROX"). */
+function isSubsequenceMatch(token: string, target: string): boolean {
+  let ti = 0;
+  for (let i = 0; i < target.length && ti < token.length; i++) {
+    if (target[i] === token[ti]) ti++;
+  }
+  return ti === token.length;
+}
+
+/** Multi-token fuzzy match: substring on any field, or subsequence on labels. */
+function matchesFeedQuery(feed: FeedSummary, query: string): boolean {
+  const tokens = query.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const labels = [
+    feed.label.toLowerCase(),
+    ...feed.notebooks.map((nb) => nb.label.toLowerCase()),
+  ];
+  const descriptions = [
+    feed.description?.toLowerCase() ?? '',
+    ...feed.notebooks.map((nb) => nb.description?.toLowerCase() ?? ''),
+    ...feed.notebooks.flatMap((nb) => nb.categories.map((c) => c.toLowerCase())),
+  ];
+
+  return tokens.every(
+    (token) =>
+      labels.some((label) => label.includes(token) || isSubsequenceMatch(token, label)) ||
+      descriptions.some((desc) => desc.includes(token)),
+  );
+}
+
+/** Text fuzzy-matches the feed or any of its notebooks. */
 export function filterFeeds(catalog: readonly FeedSummary[], filter: FeedFilter): FeedSummary[] {
   const text = filter.text?.trim().toLowerCase();
   return catalog.filter((feed) => {
     if (filter.feedId && feed.feedId !== filter.feedId) return false;
     if (filter.subscribedOnly && !feed.notebooks.some((notebook) => notebook.subscribed)) return false;
     if (!text) return true;
-    return (
-      feed.label.toLowerCase().includes(text) ||
-      (feed.description?.toLowerCase().includes(text) ?? false) ||
-      feed.notebooks.some(
-        (notebook) =>
-          notebook.label.toLowerCase().includes(text) ||
-          (notebook.description?.toLowerCase().includes(text) ?? false),
-      )
-    );
+    return matchesFeedQuery(feed, text);
   });
 }
 
