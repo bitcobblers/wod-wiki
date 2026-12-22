@@ -25,7 +25,7 @@ export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, canvasTitle
   )
 
   return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+    <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1 text-sm">
       {activeL1 && (
         <button
           type="button"
@@ -34,7 +34,7 @@ export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, canvasTitle
           }
           aria-label={hasSubCrumb ? activeL1.label : undefined}
           onClick={() => activeL1?.action?.type === 'route' && onNavigate(activeL1.action.to)}
-          className="min-h-11 min-w-9 sm:min-w-11 inline-flex items-center justify-center rounded-lg px-1 sm:px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
+          className="min-h-11 min-w-8 sm:min-w-11 inline-flex items-center justify-center rounded-lg px-0.5 sm:px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
         >
           <ChevronLeft className="size-4 sm:hidden" aria-hidden="true" />
           <span className={hasSubCrumb ? 'hidden sm:inline' : undefined}>{activeL1.label}</span>
@@ -44,7 +44,7 @@ export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, canvasTitle
         <span aria-hidden="true" className="hidden sm:inline text-muted-foreground/50 shrink-0">›</span>
       )}
       {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
-        <span aria-current="page" className="min-w-0 truncate text-sm font-semibold text-foreground">
+        <span aria-current="page" className="min-w-0 truncate text-[13px] sm:text-sm font-semibold text-foreground">
           {crumbTitle}
         </span>
       )}

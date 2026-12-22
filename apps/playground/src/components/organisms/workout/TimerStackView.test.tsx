@@ -413,14 +413,31 @@ describe('TimerStackView', () => {
     expect(nextColumn.className).toContain('max-w-full');
     expect(nextColumn.contains(caption)).toBe(false);
 
+    // WW-314: desktop non-dense columns share identical vertical structure —
+    // each has a bottom mono caption (Stop / Start|Pause|Continue / Next) and
+    // Stop's 64px circle sits centered in an 80px alignment wrapper so all
+    // three circular buttons share one center Y.
+    const stopButton = screen.getByTestId('timer-stop-session');
+    const stopColumn = stopButton.parentElement!;
+    expect(stopColumn.className).toContain('h-20');
+    expect(stopColumn.className).toContain('items-center');
+    const playPauseButton = screen.getByTestId('timer-play-pause');
+    const playPauseColumn = playPauseButton.parentElement!;
+    for (const column of [stopColumn.parentElement!, playPauseColumn, nextColumn]) {
+      const captionSpans = Array.from(column.querySelectorAll('span')).filter(
+        (span) => span.className === 'font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground',
+      );
+      expect(captionSpans).toHaveLength(1);
+    }
+
     // Stop, Start and Next Block columns are siblings inside the single
     // controls row, sharing one horizontal control bar.
     const controlsRow = nextColumn.parentElement!;
     expect(controlsRow.className).toContain('w-full');
     expect(controlsRow.className).toContain('min-w-0');
     expect(controlsRow.className).toContain('max-w-full');
-    expect(controlsRow.contains(screen.getByTestId('timer-stop-session'))).toBe(true);
-    expect(controlsRow.contains(screen.getByTestId('timer-play-pause'))).toBe(true);
+    expect(controlsRow.contains(stopButton)).toBe(true);
+    expect(controlsRow.contains(playPauseButton)).toBe(true);
     expect(controlsRow.contains(nextButton)).toBe(true);
     // Caption slot precedes the controls row (renders above it).
     expect(captionSlot.compareDocumentPosition(controlsRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

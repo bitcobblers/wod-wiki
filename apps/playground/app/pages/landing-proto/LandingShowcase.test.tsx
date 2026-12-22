@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { useLandingRuntime } from './useLandingRuntime';
 import { LandingDataPane } from './LandingDataPane';
 import { LandingMarkdownPane } from './LandingMarkdownPane';
 import { LandingTimerPane } from './LandingTimerPane';
@@ -219,5 +221,45 @@ describe('revert control icon and disabled contrast', () => {
     expect(undoSvg).not.toBeNull();
     const rotateSvg = html.match(/<svg[^>]*class="lucide lucide-rotate-ccw[^"]*"/);
     expect(rotateSvg).toBeNull();
+  });
+});
+
+describe('WW-316: phantom run on doc edit (landing draft chip)', () => {
+  const BASE_DOC = [
+    '# Helen Sprint',
+    '',
+    '```wod',
+    '3 rounds',
+    '  400m Run',
+    '  10 Kettlebell Swings 24kg',
+    '  12 Pull-ups',
+    '```',
+  ].join('\n');
+  const TWEAKED_DOC = BASE_DOC.replace('10 Kettlebell Swings', '15 Kettlebell Swings');
+
+  it('applying the 10 → 15 reps tweak without starting the timer never sets isCompleted', async () => {
+    const { result, rerender } = renderHook(
+      ({ doc }: { doc: string }) => useLandingRuntime(doc, null),
+      { initialProps: { doc: BASE_DOC } },
+    );
+
+    // The first runtime instantiates immediately on mount.
+    await waitFor(() => expect(result.current.runtime).not.toBeNull());
+
+    // Editing the doc (the "10 → 15 reps" chip) changes blockContentKey; the
+    // effect cleanup disposes the still-idle runtime during the 220ms debounce.
+    rerender({ doc: TWEAKED_DOC });
+
+    // Disposing an idle runtime pops its root block, so the disposed runtime
+    // reports 'completed' internally — the hook must never surface it.
+    expect(result.current.isCompleted).toBe(false);
+
+    // Let the debounce create the replacement runtime.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(result.current.runtime).not.toBeNull();
+    expect(result.current.isCompleted).toBe(false);
+    expect(result.current.status).not.toBe('completed');
   });
 });
