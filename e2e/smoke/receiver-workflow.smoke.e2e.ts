@@ -22,7 +22,7 @@ const APP_BASE = appBaseURL();
 // Receiver entry point
 // ────────────────────────────────────────────────────────────────────────────
 test.describe(`Receiver — Entry Point (${APP_BASE})`, () => {
-  test('receiver-rpc.html loads without JavaScript crashes', async ({ page }) => {
+  test('[SMK-02.01] receiver-rpc.html loads without JavaScript crashes', async ({ page }) => {
     await page.goto(`${APP_BASE}/receiver-rpc.html`, { waitUntil: 'domcontentloaded' });
 
     // The root container should mount even when Cast SDK is absent
@@ -35,7 +35,7 @@ test.describe(`Receiver — Entry Point (${APP_BASE})`, () => {
     await page.screenshot({ path: 'e2e/screenshots/smoke-receiver-entry.png', fullPage: false });
   });
 
-  test('no critical console errors on receiver page', async ({ page }) => {
+  test('[SMK-02.02] no critical console errors on receiver page', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
 

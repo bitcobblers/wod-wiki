@@ -9,7 +9,7 @@ import { waitForFeedReady } from '../helpers/feedReadiness';
  * dialog shows — so the sheet must fit the narrow viewport.
  */
 
-test('the query settings sheet fits 375px without horizontal overflow', async ({ page }) => {
+test('[GAT-05.01] the query settings sheet fits 375px without horizontal overflow', async ({ page }) => {
   await page.goto('/journal', { waitUntil: 'domcontentloaded' });
   await waitForFeedReady(page);
   await expect(page.getByRole('main').first()).toBeVisible();

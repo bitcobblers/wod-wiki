@@ -98,7 +98,7 @@ test.describe('Hosted VITE_STORAGE=api + wod server SQLite lifecycle', () => {
     expect(unexpectedConsoleErrors, `Unexpected console.error(s):\n${unexpectedConsoleErrors.join('\n')}`).toEqual([]);
   }
 
-  test('Scenario 1: boots /journal & /notebooks against hosted SQLite server, settles seed sync, and answers 200 on /api/health', async ({
+  test('[API-01.01] Scenario 1: boots /journal & /notebooks against hosted SQLite server, settles seed sync, and answers 200 on /api/health', async ({
     app,
   }) => {
     const healthRes = await app.page.request.get('/api/health');
@@ -142,7 +142,7 @@ test.describe('Hosted VITE_STORAGE=api + wod server SQLite lifecycle', () => {
     assertCleanHostedSession();
   });
 
-  test('Scenario 2: creates & edits a workout Note in browser UI, persists to SQLite via /api/v1, and survives page.reload()', async ({
+  test('[API-01.02] Scenario 2: creates & edits a workout Note in browser UI, persists to SQLite via /api/v1, and survives page.reload()', async ({
     app,
   }) => {
     const { page } = app;
@@ -212,7 +212,7 @@ test.describe('Hosted VITE_STORAGE=api + wod server SQLite lifecycle', () => {
     assertCleanHostedSession();
   });
 
-  test('Scenario 3: executes WQL against SQLite-backed notes and completes a workout Session that persists across page.reload()', async ({
+  test('[API-01.03] Scenario 3: executes WQL against SQLite-backed notes and completes a workout Session that persists across page.reload()', async ({
     app,
   }) => {
     test.setTimeout(90_000);
