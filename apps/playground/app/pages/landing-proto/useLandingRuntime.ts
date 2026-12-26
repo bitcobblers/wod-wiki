@@ -259,12 +259,14 @@ export function useLandingRuntime(
 
   const liveOutputs = useMemo(
     () =>
-      outputs.filter(
-        (output) =>
-          (output.outputType === 'segment' || output.outputType === 'milestone') &&
-          output.sourceBlockKey !== 'waiting-to-start',
-      ),
-    [outputs],
+      !hasUserStarted
+        ? []
+        : outputs.filter(
+            (output) =>
+              (output.outputType === 'segment' || output.outputType === 'milestone') &&
+              output.sourceBlockKey !== 'waiting-to-start',
+          ),
+    [outputs, hasUserStarted],
   );
 
   const liveEvents = useMemo<EventRecord[]>(() => {
