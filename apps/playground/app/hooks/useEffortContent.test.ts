@@ -325,7 +325,7 @@ describe('useEffortContent — an effort written after hydration resolves withou
     // Strip `id` so commitReferenceNote throws and triggers a destructive Save failed toast.
     const invalidDoc = userDoc.replace('id: effort-user-qa-toast\n', '');
     await act(async () => {
-      await expect(latest!.save(invalidDoc)).rejects.toThrow(/stable `id`/i);
+      await expect(latest!.save(invalidDoc)).rejects.toThrow(/Missing required field: id/i);
     });
 
     await waitFor(() => {
