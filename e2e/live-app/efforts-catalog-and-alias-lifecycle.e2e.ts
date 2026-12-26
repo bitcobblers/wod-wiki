@@ -425,7 +425,7 @@ test.describe('PRP-01 — Efforts Catalog & Alias Lifecycle', () => {
     await app.editor.replaceDocument(missingIdDraft);
     await app.page.getByTestId('effort-create-btn').click();
     await expect(app.page.getByText(/Save failed/i).first()).toBeVisible();
-    await expect(app.page.getByText(/stable `id`/i).first()).toBeVisible();
+    await expect(app.page.getByText(/Missing required field: id/i).first()).toBeVisible();
     await expect(app.page).toHaveURL(/\/effort\/new(?:\?.*)?$/);
 
     // 2. Patch `id` back in and create -> navigates to /effort/:slug and clears Save failed alert

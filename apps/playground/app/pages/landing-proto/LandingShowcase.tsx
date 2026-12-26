@@ -816,8 +816,12 @@ export function LandingShowcase({
 
   const renderDesktopContextControls = () => {
     const showTweak = expandedPhase === null || expandedPhase === 'markdown';
+    // WW-310: in All-3 mode (expandedPhase === null) the Time It pane already renders
+    // Pause/Resume/Next/Reset controls; only mirror playback controls in the header when
+    // another pane is expanded so there is a single actionable control set mid-run.
     const showPlayback =
-      (expandedPhase === null || expandedPhase === 'timer') &&
+      expandedPhase !== null &&
+      expandedPhase !== 'timer' &&
       status !== 'idle' &&
       !isCompleted;
 
@@ -855,7 +859,7 @@ export function LandingShowcase({
               disabled={!canRevert}
               aria-label="Revert workout changes"
               title="Revert to original workout"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-75 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Undo2 className="size-3.5" aria-hidden="true" />
             </button>

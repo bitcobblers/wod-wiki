@@ -103,7 +103,7 @@ Given a hydrated workspace:
 1. Coach opens `/effort/new`, switches to 'Edit YAML', pastes a Custom Effort draft missing frontmatter `id`, and clicks 'Create Effort'.
 2. Coach patches a stable `id` back into the frontmatter, clicks 'Create Effort', and inspects the resulting `/effort/:slug` page and alert regions.
 3. Coach reloads `/effort/:slug` and inspects the persisted detail surface and alert regions.
-- expect [a11y]: Step 1 displays the `'Save failed'` alert citing `'stable `id`'` and keeps the Coach on `/effort/new`.
+- expect [a11y]: Step 1 displays the `'Save failed'` alert citing `'Missing required field: id'` and keeps the Coach on `/effort/new`.
 - expect [a11y]: Step 2 commits the Custom Effort Note, navigates to `/effort/:slug` with the saved label and body visible, and clears `'Save failed'` from both the toast stack and assertive alert live region.
 - expect [persistence]: Step 3 preserves the Custom Effort Note across hard reload with zero `'Save failed'` alert residue and a clean browser console.
 

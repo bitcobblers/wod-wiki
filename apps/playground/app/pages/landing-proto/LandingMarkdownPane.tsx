@@ -187,7 +187,7 @@ export function LandingMarkdownPane({
                   disabled={!canRevert}
                   aria-label="Revert workout changes"
                   title="Revert to original workout"
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-foreground/80 transition-colors hover:bg-muted/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-75 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <Undo2 className="size-3.5" aria-hidden="true" />
                 </button>

@@ -255,7 +255,7 @@ describe('EffortDetailPage — create mode persistence & body prose preservation
     await waitFor(() => {
       const alert = screen.queryByRole('alert');
       expect(alert?.textContent).toContain('Save failed');
-      expect(alert?.textContent).toContain('stable `id`');
+      expect(alert?.textContent).toContain('Missing required field: id');
     });
     expect(host.getLocation().pathname).toBe('/effort/new');
 

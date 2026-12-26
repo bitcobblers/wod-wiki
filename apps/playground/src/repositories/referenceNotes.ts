@@ -200,7 +200,7 @@ export async function commitReferenceNote(input: CommitReferenceNoteInput): Prom
   // authored id and exact agreement with the caller's view.
   const fm = readFrontmatterMeta(input.rawContent);
   const authoredId = typeof fm['id'] === 'string' ? fm['id'].trim() : '';
-  if (!authoredId) errors.push('Frontmatter must declare a stable `id` (the clone flow patches it into the source)');
+  if (!authoredId) errors.push('Missing required field: id (add a unique identifier in frontmatter)');
   if (parsed && parsed.slug !== input.slug) errors.push(`Document slug "${parsed.slug}" does not match "${input.slug}"`);
   if (parsed && parsed.label.trim() !== input.title.trim()) errors.push(`Document label "${parsed.label}" does not match title "${input.title}"`);
   if (errors.length > 0) throw new Error(errors.join('\n'));

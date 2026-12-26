@@ -371,3 +371,35 @@ describe('WW-020 — commitReferenceNote durable IndexedDB persistence across re
     }
   });
 });
+
+describe('commitReferenceNote — WW-323 regression (no internal clone-flow jargon)', () => {
+  it('fails validation without leaking internal clone-flow jargon when frontmatter id is missing', async () => {
+    const effortDocWithoutId = [
+      '---',
+      'type: effort',
+      'slug: qa-custom-row',
+      'label: QA Custom Row',
+      'baseAttributes:',
+      '  met: 6.0',
+      '---',
+      '',
+      '# QA Custom Row',
+    ].join('\n');
+
+    let message = '';
+    try {
+      await commitReferenceNote({
+        kind: 'effort',
+        slug: 'qa-custom-row',
+        title: 'QA Custom Row',
+        rawContent: effortDocWithoutId,
+        expectedSourceRevision: 0,
+      });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toMatch(/id/i);
+    expect(message).not.toMatch(/clone flow patches it/i);
+  });
+});

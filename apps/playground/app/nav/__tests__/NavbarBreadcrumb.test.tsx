@@ -103,4 +103,11 @@ describe('NavbarBreadcrumb (WW-308 mobile compaction)', () => {
     expect(title.className).toContain('text-[13px] sm:text-sm');
     expect(title.className).toContain('truncate');
   });
+
+  it('WW-320: uses backTo override when navigating from dashboard sub-views', () => {
+    const { onNavigate } = renderBreadcrumb({ backTo: '/dashboards' });
+    const l1Button = screen.getByRole('button', { name: 'Analyze' });
+    fireEvent.click(l1Button);
+    expect(onNavigate).toHaveBeenCalledWith('/dashboards');
+  });
 });

@@ -212,7 +212,7 @@ describe('revert control icon and disabled contrast', () => {
     const revert = html.match(/<button[^>]*aria-label="Revert workout changes"[^>]*>/)?.[0];
     expect(revert).toBeDefined();
     expect(revert).toContain('text-foreground/80');
-    expect(revert).toContain('disabled:opacity-60');
+    expect(revert).toContain('disabled:opacity-75');
     expect(revert).not.toContain('text-muted-foreground');
     expect(revert).not.toContain('disabled:opacity-30');
 

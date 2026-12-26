@@ -191,7 +191,8 @@ export function diagnoseCastEnvironment(env: CastEnvironmentInput): CastDiagnosi
         };
     }
 
-    if (state === 'ready' && !isNoDevicesError(env.lastError)) {
+    const trimmedError = env.lastError?.trim() ?? '';
+    if (state === 'ready' && !trimmedError) {
         return {
             code: 'supported-ready',
             title: 'Ready to cast',
@@ -199,6 +200,21 @@ export function diagnoseCastEnvironment(env: CastEnvironmentInput): CastDiagnosi
             guidance: [
                 'Tap Cast and select your TV from the device picker.',
                 'Make sure your phone or computer is on the same Wi-Fi network as the TV.',
+            ],
+            detectedPlatform,
+            detectedBrowser,
+            canRetry: true,
+        };
+    }
+
+    if (state === 'ready' && trimmedError && !isNoDevicesError(trimmedError)) {
+        return {
+            code: 'no-devices',
+            title: 'Unable to start Cast session',
+            summary: `Google Cast reported an error while connecting (${trimmedError}).`,
+            guidance: [
+                'Confirm your Chromecast or Google TV is powered on and on the same Wi-Fi network.',
+                'Try clicking Cast again or copy the diagnostics below if the issue persists.',
             ],
             detectedPlatform,
             detectedBrowser,
