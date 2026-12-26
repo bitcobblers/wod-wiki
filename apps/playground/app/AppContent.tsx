@@ -48,7 +48,7 @@ import { appendTimerBlock } from './pages/shared/pageUtils'
 import { useSeedContent } from '@/services/content/seedContent'
 import type { HostRoute } from './host/types'
 
-const EntityPeekDrawer = lazy(() => import('./components/organisms/EntityPeekDrawer').then((m) => ({ default: m.EntityPeekDrawer })))
+import { EntityPeekDrawer } from './components/organisms/EntityPeekDrawer'
 const PaletteShell = lazy(() => import('@/components/organisms/command-palette/PaletteShell').then((m) => ({ default: m.PaletteShell })))
 const CreateJournalNoteDialog = lazy(() => import('./components/organisms/journal/CreateJournalNoteDialog').then((m) => ({ default: m.CreateJournalNoteDialog })))
 
@@ -519,6 +519,7 @@ export function AppContent({
             activeL1={activeL1}
             crumbTitle={crumbTitle}
             onNavigate={navigate}
+            backTo={location.pathname.startsWith('/dashboard') ? '/dashboards' : undefined}
             canvasTitleAccessory={canvasTitleAccessory}
           />
           {/* Cast, sync status, and page-pinned actions (Edit toggle, Create CTA)
@@ -536,13 +537,11 @@ export function AppContent({
       pageAction={currentWorkout.content !== '' ? <PageDownloadAction currentWorkout={currentWorkout} /> : undefined}
       peekSlot={
         peekMounted || peekTarget ? (
-          <Suspense fallback={null}>
-            <EntityPeekDrawer
-              target={peekTarget ?? null}
-              onClose={handleClosePeek}
-              layout="slot"
-            />
-          </Suspense>
+          <EntityPeekDrawer
+            target={peekTarget ?? null}
+            onClose={handleClosePeek}
+            layout="slot"
+          />
         ) : null
       }
       onSearch={openSearchPalette}

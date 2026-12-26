@@ -16,10 +16,12 @@ interface NavbarBreadcrumbProps {
   crumbTitle: string
   /** Navigates to the L1 route (react-router navigate). */
   onNavigate: (to: string) => void
+  /** Optional contextual override for the L1 back destination (e.g. /dashboards on dashboard sub-views). */
+  backTo?: string
   canvasTitleAccessory?: ReactNode
 }
 
-export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, canvasTitleAccessory }: NavbarBreadcrumbProps) {
+export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, backTo, canvasTitleAccessory }: NavbarBreadcrumbProps) {
   const hasSubCrumb = Boolean(
     activeL1 && crumbTitle && crumbTitle.toLowerCase() !== activeL1.label.toLowerCase(),
   )
@@ -33,7 +35,10 @@ export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, canvasTitle
             !crumbTitle || crumbTitle.toLowerCase() === activeL1.label.toLowerCase() ? 'page' : undefined
           }
           aria-label={hasSubCrumb ? activeL1.label : undefined}
-          onClick={() => activeL1?.action?.type === 'route' && onNavigate(activeL1.action.to)}
+          onClick={() => {
+            if (backTo) onNavigate(backTo)
+            else if (activeL1?.action?.type === 'route') onNavigate(activeL1.action.to)
+          }}
           className="min-h-11 min-w-8 sm:min-w-11 inline-flex items-center justify-center rounded-lg px-0.5 sm:px-1.5 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors motion-reduce:transition-none"
         >
           <ChevronLeft className="size-4 sm:hidden" aria-hidden="true" />
