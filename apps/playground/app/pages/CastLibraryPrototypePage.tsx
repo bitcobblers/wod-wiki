@@ -790,7 +790,7 @@ export default function CastLibraryPrototypePage() {
                             Running block: {activeBlockRun.blockTitle}
                         </p>
                         <p className="mt-3 text-sm text-muted-foreground">
-                            Handed off to the live Timer projection (`Active` mode). Press Back on the remote to return to block selection.
+                            Handed off to the live Timer projection (Active mode). Press Back on the remote to return to block selection.
                         </p>
                         <button
                             type="button"
@@ -925,8 +925,10 @@ export default function CastLibraryPrototypePage() {
             <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 p-6 xl:grid-cols-[minmax(0,1fr)_360px]">
                 {/* Left: 16:9 TV Viewport */}
                 <section aria-label="16:9 Chromecast TV stage" className="flex flex-col gap-3">
-                    <div className="aspect-video w-full overflow-hidden rounded-2xl border border-border bg-background shadow-2xl">
-                        {tvStage}
+                    <div className="w-full overflow-x-auto rounded-2xl border border-border bg-background shadow-2xl lg:overflow-hidden">
+                        <div className="aspect-video min-w-[960px] w-full overflow-hidden lg:min-w-0">
+                            {tvStage}
+                        </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
                         <span>

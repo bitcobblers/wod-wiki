@@ -374,6 +374,12 @@
     display: none;
   }
 
+  /* Keep global toast region below modal dialogs (z-[70]+) and yield on mobile
+     whenever a modal dialog is open so bottom toasts never obscure modal CTAs. */
+  [data-slot="toast-region"] {
+    z-index: 60;
+  }
+
   /* Mobile bottom-edge coordination: yield global bottom toasts to top safe area
      whenever MobileWheelComposer or mobile-typing-bar owns the thumb deck, and
      lift bottom toasts above MobileQueryFooter otherwise. */
@@ -385,6 +391,13 @@
 
     html:not([data-mobile-editor-open="true"]) [data-slot="toast-region"][data-side="bottom"] {
       bottom: calc(4.5rem + var(--thumb-dock-lift, 0px) + env(safe-area-inset-bottom, 0px));
+    }
+
+    body:has([data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open])
+      [data-slot="toast-region"] {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
     }
   }
 }

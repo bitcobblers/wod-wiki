@@ -47,6 +47,7 @@ import { clockCommandForLegacyEvent, parseClockCommandPayload } from '@/hooks/us
 import { dispatchClockCommand, getClockSnapshot, subscribeClock } from '@/clock/clockCommands';
 import type { ICastSubscription } from '@/hooks/useRuntimeTimer';
 import { cn } from '@/lib/utils';
+import { TEST_IDS } from '@/lib/testIds';
 import { CastTransportProvider } from '@/contexts/CastTransportContext';
 import { ProjectionSyncProvider } from '@/contexts/ProjectionSyncContext';
 import { workbenchModeResolver } from '@/app/cast/workbenchModeResolver';
@@ -539,7 +540,10 @@ export const CastButtonRpc: React.FC = () => {
     const diagnosticsModal = (
         <Dialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen}>
             <DialogBackdrop className="z-[70]" />
-            <DialogContent className="z-[71] max-w-md bg-popover text-popover-foreground border border-border">
+            <DialogContent
+                data-testid={TEST_IDS.CAST_DIAGNOSTICS_DIALOG}
+                className="z-[71] max-w-md bg-popover text-popover-foreground border border-border"
+            >
                 <DialogHeader>
                     <DialogTitle className="text-foreground">
                         {diagnosis?.title ?? 'Cast diagnostics'}
@@ -602,6 +606,7 @@ export const CastButtonRpc: React.FC = () => {
                     type="button"
                     variant="ghost"
                     size="icon"
+                    data-testid={TEST_IDS.CAST_BUTTON}
                     aria-disabled="true"
                     aria-description="Opens Cast troubleshooting diagnostics"
                     className="min-h-11 min-w-11 opacity-40 cursor-not-allowed"
@@ -638,6 +643,7 @@ export const CastButtonRpc: React.FC = () => {
                     type="button"
                     variant="ghost"
                     size="icon"
+                    data-testid={TEST_IDS.CAST_BUTTON}
                     disabled={isCurrentlyBusy}
                     focusableWhenDisabled={isLoading}
                     aria-busy={isLoading || isCurrentlyConnecting ? 'true' : undefined}

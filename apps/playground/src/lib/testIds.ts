@@ -635,6 +635,8 @@ export const TEST_IDS = {
   RUN_LEAVE_GUARD_PAUSE: 'run-leave-guard-pause',
 
   // Chromecast receiver liveness & controls
+  CAST_BUTTON: 'cast-button',
+  CAST_DIAGNOSTICS_DIALOG: 'cast-diagnostics-dialog',
   RECEIVER_SENDER_STALE_BADGE: 'receiver-sender-stale-badge',
   CHROMECAST_REMOTE_CONTROL: 'chromecast-remote-control',
 
