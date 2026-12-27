@@ -116,18 +116,32 @@ interface NotebookPreviewState {
   showAll?: boolean;
 }
 
-function stripLeadingTitleH1(markdown: string, title: string): string {
-  const trimmed = markdown.trim();
+export function prepareFeedReadmeForDisplay(
+  markdown: string,
+  title: string,
+  options?: { stripNotebooksSection?: boolean },
+): string {
+  let result = markdown.trim();
   const normalizedTitle = title.trim().toLowerCase();
-  if (!normalizedTitle) return trimmed;
-  const match = /^#\s+([^\n]+)\r?\n+([\s\S]*)$/.exec(trimmed);
-  if (match && match[1]!.trim().toLowerCase() === normalizedTitle) {
-    return match[2]!.trim();
+  if (normalizedTitle) {
+    const match = /^#\s+([^\n]+)\r?\n+([\s\S]*)$/.exec(result);
+    if (match && match[1]!.trim().toLowerCase() === normalizedTitle) {
+      result = match[2]!.trim();
+    } else if (/^#\s+([^\n]+)$/.test(result) && result.slice(2).trim().toLowerCase() === normalizedTitle) {
+      return '';
+    }
   }
-  if (/^#\s+([^\n]+)$/.test(trimmed) && trimmed.slice(2).trim().toLowerCase() === normalizedTitle) {
-    return '';
+
+  // WW-337: Remove redundant `## Notebooks` section when FeedDetailPage renders
+  // the dedicated structured `<section id="feed-notebooks"><h2>Notebooks</h2>`.
+  if (options?.stripNotebooksSection) {
+    result = result
+      .replace(/(?:^|\r?\n)##[ \t]+Notebooks[ \t]*(?:\r?\n[\s\S]*?)?(?=\r?\n#{1,2}[ \t]+\S|$)/i, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
-  return trimmed;
+
+  return result;
 }
 
 function previewRecordTitle(rec: SeedRecordRef): string {
@@ -469,7 +483,9 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
 
   const displayReadme = useMemo(() => {
     if (!readmeMarkdown) return null;
-    const stripped = stripLeadingTitleH1(readmeMarkdown, feedLabel);
+    const stripped = prepareFeedReadmeForDisplay(readmeMarkdown, feedLabel, {
+      stripNotebooksSection: true,
+    });
     return stripped.length > 0 ? stripped : null;
   }, [feedLabel, readmeMarkdown]);
 

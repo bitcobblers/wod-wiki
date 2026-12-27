@@ -1,7 +1,15 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Plus, RotateCcw, X } from 'lucide-react'
 import {
+  blockContentId,
+  reconcileNoteBlocks,
+  type EventRecord,
+  type Session,
+  type StoredOutputStatement,
+} from '@bitcobblers/wod-wiki-core'
+import {
   dashboardSlug,
+  toSummaryEventRows,
   type QueryBlockObject,
   type RowsRun,
   type WidgetSpec,
@@ -11,6 +19,7 @@ import { dashboardViewPath } from '@/lib/routes'
 import { TEST_IDS } from '@/lib/testIds'
 import { cn } from '@/lib/utils'
 import { useOptionalNavigate } from '@/hooks/useOptionalNavigate'
+import { storageService } from '@/services/storage'
 import { dashboardNotes } from '../services/dashboardNotes'
 
 export interface LiveRunRoundSplit {
@@ -286,6 +295,180 @@ export const GRAPH_RECIPES: readonly GraphRecipeSpec[] = [
   },
 ]
 
+function toEffortSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'movement'
+}
+
+function buildLiveRunSummaryRecords(
+  run: LiveRunSnapshot,
+  session: Session,
+): EventRecord[] {
+  const startTime = session.startTime
+  const endTime = session.endTime
+  const logs: StoredOutputStatement[] = []
+  let nextLogId = 1
+
+  const pushAnalytics = (
+    canonicalKey: string,
+    value: number,
+    unit: string,
+    metadata?: Record<string, unknown>,
+  ) => {
+    logs.push({
+      id: nextLogId++,
+      outputType: 'analytics',
+      timeSpan: { started: startTime, ended: endTime },
+      metrics: [
+        { type: 'label', value: canonicalKey, origin: 'runtime' },
+        {
+          type: canonicalKey,
+          value,
+          unit,
+          origin: 'runtime',
+          metadata: { canonicalKey, ...metadata },
+        },
+      ],
+    })
+  }
+
+  if (run.totalSec > 0) {
+    pushAnalytics('elapsed', Math.round(run.totalSec * 1000), 'ms')
+  }
+
+  if (run.totalVolume > 0) {
+    pushAnalytics('totalVolume', run.totalVolume, run.volumeUnit || 'lb')
+  }
+
+  for (const round of run.rounds) {
+    if (round.durationSec > 0) {
+      pushAnalytics('elapsed', Math.round(round.durationSec * 1000), 'ms', {
+        groupTags: { round: String(round.round) },
+      })
+    }
+  }
+
+  for (const movement of run.movements) {
+    if (movement.reps > 0) {
+      const slug = toEffortSlug(movement.name)
+      pushAnalytics('reps', movement.reps, 'reps', {
+        effortSlug: slug,
+      })
+    }
+  }
+
+  return toSummaryEventRows(logs, {
+    noteId: session.noteId,
+    resultId: session.id,
+    blockId: session.blockId,
+    blockVersion: session.blockVersion,
+    origin: session.origin,
+    workoutTimestamp: endTime,
+  }).map((row) => {
+    const metric = row.metrics[0]
+    if (metric && typeof metric.value === 'number') {
+      return {
+        ...row,
+        reducerStats: {
+          observedCount: 1,
+          sum: metric.value,
+          min: metric.value,
+          max: metric.value,
+        },
+      }
+    }
+    return row
+  })
+}
+
+const LIVE_RUN_TX_STORES = [
+  'notes',
+  'block_revisions',
+  'block_index',
+  'block_efforts',
+  'block_equipment',
+  'efforts',
+  'equipment',
+  'tags',
+  'note_tags',
+  'tag_types',
+  'sessions',
+  'events',
+] as const
+
+/**
+ * Persist completed landing-page runs as real IndexedDB notes, sessions, and
+ * WQL summary events so saved dashboards query non-empty telemetry (WW-334).
+ */
+export async function persistLiveRunsToStorage(
+  liveRuns: readonly LiveRunSnapshot[],
+): Promise<void> {
+  const realRuns = liveRuns.filter((r) => !r.isSample)
+  if (realRuns.length === 0) return
+
+  const now = Date.now()
+  for (let idx = 0; idx < realRuns.length; idx++) {
+    const run = realRuns[idx]!
+    const sessionId = `tour-live-${run.id}`
+    if (await storageService.getSessionById(sessionId)) continue
+
+    const parsedCompleted =
+      typeof run.completedAt === 'number' && Number.isFinite(run.completedAt)
+        ? run.completedAt
+        : Date.parse(String(run.completedAt))
+    const endTime = Number.isFinite(parsedCompleted) ? parsedCompleted : now + idx
+    const durationMs = Math.max(0, Math.round(run.totalSec * 1000))
+    const noteId = `tour-live-note-${run.id}`
+    const blockId = 'landing-showcase'
+    const movementLines =
+      run.movements.length > 0
+        ? run.movements.map((m) => (m.reps > 0 ? `${m.reps} ${m.name}` : m.name)).join('\n')
+        : `${Math.max(1, run.totalReps)} ${run.workout || 'Workout'}`
+    const rawContent = `# ${run.workout || 'Workout'}\n\n\`\`\`wod\n${movementLines}\n\`\`\`\n`
+    const blocks = reconcileNoteBlocks(rawContent, {
+      sourceRevision: 1,
+      createId: () => blockId,
+    })
+    const contentId = blockContentId(movementLines)
+    const session: Session = {
+      id: sessionId,
+      noteId,
+      blockId,
+      blockVersion: 1,
+      blockContentId: contentId,
+      origin: 'playground',
+      status: 'completed',
+      startTime: endTime - durationMs,
+      endTime,
+      duration: durationMs,
+      roundsCompleted: run.rounds.length || undefined,
+      totalRounds: run.rounds.length || undefined,
+      repsCompleted: run.totalReps || undefined,
+      completed: true,
+      createdAt: endTime,
+    }
+    const summaries = buildLiveRunSummaryRecords(run, session)
+
+    await storageService.withTransaction([...LIVE_RUN_TX_STORES], async (scoped) => {
+      await scoped.saveNoteSource({
+        noteId,
+        rawContent,
+        blocks,
+        expectedSourceRevision: 0,
+        metadata: { title: run.workout || 'Workout' },
+        noteType: 'playground',
+        createdAt: endTime,
+      })
+      await scoped.saveSession(session)
+      if (summaries.length > 0) {
+        await scoped.finalizeSummaries(session.id, summaries)
+      }
+    })
+  }
+}
+
 export function buildLiveRunWidgetSpecs(
   activeCards: readonly RecipeCardId[],
   chartModes: Readonly<Record<RecipeCardId, 'bar' | 'line'>>,
@@ -397,6 +580,7 @@ export function LiveRunDashboardBuilder({
     setSavingDashboard(true)
     setSaveError(null)
     try {
+      await persistLiveRunsToStorage(liveRuns)
       const title = `${latest.workout || 'Workout'} Dashboard`
       const widgets = buildLiveRunWidgetSpecs(activeCards, chartModes)
       const created = await dashboardNotes.createDashboard(title, { widgets })
