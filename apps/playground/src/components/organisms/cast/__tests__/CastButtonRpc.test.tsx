@@ -129,12 +129,12 @@ afterEach(() => {
 });
 
 describe('WW-066 — CastButtonRpc user-visible feedback', () => {
-  it('keeps unavailable cast control clickable (aria-disabled) and shows toast feedback', () => {
+  it('keeps unavailable cast control enabled and clickable for diagnostics + toast feedback', () => {
     mockBackendState = 'unavailable';
     render(<CastButtonRpc />);
 
     const btn = screen.getByRole('button', { name: 'Cast to TV (unavailable)' });
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
     expect((btn as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(btn);

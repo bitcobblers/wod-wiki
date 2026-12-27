@@ -8,8 +8,9 @@
  * - Simple `cast-hello` / `cast-ready` handshake with short sender retry and
  *   zero connection teardown on duplicate `cast-hello`.
  * - Automatic UTF-8-aware JSON chunking/reassembly when serialized messages
- *   exceed 48 KB (keeping safely below Cast's 64 KB hard message limit), with
- *   stale partial-chunk eviction.
+ *   exceed 32 KB (keeping safely below Cast's 64 KB hard message limit with
+ *   headroom for JSON escaping and Cast V2 framing), with sequential sender
+ *   send chaining and stale partial-chunk eviction.
  * - Safely ignores legacy/non-RPC payloads (`ping`, `webrtc-*`).
  */
 
@@ -27,7 +28,7 @@ import type { RpcMessage } from './RpcMessages';
 import { rpcError, rpcLog, rpcWarn } from './rpcLogger';
 
 /** Default serialized payload threshold (bytes) above which messages are chunked. */
-export const DEFAULT_CAST_CHUNK_BYTES = 48_000;
+export const DEFAULT_CAST_CHUNK_BYTES = 32_000;
 
 /** Default sender handshake timeout (ms) waiting for `cast-ready`. */
 export const DEFAULT_CONNECT_TIMEOUT_MS = 20_000;
@@ -57,7 +58,7 @@ export interface CastNamespaceRpcTransportOptions {
     connectTimeoutMs?: number;
     /** Retry interval for sender `cast-hello` messages in ms. Default: `500`. */
     helloRetryIntervalMs?: number;
-    /** Max serialized byte length before splitting into chunks. Default: `48_000`. */
+    /** Max serialized byte length before splitting into chunks. Default: `32_000`. */
     chunkSizeBytes?: number;
     /** Max age (ms) for incomplete chunk assemblies before eviction. Default: `30_000`. */
     staleChunkTimeoutMs?: number;
@@ -151,6 +152,7 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
     private rejectConnect: ((err: Error) => void) | null = null;
     private helloRetryTimer: ReturnType<typeof setInterval> | null = null;
     private connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+    private senderSendInflight: Promise<void> | null = null;
 
     constructor(
         role: 'sender',
@@ -300,7 +302,7 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
         }
         const targetSenderId = this.role === 'receiver' ? (this.activeSenderId ?? undefined) : undefined;
         for (const chunk of chunks) {
-            this.sendRaw(chunk, targetSenderId);
+            this.sendRaw(chunk, targetSenderId, true);
         }
     }
 
@@ -357,6 +359,7 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
 
         this.chunkBuffers.clear();
         this.activeSenderId = null;
+        this.senderSendInflight = null;
 
         // Snapshot and clear handlers BEFORE notifying so re-entrant dispose()
         // calls inside onDisconnected handlers are guaranteed no-ops.
@@ -458,19 +461,46 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
         }
     }
 
-    private sendRaw(payload: unknown, senderId: string | undefined): void {
+    private sendRaw(payload: unknown, senderId: string | undefined, trackBurst = false): void {
         if (this.disposed) return;
 
         if (this.role === 'sender' && this.senderSession) {
-            try {
-                const maybePromise = this.senderSession.sendMessage(this.namespace, payload);
-                if (maybePromise && typeof maybePromise.catch === 'function') {
-                    maybePromise.catch((err: unknown) => {
-                        rpcWarn('CastNamespaceRpcTransport:sender', 'sendMessage failed', err);
-                    });
+            const session = this.senderSession;
+            const invokeSend = (): Promise<void> | void => {
+                if (this.disposed) return;
+                try {
+                    const maybePromise = session.sendMessage(this.namespace, payload);
+                    if (maybePromise && typeof maybePromise.then === 'function') {
+                        return maybePromise.then(
+                            () => undefined,
+                            (err: unknown) => {
+                                rpcWarn('CastNamespaceRpcTransport:sender', 'sendMessage failed', err);
+                            },
+                        );
+                    }
+                } catch (err) {
+                    rpcWarn('CastNamespaceRpcTransport:sender', 'sendMessage threw', err);
                 }
-            } catch (err) {
-                rpcWarn('CastNamespaceRpcTransport:sender', 'sendMessage threw', err);
+                return undefined;
+            };
+
+            if (this.senderSendInflight !== null) {
+                const chained = this.senderSendInflight.then(() => invokeSend()).finally(() => {
+                    if (this.senderSendInflight === chained) {
+                        this.senderSendInflight = null;
+                    }
+                });
+                this.senderSendInflight = chained;
+            } else {
+                const pending = invokeSend();
+                if (trackBurst && pending) {
+                    const tail = pending.finally(() => {
+                        if (this.senderSendInflight === tail) {
+                            this.senderSendInflight = null;
+                        }
+                    });
+                    this.senderSendInflight = tail;
+                }
             }
             return;
         }
