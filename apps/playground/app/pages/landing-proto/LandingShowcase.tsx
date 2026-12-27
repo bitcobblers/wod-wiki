@@ -798,6 +798,12 @@ export function LandingShowcase({
       );
     }
 
+    // WW-310: when Time It is visible (All-3 mode or expanded Timer), LandingTimerPane
+    // owns the single mid-run Next/Pause/Reset control bar — avoid duplicating Next in the header.
+    if (expandedPhase === null || expandedPhase === 'timer') {
+      return null;
+    }
+
     return (
       <Button
         type="button"
@@ -816,14 +822,8 @@ export function LandingShowcase({
 
   const renderDesktopContextControls = () => {
     const showTweak = expandedPhase === null || expandedPhase === 'markdown';
-    // WW-310: in All-3 mode (expandedPhase === null) the Time It pane already renders
-    // Pause/Resume/Next/Reset controls; only mirror playback controls in the header when
-    // another pane is expanded so there is a single actionable control set mid-run.
-    const showPlayback =
-      expandedPhase !== null &&
-      expandedPhase !== 'timer' &&
-      status !== 'idle' &&
-      !isCompleted;
+    const timerControlsVisible = expandedPhase === null || expandedPhase === 'timer';
+    const showPlayback = !timerControlsVisible && status !== 'idle' && !isCompleted;
 
     return (
       <div className="flex items-center gap-1.5">

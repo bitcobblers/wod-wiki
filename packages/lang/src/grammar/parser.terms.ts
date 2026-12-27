@@ -28,4 +28,7 @@ export const
   MetricObject = 26,
   True = 27,
   False = 28,
-  Null = 29
+  Null = 29,
+  BlockLabel = 30,
+  FragmentSingle = 31,
+  FragmentNonProp = 32

@@ -12,7 +12,6 @@
  */
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import type { EditorView } from '@codemirror/view';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { v7 as uuidv7 } from 'uuid';
 import { Copy, Eye, Trash2 } from 'lucide-react';
@@ -52,10 +51,10 @@ import { storageService } from '@/services/storage';
 import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
 import {
   ensureEditableBodyLine,
-  readCreateDraft,
-  writeCreateDraft,
-  clearCreateDraft,
+  usePropertyCreateDraft,
+  usePropertyLayerActions,
   useScopedPropertyLayers,
+  type PropertyCreateTitleSeed,
 } from '../hooks/usePropertyNote';
 import { useEffortContent } from '../hooks/useEffortContent';
 import { useEditorSave } from '../hooks/useEditorSave';
@@ -89,7 +88,6 @@ import { createJournalNoteFromWorkout } from '../services/journalWorkout';
 import { CalendarCard } from '@/components/atoms/CalendarCard';
 import { EditorDialog } from '@bitcobblers/wod-wiki-ui';
 import { effortToDocument, documentToEffort } from '@bitcobblers/wod-wiki-lang';
-import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { ResponsiveActions } from '../nav/ResponsiveActions';
 import { fileToDisplayName } from '@/repositories/groupings';
 import { appendWidget, resolveEntityScope } from '@bitcobblers/wod-wiki-wql';
@@ -321,12 +319,21 @@ export function EffortDetailPage() {
       ? !scopedLayers.isReadOnly
       : isEditable;
 
-  const hasDefaultLayer = scopedLayers.layers.some((l) => l.scope === 'notebook/defaults');
-  const isRevertingGlobalOverride = Boolean(
-    !scopedNotebookId &&
-      hasDefaultLayer &&
-      (scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE || effort?.sourceId === GLOBAL_OVERRIDE_SCOPE),
-  );
+  const layerActions = usePropertyLayerActions({
+    scopedLayers,
+    scopedNotebookId,
+    entitySourceId: effort?.sourceId,
+    entityLabel: effort?.label ?? slug ?? 'Effort',
+    basePath: effortPath(effort?.slug ?? slug ?? ''),
+    activeDocument,
+    onRefresh: refresh,
+    onRequestConfirmGlobalRevert: () => {
+      setDeleteError(null);
+      setConfirmDeleteOpen(true);
+    },
+    navigate,
+  });
+  const isRevertingGlobalOverride = layerActions.isRevertingGlobalOverride;
 
   const handleConfirmDelete = useCallback(async () => {
     if (!effort || deletingEffort) return;
@@ -417,76 +424,48 @@ export function EffortDetailPage() {
     [searchParams, setSearchParams],
   );
   const isCreateMode = opts.mode === 'create' || slug === 'new';
-  const buildBlankCreateDoc = useCallback((targetSlug: string | undefined): string => {
-    const initialSlug = targetSlug && targetSlug !== 'new' ? targetSlug.trim().toLowerCase().replace(/\s+/g, '-') : '';
-    const initialLabel = initialSlug ? fileToDisplayName(initialSlug) : '';
+  const buildEffortCreateDoc = useCallback((seed: PropertyCreateTitleSeed): string => {
     const blank: IEffort = {
       id: `effort-user-${crypto.randomUUID()}`,
-      slug: initialSlug,
-      label: initialLabel,
-      aliases: initialSlug ? [initialSlug.replace(/[-_]+/g, ' ')] : [],
+      slug: seed.slug,
+      label: seed.label,
+      aliases: seed.slug ? [seed.slug.replace(/[-_]+/g, ' ')] : [],
       baseAttributes: { met: 5.0 },
       registrySource: 'user',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    return `${effortToDocument(blank)}\n\n`;
+    const serialized = effortToDocument(blank);
+    return seed.body ? `${serialized}\n\n${seed.body}\n` : `${serialized}\n\n`;
   }, []);
-  const initialCreateDocRef = useRef(buildBlankCreateDoc(slug));
-  const [createDocument, setCreateDocument] = useState(() => readCreateDraft('effort', slug) ?? initialCreateDocRef.current);
-  const createDocumentRef = useRef(createDocument);
-  const createEditorViewRef = useRef<EditorView | null>(null);
-  const createErrorToastRef = useRef<(() => void) | null>(null);
-  const dismissCreateErrorToast = useCallback(() => {
-    createErrorToastRef.current?.();
-    createErrorToastRef.current = null;
+  const buildBlankCreateDoc = useCallback((targetSlug: string | undefined): string => {
+    const initialSlug = targetSlug && targetSlug !== 'new' ? targetSlug.trim().toLowerCase().replace(/\s+/g, '-') : '';
+    const initialLabel = initialSlug ? fileToDisplayName(initialSlug) : '';
+    return buildEffortCreateDoc({ slug: initialSlug, label: initialLabel, body: '' });
+  }, [buildEffortCreateDoc]);
+  const parseEffortCreateDoc = useCallback((raw: string) => {
+    const { effort: parsed, errors } = documentToEffort(raw);
+    return { slug: parsed.slug, label: parsed.label, errors };
   }, []);
-  const showCreateErrorToast = useCallback(
-    (title: string, description: string) => {
-      dismissCreateErrorToast();
-      createErrorToastRef.current = toast({
-        title,
-        description,
-        variant: 'destructive',
-      }).dismiss;
-    },
-    [dismissCreateErrorToast],
-  );
-  useEffect(() => () => dismissCreateErrorToast(), [dismissCreateErrorToast]);
-
-  const createSeedSlugRef = useRef<string | null>(isCreateMode ? (slug ?? 'new') : null);
-  useEffect(() => {
-    if (!isCreateMode) {
-      createEditorViewRef.current = null;
-      createSeedSlugRef.current = null;
-      dismissCreateErrorToast();
-      return;
-    }
-    const nextSeedSlug = slug ?? 'new';
-    if (createSeedSlugRef.current !== nextSeedSlug) {
-      dismissCreateErrorToast();
-      createSeedSlugRef.current = nextSeedSlug;
-      const fresh = buildBlankCreateDoc(slug);
-      initialCreateDocRef.current = fresh;
-      const restored = readCreateDraft('effort', slug) ?? fresh;
-      createDocumentRef.current = restored;
-      setCreateDocument(restored);
-    }
-  }, [isCreateMode, slug, buildBlankCreateDoc, dismissCreateErrorToast]);
-  const isCreateDirty = isCreateMode && createDocument !== initialCreateDocRef.current;
-  useEffect(() => {
-    if (!isCreateDirty) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [isCreateDirty]);
-  const handleCreateDocumentChange = useCallback((next: string) => {
-    createDocumentRef.current = next;
-    setCreateDocument(next);
-    writeCreateDraft('effort', slug, next);
-  }, [slug]);
+  const {
+    createDocument,
+    createEditorViewRef,
+    isCreateDirty,
+    handleCreateDocumentChange,
+    handleCreateSubmit,
+    handleCreateCancel,
+  } = usePropertyCreateDraft({
+    kind: 'effort',
+    isCreateMode,
+    slug,
+    buildBlankDocument: buildBlankCreateDoc,
+    buildDocumentFromTitle: buildEffortCreateDoc,
+    parseDocument: parseEffortCreateDoc,
+    detailPath: effortPath,
+    cancelPath: effortsPath(),
+    refresh,
+    navigate,
+  });
   const [showAliasLinking, setShowAliasLinking] = useState(false);
   const [selectedTargetSlug, setSelectedTargetSlug] = useState<string>('');
   const { isSettling } = useColdRouteResolution({
@@ -517,53 +496,6 @@ export function EffortDetailPage() {
       });
     }
   }, [slug, selectedTargetSlug, registry, refresh, navigate]);
-
-  const handleCreateSubmit = useCallback(async () => {
-    dismissCreateErrorToast();
-    const activeCreateDoc = createEditorViewRef.current?.state.doc.toString() ?? createDocumentRef.current;
-    const { effort: parsed, errors } = documentToEffort(activeCreateDoc);
-    if (errors.length > 0) {
-      showCreateErrorToast('Invalid YAML', errors.join('\n'));
-      return;
-    }
-
-    // The slug in the document IS the projection identity — validate it, never
-    // silently commit a normalized rewrite that diverges from the source.
-    const slugValue = parsed.slug.trim();
-    if (!slugValue) {
-      showCreateErrorToast('Missing slug', 'A unique slug is required.');
-      return;
-    }
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugValue)) {
-      showCreateErrorToast(
-        'Invalid slug',
-        `Slug must be lowercase and hyphenated — fix "slug: ${slugValue}" in the document.`,
-      );
-      return;
-    }
-
-    try {
-      // One atomic commit: source note + definition projection + links.
-      await commitReferenceNote({
-        kind: 'effort',
-        slug: slugValue,
-        rawContent: activeCreateDoc,
-        title: parsed.label.trim() || fileToDisplayName(slugValue),
-        expectedSourceRevision: 0,
-      });
-      await refresh();
-      dismissCreateErrorToast();
-      clearCreateDraft('effort', slug);
-      clearCreateDraft('effort', slugValue);
-      void navigate(effortPath(slugValue), { replace: true });
-    } catch (err) {
-      // Draft stays intact and editable on failure.
-      showCreateErrorToast(
-        'Save failed',
-        err instanceof Error ? err.message : 'Failed to save effort.',
-      );
-    }
-  }, [slug, refresh, navigate, dismissCreateErrorToast, showCreateErrorToast]);
 
   // Resolve effort for the inline "resolved" widget (respecting active/inspected layer)
   const resolved = useMemo((): ResolvedEffort | null => {
@@ -821,11 +753,7 @@ export function EffortDetailPage() {
         )}
         <Button
           variant="outline"
-          onClick={() => {
-            dismissCreateErrorToast();
-            clearCreateDraft('effort', slug);
-            void navigate(effortsPath());
-          }}
+          onClick={handleCreateCancel}
         >
           Cancel
         </Button>
@@ -1015,42 +943,11 @@ export function EffortDetailPage() {
                 scopedNotebookId={scopedNotebookId}
                 rulePrecedence={scopedLayers.rulePrecedence}
                 busy={scopedLayers.saving}
-                onSelectScope={(scope) => {
-                  if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
-                    void navigate(`${effortPath(effort.slug)}?notebook=${encodeURIComponent(scope)}`);
-                  } else if (scopedNotebookId) {
-                    scopedLayers.selectScope(scope);
-                    void navigate(effortPath(effort.slug));
-                  } else {
-                    scopedLayers.selectScope(scope);
-                  }
-                }}
-                onOverrideGlobally={() => {
-                  void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activeDocument, effort.label).then(() => {
-                    toast({
-                      title: 'Global Override created',
-                      description: `"${effort.label}" now uses your personal rules across all notebooks.`,
-                    });
-                    if (scopedNotebookId) {
-                      void navigate(effortPath(effort.slug));
-                    }
-                  });
-                }}
+                onSelectScope={layerActions.onSelectScope}
+                onOverrideGlobally={layerActions.onOverrideGlobally}
                 onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
                 onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
-                onRevertOverride={(scope) => {
-                  if (scope === GLOBAL_OVERRIDE_SCOPE && (hasDefaultLayer || scopedLayers.layers.length <= 1)) {
-                    setDeleteError(null);
-                    setConfirmDeleteOpen(true);
-                  } else {
-                    void scopedLayers.removeOverride(scope).then(() => {
-                      toast({ title: 'Override removed', description: `Reverted "${effort.label}".` });
-                      if (scopedNotebookId === scope) {
-                        void navigate(effortPath(effort.slug), { replace: true });
-                      }
-                    });
-                  }
-                }}
+                onRevertOverride={layerActions.onRevertOverride}
               />
             </div>
             {unsupportedTab && (
@@ -1163,24 +1060,8 @@ export function EffortDetailPage() {
         rawContent={activeDocument}
         storageOverride={storageService.storage}
         onInspectScope={(scope) => scopedLayers.selectScope(scope)}
-        onSaved={(targetNotebookId) => {
-          void refresh();
-          void scopedLayers.reload();
-          if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
-            if (scopedNotebookId) {
-              void navigate(effortPath(effort.slug));
-            }
-          } else {
-            void navigate(`${effortPath(effort.slug)}?notebook=${encodeURIComponent(targetNotebookId)}`);
-          }
-        }}
-        onRemoved={(targetNotebookId) => {
-          void refresh();
-          void scopedLayers.reload();
-          if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
-            void navigate(effortPath(effort.slug), { replace: true });
-          }
-        }}
+        onSaved={layerActions.onSheetSaved}
+        onRemoved={layerActions.onSheetRemoved}
       />
       <AlertDialog
         open={confirmDeleteOpen}

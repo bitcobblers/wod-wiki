@@ -2229,10 +2229,14 @@ export function QueriableStreamView({
       : TEST_IDS.NEW_ENTRY_PRIMARY
   const addActionLabel = isNotebooksRoute ? '+ New notebook' : '+ Add'
 
-  // WW-114: deleted or never-existing /notebook/:slug renders a clean
-  // dedicated not-found state without full stream chrome (query bar, view
-  // controls, Cast to TV, or status strip).
+  // WW-114 & WW-296: deleted or never-existing /notebook/:slug renders a clean
+  // dedicated not-found state with recovery shortcuts and suggested notebooks
+  // instead of full stream chrome or a dead-end single button.
   if (notebookNotFound && notebookSlugParam) {
+    const suggestedNotebooks = moveNotebookTargets
+      .filter((nb) => notebookSlugFromId(nb.id) !== notebookSlugParam)
+      .slice(0, 3)
+
     return (
       <div
         className="bg-card flex flex-col flex-1"
@@ -2240,26 +2244,70 @@ export function QueriableStreamView({
         data-feed-sync={feedSyncing ? 'syncing' : 'settled'}
       >
         <div
-          className="px-6 py-16 text-center text-muted-foreground flex flex-col items-center justify-center gap-3"
+          className="px-6 py-16 text-center text-muted-foreground flex flex-col items-center justify-center gap-4"
           data-testid="stream-empty-state"
         >
-          <div className="flex flex-col items-center gap-3" data-testid="notebook-not-found">
+          <div className="flex flex-col items-center gap-3 max-w-md" data-testid="notebook-not-found">
             <h1 className="text-base font-semibold text-foreground" data-testid={TEST_IDS.STREAM_PAGE_HEADING}>
               Notebook “{notebookSlugParam}” not found.
             </h1>
             <p className="text-xs text-muted-foreground">
               This notebook may have been deleted or does not exist.
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="text-xs"
-              onClick={() => navigate('/notebooks')}
-              data-testid="notebook-not-found-back"
-            >
-              Back to Notebooks
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-xs"
+                onClick={() => navigate('/notebooks')}
+                data-testid="notebook-not-found-back"
+              >
+                Back to Notebooks
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-xs"
+                onClick={() => navigate(ROUTE_PATTERNS.journal)}
+              >
+                Open Journal
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-xs"
+                onClick={() => navigate(ROUTE_PATTERNS.notes)}
+              >
+                All Notes
+              </Button>
+            </div>
+            {suggestedNotebooks.length > 0 && (
+              <div className="pt-2 flex flex-col items-center gap-1.5">
+                <span className="text-[11px] uppercase tracking-wider text-muted-foreground/80">
+                  Available notebooks
+                </span>
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {suggestedNotebooks.map((nb) => {
+                    const targetSlug = notebookSlugFromId(nb.id)
+                    return (
+                      <Button
+                        key={nb.id}
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs h-8 px-2.5 border border-border/70"
+                        onClick={() => navigate(`/notebook/${encodeURIComponent(targetSlug)}`)}
+                      >
+                        {nb.name}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

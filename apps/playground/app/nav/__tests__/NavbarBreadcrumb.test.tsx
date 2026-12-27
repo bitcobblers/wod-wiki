@@ -98,9 +98,10 @@ describe('NavbarBreadcrumb (WW-308 mobile compaction)', () => {
     expect(l1Button.className).toContain('min-w-8 sm:min-w-11');
     expect(l1Button.className).toContain('min-h-11');
 
-    // 13px mobile crumb title; text-sm restored on sm+.
+    // 13px mobile crumb title claims full remaining flex width; text-sm restored on sm+.
     const title = within(nav).getByText('Recovery & Readiness');
     expect(title.className).toContain('text-[13px] sm:text-sm');
+    expect(title.className).toContain('flex-1');
     expect(title.className).toContain('truncate');
   });
 

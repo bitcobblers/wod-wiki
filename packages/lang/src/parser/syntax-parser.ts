@@ -61,18 +61,9 @@ export function extractSyntaxFacts(
   const locator = createLineLocator(source);
 
   const statements: SyntaxStatement[] = [];
-  let lastProperty: { to: number; index: number } | null = null;
 
   tree.iterate({
     enter(node) {
-      if (node.name === '⚠') {
-        if (lastProperty && lastProperty.to === node.from) {
-          statements.splice(lastProperty.index, 1);
-        }
-        lastProperty = null;
-        return;
-      }
-
       if (node.name === 'Property') {
         const primitive = createPropertyPrimitive(locator, source, node.from, node.to);
         if (primitive) {
@@ -87,13 +78,11 @@ export function extractSyntaxFacts(
             children: [],
             isLeaf: true,
           });
-          lastProperty = { to: node.to, index: statements.length - 1 };
         }
         return;
       }
 
       if (node.name !== 'Block') return;
-      lastProperty = null;
 
       const statementMeta = createMeta(locator, node.from, node.to, source.slice(node.from, node.to));
       // Structural identity: document-order ordinal, independent of the
@@ -124,7 +113,12 @@ export function extractSyntaxFacts(
             continue;
           }
 
-          if (child.type.id !== terms.Fragment || !child.firstChild) {
+          if (
+            (child.type.id !== terms.Fragment &&
+              child.type.id !== terms.FragmentSingle &&
+              child.type.id !== terms.FragmentNonProp) ||
+            !child.firstChild
+          ) {
             continue;
           }
 
@@ -149,8 +143,9 @@ function createPropertyPrimitive(
   from: number,
   to: number
 ): PropertyPrimitive | null {
-  const raw = source.slice(from, to);
-  const meta = createMeta(locator, from, to, raw);
+  const raw = source.slice(from, to).replace(/\r?\n$/, '');
+  const trimmedTo = from + raw.length;
+  const meta = createMeta(locator, from, trimmedTo, raw);
   const match = raw.match(/^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*(.*?)\s*$/);
 
   if (!match) return null;
