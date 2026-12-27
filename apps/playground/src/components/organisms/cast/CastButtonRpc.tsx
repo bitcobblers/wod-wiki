@@ -607,9 +607,8 @@ export const CastButtonRpc: React.FC = () => {
                     variant="ghost"
                     size="icon"
                     data-testid={TEST_IDS.CAST_BUTTON}
-                    aria-disabled="true"
                     aria-description="Opens Cast troubleshooting diagnostics"
-                    className="min-h-11 min-w-11 opacity-40 cursor-not-allowed"
+                    className="min-h-11 min-w-11 opacity-40"
                     aria-label="Cast to TV (unavailable)"
                     title="Cast to TV (unavailable — click for diagnostics)"
                     onClick={handleUnavailableClick}

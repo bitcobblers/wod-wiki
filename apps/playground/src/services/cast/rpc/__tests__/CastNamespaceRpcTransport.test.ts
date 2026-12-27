@@ -270,7 +270,7 @@ describe('CastNamespaceRpcTransport', () => {
         receiver.dispose();
     });
 
-    it('automatically chunks payloads larger than 48_000 bytes and reassembles them losslessly', async () => {
+    it('automatically chunks payloads larger than 32_000 bytes and reassembles them losslessly', async () => {
         const bus = createFakeCastBus();
         const receiver = new CastNamespaceRpcTransport('receiver', bus.receiverContext);
         const sender = new CastNamespaceRpcTransport('sender', bus.senderSession);
@@ -299,9 +299,13 @@ describe('CastNamespaceRpcTransport', () => {
 
         const beforeCount = bus.senderSent.length;
         sender.send(bigMessage);
+        // Sequential chunk sends chain on sendMessage() promises; flush microtasks
+        await vi.waitFor(() => {
+            expect(received).toEqual([bigMessage]);
+        });
         const wireFrames = bus.senderSent.slice(beforeCount).map((entry) => entry.message);
 
-        // Must have been split into multiple chunk envelopes, each safely under 48 KB
+        // Must have been split into multiple chunk envelopes, each safely under 32 KB
         expect(wireFrames.length).toBeGreaterThan(2);
         for (const frame of wireFrames) {
             const env = frame as CastChunkEnvelope;
@@ -314,6 +318,62 @@ describe('CastNamespaceRpcTransport', () => {
 
         // Receiver reassembled the exact original message
         expect(received).toEqual([bigMessage]);
+
+        sender.dispose();
+        receiver.dispose();
+    });
+
+    it('chains multi-chunk frames and trailing messages sequentially so Cast V2 bursts do not overlap', async () => {
+        const bus = createFakeCastBus({ autoDeliver: true });
+        const resolvers: Array<() => void> = [];
+        const origSend = bus.senderSession.sendMessage;
+        let inflight = 0;
+        let maxInflight = 0;
+        bus.senderSession.sendMessage = (ns, msg) => {
+            inflight += 1;
+            maxInflight = Math.max(maxInflight, inflight);
+            return new Promise<void>((resolve) => {
+                resolvers.push(async () => {
+                    await origSend(ns, msg);
+                    inflight -= 1;
+                    resolve();
+                });
+            });
+        };
+
+        const receiver = new CastNamespaceRpcTransport('receiver', bus.receiverContext);
+        const sender = new CastNamespaceRpcTransport('sender', bus.senderSession);
+        const connectPromise = sender.connect();
+        // Flush cast-hello
+        while (resolvers.length > 0) await resolvers.shift()!();
+        await connectPromise;
+
+        const received: RpcMessage[] = [];
+        receiver.onMessage((msg) => received.push(msg));
+
+        const bigMessage: RpcMessage = {
+            type: 'rpc-workbench-update',
+            mode: 'preview',
+            previewData: {
+                title: 'Burst Test',
+                blocks: [{ id: 'b1', title: 'B1', statementCount: 1, contentPreview: 'x'.repeat(40_000) }],
+            },
+        };
+        const trailingMessage: RpcMessage = { type: 'rpc-audio', name: 'go' };
+
+        sender.send(bigMessage);
+        sender.send(trailingMessage);
+
+        // Only the first chunk should be in flight before any send resolves
+        expect(resolvers.length).toBe(1);
+
+        while (resolvers.length > 0) {
+            await resolvers.shift()!();
+            await new Promise((r) => setTimeout(r, 0));
+        }
+
+        expect(maxInflight).toBe(1);
+        expect(received).toEqual([bigMessage, trailingMessage]);
 
         sender.dispose();
         receiver.dispose();
