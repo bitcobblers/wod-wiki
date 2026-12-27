@@ -289,6 +289,7 @@ export function PropertyOverrideSheet({
               type="button"
               disabled={busy}
               aria-pressed={customHasOverride}
+              aria-label={customHasOverride ? 'Update global override' : 'Save global override'}
               onClick={() => void handleSelectTarget(GLOBAL_OVERRIDE_SCOPE)}
               data-testid="override-target-notebook/custom"
               className="flex-1 min-h-12 text-left rounded-lg border border-border bg-muted/30 hover:border-foreground p-3.5 transition-colors flex items-center justify-between gap-3"
@@ -378,6 +379,7 @@ export function PropertyOverrideSheet({
                     type="button"
                     disabled={busy}
                     aria-pressed={nb.hasExistingOverride}
+                    aria-label={nb.hasExistingOverride ? `Update override in ${nb.title}` : `Save override in ${nb.title}`}
                     onClick={() => void handleSelectTarget(nb.id)}
                     data-testid={`override-target-${nb.id}`}
                     className="flex-1 min-h-11 text-left rounded-lg border border-border hover:border-foreground px-3.5 py-2.5 transition-colors flex items-center justify-between gap-3 text-xs"

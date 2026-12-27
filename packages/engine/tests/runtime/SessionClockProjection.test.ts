@@ -190,4 +190,38 @@ describe('SessionClockProjection at runtime seam', () => {
     expect(frame.upNext).toContain('Thrusters');
     expect(frame.upNext).not.toMatch(/Rounds of 15/i);
   });
+
+  it('WW-327: preserves numeric distance digits in upNext for "200m Run"', () => {
+    const { runtime, clock } = boot(
+      '(3)\n  15 Kettlebell Swings 24 kg\n  200m Run',
+    );
+    clock.advance(1_000);
+
+    const frame = projectSessionClock(runtime, {
+      nowMs: clock.currentDate.getTime(),
+      executionStatus: 'running',
+    });
+
+    expect(frame.upNext).toBeTruthy();
+    expect(frame.upNext).toContain('200');
+    expect(frame.upNext).toMatch(/Run/i);
+    expect(frame.upNext).not.toMatch(/^m\s+Run\b/i);
+  });
+
+  it('WW-327: preserves numeric distance digits in upNext for "Round: 200m Run"', () => {
+    const { runtime, clock } = boot(
+      '15 Kettlebell Swings 24 kg\nRound: 200m Run',
+    );
+    clock.advance(1_000);
+
+    const frame = projectSessionClock(runtime, {
+      nowMs: clock.currentDate.getTime(),
+      executionStatus: 'running',
+    });
+
+    expect(frame.upNext).toBeTruthy();
+    expect(frame.upNext).toContain('200');
+    expect(frame.upNext).toMatch(/Run/i);
+    expect(frame.upNext).not.toMatch(/^m\s+Run\b/i);
+  });
 });

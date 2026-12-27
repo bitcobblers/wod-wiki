@@ -999,11 +999,17 @@ export function whiteboardScriptCompletionSource(options: WhiteboardScriptComple
     if (parenResult !== undefined) return parenResult;
 
     const statement = currentStatement(context);
-    if (statement?.name === 'Property') {
-      const keyNode = statement.firstChild;
+    const incompletePropertyLabel =
+      statement?.name === 'Block' &&
+      statement.firstChild?.name === 'BlockLabel' &&
+      (!statement.firstChild.nextSibling || statement.firstChild.nextSibling.type.isError)
+        ? statement.firstChild
+        : null;
+    if (statement?.name === 'Property' || incompletePropertyLabel) {
+      const keyNode = incompletePropertyLabel ? incompletePropertyLabel.firstChild : statement?.firstChild;
       if (keyNode?.name !== 'Identifier') return null;
       const key = context.state.doc.sliceString(keyNode.from, keyNode.to).toLowerCase();
-      const value = keyNode.nextSibling;
+      const value = incompletePropertyLabel ? null : keyNode.nextSibling;
       if (value && !value.type.isError && pos > value.to) return null;
       const source = key === 'effort' ? options.efforts
         : key === 'equipment' ? options.equipment

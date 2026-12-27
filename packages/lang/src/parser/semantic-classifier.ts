@@ -587,7 +587,11 @@ function classifySlots(primitive: SyntaxPrimitive, references?: ParseReferences)
  */
 function propertyTagSlots(primitive: PropertyPrimitive, references?: ParseReferences): ClassifiedSlot[] {
   const { slots, resolved } = referenceSlots(primitive.tagRefs ?? [], primitive.meta, references);
-  if (resolved) return slots;
+  if (resolved) {
+    // Stacked tag references ARE the explicit value of a property line, so every
+    // referenced tag contributes rather than colliding on metric type.
+    return slots.map(slot => (slot.kind === 'contributed' ? { kind: 'explicit', pair: slot.pair } : slot));
+  }
   return [{ kind: 'explicit', pair: propertyPair(primitive) }];
 }
 

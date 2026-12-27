@@ -12,7 +12,6 @@
  */
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import type { EditorView } from '@codemirror/view';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
 import {
@@ -44,10 +43,10 @@ import { useColdRouteResolution } from '../hooks/useColdRouteResolution';
 import { useEquipmentContent, useEquipmentLinks, blankEquipmentDocument } from '../hooks/useEquipmentContent';
 import {
   ensureEditableBodyLine,
-  readCreateDraft,
-  writeCreateDraft,
-  clearCreateDraft,
+  usePropertyCreateDraft,
+  usePropertyLayerActions,
   useScopedPropertyLayers,
+  type PropertyCreateTitleSeed,
 } from '../hooks/usePropertyNote';
 import { useEditorSave } from '../hooks/useEditorSave';
 import { useNotePageNav } from './shared/useNotePageNav';
@@ -67,9 +66,7 @@ import type { MenuSpec } from '../nav/menuModel';
 import { toast } from '@/hooks/use-toast';
 import { TEST_IDS } from '@/lib/testIds';
 import { documentToEquipment } from '@bitcobblers/wod-wiki-lang';
-import { commitReferenceNote } from '@/repositories/referenceNotes';
 import { ResponsiveActions } from '../nav/ResponsiveActions';
-import { fileToDisplayName } from '@/repositories/groupings';
 import { appendWidget, resolveEntityScope } from '@bitcobblers/wod-wiki-wql';
 import { queryService } from '@/services/queryService';
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog';
@@ -270,12 +267,21 @@ export function EquipmentDetailPage() {
       ? !scopedLayers.isReadOnly
       : isEditable;
 
-  const hasDefaultLayer = scopedLayers.layers.some((l) => l.scope === 'notebook/defaults');
-  const isRevertingGlobalOverride = Boolean(
-    !scopedNotebookId &&
-      hasDefaultLayer &&
-      (scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE || equipment?.sourceId === GLOBAL_OVERRIDE_SCOPE),
-  );
+  const layerActions = usePropertyLayerActions({
+    scopedLayers,
+    scopedNotebookId,
+    entitySourceId: equipment?.sourceId,
+    entityLabel: equipment?.label ?? slug ?? 'Equipment',
+    basePath: equipmentPath(equipment?.slug ?? slug ?? ''),
+    activeDocument,
+    onRefresh: refresh,
+    onRequestConfirmGlobalRevert: () => {
+      setDeleteError(null);
+      setConfirmDeleteOpen(true);
+    },
+    navigate,
+  });
+  const isRevertingGlobalOverride = layerActions.isRevertingGlobalOverride;
 
   const handleConfirmDelete = useCallback(async () => {
     if (!equipment || deletingEquipment) return;
@@ -334,105 +340,33 @@ export function EquipmentDetailPage() {
     );
     return doc.endsWith('\n\n') ? doc : `${doc}\n\n`;
   }, []);
-  const initialCreateDocRef = useRef(buildBlankCreateDoc(slug));
-  const [createDocument, setCreateDocument] = useState(() => readCreateDraft('equipment', slug) ?? initialCreateDocRef.current);
-  const createDocumentRef = useRef(createDocument);
-  const createEditorViewRef = useRef<EditorView | null>(null);
-  const createErrorToastRef = useRef<(() => void) | null>(null);
-  const dismissCreateErrorToast = useCallback(() => {
-    createErrorToastRef.current?.();
-    createErrorToastRef.current = null;
+  const buildEquipmentFromTitle = useCallback((seed: PropertyCreateTitleSeed): string => {
+    const serialized = blankEquipmentDocument(seed.slug, seed.label);
+    return seed.body ? `${serialized}\n\n${seed.body}\n` : `${serialized}\n\n`;
   }, []);
-  const showCreateErrorToast = useCallback(
-    (title: string, description: string) => {
-      dismissCreateErrorToast();
-      createErrorToastRef.current = toast({
-        title,
-        description,
-        variant: 'destructive',
-      }).dismiss;
-    },
-    [dismissCreateErrorToast],
-  );
-  useEffect(() => () => dismissCreateErrorToast(), [dismissCreateErrorToast]);
-
-  const createSeedSlugRef = useRef<string | null>(isCreateMode ? (slug ?? 'new') : null);
-  useEffect(() => {
-    if (!isCreateMode) {
-      createEditorViewRef.current = null;
-      createSeedSlugRef.current = null;
-      dismissCreateErrorToast();
-      return;
-    }
-    const nextSeedSlug = slug ?? 'new';
-    if (createSeedSlugRef.current !== nextSeedSlug) {
-      dismissCreateErrorToast();
-      createSeedSlugRef.current = nextSeedSlug;
-      const fresh = buildBlankCreateDoc(slug);
-      initialCreateDocRef.current = fresh;
-      const restored = readCreateDraft('equipment', slug) ?? fresh;
-      createDocumentRef.current = restored;
-      setCreateDocument(restored);
-    }
-  }, [isCreateMode, slug, buildBlankCreateDoc, dismissCreateErrorToast]);
-  const isCreateDirty = isCreateMode && createDocument !== initialCreateDocRef.current;
-  useEffect(() => {
-    if (!isCreateDirty) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [isCreateDirty]);
-  const handleCreateDocumentChange = useCallback((next: string) => {
-    createDocumentRef.current = next;
-    setCreateDocument(next);
-    writeCreateDraft('equipment', slug, next);
-  }, [slug]);
-
-  const handleCreateSubmit = useCallback(async () => {
-    dismissCreateErrorToast();
-    const activeCreateDoc = createEditorViewRef.current?.state.doc.toString() ?? createDocumentRef.current;
-    const { equipment: parsed, errors } = documentToEquipment(activeCreateDoc);
-    if (errors.length > 0) {
-      showCreateErrorToast('Invalid YAML', errors.join('\n'));
-      return;
-    }
-    // The slug in the document IS the projection identity — validate it, never
-    // silently commit a normalized rewrite that diverges from the source.
-    const slugValue = parsed.slug.trim();
-    if (!slugValue) {
-      showCreateErrorToast('Missing slug', 'A unique slug is required.');
-      return;
-    }
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugValue)) {
-      showCreateErrorToast(
-        'Invalid slug',
-        `Slug must be lowercase and hyphenated — fix "slug: ${slugValue}" in the document.`,
-      );
-      return;
-    }
-    try {
-      await commitReferenceNote({
-        kind: 'equipment',
-        slug: slugValue,
-        rawContent: activeCreateDoc,
-        title: parsed.label.trim() || fileToDisplayName(slugValue),
-        expectedSourceRevision: 0,
-      });
-      await refresh();
-      dismissCreateErrorToast();
-      clearCreateDraft('equipment', slug);
-      clearCreateDraft('equipment', slugValue);
-      void navigate(equipmentPath(slugValue), { replace: true });
-    } catch (err) {
-      // Draft state is untouched — the document stays editable in the editor.
-      showCreateErrorToast(
-        'Save failed',
-        err instanceof Error ? err.message : 'Failed to save equipment.',
-      );
-    }
-  }, [slug, refresh, navigate, dismissCreateErrorToast, showCreateErrorToast]);
+  const parseEquipmentCreateDoc = useCallback((raw: string) => {
+    const { equipment: parsed, errors } = documentToEquipment(raw);
+    return { slug: parsed.slug, label: parsed.label, errors };
+  }, []);
+  const {
+    createDocument,
+    createEditorViewRef,
+    isCreateDirty,
+    handleCreateDocumentChange,
+    handleCreateSubmit,
+    handleCreateCancel,
+  } = usePropertyCreateDraft({
+    kind: 'equipment',
+    isCreateMode,
+    slug,
+    buildBlankDocument: buildBlankCreateDoc,
+    buildDocumentFromTitle: buildEquipmentFromTitle,
+    parseDocument: parseEquipmentCreateDoc,
+    detailPath: equipmentPath,
+    cancelPath: ROUTE_PATTERNS.equipment,
+    refresh,
+    navigate,
+  });
 
   // ── L3 nav from document content (display-only links — equipment bodies
   // are reference material, not runnable workouts) ──────────────────────────
@@ -613,11 +547,7 @@ export function EquipmentDetailPage() {
         )}
         <Button
           variant="outline"
-          onClick={() => {
-            dismissCreateErrorToast();
-            clearCreateDraft('equipment', slug);
-            void navigate(ROUTE_PATTERNS.equipment);
-          }}
+          onClick={handleCreateCancel}
         >
           Cancel
         </Button>
@@ -737,42 +667,11 @@ export function EquipmentDetailPage() {
                 scopedNotebookId={scopedNotebookId}
                 rulePrecedence={scopedLayers.rulePrecedence}
                 busy={scopedLayers.saving}
-                onSelectScope={(scope) => {
-                  if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
-                    void navigate(`${equipmentPath(equipment.slug)}?notebook=${encodeURIComponent(scope)}`);
-                  } else if (scopedNotebookId) {
-                    scopedLayers.selectScope(scope);
-                    void navigate(equipmentPath(equipment.slug));
-                  } else {
-                    scopedLayers.selectScope(scope);
-                  }
-                }}
-                onOverrideGlobally={() => {
-                  void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activeDocument, equipment.label).then(() => {
-                    toast({
-                      title: 'Global Override created',
-                      description: `"${equipment.label}" now uses your personal rules across all notebooks.`,
-                    });
-                    if (scopedNotebookId) {
-                      void navigate(equipmentPath(equipment.slug));
-                    }
-                  });
-                }}
+                onSelectScope={layerActions.onSelectScope}
+                onOverrideGlobally={layerActions.onOverrideGlobally}
                 onOpenOverrideSheet={() => setOverrideSheetOpen(true)}
                 onToggleRulePrecedence={(nextMode) => void scopedLayers.toggleRulePrecedence(nextMode)}
-                onRevertOverride={(scope) => {
-                  if (scope === GLOBAL_OVERRIDE_SCOPE && (hasDefaultLayer || scopedLayers.layers.length <= 1)) {
-                    setDeleteError(null);
-                    setConfirmDeleteOpen(true);
-                  } else {
-                    void scopedLayers.removeOverride(scope).then(() => {
-                      toast({ title: 'Override removed', description: `Reverted "${equipment.label}".` });
-                      if (scopedNotebookId === scope) {
-                        void navigate(equipmentPath(equipment.slug), { replace: true });
-                      }
-                    });
-                  }
-                }}
+                onRevertOverride={layerActions.onRevertOverride}
               />
             </div>
             <NoteEditor
@@ -891,24 +790,8 @@ export function EquipmentDetailPage() {
         rawContent={activeDocument}
         storageOverride={storageService.storage}
         onInspectScope={(scope) => scopedLayers.selectScope(scope)}
-        onSaved={(targetNotebookId) => {
-          void refresh();
-          void scopedLayers.reload();
-          if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
-            if (scopedNotebookId) {
-              void navigate(equipmentPath(equipment.slug));
-            }
-          } else {
-            void navigate(`${equipmentPath(equipment.slug)}?notebook=${encodeURIComponent(targetNotebookId)}`);
-          }
-        }}
-        onRemoved={(targetNotebookId) => {
-          void refresh();
-          void scopedLayers.reload();
-          if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
-            void navigate(equipmentPath(equipment.slug), { replace: true });
-          }
-        }}
+        onSaved={layerActions.onSheetSaved}
+        onRemoved={layerActions.onSheetRemoved}
       />
       <AlertDialog
         open={confirmDeleteOpen}

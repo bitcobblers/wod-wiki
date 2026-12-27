@@ -335,7 +335,7 @@ export function SidebarLayout({
             Page-pinned actions + Cast + Search + Page options (⋮), while the
             5-slot MobileBottomNav owns primary thumb-zone navigation. */}
         <div className={cn('flex flex-1 flex-col min-w-0 2xl:max-w-none', isFullWidthRoute || inspectorActive ? 'xl:max-w-none' : 'xl:max-w-[984px]')}>
-          <header data-page-sticky-boundary="true" className="lg:hidden sticky top-0 z-20 flex h-16 min-h-16 items-center gap-1 border-b border-border/60 bg-card/95 px-2 backdrop-blur-md sm:px-4">
+          <header data-page-sticky-boundary="true" className="lg:hidden sticky top-0 z-20 flex h-16 min-h-16 items-center gap-0.5 border-b border-border/60 bg-card/95 px-1.5 backdrop-blur-md sm:gap-1 sm:px-4">
             <div className="shrink-0">
               <NavbarItem onClick={() => setShowSidebar(true)} aria-label="Open navigation" title="Open navigation" data-testid={TEST_IDS.MOBILE_NAV_OPEN}>
                 <OpenMenuIcon />

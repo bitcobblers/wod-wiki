@@ -7,22 +7,50 @@
   block
 }
 
-@top Program { (Property | Block | newline)* }
+@top Program { (Property newline | Block | newline)* Property? }
 
 /**
- * Property — a `key: value` line.
+ * Property — a whole-line `key: value` metadata line.
  *
- * A value is normally a single string, number or identifier. A **tag
- * reference** (`#{tag-slug}`) is also a value, and several of them can be
- * stacked on one line so a line can point at more than one tag:
- * `sound: #{sound-classic} #{sound-loud}`.
+ * A value is a single string, number, identifier, or one or more tag
+ * references (`#tag-slug`) terminating at end-of-line (or EOF).
+ * Lines with a `Label:` prefix followed by workout fragments (e.g.
+ * `Timer: 1:00`, `Round: 200m Run`) are parsed as labeled `Block`s instead.
  */
 Property {
-  (Identifier colon (String | Number | Identifier)) !property |
-  (Identifier colon TagRef+) !property
+  (Identifier colon ~propOrLabel (String | Number | Identifier | TagRef+)) !property
 }
 
-Block { ((Lap !lap)? (Fragment !fragment)+ newline) !block }
+Block {
+  ((Lap !lap)? (Fragment !fragment)+ newline) !block |
+  (BlockLabel blockAfterLabel newline) !block
+}
+
+BlockLabel { Identifier colon ~propOrLabel }
+
+/**
+ * Disjoint from `Property` values so a single `key: value` line always parses
+ * as `Property`, while a labeled workout line (`Timer: 1:00`, `Round: 200m Run`)
+ * parses cleanly as a `Block` with flat `Fragment` children and no error nodes.
+ */
+blockAfterLabel {
+  FragmentSingle (Fragment !fragment)+ |
+  FragmentNonProp (Fragment !fragment)*
+}
+
+FragmentSingle { Quantity | Effort }
+
+FragmentNonProp {
+  Duration |
+  Rounds |
+  RoundScheme |
+  Action |
+  Text |
+  Heading |
+  Slash |
+  Pipe |
+  MetricObject
+}
 
 Lap { minus !lap | plus !lap }
 

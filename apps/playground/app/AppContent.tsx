@@ -524,7 +524,7 @@ export function AppContent({
           />
           {/* Cast, sync status, and page-pinned actions (Edit toggle, Create CTA)
               stay in the mobile header alongside Search & Page options (⋮). */}
-          <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-0.5">
+          <div className="flex shrink-0 items-center gap-0 sm:gap-0.5">
             <SyncActivityIndicators />
             <NavbarActions />
             <CastButtonRpc />

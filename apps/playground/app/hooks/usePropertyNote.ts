@@ -7,7 +7,8 @@
  * bundled records, atomic `commitReferenceNote` writes, and registry refresh.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import type { EditorView } from '@codemirror/view';
 import {
   extractFrontmatterBlock,
   patchFrontmatterProperty,
@@ -31,6 +32,7 @@ import {
   type PropertyLayerEntry,
 } from '@bitcobblers/wod-wiki-engine';
 import type { IStorage } from '@bitcobblers/wod-wiki-storage';
+import { fileToDisplayName } from '@/repositories/groupings';
 import { commitReferenceNote, deleteReferenceNote, type ReferenceKind } from '@/repositories/referenceNotes';
 import { storageService } from '@/services/storage';
 import { refreshTagIndex } from '@/services/tags/tagCatalogue';
@@ -925,5 +927,348 @@ export function usePropertyNote(
     sourceRevision,
     isLoading,
     save,
+  };
+}
+
+// ── Shared Create-Draft & Layer-Action Controllers ───────────────────────────
+
+const FRONTMATTER_OPEN_RE = /^\uFEFF?\s*---[ \t]*(?:\r?\n|$)/;
+const UNDELIMITED_YAML_KEY_RE = /^(?:id|slug|label|aliases|discipline|category|baseAttributes|registrySource|sourceId|metrics\.[a-z0-9_]+)\s*:/i;
+const VALID_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export interface PropertyCreateTitleSeed {
+  slug: string;
+  label: string;
+  body: string;
+}
+
+/**
+ * Normalize a create-mode draft before YAML parsing (WW-323).
+ *
+ * - Documents that already start with `---` frontmatter delimiters, or look like
+ *   undelimited YAML frontmatter (`slug: ...`, `id: ...`, `label: ...`), are
+ *   returned verbatim so explicit YAML validation stays authoritative.
+ * - Plain-text or title-only drafts (no `---` delimiters) synthesize canonical
+ *   YAML frontmatter from the first non-empty line so single-attempt creation
+ *   succeeds without forcing manual frontmatter authoring.
+ */
+export function preparePropertyCreateDocument(
+  rawContent: string,
+  buildDocumentFromTitle: (seed: PropertyCreateTitleSeed) => string,
+): string {
+  if (FRONTMATTER_OPEN_RE.test(rawContent)) return rawContent;
+  const cleaned = rawContent.replace(/^\uFEFF/, '');
+  const lines = cleaned.split(/\r?\n/);
+  const firstNonEmptyIdx = lines.findIndex((line) => line.trim().length > 0);
+  if (firstNonEmptyIdx === -1) return rawContent;
+
+  const firstLine = lines[firstNonEmptyIdx]!.trim();
+  if (UNDELIMITED_YAML_KEY_RE.test(firstLine)) return rawContent;
+
+  const rawTitle = firstLine.replace(/^#+\s*/, '').trim();
+  const derivedSlug = rawTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!derivedSlug) return rawContent;
+
+  const body = lines.slice(firstNonEmptyIdx + 1).join('\n').replace(/^\n+/, '').trimEnd();
+  return buildDocumentFromTitle({
+    slug: derivedSlug,
+    label: rawTitle,
+    body,
+  });
+}
+
+export interface UsePropertyCreateDraftInput {
+  kind: 'effort' | 'equipment';
+  isCreateMode: boolean;
+  slug: string | undefined;
+  buildBlankDocument: (targetSlug: string | undefined) => string;
+  buildDocumentFromTitle: (seed: PropertyCreateTitleSeed) => string;
+  parseDocument: (raw: string) => { slug: string; label: string; errors: string[] };
+  detailPath: (slug: string) => string;
+  cancelPath: string;
+  refresh: () => Promise<void>;
+  navigate: (to: string, options?: { replace?: boolean }) => void | Promise<void>;
+}
+
+export interface UsePropertyCreateDraftResult {
+  createDocument: string;
+  createEditorViewRef: MutableRefObject<EditorView | null>;
+  isCreateDirty: boolean;
+  handleCreateDocumentChange: (next: string) => void;
+  handleCreateSubmit: () => Promise<void>;
+  handleCreateCancel: () => void;
+}
+
+export function usePropertyCreateDraft({
+  kind,
+  isCreateMode,
+  slug,
+  buildBlankDocument,
+  buildDocumentFromTitle,
+  parseDocument,
+  detailPath,
+  cancelPath,
+  refresh,
+  navigate,
+}: UsePropertyCreateDraftInput): UsePropertyCreateDraftResult {
+  const initialCreateDocRef = useRef(buildBlankDocument(slug));
+  const [createDocument, setCreateDocument] = useState(
+    () => readCreateDraft(kind, slug) ?? initialCreateDocRef.current,
+  );
+  const createDocumentRef = useRef(createDocument);
+  const createEditorViewRef = useRef<EditorView | null>(null);
+  const createErrorToastRef = useRef<(() => void) | null>(null);
+
+  const dismissCreateErrorToast = useCallback(() => {
+    createErrorToastRef.current?.();
+    createErrorToastRef.current = null;
+  }, []);
+
+  const showCreateErrorToast = useCallback(
+    (title: string, description: string) => {
+      dismissCreateErrorToast();
+      createErrorToastRef.current = toast({
+        title,
+        description,
+        variant: 'destructive',
+      }).dismiss;
+    },
+    [dismissCreateErrorToast],
+  );
+
+  useEffect(() => () => dismissCreateErrorToast(), [dismissCreateErrorToast]);
+
+  const createSeedSlugRef = useRef<string | null>(isCreateMode ? (slug ?? 'new') : null);
+  useEffect(() => {
+    if (!isCreateMode) {
+      createEditorViewRef.current = null;
+      createSeedSlugRef.current = null;
+      dismissCreateErrorToast();
+      return;
+    }
+    const nextSeedSlug = slug ?? 'new';
+    if (createSeedSlugRef.current !== nextSeedSlug) {
+      dismissCreateErrorToast();
+      createSeedSlugRef.current = nextSeedSlug;
+      const fresh = buildBlankDocument(slug);
+      initialCreateDocRef.current = fresh;
+      const restored = readCreateDraft(kind, slug) ?? fresh;
+      createDocumentRef.current = restored;
+      setCreateDocument(restored);
+    }
+  }, [isCreateMode, kind, slug, buildBlankDocument, dismissCreateErrorToast]);
+
+  const isCreateDirty = isCreateMode && createDocument !== initialCreateDocRef.current;
+  useEffect(() => {
+    if (!isCreateDirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isCreateDirty]);
+
+  const handleCreateDocumentChange = useCallback(
+    (next: string) => {
+      createDocumentRef.current = next;
+      setCreateDocument(next);
+      writeCreateDraft(kind, slug, next);
+    },
+    [kind, slug],
+  );
+
+  const handleCreateSubmit = useCallback(async () => {
+    dismissCreateErrorToast();
+    const rawDraft = createEditorViewRef.current?.state.doc.toString() ?? createDocumentRef.current;
+    const activeCreateDoc = preparePropertyCreateDocument(rawDraft, buildDocumentFromTitle);
+    const { slug: parsedSlug, label: parsedLabel, errors } = parseDocument(activeCreateDoc);
+    if (errors.length > 0) {
+      showCreateErrorToast('Invalid YAML', errors.join('\n'));
+      return;
+    }
+
+    const slugValue = parsedSlug.trim();
+    if (!slugValue) {
+      showCreateErrorToast('Missing slug', 'A unique slug is required.');
+      return;
+    }
+    if (!VALID_SLUG_RE.test(slugValue)) {
+      showCreateErrorToast(
+        'Invalid slug',
+        `Slug must be lowercase and hyphenated — fix "slug: ${slugValue}" in the document.`,
+      );
+      return;
+    }
+
+    try {
+      await commitReferenceNote({
+        kind,
+        slug: slugValue,
+        rawContent: activeCreateDoc,
+        title: parsedLabel.trim() || fileToDisplayName(slugValue),
+        expectedSourceRevision: 0,
+      });
+      await refresh();
+      dismissCreateErrorToast();
+      clearCreateDraft(kind, slug);
+      clearCreateDraft(kind, slugValue);
+      void navigate(detailPath(slugValue), { replace: true });
+    } catch (err) {
+      showCreateErrorToast(
+        'Save failed',
+        err instanceof Error ? err.message : `Failed to save ${kind}.`,
+      );
+    }
+  }, [
+    buildDocumentFromTitle,
+    detailPath,
+    dismissCreateErrorToast,
+    kind,
+    navigate,
+    parseDocument,
+    refresh,
+    showCreateErrorToast,
+    slug,
+  ]);
+
+  const handleCreateCancel = useCallback(() => {
+    dismissCreateErrorToast();
+    clearCreateDraft(kind, slug);
+    void navigate(cancelPath);
+  }, [cancelPath, dismissCreateErrorToast, kind, navigate, slug]);
+
+  return {
+    createDocument,
+    createEditorViewRef,
+    isCreateDirty,
+    handleCreateDocumentChange,
+    handleCreateSubmit,
+    handleCreateCancel,
+  };
+}
+
+export interface UsePropertyLayerActionsInput {
+  scopedLayers: UseScopedPropertyLayersResult;
+  scopedNotebookId: string | undefined;
+  entitySourceId: string | undefined;
+  entityLabel: string;
+  basePath: string;
+  activeDocument: string;
+  onRefresh: () => void | Promise<void>;
+  onRequestConfirmGlobalRevert: () => void;
+  navigate: (to: string, options?: { replace?: boolean }) => void | Promise<void>;
+}
+
+export interface UsePropertyLayerActionsResult {
+  hasInheritedLayer: boolean;
+  isRevertingGlobalOverride: boolean;
+  onSelectScope: (scope: string) => void;
+  onOverrideGlobally: () => void;
+  onRevertOverride: (scope: string) => void;
+  onSheetSaved: (targetNotebookId: string) => void;
+  onSheetRemoved: (targetNotebookId: string) => void;
+}
+
+/**
+ * Shared layer-strip and override-sheet controller for Property Note detail pages
+ * (Effort, Equipment, Tag), replacing copy-pasted scope/revert/navigation branching.
+ */
+export function usePropertyLayerActions({
+  scopedLayers,
+  scopedNotebookId,
+  entitySourceId,
+  entityLabel,
+  basePath,
+  activeDocument,
+  onRefresh,
+  onRequestConfirmGlobalRevert,
+  navigate,
+}: UsePropertyLayerActionsInput): UsePropertyLayerActionsResult {
+  const hasInheritedLayer = scopedLayers.layers.some((layer) => layer.readOnly);
+  const isRevertingGlobalOverride = Boolean(
+    !scopedNotebookId &&
+      hasInheritedLayer &&
+      (scopedLayers.inspectedScope === GLOBAL_OVERRIDE_SCOPE || entitySourceId === GLOBAL_OVERRIDE_SCOPE),
+  );
+
+  const onSelectScope = useCallback(
+    (scope: string) => {
+      if (scope !== 'notebook/defaults' && scope !== GLOBAL_OVERRIDE_SCOPE && !scope.startsWith('feed:')) {
+        void navigate(`${basePath}?notebook=${encodeURIComponent(scope)}`);
+      } else if (scopedNotebookId) {
+        scopedLayers.selectScope(scope);
+        void navigate(basePath);
+      } else {
+        scopedLayers.selectScope(scope);
+      }
+    },
+    [basePath, navigate, scopedLayers, scopedNotebookId],
+  );
+
+  const onOverrideGlobally = useCallback(() => {
+    void scopedLayers.saveOverride(GLOBAL_OVERRIDE_SCOPE, activeDocument, entityLabel).then(() => {
+      toast({
+        title: 'Global Override created',
+        description: `"${entityLabel}" now uses your personal rules across all notebooks.`,
+      });
+      if (scopedNotebookId) {
+        void navigate(basePath);
+      }
+    });
+  }, [activeDocument, basePath, entityLabel, navigate, scopedLayers, scopedNotebookId]);
+
+  const onRevertOverride = useCallback(
+    (scope: string) => {
+      if (scope === GLOBAL_OVERRIDE_SCOPE && hasInheritedLayer) {
+        onRequestConfirmGlobalRevert();
+        return;
+      }
+      void scopedLayers.removeOverride(scope).then(() => {
+        toast({ title: 'Override removed', description: `Reverted "${entityLabel}".` });
+        if (scopedNotebookId === scope) {
+          void navigate(basePath, { replace: true });
+        }
+      });
+    },
+    [basePath, entityLabel, hasInheritedLayer, navigate, onRequestConfirmGlobalRevert, scopedLayers, scopedNotebookId],
+  );
+
+  const onSheetSaved = useCallback(
+    (targetNotebookId: string) => {
+      void onRefresh();
+      void scopedLayers.reload();
+      if (targetNotebookId === GLOBAL_OVERRIDE_SCOPE) {
+        if (scopedNotebookId) {
+          void navigate(basePath);
+        }
+      } else {
+        void navigate(`${basePath}?notebook=${encodeURIComponent(targetNotebookId)}`);
+      }
+    },
+    [basePath, navigate, onRefresh, scopedLayers, scopedNotebookId],
+  );
+
+  const onSheetRemoved = useCallback(
+    (targetNotebookId: string) => {
+      void onRefresh();
+      void scopedLayers.reload();
+      if (scopedNotebookId && scopedNotebookId === targetNotebookId) {
+        void navigate(basePath, { replace: true });
+      }
+    },
+    [basePath, navigate, onRefresh, scopedLayers, scopedNotebookId],
+  );
+
+  return {
+    hasInheritedLayer,
+    isRevertingGlobalOverride,
+    onSelectScope,
+    onOverrideGlobally,
+    onRevertOverride,
+    onSheetSaved,
+    onSheetRemoved,
   };
 }
