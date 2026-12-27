@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import type { EditorView } from '@codemirror/view';
 import {
   extractFrontmatterBlock,
+  parseFrontmatterBody,
   patchFrontmatterProperty,
   toNotebookId,
   type OverridePropertyKind,
@@ -942,22 +943,60 @@ export interface PropertyCreateTitleSeed {
   body: string;
 }
 
+function toPropertySlug(rawTitle: string): string {
+  return rawTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function extractFirstHeadingOrLine(text: string): string {
+  const firstLine = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  return firstLine ? firstLine.replace(/^#+\s*/, '').trim() : '';
+}
+
 /**
- * Normalize a create-mode draft before YAML parsing (WW-323).
+ * Normalize a create-mode draft before YAML parsing (WW-323, WW-336).
  *
- * - Documents that already start with `---` frontmatter delimiters, or look like
- *   undelimited YAML frontmatter (`slug: ...`, `id: ...`, `label: ...`), are
- *   returned verbatim so explicit YAML validation stays authoritative.
- * - Plain-text or title-only drafts (no `---` delimiters) synthesize canonical
- *   YAML frontmatter from the first non-empty line so single-attempt creation
- *   succeeds without forcing manual frontmatter authoring.
+ * - Explicit canonical property frontmatter (starts with `---` and declares
+ *   `slug` or `label`), unclosed `---` blocks, and undelimited YAML key lines
+ *   (`slug: ...`, `id: ...`, `label: ...`) are returned verbatim so explicit
+ *   schema validation stays authoritative.
+ * - Informal/partial YAML frontmatter (e.g. `title:` without canonical
+ *   `slug`/`label`) and plain-text / title-only drafts synthesize canonical
+ *   frontmatter in a single pass so creation succeeds on the first attempt.
  */
 export function preparePropertyCreateDocument(
   rawContent: string,
   buildDocumentFromTitle: (seed: PropertyCreateTitleSeed) => string,
 ): string {
-  if (FRONTMATTER_OPEN_RE.test(rawContent)) return rawContent;
   const cleaned = rawContent.replace(/^\uFEFF/, '');
+
+  if (FRONTMATTER_OPEN_RE.test(cleaned)) {
+    const block = extractFrontmatterBlock(cleaned);
+    if (!block) return rawContent;
+    const meta = parseFrontmatterBody(block.yaml);
+    const hasExplicitSlug = typeof meta['slug'] === 'string' && meta['slug'].trim().length > 0;
+    const hasExplicitLabel = typeof meta['label'] === 'string' && meta['label'].trim().length > 0;
+    if (hasExplicitSlug || hasExplicitLabel) return rawContent;
+
+    const rawTitle =
+      (typeof meta['title'] === 'string' && meta['title'].trim()) ||
+      (typeof meta['name'] === 'string' && meta['name'].trim()) ||
+      extractFirstHeadingOrLine(block.body);
+    const derivedSlug = rawTitle ? toPropertySlug(rawTitle) : '';
+    if (!rawTitle || !derivedSlug) return rawContent;
+
+    return buildDocumentFromTitle({
+      slug: derivedSlug,
+      label: rawTitle,
+      body: block.body.replace(/^[\r\n]+/, '').trimEnd(),
+    });
+  }
+
   const lines = cleaned.split(/\r?\n/);
   const firstNonEmptyIdx = lines.findIndex((line) => line.trim().length > 0);
   if (firstNonEmptyIdx === -1) return rawContent;
@@ -966,10 +1005,7 @@ export function preparePropertyCreateDocument(
   if (UNDELIMITED_YAML_KEY_RE.test(firstLine)) return rawContent;
 
   const rawTitle = firstLine.replace(/^#+\s*/, '').trim();
-  const derivedSlug = rawTitle
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const derivedSlug = toPropertySlug(rawTitle);
   if (!derivedSlug) return rawContent;
 
   const body = lines.slice(firstNonEmptyIdx + 1).join('\n').replace(/^\n+/, '').trimEnd();

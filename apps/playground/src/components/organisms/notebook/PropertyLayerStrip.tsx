@@ -25,6 +25,29 @@ export interface PropertyLayerStripProps {
   onRevertOverride?: (scope: string) => void;
 }
 
+export function describePropertyLayerSummary(
+  layers: readonly PropertyLayerEntry[],
+  rulePrecedence: CanonicalPropertyInheritanceMode,
+): string {
+  if (layers.length === 0) {
+    return 'Using WOD Wiki default';
+  }
+  if (layers.length === 1) {
+    const sole = layers[0]!;
+    if (sole.tier === 'default' || sole.scope === 'notebook/defaults') {
+      return 'Using WOD Wiki default';
+    }
+    if (sole.tier === 'global' || sole.scope === GLOBAL_OVERRIDE_SCOPE) {
+      return 'Custom global definition';
+    }
+    if (sole.tier === 'feed-notebook' || sole.scope.startsWith('feed:')) {
+      return 'Using feed definition';
+    }
+    return 'Using notebook definition';
+  }
+  return `${layers.length} layers · ${rulePrecedence === 'notebook-first' ? 'Notebook wins' : 'Global wins'}`;
+}
+
 function formatScopeLabel(layer: PropertyLayerEntry): string {
   if (layer.tier === 'default' || layer.scope === 'notebook/defaults') {
     return 'Default';
@@ -73,9 +96,7 @@ export function PropertyLayerStrip({
           <Layers className="size-4 text-primary shrink-0" aria-hidden="true" />
           <span>Rule Layers</span>
           <span className="text-muted-foreground font-normal">
-            {layers.length <= 1
-              ? 'Using WOD Wiki default'
-              : `${layers.length} layers · ${rulePrecedence === 'notebook-first' ? 'Notebook wins' : 'Global wins'}`}
+            {describePropertyLayerSummary(layers, rulePrecedence)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
