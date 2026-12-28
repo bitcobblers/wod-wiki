@@ -172,7 +172,7 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
           {feed.installed && updated ? ` · ${updated}` : ''}
         </div>
 
-        {feed.installed || !onImport || !feed.feedId ? (
+        {feed.installed || (feed.notebooks.length > 0 && feed.notebooks.every((nb) => nb.subscribed)) || !onImport || !feed.feedId ? (
           <Link
             to={open}
             data-testid={`${testId}-cta`}
@@ -191,7 +191,7 @@ export function FeedCard({ feed, testId = 'feed-card', className, onImport, impo
             className="inline-flex min-h-11 lg:min-h-8 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-55 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {importing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <CloudDownload className="size-3.5" aria-hidden="true" />}
-            <span>{importing ? 'Importing' : 'Subscribe'}</span>
+            <span>{importing ? 'Importing' : feed.subscribed ? 'Sync' : 'Subscribe'}</span>
           </button>
         )}
       </div>

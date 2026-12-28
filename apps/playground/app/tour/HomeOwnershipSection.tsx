@@ -15,6 +15,8 @@ import { TEST_IDS } from '@/lib/testIds'
 import { cn } from '@/lib/utils'
 import { HOME_EVENTS, telemetry } from '@/services/telemetry'
 import { readDataSettings, storageBackend, storageService } from '@/services/storage'
+import { subscribeStorageUpdate } from '@/services/storage/storageUpdate'
+import { subscribeFeedUpdates } from '@/services/feed/feedSync'
 import { TaglineHeader } from './TaglineHeader'
 import {
   buildOwnershipTiersModel,
@@ -169,20 +171,27 @@ export function HomeOwnershipSection({
 
   useEffect(() => {
     let cancelled = false
-    const loadCount = countNotesDep
-      ? countNotesDep()
-      : getAllNotesDep
-        ? getAllNotesDep().then((notes) => notes.length)
-        : defaultCountNotes()
-    loadCount
-      .then((count) => {
-        if (!cancelled) setNoteCount(count)
-      })
-      .catch(() => {
-        if (!cancelled) setNoteCount(null)
-      })
+    const refreshCount = () => {
+      const loadCount = countNotesDep
+        ? countNotesDep()
+        : getAllNotesDep
+          ? getAllNotesDep().then((notes) => notes.length)
+          : defaultCountNotes()
+      loadCount
+        .then((count) => {
+          if (!cancelled) setNoteCount(count)
+        })
+        .catch(() => {
+          if (!cancelled) setNoteCount(null)
+        })
+    }
+    refreshCount()
+    const unsubFeed = subscribeFeedUpdates(refreshCount)
+    const unsubStorage = subscribeStorageUpdate(refreshCount)
     return () => {
       cancelled = true
+      unsubFeed()
+      unsubStorage()
     }
   }, [countNotesDep, getAllNotesDep])
 

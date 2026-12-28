@@ -1094,6 +1094,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                       {href ? (
                         <Link
                           to={href}
+                          aria-label={notebook.label}
                           className="no-underline flex min-w-0 flex-1 items-center gap-3 hover:opacity-80 transition-opacity"
                         >
                           <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -1116,6 +1117,7 @@ export function FeedDetailPage({ feedSlug, deps }: FeedDetailPageProps) {
                       ) : (
                         <button
                           type="button"
+                          aria-label={notebook.label}
                           onClick={() => canPreview && toggleNotebookPreview(notebook)}
                           disabled={!canPreview}
                           className="flex min-w-0 flex-1 items-center gap-3 text-left hover:opacity-80 transition-opacity disabled:cursor-default"
