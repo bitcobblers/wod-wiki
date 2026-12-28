@@ -21,6 +21,7 @@ import { journalNotes } from '../services/journalNotes'
 import { ROUTE_PATTERNS } from '../lib/routes'
 import { listNotebooks, listFeedSources } from '@/services/feed/feedSources'
 import {
+  getSubscribedNotebooks,
   isNotebookSubscribed,
   setNotebookSubscribed,
   setFeedSubscribed,
@@ -163,7 +164,10 @@ export const TourJumpSection = memo(function TourJumpSection({
         onProgress: (e) => setStatus({ text: feedProgressLabel(e), tone: 'muted' }),
       })
       if (outcome === 'imported' || outcome === 'current') {
-        const persisted = deps.setFeedSubscribed(feedId, true)
+        // WW-345: Preserve explicit per-notebook opt-outs if the user already
+        // customized which notebooks in this feed are subscribed.
+        const hasCustomSubset = getSubscribedNotebooks(feedId) !== null
+        const persisted = hasCustomSubset ? true : deps.setFeedSubscribed(feedId, true)
         setStatus({
           text: !persisted
             ? 'Subscribed for this session only — browser storage is unavailable.'

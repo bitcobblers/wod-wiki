@@ -1303,6 +1303,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
         seenKeys.add(key);
         const chunkMeta = cp?.chunks?.[nbSummary.notebookId];
         const indexedMeta = indexes.get(feedIndexMetaKey(src.id, nbSummary.notebookId));
+        const staticNb = notebooksOfFeed(src.id).find((n) => n.chunkId === nbSummary.notebookId);
         out.push({
           id: `${src.id}:${nbSummary.notebookId}`,
           feedId: src.id,
@@ -1311,7 +1312,9 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
           chunkId: nbSummary.notebookId,
           slug,
           label: nbSummary.label,
-          description: manifest.description ?? src.description,
+          ...(nbSummary.description || staticNb?.description
+            ? { description: nbSummary.description ?? staticNb?.description }
+            : {}),
           category: nbSummary.category,
           count: nbSummary.count,
           version: nbSummary.version,
@@ -1347,6 +1350,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
         seenKeys.add(key);
         const chunkMeta = cp?.chunks?.[chunk.id];
         const indexedMeta = indexes.get(feedIndexMetaKey(src.id, chunk.id));
+        const staticNb = notebooksOfFeed(src.id).find((n) => n.chunkId === chunk.id);
         out.push({
           id: `${src.id}:${chunk.id}`,
           feedId: src.id,
@@ -1355,7 +1359,7 @@ async function listCatalogNotebooks(): Promise<FeedNotebookCatalogRow[]> {
           chunkId: chunk.id,
           slug,
           label: slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-          description: manifest.description ?? src.description,
+          ...(staticNb?.description ? { description: staticNb.description } : {}),
           count: chunk.count,
           version: manifest.version,
           sha256: chunk.sha256,
