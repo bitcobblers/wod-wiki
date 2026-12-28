@@ -59,26 +59,26 @@ const AGG = 'sum:totalVolume{discipline:strength} by {week}'
 
 describe('useExplorerQueryState', () => {
   it('falls back to explorer defaults when no params are present', () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     expect(draft()).toBe(DEFAULT_EXPLORER_QUERY)
     expect(submitted()).toBe('')
     expect(weeks()).toBe('all')
   })
 
   it('hydrates the draft and the submitted snapshot from the q parameter on mount', () => {
-    renderAt([`/analytics/explorer?q=${encodeURIComponent(AGG)}`])
+    renderAt([`/dashboards?q=${encodeURIComponent(AGG)}`])
     expect(draft()).toBe(AGG)
     expect(submitted()).toBe(AGG)
   })
 
   it('serializes draft edits into the q parameter', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     act(() => captured.setDraft('sum:tis{}'))
     await waitFor(() => expect(qParam()).toBe('sum:tis{}'))
   })
 
   it('replaces the URL within an editing spell — one scratch entry, no per-keystroke history', async () => {
-    renderAt(['/elsewhere', '/analytics/explorer'], 1)
+    renderAt(['/elsewhere', '/dashboards'], 1)
 
     act(() => captured.setDraft('sum:tis{}'))
     await waitFor(() => expect(qParam()).toBe('sum:tis{}'))
@@ -95,7 +95,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('keeps submitted untouched while editing; submit() snaps the current draft as the checkpoint', async () => {
-    renderAt(['/elsewhere', '/analytics/explorer'], 1)
+    renderAt(['/elsewhere', '/dashboards'], 1)
     act(() => captured.setDraft('sum:tis{}'))
     await waitFor(() => expect(qParam()).toBe('sum:tis{}'))
     // Editing the draft must not run anything.
@@ -112,7 +112,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('refuses invalid queries: submit() neither runs nor rewrites the URL', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     const searchBefore = search()
 
     act(() => captured.submit('sum:'))
@@ -121,7 +121,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('submit(wql) snaps an explicit query (sidebar / examples path)', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     act(() => {
       captured.setDraft('sum:sessionLoad{}')
       captured.submit('sum:sessionLoad{}')
@@ -131,7 +131,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('restores the exact query state on browser back/forward and re-submits it', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
 
     // State A must differ from the seeded default — an edit to the default's
     // own WQL is a no-op and writes no URL.
@@ -163,7 +163,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('an unsubmitted editing spell restores as a draft without re-running the previous checkpoint', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
 
     act(() => {
       captured.setDraft('sum:sessionLoad{}')
@@ -180,7 +180,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('setWeeks writes ?weeks= with history replace, preserving q', async () => {
-    renderAt(['/elsewhere', `/analytics/explorer?q=${encodeURIComponent(AGG)}`], 1)
+    renderAt(['/elsewhere', `/dashboards?q=${encodeURIComponent(AGG)}`], 1)
 
     act(() => captured.setWeeks(8))
     await waitFor(() => expect(weeks()).toBe('8'))
@@ -192,18 +192,18 @@ describe('useExplorerQueryState', () => {
   })
 
   it('parses weeks from the URL and falls back to all for invalid values', () => {
-    renderAt(['/analytics/explorer?weeks=4'])
+    renderAt(['/dashboards?weeks=4'])
     expect(weeks()).toBe('4')
     cleanup()
-    renderAt(['/analytics/explorer?weeks=all'])
+    renderAt(['/dashboards?weeks=all'])
     expect(weeks()).toBe('all')
     cleanup()
-    renderAt(['/analytics/explorer?weeks=7'])
+    renderAt(['/dashboards?weeks=7'])
     expect(weeks()).toBe('all')
   })
 
   it('keeps a no-op edit without pushing a history entry', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     const searchBefore = search()
 
     act(() => captured.setDraft(DEFAULT_EXPLORER_QUERY))
@@ -214,7 +214,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('preserves an unparseable ?q= in draft and invalidUrlQuery while keeping submitted valid, and revertDraft restores cleanly', () => {
-    renderAt([`/analytics/explorer?q=${encodeURIComponent('sum:tis{} )))garbage((((')}`])
+    renderAt([`/dashboards?q=${encodeURIComponent('sum:tis{} )))garbage((((')}`])
     expect(draft()).toBe('sum:tis{} )))garbage((((')
     expect(captured.invalidUrlQuery).toBe('sum:tis{} )))garbage((((')
     expect(submitted()).toBe('')
@@ -226,7 +226,7 @@ describe('useExplorerQueryState', () => {
   })
 
   it('revertDraft restores the last valid submitted query after editing into an invalid draft', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     act(() => {
       captured.setDraft('sum:tis{}')
       captured.submit('sum:tis{}')
@@ -244,19 +244,19 @@ describe('useExplorerQueryState', () => {
   })
 
   it('re-seeds a bare landing when the landing default changes', async () => {
-    renderAt(['/analytics/explorer'])
+    renderAt(['/dashboards'])
     expect(draft()).toBe(DEFAULT_EXPLORER_QUERY)
     cleanup()
 
     // A changed default (the surface's own query settings saved one) applies
     // to a landing with no `?q=` of its own.
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/analytics/explorer']}>
+      <MemoryRouter initialEntries={['/dashboards']}>
         <Probe defaultQuery="sum:totalVolume{}" />
       </MemoryRouter>,
     )
     rerender(
-      <MemoryRouter initialEntries={['/analytics/explorer']}>
+      <MemoryRouter initialEntries={['/dashboards']}>
         <Probe defaultQuery="sum:sessionLoad{}" />
       </MemoryRouter>,
     )
@@ -266,14 +266,14 @@ describe('useExplorerQueryState', () => {
   it('leaves an explicit q alone when the landing default changes', async () => {
     const q = 'sum:tis{}'
     const { rerender } = render(
-      <MemoryRouter initialEntries={[`/analytics/explorer?q=${encodeURIComponent(q)}`]}>
+      <MemoryRouter initialEntries={[`/dashboards?q=${encodeURIComponent(q)}`]}>
         <Probe defaultQuery="sum:totalVolume{}" />
       </MemoryRouter>,
     )
     expect(draft()).toBe(q)
 
     rerender(
-      <MemoryRouter initialEntries={[`/analytics/explorer?q=${encodeURIComponent(q)}`]}>
+      <MemoryRouter initialEntries={[`/dashboards?q=${encodeURIComponent(q)}`]}>
         <Probe defaultQuery="sum:sessionLoad{}" />
       </MemoryRouter>,
     )

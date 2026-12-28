@@ -31,8 +31,8 @@ const meta: Meta = {
   parameters: {
     domainState: 'populatedJournal',
     layout: 'fullscreen',
-    route: '/analytics/explorer',
-    routePath: '/analytics/explorer',
+    route: '/dashboards',
+    routePath: '/dashboards',
   },
 };
 
@@ -58,14 +58,14 @@ export const Workbench: StoryObj<AnalyticsExplorerWorkbenchArgs> = {
     <div className="min-h-screen bg-background p-4">
       <WorkbenchStage
         title="AnalyticsExplorerPage"
-        description="WQL Metric Explorer workbench (/analytics/explorer) with WqlComposer, inline range/unit bar, and live results."
+        description="WQL Metric Explorer workbench (/dashboards) with WqlComposer, inline range/unit bar, and live results."
         maxWidth={frameWidth}
         padding="none"
         footer={
           showStateBar ? (
             <StateBar
               items={[
-                { label: 'route', value: '/analytics/explorer', tone: 'primary' },
+                { label: 'route', value: '/dashboards', tone: 'primary' },
                 { label: 'width', value: frameWidth },
               ]}
             />
@@ -85,8 +85,8 @@ export const Matrix: StoryObj = {
     controls: { disable: true },
     layout: 'padded',
     domainState: 'populatedJournal',
-    route: '/analytics/explorer',
-    routePath: '/analytics/explorer',
+    route: '/dashboards',
+    routePath: '/dashboards',
   },
   render: () => (
     <VariantMatrix
@@ -94,14 +94,14 @@ export const Matrix: StoryObj = {
       description="Metric Explorer command bar and results surface across fluid desktop and 375px phone widths."
       columns={2}
     >
-      <MatrixCell label="Desktop Stage" meta="/analytics/explorer · fluid" align="stretch">
+      <MatrixCell label="Desktop Stage" meta="/dashboards · fluid" align="stretch">
         <div className="max-h-[540px] overflow-auto rounded-md border border-border bg-background">
           <IsolatedNav>
             <AnalyticsExplorerPage />
           </IsolatedNav>
         </div>
       </MatrixCell>
-      <MatrixCell label="Compact Phone" meta="375px · /analytics/explorer" align="stretch">
+      <MatrixCell label="Compact Phone" meta="375px · /dashboards" align="stretch">
         <div className="mx-auto max-h-[540px] w-[375px] max-w-full overflow-auto rounded-md border border-border bg-background">
           <IsolatedNav>
             <AnalyticsExplorerPage />
@@ -118,8 +118,8 @@ export const RendersComposerAndInlineControls: StoryObj = {
     controls: { disable: true },
     domainState: 'populatedJournal',
     layout: 'fullscreen',
-    route: '/analytics/explorer',
-    routePath: '/analytics/explorer',
+    route: '/dashboards',
+    routePath: '/dashboards',
   },
   render: () => <AnalyticsExplorerPage />,
   play: async ({ canvasElement }) => {

@@ -718,6 +718,26 @@ function shouldExcludeEntityCatalog(parsed: ParsedFindQuery): boolean {
  * Excludes `'notebook-readme'` because `isNotebookLanding(n)` matches notes
  * whose stored `type` differs from `'notebook-readme'`.
  */
+/** Normalize text for punctuation-tolerant, case-insensitive substring/token matching (WW-362 / WW-363). */
+function normalizeTextSearch(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function matchesTextSearch(haystack: string, rawQuery: string): boolean {
+  const lowerQuery = rawQuery.toLowerCase().trim();
+  if (!lowerQuery) return true;
+  if (haystack.toLowerCase().includes(lowerQuery)) return true;
+  const normalizedQuery = normalizeTextSearch(rawQuery);
+  if (!normalizedQuery) return false;
+  const normalizedHaystack = normalizeTextSearch(haystack);
+  if (normalizedHaystack.includes(normalizedQuery)) return true;
+  const tokens = normalizedQuery.split(' ');
+  return tokens.length > 1 && tokens.every((token) => normalizedHaystack.includes(token));
+}
+
 function resolvePushdownNoteTypes(filters: TagFilter[]): string[] | null {
   let candidates: Set<string> | null = null;
   for (const filter of filters) {
@@ -777,8 +797,13 @@ function compileContentRead(
       continue;
     }
     if (filter.key === 'text' && literal) {
-      // Wire and JS both match title or the full authored Note body.
-      compiled.push({ field: 'text', value: values.join(' ') });
+      const joined = values.join(' ');
+      if (normalizeTextSearch(joined) === joined.toLowerCase().trim()) {
+        // Wire and JS both match title or the full authored Note body.
+        compiled.push({ field: 'text', value: joined });
+        continue;
+      }
+      residual = true;
       continue;
     }
     if (filter.key === 'note' && literal) {
@@ -3074,9 +3099,9 @@ export class QueryService {
 
     for (const filter of parsed.filters) {
       if (filter.key === 'text') {
-        const search = filter.values.map(v => v.value).join(' ').toLowerCase();
+        const search = filter.values.map(v => v.value).join(' ');
         notes = notes.filter(n => {
-          const hit = n.title.toLowerCase().includes(search) || n.rawContent.toLowerCase().includes(search);
+          const hit = matchesTextSearch(n.title, search) || matchesTextSearch(n.rawContent, search);
           return filter.negate ? !hit : hit;
         });
       }
@@ -3145,9 +3170,9 @@ export class QueryService {
           );
           for (const filter of parsed.filters) {
             if (filter.key === 'text') {
-              const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+              const search = filter.values.map((v) => v.value).join(' ');
               remoteNotes = remoteNotes.filter((n) => {
-                const hit = n.title.toLowerCase().includes(search);
+                const hit = matchesTextSearch(n.title, search);
                 return filter.negate ? !hit : hit;
               });
             } else if (filter.key === 'type' && !filter.negate) {
@@ -3533,8 +3558,8 @@ export class QueryService {
     // Text filter — substring on rawContent
     for (const filter of parsed.filters) {
       if (filter.key === 'text') {
-        const search = filter.values.map(v => v.value).join(' ').toLowerCase();
-        blocks = blocks.filter(b => filter.negate !== b.rawContent.toLowerCase().includes(search));
+        const search = filter.values.map(v => v.value).join(' ');
+        blocks = blocks.filter(b => filter.negate !== matchesTextSearch(b.rawContent, search));
       }
     }
 
@@ -3683,9 +3708,9 @@ export class QueryService {
         case 'intensity': return effort.baseAttributes.intensityTier === value;
         case 'origin': return effort.registrySource === value;
         case 'text':
-          return effort.label.toLowerCase().includes(needle)
-            || effort.slug.includes(needle)
-            || effort.aliases.some(a => a.toLowerCase().includes(needle));
+          return matchesTextSearch(effort.label, value)
+            || matchesTextSearch(effort.slug, value)
+            || effort.aliases.some(a => matchesTextSearch(a, value));
         default: return true;
       }
     };
@@ -4867,12 +4892,12 @@ export class QueryService {
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'text') {
-        const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+        const search = filter.values.map((v) => v.value).join(' ');
         matched = matched.filter((f) => {
           const hit =
-            f.label.toLowerCase().includes(search) ||
-            (f.description ?? '').toLowerCase().includes(search) ||
-            f.url.toLowerCase().includes(search);
+            matchesTextSearch(f.label, search) ||
+            matchesTextSearch(f.description ?? '', search) ||
+            matchesTextSearch(f.url, search);
           return filter.negate ? !hit : hit;
         });
       } else if (isTagLabelKey(filter.key)) {
@@ -4957,12 +4982,12 @@ export class QueryService {
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'text') {
-        const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+        const search = filter.values.map((v) => v.value).join(' ');
         matched = matched.filter((nb) => {
           const hit =
-            nb.label.toLowerCase().includes(search) ||
-            (nb.description ?? '').toLowerCase().includes(search) ||
-            nb.feedLabel.toLowerCase().includes(search);
+            matchesTextSearch(nb.label, search) ||
+            matchesTextSearch(nb.description ?? '', search) ||
+            matchesTextSearch(nb.feedLabel, search);
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'owner') {
@@ -5063,9 +5088,9 @@ export class QueryService {
           const wanted = new Set(filter.values.map((v) => v.value));
           notes = notes.filter((n) => (filter.negate ? !wanted.has(n.id) : wanted.has(n.id)));
         } else if (filter.key === 'text') {
-          const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+          const search = filter.values.map((v) => v.value).join(' ');
           notes = notes.filter((n) => {
-            const hit = n.title.toLowerCase().includes(search) || n.rawContent.toLowerCase().includes(search);
+            const hit = matchesTextSearch(n.title, search) || matchesTextSearch(n.rawContent, search);
             return filter.negate ? !hit : hit;
           });
         }
@@ -5127,9 +5152,9 @@ export class QueryService {
     }
     for (const filter of parsed.filters) {
       if (filter.key === 'text') {
-        const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+        const search = filter.values.map((v) => v.value).join(' ');
         notes = notes.filter((n) => {
-          const hit = n.title.toLowerCase().includes(search) || n.rawContent.toLowerCase().includes(search);
+          const hit = matchesTextSearch(n.title, search) || matchesTextSearch(n.rawContent, search);
           return filter.negate ? !hit : hit;
         });
       }
@@ -5200,8 +5225,8 @@ export class QueryService {
           return filter.negate ? !hit : hit;
         });
       } else if (filter.key === 'text') {
-        const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
-        matched = matched.filter((t) => (filter.negate !== `${t.label ?? ''} ${tagContributionSummary(t)}`.toLowerCase().includes(search)));
+        const search = filter.values.map((v) => v.value).join(' ');
+        matched = matched.filter((t) => (filter.negate !== matchesTextSearch(`${t.label ?? ''} ${tagContributionSummary(t)}`, search)));
       }
     }
     let rows: Note[] = matched.map((t) => ({
@@ -5318,7 +5343,7 @@ export class QueryService {
 
     for (const filter of parsed.filters) {
       if (filter.key === 'text') {
-        const search = filter.values.map((v) => v.value).join(' ').toLowerCase();
+        const search = filter.values.map((v) => v.value).join(' ');
         notes = notes.filter((n) => {
           const meta = metaOf(n);
           const slug = equipmentCanonicalSlug(n, meta);
@@ -5334,7 +5359,7 @@ export class QueryService {
               if (typeof t === 'string' && t.trim()) values.push(t.trim());
             }
           }
-          const hit = values.some((v) => v.toLowerCase().includes(search));
+          const hit = values.some((v) => matchesTextSearch(v, search));
           return filter.negate ? !hit : hit;
         });
       }

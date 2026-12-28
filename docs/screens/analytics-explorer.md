@@ -1,6 +1,6 @@
 # Screen: Analytics Explorer
 
-- **Route:** `/dashboards` (legacy `/dashboard`, `/analytics/explorer`)
+- **Route:** `/dashboards`
 - **Host Component:** `apps/playground/app/views/analytics/AnalyticsExplorerPage.tsx`
 - **Domain Models:** `EventRecord`, `Session`, `FieldCatalogEntry`, `FieldValueRecord`, `FieldSourceRecord`, `CatalogBackfillState`
 

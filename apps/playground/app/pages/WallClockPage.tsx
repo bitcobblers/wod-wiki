@@ -122,19 +122,63 @@ function resolveInitialWallClockRun(runtimeId: string | undefined): InitialWallC
   const direct = pendingRuntimes.get(runtimeId)
   if (direct) return { pending: direct, adoptedRuntime: null }
   const parked = peekParkedRun(runtimeId)
-  if (!parked) return { pending: undefined, adoptedRuntime: null }
-  return {
-    pending: {
-      block: parked.block,
-      noteId: parked.noteId,
-      captured: parked.captured,
-      origin: parked.origin,
-      returnTo: parked.returnTo,
-      scheduleItemId: parked.scheduleItemId,
-      sessionDate: parked.sessionDate,
-    },
-    adoptedRuntime: parked.runtime,
+  if (parked) {
+    return {
+      pending: {
+        block: parked.block,
+        noteId: parked.noteId,
+        captured: parked.captured,
+        origin: parked.origin,
+        returnTo: parked.returnTo,
+        scheduleItemId: parked.scheduleItemId,
+        sessionDate: parked.sessionDate,
+      },
+      adoptedRuntime: parked.runtime,
+    }
   }
+
+  // Cold reload of /run/:runtimeId with a matching LiveRunCheckpoint (WW-348):
+  // Hydrate the paused timer directly in-place with the exact elapsed time and
+  // movement cursor instead of stranding the user on the !pending interstitial.
+  const checkpoint = getLiveRunCheckpoint()
+  if (checkpoint && checkpoint.blockContent && checkpoint.sessionId === runtimeId) {
+    const references = getSharedReferenceIndex()
+    const statements =
+      createParser({
+        ...(references ? { references } : {}),
+      }).read(checkpoint.blockContent, checkpoint.blockSport).statements ?? []
+    const scriptBlock: ScriptBlock = {
+      id: checkpoint.blockId,
+      contentId: checkpoint.blockContentId,
+      dialect: (checkpoint.blockDialect as ScriptBlock['dialect']) ?? 'time',
+      sport: checkpoint.blockSport,
+      startLine: 0,
+      endLine: Math.max(0, checkpoint.blockContent.split(/\r?\n/).length - 1),
+      content: checkpoint.blockContent,
+      statements,
+      state: 'idle',
+      version: checkpoint.blockVersion,
+      createdAt: checkpoint.startedAt || checkpoint.lastCheckpointAt,
+      widgetIds: {},
+    }
+    return {
+      pending: {
+        block: scriptBlock,
+        noteId: checkpoint.noteId ?? '',
+        returnTo: checkpoint.returnTo,
+        resumeElapsedMs: checkpoint.elapsedMs,
+        resumeStartedAt: checkpoint.startedAt,
+        resumeAdvanceCount: checkpoint.advanceCount,
+        resumeStepActualReps: checkpoint.stepActualReps,
+        resumeStepDurationsMs: checkpoint.stepDurationsMs,
+        resumeStatus: 'paused',
+        supersedesSessionId: checkpoint.sessionId,
+      },
+      adoptedRuntime: null,
+    }
+  }
+
+  return { pending: undefined, adoptedRuntime: null }
 }
 
 export function WallClockPage() {
@@ -357,9 +401,11 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   }, [leaveGuardOpen, cueSheetOpen])
 
   // ── Active-Run Navigation Guard (Browser Back / back-swipe + tab close) ──
+  // Guard both running AND paused in-progress runs (WW-349) so leaving or
+  // reloading mid-workout always prompts before abandoning the live clock.
   const isRunningGuardActive =
     Boolean(pending) &&
-    executionStatus === 'running' &&
+    (executionStatus === 'running' || executionStatus === 'paused') &&
     !completedRef.current &&
     !discardRunRef.current
 
@@ -404,6 +450,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (allowLeaveRef.current || completedRef.current || discardRunRef.current) return
       event.preventDefault()
+      event.returnValue = ''
     }
 
     // Capture phase ensures our guard intercepts before React Router's bubble listener.

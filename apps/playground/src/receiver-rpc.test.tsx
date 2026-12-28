@@ -857,4 +857,56 @@ describe('ReceiverApp over CastNamespaceRpcTransport', () => {
 
         env.cleanup();
     });
+
+    it('WW-361: resets stale preview workbenchState when a new senderId handshakes with cast-hello so library renders before preview', () => {
+        const env = createFakeReceiverCastEnv();
+        const { getAllByText, getByText, queryByText } = render(<ReceiverApp />);
+
+        // Sender 1 opens Fran preview and drops without SENDER_DISCONNECTED
+        act(() => {
+            env.emitSystem('ready');
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-1');
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Fran',
+                    blocks: [{ id: 'b1', title: 'Fran Main WOD', statementCount: 3 }],
+                },
+            }, 'sender-1');
+        });
+        expect(getByText('Fran Main WOD')).toBeTruthy();
+
+        // Sender 2 connects with cast-hello and pushes library state
+        act(() => {
+            env.deliverMessage({ type: 'cast-hello' }, 'sender-2');
+            env.deliverMessage({
+                type: 'rpc-library-state',
+                view: 'notebooks',
+                entries: [
+                    { notebookId: 'girls', title: 'Benchmark Girls', href: '/notebook/girls', itemCount: 10 },
+                ],
+                activeNotebook: null,
+            }, 'sender-2');
+        });
+
+        // Receiver must display Library (not stale Fran preview from sender-1)
+        expect(getAllByText('Benchmark Girls').length).toBeGreaterThan(0);
+        expect(queryByText('Fran Main WOD')).toBeNull();
+
+        // Now sender-2 pushes preview -> receiver transitions cleanly to Preview
+        act(() => {
+            env.deliverMessage({
+                type: 'rpc-workbench-update',
+                mode: 'preview',
+                previewData: {
+                    title: 'Fran',
+                    blocks: [{ id: 'b1', title: 'Fran Main WOD', statementCount: 3 }],
+                },
+            }, 'sender-2');
+        });
+        expect(getByText('Fran Main WOD')).toBeTruthy();
+
+        env.cleanup();
+    });
 });

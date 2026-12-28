@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import {
   isNonPublishableNotebook,
   isPublishableNotebookLanding,
@@ -76,6 +76,33 @@ export function PropertyOverrideSheet({
   const [formError, setFormError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  // Capture trigger focus on open and restore it on close so focus does not
+  // fall back to the first mobile nav button (WW-358).
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      const active = document.activeElement;
+      returnFocusRef.current = active instanceof HTMLElement ? active : null;
+    } else if (!open && wasOpenRef.current) {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target) {
+        const restore = () => {
+          if (target.isConnected && typeof target.focus === 'function') {
+            target.focus({ preventScroll: true });
+          }
+        };
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(restore);
+        } else {
+          queueMicrotask(restore);
+        }
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open]);
 
   const loadTargets = useCallback(
     async (isCancelled?: () => boolean) => {

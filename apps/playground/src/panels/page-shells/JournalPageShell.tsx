@@ -9,6 +9,8 @@
  */
 
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PAGE_SHELL_CONTENT_SURFACE_CLASS, PAGE_SHELL_CONTAINER_CLASS } from './contentSurface';
 import { StickyPageHeader, type StickyPageHeaderParent } from './StickyPageHeader';
@@ -95,6 +97,22 @@ export function JournalPageShell({
           titleTestId={titleTestId}
           actions={actions}
         />
+        {/* Mobile-only parent breadcrumb chip so note/detail pages preserve
+            notebook/catalog context below lg where StickyPageHeader is hidden (WW-357). */}
+        {parent && (
+          <nav
+            aria-label="Parent context"
+            className="lg:hidden flex items-center gap-2 border-b border-border/40 px-4 py-1.5 sm:px-6"
+          >
+            <Link
+              to={parent.to}
+              className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{parent.label}</span>
+            </Link>
+          </nav>
+        )}
         {/* Main Editor Content */}
         <div className="flex-1 min-w-0 max-w-full">
           {editor}

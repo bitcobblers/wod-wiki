@@ -110,7 +110,7 @@ function NavProbe() {
 function renderPage(initialQuery: string) {
   const suffix = initialQuery ? `?q=${encodeURIComponent(initialQuery)}` : '';
   return render(
-    <MemoryRouter initialEntries={[`/analytics/explorer${suffix}`]} initialIndex={0}>
+    <MemoryRouter initialEntries={[`/dashboards${suffix}`]} initialIndex={0}>
       <NuqsAdapter>
         <NavProvider tree={[]}>
           <NavProbe />
@@ -827,7 +827,7 @@ describe('AnalyticsExplorerPage', () => {
     }
 
     render(
-      <MemoryRouter initialEntries={['/analytics/explorer?q=%3Aeffort%7B%7D']} initialIndex={0}>
+      <MemoryRouter initialEntries={['/dashboards?q=%3Aeffort%7B%7D']} initialIndex={0}>
         <NuqsAdapter>
           <NavProvider tree={[]}>
             <LocProbe />
@@ -869,7 +869,7 @@ describe('AnalyticsExplorerPage', () => {
     }
 
     render(
-      <MemoryRouter initialEntries={['/analytics/explorer?q=sum%3AtotalVolume%7B%7D']} initialIndex={0}>
+      <MemoryRouter initialEntries={['/dashboards?q=sum%3AtotalVolume%7B%7D']} initialIndex={0}>
         <NuqsAdapter>
           <NavProvider tree={[]}>
             <LocProbe />
@@ -888,10 +888,10 @@ describe('AnalyticsExplorerPage', () => {
     fireEvent.click(recordLink, { metaKey: true });
     expect(observedLocation).toBe(beforeClick);
 
-    // Unmodified click opens peek without leaving /analytics/explorer or destroying WQL query
+    // Unmodified click opens peek without leaving /dashboards or destroying WQL query
     fireEvent.click(recordLink);
     await waitFor(() => {
-      expect(observedLocation).toContain('/analytics/explorer');
+      expect(observedLocation).toContain('/dashboards');
       expect(observedLocation).toContain('peek=note:');
     });
   });

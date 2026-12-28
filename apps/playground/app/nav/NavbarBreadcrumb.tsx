@@ -49,7 +49,10 @@ export function NavbarBreadcrumb({ activeL1, crumbTitle, onNavigate, backTo, can
         <span aria-hidden="true" className="hidden sm:inline text-muted-foreground/50 shrink-0">›</span>
       )}
       {crumbTitle && crumbTitle.toLowerCase() !== activeL1?.label.toLowerCase() && (
-        <span aria-current="page" className="min-w-0 flex-1 truncate text-[13px] sm:text-sm font-semibold text-foreground">
+        <span
+          aria-current="page"
+          className="min-w-0 flex-1 line-clamp-2 break-words leading-tight sm:line-clamp-none sm:truncate sm:leading-normal text-[13px] sm:text-sm font-semibold text-foreground"
+        >
           {crumbTitle}
         </span>
       )}
