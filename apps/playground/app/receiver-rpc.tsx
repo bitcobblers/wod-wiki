@@ -651,6 +651,11 @@ export const ReceiverApp: React.FC = () => {
       }
       setSessionConnected(true);
       setConnectionStatus('connected');
+      setSenderStale(false);
+      setSessionFrame(null);
+      setClockSnapshot(null);
+      setLibrary(null);
+      setWorkbenchState({ mode: 'idle' });
       dismissBootLoader('ready');
 
       const unsubWorkbench = handle.onWorkbenchUpdate(setWorkbenchState);
@@ -766,6 +771,15 @@ export const ReceiverApp: React.FC = () => {
       ensureSession();
     });
 
+    // When a different sender takes over an existing Cast session without a prior
+    // SENDER_DISCONNECTED, clear stale non-active preview/review workbench state
+    // so the new sender's library view is not shadowed (WW-361).
+    const unsubTakeover = transport.onSenderTakeover(() => {
+      if (workbenchStateRef.current.mode !== 'active') {
+        setWorkbenchState({ mode: 'idle' });
+      }
+    });
+
     const onReady = () => {
       dismissBootLoader('ready');
       clearTimeout(bootTimeoutRef.current);
@@ -812,6 +826,7 @@ export const ReceiverApp: React.FC = () => {
       castContext.removeEventListener?.(senderConnectedEvent, onSenderConnected);
       castContext.removeEventListener?.(senderDisconnectedEvent, onSenderDisconnected);
       unsubConnected();
+      unsubTakeover();
       sessionCleanup?.();
       sessionCleanup = null;
       activeSessionHandleRef.current?.dispose();

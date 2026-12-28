@@ -572,7 +572,7 @@ export const CastButtonRpc: React.FC = () => {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="max-lg:min-h-11"
+                        className="min-h-11"
                         onClick={() => void handleCopyDiagnostics()}
                     >
                         {copiedDiagnostics ? (
@@ -591,7 +591,7 @@ export const CastButtonRpc: React.FC = () => {
                         type="button"
                         variant="default"
                         size="sm"
-                        className="max-lg:min-h-11"
+                        className="min-h-11"
                         onClick={() => setDiagnosticsOpen(false)}
                     >
                         Close

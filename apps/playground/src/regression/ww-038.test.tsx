@@ -34,8 +34,8 @@ describe('WW-038 — explorer invalid-query URL protection and recovery', () => 
     }
 
     host = await renderWithPlaygroundHost(<Probe />, {
-      route: `/analytics/explorer?q=${encodeURIComponent(VALID_QUERY)}`,
-      routePath: '/analytics/explorer',
+      route: `/dashboards?q=${encodeURIComponent(VALID_QUERY)}`,
+      routePath: '/dashboards',
     });
 
     expect(new URLSearchParams(host.getLocation().search).get('q')).toBe(VALID_QUERY);
@@ -53,8 +53,8 @@ describe('WW-038 — explorer invalid-query URL protection and recovery', () => 
 
   it('surfaces an alert or restore affordance when landing on an invalid ?q=', async () => {
     host = await renderWithPlaygroundHost(<AnalyticsExplorerPage />, {
-      route: `/analytics/explorer?q=${encodeURIComponent(INVALID_QUERY)}`,
-      routePath: '/analytics/explorer',
+      route: `/dashboards?q=${encodeURIComponent(INVALID_QUERY)}`,
+      routePath: '/dashboards',
     });
 
     await waitFor(() => {

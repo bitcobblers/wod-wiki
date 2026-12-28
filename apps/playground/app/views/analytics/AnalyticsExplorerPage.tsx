@@ -1,5 +1,5 @@
 /**
- * AnalyticsExplorerPage (`/analytics/explorer`) — WQL workbench over the
+ * AnalyticsExplorerPage (`/dashboards`) — WQL workbench over the
  * analytics store, rebuilt around a single command bar (issue #897,
  * prototype variant C): examples combo + shared `WqlComposer` organism
  * (decisions #828/#836) + Run in one row, with the metric/filter vocabulary

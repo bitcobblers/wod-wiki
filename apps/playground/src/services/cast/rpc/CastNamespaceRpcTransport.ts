@@ -141,6 +141,7 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
     private readonly messageHandlers = new Set<(message: RpcMessage) => void>();
     private readonly connectedHandlers = new Set<() => void>();
     private readonly disconnectedHandlers = new Set<() => void>();
+    private readonly senderTakeoverHandlers = new Set<(senderId: string) => void>();
     private readonly chunkBuffers = new Map<string, ChunkBuffer>();
 
     private boundSenderListener: CastMessageListener | null = null;
@@ -211,6 +212,13 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
         if (this.disposed) return () => {};
         this.disconnectedHandlers.add(handler);
         return () => this.disconnectedHandlers.delete(handler);
+    }
+
+    /** Receiver-only: fires when a different senderId sends cast-hello over an already-connected transport. */
+    onSenderTakeover(handler: (senderId: string) => void): RpcUnsubscribe {
+        if (this.disposed) return () => {};
+        this.senderTakeoverHandlers.add(handler);
+        return () => this.senderTakeoverHandlers.delete(handler);
     }
 
     // ── Connection lifecycle ─────────────────────────────────────────────────
@@ -560,6 +568,12 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
         // Receiver-side handshake initiation
         if (msgType === 'cast-hello') {
             if (this.role === 'receiver') {
+                const isNewSenderTakeover = Boolean(
+                    this._connected &&
+                    senderId &&
+                    this.activeSenderId &&
+                    senderId !== this.activeSenderId,
+                );
                 if (senderId) {
                     this.activeSenderId = senderId;
                 }
@@ -567,6 +581,11 @@ export class CastNamespaceRpcTransport implements IRpcTransport {
                 // connection (handles duplicate retries and seamless reconnects).
                 this.sendRaw({ type: 'cast-ready' }, senderId);
                 this.markConnected();
+                if (isNewSenderTakeover && senderId) {
+                    for (const handler of this.senderTakeoverHandlers) {
+                        handler(senderId);
+                    }
+                }
             }
             return;
         }

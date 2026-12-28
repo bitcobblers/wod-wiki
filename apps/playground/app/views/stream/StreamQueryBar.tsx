@@ -228,7 +228,6 @@ export function StreamQueryBar({
           type="button"
           data-testid={TEST_IDS.STREAM_QUERY_BAR}
           onClick={openEditor}
-          title={effectiveWql || undefined}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-3 text-left transition-colors hover:bg-muted/60"
         >
           <SlidersHorizontal className="size-4 shrink-0 text-primary" aria-hidden="true" />

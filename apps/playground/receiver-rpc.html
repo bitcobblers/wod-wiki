@@ -6,18 +6,43 @@
     <title>Wod.Wiki TV (RPC Receiver)</title>
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
 
-    <!-- Google tag (gtag.js) -->
+    <!-- Google tag (gtag.js) — skipped on localhost or unconfigured dev builds (WW-360) -->
     <!-- Dev placeholder G-PROD-ID is replaced during production build -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-PROD-ID"></script>
     <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-PROD-ID', { send_page_view: false });
+      (function() {
+        var id = 'G-PROD-ID';
+        var host = window.location.hostname;
+        var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function(){ window.dataLayer.push(arguments); };
+        if (!isLocal && id && id !== 'G-' + 'PROD-ID') {
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+          document.head.appendChild(s);
+          window.gtag('js', new Date());
+          window.gtag('config', id, { send_page_view: false });
+        }
+      })();
     </script>
 
-    <!-- Google Cast Application Framework — Receiver SDK (must be HTTPS) -->
-    <script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+    <!-- Google Cast Application Framework — Receiver SDK (must be HTTPS).
+         Skip in ?standalone=1 or non-Cast localhost browsers to avoid unbounded
+         ws://localhost:8008/v2/ipc retry loops (WW-360). -->
+    <script>
+      (function() {
+        var params = new URLSearchParams(window.location.search);
+        var host = window.location.hostname;
+        var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        var isStandalone = params.get('standalone') === '1' || params.get('standalone') === 'true';
+        var isCastDevice = /CrKey/i.test(navigator.userAgent || '');
+        if (!isStandalone && (!isLocal || isCastDevice)) {
+          var s = document.createElement('script');
+          s.src = '//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js';
+          document.head.appendChild(s);
+        }
+      })();
+    </script>
 
     <style>
         body {

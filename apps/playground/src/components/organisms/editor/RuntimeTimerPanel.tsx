@@ -1348,10 +1348,17 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
         unloadStateRef.current.persistCheckpointNow();
       }
     };
-    const handleUnload = () => {
+    const handleUnload = (event: Event) => {
       if (handled || explicitEndRef.current) return;
       const current = unloadStateRef.current;
       if (!current.isLive) return;
+      // When a leave-guard prompt prevented beforeunload (WW-349), persist the
+      // live checkpoint without aborting/finalizing the run yet — pagehide will
+      // still finalize if the user confirms leaving the page.
+      if (event.type === 'beforeunload' && event.defaultPrevented) {
+        current.persistCheckpointNow();
+        return;
+      }
       handled = true;
       const sessionId = current.sessionId || block.id;
       const liveElapsedMs = current.getElapsedTime();
