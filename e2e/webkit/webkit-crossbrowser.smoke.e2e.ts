@@ -1,15 +1,17 @@
 import { test, expect, TEST_IDS } from '../fixtures/playgroundActor';
-import { WOD_DB } from '../helpers/wodwikiDb';
+import { WOD_DB, getNoteContentByRouteId, seedNote } from '../helpers/wodwikiDb';
+import { timerSeconds } from '../pages/WallClockPage';
 
 /**
  * Cross-browser WebKit smoke suite (`Desktop Safari` + `iPhone 13`).
  *
  * Exercises WebKit's IndexedDB + Web Worker seed pipeline, WQL stream
- * filtering, Effort catalog -> detail routing, Analytics Explorer, and
- * 375x812 mobile navigation/options drawers with zero `pageerror`s.
+ * filtering, Effort catalog -> detail routing, Analytics Explorer, CodeMirror 6
+ * editing + persistence, and the /run/:id live timer surface, plus 375x812
+ * mobile navigation/options drawers — all with zero `pageerror`s.
  */
 test.describe('WebKit Cross-Browser Smoke Gate', () => {
-  test('cold-boots core seed into WebKit IndexedDB and navigates /journal, /notebooks WQL filtering, /efforts detail, and /dashboards', async ({
+  test('[WBK-01.01] cold-boots core seed into WebKit IndexedDB and navigates /journal, /notebooks WQL filtering, /efforts detail, and /dashboards', async ({
     app,
   }) => {
     const { page } = app;
@@ -88,7 +90,7 @@ test.describe('WebKit Cross-Browser Smoke Gate', () => {
     expect(new URL(page.url()).searchParams.get('q')).toBe('sum:totalVolume{}');
   });
 
-  test('375x812 mobile drawer navigation switches L1 surfaces without horizontal overflow or pageerrors', async ({
+  test('[WBK-01.02] 375x812 mobile drawer navigation switches L1 surfaces without horizontal overflow or pageerrors', async ({
     app,
   }) => {
     const { page } = app;
@@ -141,5 +143,83 @@ test.describe('WebKit Cross-Browser Smoke Gate', () => {
     await expect(dockSheet).toBeVisible();
     await page.getByTestId(TEST_IDS.L3_DRAWER_DONE_BTN).click();
     await expect(dockSheet).toBeHidden();
+  });
+
+  test('[WBK-01.03] CodeMirror 6 edit persists in WebKit and /run/:id mounts the live timer with zero pageerrors', async ({
+    app,
+  }) => {
+    test.setTimeout(120_000);
+    const { page } = app;
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // 1. Create a workout note through the playground surface (the same
+    //    navigateToRunPage helper the live-app runtime suite uses: seed via
+    //    IndexedDB, open /playground/:id, verify the CodeMirror editor mounts).
+    const seedNoteId = `webkit-edit-run-${Date.now()}`;
+    const marker = `Finisher: WebKit Goblet Squats ${Date.now()}`;
+
+    // 2. Edit inside the CodeMirror 6 editor and confirm the edit renders and
+    //    persists without any pageerror. (Same seed + open flow as the
+    //    live-app runtime suite's navigateToRunPage helper, minus the Play
+    //    click so the edit happens first.)
+    const wodScript = '```time\nTimer: 1:00\n10 Burpees\n```';
+    await app.goto('/');
+    await seedNote(page, `playground/${seedNoteId}`, `# ${seedNoteId}\n\n${wodScript}\n`, {
+      type: 'playground',
+      title: seedNoteId,
+    });
+    await app.goto(`/playground/${seedNoteId}`);
+    const editor = page.locator('.cm-content[contenteditable="true"]').first();
+    await expect(editor).toBeVisible({ timeout: 15_000 });
+    await editor.click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(marker);
+    await page.keyboard.press('Enter');
+
+    // Autosave debounces at ~350ms; flush via Ctrl/Cmd+S (NoteEditor save) and
+    // then assert the persisted rawContent in IndexedDB contains the edit.
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(
+        async () => await getNoteContentByRouteId(page, `playground/${seedNoteId}`),
+        { timeout: 15_000, message: 'CodeMirror edit must persist to the playground note' },
+      )
+      .toContain(marker);
+    const stored = await getNoteContentByRouteId(page, `playground/${seedNoteId}`);
+    expect(stored).toContain('```time');
+
+    // The heading renders from the edited document (render, not just storage).
+    await expect(page.locator('main').getByRole('heading', { name: seedNoteId, level: 1 })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 3. Launch the live workout runner (/run/:id) and verify the timer
+    //    surface mounts cleanly in WebKit with zero pageerrors.
+    const play = page.getByTestId(TEST_IDS.EDITOR_START_WORKOUT).first();
+    await expect(play).toBeVisible({ timeout: 15_000 });
+    await play.click();
+    await expect(page).toHaveURL(/\/run\/[^/]+/, { timeout: 15_000 });
+
+    // FocusedDialog close button = stable "overlay mounted" signal (see
+    // WallClockPage.navigateToRunPage).
+    await expect(page.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.locator(`[data-testid="${TEST_IDS.TIMER_DISPLAY}"]:visible`).first(),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.locator(`[data-testid="${TEST_IDS.TIMER_PLAY_PAUSE}"]:visible`).first(),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // The timer is live: the displayed clock advances while the run sits idle.
+    const firstReading = await timerSeconds(page);
+    await expect
+      .poll(async () => await timerSeconds(page), { timeout: 10_000, intervals: [1_000] })
+      .toBeGreaterThan(firstReading);
+
+    app.assertCleanConsole();
   });
 });

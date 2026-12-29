@@ -7,7 +7,7 @@ import { appBaseURL } from '../utils/url-helpers';
  * section links the stamped build back to its GitHub release.
  */
 test.describe(`Settings version surfaces — ${appBaseURL()}`, () => {
-  test('settings gear hover popover shows the build version', async ({ page }) => {
+  test('[SMK-03.01] settings gear hover popover shows the build version', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     const gear = page.getByTestId('nav-settings');
@@ -21,7 +21,7 @@ test.describe(`Settings version surfaces — ${appBaseURL()}`, () => {
     await expect(tooltip).toHaveText(/v.+/, { timeout: 5_000 });
   });
 
-  test('system settings About section shows version and links the GitHub release', async ({ page }) => {
+  test('[SMK-03.02] system settings About section shows version and links the GitHub release', async ({ page }) => {
     await page.goto('/settings/system', { waitUntil: 'domcontentloaded' });
 
     const about = page.getByTestId('settings-about');

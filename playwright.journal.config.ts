@@ -189,13 +189,16 @@ export default defineConfig({
       },
     },
     {
-      // Mobile dark-theme gate: same 375×812 touch viewport as
-      // journal-mobile-375 but with the forced-dark storageState snapshot
-      // (wod-wiki-playground-theme=dark) used by journal.dark.smoke.e2e.ts,
-      // pairing it with journal.mobile.smoke.e2e.ts's route matrix.
+      // Mobile forced-dark gate: validates the mobile gate matrix — the
+      // `e2e/gates/*.mobile.smoke.e2e.ts` specs (route overflow, dark tokens,
+      // WCAG 2.1 A/AA, calendar/query-settings sheets) — at the same 375x812
+      // touch viewport as journal-mobile-375 but with the forced-dark
+      // storageState snapshot (wod-wiki-playground-theme=dark). Full Level-2
+      // mobile journeys run once in `journal-mobile-375`; this project does
+      // not duplicate them in dark mode.
       name: 'journal-mobile-dark-375',
       dependencies: ['journal-setup'],
-      testMatch: resolveMobile375TestMatch(),
+      testMatch: ['**/gates/*.mobile.smoke.e2e.ts'],
       grepInvert: MOBILE_375_EXCLUDE,
       use: {
         ...devices['Desktop Chrome'],

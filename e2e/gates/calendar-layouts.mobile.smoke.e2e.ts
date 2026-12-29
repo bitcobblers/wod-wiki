@@ -27,7 +27,7 @@ async function seedLayout(page: Page, layout: 'agenda' | 'planner') {
   );
 }
 
-test('the agenda layout renders on /notes at 375px without horizontal overflow', async ({ page }) => {
+test('[GAT-04.01] the agenda layout renders on /notes at 375px without horizontal overflow', async ({ page }) => {
   await seedLayout(page, 'agenda');
   await page.goto('/notes?q=:note{}', { waitUntil: 'domcontentloaded' });
   await waitForFeedReady(page);
@@ -42,7 +42,7 @@ test('the agenda layout renders on /notes at 375px without horizontal overflow',
   expect(overflow).toBe(0);
 });
 
-test('the planner layout renders on /notes at 375px without horizontal overflow', async ({ page }) => {
+test('[GAT-04.02] the planner layout renders on /notes at 375px without horizontal overflow', async ({ page }) => {
   await seedLayout(page, 'planner');
   await page.goto('/notes?q=:note{}', { waitUntil: 'domcontentloaded' });
   await waitForFeedReady(page);
@@ -57,7 +57,7 @@ test('the planner layout renders on /notes at 375px without horizontal overflow'
   expect(overflow).toBe(0);
 });
 
-test('a planner cell starts a new entry on its own day, with a notebook target', async ({ page }) => {
+test('[GAT-04.03] a planner cell starts a new entry on its own day, with a notebook target', async ({ page }) => {
   await seedLayout(page, 'planner');
   await page.goto('/notes?q=:note{}', { waitUntil: 'domcontentloaded' });
   await waitForFeedReady(page);
@@ -89,7 +89,7 @@ test('a planner cell starts a new entry on its own day, with a notebook target',
   await expect(target.locator('option').first()).toHaveText('Journal (default)');
 });
 
-test('the layout picker offers the calendar layouts only where entries have dates', async ({ page }) => {
+test('[GAT-04.04] the layout picker offers the calendar layouts only where entries have dates', async ({ page }) => {
   await page.goto('/notes?q=:note{}', { waitUntil: 'domcontentloaded' });
   await waitForFeedReady(page);
 

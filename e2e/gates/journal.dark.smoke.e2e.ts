@@ -14,6 +14,16 @@ const ROUTES = ['/', '/journal', '/notebooks', '/efforts', '/dashboards', '/play
 const DARK_BG_RAW = '222 16% 21%';
 const LIGHT_BG_RAW = '40 20% 96%';
 
+// Stable ADR-0014 scenario IDs per route — QA parses these from JUnit output.
+const ROUTE_SCENARIO_IDS: Record<string, string> = {
+  '/': '[GAT-02.01]',
+  '/journal': '[GAT-02.02]',
+  '/notebooks': '[GAT-02.03]',
+  '/efforts': '[GAT-02.04]',
+  '/dashboards': '[GAT-02.05]',
+  '/playground/hello-world': '[GAT-02.06]',
+};
+
 interface FormattedViolation {
   id: string;
   impact: string | null | undefined;
@@ -67,7 +77,7 @@ function filterKnownPreExistingViolations(
 }
 
 for (const route of ROUTES) {
-  test(`dark theme and WCAG 2.1 A/AA pass on ${route}`, async ({ page }) => {
+  test(`${ROUTE_SCENARIO_IDS[route]} dark theme and WCAG 2.1 A/AA pass on ${route}`, async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
