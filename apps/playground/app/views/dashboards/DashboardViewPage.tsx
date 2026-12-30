@@ -652,9 +652,13 @@ export function DashboardViewPage() {
 
   // Transient local token preview values on read-only prebuilt dashboards.
   const [transientTokens, setTransientTokens] = useState<Record<string, string>>({});
+  // Clear transient edits when switching dashboards or once a cloned board becomes
+  // editable — never when async loading settles (editable: undefined → false),
+  // which would otherwise wipe edits made while source metadata was still loading.
+  const isEditableSource = source?.editable === true;
   useEffect(() => {
     setTransientTokens({});
-  }, [slug, source?.editable]);
+  }, [slug, isEditableSource]);
 
   const baseTokenDefaults = useMemo(
     () => (document ? defaultTokenValues(document.tokens) : {}),
