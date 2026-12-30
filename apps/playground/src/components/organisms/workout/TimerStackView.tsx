@@ -10,8 +10,7 @@ import type { AudioContextType } from '@/contexts/AudioContext';
 import { usePanelSize } from '@/panels/panel-system/PanelSizeContext';
 import { TEST_IDS } from '@/lib/testIds';
 import { resolvePolarityVisuals, resolveTimerHeroLabels, TimerPolarityBadges } from './timerPolarityVisuals';
-import { NextCardButton } from './NextCardButton';
-import { NextMetricLabels } from './NextMetricLabels';
+import { NextDockButton } from './NextDockButton';
 
 export interface TimerStackViewProps {
     elapsedMs: number;
@@ -58,6 +57,8 @@ export interface TimerStackViewProps {
     upNext?: string | null;
     /** Render the Next card in the session panel instead of the timer controls row. */
     hideNextInControls?: boolean;
+    /** Horizontal alignment of the bottom transport buttons. */
+    transportAlignment?: 'center' | 'start';
 }
 
 const formatTime = formatTimeMMSS;
@@ -240,6 +241,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
     upNext,
     stackItems,
     hideNextInControls = false,
+    transportAlignment = 'center',
 }) => {
     const polarityVisuals = resolvePolarityVisuals(polarity);
     const { width: panelWidth, height: panelHeight, isShort: panelIsShort } = usePanelSize();
@@ -561,7 +563,8 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                 </div>
             </div>
 
-            <div className="flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-center justify-center gap-3 px-4 pb-4 pt-2">
+            <div className={cn("flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-center gap-3 px-4 pb-4 pt-2", transportAlignment === 'start' ? 'justify-start' : 'justify-center')}
+            >
               <button
                 type="button"
                 onClick={handleStop}
@@ -593,16 +596,16 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
               </button>
 
               {!hideNextInControls && (
-                <NextCardButton
+                <NextDockButton
                   onNext={handleNext}
                   isNextPrimary={isRunning && !isPaused}
                   isNextDisabled={isNextDisabled}
                   isRequiredLockActive={isRequiredLockActive}
                   skipFlash={skipFlash}
                   skipFlashKey={skipFlashKey}
+                  fallbackLabel={upNext}
                   getFocusProps={getFocusProps}
-                  labels={<NextMetricLabels fallbackLabel={upNext} />}
-                  labelsTestId={TEST_IDS.TIMER_UP_NEXT_CAPTION}
+                  size="desktop"
                   className="w-72 max-w-full shrink-0 sm:w-80"
                 />
               )}

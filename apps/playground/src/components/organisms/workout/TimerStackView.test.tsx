@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TimerStackView, getPrimaryTimerFontSizePx } from './TimerStackView';
+import { groupNextStatementMetrics } from './NextMetricLabels';
 
 describe('TimerStackView', () => {
   afterEach(() => {
@@ -463,7 +464,8 @@ describe('TimerStackView', () => {
     expect(caption.className).toContain('w-full');
     expect(caption.className).toContain('overflow-hidden');
     expect(caption.className).toContain('min-w-0');
-    expect(nextButton.contains(caption)).toBe(true);
+    expect(nextButton.getAttribute('aria-describedby')).toBe(caption.parentElement!.id);
+    expect(caption.parentElement!.className).toContain('absolute');
 
     // Stop, Play/Pause and the Next card share one bottom action cluster
     // with no negative-margin layout compensation.
@@ -500,9 +502,8 @@ describe('TimerStackView', () => {
     expect(playPause.className).toContain('text-primary-foreground');
 
     const nextBlock = screen.getByTestId('timer-next-block');
-    const bar = nextBlock.querySelector('[data-slot="next-action-bar"]')!;
-    expect(bar.className).not.toContain('bg-primary');
-    expect(bar.className).toContain('bg-muted/60');
+    expect(nextBlock.className).not.toContain('bg-primary');
+    expect(nextBlock.className).toContain('bg-muted');
   });
 
   it('WW-314: running flips Next Block to primary and Pause to secondary outline', () => {
@@ -526,8 +527,17 @@ describe('TimerStackView', () => {
     expect(playPause.className).toContain('bg-card');
 
     const nextBlock = screen.getByTestId('timer-next-block');
-    const bar = nextBlock.querySelector('[data-slot="next-action-bar"]')!;
-    expect(bar.className).toContain('bg-primary');
-    expect(bar.className).toContain('text-primary-foreground');
+    expect(nextBlock.className).toContain('bg-primary');
+    expect(nextBlock.className).toContain('text-primary-foreground');
+  });
+
+  it('re-groups flat next metrics into statement groups for the floating Next card', () => {
+    const m = (type: string, value: number | string) => ({ type, value, origin: 'parser' } as never);
+    const groups = groupNextStatementMetrics([
+      m('duration', 600000), m('distance', 200), m('effort', 'Farmers Carry'), m('resistance', 55),
+      m('rep', 10), m('effort', 'Weighted Pullups'), m('resistance', 35),
+      m('rep', 20), m('effort', 'Dumbbell Snatches'), m('resistance', 55),
+    ]);
+    expect(groups.map((g) => g.length)).toEqual([4, 3, 3]);
   });
 });

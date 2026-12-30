@@ -119,16 +119,19 @@ describe('GeneralTimerSurface', () => {
 
     const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
     const caption = screen.getByTestId(TEST_IDS.TIMER_UP_NEXT_CAPTION);
-    expect(nextBtn.contains(caption)).toBe(true);
+    expect(nextBtn.getAttribute('aria-describedby')).toBe(caption.parentElement!.id);
+    expect(caption.parentElement!.className).toContain('absolute');
     expect(caption.textContent).toContain('Up next:');
     expect(caption.textContent).toContain('Run 400 m');
     expect(container.querySelector('.text-8xl')).not.toBeNull();
   });
 
-  it('tv density renders 10-foot NextCardButton sizing in the same bottom cluster', () => {
+  it('tv density hides session clock and renders stacked corner Next with floating group card above', () => {
     render(
       <GeneralTimerSurface
         density="tv"
+        showSessionClock={false}
+        tvMenuAction={<button type="button">Menu</button>}
         model={{ ...baseModel, isRunning: true }}
         workoutTitle="Helen"
         workoutFormat="3 Rounds For Time"
@@ -137,8 +140,16 @@ describe('GeneralTimerSurface', () => {
     );
     const surface = screen.getByTestId(TEST_IDS.TIMER_SURFACE_GENERAL);
     expect(surface.getAttribute('data-density')).toBe('tv');
+    expect(screen.queryByText(/Session 12:47/)).toBeNull();
+    expect(screen.getByText('Helen')).toBeDefined();
+
     const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
-    expect(nextBtn.querySelector('[data-slot="next-action-bar"]')?.className).toContain('h-14');
+    const caption = screen.getByTestId(TEST_IDS.TIMER_UP_NEXT_CAPTION);
+    expect(nextBtn.className).toContain('h-16');
+    expect(nextBtn.getAttribute('aria-describedby')).toBe(caption.parentElement!.id);
+    // Menu button sits above card and Next button in DOM stack order.
+    const menuBtn = screen.getByRole('button', { name: 'Menu' });
+    expect(menuBtn.compareDocumentPosition(nextBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(surface.contains(nextBtn)).toBe(true);
   });
 });

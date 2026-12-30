@@ -18,6 +18,7 @@ import { useCollectionMetrics, resolveValueSelection } from '@/hooks/useCollecti
 import { CollectionWizard } from '@/components/organisms/review/CollectionWizard';
 import { useLiveClockAuthority } from '@/clock/useLiveClockAuthority';
 import { ClockCommandBoard } from '@/clock/ClockCommandBoard';
+import { RuntimeNextDock } from '@/components/organisms/workout/NextDockButton';
 import { resolveWorkoutRunIdentity } from '@/app/editor/SessionRunHost';
 import { useSessionCastBridge } from '@/hooks/useSessionCastBridge';
 
@@ -160,6 +161,8 @@ export const TimerScreen: React.FC<TrackPanelProps> = ({
       onBlockHover={onBlockHover}
       onBlockClick={onBlockClick}
       enableDisplayStack={!!runtime}
+      hideNextInControls={isFull}
+      transportAlignment="start"
     />
   );
 
@@ -216,7 +219,16 @@ export const TimerScreen: React.FC<TrackPanelProps> = ({
             rightPanelId="tutorial-track-clock"
             leftPanelAriaLabel="Visual panel"
             rightPanelAriaLabel="Clock panel"
-            leftPanel={<VisualStatePanel showLookahead={false} />}
+            leftPanel={(
+              <div className="flex h-full flex-col">
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <VisualStatePanel showLookahead={false} />
+                </div>
+                <div className="shrink-0 px-4 pb-4 pt-2">
+                  <RuntimeNextDock onNext={onNext} canNext={clock.snapshot?.canNext} />
+                </div>
+              </div>
+            )}
             rightPanel={(
               <div className="flex min-h-0 flex-1 flex-col">
                 {timerDisplay}

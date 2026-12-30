@@ -19,8 +19,7 @@ import { useAudio } from '@/contexts/AudioContext';
 import type { AudioContextType } from '@/contexts/AudioContext';
 import { TEST_IDS } from '@/lib/testIds';
 import { FitArea, resolveActiveMetricTokenGroups } from '@/components/organisms/workout/TimerStackView';
-import { NextCardButton } from './NextCardButton';
-import { NextMetricLabels } from './NextMetricLabels';
+import { NextDockButton } from './NextDockButton';
 import type { TimerSurfaceModel } from './useTimerSurfaceModel';
 import { resolvePolarityVisuals, resolveTimerHeroLabels, TimerPolarityBadges } from './timerPolarityVisuals';
 
@@ -332,6 +331,8 @@ export interface TimerControlsProps extends TimerCoreControlProps {
   size: TimerSurfaceSize;
   /** Omit Next from the cluster (e.g. ready gate renders one Start Workout CTA). */
   hideNextControl?: boolean;
+  /** TV right-corner slot above the floating Next group card (TV menu button). */
+  aboveNext?: React.ReactNode;
 }
 
 /**
@@ -348,6 +349,7 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
   size,
   getFocusProps,
   hideNextControl = false,
+  aboveNext,
 }) => {
   const audio = useClickAudio();
 
@@ -382,15 +384,15 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
         isTv
           ? 'h-16 min-w-16 gap-3 rounded-2xl px-6'
           : isTablet
-            ? 'h-12 gap-2 rounded-xl px-4'
-            : 'min-h-12 min-w-12 gap-1.5 rounded-full px-3',
+            ? 'h-14 flex-1 gap-2 rounded-xl px-3'
+            : 'h-14 flex-1 gap-1.5 rounded-xl px-2.5',
       )}
       aria-label="Stop Session"
       title="Stop Session"
       data-testid={TEST_IDS.TIMER_STOP_SESSION}
     >
       <Square aria-hidden="true" className={cn('shrink-0 text-foreground group-hover:text-destructive', isTv ? 'h-5 w-5' : 'h-4 w-4')} />
-      <span className={isTv ? 'text-lg font-medium' : isTablet ? 'text-sm font-semibold' : 'text-xs font-medium'}>Stop</span>
+      <span className={isTv ? 'text-lg font-medium' : 'text-xs font-semibold'}>Stop</span>
     </button>
   );
 
@@ -402,10 +404,10 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
       className={cn(
         'flex shrink-0 items-center justify-center bg-primary text-primary-foreground transition-opacity hover:opacity-95 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring',
         isTv
-          ? 'h-20 min-w-20 gap-3 rounded-2xl px-7'
+          ? 'h-16 min-w-16 gap-3 rounded-2xl px-6'
           : isTablet
-            ? 'h-12 gap-2 rounded-xl px-5'
-            : 'min-h-[54px] min-w-[54px] gap-1.5 rounded-full px-3.5',
+            ? 'h-14 flex-1 gap-2 rounded-xl px-3'
+            : 'h-14 flex-1 gap-1.5 rounded-xl px-2.5',
       )}
       aria-label={primaryControlLabel}
       title={primaryControlLabel}
@@ -418,26 +420,29 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
       ) : (
         <Play aria-hidden="true" className={isTv ? 'h-6 w-6 shrink-0' : 'h-5 w-5 shrink-0'} />
       )}
-      <span className={isTv ? 'text-xl font-semibold' : isTablet ? 'text-sm font-semibold' : 'text-xs font-semibold'}>{primaryControlLabel}</span>
+      <span className={cn(isTv ? 'text-lg font-semibold' : 'text-xs font-semibold', 'whitespace-nowrap')}>{primaryControlLabel}</span>
     </button>
   );
 
-  const nextCard = (
-    <NextCardButton
+  const nextDock = (
+    <NextDockButton
       onNext={onNext}
       isNextPrimary={isRunning && !isPaused}
       isNextDisabled={isNextDisabled}
       isRequiredLockActive={model.isRequiredLockActive}
       skipFlash={model.skipFlash}
       skipFlashKey={model.skipFlashKey}
+      fallbackLabel={model.upNext}
+      labels={isTv ? (
+        <span className="text-xl font-semibold leading-snug text-foreground">
+          {model.upNext || '—'}
+        </span>
+      ) : undefined}
       getFocusProps={getFocusProps}
-      size={isTv ? 'tv' : 'default'}
-      labels={<NextMetricLabels fallbackLabel={model.upNext} size={isTv ? 'tv' : 'default'} />}
-      labelsTestId={TEST_IDS.TIMER_UP_NEXT_CAPTION}
-      className={cn(
-        'shrink-0',
-        isTv ? 'w-80' : isTablet ? 'w-72 max-w-full' : 'w-full',
-      )}
+      size={isTv ? 'tv' : isTablet ? 'tablet' : 'mobile'}
+      layout={isTv ? 'stacked' : 'floating'}
+      topSlot={isTv ? aboveNext : undefined}
+      className={isTv ? 'w-80 shrink-0' : 'min-w-0 flex-1'}
     />
   );
 
@@ -450,28 +455,27 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
     );
   }
 
-  if (!isTv && !isTablet) {
+  if (isTv) {
+    // Bottom-left Stop / Pause (reached by D-pad Left from Next) and bottom-right
+    // Next stack (floating group card above Next, menu button above the card).
     return (
-      <div className="flex w-full min-w-0 flex-col gap-2.5">
-        <div className="flex min-w-0 items-center justify-center gap-3">
+      <div className="flex w-full items-end justify-between gap-8">
+        <div className="flex items-center gap-5">
           {stopButton}
           {pauseButton}
         </div>
-        {nextCard}
+        {nextDock}
       </div>
     );
   }
 
+  // Phone Minimal and tablet General: three equal transport buttons in one row,
+  // with the floating next-group card anchored above the right-hand Next button.
   return (
-    <div
-      className={cn(
-        'flex w-full items-center justify-center',
-        isTv ? 'gap-6' : 'flex-wrap gap-4 px-4 pb-1',
-      )}
-    >
+    <div className={cn('flex w-full min-w-0 items-stretch', isTablet ? 'gap-3 px-1' : 'gap-3')}>
       {stopButton}
       {pauseButton}
-      {nextCard}
+      {nextDock}
     </div>
   );
 };

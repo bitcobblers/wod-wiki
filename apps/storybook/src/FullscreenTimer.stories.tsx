@@ -21,6 +21,8 @@ import { FullscreenTimer } from '@/components/organisms/review/FullscreenTimer';
 import { RuntimeTimerPanel } from '@/components/organisms/editor/RuntimeTimerPanel';
 import type { ScriptBlock } from '@/components/Editor/types';
 import { AudioProvider } from '@/contexts/AudioContext';
+import { TEST_IDS } from '@/lib/testIds';
+import { expect, waitFor } from 'storybook/test';
 import { MatrixCell, VariantMatrix } from './testing/workbench';
 
 /** Minimal runnable ScriptBlock — mirrors runtimeTimerModel.test's makeBlock. */
@@ -215,4 +217,84 @@ export const Amrap: Story = {
 export const RunningIntervals: Story = {
   args: { script: RUNNING_INTERVAL_SCRIPT, autoStart: true, autoAdvance: true },
   render: (args) => <TimerStage id="gallery-running" script={args.script} autoStart={args.autoStart} autoAdvance={args.autoAdvance} />,
+};
+
+const MULTI_NEXT_SCRIPT = [
+  'AMRAP 12',
+  '  10 Kettlebell Swings 24kg',
+  '  15 Push-ups',
+  '  200m Run',
+].join('\n');
+
+/**
+ * Mobile (`sm`): three equal buttons in one fixed bottom row with the floating
+ * next-group card anchored above Next via connector cue and `aria-describedby`.
+ */
+export const MobileThreeButtonFloatingNext: Story = {
+  args: { script: MULTI_NEXT_SCRIPT, autoStart: true, autoAdvance: true },
+  parameters: {
+    viewport: { defaultViewport: 'mobilePortrait' },
+  },
+  render: (args) => <TimerStage id="gallery-mobile-floating-next" script={args.script} autoStart autoAdvance />,
+  play: async ({ canvasElement }) => {
+    await waitFor(async () => {
+      const btn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`);
+      await expect(btn).not.toBeNull();
+      await expect(btn!.disabled).toBe(false);
+    }, { timeout: 20000 });
+
+    const nextBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`)!;
+    const stopBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_STOP_SESSION}"]`)!;
+    const pauseBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_PLAY_PAUSE}"]`)!;
+
+    const row = stopBtn.parentElement!;
+    await expect(row.contains(pauseBtn)).toBe(true);
+    await expect(row.contains(nextBtn)).toBe(true);
+
+    const rStop = stopBtn.getBoundingClientRect();
+    const rPause = pauseBtn.getBoundingClientRect();
+    const rNext = nextBtn.getBoundingClientRect();
+    await expect(Math.abs(rStop.top - rNext.top)).toBeLessThan(2);
+    await expect(Math.abs(rPause.top - rNext.top)).toBeLessThan(2);
+    await expect(Math.abs(rStop.height - rNext.height)).toBeLessThan(2);
+
+    // Floating next-group card sits above Next, linked by aria-describedby.
+    const cardId = nextBtn.getAttribute('aria-describedby');
+    await expect(cardId).toBeTruthy();
+    const card = document.getElementById(cardId!)!;
+    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(rNext.top + 1);
+  },
+};
+
+/**
+ * Desktop (`xl+`) & large-tablet Detail: Next lives in the left session rail at
+ * the bottom, aligned on the exact baseline with Stop / Pause in the clock pane.
+ */
+export const DetailSessionRailAlignedNext: Story = {
+  args: { script: MULTI_NEXT_SCRIPT, autoStart: true, autoAdvance: true },
+  parameters: {
+    viewport: { defaultViewport: 'desktop' },
+  },
+  render: (args) => <TimerStage id="gallery-detail-rail-next" script={args.script} autoStart autoAdvance />,
+  play: async ({ canvasElement }) => {
+    await waitFor(async () => {
+      const btn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`);
+      await expect(btn).not.toBeNull();
+      await expect(btn!.disabled).toBe(false);
+    }, { timeout: 20000 });
+
+    const nextBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`)!;
+    const stopBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_STOP_SESSION}"]`)!;
+
+    const rNext = nextBtn.getBoundingClientRect();
+    const rStop = stopBtn.getBoundingClientRect();
+    await expect(Math.abs(rNext.bottom - rStop.bottom)).toBeLessThan(2);
+    // Session rail sits on the left; Next button sits left of clock Stop button.
+    await expect(rNext.right).toBeLessThanOrEqual(rStop.left);
+
+    const cardId = nextBtn.getAttribute('aria-describedby');
+    await expect(cardId).toBeTruthy();
+    const card = document.getElementById(cardId!)!;
+    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(rNext.top + 1);
+  },
 };

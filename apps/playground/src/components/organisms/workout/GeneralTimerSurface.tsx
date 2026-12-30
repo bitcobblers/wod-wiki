@@ -37,6 +37,10 @@ export interface GeneralTimerSurfaceProps extends TimerSurfaceProps {
   headerActions?: React.ReactNode;
   /** Explicit density: `tablet` for browser General hosts, `tv` for Chromecast receiver. */
   density?: 'tablet' | 'tv';
+  /** Show the session elapsed clock chip in the top bar (receiver TV hides it by default). */
+  showSessionClock?: boolean;
+  /** TV menu button rendered above the floating Next card in the bottom-right corner stack. */
+  tvMenuAction?: React.ReactNode;
 }
 
 export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
@@ -55,6 +59,8 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
   enableGestures = false,
   getFocusProps,
   density = 'tablet',
+  showSessionClock = true,
+  tvMenuAction,
 }) => {
   const isTv = density === 'tv';
   const swipe = useTimerSwipeGestures(
@@ -68,7 +74,7 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
     <div
       className={cn(
         '@container flex h-full min-h-0 w-full flex-1 flex-col bg-background text-foreground',
-        isTv ? 'px-[3.5cqw] pb-4 pt-[2.2cqw]' : 'px-4 pb-3 pt-3 sm:px-6 sm:pt-4',
+        isTv ? 'px-[3cqw] pb-4 pt-4' : 'px-4 pb-4 pt-3 sm:px-6 sm:pt-4',
       )}
       onTouchStart={swipe.onTouchStart}
       onTouchMove={swipe.onTouchMove}
@@ -77,16 +83,19 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
       data-density={density}
     >
       {/* Top bar: session + title + format + optional host actions */}
+      {(showSessionClock || workoutTitle || workoutFormat || headerActions) && (
       <div className={cn('flex shrink-0 items-center', isTv ? 'gap-[1.2cqw]' : 'gap-3')}>
-        <span
-          className={cn(
-            'flex shrink-0 items-center gap-1.5 font-mono text-muted-foreground tabular-nums',
-            isTv ? 'gap-[0.6cqw] text-[1.5cqw]' : 'text-sm',
-          )}
-        >
-          <Timer className={cn('shrink-0', isTv ? 'h-[1.8cqw] w-[1.8cqw]' : 'h-4 w-4')} aria-hidden="true" />
-          <span>Session {formatTimeMMSS(model.sessionElapsedMs)}</span>
-        </span>
+        {showSessionClock && (
+          <span
+            className={cn(
+              'flex shrink-0 items-center gap-1.5 font-mono text-muted-foreground tabular-nums',
+              isTv ? 'gap-[0.6cqw] text-[1.5cqw]' : 'text-sm',
+            )}
+          >
+            <Timer className={cn('shrink-0', isTv ? 'h-[1.8cqw] w-[1.8cqw]' : 'h-4 w-4')} aria-hidden="true" />
+            <span>Session {formatTimeMMSS(model.sessionElapsedMs)}</span>
+          </span>
+        )}
         {workoutTitle && (
           <span
             className={cn(
@@ -119,6 +128,7 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
           </span>
         )}
       </div>
+      )}
 
       {promptRow && <div className="shrink-0">{promptRow}</div>}
 
@@ -131,7 +141,7 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
         getFocusProps={getFocusProps}
       />
 
-      {!hideControls && (
+      {!hideControls ? (
         <div className="shrink-0">
           <TimerControls
             model={model}
@@ -142,9 +152,12 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
             size={density}
             getFocusProps={getFocusProps}
             hideNextControl={hideNextControl}
+            aboveNext={tvMenuAction}
           />
         </div>
-      )}
+      ) : isTv && tvMenuAction ? (
+        <div className="flex shrink-0 justify-end pb-2">{tvMenuAction}</div>
+      ) : null}
     </div>
   );
 };

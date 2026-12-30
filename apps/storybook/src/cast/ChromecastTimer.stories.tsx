@@ -17,6 +17,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { ReceiverTimerPanel } from '@/panels/wallclock-panel-chromecast';
 import { ChromecastRemoteControl } from '@/components/organisms/cast/ChromecastRemoteControl';
+import { TvMenuButton } from '@/components/organisms/cast/TvSideMenu';
 import { useSpatialNavigation, type FocusProps } from '@/hooks/useSpatialNavigation';
 import { TEST_IDS } from '@/lib/testIds';
 import type { ClockCommand, ClockSnapshot } from '@/clock/clockCommands';
@@ -222,6 +223,7 @@ const TimerTvStage: React.FC<TimerStageProps> = ({
         sendCommand={dispatchCommand}
         getFocusProps={getFocusProps}
         workoutTitle={frame.workoutTitle}
+        menuAction={<TvMenuButton onOpen={() => {}} getFocusProps={getFocusProps} className="tv-focusable inline-flex h-12 min-w-36 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-base font-semibold text-foreground hover:border-primary/60" />}
       />
 
       {showRemote && (
@@ -490,6 +492,50 @@ export const ActiveWorkRunning: Story = {
 
     await userEvent.click(canvas.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE));
     await expect(args.onCommand).toHaveBeenCalledWith({ kind: 'playback' });
+  },
+};
+
+export const NextCornerDpadFlow: Story = {
+  args: { showRemote: false },
+  render: (args) => (
+    <TimerTvStage
+      initialFocusId="btn-next"
+      initialSnapshot={makeSnapshot()}
+      initialFrame={makeFrame()}
+      showRemote={false}
+      onCommand={args.onCommand}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nextBtn = canvas.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+
+    // Default focus on Next in the bottom-right corner stack.
+    await waitFor(async () => {
+      await expect(nextBtn.getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    // D-pad Up from Next focuses the TV Menu button above the floating group card.
+    await userEvent.keyboard('{ArrowUp}');
+    await waitFor(async () => {
+      await expect(canvas.getByLabelText('TV settings menu').getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    // Back down to Next, then D-pad Left reaches Pause/Start and then Stop.
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(async () => {
+      await expect(nextBtn.getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(async () => {
+      await expect(canvas.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE).getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(async () => {
+      await expect(canvas.getByTestId(TEST_IDS.TIMER_STOP_SESSION).getAttribute('data-nav-focused')).toBe('true');
+    });
   },
 };
 

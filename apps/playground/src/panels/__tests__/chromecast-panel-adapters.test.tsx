@@ -6,7 +6,7 @@ import { TEST_IDS } from '@/lib/testIds';
 import type { RpcSessionFrame } from '@/services/cast/rpc/RpcMessages';
 import { RuntimeTestBuilder } from '@/testing/harness/RuntimeTestBuilder';
 import { ReceiverTimerPanel } from '../wallclock-panel-chromecast';
-import { NextCardButton } from '../../components/organisms/workout/NextCardButton';
+import { NextDockButton } from '../../components/organisms/workout/NextDockButton';
 import { ReceiverStackPanel } from '../track-panel-chromecast';
 import type { ClockSnapshot } from '@/clock/clockCommands';
 
@@ -94,7 +94,7 @@ describe('chromecast panel adapters', () => {
     // General (Tier 2) surface chrome: title, session label, control triad,
     // plus the shared command board mounted with the transported snapshot.
     expect(screen.getByText('Helen')).toBeDefined();
-    expect(screen.getByText(/Session/)).toBeDefined();
+    expect(screen.queryByText(/^Session /)).toBeNull();
     expect(screen.getByTestId(TEST_IDS.TIMER_STOP_SESSION)).toBeDefined();
     expect(screen.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE)).toBeDefined();
     expect(screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK)).toBeDefined();
@@ -139,7 +139,7 @@ describe('chromecast panel adapters', () => {
     harness.dispose();
   });
 
-  it('renders one unified Next card inside the bottom transport cluster and fills width (no floating overlay)', () => {
+  it('renders one fixed corner Next button with floating group card above it (no floating Next button)', () => {
     const harness = new RuntimeTestBuilder().withScript('Helen\n3 Rounds\n400m Run').build();
     render(
       <ScriptRuntimeProvider runtime={harness.runtime}>
@@ -159,14 +159,15 @@ describe('chromecast panel adapters', () => {
     expect(nextBtns.length).toBe(1);
     const nextBtn = nextBtns[0];
     expect(surface.contains(nextBtn)).toBe(true);
-    expect(nextBtn.className).toContain('w-80');
+    expect(nextBtn.className).toContain('w-full');
+    expect(nextBtn.parentElement?.className).toContain('w-80');
     expect(nextBtn.parentElement?.className ?? '').not.toContain('absolute');
 
     expect(screen.getByTestId(TEST_IDS.TIMER_UP_NEXT_CAPTION)).toBeDefined();
 
-    // Standalone NextCardButton carries w-full so block parents never shrink-wrap it.
+    // Standalone NextDockButton button fills its wrapper width.
     cleanup();
-    render(<NextCardButton onNext={() => {}} isNextPrimary={false} labels={<span>Run</span>} />);
+    render(<NextDockButton onNext={() => {}} isNextPrimary={false} labels={<span>Run</span>} className="w-80" />);
     expect(screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK).className).toContain('w-full');
     harness.dispose();
   });
@@ -204,21 +205,26 @@ describe('chromecast panel adapters', () => {
     harness.dispose();
   });
 
-  it('renders headerActions inside top bar and suppresses passive receiver indicator icons', () => {
+  it('renders TV menuAction above the Next button stack and hides session clock chip by default', () => {
     const harness = new RuntimeTestBuilder().withScript('Helen\n3 Rounds\n400m Run').build();
     render(
       <ScriptRuntimeProvider runtime={harness.runtime}>
         <ReceiverTimerPanel
           snapshot={liveSnapshot({ status: 'running' })}
+          sessionFrame={makeFrame()}
           sendCommand={mock(() => {})}
           CommandBoardSlot={CommandBoardSlot}
-          headerActions={<button type="button" data-testid="custom-tv-menu">Menu</button>}
+          workoutTitle="Helen"
+          menuAction={<button type="button" data-testid="custom-tv-menu">Menu</button>}
         />
       </ScriptRuntimeProvider>,
     );
     const surface = screen.getByTestId(TEST_IDS.TIMER_SURFACE_GENERAL);
-    expect(surface.contains(screen.getByTestId('custom-tv-menu'))).toBe(true);
-    expect(screen.queryByRole('status', { name: /sleeping/i })).toBeNull();
+    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    const menuBtn = screen.getByTestId('custom-tv-menu');
+    expect(surface.contains(menuBtn)).toBe(true);
+    expect(menuBtn.compareDocumentPosition(nextBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/^Session /)).toBeNull();
     harness.dispose();
   });
 });

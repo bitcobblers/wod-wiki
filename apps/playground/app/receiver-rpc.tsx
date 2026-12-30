@@ -368,19 +368,6 @@ export const ReceiverApp: React.FC = () => {
       </div>
     ) : null;
 
-  const renderTimerHeaderActions = () => (
-    <div className="flex items-center gap-3">
-      {renderSenderStaleBadge('')}
-      <TvMenuButton
-        onOpen={openMenu}
-        getFocusProps={getFocusProps}
-        className={`tv-focusable inline-flex h-12 shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-4 text-base font-semibold text-foreground transition-opacity ${
-          controlsIdleHidden && !menuOpen ? 'opacity-80' : 'opacity-100'
-        } hover:border-primary/60`}
-      />
-    </div>
-  );
-
   const renderConnectionWatermark = () => (
     <div className="pointer-events-none absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
       {connectionStatus}
@@ -989,8 +976,15 @@ export const ReceiverApp: React.FC = () => {
           sendCommand={sendCommand}
           getFocusProps={getFocusProps}
           workoutTitle={effectiveTitle}
-          headerActions={renderTimerHeaderActions()}
+          menuAction={(
+            <TvMenuButton
+              onOpen={openMenu}
+              getFocusProps={getFocusProps}
+              className="tv-focusable inline-flex h-12 min-w-36 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-base font-semibold text-foreground hover:border-primary/60"
+            />
+          )}
         />
+        {renderSenderStaleBadge('pointer-events-none fixed left-10 top-8 z-40')}
         {renderTvOverlays()}
         {renderConnectionWatermark()}
       </div>

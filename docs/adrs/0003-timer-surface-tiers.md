@@ -29,31 +29,44 @@ inspection directly to pixel width.
 2. **Interaction role is decoupled from pixel width (`timerViewPolicy.ts`)**:
    - Interactive browser General (`500-899px`) renders `GeneralTimerSurface` with
      `density="tablet"` (rem-based tablet tokens, not TV `cqw` units): 14px session
-     metadata, 12px format label floor, 96px hero digits, and the shared Next card
-     in the bottom cluster. It retains touch swipe gestures (sideways `812x375`
+     metadata, 12px format label floor, 96px hero digits, and three equal bottom
+     transport buttons (`Stop` / `Pause` / `Next`) with a floating next-group card
+     anchored above Next. It retains touch swipe gestures (sideways `812x375`
      phones), omits passive TV status icons, and exposes an on-demand `min-h-11`
      slide-over `VisualStatePanel` drawer. The TV receiver passes `density="tv"`.
    - Compact phones actively casting (`pocket-remote`) also expose the stack drawer.
    - The Chromecast receiver (`receiver-rpc.tsx`) renders stateless `RpcSessionFrame`
-     messages via `ReceiverTimerPanel` (`GeneralTimerSurface density="tv"` + 10-foot
-     `MetricTrackerCard size="tv"`). The TV menu and sender-stale pill live in the
-     General header slot (`headerActions`) rather than overlapping `fixed` layers.
+     messages via `ReceiverTimerPanel` (`GeneralTimerSurface density="tv"`). The
+     session elapsed clock chip is hidden by default (`showSessionClock={false}`);
+     the workout title and live Summary Metrics (`MetricTrackerCard size="tv"`)
+     remain readable at 10-foot sizes. The sender-stale pill sits top-left away from
+     the right-corner control stack.
 
 3. **Strict permanent rail only on Detail (`full`)**: `VisualStatePanel` mounts as a
    permanent 1/3 split rail only at `>=900px`; below `900px` it stays tucked inside
    the explicit slide-over drawer.
 
-3b. **One Next card and one bottom transport cluster across all targets**:
-   `NextCardButton` (`w-full`, `size="default" | "tv"`) + `NextMetricLabels` render
-   the same Next action bar and grouped lookahead chips on Minimal, General tablet,
-   Detail (`TimerStackView` inline bottom row — no separate sidebar-docked or
-   floating Next card), and Chromecast. Both browser Detail hosts
-   (`RuntimeTimerPanel` and `track-panel.tsx`) use this inline Next cluster and
-   render `VisualStatePanel` with `showLookahead={false}` so lookahead is not
-   duplicated in the rail. `FullscreenTimer`'s header owns Exit/Close only; Stop
-   Session lives once in the timer controls. On Chromecast, primary controls
-   (Start Workout, Stop, Pause, Next) never fade to `opacity-0` while focusable —
-   spectator idle fades only the non-interactive D-pad hint legend.
+3b. **Fixed Next button + floating next-group card (`NextDockButton`) across targets**:
+   Every target pairs a stationary bottom `Next` button with a next-group card
+   directly above it, linked by a primary connector stem/chevron cue and
+   `aria-describedby`. The card expands upward (`max-h` bounded) without moving
+   buttons. Placement by target:
+   - Phone Minimal and tablet General: three equal buttons in one bottom row
+     (`Stop` / `Pause` / `Next`, `h-14`) with the card floating above the right-hand
+     Next button.
+   - Large tablet (`full` container) and desktop Detail: session rail on the left
+     (`VisualStatePanel`, `showLookahead={false}`) with `RuntimeNextDock` docked at
+     its bottom; clock pane on the right with `Stop` / `Pause` aligned on the exact
+     same bottom baseline (`h-12`, `pb-4`) adjacent across the divider. Both
+     `RuntimeTimerPanel` and `track-panel.tsx` share this Detail composition.
+   - Chromecast TV: pure corner stack at bottom-right (`Menu` button above floating
+     next-group card above `Next` button) and `Stop` / `Start` on the bottom-left
+     row. In live running, `Next` is the default D-pad focus; D-pad `Up` moves to
+     `Menu`, and D-pad `Left` moves to `Pause`/`Start` and then `Stop`. `Next` also
+     stays enabled and visible — primary controls never fade to `opacity-0` while
+     focusable (only the non-interactive D-pad hint legend fades on idle).
+   `FullscreenTimer`'s header owns Exit/Close only; Stop Session lives once in the
+   timer controls.
 
 4. **Zero-waste live metric prompts**: `MetricTrackerCard` consumes typed
    `LiveSessionTelemetry` Summary Metrics on Minimal, General (including Chromecast),

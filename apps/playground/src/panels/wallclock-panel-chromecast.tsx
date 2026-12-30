@@ -3,9 +3,9 @@
  *
  * Renders the General TV (`density="tv"`) timer view directly from a
  * transported `RpcSessionFrame` (interpolated locally from serialized spans)
- * plus 10-foot Summary Metric bubbles (`MetricTrackerCard size="tv"`), the
- * shared `ClockCommandBoard`, and a single unified Stop / Pause / Next action
- * cluster inside `GeneralTimerSurface`.
+ * from a transported `RpcSessionFrame` (interpolated locally from spans). Renders
+ * a pure hero (no session bar by default) plus a bottom-left Stop/Pause group and a
+ * bottom-right Next stack (menu button above floating next group above Next button).
  *
  * Idle fade applies ONLY to the non-interactive D-pad hint legend. Primary
  * buttons (Start Workout, Stop, Pause, Next) and menu actions never fade to
@@ -47,8 +47,8 @@ export interface ReceiverTimerPanelProps {
   readonly workoutTitle?: string;
   /** Clock command board slot; defaults to the shared ClockCommandBoard. */
   readonly CommandBoardSlot?: React.ComponentType<ClockCommandBoardProps>;
-  /** Top-right header slot (TV menu + sender status) rendered inside General's top bar. */
-  readonly headerActions?: React.ReactNode;
+  /** TV menu button placed above the floating Next card in the bottom-right corner stack. */
+  readonly menuAction?: React.ReactNode;
 }
 
 function frameToSurfaceModel(
@@ -91,7 +91,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
   getFocusProps,
   workoutTitle,
   CommandBoardSlot = ClockCommandBoard,
-  headerActions,
+  menuAction,
 }) => {
   const contextRuntime = useOptionalScriptRuntime();
   const resolveNow = useMemo(
@@ -152,8 +152,8 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
 
   const effectiveTitle = sessionFrame?.workoutTitle ?? workoutTitle;
   const effectiveFormat = sessionFrame?.workoutFormat;
-  const summaries = sessionFrame?.telemetry?.summaries;
 
+  const summaries = sessionFrame?.telemetry?.summaries;
   const promptRow =
     summaries && summaries.length > 0 ? (
       <div className="shrink-0 py-1">
@@ -180,9 +180,10 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
         onNext={handlers.onNext}
         workoutTitle={effectiveTitle}
         workoutFormat={effectiveFormat}
+        showSessionClock={false}
         promptRow={promptRow}
+        tvMenuAction={menuAction}
         showReceiverIndicators={false}
-        headerActions={headerActions}
         controlsIdleHidden={false}
         hideControls={isReady}
         getFocusProps={getFocusProps}
