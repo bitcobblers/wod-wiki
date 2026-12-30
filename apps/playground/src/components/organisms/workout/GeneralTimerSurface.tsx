@@ -1,18 +1,13 @@
 /**
- * GeneralTimerSurface — Tier 2: Chromecast receiver default, and mid-size
- * browser hosts via TimerSurface (ADR 0003).
+ * GeneralTimerSurface — Tier 2 surface for mid-size browser hosts (tablet /
+ * landscape phone) and, with `density="tv"`, the Chromecast receiver.
  *
- * Design: Kimi_Agent_WOD Timer UI Prototypes/app/index.html, Tier 2 (General).
- * Room-scale reading, no interaction history:
- * - Top bar adds context, not history: session clock, workout title, and
- *   cast/audio indicators.
- * - Center column is the shared TimerCore hero with secondary chips
- *   (rest countdown, round position) restored.
- * - 10-foot controls: same Stop / Pause / Next triad, same up-next caption,
- *   scaled for D-pad distance. Swipe gestures do not apply on TV.
- *
- * Short hosts render this same full hero layout — the prototype's strip
- * compression was removed: one General view everywhere (ADR 0003).
+ * Shares `TimerHero` and `TimerControls` with Minimal phone, but with explicit
+ * density tokens rather than TV `cqw` units on portrait tablets:
+ * - Tablet (`density="tablet"`): 14px metadata, 12px format label floor, 96px
+ *   hero digits, and Stop / Pause / Next card in one bottom action cluster.
+ * - TV (`density="tv"`): 10-foot type and D-pad-scaled controls. Primary
+ *   transport controls never fade to invisible while focusable.
  */
 
 import React from 'react';
@@ -20,6 +15,7 @@ import { Cast, Timer, Volume2 } from 'lucide-react';
 import { formatTimeMMSS } from '@bitcobblers/wod-wiki-engine';
 import { TimerControls, TimerHero, useTimerSwipeGestures } from './TimerCore';
 import type { TimerSurfaceProps } from './MinimalTimerSurface';
+import { cn } from '@/lib/utils';
 import { TEST_IDS } from '@/lib/testIds';
 
 export interface GeneralTimerSurfaceProps extends TimerSurfaceProps {
@@ -29,16 +25,18 @@ export interface GeneralTimerSurfaceProps extends TimerSurfaceProps {
   workoutFormat?: string;
   /** Optional live-metric prompt row rendered under the top bar */
   promptRow?: React.ReactNode;
-  /** Show passive Cast/Audio status icons (TV receiver only; off on browser hosts) */
+  /** Show passive Cast/Audio status icons (off on browser hosts and when headerActions is supplied) */
   showReceiverIndicators?: boolean;
-  /** Visual opacity fade for passive TV idle while keeping focusable buttons mounted */
+  /** Deprecated for primary controls — transport controls always stay visible; retained for API compatibility. */
   controlsIdleHidden?: boolean;
-  /** Omit the Stop/Pause/Next control triad (e.g. during Ready-to-Start phase) */
+  /** Omit the Stop/Pause/Next control cluster (e.g. during Ready-to-Start phase) */
   hideControls?: boolean;
-  /** Omit only Next + caption from the triad (floating Next card owns Next). */
+  /** Omit only Next from the cluster. */
   hideNextControl?: boolean;
-  /** Optional header action slot (e.g. Coach iPad Stack & Splits drawer toggle) */
+  /** Optional header action slot (Stack drawer toggle on tablet, status + menu on TV) */
   headerActions?: React.ReactNode;
+  /** Explicit density: `tablet` for browser General hosts, `tv` for Chromecast receiver. */
+  density?: 'tablet' | 'tv';
 }
 
 export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
@@ -51,13 +49,14 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
   workoutFormat,
   promptRow,
   showReceiverIndicators = false,
-  controlsIdleHidden = false,
   hideControls = false,
   hideNextControl = false,
   headerActions,
   enableGestures = false,
   getFocusProps,
+  density = 'tablet',
 }) => {
+  const isTv = density === 'tv';
   const swipe = useTimerSwipeGestures(
     onNext,
     onStop,
@@ -67,31 +66,56 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
 
   return (
     <div
-      className="@container flex h-full flex-col bg-background p-[3cqw_4cqw] text-foreground"
+      className={cn(
+        '@container flex h-full min-h-0 w-full flex-1 flex-col bg-background text-foreground',
+        isTv ? 'px-[3.5cqw] pb-4 pt-[2.2cqw]' : 'px-4 pb-3 pt-3 sm:px-6 sm:pt-4',
+      )}
       onTouchStart={swipe.onTouchStart}
       onTouchMove={swipe.onTouchMove}
       onTouchEnd={swipe.onTouchEnd}
       data-testid={TEST_IDS.TIMER_SURFACE_GENERAL}
+      data-density={density}
     >
-      {/* Top bar: session + title + receiver indicators */}
-      <div className="flex shrink-0 items-center gap-[1.4cqw]">
-        <span className="flex items-center gap-[0.7cqw] font-mono text-[1.7cqw] text-muted-foreground tabular-nums">
-          <Timer className="h-[1.9cqw] w-[1.9cqw]" />
-          Session {formatTimeMMSS(model.sessionElapsedMs)}
+      {/* Top bar: session + title + format + optional host actions */}
+      <div className={cn('flex shrink-0 items-center', isTv ? 'gap-[1.2cqw]' : 'gap-3')}>
+        <span
+          className={cn(
+            'flex shrink-0 items-center gap-1.5 font-mono text-muted-foreground tabular-nums',
+            isTv ? 'gap-[0.6cqw] text-[1.5cqw]' : 'text-sm',
+          )}
+        >
+          <Timer className={cn('shrink-0', isTv ? 'h-[1.8cqw] w-[1.8cqw]' : 'h-4 w-4')} aria-hidden="true" />
+          <span>Session {formatTimeMMSS(model.sessionElapsedMs)}</span>
         </span>
         {workoutTitle && (
-          <span className="truncate text-[2cqw] font-semibold tracking-tight">{workoutTitle}</span>
+          <span
+            className={cn(
+              'min-w-0 truncate font-semibold tracking-tight',
+              isTv ? 'text-[2cqw]' : 'text-lg',
+            )}
+          >
+            {workoutTitle}
+          </span>
         )}
         {workoutFormat && (
-          <span className="rounded-full bg-muted px-[1cqw] py-[0.25cqw] font-mono text-[1.3cqw] text-muted-foreground">
+          <span
+            className={cn(
+              'shrink-0 rounded-full bg-muted font-mono text-muted-foreground tabular-nums',
+              isTv ? 'px-[1cqw] py-[0.25cqw] text-[1.3cqw]' : 'px-2.5 py-1 text-xs',
+            )}
+          >
             {workoutFormat}
           </span>
         )}
-        {headerActions && <div className="ml-auto flex items-center gap-2">{headerActions}</div>}
+        {headerActions && (
+          <div className={cn('ml-auto flex shrink-0 items-center', isTv ? 'gap-3' : 'gap-2')}>
+            {headerActions}
+          </div>
+        )}
         {showReceiverIndicators && !headerActions && (
-          <span className="ml-auto flex items-center gap-[1.4cqw] text-muted-foreground">
-            <Cast className="h-[2.4cqw] w-[2.4cqw]" aria-hidden="true" />
-            <Volume2 className="h-[2.4cqw] w-[2.4cqw]" aria-hidden="true" />
+          <span className="ml-auto flex shrink-0 items-center gap-2 text-muted-foreground" aria-hidden="true">
+            <Cast className={cn(isTv ? 'h-5 w-5' : 'h-4 w-4')} />
+            <Volume2 className={cn(isTv ? 'h-5 w-5' : 'h-4 w-4')} />
           </span>
         )}
       </div>
@@ -102,24 +126,20 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
         model={model}
         onStart={onStart}
         onPause={onPause}
-        size="tv"
+        size={density}
         showChips
         getFocusProps={getFocusProps}
       />
 
       {!hideControls && (
-        <div
-          className={`shrink-0 transition-opacity duration-300 ${
-            controlsIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
-        >
+        <div className="shrink-0">
           <TimerControls
             model={model}
             onStart={onStart}
             onPause={onPause}
             onStop={onStop}
             onNext={onNext}
-            size="tv"
+            size={density}
             getFocusProps={getFocusProps}
             hideNextControl={hideNextControl}
           />

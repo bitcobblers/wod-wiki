@@ -682,11 +682,8 @@
 /* StickyPageHeader title row: locks the baseline hairline to the L1 rail's 62px
  * brand-band divider (y=62–63px) and docks right-hand actions as one group. */
 .sph-row {
-  height: 63px;
-  min-height: 0;
+  min-height: 63px;
   margin-bottom: -1px;
-  padding-top: 0;
-  padding-bottom: 0;
   border-bottom: 1px solid hsl(var(--border) / 0.85);
 }
 .sph-row.sph-has-subheader,
@@ -703,6 +700,14 @@
   border: 1px solid hsl(var(--border) / 0.7);
   border-radius: 0.625rem;
   background-color: hsl(var(--card) / 0.85);
+}
+@media (max-width: 1023px) {
+  .sph-actions.sph-actions-docked {
+    padding: 0;
+    gap: 0.25rem;
+    border-color: transparent;
+    background-color: transparent;
+  }
 }
 
 /* StickyPageHeader desktop action toolbar: compact 34px controls, quiet ghost secondaries, leading metadata badge. */

@@ -21,30 +21,30 @@ export function resolvePolarityVisuals(
     case 'rest':
       return {
         badgeLabel: 'Rest Countdown',
-        badgeClassName: 'bg-teal-600 text-white dark:bg-teal-500 dark:text-zinc-950',
+        badgeClassName: 'border border-metric-rest/40 bg-metric-rest/15 text-metric-rest',
         digitClassName: 'text-metric-rest',
-        containerTintClassName: 'rounded-2xl bg-teal-500/5 border border-teal-500/25',
+        containerTintClassName: 'rounded-2xl bg-metric-rest/10',
       };
     case 'final5':
       return {
         badgeLabel: 'Final 5s',
-        badgeClassName: 'animate-pulse bg-rose-600 text-white',
+        badgeClassName: 'border border-destructive/40 bg-destructive/15 text-destructive',
         digitClassName: 'text-destructive',
-        containerTintClassName: 'rounded-2xl bg-rose-500/10 border border-rose-500/40',
+        containerTintClassName: 'rounded-2xl bg-destructive/10',
       };
     case 'paused':
       return {
         badgeLabel: 'Paused',
-        badgeClassName: 'bg-amber-500 text-zinc-950',
+        badgeClassName: 'border border-signal-caution/50 bg-signal-caution/20 text-foreground',
         digitClassName: 'text-muted-foreground opacity-80',
-        containerTintClassName: 'rounded-2xl bg-amber-500/5 border border-amber-500/30',
+        containerTintClassName: 'rounded-2xl bg-signal-caution/10',
       };
     case 'overrun':
       return {
         badgeLabel: 'Complete',
-        badgeClassName: 'bg-emerald-600 text-white',
-        digitClassName: 'text-emerald-600 dark:text-emerald-400',
-        containerTintClassName: 'rounded-2xl bg-emerald-500/5 border border-emerald-500/30',
+        badgeClassName: 'border border-metric-effort/40 bg-metric-effort/15 text-metric-effort',
+        digitClassName: 'text-metric-effort',
+        containerTintClassName: 'rounded-2xl bg-metric-effort/10',
       };
     case 'work':
     default:
@@ -146,20 +146,28 @@ export function resolveTimerHeroLabels(input: {
 export const TimerPolarityBadges: React.FC<{
   readonly polarityVisuals: PolarityVisualTokens;
   readonly isRequiredLockActive?: boolean;
-}> = ({ polarityVisuals, isRequiredLockActive }) => {
+  readonly size?: 'default' | 'tv';
+}> = ({ polarityVisuals, isRequiredLockActive, size = 'default' }) => {
   if (!polarityVisuals.badgeLabel && !isRequiredLockActive) return null;
+  const isTv = size === 'tv';
   return (
-    <div className="flex items-center justify-center gap-1.5">
+    <div className={`flex flex-wrap items-center justify-center ${isTv ? 'gap-3' : 'gap-1.5'}`}>
       {polarityVisuals.badgeLabel && (
         <span
-          className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${polarityVisuals.badgeClassName}`}
+          className={`rounded-full font-mono font-bold uppercase tracking-wider ${
+            isTv ? 'px-4 py-1 text-lg' : 'px-2.5 py-0.5 text-xs'
+          } ${polarityVisuals.badgeClassName}`}
         >
           {polarityVisuals.badgeLabel}
         </span>
       )}
       {isRequiredLockActive && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-          <Lock className="h-2.5 w-2.5" />
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border border-signal-caution/40 bg-signal-caution/15 font-mono font-bold uppercase tracking-wider text-foreground ${
+            isTv ? 'px-4 py-1 text-lg' : 'px-2.5 py-0.5 text-xs'
+          }`}
+        >
+          <Lock className={isTv ? 'h-4 w-4' : 'h-3 w-3'} aria-hidden="true" />
           Locked
         </span>
       )}

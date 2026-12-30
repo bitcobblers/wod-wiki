@@ -24,7 +24,6 @@ import type { EditorView } from "@codemirror/view";
 import { TimerDisplay } from "@/panels/wallclock-panel";
 import { TimerSurface } from "@/components/organisms/workout/TimerSurface";
 import { VisualStatePanel } from "@/panels/visual-state-panel";
-import { SessionNextCard } from "@/components/organisms/workout/SessionNextCard";
 import { PanelSizeProvider, usePanelSize } from "@/panels/panel-system/PanelSizeContext";
 import { ScriptRuntimeProvider, useRuntimeExecution, type UseRuntimeExecutionReturn, NextEvent, ScriptRuntime } from "@/hooks/useRuntimeTimer";
 import type { IScriptRuntime, StackSnapshot } from "@/hooks/useRuntimeTimer";
@@ -605,7 +604,7 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
         {/* ── Results footer ── reserved fixed-height strip: renders identically
             whether or not results exist, so the first output landing never
             shifts the clock or controls above it. */}
-        <div className={`flex h-[26px] flex-shrink-0 items-center gap-2 px-2.5 text-[10px] text-muted-foreground ${outputCount > 0 ? "border-t border-border bg-muted/20" : ""}`}>
+        <div className={`flex h-[26px] flex-shrink-0 items-center gap-2 px-3 text-xs text-muted-foreground ${outputCount > 0 ? "border-t border-border bg-muted/20" : ""}`}>
           {outputCount > 0 && (
             <span className="whitespace-nowrap">
               {`${outputCount} ${outputCount !== 1 ? 'results' : 'result'} captured`}
@@ -625,9 +624,10 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
     <div className="flex h-full flex-col overflow-hidden bg-background" data-clock-panel>
       {notice}
       {errorAlert}
-      {/* Desktop Detail layout: timer on the left, session sidebar on the right with docked Next card. */}
+      {/* Desktop Detail layout: timer + unified transport/Next cluster on the left,
+          audit/splits sidebar (lookahead-free so Next is not duplicated) on the right. */}
       <div className="min-h-0 flex-1 overflow-hidden flex flex-row">
-        <div className="min-h-0 w-2/3 overflow-y-auto bg-background">
+        <div className="min-h-0 w-2/3 overflow-hidden bg-background flex flex-col">
           <TimerDisplay
             elapsedMs={execution.elapsedTime}
             hasActiveBlock={true}
@@ -640,18 +640,12 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
             canNext={canNext}
             compact={false}
             enableDisplayStack={true}
-            hideNextInControls
           />
         </div>
         <div className="min-h-0 min-w-0 w-1/3 border-l border-border bg-secondary/10 flex flex-col overflow-hidden">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <VisualStatePanel showLookahead={false} />
           </div>
-          <SessionNextCard
-            onNext={handleNext}
-            canNext={canNext}
-            className="mx-3 mb-4 mt-0 shrink-0"
-          />
         </div>
       </div>
 
@@ -660,7 +654,7 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
       {/* ── Results footer ── reserved fixed-height strip: renders identically
           whether or not results exist, so the first output landing never
           shifts the clock or controls above it. */}
-      <div className={`flex h-[26px] flex-shrink-0 items-center gap-2 px-2.5 text-[10px] text-muted-foreground ${outputCount > 0 ? "border-t border-border bg-muted/20" : ""}`}>
+      <div className={`flex h-[26px] flex-shrink-0 items-center gap-2 px-3 text-xs text-muted-foreground ${outputCount > 0 ? "border-t border-border bg-muted/20" : ""}`}>
         {outputCount > 0 && (
           <span className="whitespace-nowrap">
             {`${outputCount} ${outputCount !== 1 ? 'results' : 'result'} captured`}

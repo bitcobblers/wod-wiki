@@ -101,4 +101,44 @@ describe('GeneralTimerSurface', () => {
     );
     expect(screen.getByTestId('prompts')).toBeDefined();
   });
+
+  it('tablet density (default) uses >=12px format label and Next-card lookahead, not cqw', () => {
+    const { container } = render(
+      <GeneralTimerSurface
+        model={{ ...baseModel, isRunning: true }}
+        workoutTitle="Helen"
+        workoutFormat="3 Rounds For Time"
+        onStart={() => {}} onPause={() => {}} onStop={() => {}} onNext={() => {}}
+      />,
+    );
+    const surface = screen.getByTestId(TEST_IDS.TIMER_SURFACE_GENERAL);
+    expect(surface.getAttribute('data-density')).toBe('tablet');
+    const badge = screen.getByText('3 Rounds For Time');
+    expect(badge.className).toContain('text-xs');
+    expect(badge.className).not.toContain('cqw');
+
+    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    const caption = screen.getByTestId(TEST_IDS.TIMER_UP_NEXT_CAPTION);
+    expect(nextBtn.contains(caption)).toBe(true);
+    expect(caption.textContent).toContain('Up next:');
+    expect(caption.textContent).toContain('Run 400 m');
+    expect(container.querySelector('.text-8xl')).not.toBeNull();
+  });
+
+  it('tv density renders 10-foot NextCardButton sizing in the same bottom cluster', () => {
+    render(
+      <GeneralTimerSurface
+        density="tv"
+        model={{ ...baseModel, isRunning: true }}
+        workoutTitle="Helen"
+        workoutFormat="3 Rounds For Time"
+        onStart={() => {}} onPause={() => {}} onStop={() => {}} onNext={() => {}}
+      />,
+    );
+    const surface = screen.getByTestId(TEST_IDS.TIMER_SURFACE_GENERAL);
+    expect(surface.getAttribute('data-density')).toBe('tv');
+    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    expect(nextBtn.querySelector('[data-slot="next-action-bar"]')?.className).toContain('h-14');
+    expect(surface.contains(nextBtn)).toBe(true);
+  });
 });

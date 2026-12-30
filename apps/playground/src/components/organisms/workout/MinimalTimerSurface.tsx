@@ -69,7 +69,7 @@ export const MinimalTimerSurface: React.FC<TimerSurfaceProps> = ({
         />
       </div>
 
-      <div className="shrink-0 border-t border-border p-4">
+      <div className="shrink-0 border-t border-border px-4 pb-3 pt-3">
         <TimerControls
           model={model}
           onStart={onStart}

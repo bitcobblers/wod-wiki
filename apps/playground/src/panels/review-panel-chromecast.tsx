@@ -17,7 +17,6 @@ import { cn } from '@/lib/utils';
 import {
     Timer,
     CheckCircle2,
-    BarChart3,
     X,
 } from 'lucide-react';
 
@@ -135,7 +134,7 @@ export const ReceiverReviewPanel: React.FC<{
     };
 
     return (
-        <div className="h-full w-full flex flex-col items-center justify-center gap-8 p-12 bg-background">
+        <div className="h-full w-full flex flex-col items-center justify-center gap-7 p-12 bg-background">
             {/* Header */}
             <div className="flex flex-col items-center gap-3">
                 <CheckCircle2 className="h-12 w-12 text-signal-positive" aria-hidden="true" />
@@ -214,38 +213,30 @@ export const ReceiverReviewPanel: React.FC<{
                 </div>
             )}
 
-            <div className="flex items-center gap-2 text-muted-foreground/50">
-                <BarChart3 className="h-4 w-4" />
-                <span className="text-xs font-mono uppercase tracking-widest">
-                    {completedSegments} segments completed
-                </span>
-            </div>
-
-            {/* Dismiss button — D-Pad focusable, returns receiver to waiting state */}
-            <div className="flex flex-col items-center gap-2">
+            {/* Dismiss button — D-Pad focusable, returns receiver to waiting state.
+                No scale transform on focus so the hint below never overlaps. */}
+            <div className="flex flex-col items-center gap-3">
                 <button
                     type="button"
                     {...(getFocusProps ? getFocusProps('btn-dismiss') : {})}
                     onClick={onDismiss}
                     className={cn(
-                        "tv-focusable flex cursor-pointer items-center gap-3 px-8 py-4 rounded-xl",
-                        "border border-primary/30 bg-primary/10 text-primary",
-                        "text-lg font-semibold tracking-wide",
-                        "transition-all duration-150",
-                        "hover:bg-primary/20 hover:border-primary/50",
-                        "focus:outline-none",
-                        // D-Pad focus ring — visible at 10 ft on TV
+                        "tv-focusable flex cursor-pointer items-center gap-3 px-10 py-4 rounded-xl",
+                        "border border-primary/40 bg-primary/10 text-foreground",
+                        "text-xl font-semibold tracking-wide",
+                        "transition-colors duration-150",
+                        "hover:bg-primary/20 hover:border-primary/60",
+                        "focus-visible:outline-4 focus-visible:outline-ring",
+                        // D-Pad focus ring — visible at 10 ft on TV without geometry shift
                         "data-[nav-focused=true]:bg-primary data-[nav-focused=true]:text-primary-foreground",
                         "data-[nav-focused=true]:ring-4 data-[nav-focused=true]:ring-primary/60",
-                        "data-[nav-focused=true]:scale-105",
                     )}
                 >
-                    <X className="h-5 w-5" aria-hidden="true" />
+                    <X className="h-6 w-6" aria-hidden="true" />
                     Dismiss
                 </button>
-                {/* D-pad hint — reminds TV viewers how to trigger the button */}
-                <span className="text-xs text-muted-foreground/30 font-mono uppercase tracking-widest">
-                    ⊙ Select
+                <span className="text-base text-muted-foreground font-mono">
+                    Press Select to dismiss
                 </span>
             </div>
         </div>

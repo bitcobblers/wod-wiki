@@ -116,9 +116,9 @@ export const TimerSurface: React.FC<TimerSurfaceProps> = (props) => {
       type="button"
       data-testid={TEST_IDS.TIMER_STACK_DRAWER_TOGGLE}
       onClick={() => setDrawerOpen((v) => !v)}
-      className="flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-accent"
+      className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <ListTree className="h-3.5 w-3.5 text-primary" />
+      <ListTree className="h-4 w-4 text-primary" aria-hidden="true" />
       <span>Stack</span>
     </button>
   ) : null;
@@ -173,6 +173,7 @@ export const TimerSurface: React.FC<TimerSurfaceProps> = (props) => {
   return (
     <div className="relative h-full w-full overflow-hidden">
       <GeneralTimerSurface
+        density="tablet"
         model={model}
         onStart={props.onStart}
         onPause={props.onPause}

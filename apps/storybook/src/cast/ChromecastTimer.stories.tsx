@@ -8,7 +8,7 @@
  *  - ActiveRestCountdown (`polarity: 'rest'`, Rest Countdown badge, secondary timer)
  *  - ActiveFinalFiveSeconds (`polarity: 'final5'`, 00:04 finish urgency)
  *  - ActivePaused (`polarity: 'paused'`, Continue CTA focused, Next disabled)
- *  - SpectatorIdleFade (`controlsIdleHidden`, gym-wall passive display + remote wake)
+ *  - SpectatorIdleFade (`controlsIdleHidden`, secondary D-pad legend fades while transport stays visible + remote wake)
  *  - StopConfirmDialog (`stopRequested`, Keep going default focus + Discard / Save partial)
  *  - LiveValueEntryOverlay (`entry != null`, choice/numeric weight prompt)
  */
@@ -297,7 +297,7 @@ const meta: Meta<ChromecastTimerStoryArgs> = {
     mainLabel: { control: 'text', description: 'Primary movement or state label' },
     displayMs: { control: { type: 'number', min: 0, step: 1000 }, description: 'Displayed clock time (ms)' },
     stopRequested: { control: 'boolean', description: 'Show Stop workout confirmation dialog' },
-    idleHidden: { control: 'boolean', description: 'Spectator idle fade of bottom controls' },
+    idleHidden: { control: 'boolean', description: 'Spectator idle fade of secondary D-pad legend (transport controls stay visible)' },
     showRemote: { control: 'boolean', description: 'Show floating ChromecastRemoteControl overlay' },
     onCommand: { table: { disable: true } },
   },
@@ -587,12 +587,19 @@ export const SpectatorIdleFade: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const panel = canvasElement.querySelector('[data-clock-panel]');
-    await expect(panel?.className).toContain('opacity-0');
+    const legend = canvas.getByTestId('receiver-dpad-legend');
+    const nextBtn = canvas.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    const pauseBtn = canvas.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE);
 
+    // Primary transport controls never fade into invisible D-pad focus targets.
+    await expect(legend.className).toContain('opacity-0');
+    await expect(nextBtn.closest('.opacity-0')).toBeNull();
+    await expect(pauseBtn.closest('.opacity-0')).toBeNull();
+
+    // D-pad input wakes the secondary hint legend again.
     await userEvent.click(canvas.getByRole('button', { name: 'Remote Down' }));
     await waitFor(async () => {
-      await expect(panel?.className).toContain('opacity-100');
+      await expect(legend.className).toContain('opacity-100');
     });
   },
 };

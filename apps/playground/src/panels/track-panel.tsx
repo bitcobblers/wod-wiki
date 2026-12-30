@@ -216,9 +216,9 @@ export const TimerScreen: React.FC<TrackPanelProps> = ({
             rightPanelId="tutorial-track-clock"
             leftPanelAriaLabel="Visual panel"
             rightPanelAriaLabel="Clock panel"
-            leftPanel={<VisualStatePanel />}
+            leftPanel={<VisualStatePanel showLookahead={false} />}
             rightPanel={(
-              <div className="flex-1 flex flex-col justify-center">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {timerDisplay}
               </div>
             )}

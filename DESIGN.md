@@ -217,7 +217,7 @@ WOD Wiki uses a **4-Zone Operational Shell** across desktop and mobile:
 3. **Zone 3 — Main Content & Sticky Header (`StickyPageHeader` / `ResponsiveActions`)**: Primary working canvas with compact `34px` desktop toolbar controls that collapse into a mobile thumb-zone FAB and overflow sheet below `1024px`.
 4. **Zone 4 — Secondary Rail (`SecondaryNav` / `StreamControlsNav`)**: Right-hand L3 rail on wide screens (`2xl+`, `95rem` / `1520px`) for layout switching, filters, and in-page outlines.
 
-Responsive breakpoints follow `sm` (640px), `md` (768px), `lg` (1024px — mobile/desktop shell switch), `xl` (80rem / 1280px), `2xl` (95rem / 1520px), and `3xl` (112.5rem / 1800px). Active workout timers use container queries and `PanelSizeContext` across three tiers: Minimal (`375×812` portrait phone), General (`1920×1080` 16:9 Chromecast TV), and Detail (desktop workbench).
+Responsive breakpoints follow `sm` (640px), `md` (768px), `lg` (1024px — mobile/desktop shell switch), `xl` (80rem / 1280px), `2xl` (95rem / 1520px), and `3xl` (112.5rem / 1800px). Active workout timers use `PanelSizeContext` across Minimal (`<500px` phone), General (`500–899px` browser tablet in rem `density="tablet"`, or `density="tv"` on the 16:9 Chromecast receiver), and Detail (`≥900px` desktop workbench). All targets place Stop / Pause / a shared `NextCardButton` lookahead card in one bottom transport cluster, and Chromecast keeps primary transport buttons visible rather than fading focusable targets.
 
 ## Elevation & Depth
 

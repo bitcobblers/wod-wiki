@@ -73,17 +73,16 @@ describe('MinimalTimerSurface', () => {
     expect(caption.textContent).toContain('Run 400 m');
   });
 
-  it('WW-127: spans the mobile up-next caption full width with truncation above the control row', () => {
+  it('WW-127: welds the full-width up-next labels inside the shared Next card', () => {
     renderSurface({ upNext: '15 Thrusters 40 kg' });
 
     const caption = screen.getByTestId(TEST_IDS.TIMER_UP_NEXT_CAPTION);
+    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
     expect(caption.textContent).toContain('15 Thrusters 40 kg');
     expect(caption.className).toContain('w-full');
-    expect(caption.className).toContain('truncate');
+    expect(caption.className).toContain('overflow-hidden');
     expect(caption.className).toContain('min-w-0');
-    // Caption sits outside the narrow Next button flex-1 wrapper so it gets the full footer width.
-    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
-    expect(caption.parentElement).not.toBe(nextBtn.parentElement);
+    expect(nextBtn.contains(caption)).toBe(true);
   });
 
   it('dispatches stop / pause / next from the control triad', () => {
@@ -137,7 +136,7 @@ describe('MinimalTimerSurface', () => {
 
     expect(stopBtn.className).toContain('min-h-12');
     expect(playPauseBtn.className).toContain('min-h-[54px]');
-    expect(nextBtn.className).toContain('min-h-[54px]');
+    expect(nextBtn.className).toContain('min-h-12');
   });
 
   it('WW-213: promotes active movement into hero heading even when showChips is false (Rounds of 21 / Round 1 of 3)', () => {

@@ -1,14 +1,15 @@
 /**
  * wallclock-panel-chromecast.tsx — Stateless Chromecast receiver timer panel.
  *
- * Renders the General (Tier 2) timer view directly from a transported
- * `RpcSessionFrame` (interpolated locally at 60fps from serialized spans) plus
- * live Summary Metric bubbles (`MetricTrackerCard`) and the shared
- * `ClockCommandBoard`.
+ * Renders the General TV (`density="tv"`) timer view directly from a
+ * transported `RpcSessionFrame` (interpolated locally from serialized spans)
+ * plus 10-foot Summary Metric bubbles (`MetricTrackerCard size="tv"`), the
+ * shared `ClockCommandBoard`, and a single unified Stop / Pause / Next action
+ * cluster inside `GeneralTimerSurface`.
  *
- * Passive Spectator TV fade uses CSS opacity (`opacity-0 pointer-events-none`)
- * rather than conditional unmounting so `useSpatialNavigation` focus targets
- * (`btn-next`, `btn-pause`, `btn-stop`) always remain mounted in the DOM.
+ * Idle fade applies ONLY to the non-interactive D-pad hint legend. Primary
+ * buttons (Start Workout, Stop, Pause, Next) and menu actions never fade to
+ * `opacity-0` while remaining mounted in the spatial-navigation ring.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -18,14 +19,13 @@ import {
 } from '@bitcobblers/wod-wiki-engine';
 import { useOptionalScriptRuntime } from '@bitcobblers/wod-wiki-engine/react';
 import { GeneralTimerSurface } from '@/components/organisms/workout/GeneralTimerSurface';
-import { NextCardButton } from '@/components/organisms/workout/NextCardButton';
-import { cn } from '@/lib/utils';
 import { MetricTrackerCard } from '@/components/organisms/track/MetricTrackerCard';
 import {
   useTimerSurfaceModel,
   type TimerSurfaceModel,
 } from '@/components/organisms/workout/useTimerSurfaceModel';
 import { ClockCommandBoard, type ClockCommandBoardProps } from '@/clock/ClockCommandBoard';
+import { cn } from '@/lib/utils';
 import type { ClockCommand, ClockSnapshot } from '@/clock/clockCommands';
 import type { FocusProps } from '@/hooks/useSpatialNavigation';
 import type { RpcSessionFrame } from '@/services/cast/rpc/RpcMessages';
@@ -37,7 +37,7 @@ export interface ReceiverTimerPanelProps {
   readonly sessionFrame?: RpcSessionFrame | null;
   /** Sender clock source adjusted by measured RTT offset. */
   readonly getSenderNowMs?: () => number;
-  /** Visual idle fade for Spectator TV clarity; keeps D-pad DOM targets mounted. */
+  /** Idle state for secondary legend hints; primary transport controls stay visible. */
   readonly controlsIdleHidden?: boolean;
   /** Send one command to the browser authority. */
   readonly sendCommand: (command: ClockCommand) => void;
@@ -46,6 +46,8 @@ export interface ReceiverTimerPanelProps {
   readonly workoutTitle?: string;
   /** Clock command board slot; defaults to the shared ClockCommandBoard. */
   readonly CommandBoardSlot?: React.ComponentType<ClockCommandBoardProps>;
+  /** Top-right header slot (TV menu + sender status) rendered inside General's top bar. */
+  readonly headerActions?: React.ReactNode;
 }
 
 function frameToSurfaceModel(
@@ -88,6 +90,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
   getFocusProps,
   workoutTitle,
   CommandBoardSlot = ClockCommandBoard,
+  headerActions,
 }) => {
   const contextRuntime = useOptionalScriptRuntime();
   const resolveNow = useMemo(
@@ -114,8 +117,6 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
     canNext,
   };
 
-  // Fallback hook runs only when a unit test mounts ReceiverTimerPanel inside
-  // ScriptRuntimeProvider without supplying a transported sessionFrame.
   const fallbackRuntimeModel = useTimerSurfaceModel(handlers, {
     active: !sessionFrame && Boolean(contextRuntime),
   });
@@ -154,22 +155,23 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
 
   const promptRow =
     summaries && summaries.length > 0 ? (
-      <div className="shrink-0 border-b border-border px-4 py-1.5">
-        <MetricTrackerCard summariesOverride={summaries} />
+      <div className="shrink-0 py-1">
+        <MetricTrackerCard summariesOverride={summaries} size="tv" />
       </div>
     ) : undefined;
 
-  const fadeBoard =
+  const isReady = snapshot?.phase === 'ready';
+  const legendIdleHidden =
     controlsIdleHidden &&
     snapshot != null &&
     snapshot.entry == null &&
-    !snapshot.stopRequested;
-
-  const isReady = snapshot?.phase === 'ready';
+    !snapshot.stopRequested &&
+    !isReady;
 
   return (
-    <div className="relative flex flex-1 flex-col justify-center">
+    <div className="flex h-full min-h-0 w-full flex-col">
       <GeneralTimerSurface
+        density="tv"
         model={model}
         onStart={handlers.onStart}
         onPause={handlers.onPause}
@@ -178,48 +180,24 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
         workoutTitle={effectiveTitle}
         workoutFormat={effectiveFormat}
         promptRow={promptRow}
-        showReceiverIndicators={true}
-        controlsIdleHidden={fadeBoard}
+        showReceiverIndicators={false}
+        headerActions={headerActions}
+        controlsIdleHidden={false}
         hideControls={isReady}
-        hideNextControl={!isReady}
         getFocusProps={getFocusProps}
       />
-      {!isReady && (
-        <div
-          className={cn(
-            'absolute bottom-6 right-6 z-30 w-80 max-w-[28vw] transition-opacity duration-300',
-            controlsIdleHidden || !snapshot ? 'pointer-events-none opacity-0' : 'opacity-100',
-          )}
-        >
-          <NextCardButton
-            onNext={handlers.onNext}
-            isNextPrimary={model.isRunning && !model.isPaused}
-            isNextDisabled={!snapshot || model.isNextDisabled}
-            isRequiredLockActive={model.isRequiredLockActive}
-            skipFlash={model.skipFlash}
-            skipFlashKey={model.skipFlashKey}
-            getFocusProps={getFocusProps}
-            labels={model.upNext ? (
-              <span className="text-sm font-semibold text-foreground leading-snug">{model.upNext}</span>
-            ) : (
-              <span className="text-xs text-muted-foreground">—</span>
-            )}
-          />
-        </div>
-      )}
+
       {!snapshot && (
         <div
           data-testid="receiver-controls-disabled"
-          className="shrink-0 pb-4 text-center font-mono text-sm uppercase tracking-widest text-muted-foreground"
+          className="shrink-0 pb-4 text-center font-mono text-base uppercase tracking-widest text-muted-foreground"
         >
           No active clock — controls disabled
         </div>
       )}
       {snapshot && (
         <div
-          className={`shrink-0 flex flex-col items-center gap-3 px-10 pb-5 transition-opacity duration-300 ${
-            fadeBoard ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
+          className="flex shrink-0 flex-col items-center gap-2 px-6 pb-3 pt-1"
           data-clock-panel
         >
           <CommandBoardSlot
@@ -230,7 +208,13 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
             }}
             getFocusProps={getFocusProps}
           />
-          <p className="font-mono text-xs tracking-wide text-muted-foreground">
+          <p
+            data-testid="receiver-dpad-legend"
+            className={cn(
+              'font-mono text-base tracking-wide text-muted-foreground transition-opacity duration-300',
+              legendIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100',
+            )}
+          >
             {isReady
               ? 'Select Start Workout · Back Return to blocks'
               : 'D-Pad Move · Select Activate · Play/Pause Toggle · Back Stop'}

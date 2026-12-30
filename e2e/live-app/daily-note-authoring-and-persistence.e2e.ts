@@ -182,7 +182,7 @@ test.describe('Daily note authoring and persistence — /day/:date', () => {
     const runBtn = page.getByTestId(TEST_IDS.EDITOR_START_WORKOUT).first();
     await expect(runBtn).toBeVisible({ timeout: 10_000 });
     await runBtn.click();
-    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId(TEST_IDS.TIMER_STOP_SESSION)).toBeVisible({ timeout: 10_000 });
 
     await app.journal.clearDate(DATE_WYSIWYG_RUN);
     app.assertCleanConsole();

@@ -355,18 +355,37 @@ export const ReceiverApp: React.FC = () => {
     onSelect: handleSelectElement,
   });
 
-  const renderSenderStaleBadge = () =>
+  const renderSenderStaleBadge = (positionClass = 'pointer-events-none fixed left-1/2 top-3 z-40 -translate-x-1/2') =>
     sessionConnected && senderStale ? (
       <div
         role="status"
         aria-live="polite"
         data-testid={TEST_IDS.RECEIVER_SENDER_STALE_BADGE}
-        className="pointer-events-none fixed right-6 top-4 z-40 flex items-center gap-2 rounded-full border border-amber-400/30 bg-black/75 px-3.5 py-1.5 font-mono text-xs text-amber-200/90"
+        className={`flex items-center gap-2.5 whitespace-nowrap rounded-full border border-signal-caution/40 bg-card px-4 py-2 font-mono text-sm font-medium text-foreground shadow-md ${positionClass}`}
       >
-        <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
+        <span className="h-2.5 w-2.5 rounded-full bg-signal-caution" aria-hidden="true" />
         <span>Phone asleep — timer still running</span>
       </div>
     ) : null;
+
+  const renderTimerHeaderActions = () => (
+    <div className="flex items-center gap-3">
+      {renderSenderStaleBadge('')}
+      <TvMenuButton
+        onOpen={openMenu}
+        getFocusProps={getFocusProps}
+        className={`tv-focusable inline-flex h-12 shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card px-4 text-base font-semibold text-foreground transition-opacity ${
+          controlsIdleHidden && !menuOpen ? 'opacity-80' : 'opacity-100'
+        } hover:border-primary/60`}
+      />
+    </div>
+  );
+
+  const renderConnectionWatermark = () => (
+    <div className="pointer-events-none absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
+      {connectionStatus}
+    </div>
+  );
 
   const renderClockBoard = () =>
     clockSnapshot ? (
@@ -877,9 +896,7 @@ export const ReceiverApp: React.FC = () => {
         />
         {renderSenderStaleBadge()}
         {renderTvOverlays()}
-        <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
-          {connectionStatus}
-        </div>
+        {renderConnectionWatermark()}
       </div>
     );
   }
@@ -930,9 +947,7 @@ export const ReceiverApp: React.FC = () => {
         {renderSenderStaleBadge()}
         {renderClockBoard()}
         {renderTvOverlays()}
-        <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
-          {connectionStatus}
-        </div>
+        {renderConnectionWatermark()}
       </div>
     );
   }
@@ -955,9 +970,7 @@ export const ReceiverApp: React.FC = () => {
         {renderSenderStaleBadge()}
         {renderClockBoard()}
         {renderTvOverlays()}
-        <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
-          {connectionStatus}
-        </div>
+        {renderConnectionWatermark()}
       </div>
     );
   }
@@ -968,13 +981,6 @@ export const ReceiverApp: React.FC = () => {
         {dpadFlash && (
           <div className="pointer-events-none fixed inset-0 z-50 bg-primary/10 animate-in fade-in duration-150" />
         )}
-        <div
-          className={`absolute right-24 top-5 z-40 transition-opacity duration-300 ${
-            controlsIdleHidden && !menuOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
-        >
-          <TvMenuButton onOpen={openMenu} getFocusProps={getFocusProps} />
-        </div>
         <ReceiverTimerPanel
           sessionFrame={sessionFrame}
           getSenderNowMs={() => activeSessionHandleRef.current?.getSenderNowMs() ?? Date.now()}
@@ -983,12 +989,10 @@ export const ReceiverApp: React.FC = () => {
           sendCommand={sendCommand}
           getFocusProps={getFocusProps}
           workoutTitle={effectiveTitle}
+          headerActions={renderTimerHeaderActions()}
         />
-        {renderSenderStaleBadge()}
         {renderTvOverlays()}
-        <div className="absolute bottom-2 right-2 font-mono text-[8px] uppercase tracking-tighter opacity-10">
-          {connectionStatus}
-        </div>
+        {renderConnectionWatermark()}
       </div>
     </PanelSizeProvider>
   );

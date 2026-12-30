@@ -458,31 +458,25 @@ describe('TimerStackView', () => {
     );
 
     const caption = screen.getByTestId('timer-up-next-caption');
+    const nextButton = screen.getByTestId('timer-next-block');
     expect(caption.textContent).toContain('15 Kettlebell Swings 24 kg');
-    expect(caption.className).toContain('max-w-full');
+    expect(caption.className).toContain('w-full');
     expect(caption.className).toContain('overflow-hidden');
-    expect(caption.className).toContain('text-ellipsis');
-    expect(caption.className).toContain('whitespace-nowrap');
+    expect(caption.className).toContain('min-w-0');
+    expect(nextButton.contains(caption)).toBe(true);
 
-    const captionSlot = caption.parentElement!;
-    expect(captionSlot.className).toContain('min-w-0');
-    expect(captionSlot.className).toContain('max-w-full');
-    expect(captionSlot.className).toContain('shrink');
-
-    // Stop, Play and bottom Next action button share one 48px bottom baseline
-    // and live inside a single controls row.
+    // Stop, Play/Pause and the Next card share one bottom action cluster
+    // with no negative-margin layout compensation.
     const stopButton = screen.getByTestId('timer-stop-session');
     const playPauseButton = screen.getByTestId('timer-play-pause');
-    const nextButton = screen.getByTestId('timer-next-block');
     expect(stopButton.className).toContain('h-12');
     expect(playPauseButton.className).toContain('h-12');
-    expect(nextButton.className).toContain('h-12');
 
-    const controlsRow = stopButton.parentElement!.parentElement!;
+    const controlsRow = stopButton.parentElement!;
     expect(controlsRow.className).toContain('max-w-full');
+    expect(controlsRow.className).not.toContain('-mt-');
     expect(controlsRow.contains(playPauseButton)).toBe(true);
     expect(controlsRow.contains(nextButton)).toBe(true);
-    expect(controlsRow.contains(caption)).toBe(true);
   });
 
   it('WW-314: pre-start styles Start as primary CTA and Next Block as secondary outline', () => {
@@ -506,8 +500,9 @@ describe('TimerStackView', () => {
     expect(playPause.className).toContain('text-primary-foreground');
 
     const nextBlock = screen.getByTestId('timer-next-block');
-    expect(nextBlock.className).not.toContain('bg-primary');
-    expect(nextBlock.className).toContain('bg-muted/60');
+    const bar = nextBlock.querySelector('[data-slot="next-action-bar"]')!;
+    expect(bar.className).not.toContain('bg-primary');
+    expect(bar.className).toContain('bg-muted/60');
   });
 
   it('WW-314: running flips Next Block to primary and Pause to secondary outline', () => {
@@ -531,7 +526,8 @@ describe('TimerStackView', () => {
     expect(playPause.className).toContain('bg-card');
 
     const nextBlock = screen.getByTestId('timer-next-block');
-    expect(nextBlock.className).toContain('bg-primary');
-    expect(nextBlock.className).toContain('text-primary-foreground');
+    const bar = nextBlock.querySelector('[data-slot="next-action-bar"]')!;
+    expect(bar.className).toContain('bg-primary');
+    expect(bar.className).toContain('text-primary-foreground');
   });
 });
