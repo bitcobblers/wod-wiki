@@ -587,7 +587,7 @@ export const SpectatorIdleFade: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const legend = canvas.getByTestId('receiver-dpad-legend');
+    const legend = canvas.getByTestId(TEST_IDS.RECEIVER_DPAD_LEGEND);
     const nextBtn = canvas.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
     const pauseBtn = canvas.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE);
 

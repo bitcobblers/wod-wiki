@@ -195,9 +195,9 @@ describe('chromecast panel adapters', () => {
         expect(btn.closest('.opacity-0')).toBeNull();
       }
       if (!overrides.stopRequested) {
-        expect(screen.getByTestId('receiver-dpad-legend').className).toContain('opacity-0');
+        expect(screen.getByTestId(TEST_IDS.RECEIVER_DPAD_LEGEND).className).toContain('opacity-0');
       } else {
-        expect(screen.getByTestId('receiver-dpad-legend').className).toContain('opacity-100');
+        expect(screen.getByTestId(TEST_IDS.RECEIVER_DPAD_LEGEND).className).toContain('opacity-100');
       }
       view.unmount();
     }

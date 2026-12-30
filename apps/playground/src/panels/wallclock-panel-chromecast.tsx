@@ -26,6 +26,7 @@ import {
 } from '@/components/organisms/workout/useTimerSurfaceModel';
 import { ClockCommandBoard, type ClockCommandBoardProps } from '@/clock/ClockCommandBoard';
 import { cn } from '@/lib/utils';
+import { TEST_IDS } from '@/lib/testIds';
 import type { ClockCommand, ClockSnapshot } from '@/clock/clockCommands';
 import type { FocusProps } from '@/hooks/useSpatialNavigation';
 import type { RpcSessionFrame } from '@/services/cast/rpc/RpcMessages';
@@ -209,7 +210,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
             getFocusProps={getFocusProps}
           />
           <p
-            data-testid="receiver-dpad-legend"
+            data-testid={TEST_IDS.RECEIVER_DPAD_LEGEND}
             className={cn(
               'font-mono text-base tracking-wide text-muted-foreground transition-opacity duration-300',
               legendIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100',

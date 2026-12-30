@@ -638,6 +638,7 @@ export const TEST_IDS = {
   CAST_BUTTON: 'cast-button',
   CAST_DIAGNOSTICS_DIALOG: 'cast-diagnostics-dialog',
   RECEIVER_SENDER_STALE_BADGE: 'receiver-sender-stale-badge',
+  RECEIVER_DPAD_LEGEND: 'receiver-dpad-legend',
   CHROMECAST_REMOTE_CONTROL: 'chromecast-remote-control',
 
   // Landing prototype (/proto/landing) & Home showcase
