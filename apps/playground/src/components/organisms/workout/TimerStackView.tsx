@@ -58,7 +58,7 @@ export interface TimerStackViewProps {
     /** Render the Next card in the session panel instead of the timer controls row. */
     hideNextInControls?: boolean;
     /** Horizontal alignment of the bottom transport buttons. */
-    transportAlignment?: 'center' | 'start';
+    transportAlignment?: 'center' | 'start' | 'end';
 }
 
 const formatTime = formatTimeMMSS;
@@ -563,7 +563,10 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                 </div>
             </div>
 
-            <div className={cn("flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-center gap-3 px-4 pb-4 pt-2", transportAlignment === 'start' ? 'justify-start' : 'justify-center')}
+            <div className={cn(
+              'flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-center gap-3 px-4 pb-4 pt-2',
+              transportAlignment === 'start' ? 'justify-start' : transportAlignment === 'end' ? 'justify-end' : 'justify-center',
+            )}
             >
               <button
                 type="button"

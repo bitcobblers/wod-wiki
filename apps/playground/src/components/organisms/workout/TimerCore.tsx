@@ -456,14 +456,13 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
   }
 
   if (isTv) {
-    // Bottom-left Stop / Pause (reached by D-pad Left from Next) and bottom-right
-    // Next stack (floating group card above Next, menu button above the card).
+    // Right-hand bottom cluster: Stop and Pause sit immediately left of Next
+    // (D-pad Left from Next -> Pause -> Stop), with the floating group card and
+    // menu stacked above Next at the bottom-right corner.
     return (
-      <div className="flex w-full items-end justify-between gap-8">
-        <div className="flex items-center gap-5">
-          {stopButton}
-          {pauseButton}
-        </div>
+      <div className="flex w-full items-end justify-end gap-5">
+        {stopButton}
+        {pauseButton}
         {nextDock}
       </div>
     );

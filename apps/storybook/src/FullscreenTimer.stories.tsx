@@ -267,8 +267,9 @@ export const MobileThreeButtonFloatingNext: Story = {
 };
 
 /**
- * Desktop (`xl+`) & large-tablet Detail: Next lives in the left session rail at
- * the bottom, aligned on the exact baseline with Stop / Pause in the clock pane.
+ * Desktop (`xl+`) & large-tablet Detail: Next lives in the right session rail at
+ * the bottom, aligned on the exact baseline with right-floating Stop / Pause in
+ * the clock pane.
  */
 export const DetailSessionRailAlignedNext: Story = {
   args: { script: MULTI_NEXT_SCRIPT, autoStart: true, autoAdvance: true },
@@ -277,24 +278,26 @@ export const DetailSessionRailAlignedNext: Story = {
   },
   render: (args) => <TimerStage id="gallery-detail-rail-next" script={args.script} autoStart autoAdvance />,
   play: async ({ canvasElement }) => {
-    await waitFor(async () => {
-      const btn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`);
-      await expect(btn).not.toBeNull();
-      await expect(btn!.disabled).toBe(false);
+    // PanelSizeProvider first renders with default width 800 (isFull=false) before
+    // ResizeObserver measures the full container — wait for the settled Detail rail.
+    await waitFor(() => {
+      const nextBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`);
+      const stopBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_STOP_SESSION}"]`);
+      if (!nextBtn || !stopBtn || nextBtn.disabled) throw new Error('Next not ready');
+      const rn = nextBtn.getBoundingClientRect();
+      const rs = stopBtn.getBoundingClientRect();
+      const settled =
+        rn.left > window.innerWidth * 0.55 &&
+        rs.x > window.innerWidth * 0.4 &&
+        rs.x + rs.width <= rn.left &&
+        Math.abs(rn.bottom - rs.bottom) < 2;
+      if (!settled) throw new Error('Detail right-rail baseline not settled');
     }, { timeout: 20000 });
 
     const nextBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_NEXT_BLOCK}"]`)!;
-    const stopBtn = canvasElement.querySelector<HTMLButtonElement>(`[data-testid="${TEST_IDS.TIMER_STOP_SESSION}"]`)!;
-
-    const rNext = nextBtn.getBoundingClientRect();
-    const rStop = stopBtn.getBoundingClientRect();
-    await expect(Math.abs(rNext.bottom - rStop.bottom)).toBeLessThan(2);
-    // Session rail sits on the left; Next button sits left of clock Stop button.
-    await expect(rNext.right).toBeLessThanOrEqual(rStop.left);
-
     const cardId = nextBtn.getAttribute('aria-describedby');
     await expect(cardId).toBeTruthy();
     const card = document.getElementById(cardId!)!;
-    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(rNext.top + 1);
+    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(nextBtn.getBoundingClientRect().top + 1);
   },
 };

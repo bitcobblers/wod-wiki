@@ -54,15 +54,17 @@ inspection directly to pixel width.
    - Phone Minimal and tablet General: three equal buttons in one bottom row
      (`Stop` / `Pause` / `Next`, `h-14`) with the card floating above the right-hand
      Next button.
-   - Large tablet (`full` container) and desktop Detail: session rail on the left
+   - Large tablet (`full` container) and desktop Detail: clock pane on the left
+     with `Stop` / `Pause` floated to its right side, and session rail on the right
      (`VisualStatePanel`, `showLookahead={false}`) with `RuntimeNextDock` docked at
-     its bottom; clock pane on the right with `Stop` / `Pause` aligned on the exact
-     same bottom baseline (`h-12`, `pb-4`) adjacent across the divider. Both
-     `RuntimeTimerPanel` and `track-panel.tsx` share this Detail composition.
-   - Chromecast TV: pure corner stack at bottom-right (`Menu` button above floating
-     next-group card above `Next` button) and `Stop` / `Start` on the bottom-left
-     row. In live running, `Next` is the default D-pad focus; D-pad `Up` moves to
-     `Menu`, and D-pad `Left` moves to `Pause`/`Start` and then `Stop`. `Next` also
+     its bottom — Next and Stop/Pause share the exact same bottom baseline
+     (`h-12`, `pb-4`) adjacent across the divider. Both `RuntimeTimerPanel` and
+     `track-panel.tsx` share this Detail composition.
+   - Chromecast TV: right-hand bottom control group — `Stop` and `Start`/`Pause`
+     adjacent to the left of `Next`, with the floating next-group card and `Menu`
+     button stacked above `Next` at the bottom-right corner. In live running,
+     `Next` is the default D-pad focus; D-pad `Up` moves to `Menu`, and D-pad
+     `Left` moves to `Pause`/`Start` and then `Stop` (all on the right side). `Next` also
      stays enabled and visible — primary controls never fade to `opacity-0` while
      focusable (only the non-interactive D-pad hint legend fades on idle).
    `FullscreenTimer`'s header owns Exit/Close only; Stop Session lives once in the

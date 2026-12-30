@@ -625,18 +625,10 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
     <div className="flex h-full flex-col overflow-hidden bg-background" data-clock-panel>
       {notice}
       {errorAlert}
-      {/* Desktop / large-tablet Detail layout: session rail on the left with a
-          bottom Next button + floating next-group card, baseline-aligned with the
-          Stop / Pause transport buttons in the right-hand clock pane. */}
+      {/* Desktop / large-tablet Detail layout: clock pane on the left with Stop /
+          Pause floating right next to the session rail; session rail on the right
+          with bottom Next button + floating next-group card on the same baseline. */}
       <div className="min-h-0 flex-1 overflow-hidden flex flex-row">
-        <div className="min-h-0 min-w-0 w-1/3 border-r border-border bg-secondary/10 flex flex-col overflow-hidden">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <VisualStatePanel showLookahead={false} />
-          </div>
-          <div className="shrink-0 px-4 pb-4 pt-2">
-            <RuntimeNextDock onNext={handleNext} canNext={canNext} />
-          </div>
-        </div>
         <div className="min-h-0 w-2/3 overflow-hidden bg-background flex flex-col">
           <TimerDisplay
             elapsedMs={execution.elapsedTime}
@@ -651,8 +643,16 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
             compact={false}
             enableDisplayStack={true}
             hideNextInControls
-            transportAlignment="start"
+            transportAlignment="end"
           />
+        </div>
+        <div className="min-h-0 min-w-0 w-1/3 border-l border-border bg-secondary/10 flex flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <VisualStatePanel showLookahead={false} />
+          </div>
+          <div className="shrink-0 px-4 pb-4 pt-2">
+            <RuntimeNextDock onNext={handleNext} canNext={canNext} />
+          </div>
         </div>
       </div>
 

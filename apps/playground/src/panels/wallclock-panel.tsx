@@ -36,7 +36,7 @@ export interface TimerDisplayProps {
   /** When true, the Next card lives in the session panel instead of timer controls. */
   hideNextInControls?: boolean;
   /** Horizontal alignment of the inline Stop/Pause transport row. */
-  transportAlignment?: 'center' | 'start';
+  transportAlignment?: 'center' | 'start' | 'end';
   onBlockHover?: (blockKey: string | null) => void;
   onBlockClick?: (blockKey: string) => void;
   enableDisplayStack?: boolean;
