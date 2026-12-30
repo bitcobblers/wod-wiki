@@ -1,0 +1,1 @@
+Verify the target commit SHA / MR / tag, review the deterministic `check:playground-types` pre-step result, confirm latest `wod-wiki-qa` and `wod-wiki-ontology` status, and produce a concise release readiness checklist.

@@ -1,0 +1,111 @@
+schemaVersion: "0.2.0"
+name: wod-wiki-deploy
+description: "MR preview, approval-gated release & local deployment, post-deploy verification, and rollback factory for wod-wiki."
+
+repositories:
+  - owner: bitcobblers
+    name: wod-wiki
+
+workerDefaults:
+  model: gemini-2.5-pro
+
+x-pi-factory:
+  toolingDir: .factories/deploy/tooling
+  isolation:
+    mode: worktree
+    worktreeRoot: .factories/deploy/tooling/worktrees
+  env:
+    DEPLOY_STAGING_DIR: .factories/deploy/tooling/staging
+  artifacts:
+    - id: release-log
+      title: Latest Release Log
+      kind: markdown
+      path: .factories/deploy/tooling/staging/release-log.md
+      root: .factories/deploy/tooling/staging
+  standup:
+    - id: deploy-tooling-dirs
+      description: Ensure git-ignored deploy staging and worktree directories exist
+      check: "test -d .factories/deploy/tooling/staging && test -d .factories/deploy/tooling/worktrees"
+      provision: "mkdir -p .factories/deploy/tooling/staging .factories/deploy/tooling/worktrees"
+      timeoutSec: 30
+    - id: bun-and-docker
+      description: Verify bun and docker CLI are available for builds and container deploys
+      check: "command -v bun >/dev/null 2>&1 && command -v docker >/dev/null 2>&1"
+      provision: "echo 'Missing bun or docker in PATH' && exit 1"
+      timeoutSec: 30
+
+blueprint:
+  worker: release-foreman
+  start:
+    to: prepare
+  stages:
+    prepare:
+      worker: release-foreman
+      outputs: "Verified target SHA/tag, typecheck status, QA verdict check, and deployment checklist."
+      prompt:
+        file: stages/prepare.md
+      x-pi-factory:
+        mode: readonly
+        preSteps:
+          - id: typecheck-playground
+            description: Deterministically verify playground TypeScript types before preview/deploy
+            command: "bun run check:playground-types"
+            timeoutSec: 180
+      to: preview
+
+    preview:
+      worker: deployer
+      inputs: "Prepared release checklist and target ref/SHA."
+      outputs: "Built playground/receiver/storybook preview artifacts and local preview URL."
+      prompt:
+        file: stages/preview.md
+      x-pi-factory:
+        mode: ops
+      gates:
+        release_signoff:
+          when: "Deploying to production or cutting a v* release tag."
+          prompt: "Review the preview build, QA verdict, and diff before promoting/deploying to production."
+          outputs: "'approved' to deploy, 'preview_only' to stop after preview, or 'abort' to cancel."
+      to:
+        - stage: deploy
+          when: "Human gate returned 'approved'."
+        - stage: end
+          when: "Preview-only MR run or gate returned 'preview_only' / 'abort'."
+
+    deploy:
+      worker: deployer
+      inputs: "Human-approved release sign-off and staged build artifacts."
+      outputs: "Completed deployment / Docker image publish and release log."
+      prompt:
+        file: stages/deploy.md
+      x-pi-factory:
+        mode: ops
+      to: verify
+
+    verify:
+      worker: verifier
+      inputs: "Deployed endpoints and release version."
+      outputs: "Post-deploy health check and smoke verification verdict."
+      prompt:
+        file: stages/verify.md
+      x-pi-factory:
+        mode: readonly
+      to:
+        - stage: end
+          when: "All post-deploy health checks passed."
+        - stage: rollback
+          when: "Post-deploy verification failed."
+
+    rollback:
+      worker: deployer
+      inputs: "Failed verification evidence and previous known-good release."
+      outputs: "Rollback execution report and restored health status."
+      prompt:
+        file: stages/rollback.md
+      x-pi-factory:
+        mode: ops
+      gates:
+        rollback_confirm:
+          prompt: "Post-deploy verification failed. Confirm executing rollback to the previous release."
+          outputs: "'approved' to rollback, or 'hold' to inspect manually."
+      to: end

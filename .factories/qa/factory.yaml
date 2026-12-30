@@ -1,0 +1,183 @@
+schemaVersion: "0.2.0"
+name: wod-wiki-qa
+description: "MR-driven smoke/E2E and main/nightly exploratory dogfooding factory for wod-wiki: deterministic stand-up, diff-aware Playwright E2E + Chrome DevTools MCP dogfooding, root-cause synthesis, RustFS + pages.golos.casa QA Dashboard publishing (zero Gitea Actions), and gated defect triage."
+
+repositories:
+  - owner: bitcobblers
+    name: wod-wiki
+
+secrets:
+  - FACTORY_BOT_TOKEN
+  - GH_TOKEN
+  - S3_ACCESS_KEY
+  - S3_SECRET_KEY
+  - ROUTE9_API_KEY
+
+workerDefaults:
+  model: gemini-helium
+
+x-pi-factory:
+  toolingDir: .factories/qa/tooling
+  isolation:
+    mode: worktree
+    worktreeRoot: .factories/qa/tooling/worktrees
+  env:
+    QA_REPO_DIR: /home/serge/Projects/wod-wiki-qa
+    QA_TOOLING_DIR: .factories/qa/tooling
+    QA_OUT_ROOT: .factories/qa/tooling/runs
+    QA_REPO: serge/wod-wiki-qa
+    APP_REPO: serge/wod-wiki
+    ONTOLOGY_REPO: wod-wiki/ontology
+    GITEA_BASE_URL: https://git.golos.casa
+    PAGES_BASE_URL: https://pages.golos.casa
+    FILES_BASE_URL: https://files.golos.casa
+    S3_ENDPOINT: http://127.0.0.1:9100
+    S3_QA_BUCKET: qa-artifacts
+    S3_PAGES_BUCKET: pages-sites
+    S3_SITE_PREFIX: sites/serge/wod-wiki-qa
+    S3_LEGACY_SITE_PREFIX: sites/wod-wiki/qa
+    RUSTFS_ENV_FILE: /home/serge/Projects/local-setup/stacks/rustfs/.env
+    PLAYWRIGHT_BROWSERS_PATH: /home/serge/Projects/wod-wiki/.factories/qa/tooling/playwright-browsers
+  artifacts:
+    - id: qa-dashboard
+      title: QA Dashboard (React Pages)
+      kind: html
+      path: .factories/qa/tooling/pages/index.html
+      root: .factories/qa/tooling/pages
+      stage: execute
+      externalUrl: https://pages.golos.casa/serge/wod-wiki-qa/
+    - id: latest-briefing
+      title: Latest QA Briefing
+      kind: markdown
+      path: .factories/qa/tooling/runs/latest/dogfood/briefing.md
+      root: .factories/qa/tooling/runs/latest/dogfood
+      stage: synthesize
+    - id: latest-rca
+      title: Latest Root-Cause Analysis
+      kind: markdown
+      path: .factories/qa/tooling/runs/latest/readiness/rca.md
+      root: .factories/qa/tooling/runs/latest/readiness
+      stage: synthesize
+    - id: latest-verdict
+      title: Latest QA Final Verdict JSON
+      kind: json
+      path: .factories/qa/tooling/runs/latest/final-verdict.json
+      root: .factories/qa/tooling/runs/latest
+      stage: execute
+    - id: playwright-report
+      title: Playwright HTML Report
+      kind: html
+      path: playwright-report/index.html
+      root: playwright-report
+      stage: execute
+  standup:
+    - id: qa-tooling-dirs
+      description: Ensure git-ignored QA tooling, pages, and run output directories exist
+      check: "test -d .factories/qa/tooling/runs && test -d .factories/qa/tooling/worktrees && test -d .factories/qa/tooling/pages"
+      provision: "mkdir -p .factories/qa/tooling/runs .factories/qa/tooling/worktrees .factories/qa/tooling/pages .factories/qa/tooling/playwright-browsers"
+      timeoutSec: 30
+    - id: qa-agent-venv
+      description: Ensure wod-qa-agent Python environment is available (reuses wod-wiki-qa/.venv or installs into .factories/qa/tooling/.venv)
+      check: "test -x .factories/qa/tooling/.venv/bin/wod-qa-agent || test -x /home/serge/Projects/wod-wiki-qa/.venv/bin/wod-qa-agent"
+      provision: "uv venv .factories/qa/tooling/.venv && uv pip install --python .factories/qa/tooling/.venv/bin/python -e /home/serge/Projects/wod-wiki-qa"
+      timeoutSec: 300
+    - id: bun-and-playwright
+      description: Verify bun and repo Playwright installation are available for E2E suites
+      check: "command -v bun >/dev/null 2>&1 && test -d node_modules/@playwright/test"
+      provision: "bun install"
+      timeoutSec: 240
+    - id: playwright-browsers-and-docker
+      description: Verify Chromium headless shell is linked in QA browser cache and Docker is ready for WebKit + Testcontainers
+      check: "find -L .factories/qa/tooling/playwright-browsers -maxdepth 4 -type f -name 'chrome-headless-shell' -executable 2>/dev/null | grep -q . && docker info >/dev/null 2>&1"
+      provision: "for d in \"$HOME/.cache/ms-playwright\"/chromium-* \"$HOME/.cache/ms-playwright\"/chromium_headless_shell-*; do [ -d \"$d\" ] && ln -sfn \"$d\" \".factories/qa/tooling/playwright-browsers/$(basename \"$d\")\"; done && find -L .factories/qa/tooling/playwright-browsers -maxdepth 4 -type f -name 'chrome-headless-shell' -executable | grep -q . || PLAYWRIGHT_BROWSERS_PATH=.factories/qa/tooling/playwright-browsers bun x playwright install chromium"
+      timeoutSec: 300
+    - id: adb-platform-tools
+      description: Ensure Android platform-tools (adb) is available in QA tooling for USB Android TV / Chromecast hardware dogfooding
+      check: "command -v adb >/dev/null 2>&1 || test -x .factories/qa/tooling/platform-tools/adb"
+      provision: "mkdir -p .factories/qa/tooling && curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-linux.zip -o /tmp/platform-tools.zip && unzip -q -o /tmp/platform-tools.zip -d .factories/qa/tooling/ && rm -f /tmp/platform-tools.zip"
+      timeoutSec: 180
+
+blueprint:
+  worker: qa-planner
+  start:
+    to: plan
+  stages:
+    plan:
+      worker: qa-planner
+      outputs: "Diff-aware TestPlan selecting mode (pr smoke vs main dogfood), impacted domains, Playwright suites, open defect retests, and exploratory charters."
+      prompt:
+        file: stages/plan.md
+      x-pi-factory:
+        mode: readonly
+      to: execute
+
+    execute:
+      worker: qa-explorer
+      inputs: "TestPlan, target MR/PR number or git ref, and QA tooling environment."
+      outputs: "Playwright JUnit XML + exploratory dogfood findings, screenshots, final-verdict.json, and refreshed QA Dashboard on pages.golos.casa."
+      prompt:
+        file: stages/execute.md
+      x-pi-factory:
+        mode: ops
+        preSteps:
+          - id: check-e2e-specs
+            description: Deterministically verify E2E spec registration before running QA
+            command: "bun scripts/check-e2e-specs.ts"
+            timeoutSec: 120
+            allowFailure: true
+        postSteps:
+          - id: publish-qa-pages-after-execute
+            description: Link latest run, build local static QA Dashboard, and push orphan pages branch to pages.golos.casa/serge/wod-wiki-qa/
+            command: "(/home/serge/Projects/wod-wiki-qa/.venv/bin/python \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\" || python3 \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\")"
+            timeoutSec: 180
+      to: synthesize
+
+    synthesize:
+      worker: qa-synthesizer
+      inputs: "Playwright results, dogfood diary/findings, and wod-wiki source checkout."
+      outputs: "Verified file#symbol root causes, briefing.md, rca.md, final QA Dashboard refresh, and PR/main pass-fail verdict."
+      prompt:
+        file: stages/synthesize.md
+      x-pi-factory:
+        mode: readonly
+        postSteps:
+          - id: publish-qa-pages-final
+            description: Refresh QA Dashboard & S3 issues ledger after root-cause synthesis updates briefing.md / rca.md
+            command: "(/home/serge/Projects/wod-wiki-qa/.venv/bin/python \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\" || python3 \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\")"
+            timeoutSec: 180
+      gates:
+        triage_signoff:
+          when: "Defects were found that require filing GitHub/Gitea issues or regression Draft MRs."
+          prompt: "Review the QA synthesis and root-cause report before filing defect tickets or regression Draft PRs."
+          outputs: "'approved' to proceed to triage, 'report_only' to finish, or 'revise' with feedback."
+      to:
+        - stage: triage
+          when: "Human gate returned 'approved'."
+        - stage: end
+          when: "No defects to triage or gate returned 'report_only'."
+
+    triage:
+      worker: qa-triager
+      inputs: "Approved synthesis report and verified file#symbol findings."
+      outputs: "Local regression test scaffolds on an isolated factory worktree branch (no external tickets or PRs by default)."
+      prompt:
+        file: stages/triage.md
+      x-pi-factory:
+        mode: workspace_write
+        preSteps:
+          - id: triage-worktree-bun-install
+            description: Install workspace dependencies in the isolated triage worktree so regression tests can run
+            command: "bun install --frozen-lockfile"
+            timeoutSec: 300
+            allowFailure: false
+      to: review
+
+    review:
+      worker: qa-synthesizer
+      inputs: "Triage artifacts and regression test diffs."
+      outputs: "Taxonomy compliance and evidence verification verdict."
+      prompt:
+        file: stages/review.md
+      x-pi-factory:
+        mode: readonly
+      to: end

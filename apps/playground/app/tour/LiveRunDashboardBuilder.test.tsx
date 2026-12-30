@@ -101,9 +101,32 @@ describe('LiveRunDashboardBuilder', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Barbell Volume/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Barbell Volume/i }))
     expect(screen.getAllByText('893 kg').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/893 lb/)).toBeNull()
+  })
+
+  it('renders one selected graph panel per tab and switches cleanly on tab selection', () => {
+    render(
+      <MemoryRouter>
+        <LiveRunDashboardBuilder liveRuns={[]} />
+      </MemoryRouter>,
+    )
+
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.length).toBe(4)
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByRole('tabpanel').length).toBe(1)
+    expect(screen.getByRole('img', { name: 'Run pace across completed runs' })).toBeDefined()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Round Splits/i }))
+    expect(screen.getAllByRole('tabpanel').length).toBe(1)
+    expect(screen.queryByRole('img', { name: 'Run pace across completed runs' })).toBeNull()
+    expect(screen.getByRole('img', { name: 'Split durations for latest run' })).toBeDefined()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Movement Split/i }))
+    expect(screen.getAllByRole('tabpanel').length).toBe(1)
+    expect(screen.queryByRole('group', { name: 'Round Splits chart mode' })).toBeNull()
   })
 
   it('provides a 2-option segmented Bars/Line toggle with per-point labels in Run Pace Line mode and >=12px SVG text', () => {
@@ -134,7 +157,7 @@ describe('LiveRunDashboardBuilder', () => {
     }
   })
 
-  it('saves toggled recipes as a real vault dashboard and navigates to /dashboard/:slug', async () => {
+  it('saves the selected tab recipe as a real vault dashboard and navigates to /dashboard/:slug', async () => {
     const createSpy = spyOn(dashboardNotes, 'createDashboard').mockResolvedValue({
       id: 'dash-note-1',
       slug: 'fran-sprint-dashboard',
@@ -163,8 +186,8 @@ describe('LiveRunDashboardBuilder', () => {
         </MemoryRouter>,
       )
 
-      // Toggle Barbell Volume on so 3 widgets are saved
-      fireEvent.click(screen.getByRole('button', { name: /Barbell Volume/i }))
+      // Select Barbell Volume tab so that single widget is saved
+      fireEvent.click(screen.getByRole('tab', { name: /Barbell Volume/i }))
       fireEvent.click(screen.getByTestId('tour-save-to-dashboards'))
 
       await waitFor(() => {
@@ -174,8 +197,9 @@ describe('LiveRunDashboardBuilder', () => {
       expect(createSpy).toHaveBeenCalledTimes(1)
       const [calledTitle, calledOpts] = createSpy.mock.calls[0]!
       expect(calledTitle).toBe('Fran Sprint Dashboard')
-      expect(calledOpts?.widgets?.length).toBe(3)
+      expect(calledOpts?.widgets?.length).toBe(1)
       for (const widget of calledOpts?.widgets ?? []) {
+        expect(widget.wql).toBe('sum:totalVolume{} by {session}')
         const parsed = parseQuery(widget.wql)
         expect('error' in parsed && parsed.error).toBeFalsy()
       }
@@ -184,7 +208,7 @@ describe('LiveRunDashboardBuilder', () => {
     }
   })
 
-  it('surfaces an inline alert if saving to Dashboards fails and disables CTA when no recipes are active', async () => {
+  it('surfaces an inline alert if saving to Dashboards fails and disables CTA while saving', async () => {
     const createSpy = spyOn(dashboardNotes, 'createDashboard').mockRejectedValue(
       new Error('Vault storage quota exceeded'),
     )
@@ -197,15 +221,14 @@ describe('LiveRunDashboardBuilder', () => {
       )
 
       const saveBtn = screen.getByTestId('tour-save-to-dashboards') as HTMLButtonElement
+      expect(saveBtn.disabled).toBe(false)
       fireEvent.click(saveBtn)
       await waitFor(() => {
         expect(screen.getByRole('alert').textContent).toContain('Vault storage quota exceeded')
       })
-
-      // Remove both default cards -> Save CTA disables
-      fireEvent.click(screen.getByRole('button', { name: 'Remove Run Pace chart' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Remove Round Splits chart' }))
-      expect(saveBtn.disabled).toBe(true)
+      await waitFor(() => {
+        expect(saveBtn.disabled).toBe(false)
+      })
     } finally {
       createSpy.mockRestore()
     }

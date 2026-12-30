@@ -18,6 +18,64 @@ describe('TimerStackView', () => {
     isRunning: false,
   };
 
+  it('replaces the raw hero heading with session-column metric label chips when stack items carry display metrics', () => {
+    render(
+      <TimerStackView
+        {...baseProps}
+        primaryTimer={{
+          id: 'timer-1',
+          ownerId: 'block-1',
+          timerMemoryId: '',
+          label: 'Farmers Carry 200 m 55 lb',
+          format: 'up',
+          accumulatedMs: 45000,
+        }}
+        stackItems={[
+          {
+            isLeaf: true,
+            label: 'Farmers Carry 200 m 55 lb',
+            depth: 2,
+            displayRows: [[
+              { type: 'distance', value: 200, unit: 'm', image: '200 m', origin: 'parser' },
+              { type: 'effort', value: 'Farmers Carry', image: 'Farmers Carry', origin: 'parser' },
+              { type: 'resistance', value: 55, unit: 'lb', image: '55 lb', origin: 'parser' },
+            ]],
+          },
+        ]}
+      />,
+    );
+
+    // Metric chips render labels; bare h2 text heading is replaced by the chip group.
+    expect(screen.queryByRole('heading', { name: 'Farmers Carry 200 m 55 lb' })).toBeNull();
+    expect(screen.getByText('200 m')).toBeDefined();
+    expect(screen.getByText('Farmers Carry')).toBeDefined();
+    expect(screen.getByText('55 lb')).toBeDefined();
+  });
+
+  it('renders nested round loops outermost-to-innermost from stack round memory', () => {
+    const makeRoundItem = (depth: number, current: number, total: number) => ({
+      depth,
+      isLeaf: false,
+      label: 'Round',
+      displayRows: [],
+      block: {
+        blockType: 'Rounds',
+        getMemoryByTag: (tag: string) => (tag === 'round' ? [{ metrics: [{ current, total }] }] : []),
+      },
+    });
+
+    render(
+      <TimerStackView
+        {...baseProps}
+        primaryTimer={{ id: 't', ownerId: 'b', timerMemoryId: '', label: 'Work', format: 'up', accumulatedMs: 0 }}
+        stackItems={[makeRoundItem(0, 1, 5), makeRoundItem(1, 2, 3)]}
+      />,
+    );
+
+    expect(screen.getByLabelText('Round 1 of 5')).toBeDefined();
+    expect(screen.getByLabelText('Round 2 of 3')).toBeDefined();
+  });
+
   // ── Primary timer font: width and height bounds (digits must actually fit) ──
 
   it('keeps digits narrower than the panel and grows with width', () => {
@@ -51,7 +109,11 @@ describe('TimerStackView', () => {
     const defaultFont = getPrimaryTimerFontSizePx(width, false);
 
     expect(compactFont).toBeLessThan(defaultFont);
-    expect(getPrimaryTimerFontSizePx(375, true)).toBeLessThanOrEqual(72);
+    const phoneFont = getPrimaryTimerFontSizePx(375, true);
+    expect(phoneFont).toBeGreaterThan(56);
+    expect(phoneFont).toBeLessThanOrEqual(96);
+    // Digits still fit inside the phone width with breathing room.
+    expect(phoneFont * 3.1).toBeLessThan(375);
   });
 
   // ── Primary timer rendering ──
@@ -377,7 +439,7 @@ describe('TimerStackView', () => {
     expect(nextCalls).toBe(0);
   });
 
-  it('WW-127/WW-314: constrains long up-next caption and renders it above the controls row, not inside the Next Block column', () => {
+  it('WW-127/WW-314: constrains long up-next labels inside the Next card while Stop, Play and Next share one bottom line', () => {
     render(
       <TimerStackView
         {...baseProps}
@@ -395,52 +457,31 @@ describe('TimerStackView', () => {
     );
 
     const caption = screen.getByTestId('timer-up-next-caption');
-    expect(caption.textContent).toContain('Up next:');
     expect(caption.textContent).toContain('15 Kettlebell Swings 24 kg');
     expect(caption.className).toContain('max-w-full');
     expect(caption.className).toContain('overflow-hidden');
     expect(caption.className).toContain('text-ellipsis');
     expect(caption.className).toContain('whitespace-nowrap');
 
-    // Caption sits in its own full-width slot, NOT inside the Next Block
-    // button wrapper — otherwise it shifts Next Block off the shared baseline.
     const captionSlot = caption.parentElement!;
-    expect(captionSlot.className).toContain('w-full');
+    expect(captionSlot.className).toContain('min-w-0');
+    expect(captionSlot.className).toContain('max-w-full');
+    expect(captionSlot.className).toContain('shrink');
 
-    const nextButton = screen.getByTestId('timer-next-block');
-    const nextColumn = nextButton.parentElement!;
-    expect(nextColumn.className).toContain('min-w-0');
-    expect(nextColumn.className).toContain('max-w-full');
-    expect(nextColumn.contains(caption)).toBe(false);
-
-    // WW-314: desktop non-dense columns share identical vertical structure —
-    // each has a bottom mono caption (Stop / Start|Pause|Continue / Next) and
-    // Stop's 64px circle sits centered in an 80px alignment wrapper so all
-    // three circular buttons share one center Y.
+    // Stop, Play and bottom Next action button share one 48px bottom baseline
+    // and live inside a single controls row.
     const stopButton = screen.getByTestId('timer-stop-session');
-    const stopColumn = stopButton.parentElement!;
-    expect(stopColumn.className).toContain('h-20');
-    expect(stopColumn.className).toContain('items-center');
     const playPauseButton = screen.getByTestId('timer-play-pause');
-    const playPauseColumn = playPauseButton.parentElement!;
-    for (const column of [stopColumn.parentElement!, playPauseColumn, nextColumn]) {
-      const captionSpans = Array.from(column.querySelectorAll('span')).filter(
-        (span) => span.className === 'font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground',
-      );
-      expect(captionSpans).toHaveLength(1);
-    }
+    const nextButton = screen.getByTestId('timer-next-block');
+    expect(stopButton.className).toContain('h-12');
+    expect(playPauseButton.className).toContain('h-12');
+    expect(nextButton.className).toContain('h-12');
 
-    // Stop, Start and Next Block columns are siblings inside the single
-    // controls row, sharing one horizontal control bar.
-    const controlsRow = nextColumn.parentElement!;
-    expect(controlsRow.className).toContain('w-full');
-    expect(controlsRow.className).toContain('min-w-0');
+    const controlsRow = stopButton.parentElement!.parentElement!;
     expect(controlsRow.className).toContain('max-w-full');
-    expect(controlsRow.contains(stopButton)).toBe(true);
     expect(controlsRow.contains(playPauseButton)).toBe(true);
     expect(controlsRow.contains(nextButton)).toBe(true);
-    // Caption slot precedes the controls row (renders above it).
-    expect(captionSlot.compareDocumentPosition(controlsRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(controlsRow.contains(caption)).toBe(true);
   });
 
   it('WW-314: pre-start styles Start as primary CTA and Next Block as secondary outline', () => {
@@ -465,8 +506,7 @@ describe('TimerStackView', () => {
 
     const nextBlock = screen.getByTestId('timer-next-block');
     expect(nextBlock.className).not.toContain('bg-primary');
-    expect(nextBlock.className).toContain('bg-surface-container-low');
-    expect(nextBlock.className).toContain('border-outline-variant');
+    expect(nextBlock.className).toContain('bg-muted/60');
   });
 
   it('WW-314: running flips Next Block to primary and Pause to secondary outline', () => {
@@ -487,12 +527,10 @@ describe('TimerStackView', () => {
 
     const playPause = screen.getByTestId('timer-play-pause');
     expect(playPause.className).not.toContain('bg-primary');
-    expect(playPause.className).toContain('bg-surface-container-low');
-    expect(playPause.className).toContain('border-outline-variant');
+    expect(playPause.className).toContain('bg-card');
 
     const nextBlock = screen.getByTestId('timer-next-block');
     expect(nextBlock.className).toContain('bg-primary');
     expect(nextBlock.className).toContain('text-primary-foreground');
-    expect(nextBlock.className).toContain('shadow-xl');
   });
 });

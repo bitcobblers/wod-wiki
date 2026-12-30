@@ -1,7 +1,10 @@
 import React, { useMemo, useRef, useCallback, useLayoutEffect, useState } from 'react';
-import { Play, Pause, SkipForward, Square, Timer, Layers } from 'lucide-react';
+import { Play, Pause, SkipForward, Square, Timer, Layers, Lock } from 'lucide-react';
 import { ITimerDisplayEntry, IDisplayCardEntry } from '@/clock/types/DisplayTypes';
-import { formatTimeMMSS, type SessionVisualPolarity } from '@bitcobblers/wod-wiki-engine';
+import { formatTimeMMSS, type MetricContainer, type SessionVisualPolarity } from '@bitcobblers/wod-wiki-engine';
+import { useNextPreview, useOptionalScriptRuntime } from '@bitcobblers/wod-wiki-engine/react';
+import { presentThemedGroup, type ThemedMetricPresentationToken } from '@/components/metrics/presentation';
+import { cn } from '@/lib/utils';
 import type { FocusProps } from '@/hooks/useSpatialNavigation';
 import { useAudio } from '@/contexts/AudioContext';
 import type { AudioContextType } from '@/contexts/AudioContext';
@@ -52,21 +55,148 @@ export interface TimerStackViewProps {
     roundLabel?: string;
     /** One-line lookahead welded above Next (matching Minimal & General) */
     upNext?: string | null;
+    /** Render the Next card in the session panel instead of the timer controls row. */
+    hideNextInControls?: boolean;
 }
 
 const formatTime = formatTimeMMSS;
+
+/** Colored next-round metric label chips listed on top of the Next card. */
+const NextCardMetricLabels: React.FC<{ fallbackLabel?: string | null }> = ({ fallbackLabel }) => {
+    const preview = useNextPreview();
+    const tokens = useMemo(
+        () => (preview
+            ? presentThemedGroup([...preview.metrics], 'runtime-badge').filter((t) => t.visible && t.renderKind !== 'comment')
+            : []),
+        [preview],
+    );
+
+    if (tokens.length === 0) {
+        return fallbackLabel
+            ? <span className="text-xs font-semibold text-foreground">{fallbackLabel}</span>
+            : null;
+    }
+
+    return (
+        <>
+            {tokens.map((token, idx) => (
+                <span
+                    key={idx}
+                    title={token.tooltip}
+                    className={cn(
+                        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums leading-tight',
+                        token.colorClasses,
+                    )}
+                >
+                    {token.icon && <span className="text-xs leading-none" aria-hidden="true">{token.icon}</span>}
+                    <span>{token.label}</span>
+                </span>
+            ))}
+        </>
+    );
+};
+
+interface StackMetricRowSource {
+    isLeaf?: boolean;
+    displayRows?: MetricContainer[];
+}
+
+export function resolveActiveMetricTokenGroups(stackItems: unknown[] | undefined): ThemedMetricPresentationToken[][] {
+    if (!stackItems || stackItems.length === 0) return [];
+    const entries = stackItems as StackMetricRowSource[];
+    const leaf = entries.find((entry) => entry.isLeaf) ?? entries[entries.length - 1];
+    if (!leaf?.displayRows) return [];
+    return leaf.displayRows
+        .map((row) => presentThemedGroup([...row], 'runtime-badge').filter((token) => token.visible))
+        .filter((tokens) => tokens.length > 0);
+}
+
+export interface RoundLoopBadge {
+    readonly key: string;
+    readonly label: string;
+    readonly current?: number;
+    readonly total?: number;
+}
+
+interface StackRoundSource {
+    readonly depth?: number;
+    readonly block?: {
+        readonly blockType?: string;
+        readonly getMemoryByTag?: (tag: string) => Array<{
+            readonly metrics?: Array<{
+                readonly current?: unknown;
+                readonly total?: unknown;
+                readonly value?: unknown;
+            }>;
+        }>;
+    };
+}
+
+function readEntryRoundProgress(entry: StackRoundSource): { current?: number; total?: number } | null {
+    const mem = entry.block?.getMemoryByTag?.('round')?.[0]?.metrics?.[0];
+    if (!mem) return null;
+    const record = (mem.value && typeof mem.value === 'object' ? mem.value : mem) as {
+        current?: unknown;
+        total?: unknown;
+    };
+    const current = typeof record.current === 'number' ? record.current : undefined;
+    const total = typeof record.total === 'number' ? record.total : undefined;
+    if (current === undefined) return null;
+    // WW-213: single-pass Group wrapper with synthetic totalRounds=1 is not a loop.
+    if ((entry.block?.blockType === 'Group' || entry.block?.blockType === 'SessionRoot') && total === 1) return null;
+    if (entry.block?.blockType === 'SessionRoot') return null;
+    return { current, total };
+}
+
+/** Enclosing loops ordered outermost -> innermost so nested loops tack on predictably. */
+function resolveRoundLoops(stackItems: unknown[] | undefined, fallbackLabel?: string): RoundLoopBadge[] {
+    if (stackItems && stackItems.length > 0) {
+        const candidates = stackItems
+            .map((item) => ({ item: item as StackRoundSource, progress: readEntryRoundProgress(item as StackRoundSource) }))
+            .filter((entry): entry is { item: StackRoundSource; progress: { current?: number; total?: number } } => entry.progress !== null);
+        const hasMultiLoop = candidates.some((entry) => entry.progress.total !== 1);
+        const loops = candidates
+            .filter((entry) => !hasMultiLoop || entry.progress.total !== 1)
+            .sort((a, b) => (a.item.depth ?? 0) - (b.item.depth ?? 0))
+            .filter((entry, idx, arr) => {
+                const label = entry.progress.total !== undefined
+                    ? `Round ${entry.progress.current} of ${entry.progress.total}`
+                    : `Round ${entry.progress.current}`;
+                return arr.findIndex((other) => {
+                    const otherLabel = other.progress.total !== undefined
+                        ? `Round ${other.progress.current} of ${other.progress.total}`
+                        : `Round ${other.progress.current}`;
+                    return otherLabel === label;
+                }) === idx;
+            })
+            .map(({ item, progress }, idx) => ({
+                key: `loop-${item.depth ?? idx}-${progress.current}-${progress.total ?? 'x'}`,
+                current: progress.current,
+                total: progress.total,
+                label: progress.total !== undefined
+                    ? `Round ${progress.current} of ${progress.total}`
+                    : `Round ${progress.current}`,
+            }));
+        if (loops.length > 0) return loops;
+    }
+    if (!fallbackLabel) return [];
+    const match = /^(.*?)\s*(\d+)\s*(?:of\s*(\d+))?\s*$/i.exec(fallbackLabel.trim());
+    const current = match && match[2] ? Number(match[2]) : undefined;
+    const total = match && match[3] ? Number(match[3]) : undefined;
+    return [{ key: 'fallback-round', label: fallbackLabel, current, total }];
+}
 
 export function getPrimaryTimerFontSizePx(panelWidth: number, compact: boolean, panelHeight = 0): number {
     const width = panelWidth > 0 ? panelWidth : 800;
 
     // Five clock characters must fit the measured panel width.
     const widthFit = compact
-        ? Math.min(Math.max(width * 0.14, 56), 72, width * 0.3)
+        ? Math.min(Math.max(width * 0.23, 64), 96, width * 0.28)
         : Math.min(Math.max(width * 0.18, 128), 320, width * 0.3);
 
     // FitArea trims the remaining band after fixed labels and controls.
     if (panelHeight > 0) {
-        const reservedChromePx = compact ? 180 : panelHeight < 560 ? 240 : 400;
+        const reservedChromePx = compact ? 120 : panelHeight < 560 ? 240 : 400;
         return Math.round(Math.min(widthFit, Math.max(44, panelHeight - reservedChromePx)));
     }
 
@@ -142,6 +272,8 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
     isRequiredLockActive = false,
     roundLabel,
     upNext,
+    stackItems,
+    hideNextInControls = false,
 }) => {
     const polarityVisuals = resolvePolarityVisuals(polarity);
     const { width: panelWidth, height: panelHeight, isShort: panelIsShort } = usePanelSize();
@@ -181,7 +313,6 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
     const isNextDisabled = disableNext ?? isPaused;
     const primaryControlLabel = isPaused ? 'Continue' : isRunning ? 'Pause' : 'Start';
     // Pre-start: session not yet started. Start is the primary CTA; Next Block demotes to secondary.
-    const isPreStart = !isRunning && !isPaused;
 
     const handleNext = useCallback(() => {
         if (isNextDisabled) return;
@@ -303,6 +434,11 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
         [primaryTimer?.label, subLabels, subLabel, roundLabel, polarityVisuals.badgeLabel],
     );
 
+    const activeMetricGroups = resolveActiveMetricTokenGroups(stackItems);
+    const roundLoops = resolveRoundLoops(stackItems, heroLabels.roundChip);
+    const previewRuntime = useOptionalScriptRuntime();
+    const [lockNudge, setLockNudge] = useState(0);
+
     // --- Responsive layout classes ---
     // compact = mobile/narrow container (from PanelSizeContext)
     // We use different layouts for compact vs wide
@@ -334,212 +470,219 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                         />
                     )}
 
-                    <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'h-8 min-h-0 shrink' : 'h-[56px] shrink-0'}`}>
-                        <FitArea>
-                            {heroLabels.isPeerGroup ? (
-                                <div className="flex flex-wrap items-center justify-center gap-2">
-                                    {[heroLabels.heading, ...heroLabels.subLines]
-                                        .filter((line): line is string => Boolean(line))
-                                        .map((line, i) => (
-                                            <span
-                                                key={i}
-                                                className={`rounded-md border border-border/65 bg-muted/40 font-semibold text-foreground tracking-tight whitespace-nowrap ${dense ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm lg:text-base'}`}
-                                            >
-                                                {line}
-                                            </span>
-                                        ))}
-                                </div>
-                            ) : (
-                                <div className="flex flex-col items-center">
-                                    {heroLabels.heading && (
-                                        <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
-                                            {heroLabels.heading}
-                                        </h2>
-                                    )}
-                                    {heroLabels.subLines.length > 0 && (
-                                        <p className={`text-muted-foreground ${dense ? 'text-xs' : 'mt-1 text-base lg:text-lg'}`}>
-                                            {heroLabels.subLines.join(' · ')}
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-                        </FitArea>
-                    </div>
+                    <div className="flex w-full flex-col items-center gap-2">
+<div className="flex w-full max-w-full flex-col items-start gap-2 text-left">
+  {roundLoops.length > 0 && (
+    <div className="flex flex-wrap items-center justify-start gap-1.5" role="group" aria-label="Loop position">
+      {roundLoops.map((loop, idx) => (
+        <React.Fragment key={loop.key}>
+          {idx > 0 && (
+            <svg viewBox="0 0 12 12" className="size-3 shrink-0 text-metric-rounds/60" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4.5 2.5 8 6l-3.5 3.5" />
+            </svg>
+          )}
+          <div
+            aria-label={loop.label}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-lg border border-metric-rounds/40 bg-metric-rounds/15 text-metric-rounds',
+              dense ? 'px-2 py-1' : 'px-2.5 py-1.5',
+            )}
+          >
+            <Layers className={`shrink-0 ${dense ? 'w-3 h-3' : 'w-3.5 h-3.5'}`} aria-hidden="true" />
+            <span className={cn('font-mono font-bold tabular-nums leading-none', dense ? 'text-xs' : 'text-xs sm:text-sm')}>
+              {loop.label}
+            </span>
+          </div>
+        </React.Fragment>
+      ))}
+    </div>
+  )}
+  {activeMetricGroups.length === 0 ? (
+    (heroLabels.isPeerGroup ? (
+      <div className="flex flex-wrap items-center justify-start gap-2">
+        {[heroLabels.heading, ...heroLabels.subLines]
+          .filter((line): line is string => Boolean(line))
+          .map((line, i) => (
+            <span key={i} className="rounded-md border border-border/65 bg-muted/40 px-3 py-1 text-sm font-semibold text-foreground whitespace-nowrap">
+              {line}
+            </span>
+          ))}
+      </div>
+    ) : (
+      <div className="flex flex-col items-start text-left">
+        {heroLabels.heading && (
+          <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
+            {heroLabels.heading}
+          </h2>
+        )}
+        {heroLabels.subLines.length > 0 && (
+          <p className={`text-muted-foreground ${dense ? 'text-xs' : 'mt-1 text-base lg:text-lg'}`}>
+            {heroLabels.subLines.join(' · ')}
+          </p>
+        )}
+      </div>
+    ))
+  ) : (
+    <div role="group" aria-label={heroLabels.heading} className="flex w-full flex-col items-stretch gap-1">
+      {activeMetricGroups.map((rowTokens, rowIdx) => (
+        <div key={rowIdx} className="flex flex-wrap items-center justify-start gap-1.5">
+          <span className="inline-flex w-5 shrink-0 items-center justify-center font-mono text-xs font-bold text-primary/80" aria-hidden="true">
+            {rowIdx > 0 ? '+' : ''}
+          </span>
+          {rowTokens.map((token, idx) => token.renderKind === 'comment' ? (
+            <span key={idx} className="text-xs italic text-muted-foreground">{token.label}</span>
+          ) : (
+            <span
+              key={idx}
+              title={token.tooltip}
+              className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-sm font-mono font-bold tabular-nums leading-tight', token.colorClasses)}
+            >
+              {token.icon && <span className="text-xs leading-none" aria-hidden="true">{token.icon}</span>}
+              <span>{token.label}</span>
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  )}
+</div>
 
-                    <div className={`relative flex w-full items-center justify-center ${dense ? 'min-h-12 flex-1' : 'min-h-12'}`}>
-                        <button
-                            type="button"
-                            onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
-                            {...(getFocusProps ? getFocusProps('timer-main') : {})}
-                            className={`tv-focusable relative z-10 flex w-full items-center justify-center focus:outline-none focus-visible:outline-2 focus-visible:outline-ring group ${dense ? 'min-h-[48px] py-1' : 'min-h-[48px]'}`}
-                            aria-label={primaryControlLabel}
-                            title={primaryControlLabel}
-                        >
-                            <FitArea>
-                                <span
-                                    className={`block font-mono font-bold tracking-tighter tabular-nums leading-none ${polarityVisuals.digitClassName}`}
-                                    style={{ fontSize: `${primaryTimerFontSizePx}px` }}
-                                    role="timer"
-                                    aria-live="polite"
-                                    aria-atomic="true"
-                                    data-testid={TEST_IDS.TIMER_DISPLAY}
-                                >
-                                    {formatTime(displayTimeMs)}
-                                </span>
-                            </FitArea>
-                        </button>
-                    </div>
-
-                    {(secondaryTimerData.length > 0 || Boolean(heroLabels.roundChip)) && (
-                        <div className={`flex w-full items-center justify-center overflow-hidden ${dense ? 'mt-1 h-6 min-h-0 shrink' : 'h-8 shrink-0'}`}>
-                            <div className={`flex items-center justify-center gap-2 ${dense ? 'flex-wrap' : 'gap-4'}`}>
-                                {secondaryTimerData.map((st, index) => (
-                                    <div
-                                        key={st.id}
-                                        {...(getFocusProps ? getFocusProps(`secondary-timer-${index}`) : {})}
-                                        className={`tv-focusable flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
-                                        title={st.label}
-                                        role="timer"
-                                        aria-label={`${st.label} ${formatTime(st.displayMs)}`}
-                                        aria-atomic="true"
-                                    >
-                                        <Timer className={`shrink-0 ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
-                                        <span className="font-medium truncate max-w-[120px]">{st.label}</span>
-                                        <span className="font-mono font-semibold tabular-nums">
-                                            {formatTime(st.displayMs)}
-                                        </span>
-                                    </div>
-                                ))}
-                                {heroLabels.roundChip && (
-                                    <div
-                                        className={`flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
-                                        aria-label={heroLabels.roundChip}
-                                    >
-                                        <Layers className={`shrink-0 text-metric-rounds ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
-                                        <span className="font-medium">{heroLabels.roundChip}</span>
-                                    </div>
-                                )}
-                            </div>
+                      <div className={`relative flex w-full items-center justify-center ${dense ? 'min-h-12 flex-1' : 'min-h-12'}`}>
+                          <button
+                              type="button"
+                              onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
+                              {...(getFocusProps ? getFocusProps('timer-main') : {})}
+                              className={`tv-focusable relative z-10 flex w-full items-center justify-center focus:outline-none focus-visible:outline-2 focus-visible:outline-ring group ${dense ? 'min-h-[48px] py-1' : 'min-h-[48px]'}`}
+                              aria-label={primaryControlLabel}
+                              title={primaryControlLabel}
+                          >
+                              <FitArea>
+                                  <span
+                                      className={`block font-mono font-bold tracking-tighter tabular-nums leading-none ${polarityVisuals.digitClassName}`}
+                                      style={{ fontSize: `${primaryTimerFontSizePx}px` }}
+                                      role="timer"
+                                      aria-live="polite"
+                                      aria-atomic="true"
+                                      data-testid={TEST_IDS.TIMER_DISPLAY}
+                                  >
+                                      {formatTime(displayTimeMs)}
+                                  </span>
+                              </FitArea>
+                          </button>
+                      </div>
+                      {secondaryTimerData.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {secondaryTimerData.map((st, index) => (
+                              <div
+                                  key={st.id}
+                                  {...(getFocusProps ? getFocusProps(`secondary-timer-${index}`) : {})}
+                                  className={`tv-focusable flex items-center gap-2 rounded-lg border bg-muted/40 text-muted-foreground ${dense ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'}`}
+                                  title={st.label}
+                                  role="timer"
+                                  aria-label={`${st.label} ${formatTime(st.displayMs)}`}
+                                  aria-atomic="true"
+                              >
+                                  <Timer className={`shrink-0 ${dense ? 'w-3 h-3' : 'w-4 h-4'}`} />
+                                  <span className="font-medium truncate max-w-[120px]">{st.label}</span>
+                                  <span className="font-mono font-semibold tabular-nums">
+                                      {formatTime(st.displayMs)}
+                                  </span>
+                              </div>
+                          ))}
                         </div>
-                    )}
+                      )}
+                    </div>
                 </div>
             </div>
 
-            {/* Up next caption — dedicated single-line slot above the controls
-                row so Stop, Start/Pause and Next Block share one baseline and
-                the caption can never shift the Next Block column (WW-314). */}
-            {!compact && !dense && upNext && (
-                <div className="flex w-full min-w-0 max-w-full flex-shrink-0 items-start justify-center px-2">
-                    <p
-                        data-testid={TEST_IDS.TIMER_UP_NEXT_CAPTION}
-                        className="block w-full max-w-full sm:max-w-[200px] overflow-hidden text-ellipsis whitespace-nowrap text-center text-xs text-muted-foreground"
-                    >
-                        Up next: <b className="font-semibold text-foreground">{upNext}</b>
-                    </p>
-                </div>
-            )}
+            <div className="-mt-[22px] flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-end justify-center gap-3 px-2 pt-0 pb-4">
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  {...(getFocusProps ? getFocusProps('btn-stop') : {})}
+                  className="h-12 tv-focusable group inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  aria-label="Stop Session"
+                  title="Stop Session"
+                  data-testid={TEST_IDS.TIMER_STOP_SESSION}
+                >
+                  <Square aria-hidden="true" className="size-3.5 shrink-0 group-hover:text-destructive" />
+                  <span>Stop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
+                  {...(getFocusProps ? getFocusProps('btn-pause') : {})}
+                  className={cn(
+                    'h-12 tv-focusable inline-flex items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                    isRunning && !isPaused
+                      ? 'border-border bg-card text-foreground hover:bg-muted'
+                      : 'border-primary bg-primary text-primary-foreground hover:bg-primary/90',
+                  )}
+                  aria-label={primaryControlLabel}
+                  title={primaryControlLabel}
+                  data-testid={TEST_IDS.TIMER_PLAY_PAUSE}
+                >
+                  {isRunning && !isPaused ? <Pause aria-hidden="true" className="size-4 shrink-0" /> : <Play aria-hidden="true" className="size-4 shrink-0" />}
+                  <span>{primaryControlLabel}</span>
+                </button>
+              </div>
 
-            {/* Controls Row — adapts between mobile (bottom bar) and desktop (centered buttons).
-                Sizing follows the dense tier so short embedded contexts keep controls
-                usable instead of pushing them out of the panel; the shape (pill vs
-                circular) follows the compact tier only. */}
-            <div className={`flex w-full min-w-0 max-w-full flex-shrink-0 items-center justify-center flex-wrap ${tight ? 'gap-3 px-2 py-1' : compact ? 'px-4 py-3 bg-background border-t border-border gap-3' : dense ? 'gap-6 px-2 py-1' : 'gap-4 sm:gap-8 px-2 pb-8'}`}>
-                {/* Stop Button */}
-                <div className={`flex flex-col items-center ${dense ? 'gap-1' : 'gap-2'}`}>
-                    {!dense ? (
-                        // 80px alignment slot: centers the 64px circle on the
-                        // same Y as the 80px Start/Pause and Next circles (WW-314).
-                        <div className="flex h-20 items-center justify-center">
-                            <button
-                                type="button"
-                                onClick={handleStop}
-                                {...(getFocusProps ? getFocusProps('btn-stop') : {})}
-                                className="tv-focusable group flex items-center justify-center rounded-full border transition-all active:scale-95 w-16 h-16 bg-surface-container-low border-outline-variant hover:bg-surface-variant shadow-sm"
-                                aria-label="Stop Session"
-                                title="Stop Session"
-                                data-testid={TEST_IDS.TIMER_STOP_SESSION}
-                            >
-                                <Square aria-hidden="true" className="w-7 h-7 shrink-0 text-foreground group-hover:text-destructive transition-colors" />
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={handleStop}
-                            {...(getFocusProps ? getFocusProps('btn-stop') : {})}
-                            className="tv-focusable group flex items-center justify-center rounded-full border transition-all active:scale-95 min-h-12 min-w-12 gap-1.5 px-3 bg-muted border-border"
-                            aria-label="Stop Session"
-                            title="Stop Session"
-                            data-testid={TEST_IDS.TIMER_STOP_SESSION}
-                        >
-                            <Square aria-hidden="true" className="w-4 h-4 shrink-0 text-foreground group-hover:text-destructive transition-colors" />
-                            <span className="text-xs font-medium">Stop</span>
-                        </button>
-                    )}
-                    {!dense && <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">Stop</span>}
-                </div>
-
-                {/* Pause/Resume Button */}
-                <div className={`flex flex-col items-center ${dense ? 'gap-1' : 'gap-2'}`}>
-                    <button
-                        type="button"
-                        onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
-                        {...(getFocusProps ? getFocusProps('btn-pause') : {})}
-                        className={`tv-focusable group flex items-center justify-center rounded-full transition-all active:scale-95 ${dense ? 'min-h-12 min-w-12 gap-1.5 px-3.5 bg-primary text-primary-foreground shadow-lg shadow-primary/20' : isRunning ? 'w-20 h-20 bg-surface-container-low border border-outline-variant hover:bg-surface-variant shadow-sm' : 'w-20 h-20 bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:opacity-95'}`}
-                        aria-label={primaryControlLabel}
-                        title={primaryControlLabel}
-                        data-testid={TEST_IDS.TIMER_PLAY_PAUSE}
-                    >
-                        {isPaused
-                            ? <Play aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-primary-foreground ml-1'} shrink-0`} />
-                            : isRunning
-                            ? <Pause aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-foreground'} shrink-0`} />
-                            : <Play aria-hidden="true" className={`${dense ? 'w-4 h-4 text-primary-foreground' : 'w-8 h-8 text-primary-foreground ml-1'} shrink-0`} />
-                        }
-                        {dense && <span className="text-xs font-semibold">{primaryControlLabel}</span>}
-                    </button>
-                    {!dense && <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">{primaryControlLabel}</span>}
-                </div>
-
-                {/* Next Button */}
-                {compact ? (
-                    /* Mobile: wide pill button */
-                    <button
-                        type="button"
-                        onClick={handleNext}
-                        disabled={isNextDisabled}
-                        aria-disabled={isNextDisabled ? 'true' : undefined}
-                        {...(getFocusProps ? getFocusProps('btn-next') : {})}
-                        className={`tv-focusable ${tight ? 'min-h-12 flex-none px-3' : 'flex-1 min-h-14'} rounded-2xl flex items-center justify-center gap-2 transition-transform shadow-lg ${isNextDisabled ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60' : 'bg-primary text-primary-foreground shadow-primary/20 active:scale-[0.98]'}`}
-                        aria-label="Next Block"
-                        title="Next Block"
-                        data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
-                    >
-                        <span className="text-base font-bold tracking-widest uppercase">Next</span>
-                        <SkipForward aria-hidden="true" className="w-5 h-5" />
-                    </button>
-                ) : (
-                    /* Desktop: circular button matching the Stop/Start columns —
-                        icon-only circle when not dense, with a mono NEXT caption
-                        below so all three columns share one baseline (WW-314). */
-                    <div className="flex min-w-0 max-w-full shrink flex-col items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={handleNext}
-                            disabled={isNextDisabled}
-                            aria-disabled={isNextDisabled ? 'true' : undefined}
-                            {...(getFocusProps ? getFocusProps('btn-next') : {})}
-                            className={`tv-focusable flex items-center justify-center gap-1 rounded-full transition-all ${dense ? 'min-h-12 min-w-12 px-3.5' : 'w-20 h-20'} ${isNextDisabled ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60' : isPreStart ? 'bg-surface-container-low border border-outline-variant text-foreground hover:bg-surface-variant shadow-sm active:scale-90' : 'bg-primary text-primary-foreground shadow-xl hover:opacity-95 active:scale-90'}`}
-                            aria-label="Next Block"
-                            title="Next Block"
-                            data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
-                        >
-                            <SkipForward aria-hidden="true" className={`font-bold shrink-0 ${dense ? 'w-4 h-4' : 'w-7 h-7'}`} />
-                            {dense && <span className="text-xs font-semibold uppercase tracking-wider leading-none">Next</span>}
-                        </button>
-                        {!dense && <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">Next</span>}
-                    </div>
+              {!hideNextInControls && (
+              <div
+                className={cn(
+                  'flex min-w-0 w-full max-w-md flex-1 flex-col overflow-hidden rounded-xl border bg-card transition-colors',
+                  isRunning && !isPaused ? 'border-primary/60 ring-1 ring-primary/15' : 'border-border',
                 )}
+              >
+                <div className="w-full min-w-0 max-w-full border-b border-border/60 bg-card px-3 py-2">
+                  <div className="flex min-w-0 max-w-full shrink items-center">
+                    <span
+                      data-testid={TEST_IDS.TIMER_UP_NEXT_CAPTION}
+                      className="flex max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap"
+                    >
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        {previewRuntime ? <NextCardMetricLabels fallbackLabel={upNext} /> : (upNext ? <span className="text-xs font-semibold text-foreground">{upNext}</span> : null)}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isRequiredLockActive) {
+                      setLockNudge((n) => n + 1);
+                      return;
+                    }
+                    handleNext();
+                  }}
+                  disabled={isNextDisabled}
+                  aria-disabled={isNextDisabled || isRequiredLockActive ? 'true' : undefined}
+                  {...(getFocusProps ? getFocusProps('btn-next') : {})}
+                  aria-label="Next Block"
+                  title="Next Block"
+                  data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
+                  className={cn(
+                    'tv-focusable flex h-12 w-full min-w-0 max-w-full items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
+                    isRunning && !isPaused
+                      ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                      : 'bg-muted/60 text-foreground hover:bg-muted',
+                    isNextDisabled && 'cursor-not-allowed opacity-70',
+                  )}
+                >
+                  <span
+                    key={`card-next-${lockNudge}-${skipFlashKey}`}
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded px-1 py-0.5',
+                      (skipFlash || lockNudge > 0) && (isRequiredLockActive || isNextDisabled) && 'timer-skip-shake',
+                    )}
+                  >
+                    {isNextDisabled || isRequiredLockActive ? <Lock aria-hidden="true" className="size-4" /> : <SkipForward aria-hidden="true" className="size-4" />}
+                    <span>Next</span>
+                  </span>
+                </button>
+              </div>
+              )}
             </div>
         </div >
     );

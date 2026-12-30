@@ -1,0 +1,1 @@
+Verify 5-level graph invariants, deterministic `graph:diff`, and ensure no generated dumps or tooling caches are staged for commit. Call `serge__factory__spec__advance_stage` with `nextStage: "end"` and `verdict: "PASS"` or `"FAIL"`.

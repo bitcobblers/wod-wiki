@@ -1,0 +1,143 @@
+schemaVersion: "0.2.0"
+name: wod-wiki-ontology
+description: "5-level TypeScript Graph ontology factory (Idea -> Process -> View -> Test -> Code): validates alignment against MRs/main, computes multi-hop impact, curates gated graph updates, and publishes the Ontology Explorer locally & to pages.golos.casa (zero Gitea Actions)."
+
+repositories:
+  - owner: bitcobblers
+    name: wod-wiki
+
+secrets:
+  - FACTORY_BOT_TOKEN
+  - GH_TOKEN
+
+workerDefaults:
+  model: gemini-2.5-pro
+
+x-pi-factory:
+  toolingDir: .factories/ontology/tooling
+  isolation:
+    mode: worktree
+    worktreeRoot: .factories/ontology/tooling/worktrees
+  env:
+    ONTOLOGY_REPO_DIR: /home/serge/Projects/wod-wiki-ontology
+    ONTOLOGY_OUT_DIR: .factories/ontology/tooling/pages
+    ONTOLOGY_REPO: wod-wiki/ontology
+    GITEA_BASE_URL: https://git.golos.casa
+    PAGES_BASE_URL: https://pages.golos.casa
+    S3_PAGES_BUCKET: pages-sites
+    S3_SITE_PREFIX: sites/wod-wiki/ontology
+    S3_ENDPOINT: http://127.0.0.1:9100
+    RUSTFS_ENV_FILE: /home/serge/Projects/local-setup/stacks/rustfs/.env
+  artifacts:
+    - id: explorer
+      title: Ontology Explorer
+      kind: html
+      path: .factories/ontology/tooling/pages/index.html
+      root: .factories/ontology/tooling/pages
+      stage: graph
+      externalUrl: https://pages.golos.casa/wod-wiki/ontology/
+    - id: graph-index
+      title: Graph Index JSON (< 300 KB)
+      kind: json
+      path: .factories/ontology/tooling/pages/graph-index.json
+      root: .factories/ontology/tooling/pages
+      stage: graph
+      externalUrl: https://pages.golos.casa/wod-wiki/ontology/graph-index.json
+  standup:
+    - id: bun-runtime
+      description: Verify bun is installed for graph compilation and validation
+      check: "command -v bun >/dev/null 2>&1"
+      provision: "echo 'bun not found in PATH; install bun before running ontology factory' && exit 1"
+      timeoutSec: 30
+    - id: ontology-tooling-dir
+      description: Ensure git-ignored ontology tooling & output directories exist
+      check: "test -d .factories/ontology/tooling/pages"
+      provision: "mkdir -p .factories/ontology/tooling/pages .factories/ontology/tooling/worktrees"
+      timeoutSec: 30
+    - id: ontology-deps
+      description: Ensure wod-wiki-ontology dependencies are installed
+      check: "test -d /home/serge/Projects/wod-wiki-ontology/node_modules"
+      provision: "cd /home/serge/Projects/wod-wiki-ontology && bun install"
+      timeoutSec: 180
+
+blueprint:
+  worker: ontologist
+  start:
+    to: intake
+  stages:
+    intake:
+      worker: ontologist
+      outputs: "Validated diff scope (MR/PR or commit range) and 5-level graph inventory."
+      prompt:
+        file: stages/intake.md
+      x-pi-factory:
+        mode: readonly
+      to: graph
+
+    graph:
+      worker: alignment-analyst
+      inputs: "Intake scope and target git ref."
+      outputs: "Deterministic 5-level graph build, validation verdict, diff summary, and published Ontology Explorer."
+      prompt:
+        file: stages/graph.md
+      x-pi-factory:
+        mode: readonly
+        preSteps:
+          - id: graph-build-validate
+            description: Deterministically build and validate the 5-level TypeScript graph against wod-wiki
+            command: "cd /home/serge/Projects/wod-wiki-ontology && bun run graph:build -- --dev-repo \"$FACTORY_WORK_DIR\" && bun run graph:validate -- --dev-repo \"$FACTORY_WORK_DIR\""
+            timeoutSec: 180
+          - id: graph-diff
+            description: Compute deterministic graph diff
+            command: "cd /home/serge/Projects/wod-wiki-ontology && bun run graph:diff -- --dev-repo \"$FACTORY_WORK_DIR\""
+            timeoutSec: 120
+            allowFailure: true
+          - id: publish-explorer
+            description: Build local Ontology Explorer HTML/JSON and publish orphan pages branch to pages.golos.casa/wod-wiki/ontology/
+            command: "bash \"$FACTORY_REPO_ROOT/.factories/ontology/scripts/publish-ontology-pages.sh\""
+            timeoutSec: 180
+      to: impact
+
+    impact:
+      worker: impact-analyst
+      inputs: "Graph build/diff results and MR changed files."
+      outputs: "Multi-hop impact report tracing affected Ideas, Processes, Views, Tier 1-3 Tests, and owning Code modules."
+      prompt:
+        file: stages/impact.md
+      x-pi-factory:
+        mode: readonly
+      gates:
+        curate_signoff:
+          when: "Ontology graph updates or cross-repo follow-up tickets are needed."
+          prompt: "Review the ontology impact report and decide whether to curate graph updates."
+          outputs: "'approved' to proceed to curate, 'report_only' to finish, or 'revise' with feedback."
+      to:
+        - stage: curate
+          when: "Human gate returned 'approved'."
+        - stage: end
+          when: "No graph updates needed or gate returned 'report_only'."
+
+    curate:
+      worker: ontology-curator
+      inputs: "Approved impact report and required graph changes."
+      outputs: "Clean graph/{ideas,processes,views}.ts branch + deterministic graph:diff + refreshed Explorer on pages.golos.casa."
+      prompt:
+        file: stages/curate.md
+      x-pi-factory:
+        mode: workspace_write
+        postSteps:
+          - id: validate-and-republish-explorer
+            description: Validate curated 5-level graph and republish Ontology Explorer locally & to pages.golos.casa
+            command: "bash \"$FACTORY_REPO_ROOT/.factories/ontology/scripts/publish-ontology-pages.sh\""
+            timeoutSec: 180
+      to: review
+
+    review:
+      worker: ontologist
+      inputs: "Curated graph diff and Explorer output."
+      outputs: "5-level invariant verification and clean-repo verdict."
+      prompt:
+        file: stages/review.md
+      x-pi-factory:
+        mode: readonly
+      to: end

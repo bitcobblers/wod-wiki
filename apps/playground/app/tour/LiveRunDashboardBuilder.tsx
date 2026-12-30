@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Plus, RotateCcw, X } from 'lucide-react'
+import { ArrowRight, BarChart3, Plus, RotateCcw } from 'lucide-react'
 import {
   blockContentId,
   reconcileNoteBlocks,
@@ -500,17 +500,9 @@ export interface LiveRunDashboardBuilderProps {
   readonly onClearLiveRuns?: () => void
 }
 
-const METRIC_DOT_CLASS: Readonly<Record<RecipeCardId, string>> = {
-  pace: 'bg-metric-time',
-  rounds: 'bg-metric-rounds',
-  volume: 'bg-metric-resistance',
-  movements: 'bg-metric-effort',
-}
-
 const SVG_WIDTH = 560
 const SVG_HEIGHT = 116
 const PLOT_BASELINE_Y = 92
-const PLOT_MID_Y = 54
 const PLOT_TOP_Y = 26
 const PLOT_HEIGHT = PLOT_BASELINE_Y - PLOT_TOP_Y
 const LINE_PAD_X = 48
@@ -523,7 +515,7 @@ export function LiveRunDashboardBuilder({
   const navigate = useOptionalNavigate()
   const [sampleRuns, setSampleRuns] = useState<readonly LiveRunSnapshot[]>(INITIAL_SAMPLE_RUNS)
   const [simulatedExtras, setSimulatedExtras] = useState<readonly LiveRunSnapshot[]>([])
-  const [activeCards, setActiveCards] = useState<readonly RecipeCardId[]>(['pace', 'rounds'])
+  const [activeCards, setActiveCards] = useState<readonly RecipeCardId[]>(['pace'])
   const [chartModes, setChartModes] = useState<Record<RecipeCardId, 'bar' | 'line'>>({
     pace: 'bar',
     rounds: 'line',
@@ -538,11 +530,6 @@ export function LiveRunDashboardBuilder({
     () => (hasLiveRuns ? [...liveRuns, ...simulatedExtras] : sampleRuns),
     [hasLiveRuns, liveRuns, simulatedExtras, sampleRuns],
   )
-
-  const toggleCard = (id: RecipeCardId) => {
-    setSaveError(null)
-    setActiveCards((prev) => (prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]))
-  }
 
   const setCardChartMode = (id: RecipeCardId, mode: 'bar' | 'line') => {
     setChartModes((prev) => (prev[id] === mode ? prev : { ...prev, [id]: mode }))
@@ -630,12 +617,12 @@ export function LiveRunDashboardBuilder({
           </div>
           <p className="text-xs text-muted-foreground">
             {hasLiveRuns
-              ? 'Recorded from your sessions above. Pick recipes below or save directly to Dashboards.'
-              : 'Complete the workout above to replace sample data, or simulate additional runs to inspect trends.'}
+              ? 'Switch tabs to inspect one metric recipe at a time, plotted from your completed sessions.'
+              : 'Switch tabs to explore each metric recipe one chart at a time. Complete the workout above to use your live run.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
           {(hasLiveRuns || sampleRuns.length > INITIAL_SAMPLE_RUNS.length) && (
             <button
               type="button"
@@ -674,458 +661,319 @@ export function LiveRunDashboardBuilder({
         </p>
       )}
 
-      {/* Compact Ruled Recipe Selector Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-y border-border bg-muted/35 px-3 py-2">
-        <div
-          className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap"
-          role="group"
-          aria-label="Dashboard chart recipes"
-        >
-          {GRAPH_RECIPES.map((recipe) => {
-            const active = activeCards.includes(recipe.id)
-            return (
-              <button
-                key={recipe.id}
-                type="button"
-                onClick={() => toggleCard(recipe.id)}
-                aria-pressed={active}
-                className={cn(
-                  'inline-flex min-h-11 lg:min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                  active
-                    ? 'border-border bg-card font-semibold text-foreground'
-                    : 'border-transparent font-medium text-muted-foreground hover:bg-card/70 hover:text-foreground',
-                )}
-              >
-                <span
-                  className={cn('size-2 shrink-0 rounded-full', METRIC_DOT_CLASS[recipe.id])}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{recipe.label}</span>
-              </button>
-            )
-          })}
-        </div>
-        <span className="hidden font-mono text-xs text-muted-foreground tabular-nums lg:inline">
-          {latest.workout} · {latest.label} ({formatRunClock(latest.totalSec)})
-        </span>
+      <div
+        role="tablist"
+        aria-label="Dashboard chart recipes"
+        className="mt-4 flex flex-wrap items-center gap-1 border-b border-border/60"
+      >
+        {GRAPH_RECIPES.map((recipe) => {
+          const isSelected = (activeCards[0] ?? 'pace') === recipe.id
+          return (
+            <button
+              key={recipe.id}
+              id={`t1-tab-${recipe.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              aria-controls={`t1-panel-${recipe.id}`}
+              onClick={() => { setSaveError(null); setActiveCards([recipe.id]) }}
+              className={cn(
+                '-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-3.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                isSelected
+                  ? 'border-primary font-semibold text-primary'
+                  : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground',
+              )}
+            >
+              <BarChart3 className={cn('size-3.5 shrink-0', recipe.metricTone)} aria-hidden="true" />
+              <span>{recipe.label}</span>
+            </button>
+          )
+        })}
       </div>
 
-      {/* Horizontal Ruled Ledger Bands */}
-      {activeCards.length === 0 ? (
-        <div className="border-b border-border py-10 text-center text-xs text-muted-foreground">
-          Select a metric recipe in the bar above to display its readout band.
-        </div>
-      ) : (
-        <div>
-          {activeCards.map((cardId) => {
-            const meta = GRAPH_RECIPES.find((r) => r.id === cardId)!
-            const mode = chartModes[cardId]
-            const kpi =
-              cardId === 'pace'
-                ? formatRunClock(latest.totalSec)
-                : cardId === 'rounds'
-                  ? latest.rounds.length > 1
-                    ? `${roundDrift >= 0 ? '+' : ''}${roundDrift}s`
-                    : `${latest.rounds[0]?.durationSec ?? 0}s`
-                  : cardId === 'volume'
-                    ? `${cumulativeVolume.toLocaleString()} ${volumeUnit}`
-                    : `${latest.totalReps} reps`
-            const detail =
-              cardId === 'pace'
-                ? `${latest.label} · ${latest.workout}`
-                : cardId === 'rounds'
-                  ? latest.rounds.length > 1
-                    ? `Split 1 → ${latest.rounds.length} drift`
-                    : 'Single split'
-                  : cardId === 'volume'
-                    ? 'Cumulative resistance'
-                    : `${latest.label} movement share`
-
-            return (
-              <article
-                key={cardId}
-                className="grid grid-cols-1 items-center gap-2.5 border-b border-border/75 px-1 py-3 md:grid-cols-[230px_minmax(0,1fr)] md:gap-6 md:px-2"
-              >
-                <div className="flex items-start justify-between gap-2 md:flex-col md:gap-1">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn('size-2 shrink-0 rounded-full', METRIC_DOT_CLASS[cardId])}
-                        aria-hidden="true"
-                      />
-                      <h3 className="truncate text-sm font-semibold text-foreground">{meta.label}</h3>
-                    </div>
-                    <div className="mt-1 flex items-baseline gap-2 md:flex-col md:gap-0.5">
-                      <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
-                        {kpi}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">{detail}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5 md:mt-2">
-                    {(cardId === 'pace' || cardId === 'rounds') && (
-                      <div
-                        role="group"
-                        aria-label={`${meta.label} chart mode`}
-                        className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={mode === 'bar'}
-                          onClick={() => setCardChartMode(cardId, 'bar')}
-                          className={cn(
-                            'inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                            mode === 'bar'
-                              ? 'bg-card text-foreground font-semibold'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          Bars
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={mode === 'line'}
-                          onClick={() => setCardChartMode(cardId, 'line')}
-                          className={cn(
-                            'inline-flex min-h-11 lg:min-h-7 items-center rounded-md px-2 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                            mode === 'line'
-                              ? 'bg-card text-foreground font-semibold'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          Line
-                        </button>
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => toggleCard(cardId)}
-                      aria-label={`Remove ${meta.label} chart`}
-                      className="inline-flex min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    >
-                      <X className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+      {GRAPH_RECIPES.filter((r) => r.id === (activeCards[0] ?? 'pace')).map((meta) => {
+        const cardId = meta.id
+        const mode = chartModes[cardId]
+        return (
+          <section
+            key={cardId}
+            id={`t1-panel-${cardId}`}
+            role="tabpanel"
+            aria-labelledby={`t1-tab-${cardId}`}
+            className="mt-4 flex flex-col gap-4 rounded-xl border border-border/65 bg-card p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className={cn('size-4 shrink-0', meta.metricTone)} aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-foreground">{meta.label}</h3>
                 </div>
-
-                <div className="min-w-0 py-1">
-                  {cardId === 'pace' && (
-                    <svg
-                      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-                      className="h-28 w-full"
-                      role="img"
-                      aria-label="Run pace across completed runs"
+                <p className="text-xs text-muted-foreground">{meta.description}</p>
+                <code className="inline-block rounded-sm bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                  {meta.wql}
+                </code>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {
+                  (cardId === 'pace' || cardId === 'rounds') && (
+                    <div
+                      role="group"
+                      aria-label={`${meta.label} chart mode`}
+                      className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
                     >
-                      <line
-                        x1="0"
-                        y1={PLOT_MID_Y}
-                        x2={SVG_WIDTH}
-                        y2={PLOT_MID_Y}
-                        stroke="hsl(var(--border) / 0.5)"
-                        strokeDasharray="3 3"
-                        strokeWidth="1"
-                      />
-                      <line
-                        x1="0"
-                        y1={PLOT_BASELINE_Y}
-                        x2={SVG_WIDTH}
-                        y2={PLOT_BASELINE_Y}
-                        stroke="hsl(var(--border))"
-                        strokeWidth="1"
-                      />
-                      {mode === 'bar' ? (
-                        runs.map((run, idx) => {
-                          const slot = SVG_WIDTH / Math.max(runs.length, 1)
-                          const barW = Math.min(54, slot * 0.48)
-                          const x = idx * slot + (slot - barW) / 2
-                          const h = Math.max(12, (run.totalSec / maxRunSec) * PLOT_HEIGHT)
-                          const y = PLOT_BASELINE_Y - h
-                          return (
-                            <g key={run.id}>
-                              <rect
-                                x={x}
-                                y={y}
-                                width={barW}
-                                height={h}
-                                rx="4"
-                                fill={
-                                  idx === runs.length - 1
-                                    ? 'hsl(var(--metric-time))'
-                                    : 'hsl(var(--primary) / 0.32)'
-                                }
-                              />
-                              <text
-                                x={x + barW / 2}
-                                y={AXIS_LABEL_Y}
-                                textAnchor="middle"
-                                fontSize="12"
-                                fill="hsl(var(--muted-foreground))"
-                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                              >
-                                {compactRunLabel(run, idx)}
-                              </text>
-                              <text
-                                x={x + barW / 2}
-                                y={Math.max(14, y - 6)}
-                                textAnchor="middle"
-                                fontSize="12"
-                                fill="hsl(var(--foreground))"
-                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                              >
-                                {formatRunClock(run.totalSec)}
-                              </text>
-                            </g>
-                          )
-                        })
-                      ) : (
-                        <>
-                          <polyline
-                            fill="none"
-                            stroke="hsl(var(--metric-time))"
-                            strokeWidth="2.2"
-                            strokeLinejoin="round"
-                            strokeLinecap="round"
-                            points={runs
-                              .map((run, idx) => {
-                                const x =
-                                  runs.length === 1
-                                    ? SVG_WIDTH / 2
-                                    : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                                const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 8)
-                                return `${x},${y}`
-                              })
-                              .join(' ')}
-                          />
-                          {runs.map((run, idx) => {
-                            const x =
-                              runs.length === 1
-                                ? SVG_WIDTH / 2
-                                : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                            const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 8)
-                            return (
-                              <g key={run.id}>
-                                <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-time))" />
-                                <text
-                                  x={x}
-                                  y={Math.max(14, y - 9)}
-                                  textAnchor="middle"
-                                  fontSize="12"
-                                  fill="hsl(var(--foreground))"
-                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                                >
-                                  {formatRunClock(run.totalSec)}
-                                </text>
-                                <text
-                                  x={x}
-                                  y={AXIS_LABEL_Y}
-                                  textAnchor="middle"
-                                  fontSize="12"
-                                  fill="hsl(var(--muted-foreground))"
-                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                                >
-                                  {compactRunLabel(run, idx)}
-                                </text>
-                              </g>
-                            )
-                          })}
-                        </>
-                      )}
-                    </svg>
-                  )}
+                      <button
+                        type="button"
+                        aria-pressed={mode === 'bar'}
+                        onClick={() => setCardChartMode(cardId, 'bar')}
+                        className={cn(
+                          'inline-flex min-h-11 lg:min-h-9 items-center rounded-md px-3 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                          mode === 'bar'
+                            ? 'bg-primary text-primary-foreground font-semibold'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        Bars
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={mode === 'line'}
+                        onClick={() => setCardChartMode(cardId, 'line')}
+                        className={cn(
+                          'inline-flex min-h-11 lg:min-h-9 items-center rounded-md px-3 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                          mode === 'line'
+                            ? 'bg-primary text-primary-foreground font-semibold'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        Line
+                      </button>
+                    </div>
+                  )
+                }
+              </div>
+            </div>
 
-                  {cardId === 'rounds' && (
-                    <svg
-                      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-                      className="h-28 w-full"
-                      role="img"
-                      aria-label="Split durations for latest run"
-                    >
-                      <line
-                        x1="0"
-                        y1={PLOT_MID_Y}
-                        x2={SVG_WIDTH}
-                        y2={PLOT_MID_Y}
-                        stroke="hsl(var(--border) / 0.5)"
-                        strokeDasharray="3 3"
-                        strokeWidth="1"
-                      />
-                      <line
-                        x1="0"
-                        y1={PLOT_BASELINE_Y}
-                        x2={SVG_WIDTH}
-                        y2={PLOT_BASELINE_Y}
-                        stroke="hsl(var(--border))"
-                        strokeWidth="1"
-                      />
-                      {mode === 'line' ? (
-                        <>
-                          <polyline
-                            fill="none"
-                            stroke="hsl(var(--metric-rounds))"
-                            strokeWidth="2.2"
-                            strokeLinejoin="round"
-                            points={latest.rounds
-                              .map((r, idx) => {
-                                const x =
-                                  latest.rounds.length === 1
-                                    ? SVG_WIDTH / 2
-                                    : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                                const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 8)
-                                return `${x},${y}`
-                              })
-                              .join(' ')}
+            {cardId === 'pace' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
+                  <span className="text-2xl font-bold text-foreground sm:text-3xl">{formatRunClock(latest.totalSec)}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    Latest ({latest.label} · {latest.workout})
+                  </span>
+                </div>
+                <svg
+                  viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                  className="h-[180px] w-full"
+                  role="img"
+                  aria-label="Run pace across completed runs"
+                >
+                  <line x1="0" y1={PLOT_BASELINE_Y} x2={SVG_WIDTH} y2={PLOT_BASELINE_Y} stroke="hsl(var(--border))" strokeWidth="1" />
+                  {mode === 'bar' ? (
+                    runs.map((run, idx) => {
+                      const slot = SVG_WIDTH / Math.max(runs.length, 1)
+                      const barW = Math.min(48, slot * 0.56)
+                      const x = idx * slot + (slot - barW) / 2
+                      const h = Math.max(12, (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 4))
+                      const y = PLOT_BASELINE_Y - h
+                      return (
+                        <g key={run.id}>
+                          <rect
+                            x={x}
+                            y={y}
+                            width={barW}
+                            height={h}
+                            rx="4"
+                            fill={idx === runs.length - 1 ? 'hsl(var(--metric-time))' : 'hsl(var(--primary) / 0.35)'}
                           />
-                          {latest.rounds.map((r, idx) => {
-                            const x =
-                              latest.rounds.length === 1
-                                ? SVG_WIDTH / 2
-                                : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
-                            const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 8)
-                            return (
-                              <g key={r.round}>
-                                <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-rounds))" />
-                                <text
-                                  x={x}
-                                  y={Math.max(14, y - 9)}
-                                  textAnchor="middle"
-                                  fontSize="12"
-                                  fill="hsl(var(--foreground))"
-                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                                >
-                                  {r.durationSec}s
-                                </text>
-                                <text
-                                  x={x}
-                                  y={AXIS_LABEL_Y}
-                                  textAnchor="middle"
-                                  fontSize="12"
-                                  fill="hsl(var(--muted-foreground))"
-                                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                                >
-                                  S{r.round}
-                                </text>
-                              </g>
-                            )
-                          })}
-                        </>
-                      ) : (
-                        latest.rounds.map((r, idx) => {
-                          const slot = SVG_WIDTH / Math.max(latest.rounds.length, 1)
-                          const barW = Math.min(54, slot * 0.48)
-                          const x = idx * slot + (slot - barW) / 2
-                          const h = Math.max(12, (r.durationSec / maxRoundSec) * PLOT_HEIGHT)
-                          const y = PLOT_BASELINE_Y - h
-                          return (
-                            <g key={r.round}>
-                              <rect
-                                x={x}
-                                y={y}
-                                width={barW}
-                                height={h}
-                                rx="4"
-                                fill="hsl(var(--metric-rounds) / 0.8)"
-                              />
-                              <text
-                                x={x + barW / 2}
-                                y={Math.max(14, y - 6)}
-                                textAnchor="middle"
-                                fontSize="12"
-                                fill="hsl(var(--foreground))"
-                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                              >
-                                {r.durationSec}s
-                              </text>
-                              <text
-                                x={x + barW / 2}
-                                y={AXIS_LABEL_Y}
-                                textAnchor="middle"
-                                fontSize="12"
-                                fill="hsl(var(--muted-foreground))"
-                                fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                              >
-                                S{r.round}
-                              </text>
-                            </g>
-                          )
-                        })
-                      )}
-                    </svg>
-                  )}
-
-                  {cardId === 'volume' && (
-                    <div className="space-y-2">
+                          <text x={x + barW / 2} y={AXIS_LABEL_Y} textAnchor="middle" fontSize="12" fill="hsl(var(--muted-foreground))" fontFamily="monospace">
+                            {compactRunLabel(run, idx)}
+                          </text>
+                          <text x={x + barW / 2} y={Math.max(14, y - 6)} textAnchor="middle" fontSize="12" fill="hsl(var(--foreground))" fontFamily="monospace">
+                            {formatRunClock(run.totalSec)}
+                          </text>
+                        </g>
+                      )
+                    })
+                  ) : (
+                    <>
+                      <polyline
+                        fill="none"
+                        stroke="hsl(var(--metric-time))"
+                        strokeWidth="2.2"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        points={runs
+                          .map((run, idx) => {
+                            const x = runs.length === 1 ? SVG_WIDTH / 2 : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                            const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 12)
+                            return `${x},${y}`
+                          })
+                          .join(' ')}
+                      />
                       {runs.map((run, idx) => {
-                        const normalized = normalizedRunVolumes[idx] ?? 0
+                        const x = runs.length === 1 ? SVG_WIDTH / 2 : LINE_PAD_X + (idx / (runs.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                        const y = PLOT_BASELINE_Y - 6 - (run.totalSec / maxRunSec) * (PLOT_HEIGHT - 12)
                         return (
-                          <div
-                            key={run.id}
-                            className="flex items-center gap-3 font-mono text-xs tabular-nums"
-                          >
-                            <span className="w-12 shrink-0 text-muted-foreground">{run.label}</span>
-                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted/65">
-                              <div
-                                className="h-full rounded-full bg-metric-resistance"
-                                style={{ width: `${Math.round((normalized / maxVol) * 100)}%` }}
-                              />
-                            </div>
-                            <span className="w-24 shrink-0 text-right text-foreground">
-                              {run.totalVolume > 0
-                                ? `${run.totalVolume.toLocaleString()} ${run.volumeUnit}`
-                                : '—'}
-                            </span>
-                          </div>
+                          <g key={run.id}>
+                            <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-time))" />
+                            <text x={x} y={Math.max(14, y - 9)} textAnchor="middle" fontSize="12" fill="hsl(var(--foreground))" fontFamily="monospace">
+                              {formatRunClock(run.totalSec)}
+                            </text>
+                            <text x={x} y={AXIS_LABEL_Y} textAnchor="middle" fontSize="12" fill="hsl(var(--muted-foreground))" fontFamily="monospace">
+                              {compactRunLabel(run, idx)}
+                            </text>
+                          </g>
                         )
                       })}
-                    </div>
+                    </>
                   )}
+                </svg>
+              </div>
+            )}
 
-                  {cardId === 'movements' && (
-                    <div className="space-y-2.5">
-                      {latest.movements.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          No movement splits emitted yet.
-                        </p>
-                      ) : (
-                        latest.movements.map((mv) => {
-                          const totalMovReps = latest.movements.reduce((acc, item) => acc + item.reps, 0)
-                          const totalMovSec = Math.max(
-                            1,
-                            latest.movements.reduce((acc, item) => acc + item.durationSec, 0),
-                          )
-                          const pct =
-                            totalMovReps > 0
-                              ? Math.round((mv.reps / totalMovReps) * 100)
-                              : Math.round((mv.durationSec / totalMovSec) * 100)
-                          return (
-                            <div key={mv.name} className="space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="truncate font-medium text-foreground">
-                                  {mv.name}
-                                </span>
-                                <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                                  {mv.reps > 0 ? `${mv.reps} reps (${pct}%) · ` : ''}
-                                  {formatRunClock(mv.durationSec)}
-                                </span>
-                              </div>
-                              <div className="h-2 overflow-hidden rounded-full bg-muted/65">
-                                <div
-                                  className="h-full rounded-full bg-metric-effort"
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            </div>
-                          )
-                        })
-                      )}
-                    </div>
-                  )}
+            {cardId === 'rounds' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
+                  <span className="text-2xl font-bold text-foreground sm:text-3xl">
+                    {latest.rounds.length > 1
+                      ? `${roundDrift >= 0 ? '+' : ''}${roundDrift}s`
+                      : `${latest.rounds[0]?.durationSec ?? 0}s`}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {latest.rounds.length > 1
+                      ? `Split 1 → ${latest.rounds.length} drift`
+                      : 'Single split'}
+                  </span>
                 </div>
-              </article>
-            )
-          })}
-        </div>
-      )}
+                <svg
+                  viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                  className="h-[180px] w-full"
+                  role="img"
+                  aria-label="Split durations for latest run"
+                >
+                  <line x1="0" y1={PLOT_BASELINE_Y} x2={SVG_WIDTH} y2={PLOT_BASELINE_Y} stroke="hsl(var(--border))" strokeWidth="1" />
+                  {mode === 'line' ? (
+                    <>
+                      <polyline
+                        fill="none"
+                        stroke="hsl(var(--metric-rounds))"
+                        strokeWidth="2.2"
+                        strokeLinejoin="round"
+                        points={latest.rounds
+                          .map((r, idx) => {
+                            const x = latest.rounds.length === 1 ? SVG_WIDTH / 2 : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                            const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 12)
+                            return `${x},${y}`
+                          })
+                          .join(' ')}
+                      />
+                      {latest.rounds.map((r, idx) => {
+                        const x = latest.rounds.length === 1 ? SVG_WIDTH / 2 : LINE_PAD_X + (idx / (latest.rounds.length - 1)) * (SVG_WIDTH - LINE_PAD_X * 2)
+                        const y = PLOT_BASELINE_Y - 6 - (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 12)
+                        return (
+                          <g key={r.round}>
+                            <circle cx={x} cy={y} r="4.5" fill="hsl(var(--metric-rounds))" />
+                            <text x={x} y={Math.max(14, y - 9)} textAnchor="middle" fontSize="12" fill="hsl(var(--foreground))" fontFamily="monospace">
+                              {r.durationSec}s
+                            </text>
+                            <text x={x} y={AXIS_LABEL_Y} textAnchor="middle" fontSize="12" fill="hsl(var(--muted-foreground))" fontFamily="monospace">
+                              S{r.round}
+                            </text>
+                          </g>
+                        )
+                      })}
+                    </>
+                  ) : (
+                    latest.rounds.map((r, idx) => {
+                      const slot = SVG_WIDTH / Math.max(latest.rounds.length, 1)
+                      const barW = Math.min(44, slot * 0.56)
+                      const x = idx * slot + (slot - barW) / 2
+                      const h = Math.max(12, (r.durationSec / maxRoundSec) * (PLOT_HEIGHT - 4))
+                      const y = PLOT_BASELINE_Y - h
+                      return (
+                        <g key={r.round}>
+                          <rect x={x} y={y} width={barW} height={h} rx="4" fill="hsl(var(--metric-rounds) / 0.8)" />
+                          <text x={x + barW / 2} y={Math.max(14, y - 6)} textAnchor="middle" fontSize="12" fill="hsl(var(--foreground))" fontFamily="monospace">
+                            {r.durationSec}s
+                          </text>
+                          <text x={x + barW / 2} y={AXIS_LABEL_Y} textAnchor="middle" fontSize="12" fill="hsl(var(--muted-foreground))" fontFamily="monospace">
+                            S{r.round}
+                          </text>
+                        </g>
+                      )
+                    })
+                  )}
+                </svg>
+              </div>
+            )}
+
+            {cardId === 'volume' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
+                  <span className="text-2xl font-bold text-foreground sm:text-3xl">
+                    {cumulativeVolume.toLocaleString()} {volumeUnit}
+                  </span>
+                  <span className="text-xs text-muted-foreground">Cumulative load across runs</span>
+                </div>
+                <div className="space-y-2.5 py-1">
+                  {runs.map((run, idx) => {
+                    const normalized = normalizedRunVolumes[idx] ?? 0
+                    return (
+                      <div key={run.id} className="flex items-center gap-3 font-mono text-xs tabular-nums">
+                        <span className="w-14 shrink-0 text-muted-foreground">{run.label}</span>
+                        <div className="h-3 flex-1 overflow-hidden rounded-full bg-muted/60">
+                          <div
+                            className="h-full rounded-full bg-metric-resistance"
+                            style={{ width: `${Math.round((normalized / maxVol) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="w-24 shrink-0 text-right text-foreground">
+                          {run.totalVolume > 0 ? `${run.totalVolume.toLocaleString()} ${run.volumeUnit}` : '—'}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {cardId === 'movements' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
+                  <span className="text-2xl font-bold text-foreground sm:text-3xl">{latest.totalReps} reps</span>
+                  <span className="text-xs text-muted-foreground">{latest.label} · {latest.workout} breakdown</span>
+                </div>
+                {latest.movements.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">No movement splits emitted yet.</p>
+                ) : (
+                  <div className="space-y-3 py-1">
+                    {latest.movements.map((mv) => {
+                      const totalMovReps = latest.movements.reduce((acc, item) => acc + item.reps, 0)
+                      const totalMovSec = Math.max(1, latest.movements.reduce((acc, item) => acc + item.durationSec, 0))
+                      const pct = totalMovReps > 0
+                        ? Math.round((mv.reps / totalMovReps) * 100)
+                        : Math.round((mv.durationSec / totalMovSec) * 100)
+                      return (
+                        <div key={mv.name} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium text-foreground">{mv.name}</span>
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                              {mv.reps > 0 ? `${mv.reps} reps (${pct}%) · ` : ''}{formatRunClock(mv.durationSec)}
+                            </span>
+                          </div>
+                          <div className="h-2.5 overflow-hidden rounded-full bg-muted/60">
+                            <div className="h-full rounded-full bg-metric-effort" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }

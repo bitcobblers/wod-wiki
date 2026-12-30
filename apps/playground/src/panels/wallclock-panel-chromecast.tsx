@@ -18,6 +18,8 @@ import {
 } from '@bitcobblers/wod-wiki-engine';
 import { useOptionalScriptRuntime } from '@bitcobblers/wod-wiki-engine/react';
 import { GeneralTimerSurface } from '@/components/organisms/workout/GeneralTimerSurface';
+import { NextCardButton } from '@/components/organisms/workout/NextCardButton';
+import { cn } from '@/lib/utils';
 import { MetricTrackerCard } from '@/components/organisms/track/MetricTrackerCard';
 import {
   useTimerSurfaceModel,
@@ -166,7 +168,7 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
   const isReady = snapshot?.phase === 'ready';
 
   return (
-    <div className="flex flex-1 flex-col justify-center">
+    <div className="relative flex flex-1 flex-col justify-center">
       <GeneralTimerSurface
         model={model}
         onStart={handlers.onStart}
@@ -179,8 +181,32 @@ export const ReceiverTimerPanel: React.FC<ReceiverTimerPanelProps> = ({
         showReceiverIndicators={true}
         controlsIdleHidden={fadeBoard}
         hideControls={isReady}
+        hideNextControl={!isReady}
         getFocusProps={getFocusProps}
       />
+      {!isReady && (
+        <div
+          className={cn(
+            'absolute bottom-6 right-6 z-30 w-80 max-w-[28vw] transition-opacity duration-300',
+            controlsIdleHidden || !snapshot ? 'pointer-events-none opacity-0' : 'opacity-100',
+          )}
+        >
+          <NextCardButton
+            onNext={handlers.onNext}
+            isNextPrimary={model.isRunning && !model.isPaused}
+            isNextDisabled={!snapshot || model.isNextDisabled}
+            isRequiredLockActive={model.isRequiredLockActive}
+            skipFlash={model.skipFlash}
+            skipFlashKey={model.skipFlashKey}
+            getFocusProps={getFocusProps}
+            labels={model.upNext ? (
+              <span className="text-sm font-semibold text-foreground leading-snug">{model.upNext}</span>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            )}
+          />
+        </div>
+      )}
       {!snapshot && (
         <div
           data-testid="receiver-controls-disabled"

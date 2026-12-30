@@ -9,7 +9,7 @@ import { useDebugMode } from '@/contexts/DebugModeContext';
 import { usePanelSize } from '@/panels/panel-system/PanelSizeContext';
 import { cn } from '@/lib/utils';
 
-export const VisualStatePanel: React.FC = () => {
+export const VisualStatePanel: React.FC<{ showLookahead?: boolean }> = ({ showLookahead = true }) => {
     const runtime = useScriptRuntime();
     const { outputs } = useOutputStatements(runtime);
     const preview = useNextPreview();
@@ -56,7 +56,7 @@ export const VisualStatePanel: React.FC = () => {
             <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto">
                 <RuntimeStackView runtime={runtime} outputs={outputs} debug={isDebugMode} />
 
-                {preview && (
+                {showLookahead && preview && (
                     isNextRound && nextRoundNumber !== undefined ? (
                         wrapIndent(
                             Math.max(1, nextDepth - 1),

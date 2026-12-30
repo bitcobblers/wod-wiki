@@ -33,6 +33,8 @@ export interface TimerDisplayProps {
   disableNext?: boolean;
   canNext?: boolean;
   compact?: boolean;
+  /** When true, the Next card lives in the session panel instead of timer controls. */
+  hideNextInControls?: boolean;
   onBlockHover?: (blockKey: string | null) => void;
   onBlockClick?: (blockKey: string) => void;
   enableDisplayStack?: boolean;
@@ -139,6 +141,7 @@ const StackIntegratedTimer: React.FC<TimerDisplayProps> = (props) => {
         subLabels={frame.subLabels}
         secondaryTimers={secondaryTimerEntries}
         stackItems={stackItems}
+        hideNextInControls={props.hideNextInControls}
         compact={props.compact}
         enableGestures={true}
         getFocusProps={props.getFocusProps}
@@ -163,6 +166,7 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = (props) => {
       isRunning={props.isRunning}
       isPaused={props.isPaused}
       disableNext={props.disableNext}
+      hideNextInControls={props.hideNextInControls}
       compact={props.compact}
       enableGestures={true}
       getFocusProps={props.getFocusProps}

@@ -13,14 +13,18 @@
  * scales content, so segment swaps never shift the clock or controls.
  */
 
-import React, { useCallback, useRef } from 'react';
-import { Play, Pause, SkipForward, Square, Timer, Layers } from 'lucide-react';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { Play, Pause, SkipForward, Square, Timer, Layers, Lock } from 'lucide-react';
 import { formatTimeMMSS } from '@bitcobblers/wod-wiki-engine';
+import { useNextPreview, useOptionalScriptRuntime, useStackDisplayRows } from '@bitcobblers/wod-wiki-engine/react';
+import { presentThemedGroup, type ThemedMetricPresentationToken } from '@/components/metrics/presentation';
+import { cn } from '@/lib/utils';
 import type { FocusProps } from '@/hooks/useSpatialNavigation';
 import { useAudio } from '@/contexts/AudioContext';
 import type { AudioContextType } from '@/contexts/AudioContext';
 import { TEST_IDS } from '@/lib/testIds';
-import { FitArea } from '@/components/organisms/workout/TimerStackView';
+import { FitArea, resolveActiveMetricTokenGroups } from '@/components/organisms/workout/TimerStackView';
+import { groupNextStatementMetrics } from './SessionNextCard';
 import type { TimerSurfaceModel } from './useTimerSurfaceModel';
 import { resolvePolarityVisuals, resolveTimerHeroLabels, TimerPolarityBadges } from './timerPolarityVisuals';
 
@@ -45,6 +49,126 @@ export interface TimerHeroProps {
   showChips: boolean;
   getFocusProps?: (id: string) => FocusProps;
 }
+
+type HeroLabels = ReturnType<typeof resolveTimerHeroLabels>;
+
+const HeroLabelFallback: React.FC<{ heroLabels: HeroLabels }> = ({ heroLabels }) => (
+  <div className="flex min-h-[72px] w-full items-center justify-center overflow-hidden">
+    <FitArea>
+      {heroLabels.isPeerGroup ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {[heroLabels.heading, ...heroLabels.subLines]
+            .filter((line): line is string => Boolean(line))
+            .map((line, i) => (
+              <span key={i} className="rounded-md border border-border/65 bg-muted/40 px-3 py-1 text-sm font-semibold tracking-tight text-foreground whitespace-nowrap">
+                {line}
+              </span>
+            ))}
+        </div>
+      ) : (
+        <div className="flex flex-col items-center">
+          {heroLabels.heading && (
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">{heroLabels.heading}</h2>
+          )}
+          {heroLabels.subLines.length > 0 && (
+            <div className="mt-1 space-y-0.5">
+              {heroLabels.subLines.map((line, i) => (
+                <p key={i} className="text-[13.5px] text-muted-foreground">{line}</p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </FitArea>
+  </div>
+);
+
+const RuntimeMobileHeroGroups: React.FC<{ heroLabels: HeroLabels; roundLabel?: string }> = ({ heroLabels, roundLabel }) => {
+  const stackItems = useStackDisplayRows();
+  const groups = resolveActiveMetricTokenGroups(stackItems);
+  if (groups.length === 0) return <HeroLabelFallback heroLabels={heroLabels} />;
+  return (
+    <div className="mx-auto flex w-fit max-w-full flex-col items-start gap-1.5 py-1 text-left">
+      {roundLabel && (
+        <div aria-label={roundLabel} className="inline-flex items-center gap-1.5 rounded-lg border border-metric-rounds/40 bg-metric-rounds/15 px-2 py-1 text-metric-rounds">
+          <Layers className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="font-mono text-xs font-bold tabular-nums leading-none">{roundLabel}</span>
+        </div>
+      )}
+      <div role="group" aria-label={heroLabels.heading} className="flex flex-col items-stretch gap-1">
+        {groups.map((rowTokens: ThemedMetricPresentationToken[], rowIdx: number) => (
+          <div key={rowIdx} className="flex flex-wrap items-center justify-start gap-1">
+            <span className="inline-flex w-4 shrink-0 items-center justify-center font-mono text-xs font-bold text-muted-foreground" aria-hidden="true">
+              {rowIdx > 0 ? '+' : ''}
+            </span>
+            {rowTokens.map((token, idx) => (
+              <span
+                key={idx}
+                title={token.tooltip}
+                className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums leading-tight', token.colorClasses)}
+              >
+                {token.icon && <span className="text-xs leading-none" aria-hidden="true">{token.icon}</span>}
+                <span>{token.label}</span>
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const MobileHeroLabelBand: React.FC<{ heroLabels: HeroLabels; roundLabel?: string }> = ({ heroLabels, roundLabel }) => {
+  const runtime = useOptionalScriptRuntime();
+  if (!runtime) return <HeroLabelFallback heroLabels={heroLabels} />;
+  return <RuntimeMobileHeroGroups heroLabels={heroLabels} roundLabel={roundLabel} />;
+};
+
+const FallbackNextCaption: React.FC<{ label?: string | null }> = ({ label }) => (
+  <span>
+    {label ? <>Up next: <b className="font-semibold text-foreground">{label}</b></> : null}
+  </span>
+);
+
+const RuntimeNextLabelGroups: React.FC<{ fallbackLabel?: string | null }> = ({ fallbackLabel }) => {
+  const preview = useNextPreview();
+  const groups = useMemo(
+    () => (preview
+      ? groupNextStatementMetrics([...preview.metrics])
+          .map((row) => presentThemedGroup(row, 'runtime-badge').filter((t) => t.visible && t.renderKind !== 'comment'))
+          .filter((row) => row.length > 0)
+      : []),
+    [preview],
+  );
+  if (groups.length === 0) return <FallbackNextCaption label={fallbackLabel} />;
+  return (
+    <>
+      {groups.map((rowTokens, rowIdx) => (
+        <span key={rowIdx} className="flex flex-wrap items-center justify-start gap-1">
+          <span className="inline-flex w-4 shrink-0 items-center justify-center font-mono text-xs font-bold text-muted-foreground" aria-hidden="true">
+            {rowIdx > 0 ? '+' : ''}
+          </span>
+          {rowTokens.map((token, idx) => (
+            <span
+              key={idx}
+              title={token.tooltip}
+              className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums leading-tight', token.colorClasses)}
+            >
+              {token.icon && <span className="text-xs leading-none" aria-hidden="true">{token.icon}</span>}
+              <span>{token.label}</span>
+            </span>
+          ))}
+        </span>
+      ))}
+    </>
+  );
+};
+
+const MobileNextLabelContent: React.FC<{ fallbackLabel?: string | null }> = ({ fallbackLabel }) => {
+  const runtime = useOptionalScriptRuntime();
+  if (!runtime) return <FallbackNextCaption label={fallbackLabel} />;
+  return <RuntimeNextLabelGroups fallbackLabel={fallbackLabel} />;
+};
 
 const useClickAudio = (): AudioContextType | null => {
   let audio: AudioContextType | null = null;
@@ -126,6 +250,11 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
         />
       )}
       {/* Label band — reserved height, FitArea scales content */}
+      {size === 'mobile' ? (
+        <div className="flex w-full items-center justify-center py-0.5">
+          <MobileHeroLabelBand heroLabels={heroLabels} roundLabel={model.roundLabel} />
+        </div>
+      ) : (
       <div className={`flex w-full items-center justify-center overflow-hidden ${isTv ? 'h-[8.6cqw]' : 'h-[72px]'}`}>
         <FitArea>
           {heroLabels.isPeerGroup ? (
@@ -161,6 +290,7 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
           )}
         </FitArea>
       </div>
+      )}
 
       {/* Hero clock — tap/click to pause/resume/start (TV excludes clock digit from D-pad ring so arrow keys stay on controls) */}
       <button
@@ -220,6 +350,8 @@ export const TimerHero: React.FC<TimerHeroProps> = ({
 
 export interface TimerControlsProps extends TimerCoreControlProps {
   size: 'mobile' | 'tv';
+  /** Omit Next + caption from the control triad (e.g. when a floating Next card owns Next). */
+  hideNextControl?: boolean;
 }
 
 /**
@@ -236,6 +368,7 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
   onNext,
   size,
   getFocusProps,
+  hideNextControl = false,
 }) => {
   const audio = useClickAudio();
 
@@ -335,13 +468,53 @@ export const TimerControls: React.FC<TimerControlsProps> = ({
 
   if (!isTv) {
     return (
-      <div className="flex min-w-0 flex-col gap-2">
-        {caption}
-        <div className="flex min-w-0 items-end gap-3">
+      <div className="flex w-full min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 items-center justify-center gap-3">
           {stopButton}
           {pauseButton}
-          <div className="min-w-0 flex-1">{nextButton}</div>
         </div>
+        <button
+          type="button"
+          onClick={handleNext}
+          disabled={isNextDisabled}
+          aria-disabled={isNextDisabled ? 'true' : undefined}
+          {...(getFocusProps ? getFocusProps('btn-next') : {})}
+          className={cn(
+            'tv-focusable flex min-h-[54px] w-full flex-col overflow-hidden rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-70',
+            isRunning && !isPaused ? 'border-primary bg-card' : 'border-border bg-card',
+          )}
+          aria-label="Next Block"
+          title="Next Block"
+          data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
+        >
+          <span
+            className={cn(
+              'flex h-11 w-full items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider',
+              isRunning && !isPaused ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+              model.isRequiredLockActive && 'bg-muted text-muted-foreground',
+            )}
+          >
+            {isNextDisabled || model.isRequiredLockActive ? <Lock aria-hidden="true" className="size-4" /> : <SkipForward aria-hidden="true" className="size-4" />}
+            <span>Next</span>
+          </span>
+          <span
+            data-testid={TEST_IDS.TIMER_UP_NEXT_CAPTION}
+            className="flex w-full min-w-0 flex-col items-stretch gap-1 truncate overflow-hidden border-t border-border/50 bg-card px-3 py-1.5 text-left"
+          >
+            <span className="flex w-full min-w-0 flex-col items-stretch gap-1">
+              <MobileNextLabelContent fallbackLabel={model.upNext} />
+            </span>
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  if (hideNextControl) {
+    return (
+      <div className="flex items-center justify-center gap-[2cqw]">
+        {stopButton}
+        {pauseButton}
       </div>
     );
   }
