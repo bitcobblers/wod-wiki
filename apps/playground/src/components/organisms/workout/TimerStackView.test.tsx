@@ -45,8 +45,9 @@ describe('TimerStackView', () => {
       />,
     );
 
-    // Metric chips render labels; bare h2 text heading is replaced by the chip group.
-    expect(screen.queryByRole('heading', { name: 'Farmers Carry 200 m 55 lb' })).toBeNull();
+    // Metric chips render labels inside an accessible heading group (no bare h2 text).
+    expect(screen.getByRole('heading', { name: 'Farmers Carry 200 m 55 lb' })).toBeDefined();
+    expect(document.querySelector('h2')).toBeNull();
     expect(screen.getByText('200 m')).toBeDefined();
     expect(screen.getByText('Farmers Carry')).toBeDefined();
     expect(screen.getByText('55 lb')).toBeDefined();

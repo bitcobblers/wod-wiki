@@ -523,7 +523,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
       </div>
     ))
   ) : (
-    <div role="group" aria-label={heroLabels.heading} className="flex w-full flex-col items-stretch gap-1">
+    <div role="heading" aria-level={2} aria-label={heroLabels.heading} className="flex w-full flex-col items-stretch gap-1">
       {activeMetricGroups.map((rowTokens, rowIdx) => (
         <div key={rowIdx} className="flex flex-wrap items-center justify-start gap-1.5">
           <span className="inline-flex w-5 shrink-0 items-center justify-center font-mono text-xs font-bold text-primary/80" aria-hidden="true">
