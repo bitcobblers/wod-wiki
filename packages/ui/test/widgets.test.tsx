@@ -328,6 +328,44 @@ describe('@bitcobblers/wod-wiki-ui presentational widgets & IR consumer suite', 
       fireEvent.click(screen.getByTestId('clone-to-save-tokens'));
       expect(onCloneToSave).toHaveBeenCalledTimes(1);
     });
+
+    it('commits scalar token edits reliably on immediate change+blur and without double-commit on Enter', () => {
+      const tokens = [{ name: 'goal', values: ['100'], isList: false }];
+      const onChange = vi.fn();
+      const { rerender } = render(
+        <DashboardTokenControls tokens={tokens} values={{ goal: '100' }} onChange={onChange} />,
+      );
+
+      const input = screen.getByLabelText('Token goal');
+      fireEvent.change(input, { target: { value: '220' } });
+      fireEvent.blur(input);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenLastCalledWith('goal', '220');
+
+      // Simulate parent applying committed value, then press Enter (fires blur next).
+      rerender(<DashboardTokenControls tokens={tokens} values={{ goal: '220' }} onChange={onChange} />);
+      const updatedInput = screen.getByLabelText('Token goal');
+      expect((updatedInput as HTMLInputElement).value).toBe('220');
+      fireEvent.change(updatedInput, { target: { value: '240' } });
+      fireEvent.keyDown(updatedInput, { key: 'Enter' });
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange).toHaveBeenLastCalledWith('goal', '240');
+    });
+
+    it('resyncs uncontrolled scalar input when external value changes (reset or slug switch)', () => {
+      const tokens = [{ name: 'goal', values: ['100'], isList: false }];
+      const { rerender } = render(
+        <DashboardTokenControls tokens={tokens} values={{ goal: '100' }} onChange={() => {}} />,
+      );
+      const input = screen.getByLabelText('Token goal') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '175' } });
+      expect(input.value).toBe('175');
+
+      rerender(<DashboardTokenControls tokens={tokens} values={{ goal: '240' }} onChange={() => {}} />);
+      expect((screen.getByLabelText('Token goal') as HTMLInputElement).value).toBe('240');
+      rerender(<DashboardTokenControls tokens={tokens} values={{ goal: '100' }} onChange={() => {}} />);
+      expect((screen.getByLabelText('Token goal') as HTMLInputElement).value).toBe('100');
+    });
   });
 
   describe('14. RangeSelector', () => {

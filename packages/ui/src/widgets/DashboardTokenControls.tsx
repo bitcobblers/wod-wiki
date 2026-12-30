@@ -7,7 +7,7 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control';
-import { useEffect, useState } from 'react';
+import { useRef } from 'react';
 import { Input } from '../primitives/input';
 import { cn } from '../utils/cn';
 
@@ -34,25 +34,30 @@ function ScalarTokenInput({
   disabled?: boolean;
   onCommit: (value: string) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  // Uncontrolled editing commits directly from the DOM input value on blur/Enter.
+  // A controlled draft raced on blur when ui-sdk's input bridge or a transition had
+  // not committed React state yet, silently dropping commits under load.
+  // `committedRef` suppresses the duplicate commit from Enter followed by blur.
+  const committedRef = useRef(value);
 
-  const commit = () => {
-    if (draft !== value) onCommit(draft);
+  const commit = (next: string) => {
+    if (next === committedRef.current) return;
+    committedRef.current = next;
+    onCommit(next);
   };
 
   return (
     <Input
+      key={value}
       type="text"
-      value={draft}
+      defaultValue={value}
       disabled={disabled}
-      onValueChange={setDraft}
-      onBlur={commit}
+      onBlur={(e) => commit(e.currentTarget.value)}
       onKeyDown={(e) => {
         // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari/WebKit IME composition still emits keyCode 229 after compositionend
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter') {
-          commit();
+          commit(e.currentTarget.value);
           e.currentTarget.blur();
         }
       }}

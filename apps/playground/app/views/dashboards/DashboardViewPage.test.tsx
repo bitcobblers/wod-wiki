@@ -920,6 +920,63 @@ query: sum:totalVolume{}
     expect(screen.queryByTestId('dashboard-scope-filter-clear')).toBeNull();
   });
 
+  it('preserves transient token edits when async source metadata settles (editable undefined → false)', async () => {
+    storedRaw = `---
+dashboard: true
+title: Resolve Race
+dashboard.squatGoal: 200
+---
+
+\`\`\`query
+title: Weekly tonnage
+view: value
+query: sum:totalVolume{}
+\`\`\`
+`;
+    let currentSource: Record<string, unknown> = {
+      slug: 'resolve-race',
+      title: 'Resolve Race',
+      rawContent: storedRaw,
+      editable: undefined as unknown as boolean,
+      noteId: 'n1',
+    };
+    spyOn(useDashboardsModule, 'useDashboardSource').mockImplementation((() => ({
+      source: currentSource,
+      loading: false,
+    })) as never);
+    spyOn(queryService, 'runQuery').mockImplementation((async (raw: string) => resultOf(raw)) as never);
+
+    const buildTree = () => (
+      <NuqsTestingAdapter>
+        <MemoryRouter initialEntries={['/dashboard/resolve-race']} initialIndex={0}>
+          <NavProvider tree={[]}>
+            <Routes>
+              <Route path="/dashboard/:slug" element={<DashboardViewPage />} />
+              <Route path="/dashboards" element={<div data-testid="dashboards-landing" />} />
+            </Routes>
+            <SecondaryNav />
+          </NavProvider>
+        </MemoryRouter>
+      </NuqsTestingAdapter>
+    );
+
+    const { rerender } = render(buildTree());
+    const input = await screen.findByLabelText('Token squatGoal', {}, { timeout: 3000 });
+
+    fireEvent.change(input, { target: { value: '220' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(screen.getByTestId('prebuilt-tokens-modified')).toBeDefined(), { timeout: 3000 });
+
+    // Async source resolution finishes after the edit committed.
+    currentSource = { ...currentSource, editable: false };
+    await act(async () => {
+      rerender(buildTree());
+    });
+
+    expect(screen.getByTestId('prebuilt-tokens-modified')).toBeDefined();
+    expect((screen.getByLabelText('Token squatGoal') as HTMLInputElement).value).toBe('220');
+  });
+
   it('manages custom goal tokens via the Edit-mode Goal tokens popover and offers Undo toast on widget removal', async () => {
     const toastModule = await import('@/hooks/use-toast');
     const toastSpy = spyOn(toastModule, 'toast');
