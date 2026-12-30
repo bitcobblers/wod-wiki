@@ -176,7 +176,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                 offset: 0,
                             })
                         }
-                        className="tv-focusable inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground transition-colors"
+                        className="tv-focusable inline-flex cursor-pointer items-center gap-2 inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition-colors"
                     >
                         <ArrowUpDown className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                         <span>Sort: {librarySortLabel(activeNotebook.sort)}</span>
@@ -301,7 +301,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                             </div>
                         ) : (
                             <>
-                                <div className="hide-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2.5 py-2.5">
+                                <div className="hide-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2.5 py-2">
                                     {activeNotebook.items.map((note, idx) => (
                                         <button
                                             key={note.noteId}
@@ -314,7 +314,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                                     href: note.href,
                                                 })
                                             }
-                                            className="tv-focusable flex w-full shrink-0 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors"
+                                            className="tv-focusable flex w-full shrink-0 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-left transition-colors"
                                         >
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex items-center justify-between gap-3">
@@ -379,7 +379,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                                         offset: Math.max(0, activeNotebook.offset - activeNotebook.limit),
                                                     })
                                                 }
-                                                className="tv-focusable inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground"
+                                                className="tv-focusable inline-flex cursor-pointer items-center gap-1.5 inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground"
                                             >
                                                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                                                 <span>Previous {activeNotebook.limit}</span>
@@ -405,7 +405,7 @@ export const ReceiverLibraryPanel: React.FC<ReceiverLibraryPanelProps> = ({
                                                         offset: activeNotebook.offset + activeNotebook.limit,
                                                     })
                                                 }
-                                                className="tv-focusable inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground"
+                                                className="tv-focusable inline-flex cursor-pointer items-center gap-1.5 inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground"
                                             >
                                                 <span>Next {activeNotebook.limit}</span>
                                                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

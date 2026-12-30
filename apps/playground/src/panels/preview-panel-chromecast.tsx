@@ -66,14 +66,7 @@ export const ReceiverPreviewPanel: React.FC<{
                     </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-4 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                        <kbd className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[11px] text-foreground">
-                            Select
-                        </kbd>
-                        Start timer
-                    </span>
-                    <span className="h-4 w-px bg-border" aria-hidden="true" />
+                <div className="flex shrink-0 items-center gap-4 text-sm text-muted-foreground">
                     <WodWikiWordmark size="sm" />
                     {onOpenMenu && (
                         <TvMenuButton onOpen={onOpenMenu} getFocusProps={getFocusProps} />
@@ -155,7 +148,7 @@ export const ReceiverPreviewPanel: React.FC<{
                                         <span className="font-mono tabular-nums">
                                             Block {focusedIndex + 1} of {blocks.length}
                                         </span>
-                                        <span>Select a workout block to start</span>
+                                        <span>Script preview</span>
                                     </div>
 
                                     <WodBlockCard
@@ -163,12 +156,12 @@ export const ReceiverPreviewPanel: React.FC<{
                                         content={focusedBlock.contentPreview}
                                         size="tv"
                                         maxLines={12}
-                                        emptyMessage="Press Select to load this block onto the TV timer."
+                                        emptyMessage="Press Select to start this block on the TV timer."
                                         className="mt-4 min-h-0 flex-1"
                                     />
                                 </div>
 
-                                <div className="mt-4 flex shrink-0 items-center justify-between border-t border-border pt-3 text-xs">
+                                <div className="mt-4 flex shrink-0 items-center justify-between border-t border-border pt-4 text-sm">
                                     <span className="font-mono uppercase tracking-widest text-muted-foreground">
                                         Ready
                                     </span>

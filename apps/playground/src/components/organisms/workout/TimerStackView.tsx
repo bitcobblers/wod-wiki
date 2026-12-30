@@ -1,8 +1,7 @@
 import React, { useMemo, useRef, useCallback, useLayoutEffect, useState } from 'react';
-import { Play, Pause, SkipForward, Square, Timer, Layers, Lock } from 'lucide-react';
+import { Play, Pause, Square, Timer, Layers } from 'lucide-react';
 import { ITimerDisplayEntry, IDisplayCardEntry } from '@/clock/types/DisplayTypes';
 import { formatTimeMMSS, type MetricContainer, type SessionVisualPolarity } from '@bitcobblers/wod-wiki-engine';
-import { useNextPreview, useOptionalScriptRuntime } from '@bitcobblers/wod-wiki-engine/react';
 import { presentThemedGroup, type ThemedMetricPresentationToken } from '@/components/metrics/presentation';
 import { cn } from '@/lib/utils';
 import type { FocusProps } from '@/hooks/useSpatialNavigation';
@@ -11,6 +10,7 @@ import type { AudioContextType } from '@/contexts/AudioContext';
 import { usePanelSize } from '@/panels/panel-system/PanelSizeContext';
 import { TEST_IDS } from '@/lib/testIds';
 import { resolvePolarityVisuals, resolveTimerHeroLabels, TimerPolarityBadges } from './timerPolarityVisuals';
+import { NextDockButton } from './NextDockButton';
 
 export interface TimerStackViewProps {
     elapsedMs: number;
@@ -57,44 +57,11 @@ export interface TimerStackViewProps {
     upNext?: string | null;
     /** Render the Next card in the session panel instead of the timer controls row. */
     hideNextInControls?: boolean;
+    /** Horizontal alignment of the bottom transport buttons. */
+    transportAlignment?: 'center' | 'start' | 'end';
 }
 
 const formatTime = formatTimeMMSS;
-
-/** Colored next-round metric label chips listed on top of the Next card. */
-const NextCardMetricLabels: React.FC<{ fallbackLabel?: string | null }> = ({ fallbackLabel }) => {
-    const preview = useNextPreview();
-    const tokens = useMemo(
-        () => (preview
-            ? presentThemedGroup([...preview.metrics], 'runtime-badge').filter((t) => t.visible && t.renderKind !== 'comment')
-            : []),
-        [preview],
-    );
-
-    if (tokens.length === 0) {
-        return fallbackLabel
-            ? <span className="text-xs font-semibold text-foreground">{fallbackLabel}</span>
-            : null;
-    }
-
-    return (
-        <>
-            {tokens.map((token, idx) => (
-                <span
-                    key={idx}
-                    title={token.tooltip}
-                    className={cn(
-                        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums leading-tight',
-                        token.colorClasses,
-                    )}
-                >
-                    {token.icon && <span className="text-xs leading-none" aria-hidden="true">{token.icon}</span>}
-                    <span>{token.label}</span>
-                </span>
-            ))}
-        </>
-    );
-};
 
 interface StackMetricRowSource {
     isLeaf?: boolean;
@@ -274,6 +241,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
     upNext,
     stackItems,
     hideNextInControls = false,
+    transportAlignment = 'center',
 }) => {
     const polarityVisuals = resolvePolarityVisuals(polarity);
     const { width: panelWidth, height: panelHeight, isShort: panelIsShort } = usePanelSize();
@@ -436,8 +404,6 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
 
     const activeMetricGroups = resolveActiveMetricTokenGroups(stackItems);
     const roundLoops = resolveRoundLoops(stackItems, heroLabels.roundChip);
-    const previewRuntime = useOptionalScriptRuntime();
-    const [lockNudge, setLockNudge] = useState(0);
 
     // --- Responsive layout classes ---
     // compact = mobile/narrow container (from PanelSizeContext)
@@ -456,7 +422,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                     {skipFlash && (
                         <div
                             key={skipFlashKey}
-                            className="animate-skip-flash absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap bg-signal-caution text-white dark:text-white text-sm font-semibold px-4 py-1.5 rounded-full shadow-lg pointer-events-none z-20"
+                            className="animate-skip-flash absolute -top-10 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-signal-caution bg-card px-4 py-1.5 text-sm font-semibold text-foreground shadow-md pointer-events-none"
                             role="status"
                             aria-live="polite"
                         >
@@ -471,9 +437,9 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                     )}
 
                     <div className="flex w-full flex-col items-center gap-2">
-<div className="flex w-full max-w-full flex-col items-start gap-2 text-left">
+<div className="flex w-full max-w-full flex-col items-center gap-2 text-center">
   {roundLoops.length > 0 && (
-    <div className="flex flex-wrap items-center justify-start gap-1.5" role="group" aria-label="Loop position">
+    <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Loop position">
       {roundLoops.map((loop, idx) => (
         <React.Fragment key={loop.key}>
           {idx > 0 && (
@@ -499,7 +465,7 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
   )}
   {activeMetricGroups.length === 0 ? (
     (heroLabels.isPeerGroup ? (
-      <div className="flex flex-wrap items-center justify-start gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         {[heroLabels.heading, ...heroLabels.subLines]
           .filter((line): line is string => Boolean(line))
           .map((line, i) => (
@@ -509,9 +475,9 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
           ))}
       </div>
     ) : (
-      <div className="flex flex-col items-start text-left">
+      <div className="flex flex-col items-center text-center">
         {heroLabels.heading && (
-          <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl lg:text-4xl'}`}>
+          <h2 className={`font-semibold text-foreground tracking-tight ${dense ? 'text-lg' : 'text-3xl'}`}>
             {heroLabels.heading}
           </h2>
         )}
@@ -523,12 +489,14 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
       </div>
     ))
   ) : (
-    <div role="heading" aria-level={2} aria-label={heroLabels.heading} className="flex w-full flex-col items-stretch gap-1">
+    <div role="heading" aria-level={2} aria-label={heroLabels.heading} className="flex w-full flex-col items-center gap-1">
       {activeMetricGroups.map((rowTokens, rowIdx) => (
-        <div key={rowIdx} className="flex flex-wrap items-center justify-start gap-1.5">
-          <span className="inline-flex w-5 shrink-0 items-center justify-center font-mono text-xs font-bold text-primary/80" aria-hidden="true">
-            {rowIdx > 0 ? '+' : ''}
-          </span>
+        <div key={rowIdx} className="flex flex-wrap items-center justify-center gap-1.5">
+          {rowIdx > 0 && (
+            <span className="inline-flex w-5 shrink-0 items-center justify-center font-mono text-xs font-bold text-primary/80" aria-hidden="true">
+              +
+            </span>
+          )}
           {rowTokens.map((token, idx) => token.renderKind === 'comment' ? (
             <span key={idx} className="text-xs italic text-muted-foreground">{token.label}</span>
           ) : (
@@ -595,93 +563,54 @@ export const TimerStackView: React.FC<TimerStackViewProps> = ({
                 </div>
             </div>
 
-            <div className="-mt-[22px] flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-end justify-center gap-3 px-2 pt-0 pb-4">
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleStop}
-                  {...(getFocusProps ? getFocusProps('btn-stop') : {})}
-                  className="h-12 tv-focusable group inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  aria-label="Stop Session"
-                  title="Stop Session"
-                  data-testid={TEST_IDS.TIMER_STOP_SESSION}
-                >
-                  <Square aria-hidden="true" className="size-3.5 shrink-0 group-hover:text-destructive" />
-                  <span>Stop</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
-                  {...(getFocusProps ? getFocusProps('btn-pause') : {})}
-                  className={cn(
-                    'h-12 tv-focusable inline-flex items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                    isRunning && !isPaused
-                      ? 'border-border bg-card text-foreground hover:bg-muted'
-                      : 'border-primary bg-primary text-primary-foreground hover:bg-primary/90',
-                  )}
-                  aria-label={primaryControlLabel}
-                  title={primaryControlLabel}
-                  data-testid={TEST_IDS.TIMER_PLAY_PAUSE}
-                >
-                  {isRunning && !isPaused ? <Pause aria-hidden="true" className="size-4 shrink-0" /> : <Play aria-hidden="true" className="size-4 shrink-0" />}
-                  <span>{primaryControlLabel}</span>
-                </button>
-              </div>
+            <div className={cn(
+              'flex w-full min-w-0 max-w-full flex-shrink-0 flex-row flex-wrap items-center gap-3 px-4 pb-4 pt-2',
+              transportAlignment === 'start' ? 'justify-start' : transportAlignment === 'end' ? 'justify-end' : 'justify-center',
+            )}
+            >
+              <button
+                type="button"
+                onClick={handleStop}
+                {...(getFocusProps ? getFocusProps('btn-stop') : {})}
+                className="h-12 tv-focusable group inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                aria-label="Stop Session"
+                title="Stop Session"
+                data-testid={TEST_IDS.TIMER_STOP_SESSION}
+              >
+                <Square aria-hidden="true" className="size-4 shrink-0 group-hover:text-destructive" />
+                <span>Stop</span>
+              </button>
+              <button
+                type="button"
+                onClick={isPaused ? handleStart : isRunning ? handlePause : handleStart}
+                {...(getFocusProps ? getFocusProps('btn-pause') : {})}
+                className={cn(
+                  'h-12 tv-focusable inline-flex items-center justify-center gap-2 rounded-xl border px-5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  isRunning && !isPaused
+                    ? 'border-border bg-card text-foreground hover:bg-muted'
+                    : 'border-primary bg-primary text-primary-foreground hover:bg-primary/90',
+                )}
+                aria-label={primaryControlLabel}
+                title={primaryControlLabel}
+                data-testid={TEST_IDS.TIMER_PLAY_PAUSE}
+              >
+                {isRunning && !isPaused ? <Pause aria-hidden="true" className="size-4 shrink-0" /> : <Play aria-hidden="true" className="size-4 shrink-0" />}
+                <span>{primaryControlLabel}</span>
+              </button>
 
               {!hideNextInControls && (
-              <div
-                className={cn(
-                  'flex min-w-0 w-full max-w-md flex-1 flex-col overflow-hidden rounded-xl border bg-card transition-colors',
-                  isRunning && !isPaused ? 'border-primary/60 ring-1 ring-primary/15' : 'border-border',
-                )}
-              >
-                <div className="w-full min-w-0 max-w-full border-b border-border/60 bg-card px-3 py-2">
-                  <div className="flex min-w-0 max-w-full shrink items-center">
-                    <span
-                      data-testid={TEST_IDS.TIMER_UP_NEXT_CAPTION}
-                      className="flex max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap"
-                    >
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {previewRuntime ? <NextCardMetricLabels fallbackLabel={upNext} /> : (upNext ? <span className="text-xs font-semibold text-foreground">{upNext}</span> : null)}
-                      </span>
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isRequiredLockActive) {
-                      setLockNudge((n) => n + 1);
-                      return;
-                    }
-                    handleNext();
-                  }}
-                  disabled={isNextDisabled}
-                  aria-disabled={isNextDisabled || isRequiredLockActive ? 'true' : undefined}
-                  {...(getFocusProps ? getFocusProps('btn-next') : {})}
-                  aria-label="Next Block"
-                  title="Next Block"
-                  data-testid={TEST_IDS.TIMER_NEXT_BLOCK}
-                  className={cn(
-                    'tv-focusable flex h-12 w-full min-w-0 max-w-full items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
-                    isRunning && !isPaused
-                      ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                      : 'bg-muted/60 text-foreground hover:bg-muted',
-                    isNextDisabled && 'cursor-not-allowed opacity-70',
-                  )}
-                >
-                  <span
-                    key={`card-next-${lockNudge}-${skipFlashKey}`}
-                    className={cn(
-                      'inline-flex items-center gap-2 rounded px-1 py-0.5',
-                      (skipFlash || lockNudge > 0) && (isRequiredLockActive || isNextDisabled) && 'timer-skip-shake',
-                    )}
-                  >
-                    {isNextDisabled || isRequiredLockActive ? <Lock aria-hidden="true" className="size-4" /> : <SkipForward aria-hidden="true" className="size-4" />}
-                    <span>Next</span>
-                  </span>
-                </button>
-              </div>
+                <NextDockButton
+                  onNext={handleNext}
+                  isNextPrimary={isRunning && !isPaused}
+                  isNextDisabled={isNextDisabled}
+                  isRequiredLockActive={isRequiredLockActive}
+                  skipFlash={skipFlash}
+                  skipFlashKey={skipFlashKey}
+                  fallbackLabel={upNext}
+                  getFocusProps={getFocusProps}
+                  size="desktop"
+                  className="w-72 max-w-full shrink-0 sm:w-80"
+                />
               )}
             </div>
         </div >

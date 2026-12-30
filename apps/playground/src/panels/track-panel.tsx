@@ -9,7 +9,6 @@ import { UseRuntimeExecutionReturn } from '@bitcobblers/wod-wiki-engine/react';
 import { usePanelSize } from '@/panels/panel-system/PanelSizeContext';
 import { cn } from '@/lib/utils';
 import { WorkoutPreviewPanel } from '@/components/organisms/workbench/WorkoutPreviewPanel';
-import { TrackViewShell } from '@/components/organisms/workout/TrackViewShell';
 import { TimerSurface } from '@/components/organisms/workout/TimerSurface';
 import type { SectionType } from '@/components/Editor/types/section';
 import type { ScriptBlock } from '@/components/Editor/types';
@@ -18,6 +17,7 @@ import { useCollectionMetrics, resolveValueSelection } from '@/hooks/useCollecti
 import { CollectionWizard } from '@/components/organisms/review/CollectionWizard';
 import { useLiveClockAuthority } from '@/clock/useLiveClockAuthority';
 import { ClockCommandBoard } from '@/clock/ClockCommandBoard';
+import { RuntimeNextDock } from '@/components/organisms/workout/NextDockButton';
 import { resolveWorkoutRunIdentity } from '@/app/editor/SessionRunHost';
 import { useSessionCastBridge } from '@/hooks/useSessionCastBridge';
 
@@ -160,6 +160,8 @@ export const TimerScreen: React.FC<TrackPanelProps> = ({
       onBlockHover={onBlockHover}
       onBlockClick={onBlockClick}
       enableDisplayStack={!!runtime}
+      hideNextInControls={isFull}
+      transportAlignment="end"
     />
   );
 
@@ -210,19 +212,29 @@ export const TimerScreen: React.FC<TrackPanelProps> = ({
               enableDisplayStack={!!runtime}
             />
           ) : (
-          <TrackViewShell
-            isCompact={isCompact}
-            leftPanelId="tutorial-track-visual"
-            rightPanelId="tutorial-track-clock"
-            leftPanelAriaLabel="Visual panel"
-            rightPanelAriaLabel="Clock panel"
-            leftPanel={<VisualStatePanel />}
-            rightPanel={(
-              <div className="flex-1 flex flex-col justify-center">
-                {timerDisplay}
+          <div className="flex h-full overflow-hidden">
+            <div
+              id="tutorial-track-clock"
+              role="region"
+              aria-label="Clock panel"
+              className="flex w-2/3 min-w-0 flex-col bg-background overflow-hidden"
+            >
+              {timerDisplay}
+            </div>
+            <div
+              id="tutorial-track-visual"
+              role="region"
+              aria-label="Visual panel"
+              className="flex w-1/3 min-w-0 flex-col border-l border-border bg-secondary/10 overflow-hidden"
+            >
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <VisualStatePanel showLookahead={false} />
               </div>
-            )}
-          />
+              <div className="shrink-0 px-4 pb-4 pt-2">
+                <RuntimeNextDock onNext={onNext} canNext={clock.snapshot?.canNext} />
+              </div>
+            </div>
+          </div>
           )}
         </div>
         {clockBoard}

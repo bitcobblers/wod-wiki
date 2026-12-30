@@ -8,6 +8,8 @@ import { FocusedDialogHeaderCenterContext } from '@/components/molecules/Focused
 
 export interface MetricTrackerCardProps {
     className?: string;
+    /** `tv` scales summary metrics for 10-foot legibility on Chromecast. */
+    size?: 'default' | 'tv';
     /** Direct typed summary metrics (used by stateless Cast receiver frames). */
     summariesOverride?: readonly LiveSummaryMetric[];
     /** Fixture/test seam for static entries without a live runtime. */
@@ -56,6 +58,7 @@ export function formatTrackerValue(value: unknown, type: string, unit?: string):
  */
 export const MetricTrackerCard: React.FC<MetricTrackerCardProps> = ({
     className,
+    size = 'default',
     summariesOverride,
     entriesOverride,
 }) => {
@@ -97,8 +100,9 @@ export const MetricTrackerCard: React.FC<MetricTrackerCardProps> = ({
         return null;
     }
 
+    const isTv = size === 'tv';
     const content = (
-        <div className={cn("flex flex-wrap items-center justify-center gap-3.5 overflow-hidden px-2 py-0.5 text-xs", className)}>
+        <div className={cn("flex flex-wrap items-center justify-center overflow-hidden", isTv ? "gap-5 px-4 py-1" : "gap-3.5 px-2 py-0.5", className)}>
             {items.map((item, idx) => {
                 const colorClasses = getMetricColorClasses(item.metricType);
                 const textColorClass = colorClasses.split(' ').find((c) => c.startsWith('text-')) ?? 'text-foreground';
@@ -106,14 +110,14 @@ export const MetricTrackerCard: React.FC<MetricTrackerCardProps> = ({
 
                 return (
                     <React.Fragment key={`tick-${item.key}`}>
-                        {idx > 0 && <span className="h-3 w-px bg-border/80" aria-hidden="true" />}
-                        <div className="inline-flex items-baseline gap-1" title={item.label}>
-                            <span className="text-[10.5px] font-medium text-muted-foreground">{item.label}</span>
-                            <span className={cn("font-mono text-xs font-bold tabular-nums", textColorClass)}>
+                        {idx > 0 && <span className={cn("w-px bg-border/80", isTv ? "h-5" : "h-3")} aria-hidden="true" />}
+                        <div className={cn("inline-flex items-baseline", isTv ? "gap-2" : "gap-1")} title={item.label}>
+                            <span className={cn("font-medium text-muted-foreground", isTv ? "text-base" : "text-xs")}>{item.label}</span>
+                            <span className={cn("font-mono font-bold tabular-nums", isTv ? "text-xl" : "text-xs", textColorClass)}>
                                 {formattedValue}
                             </span>
                             {item.unit && !TIME_LIKE_TYPES[item.metricType] && (
-                                <span className="font-mono text-[10px] text-muted-foreground/80">{item.unit}</span>
+                                <span className={cn("font-mono text-muted-foreground", isTv ? "text-base" : "text-xs")}>{item.unit}</span>
                             )}
                         </div>
                     </React.Fragment>

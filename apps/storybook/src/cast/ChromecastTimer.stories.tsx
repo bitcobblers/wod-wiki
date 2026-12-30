@@ -8,7 +8,7 @@
  *  - ActiveRestCountdown (`polarity: 'rest'`, Rest Countdown badge, secondary timer)
  *  - ActiveFinalFiveSeconds (`polarity: 'final5'`, 00:04 finish urgency)
  *  - ActivePaused (`polarity: 'paused'`, Continue CTA focused, Next disabled)
- *  - SpectatorIdleFade (`controlsIdleHidden`, gym-wall passive display + remote wake)
+ *  - SpectatorIdleFade (`controlsIdleHidden`, secondary D-pad legend fades while transport stays visible + remote wake)
  *  - StopConfirmDialog (`stopRequested`, Keep going default focus + Discard / Save partial)
  *  - LiveValueEntryOverlay (`entry != null`, choice/numeric weight prompt)
  */
@@ -17,6 +17,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { ReceiverTimerPanel } from '@/panels/wallclock-panel-chromecast';
 import { ChromecastRemoteControl } from '@/components/organisms/cast/ChromecastRemoteControl';
+import { TvMenuButton } from '@/components/organisms/cast/TvSideMenu';
 import { useSpatialNavigation, type FocusProps } from '@/hooks/useSpatialNavigation';
 import { TEST_IDS } from '@/lib/testIds';
 import type { ClockCommand, ClockSnapshot } from '@/clock/clockCommands';
@@ -222,6 +223,7 @@ const TimerTvStage: React.FC<TimerStageProps> = ({
         sendCommand={dispatchCommand}
         getFocusProps={getFocusProps}
         workoutTitle={frame.workoutTitle}
+        menuAction={<TvMenuButton onOpen={() => {}} getFocusProps={getFocusProps} className="tv-focusable inline-flex h-12 min-w-36 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-base font-semibold text-foreground hover:border-primary/60" />}
       />
 
       {showRemote && (
@@ -297,7 +299,7 @@ const meta: Meta<ChromecastTimerStoryArgs> = {
     mainLabel: { control: 'text', description: 'Primary movement or state label' },
     displayMs: { control: { type: 'number', min: 0, step: 1000 }, description: 'Displayed clock time (ms)' },
     stopRequested: { control: 'boolean', description: 'Show Stop workout confirmation dialog' },
-    idleHidden: { control: 'boolean', description: 'Spectator idle fade of bottom controls' },
+    idleHidden: { control: 'boolean', description: 'Spectator idle fade of secondary D-pad legend (transport controls stay visible)' },
     showRemote: { control: 'boolean', description: 'Show floating ChromecastRemoteControl overlay' },
     onCommand: { table: { disable: true } },
   },
@@ -493,6 +495,50 @@ export const ActiveWorkRunning: Story = {
   },
 };
 
+export const NextCornerDpadFlow: Story = {
+  args: { showRemote: false },
+  render: (args) => (
+    <TimerTvStage
+      initialFocusId="btn-next"
+      initialSnapshot={makeSnapshot()}
+      initialFrame={makeFrame()}
+      showRemote={false}
+      onCommand={args.onCommand}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nextBtn = canvas.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+
+    // Default focus on Next in the bottom-right corner stack.
+    await waitFor(async () => {
+      await expect(nextBtn.getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    // D-pad Up from Next focuses the TV Menu button above the floating group card.
+    await userEvent.keyboard('{ArrowUp}');
+    await waitFor(async () => {
+      await expect(canvas.getByLabelText('TV settings menu').getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    // Back down to Next, then D-pad Left reaches Pause/Start and then Stop.
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(async () => {
+      await expect(nextBtn.getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(async () => {
+      await expect(canvas.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE).getAttribute('data-nav-focused')).toBe('true');
+    });
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(async () => {
+      await expect(canvas.getByTestId(TEST_IDS.TIMER_STOP_SESSION).getAttribute('data-nav-focused')).toBe('true');
+    });
+  },
+};
+
 export const ActiveRestCountdown: Story = {
   render: (args) => (
     <TimerTvStage
@@ -587,12 +633,19 @@ export const SpectatorIdleFade: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const panel = canvasElement.querySelector('[data-clock-panel]');
-    await expect(panel?.className).toContain('opacity-0');
+    const legend = canvas.getByTestId(TEST_IDS.RECEIVER_DPAD_LEGEND);
+    const nextBtn = canvas.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    const pauseBtn = canvas.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE);
 
+    // Primary transport controls never fade into invisible D-pad focus targets.
+    await expect(legend.className).toContain('opacity-0');
+    await expect(nextBtn.closest('.opacity-0')).toBeNull();
+    await expect(pauseBtn.closest('.opacity-0')).toBeNull();
+
+    // D-pad input wakes the secondary hint legend again.
     await userEvent.click(canvas.getByRole('button', { name: 'Remote Down' }));
     await waitFor(async () => {
-      await expect(panel?.className).toContain('opacity-100');
+      await expect(legend.className).toContain('opacity-100');
     });
   },
 };

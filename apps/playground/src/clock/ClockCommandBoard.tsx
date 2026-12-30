@@ -294,7 +294,7 @@ export const ClockCommandBoard: React.FC<ClockCommandBoardProps> = ({
             type="button"
             {...focus('board-ready-start')}
             onClick={() => dispatch({ kind: 'ready-start' })}
-            className="tv-focusable cursor-pointer rounded-2xl border border-primary bg-primary px-8 py-4 text-lg font-bold text-primary-foreground shadow-lg transition-transform focus-visible:outline-none"
+            className="tv-focusable cursor-pointer rounded-2xl border border-primary bg-primary px-10 py-4 text-xl font-bold text-primary-foreground transition-transform focus-visible:outline-4 focus-visible:outline-ring"
           >
             Start Workout
           </button>

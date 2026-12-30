@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TimerStackView, getPrimaryTimerFontSizePx } from './TimerStackView';
+import { groupNextStatementMetrics } from './NextMetricLabels';
 
 describe('TimerStackView', () => {
   afterEach(() => {
@@ -458,31 +459,26 @@ describe('TimerStackView', () => {
     );
 
     const caption = screen.getByTestId('timer-up-next-caption');
+    const nextButton = screen.getByTestId('timer-next-block');
     expect(caption.textContent).toContain('15 Kettlebell Swings 24 kg');
-    expect(caption.className).toContain('max-w-full');
+    expect(caption.className).toContain('w-full');
     expect(caption.className).toContain('overflow-hidden');
-    expect(caption.className).toContain('text-ellipsis');
-    expect(caption.className).toContain('whitespace-nowrap');
+    expect(caption.className).toContain('min-w-0');
+    expect(nextButton.getAttribute('aria-describedby')).toBe(caption.parentElement!.id);
+    expect(caption.parentElement!.className).toContain('absolute');
 
-    const captionSlot = caption.parentElement!;
-    expect(captionSlot.className).toContain('min-w-0');
-    expect(captionSlot.className).toContain('max-w-full');
-    expect(captionSlot.className).toContain('shrink');
-
-    // Stop, Play and bottom Next action button share one 48px bottom baseline
-    // and live inside a single controls row.
+    // Stop, Play/Pause and the Next card share one bottom action cluster
+    // with no negative-margin layout compensation.
     const stopButton = screen.getByTestId('timer-stop-session');
     const playPauseButton = screen.getByTestId('timer-play-pause');
-    const nextButton = screen.getByTestId('timer-next-block');
     expect(stopButton.className).toContain('h-12');
     expect(playPauseButton.className).toContain('h-12');
-    expect(nextButton.className).toContain('h-12');
 
-    const controlsRow = stopButton.parentElement!.parentElement!;
+    const controlsRow = stopButton.parentElement!;
     expect(controlsRow.className).toContain('max-w-full');
+    expect(controlsRow.className).not.toContain('-mt-');
     expect(controlsRow.contains(playPauseButton)).toBe(true);
     expect(controlsRow.contains(nextButton)).toBe(true);
-    expect(controlsRow.contains(caption)).toBe(true);
   });
 
   it('WW-314: pre-start styles Start as primary CTA and Next Block as secondary outline', () => {
@@ -507,7 +503,7 @@ describe('TimerStackView', () => {
 
     const nextBlock = screen.getByTestId('timer-next-block');
     expect(nextBlock.className).not.toContain('bg-primary');
-    expect(nextBlock.className).toContain('bg-muted/60');
+    expect(nextBlock.className).toContain('bg-muted');
   });
 
   it('WW-314: running flips Next Block to primary and Pause to secondary outline', () => {
@@ -533,5 +529,15 @@ describe('TimerStackView', () => {
     const nextBlock = screen.getByTestId('timer-next-block');
     expect(nextBlock.className).toContain('bg-primary');
     expect(nextBlock.className).toContain('text-primary-foreground');
+  });
+
+  it('re-groups flat next metrics into statement groups for the floating Next card', () => {
+    const m = (type: string, value: number | string) => ({ type, value, origin: 'parser' } as never);
+    const groups = groupNextStatementMetrics([
+      m('duration', 600000), m('distance', 200), m('effort', 'Farmers Carry'), m('resistance', 55),
+      m('rep', 10), m('effort', 'Weighted Pullups'), m('resistance', 35),
+      m('rep', 20), m('effort', 'Dumbbell Snatches'), m('resistance', 55),
+    ]);
+    expect(groups.map((g) => g.length)).toEqual([4, 3, 3]);
   });
 });

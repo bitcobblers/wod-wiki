@@ -919,14 +919,6 @@ export const FullscreenTimer: React.FC<FullscreenTimerProps> = ({
       actions={
         <>
           {headerActions}
-          <button
-            type="button"
-            onClick={handleClose}
-            title="Stop Session"
-            className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-pill bg-muted/50 px-3 sm:px-4 text-sm font-medium text-muted-foreground shadow-[rgba(0,0,0,0.06)_0px_1px_2px] transition-colors hover:bg-muted hover:text-foreground"
-          >
-            Stop
-          </button>
           <CastButtonSlot />
           <AudioToggleSlot />
         </>

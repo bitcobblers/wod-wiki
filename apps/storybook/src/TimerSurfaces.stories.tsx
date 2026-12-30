@@ -148,12 +148,12 @@ export const Matrix: StoryObj<typeof meta> = {
       </MatrixCell>
       <MatrixCell label="General TV — Work" meta="16:9 · active" align="stretch">
         <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
-          <GeneralTimerSurface model={workModel} workoutTitle="Helen" {...handlers} />
+          <GeneralTimerSurface density="tv" model={workModel} workoutTitle="Helen" {...handlers} />
         </div>
       </MatrixCell>
       <MatrixCell label="General TV — Rest + Prompts" meta="16:9 · rest" align="stretch">
         <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
-          <GeneralTimerSurface model={restModel} workoutTitle="Helen" promptRow={promptRow} {...handlers} />
+          <GeneralTimerSurface density="tv" model={restModel} workoutTitle="Helen" promptRow={promptRow} {...handlers} />
         </div>
       </MatrixCell>
     </VariantMatrix>
@@ -191,7 +191,7 @@ export const GeneralTv: StoryObj<typeof meta> = {
   args: { ...restModel, workoutTitle: 'Helen' },
   render: (args) => (
     <div className="aspect-video w-full overflow-hidden bg-background">
-      <GeneralTimerSurface model={{ ...restModel, ...args }} workoutTitle={args.workoutTitle ?? 'Helen'} {...handlers} />
+      <GeneralTimerSurface density="tv" model={{ ...restModel, ...args }} workoutTitle={args.workoutTitle ?? 'Helen'} {...handlers} />
     </div>
   ),
 };
@@ -203,7 +203,7 @@ export const GeneralTvWork: StoryObj<typeof meta> = {
   args: { ...workModel, workoutTitle: 'Helen' },
   render: (args) => (
     <div className="aspect-video w-full overflow-hidden bg-background">
-      <GeneralTimerSurface model={{ ...workModel, ...args }} workoutTitle={args.workoutTitle ?? 'Helen'} {...handlers} />
+      <GeneralTimerSurface density="tv" model={{ ...workModel, ...args }} workoutTitle={args.workoutTitle ?? 'Helen'} {...handlers} />
     </div>
   ),
 };
@@ -236,7 +236,26 @@ export const GeneralPrompts: StoryObj<typeof meta> = {
   args: { ...restModel, workoutTitle: 'Helen' },
   render: (args) => (
     <div className="aspect-video w-full overflow-hidden bg-background">
-      <GeneralTimerSurface model={{ ...restModel, ...args }} workoutTitle={args.workoutTitle ?? 'Helen'} promptRow={promptRow} {...handlers} />
+      <GeneralTimerSurface density="tv" model={{ ...restModel, ...args }} workoutTitle={args.workoutTitle ?? 'Helen'} promptRow={promptRow} {...handlers} />
+    </div>
+  ),
+};
+
+
+/** Tablet General density: scaled-up phone hierarchy, not shrunken TV cqw chrome. */
+export const TabletGeneral: StoryObj<typeof meta> = {
+  parameters: {
+    viewport: { defaultViewport: 'tablet' },
+  },
+  args: { ...workModel, workoutTitle: 'Helen' },
+  render: (args) => (
+    <div className="h-screen w-full overflow-hidden bg-background">
+      <GeneralTimerSurface
+        density="tablet"
+        model={{ ...workModel, ...args }}
+        workoutTitle={args.workoutTitle ?? 'Helen'}
+        {...handlers}
+      />
     </div>
   ),
 };

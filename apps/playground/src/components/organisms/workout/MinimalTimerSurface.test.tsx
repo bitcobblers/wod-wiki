@@ -73,17 +73,26 @@ describe('MinimalTimerSurface', () => {
     expect(caption.textContent).toContain('Run 400 m');
   });
 
-  it('WW-127: spans the mobile up-next caption full width with truncation above the control row', () => {
+  it('WW-127: anchors the floating next-group card above Next with a visual and ARIA cue', () => {
     renderSurface({ upNext: '15 Thrusters 40 kg' });
 
     const caption = screen.getByTestId(TEST_IDS.TIMER_UP_NEXT_CAPTION);
+    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
+    const stopBtn = screen.getByTestId(TEST_IDS.TIMER_STOP_SESSION);
+    const playPauseBtn = screen.getByTestId(TEST_IDS.TIMER_PLAY_PAUSE);
     expect(caption.textContent).toContain('15 Thrusters 40 kg');
     expect(caption.className).toContain('w-full');
-    expect(caption.className).toContain('truncate');
+    expect(caption.className).toContain('overflow-hidden');
     expect(caption.className).toContain('min-w-0');
-    // Caption sits outside the narrow Next button flex-1 wrapper so it gets the full footer width.
-    const nextBtn = screen.getByTestId(TEST_IDS.TIMER_NEXT_BLOCK);
-    expect(caption.parentElement).not.toBe(nextBtn.parentElement);
+
+    // Floating card lives above the button (absolute), linked via aria-describedby.
+    const card = caption.parentElement!;
+    expect(card.className).toContain('absolute');
+    expect(nextBtn.getAttribute('aria-describedby')).toBe(card.id);
+    // Buttons stay in one stable 3-button row without moving.
+    const row = stopBtn.parentElement!;
+    expect(row.contains(playPauseBtn)).toBe(true);
+    expect(row.contains(nextBtn)).toBe(true);
   });
 
   it('dispatches stop / pause / next from the control triad', () => {
@@ -135,9 +144,9 @@ describe('MinimalTimerSurface', () => {
     expect(playPauseBtn.getAttribute('aria-label')).toBe('Pause');
     expect(nextBtn.getAttribute('aria-label')).toBe('Next Block');
 
-    expect(stopBtn.className).toContain('min-h-12');
-    expect(playPauseBtn.className).toContain('min-h-[54px]');
-    expect(nextBtn.className).toContain('min-h-[54px]');
+    expect(stopBtn.className).toContain('h-14');
+    expect(playPauseBtn.className).toContain('h-14');
+    expect(nextBtn.className).toContain('h-14');
   });
 
   it('WW-213: promotes active movement into hero heading even when showChips is false (Rounds of 21 / Round 1 of 3)', () => {

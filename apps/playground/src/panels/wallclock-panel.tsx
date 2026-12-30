@@ -35,6 +35,8 @@ export interface TimerDisplayProps {
   compact?: boolean;
   /** When true, the Next card lives in the session panel instead of timer controls. */
   hideNextInControls?: boolean;
+  /** Horizontal alignment of the inline Stop/Pause transport row. */
+  transportAlignment?: 'center' | 'start' | 'end';
   onBlockHover?: (blockKey: string | null) => void;
   onBlockClick?: (blockKey: string) => void;
   enableDisplayStack?: boolean;
@@ -142,6 +144,7 @@ const StackIntegratedTimer: React.FC<TimerDisplayProps> = (props) => {
         secondaryTimers={secondaryTimerEntries}
         stackItems={stackItems}
         hideNextInControls={props.hideNextInControls}
+        transportAlignment={props.transportAlignment}
         compact={props.compact}
         enableGestures={true}
         getFocusProps={props.getFocusProps}
@@ -167,6 +170,7 @@ export const TimerDisplay: React.FC<TimerDisplayProps> = (props) => {
       isPaused={props.isPaused}
       disableNext={props.disableNext}
       hideNextInControls={props.hideNextInControls}
+      transportAlignment={props.transportAlignment}
       compact={props.compact}
       enableGestures={true}
       getFocusProps={props.getFocusProps}

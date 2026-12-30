@@ -91,7 +91,7 @@ export function StickyPageHeader({
           instead of floating mid-block. */}
       <div
         className={cn(
-          'sph-row flex justify-between gap-3 px-4',
+          'sph-row flex justify-between gap-3 px-4 py-1.5',
           subheader && 'sph-has-subheader',
           queryBar && 'sph-has-querybar',
           queryBar ? 'items-start' : 'items-center',

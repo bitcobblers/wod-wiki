@@ -107,6 +107,21 @@ describe('saved runtime start gate', () => {
     expect(initialized.every(block => block === pinned)).toBe(true);
   });
 
+  it('renders exactly one Stop Session control between dialog header and timer body', async () => {
+    const StopBodySlot = () => <button type="button" title="Stop Session">Stop</button>;
+    render(
+      <FullscreenTimer
+        block={pinned}
+        onClose={() => {}}
+        prepareRun={async () => pinned}
+        RuntimePanelSlot={StopBodySlot}
+        CastButtonSlot={() => null}
+        AudioToggleSlot={() => null}
+      />,
+    );
+    await waitFor(() => expect(screen.getAllByTitle('Stop Session').length).toBe(1));
+  });
+
   it('emits page_view and runtime_dialog_loaded when the runtime dialog mounts', () => {
     const events: Array<{ name: string; payload?: unknown }> = [];
     window.gtag = (cmd, name, payload) => {
