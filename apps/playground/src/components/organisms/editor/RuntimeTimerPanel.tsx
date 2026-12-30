@@ -24,6 +24,7 @@ import type { EditorView } from "@codemirror/view";
 import { TimerDisplay } from "@/panels/wallclock-panel";
 import { TimerSurface } from "@/components/organisms/workout/TimerSurface";
 import { VisualStatePanel } from "@/panels/visual-state-panel";
+import { SessionNextCard } from "@/components/organisms/workout/SessionNextCard";
 import { PanelSizeProvider, usePanelSize } from "@/panels/panel-system/PanelSizeContext";
 import { ScriptRuntimeProvider, useRuntimeExecution, type UseRuntimeExecutionReturn, NextEvent, ScriptRuntime } from "@/hooks/useRuntimeTimer";
 import type { IScriptRuntime, StackSnapshot } from "@/hooks/useRuntimeTimer";
@@ -564,7 +565,7 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
   workoutTitle,
   workoutFormat,
 }) => {
-  const { isCompact: isMobile, isFull } = usePanelSize();
+  const { isFull } = usePanelSize();
   const errorAlert = runtimeErrors && runtimeErrors.length > 0 ? (
     <div
       role="alert"
@@ -624,24 +625,9 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
     <div className="flex h-full flex-col overflow-hidden bg-background" data-clock-panel>
       {notice}
       {errorAlert}
-      {/* ── Detail tier (full): side-by-side audit + timer. Both columns
-          get a proportional share (3:2 favoring the clock) with min-h-0 so
-          neither can squeeze the other out of a bounded host: the visual
-          state scrolls internally and the clock keeps controls reachable. ── */}
-      <div className={`min-h-0 flex-1 overflow-hidden flex ${isMobile ? "flex-col" : "flex-row"}`}>
-        {/* Visual State — below the clock on mobile, left on desktop */}
-        <div className={`overflow-hidden bg-secondary/10 ${
-          isMobile
-            ? "order-2 min-h-0 flex-[2] border-t border-border"
-            : "min-h-0 min-w-0 w-1/3 border-r border-border"
-        }`}>
-          <VisualStatePanel />
-        </div>
-
-        {/* Timer + controls — top on mobile, right on desktop */}
-        <div className={`flex flex-col overflow-y-auto bg-background ${
-          isMobile ? "order-1 min-h-[min(280px,100%)] flex-[3]" : "min-h-0 w-2/3"
-        }`}>
+      {/* Desktop Detail layout: timer on the left, session sidebar on the right with docked Next card. */}
+      <div className="min-h-0 flex-1 overflow-hidden flex flex-row">
+        <div className="min-h-0 w-2/3 overflow-y-auto bg-background">
           <TimerDisplay
             elapsedMs={execution.elapsedTime}
             hasActiveBlock={true}
@@ -652,8 +638,19 @@ const RuntimeTimerBody: React.FC<RuntimeTimerBodyProps> = ({
             isRunning={execution.status === "running"}
             isPaused={execution.status === "paused"}
             canNext={canNext}
-            compact={isMobile}
+            compact={false}
             enableDisplayStack={true}
+            hideNextInControls
+          />
+        </div>
+        <div className="min-h-0 min-w-0 w-1/3 border-l border-border bg-secondary/10 flex flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <VisualStatePanel showLookahead={false} />
+          </div>
+          <SessionNextCard
+            onNext={handleNext}
+            canNext={canNext}
+            className="mx-3 mb-4 mt-0 shrink-0"
           />
         </div>
       </div>

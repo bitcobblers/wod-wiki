@@ -35,6 +35,8 @@ export interface GeneralTimerSurfaceProps extends TimerSurfaceProps {
   controlsIdleHidden?: boolean;
   /** Omit the Stop/Pause/Next control triad (e.g. during Ready-to-Start phase) */
   hideControls?: boolean;
+  /** Omit only Next + caption from the triad (floating Next card owns Next). */
+  hideNextControl?: boolean;
   /** Optional header action slot (e.g. Coach iPad Stack & Splits drawer toggle) */
   headerActions?: React.ReactNode;
 }
@@ -51,6 +53,7 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
   showReceiverIndicators = false,
   controlsIdleHidden = false,
   hideControls = false,
+  hideNextControl = false,
   headerActions,
   enableGestures = false,
   getFocusProps,
@@ -118,6 +121,7 @@ export const GeneralTimerSurface: React.FC<GeneralTimerSurfaceProps> = ({
             onNext={onNext}
             size="tv"
             getFocusProps={getFocusProps}
+            hideNextControl={hideNextControl}
           />
         </div>
       )}

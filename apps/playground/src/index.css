@@ -679,6 +679,32 @@
   color: hsl(var(--primary));
 }
 
+/* StickyPageHeader title row: locks the baseline hairline to the L1 rail's 62px
+ * brand-band divider (y=62–63px) and docks right-hand actions as one group. */
+.sph-row {
+  height: 63px;
+  min-height: 0;
+  margin-bottom: -1px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: 1px solid hsl(var(--border) / 0.85);
+}
+.sph-row.sph-has-subheader,
+.sph-row.sph-has-querybar {
+  margin-bottom: 0;
+}
+.sph-row.sph-has-querybar {
+  padding-top: 0.5rem;
+}
+.sph-actions.sph-actions-docked {
+  min-height: 0;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid hsl(var(--border) / 0.7);
+  border-radius: 0.625rem;
+  background-color: hsl(var(--card) / 0.85);
+}
+
 /* StickyPageHeader desktop action toolbar: compact 34px controls, quiet ghost secondaries, leading metadata badge. */
 .sph-actions .flex {
   gap: 4px;
@@ -799,4 +825,21 @@
 }
 [data-host-chrome-top] .min-h-svh {
   min-height: calc(100svh - var(--host-chrome-top, 0px));
+}
+
+/* TimerStackView compound Next button: locked-effort skip-attempt shake feedback. */
+@keyframes timer-skip-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+.timer-skip-shake {
+  animation: timer-skip-shake 360ms ease-out;
+  background-color: hsl(var(--signal-caution) / 0.2) !important;
+  color: hsl(var(--foreground)) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .timer-skip-shake { animation: none; }
 }

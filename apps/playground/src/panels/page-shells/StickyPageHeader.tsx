@@ -91,7 +91,9 @@ export function StickyPageHeader({
           instead of floating mid-block. */}
       <div
         className={cn(
-          'sph-row flex min-h-[2.875rem] justify-between gap-2 px-4 py-1.5',
+          'sph-row flex justify-between gap-3 px-4',
+          subheader && 'sph-has-subheader',
+          queryBar && 'sph-has-querybar',
           queryBar ? 'items-start' : 'items-center',
         )}
       >
@@ -109,12 +111,12 @@ export function StickyPageHeader({
             )}
             {title && (
               <>
-                {!parent && <div className="h-5 w-1.5 shrink-0 rounded-full bg-primary" />}
+                {!parent && <div className="h-4 w-1.5 shrink-0 rounded-full bg-primary" />}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="min-w-0">
                     <h1
                       data-testid={titleTestId}
-                      className="text-base sm:text-lg font-black tracking-tight text-foreground leading-none truncate"
+                      className="text-base sm:text-lg font-bold tracking-tight text-foreground leading-none truncate"
                     >
                       {title}
                     </h1>
@@ -130,7 +132,7 @@ export function StickyPageHeader({
         )}
         {queryBar && <div className="min-w-0 flex-1">{queryBar}</div>}
         {showRightCluster && (
-          <div className="sph-actions flex min-h-[2.375rem] items-center gap-2 shrink-0 ml-auto">
+          <div className="sph-actions sph-actions-docked flex items-center shrink-0 ml-auto">
             {actions}
             <L3DrawerTrigger />
           </div>

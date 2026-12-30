@@ -211,3 +211,8 @@ apps/playground/dist-api/
 # Working artifacts — annotatable offline HTML plus their JSON build specs.
 # Local only; never committed.
 .whiteboards/
+
+# Repo-local Open Factory Spec runtime tooling, caches, and isolated worktrees
+.factories/*/tooling/
+.factories/*/.runtime/
+

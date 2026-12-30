@@ -163,20 +163,13 @@ const StackBlockItem: React.FC<{
     // level keeps its plain label (session root always block.label).
     const isRoundLevel = !isLeaf && !isRoot && block.blockType !== 'SessionRoot' && roundDisplay != null;
 
-    // Leaf metric chips grouped per display statement row — prototype .mt-chip:
-    // small mono chips tinted by the metric hue (themed presentation tokens carry
-    // the metric-* classes). Tokens repeating the leaf label (e.g. the effort
-    // naming the exercise) are dropped when the label is already shown as the card title.
+    // Leaf metric chips grouped per display statement row — small mono chips
+    // tinted by the metric hue (themed presentation tokens carry metric-* classes).
     const leafStatementRows = useMemo(() => {
-        const label = block.label?.trim();
         return displayRows
-            .map(row => {
-                const tokens = presentThemedGroup([...row], 'runtime-badge').filter(t => t.visible);
-                return label ? tokens.filter(t => t.label.trim() !== label) : tokens;
-            })
+            .map(row => presentThemedGroup([...row], 'runtime-badge').filter(t => t.visible))
             .filter(tokens => tokens.length > 0);
-    }, [displayRows, block.label]);
-    const isGroupedStatements = leafStatementRows.length > 1;
+    }, [displayRows]);
 
     // Debug inspect button — available on every block
     const inspectButton = debug && (
@@ -216,77 +209,83 @@ const StackBlockItem: React.FC<{
                     : "bg-muted/35 border-border/55 text-muted-foreground hover:bg-muted/45"
             )}>
                 {isLeaf ? (
-                    /* Active leaf card — prototype .stk-leaf: bold label on top,
-                       metric chips + live timer chip in one wrapping row below. */
-                    <div className="p-3">
-                        <div className="flex items-center gap-2 min-w-0">
-                            {block.label && (
-                                <span className="text-[13.5px] font-bold tracking-tight text-foreground leading-tight">
-                                    {block.label}
-                                </span>
-                            )}
+                    /* Active leaf card: one display grouping per row so a statement's
+                       reps, effort, and load stay together instead of splitting efforts
+                       and parameters into separate shared rows. Clock stays secondary. */
+                    <div className="p-2.5">
+                      {block.label && <span className="sr-only">{block.label}</span>}
+                      {(hasTime || inspectButton || (block.blockType && debug)) && (
+                        <div className="mb-1.5 flex items-center justify-end gap-2 min-h-4 min-w-0">
+                          <div className="mr-auto flex items-center gap-1.5 min-w-0">
                             {block.blockType && debug && (
-                                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-primary/5 text-primary/70 font-bold tracking-wider">
-                                    {block.blockType}
-                                </span>
+                              <span className="text-[10px] uppercase px-1 rounded bg-primary/5 text-primary/70 font-bold">
+                                {block.blockType}
+                              </span>
                             )}
                             {inspectButton}
+                          </div>
+                          {hasTime && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums leading-none shrink-0',
+                                isRunning ? 'text-primary' : 'text-muted-foreground',
+                              )}
+                            >
+                              <Timer className="size-3.5" aria-hidden="true" />
+                              {formatTimeMMSS(elapsed)}
+                            </span>
+                          )}
                         </div>
+                      )}
 
-                        <div className="flex items-start gap-3 mt-2 min-w-0">
-                            <div className="flex flex-col flex-1 min-w-0 divide-y divide-border/55">
-                                {leafStatementRows.map((rowTokens, rowIdx) => (
-                                    <div
-                                        key={rowIdx}
-                                        className="flex items-center flex-wrap gap-1 py-0.5 first:pt-0 last:pb-0 min-w-0"
-                                    >
-                                        {isGroupedStatements && (
-                                            <span
-                                                className="w-3.5 text-center font-mono text-[11px] font-bold text-muted-foreground/45 select-none shrink-0"
-                                                aria-hidden="true"
-                                            >
-                                                {rowIdx === 0 ? '·' : '+'}
-                                            </span>
-                                        )}
-                                        {rowTokens.map((token, idx) => token.renderKind === 'comment' ? (
-                                            <span key={idx} className="text-[11.5px] italic text-muted-foreground select-text">
-                                                {token.label}
-                                            </span>
-                                        ) : (
-                                            <span
-                                                key={idx}
-                                                className={cn(
-                                                    "inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11.5px] font-bold tabular-nums transition-colors",
-                                                    token.colorClasses
-                                                )}
-                                            >
-                                                {token.icon && <span className="text-[11px] leading-none">{token.icon}</span>}
-                                                {token.label}
-                                            </span>
-                                        ))}
-                                    </div>
-                                ))}
+                      {leafStatementRows.length > 0 ? (
+                        <div className="flex flex-col gap-1.5">
+                          {leafStatementRows.map((rowTokens, rowIdx) => (
+                            <div
+                              key={rowIdx}
+                              data-statement-group={rowIdx}
+                              className="flex flex-wrap items-center justify-start text-left gap-1.5 min-w-0"
+                            >
+                              {rowIdx > 0 && (
+                                <span
+                                  className="inline-flex items-center justify-center rounded-md bg-muted/70 px-1.5 py-1 font-mono text-xs font-bold text-muted-foreground leading-none select-none"
+                                  aria-hidden="true"
+                                >
+                                  +
+                                </span>
+                              )}
+                              {rowTokens.map((token, idx) => (
+                                token.renderKind === 'comment' ? (
+                                  <span key={idx} className="text-xs italic text-muted-foreground select-text">
+                                    {token.label}
+                                  </span>
+                                ) : (
+                                  <span
+                                    key={idx}
+                                    className={cn(
+                                      'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 font-mono text-xs font-bold tabular-nums leading-tight transition-colors',
+                                      token.colorClasses,
+                                    )}
+                                  >
+                                    {token.icon && <span className="text-xs leading-none" aria-hidden="true">{token.icon}</span>}
+                                    {token.label}
+                                  </span>
+                                )
+                              ))}
                             </div>
-
-                            {hasTime && (
-                                <div className={cn(
-                                    "flex items-center gap-1.5 px-2 py-1 rounded-md font-mono text-[11.5px] font-bold tabular-nums shrink-0",
-                                    isRunning
-                                        ? "bg-primary/10 text-primary animate-pulse"
-                                        : "bg-muted text-muted-foreground"
-                                )}>
-                                    <Timer className="h-3 w-3" />
-                                    {formatTimeMMSS(elapsed)}
-                                </div>
-                            )}
+                          ))}
                         </div>
+                      ) : null}
 
-                        {/* Block key — debug only */}
-                        {debug && (
-                            <div className="text-[10px] font-mono text-muted-foreground/60 truncate max-w-[200px] mt-1">
-                                {block.key.toString()}
-                            </div>
-                        )}
+                      {leafStatementRows.length === 0 && block.label && (
+                        <span className="text-xs font-semibold text-foreground leading-snug">{block.label}</span>
+                      )}
+
+                      {debug && (
+                        <div className="mt-1 truncate font-mono text-[10px] text-muted-foreground/60">
+                          {block.key.toString()}
+                        </div>
+                      )}
                     </div>
                 ) : (
                     <>

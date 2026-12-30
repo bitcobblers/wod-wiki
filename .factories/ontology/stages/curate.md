@@ -1,0 +1,1 @@
+Apply the approved ontology updates, verify `bun run graph:validate` and `bun test`, and call `serge__factory__spec__advance_stage` with `nextStage: "review"` (which deterministically runs `validate-and-republish-explorer` to update local artifacts and `pages.golos.casa/wod-wiki/ontology/`).
