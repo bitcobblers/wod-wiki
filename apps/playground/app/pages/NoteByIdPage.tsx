@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { v7 as uuidv7 } from 'uuid'
 import { Button } from "@bitcobblers/wod-wiki-ui/primitives";
 import { CalendarCard } from '@/components/atoms/CalendarCard'
@@ -18,7 +18,7 @@ import { usePageSourcesReady } from '@/hooks/usePageSourcesReady'
 import { queryService, refreshPageSources } from '@/services/queryService'
 import { dayPath, notePath, pagePath, parseNotebookSubroute, ROUTE_PATTERNS } from '../lib/routes'
 import { appendWidget, notebookOriginOfItem, resolveEntityScope } from '@bitcobblers/wod-wiki-wql'
-import { isHiddenSystemNotebook, isNoteEditable, isUserVisibleNotebookTarget, notebookSlugFromId, type Note, type NoteRevision, type ScheduleItem } from '@bitcobblers/wod-wiki-core'
+import { isHiddenSystemNotebook, isNoteEditable, isUserVisibleNotebookTarget, notebookSlugFromId, type Note, type NoteRevision } from '@bitcobblers/wod-wiki-core'
 import { journalSchedule, subscribeSchedule } from '../services/journalSchedule'
 import { parseRemoteNoteId } from '@bitcobblers/wod-wiki-engine'
 import {
@@ -35,9 +35,13 @@ import { enqueueLazyBodySync } from '@/services/feed/lazySyncQueue'
 import { feedSourceById } from '@/services/feed/feedSources'
 import { captureStoredRun } from '@/services/runCapture'
 import { toast } from '@/hooks/use-toast'
-import { BookOpen, Eye, GitFork, Pencil, Play, RefreshCw } from 'lucide-react'
+import { GitFork, Pencil, Play, RefreshCw } from 'lucide-react'
 import { resolveNotePropertyStack } from '@/app/editor/runtimeTimerModel'
 import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices'
+import { NoteSourceSplitButton, buildProvenanceSection, type ProvenanceLinkItem } from './shared/NoteSourceChrome'
+import { ResponsiveActions } from '../nav/ResponsiveActions'
+import { EditorDialog } from '@bitcobblers/wod-wiki-ui'
+import { feedPath } from '@/lib/routes'
 import { WidgetComposerDialog } from '../views/dashboards/WidgetComposerDialog'
 import { HaltedRunNotice } from '@/components/organisms/editor/RuntimeTimerPanel'
 import { slugifyRoute } from '../components/organisms/journal/CreateJournalNoteDialog'
@@ -581,7 +585,6 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   // ── Outline (L3) + Run + result badges, wired like the other note pages
   const [scriptBlocks, setScriptBlocks] = useState<ScriptBlock[]>([])
   const [results, setResults] = useState<Session[]>([])
-  const [noteSchedules, setNoteSchedules] = useState<ScheduleItem[]>([])
   const [noteRevisions, setNoteRevisions] = useState<NoteRevision[]>([])
   const [scheduleTick, setScheduleTick] = useState(0)
   useEffect(() => subscribeSchedule(() => setScheduleTick(t => t + 1)), [])
@@ -589,7 +592,6 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
   const prevNoteKeyRef = useRef<string | undefined>(undefined)
   useEffect(() => {
     setResults([])
-    setNoteSchedules([])
     setNoteRevisions([])
     if (prevNoteKeyRef.current !== undefined && prevNoteKeyRef.current !== noteKey) {
       setScriptBlocks([])
@@ -600,9 +602,6 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
     const refresh = () => {
       storageService.getSessionsForNote(noteKey).then((rows) => {
         if (!cancelled) setResults(rows)
-      }).catch(() => {})
-      journalSchedule.listForNote(noteKey).then((items) => {
-        if (!cancelled) setNoteSchedules(items)
       }).catch(() => {})
       journalSchedule.listNoteRevisions(noteKey).then((revs) => {
         if (!cancelled) setNoteRevisions(revs)
@@ -768,6 +767,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
         label: ownershipMeta.isNonOwned ? 'Start / Log Workout' : 'Run Workout',
         icon: Play,
         group: 'primary',
+        testId: TEST_IDS.L3_RUN_WORKOUT,
         onRun: () => {
           void handleStartWorkout(firstRunnableBlock)
         },
@@ -945,11 +945,99 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
     // Whiteboard "canonical note" sticky: only Cast + shared chrome + page
     // options — Placements/Clone/Copy link live in L3 (helpfulActions above,
     // mirrored into the ⋯ menu via NavContext l3Items).
+    const visibleNotebookIds = (entry.notebookIds ?? (entry.notebookId ? [entry.notebookId] : [])).filter(
+      (id) => !isHiddenSystemNotebook(id),
+    )
+    const isUnfiled = (entry.notebookIds?.length ?? -1) === 0 && contextLinks.collections.length === 0
+    const notebookCount = Math.max(contextLinks.collections.length, visibleNotebookIds.length)
+    const provenanceItems: ProvenanceLinkItem[] = []
+    if (sourceEntry) {
+      provenanceItems.push({
+        id: 'source',
+        label: sourceEntry.title || sourceEntry.id,
+        to: notePath(sourceEntry.id),
+        ...(entry.provenance?.sourceVersion !== undefined ? { badge: `v${entry.provenance.sourceVersion}` } : {}),
+      })
+    } else if (entry.provenance) {
+      provenanceItems.push({
+        id: 'source',
+        label: entry.provenance.sourceNotebookId
+          ? `Cloned source (${entry.provenance.sourceNotebookId.replace(/^notebook\//, '')})`
+          : 'Cloned source (original unavailable)',
+        onSelect: () => noteActions.setPromotionOpen(true),
+      })
+    } else if (entry.sourceId) {
+      const stamped = provenanceLink(entry.sourceId)
+      provenanceItems.push(stamped
+        ? { id: 'source', label: stamped.title, to: stamped.to }
+        : {
+            id: 'source',
+            label: 'Source note',
+            onSelect: () => nav.openPeek?.({ kind: 'note', noteId: entry.sourceId!, title: entry.sourceId! }),
+          })
+    }
+    if (ownershipMeta.feedLabel) {
+      provenanceItems.push({
+        id: 'feed',
+        label: ownershipMeta.feedLabel,
+        ...(feedParam ? { to: feedPath(feedParam) } : { onSelect: () => noteActions.setPromotionOpen(true) }),
+      })
+    }
+    if (entry.journalDate && entry.journalDate !== entry.title) {
+      provenanceItems.push({ id: 'journal-date', label: entry.journalDate, to: dayPath(entry.journalDate) })
+    }
+    if (entry.slug) {
+      provenanceItems.push({ id: 'slug', label: `/p/${entry.slug}`, to: pagePath(entry.slug) })
+    }
+    if (!isReadOnly) {
+      provenanceItems.push({
+        id: 'notebooks',
+        label: isUnfiled ? 'Add to notebook' : `In ${notebookCount} notebook${notebookCount === 1 ? '' : 's'}`,
+        onSelect: () => noteActions.setPromotionOpen(true),
+      })
+      provenanceItems.push({
+        id: 'edit-slug',
+        label: entry.slug ? `Edit /p/${entry.slug}` : 'Edit page slug',
+        onSelect: () => {
+          setPageSlugInput(entry.slug || '')
+          setEditingPageSlug(true)
+        },
+      })
+    }
+    const provenanceL3Sections = buildProvenanceSection(provenanceItems)
     const pageActions = (
       <PageActions
         mode="notebook-readonly"
         currentWorkout={{ name: entry.title || entry.id, content: entry.rawContent }}
         index={[]}
+      />
+    )
+    const sourceSplitButton = (
+      <NoteSourceSplitButton
+          sourcePill={
+            <PublicationPill
+              iconOnly
+              noteId={entry.id}
+              notebookId={entry.notebookId}
+              sessions={results}
+              isReadOnlyFeedNote={isReadOnly}
+              note={rawNote ?? entry}
+              ownershipOverride={ownershipMeta.ownership}
+              resolveFeedLabel={(id) => feedSourceById(id)?.label}
+              resolveRemoteWorkoutFn={async (id) => {
+                const res = await resolveRemoteWorkout(id, { storage: storageService.storage, ...(feedParam ? { feedId: feedParam } : {}) }).catch(() => undefined);
+                if (!res) return undefined;
+                const meta = lookupRemoteRecord(id);
+                return { row: res.row, canonicalNoteId: res.canonicalNoteId, remoteNoteId: res.remoteNoteId, feedId: res.feedId, notebookSlug: meta?.notebookSlug, record: meta?.record };
+              }}
+              open={noteActions.promotionOpen}
+              onOpenChange={noteActions.setPromotionOpen}
+              onCloneRequest={() => noteActions.setPlacement('clone')}
+              onForked={(forked) => { void navigate(`${notePath(forked.id)}?edit=1`) }}
+              onChanged={handlePublicationChanged}
+            />
+          }
+        onFork={() => { if (ownershipMeta.isNonOwned && !isPageView) setForkOpen(true); else noteActions.setPlacement('clone') }}
       />
     )
 
@@ -975,6 +1063,7 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
             ) : undefined
           }
           actions={pageActions}
+          actionsPrefix={<ResponsiveActions label="Source actions">{sourceSplitButton}</ResponsiveActions>}
           editor={
             <div className="flex flex-col gap-4 px-4 py-6 sm:px-6 min-w-0 max-w-full">
               <NoteContextNav
@@ -984,261 +1073,18 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                 calendar={calendar}
                 peekMode
                 onPeekEntity={nav.openPeek}
+                trailingSections={provenanceL3Sections}
               />
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border/50 pb-3 text-xs text-muted-foreground" data-testid="note-header-meta-row">
-                <PublicationPill
-                  noteId={entry.id}
-                  notebookId={entry.notebookId}
-                  sessions={results}
-                  isReadOnlyFeedNote={isReadOnly}
-                  note={rawNote ?? entry}
-                  ownershipOverride={ownershipMeta.ownership}
-                  resolveFeedLabel={(id) => feedSourceById(id)?.label}
-                  resolveRemoteWorkoutFn={async (id) => {
-                    const res = await resolveRemoteWorkout(id, { storage: storageService.storage, ...(feedParam ? { feedId: feedParam } : {}) }).catch(() => undefined);
-                    if (!res) return undefined;
-                    const meta = lookupRemoteRecord(id);
-                    return { row: res.row, canonicalNoteId: res.canonicalNoteId, remoteNoteId: res.remoteNoteId, feedId: res.feedId, notebookSlug: meta?.notebookSlug, record: meta?.record };
-                  }}
-                  open={noteActions.promotionOpen}
-                  onOpenChange={noteActions.setPromotionOpen}
-                  onCloneRequest={() => noteActions.setPlacement('clone')}
-                  onForked={(forked) => { void navigate(`${notePath(forked.id)}?edit=1`) }}
-                  onChanged={handlePublicationChanged}
+              {staleSessions.length > 0 && oldestStaleRevision !== undefined && (
+                <ChangedSinceRunBanner
+                  currentRevision={currentRevision}
+                  pinnedRevision={oldestStaleRevision}
+                  snapshot={pinnedSnapshot}
+                  showSnapshot={showPinnedSnapshot}
+                  onToggleSnapshot={() => setShowPinnedSnapshot((v) => !v)}
+                  sessionsCount={staleSessions.length}
                 />
-                {staleSessions.length > 0 && oldestStaleRevision !== undefined && (
-                  <ChangedSinceRunBanner
-                    currentRevision={currentRevision}
-                    pinnedRevision={oldestStaleRevision}
-                    snapshot={pinnedSnapshot}
-                    showSnapshot={showPinnedSnapshot}
-                    onToggleSnapshot={() => setShowPinnedSnapshot((v) => !v)}
-                    sessionsCount={staleSessions.length}
-                  />
-                )}
-                {!isReadOnly && (() => {
-                  const visibleNotebookIds = (entry.notebookIds ?? (entry.notebookId ? [entry.notebookId] : [])).filter(
-                    (id) => !isHiddenSystemNotebook(id),
-                  )
-                  const isUnfiled = (entry.notebookIds?.length ?? -1) === 0 && contextLinks.collections.length === 0
-                  const shouldShowBanner =
-                    noteSchedules.length > 0 ||
-                    results.length > 0 ||
-                    Math.max(contextLinks.collections.length, visibleNotebookIds.length) > 1 ||
-                    isUnfiled
-                  if (!shouldShowBanner) return null
-                  const notebookCount = Math.max(
-                    contextLinks.collections.length,
-                    visibleNotebookIds.length,
-                  )
-                  return (
-                  <div
-                    data-testid={TEST_IDS.NOTE_SHARED_BANNER}
-                    className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-                        {isUnfiled ? (
-                          <span>Unfiled note · not in a Notebook</span>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN}
-                            onClick={() => noteActions.setPromotionOpen(true)}
-                            aria-label={`Manage notebook membership (${notebookCount} notebook${notebookCount === 1 ? '' : 's'})`}
-                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/80 px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                          >
-                            In {notebookCount} notebook
-                            {notebookCount === 1 ? '' : 's'}
-                          </button>
-                        )}
-                        {noteSchedules.length > 0 && (
-                          <span>· Scheduled on {noteSchedules.length} day{noteSchedules.length === 1 ? '' : 's'}</span>
-                        )}
-                        {results.length > 0 && (
-                          <span>· {results.length} logged session{results.length === 1 ? '' : 's'}</span>
-                        )}
-                      </div>
-                      {contextLinks.collections.length > 0 && (
-                        <div aria-label="Notebooks" className="flex flex-wrap items-center gap-1.5">
-                          {contextLinks.collections.map((nb) => (
-                            <Link
-                              key={nb.id}
-                              to={nb.to ?? ROUTE_PATTERNS.notebooks}
-                              title={`Open ${nb.title} notebook`}
-                              className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              <span>{nb.title}</span>
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                      {results.length > 0 && (
-                        <p data-testid={TEST_IDS.NOTE_REVISIONS_NOTICE} className="text-[11px] text-muted-foreground">
-                          Edits create a new version (v{(entry.sourceRevision ?? 1) + 1}). Your {results.length} historical session
-                          {results.length === 1 ? '' : 's'} remain pinned to v{entry.sourceRevision ?? 1}
-                          {noteRevisions.length > 0 ? ` (${noteRevisions.length} archived revision${noteRevisions.length === 1 ? '' : 's'})` : ''}.
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {isUnfiled && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => noteActions.setPromotionOpen(true)}
-                          className="h-7 px-2.5 max-lg:min-h-11 max-lg:px-3 text-[11px]"
-                        >
-                          Add to notebook
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => noteActions.setPlacement('clone')}
-                        className="h-7 px-2.5 max-lg:min-h-11 max-lg:px-3 text-[11px]"
-                      >
-                        Fork copy
-                      </Button>
-                    </div>
-                  </div>
-                  )
-                })()}
-                {ownershipMeta.isNonOwned && !isPageView && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {firstRunnableBlock && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => void handleStartWorkout(firstRunnableBlock)}
-                        className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
-                      >
-                        <Play className="size-3.5" aria-hidden="true" />
-                        Start / Log Workout
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setForkOpen(true)}
-                      className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
-                    >
-                      <GitFork className="size-3.5" aria-hidden="true" />
-                      Fork to My Notes
-                    </Button>
-                  </div>
-                )}
-                {entry.journalDate && entry.journalDate !== entry.title && (
-                    <Link to={dayPath(entry.journalDate)} className="underline-offset-2 hover:underline">
-                      {entry.journalDate}
-                    </Link>
-                  )}
-                  {editingPageSlug && !isReadOnly ? (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault()
-                        const nextSlug = slugifyRoute(pageSlugInput)
-                        if (!nextSlug || savingPageSlug) return
-                        setSavingPageSlug(true)
-                        try {
-                          const existingPagePlacement = entry.placements?.find(p => p.slug && !p.date)
-                          const updated = existingPagePlacement
-                            ? existingPagePlacement.slug === nextSlug
-                              ? entry
-                              : await contentProvider.moveRecordPlacement(entry.id, existingPagePlacement.pageId, { slug: nextSlug })
-                            : await contentProvider.addRecordPlacement(entry.id, { slug: nextSlug })
-                          setEntry(prev => prev ? { ...prev, slug: updated.slug, placements: updated.placements } : prev)
-                          setEditingPageSlug(false)
-                        } finally {
-                          setSavingPageSlug(false)
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5"
-                      data-testid="note-page-slug-form"
-                    >
-                      <span className="font-mono text-muted-foreground">/page/</span>
-                      <input
-                        type="text"
-                        value={pageSlugInput}
-                        onChange={e => setPageSlugInput(e.target.value)}
-                        autoFocus
-                        disabled={savingPageSlug}
-                        aria-label="Page slug"
-                        placeholder="slug"
-                        data-testid="note-page-slug-input"
-                        className="w-36 bg-transparent font-mono text-xs text-foreground focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!slugifyRoute(pageSlugInput) || savingPageSlug}
-                        data-testid="note-page-slug-save"
-                        className="rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground disabled:opacity-50"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingPageSlug(false)}
-                        disabled={savingPageSlug}
-                        className="px-1 text-[11px] text-muted-foreground hover:text-foreground"
-                      >
-                        Cancel
-                      </button>
-                    </form>
-                  ) : entry.slug ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Link to={pagePath(entry.slug)} className="font-mono underline-offset-2 hover:underline">
-                        /p/{entry.slug}
-                      </Link>
-                      {!isReadOnly && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPageSlugInput(entry.slug!)
-                            setEditingPageSlug(true)
-                          }}
-                          data-testid="note-edit-page-slug-btn"
-                          className="inline-flex items-center max-lg:min-h-11 max-lg:px-2 text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-                        >
-                          Edit slug
-                        </button>
-                      )}
-                    </span>
-                  ) : null}
-                  {(entry.provenance || entry.sourceId) && (
-                    <span data-testid="note-provenance-banner">
-                      Cloned from{' '}
-                      {sourceEntry ? (
-                        <Link to={notePath(sourceEntry.id)} className="underline-offset-2 hover:underline">
-                          {sourceEntry.title || sourceEntry.id}
-                          {entry.provenance?.sourceVersion !== undefined ? ` (v${entry.provenance.sourceVersion})` : ''}
-                        </Link>
-                      ) : entry.provenance ? (
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {entry.provenance.sourceNotebookId
-                            ? `${entry.provenance.sourceNotebookId.replace(/^notebook\//, '')}`
-                            : entry.provenance.sourceNoteId}
-                          {entry.provenance.sourceVersion !== undefined ? ` · v${entry.provenance.sourceVersion}` : ''}
-                          {' (original unavailable)'}
-                        </span>
-                      ) : (
-                        (() => {
-                          const stamped = provenanceLink(entry.sourceId!)
-                          return stamped ? (
-                            <Link to={stamped.to} className="underline-offset-2 hover:underline">
-                              {stamped.title}
-                            </Link>
-                          ) : (
-                            entry.sourceId
-                          )
-                        })()
-                      )}
-                    </span>
-                  )}
-              </div>
+              )}
               {!isReadOnly && stackedWidgets.length > 0 && (
                 <div
                   className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs"
@@ -1307,29 +1153,6 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
                       />
                     </EditorErrorBoundary>
                   </div>
-                  <div
-                    data-testid={TEST_IDS.NOTE_EDITOR_PEEK_HINT}
-                    className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Eye className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      <span>
-                        {isReadOnly
-                          ? 'Click any movement, equipment, or #tag to peek details without leaving this note.'
-                          : 'Click any token pill or Ctrl/⌘+Click a movement, equipment, or #tag to peek without leaving your draft.'}
-                      </span>
-                    </span>
-                    {nav.openPeek && (
-                      <button
-                        type="button"
-                        onClick={() => nav.openPeek?.({ kind: 'guide', slug: 'syntax', title: 'Whiteboard Script Quick Reference' })}
-                        className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 max-lg:min-h-11 max-lg:px-3 text-xs font-medium text-foreground transition-colors motion-reduce:transition-none hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                      >
-                        <BookOpen className="size-3" aria-hidden="true" />
-                        <span>Syntax reference</span>
-                      </button>
-                    )}
-                  </div>
                   {!isReadOnly && draft.saveError ? (
                     <p role="alert" className="text-sm text-destructive">
                       {draft.saveError}
@@ -1371,6 +1194,55 @@ export function NoteByIdPage({ noteId, theme }: NoteByIdPageProps) {
           }
         />
         {noteActions.dialogs}
+        {!isReadOnly && editingPageSlug && entry ? (
+          <EditorDialog open onClose={() => setEditingPageSlug(false)} title="Page slug">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const nextSlug = slugifyRoute(pageSlugInput)
+                if (!nextSlug || savingPageSlug) return
+                setSavingPageSlug(true)
+                try {
+                  const existingPagePlacement = entry.placements?.find(p => p.slug && !p.date)
+                  const updated = existingPagePlacement
+                    ? existingPagePlacement.slug === nextSlug
+                      ? entry
+                      : await contentProvider.moveRecordPlacement(entry.id, existingPagePlacement.pageId, { slug: nextSlug })
+                    : await contentProvider.addRecordPlacement(entry.id, { slug: nextSlug })
+                  setEntry(prev => prev ? { ...prev, slug: updated.slug, placements: updated.placements } : prev)
+                  setEditingPageSlug(false)
+                } finally {
+                  setSavingPageSlug(false)
+                }
+              }}
+              className="flex flex-col gap-3"
+              data-testid="note-page-slug-form"
+            >
+              <label className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
+                <span className="font-mono text-muted-foreground">/page/</span>
+                <input
+                  type="text"
+                  value={pageSlugInput}
+                  onChange={e => setPageSlugInput(e.target.value)}
+                  autoFocus
+                  disabled={savingPageSlug}
+                  aria-label="Page slug"
+                  placeholder="slug"
+                  data-testid="note-page-slug-input"
+                  className="min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground focus:outline-none"
+                />
+              </label>
+              <div className="flex items-center justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setEditingPageSlug(false)} disabled={savingPageSlug}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={!slugifyRoute(pageSlugInput) || savingPageSlug} data-testid="note-page-slug-save">
+                  Save slug
+                </Button>
+              </div>
+            </form>
+          </EditorDialog>
+        ) : null}
         <WidgetComposerDialog
           open={widgetComposerOpen}
           onClose={() => setWidgetComposerOpen(false)}

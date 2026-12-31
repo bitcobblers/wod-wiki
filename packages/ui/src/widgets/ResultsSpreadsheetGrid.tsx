@@ -33,7 +33,6 @@ import { EditorDialog } from '../dialog/EditorDialog';
 import {
   formatAnalyticsFloat,
   formatSummaryDurationMMSS,
-  RpePopoverControl,
   type SessionActionContext,
 } from '../blocks/SessionSummaryCard';
 import { cn } from '../utils/cn';
@@ -834,7 +833,6 @@ export function ResultsSpreadsheetGrid({
   tableTestId = 'results-spreadsheet-table',
   onEditMetric,
   onClearMetric,
-  onCaptureRpe,
   onAddToDashboard,
   onSelectCompareRun,
   showCustomSummariesStrip = false,
@@ -1154,14 +1152,6 @@ export function ResultsSpreadsheetGrid({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {onCaptureRpe && (
-            <RpePopoverControl
-              rpe={summary.rpe ?? null}
-              resultId={run.resultId}
-              readOnly={readOnly}
-              onChange={(next) => onCaptureRpe(run.resultId, next)}
-            />
-          )}
           {onAddToDashboard && (
             <button
               type="button"

@@ -275,10 +275,8 @@ describe('SessionResultsPage', () => {
     expect(within(header).queryByTestId(TEST_IDS.SAVE_STREAM_QUERY)).toBeNull();
     expect(within(header).queryByTestId(TEST_IDS.RESULTS_SOURCE_DRAWER_BTN)).toBeNull();
 
-    // WW-171: StickyPageHeader shows the workout title and never leaks the raw session UUID
-    await waitFor(() => {
-      expect(within(header).getByRole('heading', { name: 'KB Fran Benchmark' })).toBeDefined();
-    });
+    // StickyPageHeader omits the duplicate workout title (rendered in SessionSummaryCard below) and never leaks the raw session UUID
+    expect(within(header).queryByRole('heading')).toBeNull();
     expect(header.textContent).not.toContain('res-fran-1');
     expect(within(header).queryByTestId('token-slot-result')).toBeNull();
 

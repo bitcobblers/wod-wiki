@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { reconcileNoteBlocks } from '@bitcobblers/wod-wiki-core';
 import { InMemoryStorage } from '@bitcobblers/wod-wiki-storage';
 import {
@@ -9,8 +10,26 @@ import {
 import * as feedCatalogModule from '@/services/feed/feedCatalog';
 import { listQueuedLazyBodySyncs } from '@/services/feed/lazySyncQueue';
 import { TEST_IDS } from '@/lib/testIds';
+import { useNav } from '../nav/NavContext';
+import type { MenuEntry } from '../nav/menuModel';
 import { pendingRuntimes } from '../runtimeStore';
 import { NotebookItemPage } from './NotebookItemPage';
+
+function L3ActionsProbe({ onConnections }: { onConnections?: (items: MenuEntry[]) => void }) {
+  const { l3Actions, l3Connections } = useNav();
+  useEffect(() => {
+    onConnections?.(l3Connections ?? []);
+  }, [l3Connections, onConnections]);
+  return (
+    <div>
+      {l3Actions.map((action) => (
+        <button key={action.id} type="button" data-testid={action.testId} onClick={action.onRun}>
+          {action.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 describe('NotebookItemPage virtual cloud workout start (P0 regression fix)', () => {
   const activeHosts: PlaygroundRenderResult[] = [];
@@ -67,19 +86,29 @@ describe('NotebookItemPage virtual cloud workout start (P0 regression fix)', () 
     });
 
     try {
+      let latestConnections: MenuEntry[] = [];
       const host = await renderWithPlaygroundHost(
-        <NotebookItemPage
-          slug="crossfit-girls"
-          itemDate="2026"
-          item="fran"
-          theme="light"
-        />,
+        <>
+          <NotebookItemPage
+            slug="crossfit-girls"
+            itemDate="2026"
+            item="fran"
+            theme="light"
+          />
+          <L3ActionsProbe onConnections={(items) => { latestConnections = items; }} />
+        </>,
         { route: '/notebook/crossfit-girls/2026/fran?feed=sport-crossfit&remote=remote-fran-2' },
       );
       activeHosts.push(host);
 
-      const startBtn = await waitFor(() => screen.getByRole('button', { name: /Start \/ Log Workout/i }));
-      expect(startBtn).toBeDefined();
+      const startBtn = await screen.findByTestId(TEST_IDS.L3_RUN_WORKOUT);
+      await waitFor(() => {
+        expect(screen.getByTestId('publication-pill')).toBeDefined();
+        expect(latestConnections.some((c) => c.kind === 'section' && c.id === 'note-provenance')).toBe(true);
+      });
+      expect(screen.queryByTestId('note-header-meta-row')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Fork to My Notes' })).toBeDefined();
+      expect(screen.getByTestId(TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB)).toBeDefined();
 
       // Wait >500ms after mount to prove no debounced playground autosave creates ghost notes.
       await new Promise((resolve) => setTimeout(resolve, 600));

@@ -12,9 +12,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   Clock,
+  Cloud,
   FolderPlus,
   GitFork,
+  Globe,
   Loader2,
+  Lock,
   Rss,
   ShieldCheck,
 } from 'lucide-react';
@@ -57,6 +60,8 @@ export interface PublicationPillProps {
   isReadOnlyFeedNote?: boolean;
   note?: NoteOwnershipInput;
   ownershipOverride?: ResolvedNoteOwnership;
+  /** Render icon-only source button with 4 state icons (remote feed / local feed / private / public). */
+  iconOnly?: boolean;
   resolveFeedLabel?: (feedSourceId: string) => string | undefined;
   resolveRemoteWorkoutFn?: (noteId: string) => Promise<RemoteWorkoutResolution | undefined>;
   storageOverride?: IStorage;
@@ -644,6 +649,7 @@ export function PublicationPill({
   isReadOnlyFeedNote = false,
   note: noteProp,
   ownershipOverride,
+  iconOnly = false,
   resolveFeedLabel,
   resolveRemoteWorkoutFn,
   storageOverride,
@@ -749,6 +755,35 @@ export function PublicationPill({
         ? Rss
         : BookOpen;
 
+  const sourceIconKind =
+    ownershipMeta.kind === 'feed'
+      ? 'feed-remote'
+      : ownershipMeta.kind === 'feed-archived'
+        ? 'feed-local'
+        : summary.visibility !== 'Private' || ownershipMeta.kind === 'shared' || ownershipMeta.kind === 'system'
+          ? 'public'
+          : 'private';
+  const SourceStateIcon =
+    sourceIconKind === 'feed-remote'
+      ? Cloud
+      : sourceIconKind === 'feed-local'
+        ? ShieldCheck
+        : sourceIconKind === 'public'
+          ? Globe
+          : Lock;
+  const sourceStateName =
+    sourceIconKind === 'feed-remote'
+      ? ownershipMeta.feedLabel
+        ? `Remote feed: ${ownershipMeta.feedLabel}`
+        : 'Remote feed'
+      : sourceIconKind === 'feed-local'
+        ? ownershipMeta.feedLabel
+          ? `Local feed copy: ${ownershipMeta.feedLabel}`
+          : 'Local feed copy'
+        : sourceIconKind === 'private'
+          ? 'Private note'
+          : `Public note: ${label}`;
+
   return (
     <div className="inline-block" data-testid="publication-pill-details">
       <button
@@ -757,13 +792,16 @@ export function PublicationPill({
         data-testid="publication-pill"
         data-ownership={ownershipMeta.kind}
         data-visibility={ownershipMeta.isNonOwned ? ownershipMeta.shortLabel : summary.visibility}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-          ownershipMeta.isNonOwned
-            ? ownershipMeta.badgeClassName
-            : `${PILL_STYLES[summary.visibility]} uppercase tracking-wider`
-        }`}
+        data-source-state={iconOnly ? sourceIconKind : undefined}
+        aria-label={iconOnly ? sourceStateName : undefined}
+        title={iconOnly ? sourceStateName : undefined}
+        className={iconOnly
+          ? `inline-flex size-[34px] cursor-pointer items-center justify-center rounded-full border p-0 transition-colors ${ownershipMeta.isNonOwned ? ownershipMeta.badgeClassName : PILL_STYLES[summary.visibility]}`
+          : `inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${ownershipMeta.isNonOwned ? ownershipMeta.badgeClassName : `${PILL_STYLES[summary.visibility]} uppercase tracking-wider`}`}
       >
-        {ownershipMeta.isNonOwned ? (
+        {iconOnly ? (
+          <SourceStateIcon className="size-3.5 shrink-0" aria-hidden="true" />
+        ) : ownershipMeta.isNonOwned ? (
           <NonOwnedIcon className="size-3 shrink-0" aria-hidden="true" />
         ) : (
           <svg className="size-3 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
@@ -780,7 +818,7 @@ export function PublicationPill({
             )}
           </svg>
         )}
-        <span>{label}</span>
+        {!iconOnly && <span>{label}</span>}
       </button>
 
       <NotePromotionSheet

@@ -38,6 +38,8 @@ export interface StickyPageHeaderProps {
   id?: string;
   /** Guaranteed `< Parent` breadcrumb pill shown top-left beside the title on detail & board routes. */
   parent?: StickyPageHeaderParent | null;
+  /** Render parent breadcrumb as an icon-only control inside a 40px dock matching `.sph-actions`. */
+  iconOnlyParent?: boolean;
   /** Page title shown in the sticky bar. When omitted, the row space is
    *  left for the queryBar/actions (e.g. stream pages). */
   title?: string;
@@ -47,6 +49,8 @@ export interface StickyPageHeaderProps {
   titleAccessory?: ReactNode;
   /** Right-side chrome (CastButtonRpc, passive SyncActivityIndicators, View popover on streams — never standalone S3 page actions). */
   actions?: ReactNode;
+  /** Rendered right-aligned immediately to the left of (outside) the `.sph-actions` box. */
+  actionsPrefix?: ReactNode;
   /**
    * Content rendered below the title row inside the sticky zone.
    */
@@ -65,10 +69,12 @@ export interface StickyPageHeaderProps {
 export function StickyPageHeader({
   id,
   parent,
+  iconOnlyParent = false,
   title,
   subtitle,
   titleAccessory,
   actions,
+  actionsPrefix,
   queryBar,
   subheader,
   titleTestId,
@@ -98,8 +104,20 @@ export function StickyPageHeader({
         )}
       >
         {(parent || title) && (
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            {parent && (
+           <div className={iconOnlyParent ? 'flex h-10 min-w-0 items-center gap-2.5' : 'flex items-center gap-2.5 sm:gap-3 min-w-0'}>
+            {parent && (iconOnlyParent ? (
+              <div className="inline-flex h-10 shrink-0 items-center rounded-[10px] border border-border/70 bg-card/85 p-[2px]">
+                <Link
+                  to={parent.to}
+                  data-testid={TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB}
+                  title={`Back to ${parent.label}`}
+                  className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg p-0 text-muted-foreground no-underline transition-colors hover:bg-muted/75 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <ChevronLeft className="size-[15px] shrink-0" aria-hidden="true" />
+                  <span className="sr-only">{parent.label}</span>
+                </Link>
+              </div>
+            ) : (
               <Link
                 to={parent.to}
                 data-testid={TEST_IDS.PAGE_HEADER_PARENT_BREADCRUMB}
@@ -108,7 +126,7 @@ export function StickyPageHeader({
                 <ChevronLeft className="size-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate max-w-[140px]">{parent.label}</span>
               </Link>
-            )}
+            ))}
             {title && (
               <>
                 {!parent && <div className="h-4 w-1.5 shrink-0 rounded-full bg-primary" />}
@@ -131,10 +149,15 @@ export function StickyPageHeader({
           </div>
         )}
         {queryBar && <div className="min-w-0 flex-1">{queryBar}</div>}
-        {showRightCluster && (
-          <div className="sph-actions sph-actions-docked flex items-center shrink-0 ml-auto">
-            {actions}
-            <L3DrawerTrigger />
+        {(actionsPrefix || showRightCluster) && (
+          <div className="ml-auto flex shrink-0 items-center gap-2.5">
+            {actionsPrefix}
+            {showRightCluster && (
+              <div className="sph-actions sph-actions-docked flex items-center shrink-0">
+                {actions}
+                <L3DrawerTrigger />
+              </div>
+            )}
           </div>
         )}
       </div>

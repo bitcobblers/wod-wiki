@@ -110,7 +110,7 @@ export const Workbench: StoryObj<WorkoutEditorPageWorkbenchArgs> = {
       <div className="min-h-screen bg-background p-4">
         <WorkbenchStage
           title="WorkoutEditorPage"
-          description="Read-only notebook workout surface (/notebook/:slug/:item) with ownership bar, inline runtime, and Fork to My Notes."
+          description="Read-only notebook workout surface (/notebook/:slug/:item) with source/Fork split-button bar, inline runtime, and L3 Start / Log Workout action."
           maxWidth={frameWidth}
           padding="none"
           footer={

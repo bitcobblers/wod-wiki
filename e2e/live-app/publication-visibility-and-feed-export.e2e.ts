@@ -35,7 +35,7 @@ for (const viewport of [
     // 3. Publishing Session #1 while Session #2 stays private lifts the pill to 'Published Note + Data'
     await app.feeds.setSessionPublic(SESSION_PUBLIC, true);
     await app.feeds.expectPublicationVisibility('Published Note + Data');
-    await expect(app.page.getByTestId(TEST_IDS.PUBLICATION_PILL).first()).toContainText('Published Note + Data (1)');
+    await expect(app.page.getByTestId(TEST_IDS.PUBLICATION_PILL).first()).toHaveAttribute('aria-label', /Published Note \+ Data \(1\)/);
 
     if (viewport.width === 375) {
       const noteOverflow = await app.page.evaluate(

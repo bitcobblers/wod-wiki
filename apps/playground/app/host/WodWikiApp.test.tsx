@@ -139,7 +139,9 @@ describe('WodWikiApp mountable host', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('Shared by Alex Author · Read-only')).toBeTruthy();
+        expect(screen.getByTestId('publication-pill').getAttribute('aria-label')).toBe(
+          'Public note: Shared by Alex Author · Read-only',
+        );
       },
       { timeout: 10000 },
     );

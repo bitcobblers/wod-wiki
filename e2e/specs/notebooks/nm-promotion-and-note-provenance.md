@@ -36,7 +36,7 @@ Given a user-owned workout Note ('N:M Promotion WOD') in IndexedDB:
 Given a subscribed peer Feed delivering a read-only Seed Note ('Benchmark Cindy'):
 
 1. Athlete checks 'Download for offline', subscribes via '/subscribe?source=<peer-feed-url>', and opens `/note/:upstreamId` for 'Benchmark Cindy'.
-2. Athlete verifies the `From NBK-02 Peer Feed · Read-only` badge (never `"Private"`), opens `PublicationPill` -> `NotePromotionSheet`, and clicks `Fork to My Notes`.
+2. Athlete verifies the remote-feed icon-only source button (tooltip `Remote feed: NBK-02 Peer Feed`, `data-source-state="feed-remote"`, never `"Private"`), opens `PublicationPill` -> `NotePromotionSheet`, and clicks `Fork to My Notes`.
 3. Athlete opens `NotePromotionSheet` on the newly forked Note.
 - expect [ui]: Step 2 navigates to `/note/:forkId?edit=1` distinct from `upstreamId` with `data-ownership="user"` and the 'Benchmark Cindy' workout Markdown.
 - expect [functional]: Step 3 renders `promotion-provenance-row` ('Origin') linking back to `/note/:upstreamId` and leaves the upstream Feed Note untouched.
@@ -50,7 +50,7 @@ Given a peer Feed ('Peer Kettlebell Feed') publishing Notebook 'Kettlebell Club'
 1. Athlete opens '/subscribe?source=<peer-feed-url>' and clicks default index-first 'Subscribe' without checking 'Download for offline'.
 2. Athlete opens '/notebook/kettlebell-club?feed=peer-kettlebell-feed', clicks the row clone button (`row-clone-remote-*`) and confirms the `Clone to My Notes` dialog (`#clone-target-notebook` -> `Clone to Notebook`), then clicks 'KB Day 1' to view it on demand.
 - expect [persistence]: Step 1 redirects to `/notebooks?q=:notebook{feed:peer-kettlebell-feed}` without bulk-importing chunks (`notes` store holds `KB Day 1` only as an `indexed` stub with empty `rawContent` `''`).
-- expect [functional]: Step 2 displays `WQL Ready · Lazy Body` and `Lazy Body`, confirms `Clone to My Notes` (`Cloned "KB Day 1"`), and loads `/notebook/kettlebell-club/day-1` on demand showing `'100 Kettlebell Swings'`, `'Feed · Read-only'`, `'Start / Log Workout'`, and `'Fork to My Notes'`.
+- expect [functional]: Step 2 displays `WQL Ready · Lazy Body` and `Lazy Body`, confirms `Clone to My Notes` (`Cloned "KB Day 1"`), and loads `/notebook/kettlebell-club/day-1` on demand showing `'100 Kettlebell Swings'`, the source/Fork split button (`Fork to My Notes`), and `Start / Log Workout` in L3 Actions.
 - expect [console]: the browser console stays clean.
 
 ### NBK-02.04 — Create & Promote from /notebook/:slug/:noteId persists new Notebook landing and membership across cold reload (WW-272)
