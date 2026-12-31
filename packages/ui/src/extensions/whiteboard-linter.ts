@@ -3,6 +3,7 @@ import type { Diagnostic } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
+import { matchDialectFence } from '@bitcobblers/wod-wiki-core';
 import { whiteboardScriptLanguage } from '@bitcobblers/wod-wiki-lang';
 import { sectionField } from "./section-state";
 
@@ -11,6 +12,8 @@ const BLOCK_HEADER_LINE_RE =
 
 const DEMOTED_DIALECT_FENCE_RE =
   /^([ \t]*`{3,})(time|wod|whiteboard|log)(?::([\w-]+))?\s+(.+?)\s*$/i;
+
+const FENCE_MARKER_RE = /^[ \t]*(`{3,})/;
 
 function leadingIndentWidth(line: string): number {
   let w = 0;
@@ -142,6 +145,49 @@ export function workoutLintSource(view: EditorView): Diagnostic[] {
             },
           ],
         });
+        continue;
+      }
+
+      // Warn when a clean dialect fence (```time / wod / whiteboard / log) was never
+      // closed (e.g. text typed on the closing-fence line), which sectionParser
+      // classifies as plain `code` and silently hides Run/Playground (WW-397).
+      const fenceMarker = FENCE_MARKER_RE.exec(openLine.text)?.[1];
+      if (fenceMarker && matchDialectFence(openLine.text.trim())) {
+        const sectionEnd = Math.max(openLine.from, Math.min(section.to, view.state.doc.length));
+        let hasClosingFence = false;
+        const lastLineNumber = view.state.doc.lineAt(sectionEnd).number;
+        for (let lineNumber = openLine.number + 1; lineNumber <= lastLineNumber; lineNumber++) {
+          const trimmed = view.state.doc.line(lineNumber).text.trim();
+          if (trimmed.length >= fenceMarker.length && /^`+$/.test(trimmed)) {
+            hasClosingFence = true;
+            break;
+          }
+        }
+        if (!hasClosingFence) {
+          diagnostics.push({
+            from: openLine.from,
+            to: sectionEnd,
+            severity: "warning",
+            message: "Workout fence is not closed — add a closing ``` line",
+            actions: [
+              {
+                name: "Close workout fence",
+                apply(targetView, _from, to) {
+                  const doc = targetView.state.doc;
+                  const insertAt = Math.min(Math.max(0, to), doc.length);
+                  const needsNewline = insertAt > 0 && doc.sliceString(insertAt - 1, insertAt) !== "\n";
+                  targetView.dispatch({
+                    changes: {
+                      from: insertAt,
+                      to: insertAt,
+                      insert: `${needsNewline ? "\n" : ""}${fenceMarker}`,
+                    },
+                  });
+                },
+              },
+            ],
+          });
+        }
       }
       continue;
     }
