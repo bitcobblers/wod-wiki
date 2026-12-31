@@ -361,6 +361,42 @@ describe('AnalyticsExplorerPage', () => {
     await waitFor(() => expect(screen.getByTestId('library-row-note').textContent).toContain('StrongLifts 5×5'));
   });
 
+  it('derives the records behind a piped calculation from its source stage instead of crashing (WW-402)', async () => {
+    // `:note{…} | :sum{…}` parses as a pipeline whose filters live on the source
+    // stage; the top-level parse has no `filters`, which previously threw
+    // "Cannot read properties of undefined (reading 'filter')" and blanked the app.
+    runQueryImpl = async (raw: string) => ({
+      ...resultOf(raw),
+      series: [{ key: 'totalVolume', label: 'Total volume', points: [{ ts: Date.now(), value: 42 }], unit: 'kg' }],
+      stages: { selected: 1, buckets: 1, aggregated: 1, groups: 1 },
+      scalar: 42,
+      matched: [{ timestamp: Date.now(), value: 42, metricKey: 'totalVolume' } as unknown as QueryResult['matched'][number]],
+    });
+    runFindImpl = async (raw: string) => ({ ...findResultOf(raw), notes: [], stages: { selected: 0, matched: 0 } });
+    // `tags` is a note-compatible filter (fact-row filters like `discipline` are
+    // excluded from records by design, same as the plain-aggregate branch).
+    const piped = ':note{tags:recovery} | :sum{metric:totalVolume} by {week} last 8w';
+    renderPage(piped);
+
+    // The chart pipeline runs the authored query and the page stays mounted.
+    await waitFor(() => expect(pageRuns()).toContain(piped));
+    expect(screen.getByTestId(TEST_IDS.EXPLORER_INLINE_BAR)).toBeTruthy();
+    expect(screen.queryByText(/Page not found/i)).toBeNull();
+
+    // Records behind the calculation = the source find (note-compatible filter),
+    // windowed by the transform's `last 8w` since the source carries no window.
+    fireEvent.click(await waitFor(() => screen.getByTestId('records-toggle')));
+    await waitFor(() => {
+      const parsed = parseQuery(screen.getByTestId('records-wql').textContent ?? '');
+      expect(isFindQuery(parsed)).toBe(true);
+      if (isFindQuery(parsed)) {
+        expect(parsed.target).toBe('note');
+        expect(parsed.filters.some((f) => f.key === 'tags' && f.values.some((v) => v.value === 'recovery'))).toBe(true);
+        expect(parsed.window).toEqual({ kind: 'relative', size: 8, unit: 'w' });
+      }
+    });
+  });
+
   it('hides the records disclosure when the calculation is empty — no "50 records" beside an empty chart (WW-029)', async () => {
     // The calculation has no data in range…
     runQueryImpl = async (raw: string) => resultOf(raw);
