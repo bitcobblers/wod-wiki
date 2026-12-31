@@ -72,7 +72,7 @@ export const Matrix: StoryObj = {
           Nav Item Link
         </Link>
         <Link
-          href="/analytics"
+          href="/dashboards"
           className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
         >
           Bordered Pill Link
