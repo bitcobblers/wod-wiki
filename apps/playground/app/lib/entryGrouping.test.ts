@@ -143,6 +143,33 @@ describe('groupEntriesByDimension — date (playground createdAt fallback)', () 
   })
 })
 
+describe('groupEntriesByDimension — discipline (WW-378)', () => {
+  it('groups a discipline-carrying cloned effort under Strength, never General', () => {
+    const cloned = entry('effort/back-squat-custom', {
+      kind: 'effort',
+      sourceNotebook: 'efforts',
+      sourceNote: 'back-squat-custom',
+      sourceId: 'efforts',
+      sourcePath: 'effort/back-squat-custom',
+      title: 'Back Squat Custom',
+      effort: { slug: 'back-squat-custom', label: 'Back Squat Custom', discipline: 'strength' },
+    })
+
+    const groups = groupEntriesByDimension([cloned], 'discipline')
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.key).toBe('Strength')
+    expect(groups[0]!.label).toBe('Strength')
+    expect(groups[0]!.entries.map(e => e.id)).toEqual(['effort/back-squat-custom'])
+  })
+
+  it('still buckets a discipline-less entry under General', () => {
+    const groups = groupEntriesByDimension([
+      entry('effort/custom', { kind: 'effort', effort: { slug: 'custom', label: 'Custom' } }),
+    ], 'discipline')
+    expect(groups.map(g => g.label)).toEqual(['General'])
+  })
+})
+
 describe('parseGroupingDimensions — ordered', () => {
   it('reads every ordered dimension from the AST, lowercased in order', () => {
     expect(

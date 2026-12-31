@@ -31,7 +31,7 @@ import { blockContentId, parseFrontmatter, projectPlacements, resolvePlacements,
 import {
   toEntry,
   blockToEntry,
-  effortToEntry,
+  mapRegistryEffortToEntry,
   rowsQueryResultToEntries,
   formatEffortName,
   type Entry,
@@ -409,9 +409,7 @@ export class StreamQueryEngine {
           : await this.service.runFind(parsed);
         const noteById = new Map(result.notes.map(note => [note.id, note]));
         const entries = (result.efforts ?? []).map(effort =>
-          effort.ownerNoteId && noteById.has(effort.ownerNoteId)
-            ? toEntry(noteById.get(effort.ownerNoteId)!)
-            : effortToEntry(effort),
+          mapRegistryEffortToEntry(effort, effort.ownerNoteId ? noteById.get(effort.ownerNoteId) : undefined),
         );
         await this.hydrateEntries(entries, true);
         emitStages(onStages, result.stages, entries);

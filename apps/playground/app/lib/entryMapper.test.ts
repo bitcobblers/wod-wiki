@@ -12,6 +12,7 @@ import {
   blockToEntry,
   blockPreview,
   effortToEntry,
+  mapRegistryEffortToEntry,
   rowsRunToEntry,
   unifiedEventToEntry,
   rowsQueryResultToEntries,
@@ -513,6 +514,68 @@ describe('effortToEntry', () => {
       aliases: ['BS', 'Back Squats'],
       registrySource: 'bundled',
     })
+  })
+
+  it('WW-378: toEntry falls back to frontmatter discipline for user clone effort notes', () => {
+    const cloneNote = makeNote({
+      id: 'effort/back-squat-custom',
+      title: 'Back Squat Custom',
+      sourceId: 'efforts',
+      sourcePath: 'effort/back-squat-custom',
+      rawContent: '---\nslug: back-squat-custom\ndiscipline: strength\n---\n\n5-5-5',
+    })
+    const entry = toEntry(cloneNote)
+    expect(entry.kind).toBe<EntryKind>('effort')
+    expect(entry.effort?.discipline).toBe('strength')
+    expect(groupEntriesByDimension([entry], 'discipline').map(g => g.label)).toEqual(['Strength'])
+  })
+
+  it('WW-378: mapRegistryEffortToEntry overlays registry discipline/met onto a cloned note entry', () => {
+    const cloneNote = makeNote({
+      id: 'effort/back-squat-custom',
+      title: 'Back Squat Custom',
+      sourceId: 'efforts',
+      sourcePath: 'effort/back-squat-custom',
+      rawContent: 'Back squat clone',
+    })
+    const registryEffort: IEffort = {
+      id: 'effort/back-squat-custom',
+      slug: 'back-squat-custom',
+      label: 'Back Squat Custom',
+      ownerNoteId: 'effort/back-squat-custom',
+      aliases: [],
+      baseAttributes: { discipline: 'strength', met: 6.0, intensityTier: 'high' },
+      registrySource: 'bundled',
+    }
+    const entry = mapRegistryEffortToEntry(registryEffort, cloneNote)
+    expect(entry.id).toBe('effort/back-squat-custom')
+    expect(entry.sourcePath).toBe('effort/back-squat-custom')
+    expect(entry.effort?.discipline).toBe('strength')
+    expect(entry.effort?.met).toBe(6.0)
+    expect(entry.effort?.intensityTier).toBe('high')
+    expect(entry.subtitle).toBe('strength • MET 6.0 • high')
+
+    const groups = groupEntriesByDimension([entry], 'discipline')
+    expect(groups.map(g => g.label)).toEqual(['Strength'])
+    expect(groups[0]!.id).toBe('group-discipline-strength')
+  })
+
+  it('WW-378: mapRegistryEffortToEntry keeps an existing note discipline when present', () => {
+    const corpusNote = makeNote({
+      id: 'note-back-squat',
+      sourceId: 'efforts',
+      sourcePath: 'markdown/efforts/strength/back-squat.md',
+    })
+    const registryEffort: IEffort = {
+      id: 'eff-1',
+      slug: 'back-squat',
+      label: 'Back Squat',
+      ownerNoteId: 'note-back-squat',
+      aliases: [],
+      baseAttributes: { discipline: 'gymnastics', met: 4 },
+      registrySource: 'bundled',
+    }
+    expect(mapRegistryEffortToEntry(registryEffort, corpusNote).effort?.discipline).toBe('strength')
   })
 })
 

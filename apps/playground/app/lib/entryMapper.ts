@@ -238,6 +238,14 @@ function frontmatterSlug(rawContent?: string): string | undefined {
   return namedSlug(match?.[1]?.trim())
 }
 
+function frontmatterDiscipline(rawContent?: string): string | undefined {
+  if (!rawContent) return undefined
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(rawContent)
+  if (!fm) return undefined
+  const match = /^discipline:\s*["']?([^\r\n"']+)["']?\s*$/m.exec(fm[1]!)
+  return match?.[1]?.trim() || undefined
+}
+
 /** Notebook route (slug/item) from the sourceId declaration
  *  (`notebook:<slug>[/<item>]`, mirroring the executor's route derivation)
  *  with the imported-note fallback to the corpus path
@@ -443,7 +451,7 @@ function toEntryBase(note: Note): Entry {
       ?? corpusSlug(note, 1)
       ?? frontmatterSlug(note.rawContent)
       ?? (id.startsWith('effort/') ? id.slice('effort/'.length) : id)
-    const discipline = note.sourcePath?.match(/^markdown\/efforts\/([^/]+)\//)?.[1]
+    const discipline = note.sourcePath?.match(/^markdown\/efforts\/([^/]+)\//)?.[1] ?? frontmatterDiscipline(note.rawContent)
     return {
       id,
       kind: 'effort',
@@ -455,7 +463,7 @@ function toEntryBase(note: Note): Entry {
       date: null,
       createdAt: note.createdAt,
       subtitle: discipline,
-      effort: { slug, label: title },
+      effort: { slug, label: title, ...(discipline ? { discipline } : {}) },
       ...(tags ? { tags } : {}),
     }
   }
@@ -645,6 +653,40 @@ function deriveTitleFromNoteId(noteId: string): string {
     return formatEffortName(ref.id) || ref.id
   }
   return ref.id && !UUID_RE.test(ref.id) ? formatEffortName(ref.id) : (UUID_RE.test(noteId) ? 'Workout Session' : noteId)
+}
+
+/**
+ * Maps a registry effort projection to its Entry. Owner notes resolve to
+ * their definition Note via `toEntry`, but user clones carry a flat sourcePath
+ * (`effort/<slug>-custom`) and no frontmatter discipline — overlay the
+ * registry's `baseAttributes` so grouping and the discipline chip never
+ * drop clones into "General".
+ */
+export function mapRegistryEffortToEntry(effort: IEffort, ownerNote?: Note): Entry {
+  if (!ownerNote) return effortToEntry(effort)
+  const entry = toEntry(ownerNote)
+  if (entry.effort?.discipline) return entry
+
+  const discipline = effort.baseAttributes?.discipline
+  const met = entry.effort?.met ?? effort.baseAttributes?.met
+  const intensityTier = entry.effort?.intensityTier ?? effort.baseAttributes?.intensityTier
+  const subtitleParts = [
+    discipline,
+    met != null ? `MET ${met.toFixed(1)}` : undefined,
+    intensityTier,
+  ].filter(Boolean)
+
+  return {
+    ...entry,
+    ...(subtitleParts.length > 0 ? { subtitle: subtitleParts.join(' • ') } : {}),
+    effort: {
+      slug: entry.effort?.slug ?? effort.slug,
+      label: entry.effort?.label ?? entry.title,
+      ...(discipline ? { discipline } : {}),
+      ...(met != null ? { met } : {}),
+      ...(intensityTier ? { intensityTier } : {}),
+    },
+  }
 }
 
 export function effortToEntry(effort: IEffort): Entry {
