@@ -45,6 +45,7 @@ import {
 } from '@/components/organisms/editor/RuntimeTimerPanel'
 import { getScopedTagIndex, getSharedReferenceIndex } from '@/app/editor/noteEditorServices'
 import { playgroundRecorder } from '@/services/resultRecorder'
+import { toast } from '@/hooks/use-toast'
 import {
   clearHaltedRun,
   clearLiveRunCheckpoint,
@@ -52,6 +53,7 @@ import {
   getLiveRunCheckpoint,
   saveLiveRunCheckpoint,
   useActiveRunStore,
+  type LiveRunCheckpoint,
 } from '@/stores/activeRunStore'
 import { clearParkedRun, parkRun, peekParkedRun, pendingRuntimes, takeParkedRun, type PendingRuntime } from '../runtimeStore'
 import type { ScriptBlock, Sessions } from '@/components/Editor/types'
@@ -115,6 +117,7 @@ function formatSessionDateShort(session: Session): string {
 interface InitialWallClockRun {
   pending: PendingRuntime | undefined
   adoptedRuntime: IScriptRuntime | null
+  restoredCheckpoint?: LiveRunCheckpoint
 }
 
 function resolveInitialWallClockRun(runtimeId: string | undefined): InitialWallClockRun {
@@ -140,8 +143,11 @@ function resolveInitialWallClockRun(runtimeId: string | undefined): InitialWallC
   // Cold reload of /run/:runtimeId with a matching LiveRunCheckpoint (WW-348):
   // Hydrate the paused timer directly in-place with the exact elapsed time and
   // movement cursor instead of stranding the user on the !pending interstitial.
+  // Reuse checkpoint.sessionId (it already equals runtimeId) and drop any halted
+  // marker so no partial-reload banner shows while the run is live (WW-349).
   const checkpoint = getLiveRunCheckpoint()
   if (checkpoint && checkpoint.blockContent && checkpoint.sessionId === runtimeId) {
+    clearHaltedRun(checkpoint.sessionId)
     const references = getSharedReferenceIndex()
     const statements =
       createParser({
@@ -172,9 +178,9 @@ function resolveInitialWallClockRun(runtimeId: string | undefined): InitialWallC
         resumeStepActualReps: checkpoint.stepActualReps,
         resumeStepDurationsMs: checkpoint.stepDurationsMs,
         resumeStatus: 'paused',
-        supersedesSessionId: checkpoint.sessionId,
       },
       adoptedRuntime: null,
+      restoredCheckpoint: checkpoint,
     }
   }
 
@@ -196,11 +202,12 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   const [coldLoading, setColdLoading] = useState<boolean>(() => !initial.pending && Boolean(coldNoteParam))
   const [coldBootPending, setColdBootPending] = useState<PendingRuntime | undefined>(undefined)
   const captureRef = useRef<CapturedRun | null>(initial.pending?.captured ?? null)
-  // Effective result ID for this run — starts as `runtimeId`, but automatically
-  // branches to a fresh UUIDv7 if `runtimeId` already exists in IndexedDB (e.g.
-  // resuming from a saved partial reload session) so Retry never dead-ends.
-  const [effectiveResultId, setEffectiveResultId] = useState<string | undefined>(runtimeId)
-  const effectiveResultIdRef = useRef<string | undefined>(runtimeId)
+  // Effective result ID for this run — starts as `pending.resumeSessionId ?? runtimeId`.
+  // An unfinished partial/in-progress row under that ID is re-opened in place
+  // (WW-348/349); only an already-completed session branches to a new UUID (Retry).
+  const initialResultId = initial.pending?.resumeSessionId ?? runtimeId
+  const [effectiveResultId, setEffectiveResultId] = useState<string | undefined>(initialResultId)
+  const effectiveResultIdRef = useRef<string | undefined>(initialResultId)
   const supersededSessionIdRef = useRef<string | undefined>(initial.pending?.supersedesSessionId)
   const [hydratedNoteMeta, setHydratedNoteMeta] = useState<{
     title?: string
@@ -290,19 +297,24 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
       captureRef.current = pending.captured
       return pending.captured.block
     }
-    let targetResultId = effectiveResultIdRef.current ?? runtimeId
+    let targetResultId = effectiveResultIdRef.current ?? pending.resumeSessionId ?? runtimeId
     if (!captureRef.current) {
-      // Guard against resuming a URL whose sessionId is already persisted in
-      // IndexedDB (e.g. partial session saved on reload) — branch to a fresh
-      // continuation UUID instead of looping on "Session already exists".
+      // Re-open an unfinished partial/in-progress session under the SAME id so
+      // reload recovery never forks one logical run into multiple rows; only a
+      // completed session (Retry) branches to a fresh continuation UUID.
       const existing = await storageService.getSessionById(targetResultId).catch(() => undefined)
-      if (existing) {
+      if (existing && (existing.completed || existing.status === 'completed')) {
         if (!supersededSessionIdRef.current) {
           supersededSessionIdRef.current = targetResultId
         }
         targetResultId = uuidv7()
         effectiveResultIdRef.current = targetResultId
         setEffectiveResultId(targetResultId)
+      } else if (existing) {
+        clearHaltedRun(targetResultId)
+        await storageService
+          .saveSession({ ...existing, status: 'in-progress', completed: false })
+          .catch(() => undefined)
       }
       captureRef.current = pending.snapshot
         ? await captureRun(pending.snapshot, pending.block, targetResultId, pending.origin, undefined, {
@@ -376,6 +388,16 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
   // the session detail (navigation is deferred until the overlay closes so
   // the post-run queue can run).
   const completedRef = useRef(false)
+
+  // Non-blocking acknowledgement for in-place checkpoint hydration (WW-349).
+  const restoreAckRef = useRef(false)
+  useEffect(() => {
+    const checkpoint = initial.restoredCheckpoint
+    if (!checkpoint || restoreAckRef.current) return
+    restoreAckRef.current = true
+    clearHaltedRun(checkpoint.sessionId)
+    toast({ title: `Restored from reload · paused at ${formatDurationMMSS(checkpoint.elapsedMs)}` })
+  }, [initial])
 
   // Pause clock keyboard shortcuts while either the leave-guard dialog or the
   // non-stopping Cue/Notes drawer is open so Enter/Space/Escape act on the overlay.
@@ -489,6 +511,7 @@ function WallClockRouteView({ runtimeId }: { runtimeId: string | undefined }) {
         discardRunRef.current = true
         allowLeaveRef.current = true
         clearParkedRun(runtimeId)
+        clearHaltedRun(saveResultId)
         const supersededId = supersededSessionIdRef.current
         if (supersededId && supersededId !== saveResultId) {
           supersededSessionIdRef.current = undefined

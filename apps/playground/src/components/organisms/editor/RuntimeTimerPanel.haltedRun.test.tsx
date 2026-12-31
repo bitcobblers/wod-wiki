@@ -91,7 +91,7 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(getHaltedRun()).toBeNull();
   });
 
-  it('records a halted-run marker and finalizes partial results when beforeunload fires mid-run', async () => {
+  it('records a halted-run marker on beforeunload and finalizes partial results on pagehide mid-run', async () => {
     const completedCalls: Array<{ blockId: string; results: Sessions }> = [];
     useActiveRunStore.getState().setActiveSessionMeta('sess-reload-1', 'note-reload-1');
 
@@ -112,6 +112,16 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
 
     act(() => {
       window.dispatchEvent(new Event('beforeunload'));
+    });
+
+    // beforeunload alone must NOT abort/finalize the live run (WW-349)
+    expect(completedCalls).toHaveLength(0);
+    expect(useActiveRunStore.getState().execution.status).toBe('running');
+    const beforeUnloadMarker = getHaltedRun('note-reload-1');
+    expect(beforeUnloadMarker).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
     });
 
     expect(completedCalls).toHaveLength(1);
@@ -308,7 +318,7 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(getHaltedRun()).toBeNull();
   });
 
-  it('stages the partial session synchronously on beforeunload and flushPendingUnloadResults commits it', async () => {
+  it('stages the partial session synchronously on pagehide (not beforeunload) and flushPendingUnloadResults commits it', async () => {
     localStorage.removeItem(PENDING_HALTED_KEY);
     useActiveRunStore.getState().setActiveSessionMeta('sess-stage-1', 'note-stage-1');
 
@@ -327,6 +337,12 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
 
     act(() => {
       window.dispatchEvent(new window.Event('beforeunload'));
+    });
+    // beforeunload only checkpoints — nothing staged until the page actually leaves.
+    expect(localStorage.getItem(PENDING_HALTED_KEY)).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new window.Event('pagehide'));
     });
 
     // Synchronous staging: the partial result is in localStorage on the same
@@ -622,7 +638,7 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     expect(screen.queryByTestId('halted-run-notice')).toBeNull();
   });
 
-  it('resumes from a saved partial-reload checkpoint using a fresh continuation runtimeId instead of reusing the persisted sessionId', async () => {
+  it('resumes from a saved partial-reload checkpoint reusing the persisted sessionId as result id so one run keeps one row', async () => {
     const { pendingRuntimes } = await import('../../../../app/runtimeStore');
     pendingRuntimes.clear();
 
@@ -671,13 +687,13 @@ describe('WW-012: halted-run reload persistence and dismissible notice', () => {
     fireEvent.click(resumeBtn);
 
     await waitFor(() => expect(screen.getByTestId('resumed-run-route')).toBeDefined());
-    // Must NOT reuse the already-persisted partial sessionId (which causes "Session already exists").
-    expect(pendingRuntimes.has(persistedSessionId)).toBe(false);
+    // Fresh route id, but result persistence reuses the persisted sessionId (re-opened in place).
     expect(pendingRuntimes.size).toBe(1);
     const [[allocatedId, entry]] = Array.from(pendingRuntimes.entries());
     expect(allocatedId).not.toBe(persistedSessionId);
+    expect(entry.resumeSessionId).toBe(persistedSessionId);
     expect(entry.noteId).toBe('note-resume-1');
-    expect(entry.supersedesSessionId).toBe(persistedSessionId);
+    expect(entry.supersedesSessionId).toBeUndefined();
     expect(entry.resumeElapsedMs).toBe(37_000);
     expect(entry.resumeStatus).toBe('running');
     expect(navigatedTo).toBe('');

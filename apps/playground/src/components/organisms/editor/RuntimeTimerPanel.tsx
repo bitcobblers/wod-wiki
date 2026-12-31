@@ -57,6 +57,7 @@ import { formatDurationMMSS } from '@bitcobblers/wod-wiki-core';
 import { MetricType, seedRuntimeElapsed, type IOutputStatement } from '@bitcobblers/wod-wiki-engine';
 import { dispatchGutterHighlights } from '@bitcobblers/wod-wiki-ui/extensions';
 import { getScopedTagIndex, getSharedReferenceIndex } from '@/app/editor/noteEditorServices';
+import { storageService } from '@/hooks/useBrowserServices';
 import { buildCompletedRuntimeProjection } from "@/app/cast/workbenchProjection";
 import { useUserOverrides } from '@/components/organisms/review/useUserOverrides';
 import {
@@ -1150,6 +1151,14 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     clearLiveRunCheckpoint(sessionId);
     clearHaltedRun(sessionId);
     clearPendingUnloadResult(sessionId);
+    // A checkpoint-rehydrated run re-opens its pre-existing partial row; discard
+    // removes that unfinished row rather than stranding it as in-progress.
+    void storageService.storage.transaction(['sessions'], 'readwrite', async (tx) => {
+      const existing = await tx.readonly('sessions').get(sessionId);
+      if (existing && !existing.completed && existing.status !== 'completed') {
+        await tx.readwrite('sessions').delete(sessionId);
+      }
+    }).catch(() => undefined);
     useActiveRunStore.getState().setActiveSessionMeta(null, null);
     execution.stop();
     if (onDiscard) {
@@ -1288,10 +1297,11 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
     return () => window.clearInterval(interval);
   }, [isLiveRun, execution.status, outputCount, persistCheckpointNow]);
 
-  // Synchronous partial-session staging + reporting for hard reloads (WW-012 / WW-142):
-  // stop the clock, abort the runtime ONCE so the active block's elapsed time & outputs
-  // are emitted, finalize analytics ONCE, stage synchronously into localStorage for
-  // next-boot flush, and fire onComplete with the identical completed:false snapshot.
+  // Synchronous partial-session staging + reporting on pagehide (WW-012 / WW-142 / WW-349):
+  // beforeunload only checkpoints (leaving the run live in case the leave prompt is
+  // cancelled); pagehide finalizes once — stops the clock, aborts the runtime so the
+  // active block's elapsed time & outputs are emitted, finalizes analytics, stages
+  // synchronously into localStorage for next-boot upsert, and fires onComplete.
   const finalizePartialUnload = useCallback(() => {
     execution.stop();
     if (!runtime) return;
@@ -1341,42 +1351,48 @@ export const RuntimeTimerPanel: React.FC<RuntimeTimerPanelProps> = ({
 
   useEffect(() => {
     let handled = false;
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        unloadStateRef.current.persistCheckpointNow();
-      }
-    };
-    const handleUnload = (event: Event) => {
-      if (handled || explicitEndRef.current) return;
+    const recordMarker = () => {
       const current = unloadStateRef.current;
-      if (!current.isLive) return;
-      // When a leave-guard prompt prevented beforeunload (WW-349), persist the
-      // live checkpoint without aborting/finalizing the run yet — pagehide will
-      // still finalize if the user confirms leaving the page.
-      if (event.type === 'beforeunload' && event.defaultPrevented) {
-        current.persistCheckpointNow();
-        return;
-      }
-      handled = true;
       const sessionId = current.sessionId || block.id;
-      const liveElapsedMs = current.getElapsedTime();
-      current.persistCheckpointNow();
       recordHaltedRun({
         sessionId,
         runtimeId: sessionId,
         noteId: current.noteId ?? undefined,
         workoutTitle: current.workoutTitle,
         timestamp: Date.now(),
-        elapsedMs: liveElapsedMs,
+        elapsedMs: current.getElapsedTime(),
       });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        unloadStateRef.current.persistCheckpointNow();
+      }
+    };
+    // beforeunload NEVER aborts/stages the partial: WallClockPage's leave guard
+    // calls preventDefault() and the user may cancel the browser prompt (WW-349).
+    // Keep only the live checkpoint + halted marker for GlobalHaltedRunBar.
+    const handleBeforeUnload = () => {
+      if (handled || explicitEndRef.current) return;
+      const current = unloadStateRef.current;
+      if (!current.isLive) return;
+      current.persistCheckpointNow();
+      recordMarker();
+    };
+    const handlePageHide = (event: PageTransitionEvent) => {
+      if (handled || explicitEndRef.current || event.persisted) return;
+      const current = unloadStateRef.current;
+      if (!current.isLive) return;
+      handled = true;
+      current.persistCheckpointNow();
+      recordMarker();
       current.finalizePartialUnload();
     };
-    window.addEventListener('beforeunload', handleUnload);
-    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handlePageHide);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
-      window.removeEventListener('beforeunload', handleUnload);
-      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [block.id]);

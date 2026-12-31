@@ -214,6 +214,41 @@ describe('WallClockPage — active-run navigation guard and non-stopping Cue she
     expect(beforeUnload.defaultPrevented).toBe(true)
   })
 
+  it('does NOT abort the run or stage a partial when beforeunload is prevented (leave prompt cancelled)', async () => {
+    const pendingKey = 'wodwiki:pending-halted-sessions:v1'
+    localStorage.removeItem(pendingKey)
+    stagePendingRun('run-beforeunload-cancel')
+
+    render(
+      <TestProviders initialEntries={['/run/run-beforeunload-cancel']}>
+        <Routes>
+          <Route path="/run/:runtimeId" element={<WallClockPage />} />
+        </Routes>
+      </TestProviders>,
+    )
+
+    await startLiveTimerFromReadyGate()
+
+    // Simulate a leave guard running first and preventing beforeunload.
+    const preventFirst = (event: Event) => event.preventDefault()
+    window.addEventListener('beforeunload', preventFirst, true)
+    try {
+      const beforeUnload = new window.Event('beforeunload', { cancelable: true })
+      act(() => {
+        window.dispatchEvent(beforeUnload)
+      })
+
+      expect(beforeUnload.defaultPrevented).toBe(true)
+      expect(useActiveRunStore.getState().execution.status).toBe('running')
+      expect(useActiveRunStore.getState().runtime).not.toBeNull()
+      expect(getLiveRunCheckpoint()?.sessionId).toBe('run-beforeunload-cancel')
+      expect(localStorage.getItem(pendingKey)).toBeNull()
+    } finally {
+      window.removeEventListener('beforeunload', preventFirst, true)
+      clearHaltedRun()
+    }
+  })
+
   it('opens the in-run Workout Notes / Cue sheet without pausing or leaving the active timer', async () => {
     stagePendingRun('run-cue-1')
 
