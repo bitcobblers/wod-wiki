@@ -841,8 +841,8 @@ export function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: b
           <>
             {publicNotebooks === 0 && (
               <p
-                id="local-feed-export-empty-note"
-                data-testid="local-feed-export-empty-note"
+                id={TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE}
+                data-testid={TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE}
                 className="w-full text-xs text-muted-foreground"
               >
                 {EMPTY_LOCAL_FEED_COPY}
@@ -853,7 +853,7 @@ export function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: b
               size="sm"
               disabled={busyAction !== null || !hasPublicNotebooks}
               title={localFeedExportTitle}
-              aria-describedby={publicNotebooks === 0 ? 'local-feed-export-empty-note' : undefined}
+              aria-describedby={publicNotebooks === 0 ? TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE : undefined}
               aria-busy={busyAction === 'pub-zip'}
               data-testid="data-export-feed-repo-zip"
               onClick={() =>
@@ -880,7 +880,7 @@ export function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: b
                 size="sm"
                 disabled={busyAction !== null || !hasPublicNotebooks}
                 title={localFeedExportTitle}
-                aria-describedby={publicNotebooks === 0 ? 'local-feed-export-empty-note' : undefined}
+                aria-describedby={publicNotebooks === 0 ? TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE : undefined}
                 data-testid="data-export-feed-repo-folder"
                 onClick={() =>
                   void runAction('pub-folder', async () => {
