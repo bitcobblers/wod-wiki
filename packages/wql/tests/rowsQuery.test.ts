@@ -33,12 +33,12 @@ const RB = makeResult('rB', 'n1', 'bc-1', day0 - 7 * DAY);
 const RC = makeResult('rC', 'n2', 'bc-2', day0 - 14 * DAY);
 const EVENT_ROWS = [...RA, ...RB, ...RC];
 
-function makeService(resultCalls: string[] = []) {
+function makeService(resultCalls: string[] = [], sourceRows: EventRecord[] = EVENT_ROWS) {
   const eventStore: EventStore = {
     getEventsByTimeRange: async () => { throw new Error('time range must never be read on the rows path'); },
-    getEventsByResult: async (id) => { resultCalls.push(`by-id:${id}`); return EVENT_ROWS.filter((r) => r.resultId === id); },
-    getEventsForNote: async (noteId) => { resultCalls.push(`by-note:${noteId}`); return EVENT_ROWS.filter((r) => r.noteId === noteId); },
-    getEventsByContent: async (bc) => { resultCalls.push(`by-content:${bc}`); return EVENT_ROWS.filter((r) => r.blockContentId === bc); },
+    getEventsByResult: async (id) => { resultCalls.push(`by-id:${id}`); return sourceRows.filter((r) => r.resultId === id); },
+    getEventsForNote: async (noteId) => { resultCalls.push(`by-note:${noteId}`); return sourceRows.filter((r) => r.noteId === noteId); },
+    getEventsByContent: async (bc) => { resultCalls.push(`by-content:${bc}`); return sourceRows.filter((r) => r.blockContentId === bc); },
     scanAll: async () => { throw new Error('scan must never be read on the rows path'); },
     appendEvents: async () => {},
     finalizeSummaries: async () => {},
@@ -95,6 +95,42 @@ describe('QueryService.runFind for :session (#1041/#1042)', () => {
     expect(res.runs).toBeDefined();
     expect(res.runs!.map((r) => r.resultId)).toEqual(['rA']);
     expect(res.runs![0]!.events.map((e) => e.outputType)).toEqual(['segment', 'segment', 'milestone']);
+  });
+
+  it('WW-370: partial run without completion anchors fallback timestamp at Start-click row, not Ready-gate mount', async () => {
+    const mountAt = day0;
+    const startClickAt = mountAt + 45_000; // athlete waited 45s on the Ready gate
+    const rows: EventRecord[] = [
+      {
+        ...log('segment', startClickAt),
+        id: 'gate-pop',
+        resultId: 'rGate',
+        noteId: 'n1',
+        sourceBlockKey: 'waiting-to-start:1',
+        completionReason: 'user-advance',
+        timeSpan: { started: startClickAt, ended: startClickAt },
+        timestamp: startClickAt,
+      },
+      {
+        ...log('segment', startClickAt + 2_000),
+        id: 'effort-1',
+        resultId: 'rGate',
+        noteId: 'n1',
+        effortSlug: 'burpees',
+        sourceBlockKey: 'seg-1',
+        timeSpan: { started: startClickAt + 2_000, ended: startClickAt + 6_000 },
+        timestamp: startClickAt + 2_000,
+      },
+    ];
+
+    const res = await makeService([], rows).runFind(findQuery(':session{result:rGate}'));
+    expect(res.runs).toHaveLength(1);
+    const run = res.runs![0]!;
+    // No completion row → sessionCompletedAt falls back to rows[0].timestamp (the Start click),
+    // never the pre-Start mount timestamp (mountAt).
+    expect(run.timestamp).toBe(startClickAt);
+    const firstEffort = run.events.find((e) => e.id === 'effort-1')!;
+    expect(firstEffort.timeSpan!.started - run.timestamp).toBe(2_000);
   });
 
   it('block scope unions all versions, newest first', async () => {

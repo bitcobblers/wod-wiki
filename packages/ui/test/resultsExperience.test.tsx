@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { parseQueryBlock, type QueryResult, type RowsRun } from '@bitcobblers/wod-wiki-wql';
 import {
+  buildSpreadsheetRows,
   OutputStatementsTable,
   PRBadge,
   QueryBlockView,
@@ -1068,6 +1069,150 @@ describe('Results Experience Phase 2 UI components', () => {
     );
     expect(outputContainer.textContent).toContain('Pull-ups');
     expect(outputContainer.textContent).not.toContain('and Pull-ups');
+  });
+
+  it('WW-370: Raw Events Time prefers pause-excluded Elapsed over wall-clock span and anchors offsets at Start click', () => {
+    const t0 = 1_735_689_600_000; // runtime creation
+    const startAt = t0 + 15_000; // athlete pressed Start after a 15s Ready-gate wait
+    const run = makeSampleRun({
+      resultId: 'res-ww370',
+      timestamp: t0,
+      durationMs: 41_000,
+      events: [
+        {
+          id: 'ev-gate-pop',
+          resultId: 'res-ww370',
+          noteId: 'note-1',
+          timestamp: startAt,
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'waiting-to-start:1',
+          completionReason: 'user-advance',
+          stackLevel: 1,
+          timeSpan: { started: startAt, ended: startAt },
+          metrics: [{ type: 'elapsed', value: 0, unit: 'ms', origin: 'runtime' }],
+        },
+        {
+          id: 'ev-burpees',
+          resultId: 'res-ww370',
+          noteId: 'note-1',
+          timestamp: startAt,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'burpees',
+          sourceBlockKey: 'seg-burpees',
+          stackLevel: 2,
+          timeSpan: { started: startAt, ended: startAt + 11_000 },
+          metrics: [
+            { type: 'effort', value: 'burpees', image: 'Burpees', origin: 'parser' },
+            { type: 'rep', value: 5, origin: 'parser' },
+            { type: 'elapsed', value: 3_000, unit: 'ms', origin: 'runtime' },
+          ],
+        },
+        {
+          id: 'ev-squats',
+          resultId: 'res-ww370',
+          noteId: 'note-1',
+          timestamp: startAt + 11_000,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'squats',
+          sourceBlockKey: 'seg-squats',
+          stackLevel: 2,
+          timeSpan: { started: startAt + 11_000, ended: startAt + 16_000 },
+          metrics: [
+            { type: 'effort', value: 'squats', image: 'Squats', origin: 'parser' },
+            { type: 'elapsed', value: 5_000, unit: 'ms', origin: 'runtime' },
+          ],
+        },
+        {
+          id: 'ev-session-root',
+          resultId: 'res-ww370',
+          noteId: 'note-1',
+          timestamp: startAt,
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'session-root:0',
+          stackLevel: 0,
+          timeSpan: { started: startAt, ended: startAt + 52_000 },
+          metrics: [{ type: 'elapsed', value: 41_000, unit: 'ms', origin: 'runtime' }],
+        },
+      ],
+    });
+
+    const { container } = render(<ResultsSpreadsheetGrid run={run} activeTab="raw" readOnly />);
+    const headers = Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent ?? '');
+    const timeColIdx = headers.findIndex((h) => h.includes('Time'));
+    const offsetColIdx = headers.findIndex((h) => h.includes('Offset'));
+    expect(timeColIdx).toBeGreaterThanOrEqual(0);
+    expect(offsetColIdx).toBeGreaterThanOrEqual(0);
+
+    const bodyRows = Array.from(container.querySelectorAll('tbody tr'));
+    expect(bodyRows).toHaveLength(4);
+    const rowByText = (needle: string) => {
+      const row = bodyRows.find((r) => (r.textContent ?? '').includes(needle));
+      expect(row, `expected row containing ${needle}`).toBeDefined();
+      const cells = Array.from(row!.querySelectorAll('td')).map((td) => td.textContent ?? '');
+      return { time: cells[timeColIdx], offset: cells[offsetColIdx] };
+    };
+
+    // Session row matches header Duration (41s pause-excluded), not 52s wall clock.
+    expect(rowByText('Session')).toEqual({ time: '00:41', offset: '+00:00' });
+    // Movement Time uses Elapsed (3s active + 8s pause) and offsets anchor at Start click (no 15s gate-wait shift).
+    expect(rowByText('Burpees')).toEqual({ time: '00:03', offset: '+00:00' });
+    expect(rowByText('Squats')).toEqual({ time: '00:05', offset: '+00:11' });
+  });
+
+  it('WW-371: buildSpreadsheetRows anchors first split offset at 0 when run.timestamp precedes the first split', () => {
+    const t0 = 1_735_689_600_000; // run.timestamp precedes first split by 9s
+    const run = makeSampleRun({
+      resultId: 'res-ww371',
+      timestamp: t0,
+      durationMs: 4_000,
+      summary: undefined,
+      events: [
+        {
+          id: 'ww371-split-1',
+          resultId: 'res-ww371',
+          noteId: 'note-1',
+          timestamp: t0 + 9_000,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'burpees',
+          sourceBlockKey: 'ww371-seg-1',
+          stackLevel: 1,
+          timeSpan: { started: t0 + 9_000, ended: t0 + 11_000 },
+          metrics: [
+            { type: 'effort', value: 'burpees', image: 'Burpees', origin: 'parser' },
+            { type: 'elapsed', value: 2_000, unit: 'ms', origin: 'runtime' },
+          ],
+        },
+        {
+          id: 'ww371-split-2',
+          resultId: 'res-ww371',
+          noteId: 'note-1',
+          timestamp: t0 + 11_000,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'squats',
+          sourceBlockKey: 'ww371-seg-2',
+          stackLevel: 1,
+          timeSpan: { started: t0 + 11_000, ended: t0 + 13_000 },
+          metrics: [
+            { type: 'effort', value: 'squats', image: 'Squats', origin: 'parser' },
+            { type: 'elapsed', value: 2_000, unit: 'ms', origin: 'runtime' },
+          ],
+        },
+      ],
+    });
+
+    const rows = buildSpreadsheetRows(run);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.offsetSec)).toEqual([0, 2]);
+    for (const row of rows) {
+      expect(row.offsetSec).toBeGreaterThanOrEqual(0);
+      expect(row.offsetSec).toBeLessThanOrEqual(run.durationMs! / 1000);
+    }
   });
 });
 

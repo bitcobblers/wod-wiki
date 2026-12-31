@@ -826,6 +826,73 @@ describe('editor occurrence lineage', () => {
     }
   });
 
+  it('WW-397: warns on an unterminated dialect fence and quick-fix appends a closing fence', () => {
+    for (const doc of [
+      '# Part B\n\n```time\n10 Burpees\n5 Pull-ups',
+      '```WOD\n10 Burpees\n', // trailing newline
+      '```wod\n10 Burpees\n``` done', // text typed on the closing-fence line
+    ]) {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const view = new EditorView({
+        state: EditorState.create({ doc, extensions: [sectionField] }),
+        parent: host,
+      });
+      try {
+        expect(view.state.field(sectionField).sections.some((s) => s.type === 'code')).toBe(true);
+
+        const diagnostics = workoutLintSource(view);
+        const warning = diagnostics.find(
+          (d) => d.severity === 'warning' && d.message === 'Workout fence is not closed — add a closing ``` line',
+        );
+        expect(warning, `expected unclosed warning for ${JSON.stringify(doc)}`).toBeDefined();
+        expect(warning?.from).toBe(doc.indexOf('```'));
+        expect(warning?.to).toBe(doc.length);
+
+        const action = warning?.actions?.find((a) => a.name === 'Close workout fence');
+        expect(action).toBeDefined();
+        action!.apply(view, warning!.from, warning!.to!);
+
+        const updated = view.state.doc.toString();
+        expect(updated.endsWith('\n```') || updated.endsWith('\n```\n')).toBe(true);
+        expect(view.state.field(sectionField).sections.some((s) => s.type === 'time')).toBe(true);
+        expect(
+          workoutLintSource(view).some((d) => d.message === 'Workout fence is not closed — add a closing ``` line'),
+        ).toBe(false);
+      } finally {
+        view.destroy();
+        host.remove();
+      }
+    }
+  });
+
+  it('WW-397: does not flag closed fences, plain code fences, or demoted WW-137 fences as unclosed', () => {
+    for (const doc of [
+      '```time\n10 Burpees\n```\n',
+      '```js\nconsole.log(1)\n', // non-dialect code fence left open is out of scope
+      '```wod 3 rounds\n12 Wall Balls\n```\n', // WW-137 demoted fence has its own diagnostic
+    ]) {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const view = new EditorView({
+        state: EditorState.create({ doc, extensions: [sectionField] }),
+        parent: host,
+      });
+      try {
+        const diagnostics = workoutLintSource(view);
+        expect(
+          diagnostics.some((d) => d.message === 'Workout fence is not closed — add a closing ``` line'),
+        ).toBe(false);
+        if (doc.startsWith('```wod 3 rounds')) {
+          expect(diagnostics.some((d) => d.message.includes('Timer block not recognised'))).toBe(true);
+        }
+      } finally {
+        view.destroy();
+        host.remove();
+      }
+    }
+  });
+
   it('WW-245: clicking + Line below dismisses active completion and exits the workout block cleanly', async () => {
     const { completionStatus, startCompletion } = await import('@codemirror/autocomplete');
     const doc = '```time\n10 Bu\n```';

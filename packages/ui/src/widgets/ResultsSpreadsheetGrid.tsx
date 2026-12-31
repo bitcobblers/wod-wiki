@@ -267,10 +267,18 @@ export function buildSpreadsheetRows(
       return a.originalIdx - b.originalIdx;
     })
     .map((entry) => entry.event);
-  const sessionStart = segmentEvents.reduce<number>(
-    (min, e) => (e.timeSpan?.started !== undefined ? Math.min(min, e.timeSpan.started) : min),
-    run.timestamp,
+  // Anchor offsets at the first split span start (WW-371); run.timestamp can be the
+  // pre-Start mount time or session completion and must not seed the origin.
+  const firstSplitStart = segmentEvents.reduce<number | undefined>(
+    (min, e) =>
+      e.timeSpan?.started !== undefined
+        ? min === undefined
+          ? e.timeSpan.started
+          : Math.min(min, e.timeSpan.started)
+        : min,
+    undefined,
   );
+  const sessionStart = firstSplitStart ?? run.timestamp;
 
   return segmentEvents.map((ev, index) => {
     const rawMetrics = (ev.metrics ?? []) as unknown as readonly IMetric[];

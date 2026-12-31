@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ExecutionContextTestHarness } from '@wod-wiki/lang-harness/harness';
 import { BehaviorTestHarness } from '@wod-wiki/lang-harness/harness/BehaviorTestHarness';
 import { WaitingToStartBlock } from '../../../lang/src/runtime/blocks/WaitingToStartBlock';
+import type { IBehaviorContext } from '../../../lang/src/runtime/contracts/IBehaviorContext';
 import {
     ReportOutputBehavior,
     ExitBehavior,
@@ -103,6 +104,29 @@ describe('WaitingToStartBlock', () => {
             harness.mount();
 
             expect(() => harness.unmount()).not.toThrow();
+        });
+
+        it('should NOT emit a segment on mount, and still write result memory on unmount (WW-370)', () => {
+            const block = new WaitingToStartBlock(harness.runtime);
+            const behavior = block.getBehavior(ReportOutputBehavior)!;
+            const emittedSegments: unknown[] = [];
+            const resultMemory: unknown[][] = [];
+            const ctx = {
+                block,
+                clock: { currentDate: new Date('2024-01-01T12:00:10Z') },
+                emitOutput: (type: string, metrics: unknown[]) => {
+                    if (type === 'segment') emittedSegments.push(metrics);
+                },
+                getMemoryByTag: (tag: string) => block.getMemoryByTag(tag),
+                pushMemory: (_tag: string, metrics: unknown[]) => { resultMemory.push(metrics); },
+                updateMemory: () => {},
+            } as unknown as IBehaviorContext;
+
+            behavior.onMount(ctx);
+            expect(emittedSegments).toHaveLength(0);
+
+            behavior.onUnmount(ctx);
+            expect(resultMemory.length).toBeGreaterThan(0);
         });
     });
 
