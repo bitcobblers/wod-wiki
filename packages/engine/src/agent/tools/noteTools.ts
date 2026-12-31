@@ -10,7 +10,7 @@ import {
 } from '@bitcobblers/wod-wiki-core';
 import { isEntityCatalogNote, notebookOfItem, notebookOriginOfItem, notebooksOfItem } from '@bitcobblers/wod-wiki-wql';
 import { composeNoteMarkdown } from '../../exchange';
-import { getNotePublicationSummary } from '../../feed/ingestor';
+import { getNotePublicationSummary, hydrateIndexedNoteBody } from '../../feed/ingestor';
 import { getNoteNotebooks, promoteNoteToNotebooks } from '../../notebook/membership';
 import { listNoteRevisions, listScheduleItemsForNote } from '../../notebook/schedule';
 import { buildNoteProvenance, resolveUpstreamProvenance } from '../../notebook/sessionIntake';
@@ -417,28 +417,32 @@ export const wodNoteCloneTool = defineAgentTool({
     if (!source) {
       throw new Error(`Source Note not found: ${args.sourceNoteId}`);
     }
+    // Body-lazy Feed Notes (index-only subscriptions, `retention: 'indexed'`)
+    // hydrate their body from the upstream feed before cloning so the user
+    // copy never lands empty.
+    const { note: clonableSource } = await hydrateIndexedNoteBody(ctx.storage, source);
     const targetNb = toNotebookId(args.targetNotebookId ?? 'notebook/journal');
     if (isSystemReadOnlyNotebook(targetNb)) {
       throw new Error(`Target Notebook '${targetNb}' is read-only.`);
     }
     const now = Date.now();
     const newId = mintAgentUuid();
-    const sourceNb = notebooksOfItem(source)[0];
-    const provenance = buildNoteProvenance(source, sourceNb, now);
+    const sourceNb = notebooksOfItem(clonableSource)[0];
+    const provenance = buildNoteProvenance(clonableSource, sourceNb, now);
 
     const saved = await upsertNoteInStorage(ctx.storage, {
       noteId: newId,
-      title: args.title ?? source.title,
-      rawContent: source.rawContent,
+      title: args.title ?? clonableSource.title,
+      rawContent: clonableSource.rawContent,
       notebookId: targetNb,
       journalDate: args.journalDate,
-      tags: (source.tags ?? []).map((label) => ({ label })),
+      tags: (clonableSource.tags ?? []).map((label) => ({ label })),
       now,
     });
 
     const withProvenance: Note = {
       ...saved.note,
-      sourceId: source.id,
+      sourceId: clonableSource.id,
       provenance,
     };
     await ctx.storage.readwrite('notes').put(withProvenance);
