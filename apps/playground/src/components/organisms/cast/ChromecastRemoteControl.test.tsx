@@ -75,4 +75,32 @@ describe('ChromecastRemoteControl', () => {
     document.removeEventListener('keydown', listener);
     expect(keys).toEqual(['ArrowDown', 'Enter', 'Escape', 'MediaPlayPause']);
   });
+
+  it.each(['full', 'compact'] as const)('WW-384: action buttons carry min-h-11 touch target sizing in %s variant', (variant) => {
+    render(
+      <ChromecastRemoteControl
+        variant={variant}
+        isPlaying={false}
+        onHome={vi.fn()}
+        onPlayPause={vi.fn()}
+        onStop={vi.fn()}
+      />,
+    );
+
+    for (const name of ['Remote Back', 'Remote Home', 'Remote Play', 'Remote Stop']) {
+      const btn = screen.getByRole('button', { name });
+      expect(btn.className.split(/\s+/)).toContain('min-h-11');
+      expect(btn.className.split(/\s+/)).not.toContain('h-10');
+      expect(btn.className.split(/\s+/)).not.toContain('h-9');
+    }
+  });
+
+  it('WW-384: compact D-pad Up/Down buttons use min-h-11 instead of h-9', () => {
+    render(<ChromecastRemoteControl variant="compact" />);
+    for (const name of ['Remote Up', 'Remote Down']) {
+      const btn = screen.getByRole('button', { name });
+      expect(btn.className.split(/\s+/)).toContain('min-h-11');
+      expect(btn.className.split(/\s+/)).not.toContain('h-9');
+    }
+  });
 });

@@ -198,7 +198,7 @@ export const ChromecastRemoteControl: React.FC<ChromecastRemoteControlProps> = (
   const actionBtnClass = (key: ActiveKeyId, destructive = false) =>
     cn(
       'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border font-medium transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      isCompact ? 'h-9 px-2.5 text-[11px]' : 'h-10 px-3 text-xs',
+      isCompact ? 'min-h-11 px-2.5 text-[11px]' : 'min-h-11 px-3 text-xs',
       activeKey === key
         ? destructive
           ? 'border-destructive bg-destructive text-destructive-foreground'
@@ -251,7 +251,7 @@ export const ChromecastRemoteControl: React.FC<ChromecastRemoteControlProps> = (
           className={cn(
             dpadBtnClass('ArrowUp'),
             'absolute left-1/2 -translate-x-1/2',
-            isCompact ? 'top-1.5 h-9 w-11' : 'top-2 h-11 w-14',
+            isCompact ? 'top-1.5 min-h-11 w-11' : 'top-2 h-11 w-14',
           )}
         >
           <ChevronUp className={isCompact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
@@ -305,7 +305,7 @@ export const ChromecastRemoteControl: React.FC<ChromecastRemoteControlProps> = (
           className={cn(
             dpadBtnClass('ArrowDown'),
             'absolute left-1/2 -translate-x-1/2',
-            isCompact ? 'bottom-1.5 h-9 w-11' : 'bottom-2 h-11 w-14',
+            isCompact ? 'bottom-1.5 min-h-11 w-11' : 'bottom-2 h-11 w-14',
           )}
         >
           <ChevronDown className={isCompact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
