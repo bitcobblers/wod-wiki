@@ -252,6 +252,7 @@ export const TEST_IDS = {
   PROMOTION_NOTEBOOK_REMOVE_PREFIX: 'promotion-notebook-remove-',
   PUBLICATION_NOTEBOOK_PUBLIC_TOGGLE: 'publication-notebook-public-toggle',
   PUBLICATION_EXPORT_REPO_ZIP_BTN: 'publication-export-repo-zip-btn',
+  LOCAL_FEED_EXPORT_EMPTY_NOTE: 'local-feed-export-empty-note',
   PROPERTY_OVERRIDE_SHEET: 'property-override-sheet',
   PROPERTY_OVERRIDE_EDITOR: 'property-override-editor',
   PROPERTY_OVERRIDE_SAVE_BTN: 'property-override-save-btn',

@@ -47,6 +47,8 @@ export interface PendingRuntime {
   resumeStepActualReps?: Record<string, number>;
   /** Checkpoint partial session ID superseded once this resumed run saves (WW-199). */
   supersedesSessionId?: string;
+  /** Existing session/result ID to continue under instead of minting a new result ID (WW-348/WW-349). */
+  resumeSessionId?: string;
 }
 
 export interface ParkedRun {

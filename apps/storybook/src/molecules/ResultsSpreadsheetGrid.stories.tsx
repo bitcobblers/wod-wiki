@@ -336,3 +336,75 @@ export const MobileCardsCheck: StoryObj = {
     await expect(canvas.getByTestId('mobile-split-cards')).toBeInTheDocument();
   },
 };
+
+export const PausedRawEventsCheck: StoryObj = {
+  tags: ['!dev'],
+  parameters: { controls: { disable: true } },
+  render: () => {
+    const startAt = T0 + 12_000; // Ready-gate mount at T0, Start click 12s later
+    const pausedRun: RowsRun = {
+      resultId: 'res-ww370-paused',
+      noteId: 'note-fran',
+      timestamp: T0,
+      durationMs: 41_000,
+      events: [
+        {
+          id: 'ww370-gate-pop',
+          resultId: 'res-ww370-paused',
+          noteId: 'note-fran',
+          timestamp: startAt,
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'waiting-to-start:1',
+          completionReason: 'user-advance',
+          stackLevel: 1,
+          timeSpan: { started: startAt, ended: startAt },
+          metrics: [{ type: 'elapsed', value: 0, unit: 'ms', origin: 'runtime' }],
+        },
+        {
+          id: 'ww370-burpees',
+          resultId: 'res-ww370-paused',
+          noteId: 'note-fran',
+          timestamp: startAt,
+          grain: 'event',
+          outputType: 'segment',
+          effortSlug: 'burpees',
+          sourceBlockKey: 'ww370-seg-burpees',
+          stackLevel: 2,
+          timeSpan: { started: startAt, ended: startAt + 11_000 },
+          metrics: [
+            { type: 'effort', value: 'burpees', image: 'Burpees', origin: 'parser' },
+            { type: 'rep', value: 5, origin: 'parser' },
+            { type: 'elapsed', value: 3_000, unit: 'ms', origin: 'runtime' },
+          ],
+        },
+        {
+          id: 'ww370-root',
+          resultId: 'res-ww370-paused',
+          noteId: 'note-fran',
+          timestamp: startAt,
+          grain: 'event',
+          outputType: 'segment',
+          sourceBlockKey: 'session-root:0',
+          stackLevel: 0,
+          timeSpan: { started: startAt, ended: startAt + 52_000 },
+          metrics: [{ type: 'elapsed', value: 41_000, unit: 'ms', origin: 'runtime' }],
+        },
+      ],
+    };
+    return <ResultsSpreadsheetGrid run={pausedRun} readOnly />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByTestId('results-tab-raw'));
+    const panel = canvas.getByTestId('results-tab-panel-raw');
+    await expect(panel).toBeVisible();
+    const rows = within(panel).getAllByRole('row').slice(1);
+    const sessionRow = rows.find((r) => r.textContent?.includes('Session'));
+    const burpeesRow = rows.find((r) => r.textContent?.includes('Burpees'));
+    expect(sessionRow?.textContent).toContain('00:41');
+    expect(sessionRow?.textContent).not.toContain('00:52');
+    expect(burpeesRow?.textContent).toContain('00:03');
+    expect(burpeesRow?.textContent).toContain('+00:00');
+  },
+};

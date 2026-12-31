@@ -186,6 +186,25 @@ for (const { route, primaryTestId, primaryLabel } of MOBILE_SURFACE_GATES) {
   });
 }
 
+test('WW-384: /proto/cast-library Chromecast remote action keys meet 44x44px touch targets at 375x812', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.goto('/proto/cast-library', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('region', { name: 'Chromecast remote controller' })).toBeVisible();
+
+  await expectTouchable(page.getByRole('button', { name: 'Remote Back' }), '/proto/cast-library Remote Back');
+  await expectTouchable(
+    page.getByRole('button', { name: /^Remote (Play|Pause)$/ }),
+    '/proto/cast-library Remote Play/Pause',
+  );
+  await expectTouchable(page.getByRole('button', { name: 'Remote Stop' }), '/proto/cast-library Remote Stop');
+
+  expect(pageErrors).toEqual([]);
+});
+
 test('Dashboard view (/dashboard/recovery-readiness) passes un-excluded WCAG 2.1 A/AA at 375x812', async ({
   page,
 }) => {

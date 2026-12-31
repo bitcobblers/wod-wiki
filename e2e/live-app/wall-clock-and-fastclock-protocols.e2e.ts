@@ -257,7 +257,7 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     app.assertCleanConsole();
   });
 
-  test('[RUN-01.04] recognizes wod + time fences, holds Ready-to-Start clock at 00:00, formats MET Minutes, and persists partial session across mid-run reload', async ({
+  test('[RUN-01.04] recognizes wod + time fences, holds Ready-to-Start clock at 00:00, formats MET Minutes, and keeps one live session across mid-run reload', async ({
     app,
   }) => {
     const { page } = app;
@@ -320,19 +320,39 @@ test.describe('RUN-01 — Wall Clock & FastClock Execution Protocols', () => {
     expect(panelText).not.toContain('Calc.met Minutes');
     expect(panelText.toUpperCase()).not.toContain('CALC.MET MINUTES');
 
-    // WW-012 + WW-020: full browser reload mid-run preserves note, shows halted-run-notice, and saves partial session
+    // WW-348 + WW-349 (QA waves 1/2): a full browser reload mid-run on /run/:runtimeId restores the live
+    // paused timer in place under the SAME session id — no second partial row and no stale
+    // "saved as partial results on reload" notice — acknowledged by a non-blocking toast.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(/Restored from reload/i).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('main').first()).toHaveAttribute('data-agent-status', 'ready', {
       timeout: 15_000,
     });
 
-    const notice = page.getByTestId('halted-run-notice');
-    await expect(notice).toBeVisible({ timeout: 10_000 });
-    const resultsHref = await notice.getByRole('link', { name: /partial results/i }).getAttribute('href');
-    expect(resultsHref).toMatch(/^\/results\/.+/);
+    // In-place restore: the clock panel is back, and the halted-run notice is not rendered on the run route.
+    await expect(page.locator('[data-clock-panel]')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId(TEST_IDS.HALTED_RUN_NOTICE)).toHaveCount(0);
 
-    await app.goto(resultsHref!);
+    // Exactly one session row for this note, live (not partial) while the timer is restored.
+    const restored = await getSessions(page, noteId);
+    expect(restored).toHaveLength(1);
+    expect(restored[0].status).toBe('in-progress');
+    expect(restored[0].completed).toBe(false);
+
+    // Stopping after the reload finalizes that same row — still exactly one.
+    await page.getByTestId(TEST_IDS.TIMER_STOP_SESSION).first().click();
+    const acceptStop = page.getByTestId(TEST_IDS.CLOCK_STOP_CONFIRM_ACCEPT);
+    await expect(acceptStop).toBeVisible({ timeout: 5_000 });
+    await acceptStop.click();
+    await expect(page.getByRole('dialog', { name: 'Workout Complete' })).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE).first().click();
+
+    await expect.poll(async () => (await getSessions(page, noteId)).length, { timeout: 10_000 }).toBe(1);
+    const [finalized] = await getSessions(page, noteId);
+    expect(finalized.completed).toBe(false);
+
+    await app.goto(`/results/${finalized.id}`);
     await expect(page.getByText('Session not found.')).toHaveCount(0);
     app.assertCleanConsole();
   });

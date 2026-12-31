@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AlertCircle, BookOpen, CalendarIcon, CheckCircle2, ChevronDown, ChevronRight, Play, Save, SlidersHorizontal } from 'lucide-react';
 import { queryService } from '@/services/queryService';
 import { TEST_IDS } from '@/lib/testIds';
-import { parseQuery, serialize, isAggregateQuery, isFindQuery, type QueryResult, type TagFilter } from '@bitcobblers/wod-wiki-engine';
+import { parseQuery, serialize, isAggregateQuery, isFindQuery, isPipelineQuery, type QueryResult, type TagFilter } from '@bitcobblers/wod-wiki-engine';
 import { StickyPageHeader, StickyGroupHeader, useStickyBoundaryOffset } from '@/panels/page-shells';
 import { searchEntries } from '../../lib/entrySearch';
 import { groupEntriesByDimension, parseGroupingDimensions } from '../../lib/entryGrouping';
@@ -540,6 +540,27 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
     if (!submitted) return null;
     const p = parseQuery(submitted);
     if (isFindQuery(p) || p.error) return null;
+    if (isPipelineQuery(p)) {
+      // WW-402: a piped query (`:note{…} | :sum{…} by {week} last 8w`) keeps its
+      // filters on the source stage, not on the top-level parse — reading
+      // `p.filters` here crashed the Explorer on Run and on deep link (the app
+      // has no root error boundary, so the whole tree unmounted). The records
+      // behind the calculation are the pipeline's source find, windowed by the
+      // source's own window or else the first transform's.
+      if (p.source.kind !== 'query') return null;
+      const src = p.source.query;
+      if (!isFindQuery(src) || src.error) return null;
+      const compatible = (src.filters ?? []).filter(f => NOTE_FILTER_KEYS.has(f.key) && !f.negate);
+      const transformWindow = p.transforms.find(t => t.window)?.window;
+      const queryWindow = src.window ?? transformWindow;
+      const derivedWindow =
+        queryWindow ??
+        (activeWeeks === 'all' ? undefined : { kind: 'relative' as const, size: activeWeeks, unit: 'w' as const });
+      return serialize({
+        family: 'find', raw: '', target: src.target, filters: compatible,
+        ...(derivedWindow ? { window: derivedWindow } : {}),
+      });
+    }
     if (p.join) {
       const jf = p.join;
       return serialize({
@@ -547,7 +568,7 @@ export function AnalyticsExplorerPage({ actions }: AnalyticsExplorerPageProps) {
         window: jf.last ? { kind: 'relative', size: jf.last.size, unit: jf.last.unit } : undefined,
       });
     }
-    const compatible = p.filters.filter(f => NOTE_FILTER_KEYS.has(f.key) && !f.negate);
+    const compatible = (p.filters ?? []).filter(f => NOTE_FILTER_KEYS.has(f.key) && !f.negate);
     const queryWindow = 'window' in p ? p.window : undefined;
     const derivedWindow =
       queryWindow ??

@@ -52,6 +52,30 @@ import { editorTheme, editorFocusTracker, navigationFacet, affiliateTagFacet } f
 
 /** Marks programmatic dispatches from NoteEditor's controlled `value` prop sync effect. */
 const externalValueSyncAnnotation = Annotation.define<boolean>();
+
+/**
+ * WW-388 (defensive): CodeMirror throws "EditorView.update not allowed while
+ * an update is in progress" if a dispatch re-enters during an in-flight view
+ * update. `updateState` is @internal at runtime (0 = Idle, 1 = Measuring,
+ * 2 = Updating). When idle, dispatch synchronously; when non-idle or absent,
+ * defer to the next animation frame (microtask fallback without rAF).
+ */
+function safeDispatch(view: EditorView, ...specs: Parameters<EditorView['dispatch']>): void {
+  const internal = view as unknown as { updateState?: number; destroyed?: boolean };
+  const run = () => {
+    if (!internal.destroyed) view.dispatch(...specs);
+  };
+  const updateState = internal.updateState;
+  if (updateState === 0) {
+    run();
+    return;
+  }
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(run);
+  } else {
+    queueMicrotask(run);
+  }
+}
 import { ASSOCIATE_TAG } from '@/lib/affiliateLink';
 import { smartIncrement } from '@bitcobblers/wod-wiki-ui/extensions';
 
@@ -1704,7 +1728,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (isMobileViewportRef.current) {
             revealMobileEditRow(view, { forceCenter: true });
           } else {
-            view.dispatch({
+            safeDispatch(view, {
               effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest", yMargin: 24 }),
             });
           }
@@ -1813,7 +1837,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Sync theme
   useEffect(() => {
     if (viewRef.current) {
-      viewRef.current.dispatch({
+      safeDispatch(viewRef.current, {
         effects: themeCompartment.reconfigure(editorTheme(isDark)),
       });
     }
@@ -1848,7 +1872,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
     const modeExtensions: Extension = mode === "track" ? [] : [];
-    viewRef.current.dispatch({
+    safeDispatch(viewRef.current, {
       effects: [
         StateEffect.reconfigure.of([
           ...baseExtensions,
@@ -1880,7 +1904,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // the whole editor or clobbers selection!
   useEffect(() => {
     if (viewRef.current) {
-      viewRef.current.dispatch({
+      safeDispatch(viewRef.current, {
         effects: inputModeCompartment.reconfigure([
           EditorView.contentAttributes.of({
             inputmode: isMobileViewport && !isMobileTypingMode ? "none" : "text",

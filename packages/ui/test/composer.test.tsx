@@ -61,13 +61,44 @@ describe('current visible draft actions', () => {
     expect(screen.getByRole('alert').textContent).toContain('Cannot parse');
   });
 
-  it('opening a picker emits no rewrite and starts without an active option', () => {
+  it('opening a picker emits no rewrite and seeds aria-activedescendant on the selected option', () => {
     const change = vi.fn();
     const query = ':segment{effort:snatch}  by {effort} in lb | limit 5';
     render(<WqlComposer initialQuery={query} onQueryChange={change} />);
     fireEvent.click(screen.getByTestId('token-slot-time'));
     expect(change).not.toHaveBeenCalled();
-    expect(screen.getByTestId('wql-picker-search').getAttribute('aria-activedescendant')).toBeNull();
+    const activeId = screen.getByTestId('wql-picker-search').getAttribute('aria-activedescendant');
+    expect(activeId).toBeTruthy();
+    const activeOption = document.getElementById(activeId!);
+    expect(activeOption?.getAttribute('role')).toBe('option');
+    expect(activeOption?.getAttribute('aria-selected')).toBe('true');
+    expect(activeOption?.textContent).toContain('All time');
+  });
+
+  it('WW-374: seeds highlight on selected window row and moves ArrowUp to a visibly active row', () => {
+    render(<WqlComposer initialQuery=":segment{} last 8w" />);
+    fireEvent.click(screen.getByTestId('token-slot-time'));
+
+    const input = screen.getByTestId('wql-picker-search');
+    const initialActiveId = input.getAttribute('aria-activedescendant');
+    expect(initialActiveId).toBeTruthy();
+    const initialRow = document.getElementById(initialActiveId!) as HTMLElement;
+    expect(initialRow.getAttribute('role')).toBe('option');
+    expect(initialRow.getAttribute('aria-selected')).toBe('true');
+    expect(initialRow.getAttribute('data-active')).toBe('true');
+    expect(initialRow.textContent).toContain('last 8w');
+    // Selected AND active row carries a distinct ring + Enter affordance.
+    expect(initialRow.className).toContain('ring-2');
+    expect(initialRow.textContent).toContain('↵');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    const nextActiveId = input.getAttribute('aria-activedescendant');
+    expect(nextActiveId).toBeTruthy();
+    expect(nextActiveId).not.toBe(initialActiveId);
+    const nextRow = document.getElementById(nextActiveId!) as HTMLElement;
+    expect(nextRow.getAttribute('data-active')).toBe('true');
+    expect(nextRow.className).toContain('ring-2');
+    expect(nextRow.textContent).toContain('↵');
   });
   it('opens an externally targeted segment without rewriting the query', () => {
     const change = vi.fn();

@@ -12,6 +12,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { parseQuery } from '@bitcobblers/wod-wiki-engine'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import {
   useExplorerQueryState,
@@ -241,6 +242,21 @@ describe('useExplorerQueryState', () => {
     expect(draft()).toBe('sum:tis{}')
     expect(submitted()).toBe('sum:tis{}')
     expect(qParam()).toBe('sum:tis{}')
+  })
+
+  it('WW-396: keeps an unparseable draft when the router echoes the last valid write with no delay', async () => {
+    renderAt(['/dashboards'])
+    const typed = 'sum:totalVolume{} by {w'
+    expect(parseQuery(typed).error).toBeTruthy()
+
+    act(() => {
+      captured.setDraft('sum:sessionLoad{}')
+      captured.setDraft(typed)
+    })
+
+    await waitFor(() => expect(qParam()).toBe('sum:sessionLoad{}'))
+    await act(async () => {})
+    expect(draft()).toBe(typed)
   })
 
   it('re-seeds a bare landing when the landing default changes', async () => {

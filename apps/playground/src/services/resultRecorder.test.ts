@@ -87,6 +87,77 @@ describe('result recorder', () => {
     });
   });
 
+  it('WW-348/349: flushPendingUnloadResults upserts over an existing partial row by id without creating a duplicate', async () => {
+    const service = new StorageService(new InMemoryStorage());
+    const persistence = new IndexedDBNotePersistence(service);
+    const note = await persistence.createNote({
+      id: 'note-ww349-upsert',
+      title: 'Upsert AMRAP',
+      rawContent: '```time\n20:00 AMRAP\n  5 Pullups\n```',
+      targetDate: 1_000,
+    });
+    const blockId = Object.keys(note.blocks!)[0]!;
+    const sessionId = 'sess-ww349-upsert';
+
+    // Row X already persisted as partial by a prior unload flush.
+    await service.saveSession({
+      id: sessionId,
+      noteId: note.id,
+      blockId,
+      blockVersion: 1,
+      startTime: 5_000,
+      endTime: 19_000,
+      duration: 14_000,
+      completed: false,
+      status: 'partial',
+      origin: 'journal',
+      createdAt: 5_000,
+    });
+
+    // Re-open the same session id via deferred startSession -> flips row to in-progress.
+    const reopened = await persistence.startSession(
+      { noteId: note.id, rawContent: note.rawContent, blocks: note.blocks!, expectedSourceRevision: note.sourceRevision! },
+      {
+        id: sessionId,
+        noteId: note.id,
+        blockId,
+        startTime: 30_000,
+        endTime: 30_000,
+        duration: 0,
+        completed: false,
+        status: 'in-progress',
+        origin: 'journal',
+        createdAt: 30_000,
+      },
+      { deferPersist: true },
+    );
+    expect(reopened.session.id).toBe(sessionId);
+    expect((await service.getSessionById(sessionId))?.status).toBe('in-progress');
+
+    // Second unload stages under the SAME id and flushes via upsert.
+    const laterPartial: Sessions = { startTime: 5_000, endTime: 45_000, duration: 40_000, completed: false, logs: [] };
+    stagePendingUnloadResult({
+      resultId: sessionId,
+      noteId: note.id,
+      blockId,
+      data: laterPartial,
+      createdAt: 45_000,
+      origin: 'journal',
+    });
+    const recorder = createResultRecorder(persistence);
+    await flushPendingUnloadResults(recorder);
+
+    const rows = (await service.getSessionsForNote(note.id)).filter((s) => s.id === sessionId || s.blockId === blockId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: sessionId,
+      duration: 40_000,
+      completed: false,
+      status: 'partial',
+    });
+    expect(localStorage.getItem(PENDING_UNLOAD_KEY)).toBeNull();
+  });
+
   it('WW-120: flushPendingUnloadResults retains staged data and records failed state on error instead of dropping it', async () => {
     const partial: Sessions = { startTime: 10, endTime: 5_010, duration: 5_000, completed: false };
     stagePendingUnloadResult({

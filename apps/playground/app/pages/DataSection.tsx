@@ -42,6 +42,7 @@ import {
   exportAllNotes,
   exportFeedRepositoryToDirectory,
   exportFeedRepositoryZip,
+  getOutboundFeedStatus,
   importFromZip,
   pickFile,
   publishSelfHostedFeed,
@@ -698,9 +699,25 @@ function LazyBodyCacheSection() {
 
 const portableContentProvider = new IndexedDBContentProvider()
 
-function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean }) {
+const EMPTY_LOCAL_FEED_COPY = 'Nothing published yet — mark a notebook Public to publish it.'
+
+export function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean }) {
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [publishDialogOpen, setPublishDialogOpen] = useState(false)
+  const [publicNotebooks, setPublicNotebooks] = useState<number | null>(null)
+
+  const refreshPublicNotebooks = useCallback(async () => {
+    try {
+      const status = await getOutboundFeedStatus()
+      setPublicNotebooks(status.publicNotebooks)
+    } catch {
+      setPublicNotebooks(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshPublicNotebooks()
+  }, [refreshPublicNotebooks, publishDialogOpen])
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     if (busyAction) return
@@ -715,8 +732,14 @@ function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean 
       })
     } finally {
       setBusyAction(null)
+      void refreshPublicNotebooks()
     }
   }
+
+  // Same predicate for the local feed card's empty state and its Export action:
+  // zero public notebooks make exportFeedRepositoryZip throw.
+  const hasPublicNotebooks = (publicNotebooks ?? 0) > 0
+  const localFeedExportTitle = hasPublicNotebooks ? undefined : EMPTY_LOCAL_FEED_COPY
 
   return (
     <div
@@ -816,10 +839,21 @@ function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean 
           </Button>
         ) : (
           <>
+            {publicNotebooks === 0 && (
+              <p
+                id={TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE}
+                data-testid={TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE}
+                className="w-full text-xs text-muted-foreground"
+              >
+                {EMPTY_LOCAL_FEED_COPY}
+              </p>
+            )}
             <Button
               variant="outline"
               size="sm"
-              disabled={busyAction !== null}
+              disabled={busyAction !== null || !hasPublicNotebooks}
+              title={localFeedExportTitle}
+              aria-describedby={publicNotebooks === 0 ? TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE : undefined}
               aria-busy={busyAction === 'pub-zip'}
               data-testid="data-export-feed-repo-zip"
               onClick={() =>
@@ -844,7 +878,9 @@ function PortabilityAndFeedPublishSection({ isApiBuild }: { isApiBuild: boolean 
               <Button
                 variant="outline"
                 size="sm"
-                disabled={busyAction !== null}
+                disabled={busyAction !== null || !hasPublicNotebooks}
+                title={localFeedExportTitle}
+                aria-describedby={publicNotebooks === 0 ? TEST_IDS.LOCAL_FEED_EXPORT_EMPTY_NOTE : undefined}
                 data-testid="data-export-feed-repo-folder"
                 onClick={() =>
                   void runAction('pub-folder', async () => {

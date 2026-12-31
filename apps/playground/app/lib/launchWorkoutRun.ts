@@ -22,6 +22,7 @@ import {
   type LiveRunCheckpoint,
   type PendingRuntime,
 } from '@/stores/activeRunStore'
+import { clearPendingUnloadResult } from '@/services/resultRecorder'
 import { runPath } from './routes'
 
 type RunNavigateFn = (to: string, options?: NavigateOptions) => void | Promise<void>
@@ -70,6 +71,7 @@ interface LaunchWorkoutRunOptions {
   resumeStepDurationsMs?: number[]
   resumeStepActualReps?: Record<string, number>
   supersedesSessionId?: string
+  resumeSessionId?: string
   replace?: boolean
 }
 
@@ -113,6 +115,7 @@ export function launchWorkoutRun(options: LaunchWorkoutRunOptions): LaunchWorkou
       ? { resumeStepActualReps: options.resumeStepActualReps }
       : {}),
     ...(options.supersedesSessionId ? { supersedesSessionId: options.supersedesSessionId } : {}),
+    ...(options.resumeSessionId ? { resumeSessionId: options.resumeSessionId } : {}),
   }
 
   pendingRuntimes.set(runtimeId, pending)
@@ -154,9 +157,10 @@ export function launchCapturedWorkoutRun(
 }
 
 /**
- * Resume an interrupted or paused `LiveRunCheckpoint` on a fresh UUIDv7
- * continuation runtime ID while preserving elapsed time, step cursor, and
- * committed rep overrides.
+ * Resume an interrupted or paused `LiveRunCheckpoint` on a fresh route
+ * runtime ID while continuing under the checkpoint's SAME session/result ID
+ * (`resumeSessionId`), preserving elapsed time, step cursor, and committed rep
+ * overrides (WW-348 / WW-349: one logical run keeps one session row).
  */
 export function launchResumedCheckpointRun(
   cp: LiveRunCheckpoint,
@@ -191,12 +195,12 @@ export function launchResumedCheckpointRun(
     ...(cp.blockSport ? { sport: cp.blockSport } : {}),
   }
 
-  // Allocate a fresh continuation session ID so resuming after a mid-run reload
-  // (where `cp.sessionId` may already be persisted as a partial session) never
-  // collides with "Session already exists".
+  // Route gets its own runtime ID, but result persistence reuses cp.sessionId
+  // (re-opened in place) so resuming never orphans the flushed partial row.
   const nextRuntimeId = uuidv7()
   clearLiveRunCheckpoint(cp.sessionId)
   clearHaltedRun(cp.sessionId)
+  clearPendingUnloadResult(cp.sessionId)
 
   return launchWorkoutRun({
     runtimeId: nextRuntimeId,
@@ -210,7 +214,7 @@ export function launchResumedCheckpointRun(
     resumeAdvanceCount: cp.advanceCount,
     resumeStepDurationsMs: cp.stepDurationsMs,
     resumeStepActualReps: cp.stepActualReps,
-    supersedesSessionId: cp.sessionId,
+    resumeSessionId: cp.sessionId,
     replace: options.replace,
   })
 }

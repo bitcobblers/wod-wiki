@@ -175,7 +175,10 @@ export const ListsPlacedNotes: StoryObj = {
   play: async ({ canvasElement }) => {
     await storyActions.waitForHydrated(canvasElement);
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('heading', { name: '/page/benchmarks' })).toBeVisible();
+    // WW-386: the shell renders a humanized title, with the raw route as a muted eyebrow.
+    await expect(canvas.getByRole('heading', { name: 'Benchmarks' })).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: /\/page\// })).toBeNull();
+    await expect(canvas.getByText('/page/benchmarks')).toBeVisible();
     await expect(canvas.findByText('Murph (Hero WOD)')).resolves.toBeVisible();
     await expect(canvas.getByText('Fran (21-15-9)')).toBeVisible();
   },
