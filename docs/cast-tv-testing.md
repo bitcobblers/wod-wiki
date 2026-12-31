@@ -43,3 +43,5 @@ The `casting` domain in `/home/serge/Projects/wod-wiki-qa` exercises:
 2. **Bidirectional Loopback (`/proto/cast-library`):** Level 1 → Level 2 (Sort, Runnable only, Tags, Jump Rail, Pagination) → Level 3 Preview → Back, live `Connected Browser` sync, `Use Live Local`, and `< 64 KB` `Cast RPC Wire Log`.
 3. **Standalone Receiver (`/receiver-rpc.html?standalone=1`):** 1080p waiting shell boot, overflow, and key-mode controls.
 4. **Live Android TV Session (`tv_probe`, `tv_cast_session`, `tv_keyevent`, `tv_screencap`):** Real Cast V2 `38F01E0E` launch, `cast-hello`/`cast-ready` handshake, `ClockSync` RTT, sender→TV RPC injection, USB ADB D-pad/Back navigation, `TV → Sender` event verification, and 1080p `screencap` capture.
+
+The `/proto/cast-library` simulator persists only the data mode (`?data=live|synthetic` plus `localStorage` fallback key `wodwiki.proto.castLibrary.dataMode`) and browser path (`wodwiki.proto.castLibrary.browserPath`) across reloads; it holds no clock or timer state by design (WW-391: mid-playback reload recovery is tested on the real `/run/*` route, not the prototype loopback).
