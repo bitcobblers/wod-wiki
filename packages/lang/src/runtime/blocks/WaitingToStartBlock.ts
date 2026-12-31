@@ -23,14 +23,14 @@ import {
  *
  * ## Lifecycle
  *
- * 1. Mount: Emits 'segment' output with "Ready to Start" message
+ * 1. Mount: Emits no segment output (idle gate; avoids a metrics-less duplicate "Start" row)
  * 2. User clicks next → ExitBehavior marks complete, returns PopBlockAction
- * 3. Pop: emits a 'segment' output carrying the completion reason
+ * 3. Pop: emits a single 'segment' output carrying the completion reason
  * 4. Parent receives control, pushes next child
  *
  * ## Behavior Chain
  *
- * - ReportOutputBehavior (output on mount/unmount)
+ * - ReportOutputBehavior (result output on unmount only)
  * - LabelingBehavior (show "Ready to Start")
  * - ButtonBehavior (show "Start" button)
  * - ExitBehavior (pop on user advance)
@@ -61,7 +61,7 @@ export class WaitingToStartBlock extends RuntimeBlock {
         // =====================================================================
         // Output Aspect - Segment tracking
         // =====================================================================
-        behaviors.push(new ReportOutputBehavior({ label: 'Ready to Start', emitSegmentOnMount: true }));
+        behaviors.push(new ReportOutputBehavior({ label: 'Ready to Start', emitSegmentOnMount: false }));
 
         // =====================================================================
         // Display Aspect

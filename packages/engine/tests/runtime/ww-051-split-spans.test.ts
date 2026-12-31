@@ -32,6 +32,67 @@ function createSteppedNowProvider(initialMs: number): {
 }
 
 describe('WW-051: split TimeSpans & OutputEmitter span preservation', () => {
+  it('WW-370: emits no mount segment for WaitingToStart and anchors segments at Start click after a Ready-gate wait', () => {
+    const t0 = 1_700_000_000_000;
+    const { nowProvider, advanceBy } = createSteppedNowProvider(t0);
+    const content = '5 Burpees\n10 Squats';
+    const parsed = new MdTimerRuntime().read(content);
+    const factory = new RuntimeFactory(createCompiler(), nowProvider);
+    const blockInput: ScriptBlock = {
+      id: 'ww370-gate-anchor',
+      content,
+      statements: parsed.statements,
+      startLine: 0,
+      endLine: 3,
+      state: 'idle',
+      version: 1,
+      createdAt: t0,
+    };
+    const runtime = factory.createRuntime(blockInput);
+    if (!runtime) throw new Error('Expected runtime');
+
+    try {
+      // Athlete idles on the Ready gate for 30s before pressing Start.
+      advanceBy(30_000);
+      const gateSegmentsBeforeStart = runtime
+        .getOutputStatements()
+        .filter(
+          (o) =>
+            o.outputType === 'segment' &&
+            (o.sourceBlockKey ?? '').toLowerCase().startsWith('waiting-to-start'),
+        );
+      expect(gateSegmentsBeforeStart).toHaveLength(0);
+
+      const startClickedAt = nowProvider.nowMs();
+      runtime.handle(new NextEvent(undefined, nowProvider)); // Start click pops WaitingToStart
+
+      advanceBy(3_000);
+      runtime.handle(new NextEvent(undefined, nowProvider)); // 5 Burpees -> 10 Squats
+      advanceBy(4_000);
+      runtime.handle(new NextEvent(undefined, nowProvider)); // 10 Squats -> SessionRoot completion
+
+      const segments = runtime.getOutputStatements().filter((o) => o.outputType === 'segment');
+      const gateSegments = segments.filter((o) =>
+        (o.sourceBlockKey ?? '').toLowerCase().startsWith('waiting-to-start'),
+      );
+      // Exactly one Start segment — the pop segment — anchored at the Start click.
+      expect(gateSegments).toHaveLength(1);
+      expect(gateSegments[0]!.timeSpan.started).toBe(startClickedAt);
+
+      // No segment predates the Start click: the 30s Ready-gate wait never shifts offsets.
+      const minSegmentStart = Math.min(...segments.map((o) => o.timeSpan.started));
+      expect(minSegmentStart).toBeGreaterThanOrEqual(startClickedAt);
+      const effortSegments = segments.filter((o) =>
+        o.metrics.toArray().some((m) => m.type === MetricType.Effort),
+      );
+      expect(effortSegments.length).toBeGreaterThanOrEqual(2);
+      expect(effortSegments[0]!.timeSpan.started - minSegmentStart).toBeLessThanOrEqual(0);
+      expect(effortSegments[1]!.timeSpan.started - minSegmentStart).toBe(3_000);
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   it('persists non-zero, monotonically increasing timeSpans for movement splits and excludes gate wait from SessionRoot', () => {
     const t0 = 1_700_000_000_000;
     const { nowProvider, advanceBy } = createSteppedNowProvider(t0);

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatEffortLabel, normalizeEffortLabelFragment, type IMetric } from '@bitcobblers/wod-wiki-core';
+import { formatEffortLabel, metricToMs, normalizeEffortLabelFragment, type IMetric } from '@bitcobblers/wod-wiki-core';
 import {
   computeColumnLabel,
   metricPresentation,
@@ -453,8 +453,15 @@ function metricDurationToMs(m: IMetric): number | undefined {
   return rawVal;
 }
 
-/** Resolve row duration in ms, falling back to an explicit positive elapsed/duration metric when timeSpan is zero-width. */
+/** Resolve row duration in ms: prefer pause-excluded `elapsed` metric (WW-370), falling back to timeSpan then positive `duration`. */
 export function resolveRowDurationMs(out: OutputStatementRow): number | undefined {
+  if (out.metrics) {
+    for (const m of out.metrics) {
+      if (String(m.type ?? '').toLowerCase() !== 'elapsed') continue;
+      const ms = metricToMs(m);
+      if (ms !== undefined && Number.isFinite(ms) && ms >= 0) return ms;
+    }
+  }
   const started = out.timeSpan?.started;
   const ended = out.timeSpan?.ended;
   if (started !== undefined && ended !== undefined && ended > started) {
@@ -462,8 +469,7 @@ export function resolveRowDurationMs(out: OutputStatementRow): number | undefine
   }
   if (out.metrics) {
     for (const m of out.metrics) {
-      const t = String(m.type ?? '').toLowerCase();
-      if (t === 'elapsed' || t === 'duration') {
+      if (String(m.type ?? '').toLowerCase() === 'duration') {
         const ms = metricDurationToMs(m);
         if (ms !== undefined && ms > 0) return ms;
       }
