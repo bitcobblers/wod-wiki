@@ -10,7 +10,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     CheckCircle2,
     ChevronLeft,
@@ -44,6 +44,44 @@ import {
 } from '@/services/cast/rpc/RpcMessages';
 
 const CAST_WIRE_LIMIT_BYTES = 65_536;
+
+export type CastLibraryDataMode = 'synthetic' | 'live';
+
+export const CAST_LIBRARY_DATA_MODE_STORAGE_KEY = 'wodwiki.proto.castLibrary.dataMode';
+export const CAST_LIBRARY_PATH_STORAGE_KEY = 'wodwiki.proto.castLibrary.browserPath';
+
+export function getStoredCastLibraryDataMode(): CastLibraryDataMode {
+    try {
+        return window.localStorage.getItem(CAST_LIBRARY_DATA_MODE_STORAGE_KEY) === 'live' ? 'live' : 'synthetic';
+    } catch {
+        return 'synthetic';
+    }
+}
+
+export function setStoredCastLibraryDataMode(mode: CastLibraryDataMode): void {
+    try {
+        window.localStorage.setItem(CAST_LIBRARY_DATA_MODE_STORAGE_KEY, mode);
+    } catch {
+        // Private mode etc. — mode stays in URL/session state.
+    }
+}
+
+export function getStoredCastLibraryPath(): string {
+    try {
+        const stored = window.localStorage.getItem(CAST_LIBRARY_PATH_STORAGE_KEY);
+        return stored && stored.startsWith('/') ? stored : '/';
+    } catch {
+        return '/';
+    }
+}
+
+export function setStoredCastLibraryPath(path: string): void {
+    try {
+        window.localStorage.setItem(CAST_LIBRARY_PATH_STORAGE_KEY, path);
+    } catch {
+        // Private mode etc. — path stays in session state.
+    }
+}
 
 interface WireLogEntry {
     id: string;
@@ -407,11 +445,16 @@ export default function CastLibraryPrototypePage() {
     const { theme, setTheme } = useTheme();
     const prevThemeRef = useRef(theme);
     prevThemeRef.current = theme;
-    const [dataMode, setDataMode] = useState<'synthetic' | 'live'>('synthetic');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [dataMode, setDataMode] = useState<CastLibraryDataMode>(() => {
+        const fromUrl = searchParams.get('data');
+        if (fromUrl === 'live' || fromUrl === 'synthetic') return fromUrl;
+        return getStoredCastLibraryDataMode();
+    });
     const liveLibrary = useSubscribedCastLibrary();
     const syntheticCorpus = useMemo(() => makeSyntheticCorpus(), []);
 
-    const [browserPath, setBrowserPath] = useState<string>('/');
+    const [browserPath, setBrowserPath] = useState<string>(() => getStoredCastLibraryPath());
     const [activeBlockRun, setActiveBlockRun] = useState<{ title: string; blockTitle: string } | null>(null);
     const [workbenchState, setWorkbenchState] = useState<WorkbenchDisplayState>({ mode: 'idle' });
     const [library, setLibrary] = useState<RpcLibraryState | null>(null);
@@ -423,6 +466,26 @@ export default function CastLibraryPrototypePage() {
     const logSeqRef = useRef(0);
     const lastLibFingerprintRef = useRef('');
     const lastWbFingerprintRef = useRef('');
+
+    const urlDataMode = searchParams.get('data');
+    useEffect(() => {
+        if ((urlDataMode === 'live' || urlDataMode === 'synthetic') && urlDataMode !== dataMode) {
+            setDataMode(urlDataMode);
+            setStoredCastLibraryDataMode(urlDataMode);
+        }
+    }, [urlDataMode, dataMode]);
+
+    useEffect(() => {
+        setStoredCastLibraryPath(browserPath);
+    }, [browserPath]);
+
+    const applyDataMode = (next: CastLibraryDataMode) => {
+        setDataMode(next);
+        setStoredCastLibraryDataMode(next);
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('data', next);
+        setSearchParams(nextParams, { replace: true });
+    };
 
     // Enforce Root-Host Dark Mode Rule for the Arctic Frost TV stage while mounted
     useEffect(() => {
@@ -875,7 +938,6 @@ export default function CastLibraryPrototypePage() {
                             type="button"
                             onClick={() => {
                                 setActiveBlockRun(null);
-                                setDataMode('synthetic');
                                 setBrowserPath('/notebook/girls');
                             }}
                             className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/60 cursor-pointer"
@@ -886,7 +948,6 @@ export default function CastLibraryPrototypePage() {
                             type="button"
                             onClick={() => {
                                 setActiveBlockRun(null);
-                                setDataMode('synthetic');
                                 setBrowserPath('/notebook/crossfit-programming');
                             }}
                             className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/60 cursor-pointer"
@@ -897,7 +958,6 @@ export default function CastLibraryPrototypePage() {
                             type="button"
                             onClick={() => {
                                 setActiveBlockRun(null);
-                                setDataMode('synthetic');
                                 setBrowserPath('/notebook/girls/fran');
                             }}
                             className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/60 cursor-pointer"
@@ -909,8 +969,7 @@ export default function CastLibraryPrototypePage() {
                             type="button"
                             onClick={() => {
                                 setActiveBlockRun(null);
-                                setBrowserPath('/');
-                                setDataMode((m) => (m === 'synthetic' ? 'live' : 'synthetic'));
+                                applyDataMode(dataMode === 'synthetic' ? 'live' : 'synthetic');
                             }}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary cursor-pointer"
                         >

@@ -2,15 +2,16 @@
  * generate-static-shells — GitHub Pages deep-link recovery (#709).
  *
  * GitHub Pages serves a hard 404 for any path without its own file, so a
- * shared links like https://wod.wiki/guide/syntax or a collection page
- * unfurlers/crawlers/link-checkers would otherwise see 404 (the sessionStorage
- * 404.html fallback only rescues JS browsers). This post-build step copies the
- * built SPA shell into a nested index.html per *finite* public content route
- * (canvas/guide pages via frontmatter `route:`, collection pages as
- * `/collections/<slug>`), injecting route-specific `<title>`, description, and
- * Open Graph / canonical metadata so those paths return 200 with a meaningful
- * preview. Dynamic routes (`/journal/:date`, `/playground/:id`, custom
- * efforts) cannot be enumerated and still recover via 404.html.
+ * shared link like https://wod.wiki/journal or https://wod.wiki/guide/syntax
+ * would otherwise show 404 to unfurlers/crawlers/link-checkers (the
+ * sessionStorage 404.html fallback only rescues JS browsers). This post-build
+ * step copies the built SPA shell into a nested index.html per *finite*
+ * parameter-less app route from `ROUTE_PATTERNS` plus public canvas/guide
+ * pages (frontmatter `route:`), injecting route-specific `<title>`,
+ * description, and Open Graph / canonical metadata so those paths return 200
+ * with a meaningful preview. Parameterized routes (`/day/:date`, `/note/:id`,
+ * `/playground/:id`, `/effort/:slug`) cannot be enumerated and still recover
+ * via 404.html. Retired patterns (such as `/collections`) are never emitted.
  *
  * Metadata-only shells by locked design (2026-07-22): no prerendered route
  * content; one static branded og:image on every shell.
@@ -21,6 +22,7 @@
 import { Glob } from 'bun'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { ROUTE_PATTERNS } from '../apps/playground/src/lib/routePatterns'
 
 const ROOT = join(import.meta.dir, '..')
 // The corpus lives in the sibling wod-wiki-seed repo; this post-build step
@@ -69,7 +71,7 @@ function firstDescription(body: string): string | null {
 }
 
 /** Build the shell for one route from the built index.html template. */
-function buildShell(template: string, title: string, desc: string, route: string): string {
+export function buildShell(template: string, title: string, desc: string, route: string): string {
   const pageTitle = `${title} — Wod.Wiki`
   const meta =
     `<meta name="description" content="${escapeHtml(desc)}" />\n` +
@@ -99,12 +101,67 @@ function* readChunkRows(chunkGlob: string): Generator<SeedRowRef> {
   }
 }
 
+export interface StaticShellRoute {
+  route: string
+  title: string
+  desc: string
+}
+
+const DEFAULT_ROUTE_DESC = 'Query and explore your training data on Wod.Wiki.'
+
+/** Per-route preview metadata for finite, parameter-less app routes. */
+export const FINITE_ROUTE_META: Record<string, { title: string; desc: string }> = {
+  '/playground': { title: 'Playground', desc: 'Explore playground workout entries on Wod.Wiki.' },
+  '/notes': { title: 'Notes', desc: 'Browse and search your workout notes and notebooks on Wod.Wiki.' },
+  '/journal': { title: 'Journal', desc: 'Plan, log, and review daily training entries in your Wod.Wiki journal.' },
+  '/plan': { title: 'Plan a workout', desc: 'Plan your next training session on Wod.Wiki.' },
+  '/ai-first': { title: 'AI-First Workout Authoring', desc: 'Author structured workouts with AI assistance on Wod.Wiki.' },
+  '/feeds': { title: 'Feeds', desc: 'Discover and subscribe to published workout catalogs on Wod.Wiki.' },
+  '/notebooks': { title: 'Notebooks', desc: 'Organize and browse your workout notebooks on Wod.Wiki.' },
+  '/subscribe': { title: 'Subscribe to a catalog', desc: 'Review a published workout catalog before importing or subscribing.' },
+  '/pages': { title: 'Pages', desc: 'Browse your note-built pages and coaching views on Wod.Wiki.' },
+  '/tags': { title: 'Tags', desc: 'Explore workout tags and tag categories on Wod.Wiki.' },
+  '/sessions': { title: 'Sessions', desc: 'Review completed workout sessions and results on Wod.Wiki.' },
+  '/load': { title: 'Load Archive', desc: 'Import a Wod.Wiki .zip archive into your local workspace.' },
+  '/load/journal': { title: 'Load Journal Archive', desc: 'Import a journal .zip archive into Wod.Wiki.' },
+  '/efforts': { title: 'Efforts', desc: 'Browse and manage movement and effort definitions on Wod.Wiki.' },
+  '/equipment': { title: 'Equipment', desc: 'Browse and manage gym equipment on Wod.Wiki.' },
+  '/dashboards': { title: 'Dashboards', desc: 'Query and visualize your training data with WQL dashboards on Wod.Wiki.' },
+  '/settings': { title: 'Settings', desc: 'Configure appearance, profile, storage, sync, and system preferences on Wod.Wiki.' },
+  '/settings/appearance': { title: 'Appearance Settings', desc: 'Customize theme and appearance preferences on Wod.Wiki.' },
+  '/settings/profile': { title: 'Profile Settings', desc: 'Manage your athlete profile and units on Wod.Wiki.' },
+  '/settings/storage': { title: 'Storage Settings', desc: 'Manage local storage, backups, and archives on Wod.Wiki.' },
+  '/settings/sync': { title: 'Sync Settings', desc: 'Configure notebook and feed synchronization on Wod.Wiki.' },
+  '/settings/system': { title: 'System Settings', desc: 'Inspect and configure system settings on Wod.Wiki.' },
+  '/settings/queries': { title: 'Query Settings', desc: 'Manage saved WQL queries on Wod.Wiki.' },
+  '/settings/tags': { title: 'Tag Settings', desc: 'Manage tag categories and defaults on Wod.Wiki.' },
+  '/settings/sound-profiles': { title: 'Sound Profiles', desc: 'Configure timer sound profiles on Wod.Wiki.' },
+}
+
+/** Finite, parameter-less non-root ROUTE_PATTERNS entries (#1119). */
+export function collectFiniteAppRouteShells(): StaticShellRoute[] {
+  const routes = new Set<string>()
+  for (const pattern of Object.values(ROUTE_PATTERNS) as string[]) {
+    if (pattern === '/' || pattern.includes(':') || pattern.includes('*')) continue
+    routes.add(pattern)
+  }
+  return [...routes].sort().map((route) => {
+    const meta = FINITE_ROUTE_META[route]
+    const fallbackTitle = route.split('/').filter(Boolean).map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
+    return {
+      route,
+      title: meta?.title ?? fallbackTitle,
+      desc: meta?.desc ?? DEFAULT_ROUTE_DESC,
+    }
+  })
+}
+
 /** Collect { route, title, desc } for every finite public content route. */
-function collectRoutes(): { route: string; title: string; desc: string }[] {
-  const out: { route: string; title: string; desc: string }[] = [
-    { route: '/subscribe', title: 'Subscribe to a catalog', desc: 'Review a published workout catalog before importing or subscribing.' },
-  ]
-  const defaultDesc = 'Query and explore your training data on Wod.Wiki.'
+export function collectRoutes(): StaticShellRoute[] {
+  const byRoute = new Map<string, StaticShellRoute>()
+  for (const entry of collectFiniteAppRouteShells()) {
+    byRoute.set(entry.route, entry)
+  }
 
   // Canvas/guide pages: frontmatter `route:` + `template: canvas` (the whole
   // `canvas` chunk is the markdown/canvas corpus).
@@ -113,23 +170,11 @@ function collectRoutes(): { route: string; title: string; desc: string }[] {
     if (String(meta['template']) !== 'canvas' || !meta['route']) continue
     const route = meta['route'].startsWith('/') ? meta['route'] : `/${meta['route']}`
     const title = firstTitle(body) ?? 'Wod.Wiki guide'
-    const desc = firstDescription(body) ?? defaultDesc
-    out.push({ route, title, desc })
+    const desc = firstDescription(body) ?? DEFAULT_ROUTE_DESC
+    if (!byRoute.has(route)) byRoute.set(route, { route, title, desc })
   }
 
-  // Collection pages: markdown/collections/<slug>/README.md → /collections/<slug>
-  // (the root collections README is a corpus overview, not a catalog page).
-  for (const { path, content } of readChunkRows('collection.*.json')) {
-    const parts = path.split('/')
-    if (parts.length !== 4 || !parts[3]!.toLowerCase().endsWith('readme.md')) continue
-    const slug = parts[2]!
-    const { body } = parseFrontmatter(content)
-    const title = firstTitle(body) ?? slug
-    const desc = firstDescription(body) ?? defaultDesc
-    out.push({ route: `/collections/${slug}`, title, desc })
-  }
-
-  return out
+  return [...byRoute.values()]
 }
 
 function main(): void {
@@ -151,4 +196,6 @@ function main(): void {
   console.log(`[static-shells] wrote ${written} route shells (template source: playground/dist/index.html)`)
 }
 
-main()
+if (import.meta.main) {
+  main()
+}

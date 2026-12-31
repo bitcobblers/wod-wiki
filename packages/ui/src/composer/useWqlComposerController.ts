@@ -99,6 +99,7 @@ export function useWqlComposerController({
   const pickerRef = useRef<HTMLInputElement>(null);
   const scopeToggleRef = useRef<HTMLButtonElement>(null);
   const lastClauseTypeRef = useRef<string | null>(null);
+  const pendingHighlightSeedRef = useRef(false);
   const emittedRef = useRef(query ?? initialQuery ?? ':note');
   const queryRef = useRef(query);
   const currentRef = useRef(resolveQueryDraft(base));
@@ -241,6 +242,25 @@ export function useWqlComposerController({
     }
   }, [highlight, listId]);
 
+  // APG combobox open semantics (WW-374): seed the highlight on the selected
+  // option (or first row when nothing matches) so ArrowUp/ArrowDown step from
+  // the current value rather than jumping blindly to the last row.
+  useEffect(() => {
+    if (!pendingHighlightSeedRef.current) return;
+    if (active.kind !== 'value' || search.trim() !== '') {
+      pendingHighlightSeedRef.current = false;
+      return;
+    }
+    if (values.loading) return;
+    pendingHighlightSeedRef.current = false;
+    const selectedIdx = preferredItems.findIndex(
+      (item) =>
+        values.selectedValues.includes(item.value) ||
+        (!values.isMulti && active.clause.value === item.value),
+    );
+    setHighlight(selectedIdx >= 0 ? selectedIdx : 0);
+  }, [active, search, preferredItems, values.loading, values.selectedValues, values.isMulti]);
+
   // Outside click closes floating popover cleanly back to Split-Pills.
   useEffect(() => {
     if (effectiveSurface !== 'popover' || !isScopeOpen) return;
@@ -332,6 +352,7 @@ export function useWqlComposerController({
     closeSurfaceOnCommit = active.kind === 'closed',
   ) => {
     lastClauseTypeRef.current = clause.type;
+    pendingHighlightSeedRef.current = true;
     setActive({ kind: 'value', clause, range, closeSurfaceOnCommit });
     setSearch('');
     setHighlight(-1);

@@ -208,6 +208,7 @@ export function InlineClauseEditor({
                     : active
                       ? 'border-primary/70 bg-primary/10 text-foreground font-medium'
                       : 'border-transparent bg-card text-foreground hover:border-border hover:bg-background',
+                  active && 'ring-2 ring-primary/80 ring-offset-1 ring-offset-background',
                 )}
               >
                 <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
@@ -223,13 +224,20 @@ export function InlineClauseEditor({
                     </span>
                   )}
                 </div>
-                {selected ? (
-                  <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
-                ) : active ? (
-                  <span aria-hidden="true" className="shrink-0 font-mono text-xs text-muted-foreground">
-                    ↵
+                {(selected || active) && (
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {selected && <Check aria-hidden="true" className="h-3.5 w-3.5 text-primary" />}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        data-testid={`wql-clause-editor-${clause.type}-active-affordance-${idx}`}
+                        className="font-mono text-xs font-semibold text-foreground"
+                      >
+                        ↵
+                      </span>
+                    )}
                   </span>
-                ) : null}
+                )}
               </button>
             );
           };

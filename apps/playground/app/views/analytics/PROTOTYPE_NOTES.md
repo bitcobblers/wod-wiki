@@ -101,14 +101,15 @@ We created an interactive prototype ([`PROTOTYPE_analytics_query_builder.html`](
            ▼                          ▼                          ▼
 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
 │  Analytics Explorer  │   │  Wayfinder Command   │   │  ```dashboard Block │
-│  (/analytics/explorer│   │  Palette (Issue #725)│   │  Widget Inspector    │
+│  (/dashboards)       │   │  Palette (Issue #725)│   │  Widget Inspector    │
 └──────────────────────┘   └──────────────────────┘   └──────────────────────┘
 │ Visual / Code / Dual │   │ Quick Query Launcher │   │ Visual/Raw Modal for │
 │ search bar tabs      │   │ + Natural Presets    │   │ Markdown dashboards  │
 └──────────────────────┘   └──────────────────────┘   └──────────────────────┘
 ```
 
-### Surface 1: Analytics Explorer Search (`/analytics/explorer`)
+### Surface 1: Analytics Explorer Search (`/dashboards`)
+> Note: `/analytics/explorer` is a retired path — 404s by design (ticket-09 URL scheme); use `/dashboards` instead.
 - Replace single static input with `<WqlQueryComposer mode="dual" />`.
 - Provide mode switcher tabs above the search bar (`Visual`, `Code`, `Dual`, `Guided`).
 - Sidebar selections (Metric keys, Tag keys) populate visual pills or raw query field seamlessly.
@@ -118,7 +119,7 @@ We created an interactive prototype ([`PROTOTYPE_analytics_query_builder.html`](
   - Detects inputs starting with `sum:`, `avg:`, `count:`, `last:`, `metric:`, or `query:`.
   - Renders inline compact visual pill composer inside the Wayfinder modal.
   - Presets appear as instant searchable actions (*"Is strength volume rising?"*).
-  - Pressing `Enter` launches directly into `/analytics/explorer?q=...` or previews inline charts within Wayfinder.
+  - Pressing `Enter` launches directly into `/dashboards?q=...` or previews inline charts within Wayfinder.
 
 ### Surface 3: ` ```dashboard ` Block & Widget Editor
 - Markdown notes and the Coaching Dashboard (`/analytics/dashboard`) use ` ```dashboard ` fenced blocks.
@@ -156,7 +157,7 @@ We created an interactive prototype ([`PROTOTYPE_analytics_query_builder.html`](
    - Create `src/components/organisms/analytics/WqlQueryComposer.tsx` supporting `mode="visual" | "code" | "dual" | "guided"`.
 3. **Build `<WqlHumanTranslationBanner />` Molecule**:
    - Create `src/components/molecules/analytics/WqlHumanTranslationBanner.tsx`.
-4. **Integrate into Analytics Explorer (`/analytics/explorer`)**:
+4. **Integrate into Analytics Explorer (`/dashboards`)**:
    - Replace static field in `AnalyticsExplorerPage.tsx` with `<WqlQueryComposer mode="dual" />`.
 5. **Integrate into Wayfinder (`Cmd+/` - Issue #725)**:
    - Add WQL query provider and preset launcher actions into Wayfinder command palette.
