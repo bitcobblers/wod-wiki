@@ -198,7 +198,8 @@ All S, all in disjoint files, one PR per row (or grouped by area). Each ships wi
 - **Kill the stale Vite dev server** on `:5173` (PID 1638479, >1 day old) — `AGENTS.md` "Stale dev servers hold the ports"; it serves an outdated public-dir snapshot and is a suspected contributor to WW-388's console error.
 - **QA synthesizer** never populated `rootCause[]` on `issue_upserts` — ✅ fixed in Wave 0 (`RootCauseEntry` accepts `file#symbol`; prompt requires it).
 - **`generate-static-shells.ts`** generated shells for the retired `/collections/<slug>` route — ✅ fixed in Wave 2B (#1119): now enumerates the 25 finite `ROUTE_PATTERNS` routes with a drift-guard test.
-- **`wod-wiki-qa` main checkout WIP** (13 uncommitted files: budget tracker + cast tooling) overlaps 9 files with the Wave 0 branch. Dry-run merge: `cast_tv_tools.py` 21 hunks (same skeleton; Wave 0's is a 687-line superset of the 413-line WIP — take Wave 0's file, re-apply any WIP tweaks), `dogfood.py` 4 hunks, `domains.md`/`planner.py`/`context.py`/`devtools_client.py` 1 hunk each (both-sides-added; union, keep Wave 0's casting step order). Snapshot of the WIP for inspection: `wod-wiki-qa` branch `scratch/wip-snapshot` (delete when done).
+- **`wod-wiki-qa` main checkout WIP** — ✅ reconciled 2026-12-31: `stash → ff-merge qa/wave-0-noise-reduction → stash pop`; 5 conflicts resolved (kept WIP's richer `domains.md` binding points + correct outer-scope `tv_tools`/`tv_cleanup` wiring and `SessionBudgetTracker`; kept Wave 0's receiver-contract note, corrected Phase-1 ordering, `casting_prompt_note()`; **dropped WIP's `tv_note`** which encoded the old library-after-preview RPC order that caused WW-361, and Wave 0's inner `build_tv_tools` wiring which lacked `nonlocal tv_cleanup` so its cleanup never ran). WIP left uncommitted as before; stash kept as backup.
+- **Factory repos moved to GitHub (private, under `SergeiGolos`)** — `wod-wiki-qa` (main + wave branch + tag), `wod-wiki-ontology` (main + `feat/five-level-graph-schema`); local `origin` now GitHub, Gitea kept as `gitea` remote. `wod-wiki-deploy` is created but **empty** — its Gitea source (`wod-wiki/deploy`) needs auth to mirror: `git clone --mirror https://git.golos.casa/wod-wiki/deploy.git && cd deploy.git && git push --mirror git@github.com:SergeiGolos/wod-wiki-deploy.git`. Still on golos.casa (hosting, not git): container images `git.golos.casa/serge/wod-wiki-qa:latest`, Gitea Actions workflows in both repos, `GITEA_BASE_URL` in `.factories/qa/factory.yaml`, pages/dashboard at `pages.golos.casa`.
 - **`wod-wiki-qa/AGENTS.md`** points at `bun run --cwd ../wod-wiki-ontology ontology:scan` for drift checks; that script does not exist in the ontology repo (graph-schema layout) — update the pointer.
 - **Ledger one-time merge** WW-399→WW-361, WW-394→WW-377 in `.factories/qa/tooling/runs/latest/issues.json` (Wave 0's synthesizer fix prevents recurrence but does not rewrite history).
 
@@ -208,12 +209,12 @@ All S, all in disjoint files, one PR per row (or grouped by area). Each ships wi
 
 | Wave | Branch / where | Status |
 |---|---|---|
-| 0 — QA side | `wod-wiki-qa` branch `qa/wave-0-noise-reduction` (worktree `/home/serge/Projects/wod-wiki-qa-wt/wave0`, 9 commits, pytest 77 passed) | ✅ committed — **needs push + Gitea MR**; reconcile with the main-checkout WIP first (9 overlapping files; see §Housekeeping) |
+| 0 — QA side | `wod-wiki-qa` **local `main` @ `3bcf3cf`** (Wave 0 ff-merged, pytest 81 passed with the WIP layered on top) — now `https://github.com/SergeiGolos/wod-wiki-qa` (private; branch `qa/wave-0-noise-reduction` + tag `v0.1.0` also pushed) | ✅ **active for the next dogfood run** — the factory's `wod-qa-agent` venv is an editable install of this checkout. 9 WIP files remain uncommitted on top (backup in `git stash` entry 0 + branch `scratch/wip-snapshot`). |
 | 1A — session identity | `qa/wave-1a-session-identity` (2 commits) | ✅ merged into `qa/remediation-waves-1-2` |
 | 1B — events + fence lint | `qa/wave-1b-events-fence-lint` (3 commits) | ✅ merged |
 | 2A — playground fixes | `qa/wave-2a-playground-fixes` (5 commits) | ✅ merged |
 | 2B — ui + build fixes | `qa/wave-2b-ui-build-fixes` (5 commits) | ✅ merged |
-| integration | `qa/remediation-waves-1-2` — 20 commits over `main`, 49 files (+1.9k / −141); Tier 0 gates green; full MR gate run before push | PR |
+| integration | `qa/remediation-waves-1-2` — 22 commits over `main` (18 fix/test/docs + 4 merges), 53 files; full MR gate green | **PR #1277** — https://github.com/bitcobblers/wod-wiki/pull/1277 |
 | 3a–3e — decided follow-ons | new branches after the PR lands | ⏳ next |
 | 4 — verify & close | after `main` dogfood | ⏳ |
 
