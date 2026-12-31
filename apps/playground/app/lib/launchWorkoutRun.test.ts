@@ -124,7 +124,7 @@ describe('launchWorkoutRun — canonical /run/:runtimeId routing contract', () =
     expect(navigate).toHaveBeenCalledTimes(2)
   })
 
-  it('launchResumedCheckpointRun allocates a fresh continuation ID, preserves resume state, and sanitizes returnTo', () => {
+  it('launchResumedCheckpointRun keeps a fresh route ID but reuses the checkpoint session ID for results', () => {
     const navigate = mock(() => {})
     const checkpoint: LiveRunCheckpoint = {
       sessionId: 'sess-paused-old',
@@ -162,7 +162,8 @@ describe('launchWorkoutRun — canonical /run/:runtimeId routing contract', () =
     expect(getHaltedRun()).toBeNull()
 
     const staged = pendingRuntimes.get(resumed.runtimeId)
-    expect(staged?.supersedesSessionId).toBe('sess-paused-old')
+    expect(staged?.resumeSessionId).toBe('sess-paused-old')
+    expect(staged?.supersedesSessionId).toBeUndefined()
     expect(staged?.resumeElapsedMs).toBe(90_000)
     expect(staged?.resumeStatus).toBe('paused')
     expect(staged?.resumeAdvanceCount).toBe(2)
