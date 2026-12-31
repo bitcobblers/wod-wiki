@@ -481,7 +481,16 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           throw new NotePersistenceError('BLOCK_REVISION_NOT_FOUND', 'Selected workout revision is missing');
         }
         const existing = await scoped.getSessionById(session.id);
-        if (existing || preparedJournalSessions.has(session.id)) {
+        // WW-348 / WW-349: deferred captures (e.g. /run checkpoint hydration) may
+        // re-open an unfinished session under its original id after a reload.
+        const canReopen =
+          existing !== undefined &&
+          options?.deferPersist === true &&
+          !existing.completed &&
+          existing.status !== 'completed' &&
+          existing.noteId === note.id &&
+          existing.blockId === block.id;
+        if ((existing && !canReopen) || (!existing && preparedJournalSessions.has(session.id))) {
           throw new Error(`Session already exists: ${session.id}`);
         }
         const section = parseDocumentSections(revision.rawContent, BLOCK_OPTIONS).find(sec => sec.scriptBlock);
@@ -491,6 +500,7 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
           : (note.notebookIds && note.notebookIds.length > 0 ? note.notebookIds : undefined);
         const pinned: Session = {
           ...session,
+          ...(canReopen && existing ? { createdAt: existing.createdAt, startTime: existing.startTime } : {}),
           noteId: note.id,
           blockId: block.id,
           blockVersion: revision.version,
@@ -502,6 +512,9 @@ export class IndexedDBNotePersistence implements INotePersistence, IContentProvi
         };
         if (options?.deferPersist) {
           preparedJournalSessions.set(pinned.id, pinned);
+          // A re-opened session already has a persisted row: flip it back to
+          // 'in-progress' immediately so live status never reads as partial.
+          if (canReopen) await scoped.saveSession(pinned);
         } else {
           await scoped.saveSession(pinned);
         }
