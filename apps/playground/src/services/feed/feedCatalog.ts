@@ -1444,7 +1444,7 @@ export const playgroundFeedCatalogStore: FeedCatalogQueryStore = {
       description:
         outbound.publicNotebooks > 0
           ? `Publishes ${outbound.publicNotebooks} public notebook(s), ${outbound.publicNotes} note(s), and ${outbound.publicSessions} opted-in session(s).`
-          : 'Mark any user-owned notebook as Public to publish via self-hosted server or export a wod-wiki-feed-repository.',
+          : 'Nothing published yet — mark a notebook Public to publish it.',
       tier: 'local',
       subscribed: true,
       installed: true,
