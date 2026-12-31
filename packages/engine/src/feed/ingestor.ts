@@ -68,11 +68,13 @@ import { assertNotebookIndex, assertSeedRow } from '../seed/validation';
 import {
   advanceFeedNoteRevisionInTx,
   applyNotebookIndexOverrides,
+  listFeedSubscriptionsHeadless,
+  readFeedRegistryHeadless,
   reconcileRemovedFeedNoteIdsInTx,
   reconcileRemovedFeedRecords,
   type RetentionNote,
 } from './lifecycle';
-import { decodeUtf8, FeedTreeError, type FeedTreeReader, type FetchLike } from './tree';
+import { decodeUtf8, FeedTreeError, HttpFeedTree, type FeedTreeReader, type FetchLike } from './tree';
 
 function mintUuidV4(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -853,6 +855,105 @@ export async function materializeCachedRemoteRecord(
       return cachedNote;
     },
   );
+}
+
+export interface HydrateNoteBodyResult {
+  /** The note with its body loaded — the same Note when no hydration was needed. */
+  note: RetentionNote;
+  /** True when a lazily-deferred body was fetched from the upstream feed and persisted this call. */
+  hydrated: boolean;
+}
+
+/** A body-lazy feed record: metadata is stored but the Markdown body was never downloaded. */
+export function isLazyFeedNote(note: Note): boolean {
+  return note.rawContent.length === 0 && note.feedOrigin === 'feed' && Boolean(note.feedSourceId);
+}
+
+/** Resolves a feed's base URL from the persisted subscription or custom-feed registry. */
+async function resolveFeedUrlForNote(storage: IStorage, feedId: string): Promise<string | undefined> {
+  const subscriptions = await listFeedSubscriptionsHeadless(storage);
+  const fromSubscription = subscriptions[feedId]?.url?.trim();
+  if (fromSubscription) return fromSubscription;
+  const registry = await readFeedRegistryHeadless(storage);
+  return registry.customFeeds.find((feed) => feed.id === feedId)?.url?.trim() || undefined;
+}
+
+/**
+ * Hydrates the lazily-deferred body of an index-only Feed Note (`retention:
+ * 'indexed'`, empty `rawContent`) by fetching its versioned record from the
+ * upstream feed and materializing the cached body in place — the same
+ * transition an on-demand note open performs. Clone/fork flows call this
+ * before copying content so a metadata-only (index-only) subscription never
+ * yields an empty user copy.
+ *
+ * Notes that already carry a body, and non-feed notes, pass through
+ * untouched. When the body is missing but cannot be fetched (no configured
+ * feed URL, network failure) a descriptive error is thrown instead of
+ * silently cloning an empty Note.
+ */
+export async function hydrateIndexedNoteBody(
+  storage: IStorage,
+  source: RetentionNote | Note | string,
+  options: { fetchImpl?: FetchLike } = {},
+): Promise<HydrateNoteBodyResult> {
+  const note: RetentionNote | undefined =
+    typeof source === 'string'
+      ? ((await storage.readonly('notes').get(source)) as RetentionNote | undefined)
+      : (source as RetentionNote);
+  if (!note) {
+    const missingId = typeof source === 'string' ? source : source.id;
+    throw new Error(`Note not found: ${missingId}`);
+  }
+  if (!isLazyFeedNote(note)) {
+    return { note, hydrated: false };
+  }
+
+  const feedId = note.feedSourceId!;
+  const feedUrl = await resolveFeedUrlForNote(storage, feedId);
+  if (!feedUrl) {
+    throw new Error(
+      `Feed Note "${note.title}" (${note.id}) has no downloaded body and its feed URL is not configured — open the Note once or subscribe offline-full before cloning it.`,
+    );
+  }
+
+  const version = note.seedVersion ?? note.sourceRevision ?? 1;
+  const record: SeedRecordRef = {
+    uuid: note.id,
+    path: note.sourcePath ?? '',
+    recordPath: `records/${note.id}@v${version}.json`,
+    commit: note.seedCommit ?? '',
+    version,
+    sha256: '',
+    title: note.title,
+    ...(note.date !== undefined ? { date: note.date } : {}),
+    ...(note.type ? { type: note.type } : {}),
+    ...(note.tags?.length ? { tags: [...note.tags] } : {}),
+  };
+  const tree = new HttpFeedTree(feedUrl, options.fetchImpl);
+  let seedRow: SeedRow;
+  try {
+    seedRow = await previewRemoteRecord(tree, record);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Feed Note "${note.title}" (${note.id}) has no downloaded body and its record could not be fetched from feed "${feedId}": ${reason}`,
+      { cause: err },
+    );
+  }
+
+  const notebookSlug =
+    (note.seedChunkId ? notebookSlugForChunkId(note.seedChunkId) : undefined) ??
+    (note.notebookIds?.[0] ? notebookSlugFromId(note.notebookIds[0]) : undefined) ??
+    notebookSlugFromFeedPath(record.path);
+  const hydrated = await materializeCachedRemoteRecord(storage, {
+    feedId,
+    ...(notebookSlug ? { notebookSlug } : {}),
+    record,
+    seedRow,
+    retention: 'cached',
+    upstreamStatus: 'live',
+  });
+  return { note: hydrated, hydrated: true };
 }
 
 export const DEFAULT_METADATA_INGEST_BATCH_SIZE = 40;

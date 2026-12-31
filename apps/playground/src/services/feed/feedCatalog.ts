@@ -1074,6 +1074,51 @@ export async function resolveRemoteWorkout(
   };
 }
 
+export interface CloneableNoteBody {
+  /** The source note's full Markdown body (empty for a legitimately empty note). */
+  rawContent: string;
+  title: string;
+  tags: string[];
+}
+
+/**
+ * Body resolution for clone flows (Notebook "Clone notebook", note placement
+ * clone/fork dialogs): returns the note's Markdown body, hydrating a
+ * body-lazy Feed stub (index-only subscription, empty `rawContent`) from its
+ * upstream feed on demand — the same transition an on-demand note open
+ * performs.
+ *
+ * - Notes that already carry a body pass through unchanged.
+ * - Non-feed notes with an empty body pass through as legitimately empty
+ *   (cloning an empty user note is allowed).
+ * - A Feed stub whose body cannot be loaded throws a user-actionable error so
+ *   clones never silently land empty.
+ *
+ * Returns `null` when the note is not in storage.
+ */
+export async function resolveNoteBodyForClone(
+  noteId: string,
+  options: Pick<ResolveRemoteWorkoutOptions, 'storage' | 'source' | 'fetchImpl'> = {},
+): Promise<CloneableNoteBody | null> {
+  const db = await resolveTargetStorage(options.storage);
+  const note = (await db.readonly('notes').get(noteId)) as RetentionNote | undefined;
+  if (!note) return null;
+  if (note.rawContent.length > 0 || note.feedOrigin !== 'feed') {
+    return { rawContent: note.rawContent, title: note.title, tags: note.tags ?? [] };
+  }
+  const resolved = await resolveRemoteWorkout(
+    { noteId: note.id, uuid: note.id, ...(note.feedSourceId ? { feedId: note.feedSourceId } : {}) },
+    { ...options, cache: true },
+  ).catch(() => undefined);
+  const hydratedNote = resolved?.note;
+  if (hydratedNote && hydratedNote.rawContent.length > 0) {
+    return { rawContent: hydratedNote.rawContent, title: hydratedNote.title, tags: hydratedNote.tags ?? [] };
+  }
+  throw new Error(
+    `The content of "${note.title}" has not been downloaded yet. Open the note once (or subscribe to its feed for offline access), then clone it again.`,
+  );
+}
+
 export async function loadRemoteRecordDetail(
   noteId: string,
   options: ResolveRemoteWorkoutOptions = {},

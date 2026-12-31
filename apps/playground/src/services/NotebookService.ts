@@ -447,7 +447,16 @@ export class NotebookService {
             }
             const source = await this.store.getNote(sourceId);
             if (!source) throw new Error(`Note not found: ${sourceId}`);
-            const rawContent = source.rawContent;
+            // Body-lazy Feed stubs (index-only subscriptions, empty `rawContent`)
+            // hydrate their body from the upstream feed before cloning so the
+            // user copy never lands empty. Dynamically imported: feedCatalog
+            // imports notebookService at module scope, so a static import here
+            // would close a module cycle.
+            const { resolveNoteBodyForClone } = await import('./feed/feedCatalog');
+            const body = await resolveNoteBodyForClone(sourceId, { storage: this.store.storage });
+            const rawContent = body?.rawContent ?? source.rawContent;
+            const sourceTitle = body?.title ?? source.title;
+            const sourceTags = body?.tags ?? source.tags ?? [];
             const now = Date.now();
             const sourceNb = notebooksOfItem(source)[0];
             const clone = await this.store.saveNoteSource({
@@ -456,7 +465,7 @@ export class NotebookService {
                 blocks: reconcileNoteBlocks(rawContent, { sourceRevision: 1 }),
                 expectedSourceRevision: 0,
                 createdAt: now,
-                metadata: { title: title ?? source.title, type: 'note', sourceId: source.id, ...(source.tags?.length ? { tags: [...source.tags] } : {}) },
+                metadata: { title: title ?? sourceTitle, type: 'note', sourceId: source.id, ...(sourceTags.length ? { tags: [...sourceTags] } : {}) },
             });
             const membership: NotebookId[] = target === 'notebook/journal' ? ['notebook/journal'] : [target];
             const stamped: Note = {

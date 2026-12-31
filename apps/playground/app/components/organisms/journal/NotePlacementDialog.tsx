@@ -22,6 +22,7 @@ import type { HistoryRecord } from '@/types/history';
 import type { IContentProvider } from '@/types/content-provider';
 import type { NotePlacement, ScheduleItem } from '@bitcobblers/wod-wiki-core';
 import { notePath } from '../../../lib/routes'
+import { resolveNoteBodyForClone } from '@/services/feed/feedCatalog'
 import { journalNotes } from '../../../services/journalNotes'
 import { journalSchedule } from '../../../services/journalSchedule'
 import { parseJournalDate } from '../../../services/parseJournalDate'
@@ -215,12 +216,31 @@ export function NotePlacementDialog({
           setError('Choose a destination date or named page for the clone.')
           return
         }
+        // Body-lazy Feed stubs (index-only subscriptions, empty `rawContent`)
+        // hydrate their body from the upstream feed before cloning so the
+        // copy never lands empty. Empty non-feed notes clone as-is.
+        let cloneBody = entry.rawContent
+        let cloneTitle = entry.title
+        let cloneTags = entry.tags
+        if (!cloneBody) {
+          try {
+            const body = await resolveNoteBodyForClone(entry.id)
+            if (body) {
+              cloneBody = body.rawContent
+              cloneTitle = body.title || entry.title
+              cloneTags = body.tags.length > 0 ? body.tags : entry.tags
+            }
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'The source note has no downloaded content to clone.')
+            return
+          }
+        }
         const created = await journalNotes.create({
           journalDate: nextDate || undefined,
           slug: nextSlug || undefined,
-          title: entry.title,
-          rawContent: entry.rawContent,
-          tags: entry.tags,
+          title: cloneTitle,
+          rawContent: cloneBody,
+          tags: cloneTags,
           sourceId: entry.id,
           type: 'journal',
         })

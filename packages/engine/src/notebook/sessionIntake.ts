@@ -682,6 +682,17 @@ export async function ensurePinnedExternalWorkout(
     preloaded = await storage.readonly('notes').get(materialized.canonicalNoteId);
   }
 
+  // Body-lazy Feed stubs (index-only subscriptions, empty `rawContent`) hydrate
+  // their body from the upstream feed before pinning so a scheduled or logged
+  // workout never renders as an empty note on the Journal day. Dynamically
+  // imported: `feed/ingestor` sits above `notebook/schedule`, which imports
+  // this module — a static import would close a module cycle.
+  if (preloaded && preloaded.rawContent.length === 0 && preloaded.feedOrigin === 'feed' && preloaded.feedSourceId) {
+    const { hydrateIndexedNoteBody } = await import('../feed/ingestor');
+    const { note: hydrated } = await hydrateIndexedNoteBody(storage, preloaded);
+    preloaded = hydrated;
+  }
+
   return storage.transaction(
     ['notes', 'block_revisions', 'block_index', 'block_efforts', 'block_equipment'],
     'readwrite',
@@ -1200,6 +1211,17 @@ export async function forkNoteToUserNotebook(
     }
     fallbackMat = normalizeRemoteResolution(sourceNoteId, resolved, now);
     sourceNote = await storage.readonly('notes').get(fallbackMat.canonicalNoteId);
+  }
+
+  // Body-lazy Feed stubs (index-only subscriptions, empty `rawContent`) hydrate
+  // their body from the upstream feed before forking so the user copy never
+  // lands empty. Dynamically imported: `feed/ingestor` sits above
+  // `notebook/schedule`, which imports this module — a static import would
+  // close a module cycle (see the same pattern in IndexedDBContentProvider).
+  if (sourceNote && sourceNote.rawContent.length === 0 && sourceNote.feedOrigin === 'feed' && sourceNote.feedSourceId) {
+    const { hydrateIndexedNoteBody } = await import('../feed/ingestor');
+    const { note: hydrated } = await hydrateIndexedNoteBody(storage, sourceNote);
+    sourceNote = hydrated;
   }
 
   const sourceIdForProvenance = sourceNote?.id ?? fallbackMat!.canonicalNoteId;
