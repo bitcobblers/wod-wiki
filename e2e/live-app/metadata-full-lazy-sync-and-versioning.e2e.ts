@@ -13,7 +13,7 @@ import {
   type SeedStatementSummary,
 } from '../../packages/engine/src/seed/contract';
 import { compileSeedRow, seedNoteIdSync } from '../../packages/tools/src/seedbuild/compiler';
-import { expect, test, TEST_IDS } from '../fixtures/playgroundActor';
+import { expect, openL3Surface, test, TEST_IDS } from '../fixtures/playgroundActor';
 import { isIgnoredSpa404ConsoleMessage } from '../utils/console-filters';
 import { getSessions } from '../utils/sessionsDb';
 
@@ -680,8 +680,11 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     await app.feeds.waitForReady();
 
     await app.editor.openNote(notePinned.uuid);
-    await expect(page.getByRole('button', { name: 'Start / Log Workout' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Start / Log Workout' }).click();
+    await expect(page.getByTestId('publication-pill')).toBeVisible({ timeout: 15_000 });
+    const l3Surface = await openL3Surface(page);
+    const l3StartBtn = l3Surface.getByTestId(TEST_IDS.L3_RUN_WORKOUT);
+    await expect(l3StartBtn).toBeVisible({ timeout: 15_000 });
+    await l3StartBtn.click();
     await app.runtime.advance(1);
     await expect(page.getByText('Workout Complete')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE).first().click();
@@ -834,8 +837,11 @@ test.describe('FED-02 — Metadata-Full Lazy Sync, Offline Summary, and Version 
     await app.feeds.waitForReady();
 
     await app.editor.openNote(noteA.uuid);
-    await expect(page.getByRole('button', { name: 'Start / Log Workout' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Start / Log Workout' }).click();
+    await expect(page.getByTestId('publication-pill')).toBeVisible({ timeout: 15_000 });
+    const l3Surface = await openL3Surface(page);
+    const l3StartBtn = l3Surface.getByTestId(TEST_IDS.L3_RUN_WORKOUT);
+    await expect(l3StartBtn).toBeVisible({ timeout: 15_000 });
+    await l3StartBtn.click();
     await app.runtime.advance(1);
     await expect(page.getByText('Workout Complete')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId(TEST_IDS.FOCUSED_DIALOG_CLOSE).first().click();

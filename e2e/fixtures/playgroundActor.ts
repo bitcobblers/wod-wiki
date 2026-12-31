@@ -865,10 +865,22 @@ export const test = base.extend<{ app: PlaygroundTestActor }>({
 
         async openPromotionPopover(): Promise<void> {
           const popover = page.getByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER);
-          if (!(await popover.isVisible())) {
-            await page.getByTestId(TEST_IDS.PUBLICATION_PILL).first().click();
-            await expect(popover).toBeVisible();
+          if (await popover.isVisible()) return;
+
+          const visiblePill = page.locator(`[data-testid="${TEST_IDS.PUBLICATION_PILL}"]:visible`).first();
+          const pillReady = await visiblePill
+            .waitFor({ state: 'visible', timeout: 15_000 })
+            .then(() => true)
+            .catch(() => false);
+          if (!pillReady) {
+            // Mobile: the source split pill is registered into ResponsiveActions' overflow sheet.
+            const overflow = page.locator(`[data-testid="${TEST_IDS.ACTIONS_OVERFLOW}"]:visible`).first();
+            await expect(overflow).toBeVisible({ timeout: 15_000 });
+            await overflow.click();
+            await expect(visiblePill).toBeVisible({ timeout: 10_000 });
           }
+          await visiblePill.click();
+          await expect(popover).toBeVisible();
         },
 
         async closePromotionPopover(): Promise<void> {

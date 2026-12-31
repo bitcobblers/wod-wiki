@@ -1,5 +1,5 @@
 // spec: e2e/specs/notebooks/nm-promotion-and-note-provenance.md
-import { test, expect, TEST_IDS, openL3Action } from '../fixtures/playgroundActor';
+import { test, expect, TEST_IDS, openL3Action, openL3Surface } from '../fixtures/playgroundActor';
 import { WOD_DB, getNoteContentByRouteId } from '../helpers/wodwikiDb';
 
 const PROMO_NOTE_ID = '01950000-0000-7000-8000-000000000902';
@@ -75,9 +75,9 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
 
     // WW-215: Interactive 'In 2 notebooks' button opens NotePromotionSheet, and explicit Remove button detaches cleanly
     await app.editor.openNote(PROMO_NOTE_ID);
-    const countBtn = page.getByTestId(TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN);
+    const l3Surface = await openL3Surface(page);
+    const countBtn = l3Surface.getByRole('button', { name: 'In 2 notebooks', exact: true });
     await expect(countBtn).toBeVisible({ timeout: 15_000 });
-    await expect(countBtn).toContainText('In 2 notebooks');
     await countBtn.click();
 
     const popover = page.getByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER);
@@ -96,7 +96,6 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
       }),
     ).toHaveAttribute('aria-checked', 'true');
     await app.feeds.closePromotionPopover();
-    await expect(page.getByTestId(TEST_IDS.NOTE_SHARED_BANNER)).toBeHidden();
 
     app.assertCleanConsole();
   });
@@ -130,8 +129,9 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     const pill = page.getByTestId(TEST_IDS.PUBLICATION_PILL);
     await expect(pill).toBeVisible();
     await expect(pill).toHaveAttribute('data-ownership', 'feed');
-    await expect(pill).toContainText(/From NBK-02 Peer Feed.*Read-only/i);
-    await expect(pill).not.toContainText(/Private/i);
+    await expect(pill).toHaveAttribute('data-source-state', 'feed-remote');
+    await expect(pill).toHaveAttribute('aria-label', /NBK-02 Peer Feed/);
+    await expect(pill).not.toHaveAttribute('aria-label', /Private/i);
 
     // Open NotePromotionSheet and fork into an editable user notebook copy
     await app.feeds.openPromotionPopover();
@@ -204,8 +204,9 @@ test.describe('NBK-02 — N:M Notebook Promotion & Note Provenance', () => {
     await stream.getByText('KB Day 1').first().click();
     await expect(page).toHaveURL(/\/notebook\/kettlebell-club\/day-1(?:\?feed=peer-kettlebell-feed)?$/);
     await expect(page.locator('.cm-content').first()).toContainText('100 Kettlebell Swings', { timeout: 15_000 });
-    await expect(page.getByText(/Feed · Read-only/i).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start / Log Workout', exact: true })).toBeVisible();
+    await expect(page.getByTestId('publication-pill')).toHaveAttribute('data-source-state', 'feed-remote');
+    const l3Surface = await openL3Surface(page);
+    await expect(l3Surface.getByTestId(TEST_IDS.L3_RUN_WORKOUT)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Fork to My Notes', exact: true })).toBeVisible();
 
     app.assertCleanConsole();

@@ -33,10 +33,12 @@ import type { Note, NoteRevision, Session } from '@/types/storage';
 import { journalSchedule } from '../services/journalSchedule';
 import {
   ForkToMyNotesDialog,
-  OwnershipPillBadge,
+  PublicationPill,
   WorkoutSessionsList,
   resolveOwnershipPresentation,
 } from '@/components/molecules/PublicationPill';
+import { TEST_IDS } from '@/lib/testIds';
+import { feedSourceById } from '@/services/feed/feedSources';
 import {
   lookupRemoteRecord,
   playgroundFeedCatalogStore,
@@ -47,12 +49,14 @@ import { enqueueLazyBodySync } from '@/services/feed/lazySyncQueue';
 import { useCastTransport } from '@/contexts/CastTransportContext';
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent';
 import { preloadScopedEditorCatalog } from '@/app/editor/noteEditorServices';
-import { resolveNotebookDisplayTitle } from '@/lib/notebookTitleStore';
+import { resolveNotebookDisplayTitle, useNotebookDisplayTitle } from '@/lib/notebookTitleStore';
 import { createJournalNoteFromWorkout } from '../services/journalWorkout';
 import { pendingRuntimes } from '../runtimeStore';
-import { dayPath, notePath, runPath } from '../lib/routes';
-import { GitFork, Play, RefreshCw } from 'lucide-react';
-import { useNotePageNav } from './shared/useNotePageNav';
+import { dayPath, notePath, notebookPath, runPath } from '../lib/routes';
+import { Play, RefreshCw } from 'lucide-react';
+import { useNotePageNav, type NoteHelpfulAction } from './shared/useNotePageNav';
+import { NoteSourceSplitButton, buildProvenanceSection } from './shared/NoteSourceChrome';
+import { feedPath } from '@/lib/routes';
 import {
   ChangedSinceRunBanner,
   NoteContextNav,
@@ -482,14 +486,26 @@ export function NotebookItemPage({
     () => scriptBlocks.find(b => b.dialect === 'time' || b.dialect === 'log') ?? null,
     [scriptBlocks],
   );
-  const itemHelpfulActions = useMemo(() => {
-    if (!firstWodBlock) return [];
-    return [
+  const itemHelpfulActions = useMemo<NoteHelpfulAction[]>(() => {
+    const actions: NoteHelpfulAction[] = [];
+    if (firstWodBlock) {
+      actions.push({
+        id: 'run-workout',
+        label: ownershipMeta.isNonOwned ? 'Start / Log Workout' : 'Run Workout',
+        icon: Play,
+        group: 'primary',
+        testId: TEST_IDS.L3_RUN_WORKOUT,
+        onRun: () => { void handleStartWorkout(firstWodBlock); },
+      });
+    }
+    if (!firstWodBlock) return actions;
+    actions.push(
       { id: 'add-to-today', label: 'Add to today', onRun: () => void handleAddToToday(firstWodBlock) },
       { id: 'plan', label: 'Plan for a date', onRun: () => setPendingScheduleBlock(firstWodBlock) },
       { id: 'open-in-playground', label: 'Open in playground', onRun: () => void openBlockInPlayground(firstWodBlock, navigate) },
-    ];
-  }, [firstWodBlock, handleAddToToday, navigate]);
+    );
+    return actions;
+  }, [firstWodBlock, ownershipMeta.isNonOwned, handleStartWorkout, handleAddToToday, navigate]);
 
   // Canonical corpus id (`notebook/<slug>/<date>/<item>`) drives ownership
   // and the block indexes. Notebook runs stamp the listing path as
@@ -530,37 +546,10 @@ export function NotebookItemPage({
     },
   });
 
-  const ownershipHeaderBar = (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/60 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <OwnershipPillBadge presentation={ownershipMeta} />
-        <span className="text-xs text-muted-foreground">{ownershipMeta.guidanceCopy}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        {firstWodBlock && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void handleStartWorkout(firstWodBlock)}
-            className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
-          >
-            <Play className="size-3.5" aria-hidden="true" />
-            Start / Log Workout
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setForkOpen(true)}
-          className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
-        >
-          <GitFork className="size-3.5" aria-hidden="true" />
-          Fork to My Notes
-        </Button>
-      </div>
-    </div>
-  );
+  const notebookTitle = useNotebookDisplayTitle(slug);
+  const headerParent = ownership.up?.to
+    ? { label: ownership.up.title, to: ownership.up.to }
+    : { label: notebookTitle, to: notebookPath(slug) };
 
   const currentRevision = effectiveRevision ?? 1;
   const staleSessions = useMemo(
@@ -673,6 +662,7 @@ export function NotebookItemPage({
   return (
     <>
       <JournalPageShell
+        parent={headerParent}
         title={displayTitle}
         actions={
           <div className="flex items-center gap-2">
@@ -684,10 +674,39 @@ export function NotebookItemPage({
             />
           </div>
         }
+        actionsPrefix={
+          <ResponsiveActions label="Source actions">
+            <NoteSourceSplitButton
+              sourcePill={
+                <PublicationPill
+                  iconOnly
+                  noteId={canonicalNoteId}
+                  notebookId={storedNote?.notebookId ?? resolvedRemote?.note.notebookId ?? toNotebookId(slug)}
+                  sessions={sessions}
+                  isReadOnlyFeedNote={ownershipMeta.isNonOwned}
+                  note={storedNote ?? resolvedRemote?.note}
+                  ownershipOverride={ownershipMeta.ownership}
+                  resolveFeedLabel={(id) => feedSourceById(id)?.label}
+                  resolveRemoteWorkoutFn={buildRemoteResolver()}
+                  onCloneRequest={() => setForkOpen(true)}
+                  onForked={(forked) => { void navigate(`${notePath(forked.id)}?edit=1`); }}
+                />
+              }
+              onFork={() => setForkOpen(true)}
+            />
+          </ResponsiveActions>
+        }
         editor={
-          <div className="flex flex-col gap-3 px-4 py-6 sm:px-6">
-            <NoteContextNav data={contextWithRevisions} up={ownership.up} peekMode onPeekEntity={openPeek} />
-            {ownershipHeaderBar}
+          <div className="flex flex-col gap-4 px-4 py-6 sm:px-6 min-w-0 max-w-full">
+            <NoteContextNav data={contextWithRevisions} up={ownership.up} peekMode onPeekEntity={openPeek} trailingSections={buildProvenanceSection([
+              {
+                id: 'notebook',
+                label: notebookTitle,
+                to: `${notebookPath(slug)}${feedParam ? `?feed=${encodeURIComponent(feedParam)}` : ''}`,
+              },
+              ...(feedParam ? [{ id: 'feed', label: ownershipMeta.feedLabel || feedParam, to: feedPath(feedParam) }] : []),
+              ...(storedNote ? [{ id: 'local-copy', label: 'Open local note', to: notePath(storedNote.id) }] : []),
+            ])} />
             {staleSessions.length > 0 && oldestStaleRevision !== undefined && (
               <ChangedSinceRunBanner
                 currentRevision={currentRevision}

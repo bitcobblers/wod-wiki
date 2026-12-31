@@ -555,7 +555,7 @@ function SessionResultsPageInner({ sessionId }: { sessionId: string }) {
       <StickyPageHeader
         className="max-lg:hidden"
         parent={{ label: 'Sessions', to: sessionsPath() }}
-        title={summary?.noteTitle || 'Session Results'}
+        iconOnlyParent
         actions={<PageActions mode="notebook-readonly" index={[]} />}
         queryBar={
           !isMobile ? (

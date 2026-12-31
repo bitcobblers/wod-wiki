@@ -12,7 +12,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { test, expect, TEST_IDS } from '../fixtures/playgroundActor';
+import { test, expect, openL3Surface, TEST_IDS } from '../fixtures/playgroundActor';
 import { getNoteContentByRouteId } from '../helpers/wodwikiDb';
 import { getSessions } from '../utils/sessionsDb';
 
@@ -236,7 +236,7 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     await app.editor.openNote(upstreamId);
     await expect(page.locator('.cm-content').first()).toContainText('0:03 AMRAP', { timeout: 15_000 });
     const pill = page.getByTestId(TEST_IDS.PUBLICATION_PILL);
-    await expect(pill).not.toContainText(/Private/i);
+    await expect(pill).not.toHaveAttribute('aria-label', /Private/i);
     await expect(page.getByText(/Logged Workouts \(1\)/i)).toBeVisible();
     await expect(page.locator(`a[href="/results/${sessionId!}"]`)).toBeVisible();
 
@@ -272,7 +272,8 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     await app.editor.openNote(upstreamId);
     const archivedPill = page.getByTestId(TEST_IDS.PUBLICATION_PILL);
     await expect(archivedPill).toHaveAttribute('data-ownership', 'feed-archived');
-    await expect(archivedPill).toContainText(/Upstream removed — local copy preserved/i);
+    await expect(archivedPill).toHaveAttribute('data-source-state', 'feed-local');
+    await expect(archivedPill).toHaveAttribute('data-visibility', /Upstream Removed · Local Copy/i);
     await expect(page.locator(`a[href="/results/${sessionId!}"]`)).toBeVisible();
     await app.feeds.openPromotionPopover();
     await expect(page.getByTestId(TEST_IDS.PROMOTION_PROVENANCE_ROW)).toContainText(/archived/i);
@@ -321,8 +322,9 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     expect(beforeStart.ghostPlaygroundIds).toEqual([]);
     expect(await page.evaluate(() => localStorage.getItem('wodwiki:pending-note-saves:v1'))).toBeNull();
 
-    const startEditorBtn = page.getByRole('button', { name: 'Start / Log Workout', exact: true });
-    await expect(startEditorBtn).toBeVisible({ timeout: 10_000 });
+    const editorL3Surface = await openL3Surface(page);
+    const startEditorBtn = editorL3Surface.getByTestId(TEST_IDS.L3_RUN_WORKOUT);
+    await expect(startEditorBtn).toBeVisible({ timeout: 15_000 });
     await startEditorBtn.click();
 
     await page.waitForURL(/\/run\//, { timeout: 15_000 });
@@ -341,8 +343,9 @@ test.describe('RUN-02 — read-only Feed intake & provenance run', () => {
     // 2. Open virtual cloud note directly on NoteByIdPage (/note/remote:...).
     await app.goto(`/note/${encodeURIComponent(`remote:cloud-wod-feed:${annieId}`)}`);
     await expect(page.locator('.cm-content').first()).toContainText('0:03 AMRAP', { timeout: 15_000 });
-    const startNoteBtn = page.getByRole('button', { name: 'Start / Log Workout', exact: true });
-    await expect(startNoteBtn).toBeVisible({ timeout: 10_000 });
+    const noteL3Surface = await openL3Surface(page);
+    const startNoteBtn = noteL3Surface.getByTestId(TEST_IDS.L3_RUN_WORKOUT);
+    await expect(startNoteBtn).toBeVisible({ timeout: 15_000 });
     await startNoteBtn.click();
 
     await page.waitForURL(/\/run\//, { timeout: 15_000 });

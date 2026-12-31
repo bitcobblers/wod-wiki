@@ -31,7 +31,7 @@ Given a peer Feed delivering one read-only workout Seed Note ('Hero WOD', a 0:03
 - expect [ui]: the header displays the Feed ownership badge (never `"Private"`) and `Logged Workouts (1)` links to `/results/:sessionId`.
 - expect [persistence]: the `NotePromotionSheet` Origin row links to `/note/:upstreamId` and `rawContent` remains byte-identical to `WOD_MD`.
 5. Athlete opens '/settings/sync', clicks Unsubscribe on 'E2E Readonly Run Feed', confirms the `EditorDialog`, and revisits `/note/:upstreamId`.
-- expect [persistence]: the pinned local copy (`retention: 'session-pinned'`, `upstreamStatus: 'unsubscribed'`) and completed `Session` remain intact, `/note/:upstreamId` shows `"Upstream removed — local copy preserved"` (`data-ownership="feed-archived"`), `Logged Workouts (1)` still links to `/results/:sessionId`, and `NotePromotionSheet` marks origin `(archived)`.
+- expect [persistence]: the pinned local copy (`retention: 'session-pinned'`, `upstreamStatus: 'unsubscribed'`) and completed `Session` remain intact, `/note/:upstreamId` shows the local feed copy icon (`data-source-state="feed-local"`, `data-visibility="Upstream Removed · Local Copy"`, `data-ownership="feed-archived"`), `Logged Workouts (1)` still links to `/results/:sessionId`, and `NotePromotionSheet` marks origin `(archived)`.
 - expect [console]: the browser console stays clean.
 
 ### RUN-02.02 — Athlete starts virtual cloud workouts from WorkoutEditorPage and remote NoteByIdPage without creating ghost playground notes
@@ -39,10 +39,10 @@ Given a peer Feed delivering one read-only workout Seed Note ('Hero WOD', a 0:03
 
 Given an index-first subscribed Feed delivering two virtual cloud workout Seed Notes ('Cloud Cindy' with a `wod` block and 'Cloud Annie' with a `time` block) and the 25× fast clock installed:
 
-1. Athlete opens '/notebook/cloud-wod-source?feed=cloud-wod-feed', clicks 'Cloud Cindy' to open `/notebook/cloud-wod-source/cloud-cindy?feed=cloud-wod-feed`, and clicks `Start / Log Workout`.
+1. Athlete opens '/notebook/cloud-wod-source?feed=cloud-wod-feed', clicks 'Cloud Cindy' to open `/notebook/cloud-wod-source/cloud-cindy?feed=cloud-wod-feed`, and clicks `Start / Log Workout` in L3 Actions.
 - expect [persistence]: `WorkoutEditorPage` loads on demand without creating any `type: 'playground'` ghost Note or staging dirty localStorage saves, pins 'Cloud Cindy' (`retention: 'session-pinned'`) on start, opens `/run/:runtimeId` with the timer running, and completes through 'Workout Complete' to `/results/:sessionId`.
-2. Athlete opens `/note/remote:cloud-wod-feed:<cloud-annie-uuid>` (`NoteByIdPage`) and immediately clicks `Start / Log Workout`.
-- expect [functional]: `Start / Log Workout` is immediately available without wiping parsed blocks on initial load, navigates to `/run/:runtimeId` with the timer running.
+2. Athlete opens `/note/remote:cloud-wod-feed:<cloud-annie-uuid>` (`NoteByIdPage`) and immediately clicks `Start / Log Workout` in L3 Actions.
+- expect [functional]: `Start / Log Workout` is immediately available in L3 Actions without wiping parsed blocks on initial load, navigates to `/run/:runtimeId` with the timer running.
 - expect [persistence]: 'Cloud Annie' is pinned (`retention: 'session-pinned'`) and zero `type: 'playground'` ghost Notes remain in IndexedDB.
 - expect [console]: the browser console stays clean.
 

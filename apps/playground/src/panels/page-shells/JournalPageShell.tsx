@@ -31,6 +31,8 @@ export interface JournalPageShellProps {
   titleTestId?: string;
   /** Right-side actions (e.g. New Entry, Cast, etc.) */
   actions?: ReactNode;
+  /** Rendered right-aligned just outside the `.sph-actions` dock, to its left. */
+  actionsPrefix?: ReactNode;
 
   /** Optional timer overlay (dialog-based, rendered over editor) */
   timerOverlay?: ReactNode;
@@ -69,6 +71,7 @@ export function JournalPageShell({
   titleAccessory,
   titleTestId,
   actions,
+  actionsPrefix,
   timerOverlay,
   reviewOverlay,
   isTimerOpen = false,
@@ -96,6 +99,7 @@ export function JournalPageShell({
           titleAccessory={titleAccessory}
           titleTestId={titleTestId}
           actions={actions}
+          actionsPrefix={actionsPrefix}
         />
         {/* Mobile-only parent breadcrumb chip so note/detail pages preserve
             notebook/catalog context below lg where StickyPageHeader is hidden (WW-357). */}

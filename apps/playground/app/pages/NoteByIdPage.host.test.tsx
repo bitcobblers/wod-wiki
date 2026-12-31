@@ -29,17 +29,23 @@ import { TEST_IDS } from '@/lib/testIds';
 import { pendingRuntimes } from '../runtimeStore';
 import { journalNotes } from '../services/journalNotes';
 import { useNav, type L3ActionItem } from '../nav/NavContext';
+import type { MenuEntry } from '../nav/menuModel';
 import type { NavItemL3 } from '../nav/navTypes';
 import { NoteByIdPage } from './NoteByIdPage';
 
 function L3ActionProbe({
   onActions,
   onItems,
+  onConnections,
 }: {
   onActions?: (items: L3ActionItem[]) => void;
   onItems?: (items: NavItemL3[]) => void;
+  onConnections?: (items: MenuEntry[]) => void;
 }) {
-  const { l3Actions, l3Items } = useNav();
+  const { l3Actions, l3Items, l3Connections } = useNav();
+  useEffect(() => {
+    onConnections?.(l3Connections ?? []);
+  }, [l3Connections, onConnections]);
   useEffect(() => {
     onActions?.(l3Actions ?? []);
   }, [l3Actions, onActions]);
@@ -269,23 +275,35 @@ describe('NoteByIdPage Delete note action (WW-005)', () => {
 
     try {
       localStorage.removeItem('wodwiki:pending-note-saves:v1');
+      let latestActions: L3ActionItem[] = [];
       const host = await renderWithPlaygroundHost(
-        <NoteByIdPage noteId="remote:sport-crossfit:remote-uuid-1" theme="light" />,
+        <>
+          <L3ActionProbe onActions={(items) => { latestActions = items; }} />
+          <NoteByIdPage noteId="remote:sport-crossfit:remote-uuid-1" theme="light" />
+        </>,
         { route: '/note/remote:sport-crossfit:remote-uuid-1' },
       );
       activeHosts.push(host);
 
       await waitFor(() => {
-        expect(screen.getByTestId('publication-pill').textContent).toContain('From CrossFit · Read-only');
+        expect(screen.getByTestId('publication-pill').getAttribute('data-source-state')).toBe('feed-remote');
       });
-      expect(screen.getByTestId('publication-pill').textContent).not.toContain('Private');
+      const sourcePillButton = screen.getByTestId('publication-pill');
+      expect(sourcePillButton.getAttribute('aria-label')).toContain('CrossFit');
+      expect(sourcePillButton.textContent).toBe('');
       expect(screen.getByRole('button', { name: /Fork to My Notes/i })).toBeDefined();
       expect(spy).toHaveBeenCalledTimes(1);
 
-      // Start / Log Workout is immediately visible after resolution (mount race fixed).
-      const startBtn = await waitFor(() => screen.getByRole('button', { name: /Start \/ Log Workout/i }));
+      // Start / Log Workout lives in L3 Actions rather than the top meta row.
+      expect(screen.queryByTestId('note-header-meta-row')).toBeNull();
+      await waitFor(() => expect(screen.getByTestId('publication-pill')).toBeDefined());
+      const startL3Action = await waitFor(() => {
+        const action = latestActions.find((a) => a.label === 'Start / Log Workout');
+        expect(action).toBeDefined();
+        return action!;
+      });
       await act(async () => {
-        fireEvent.click(startBtn);
+        startL3Action.onRun();
       });
 
       await waitFor(() => {
@@ -733,8 +751,12 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
 
   it('WW-048: renders clickable N:M notebook membership chips in NoteByIdPage shared banner', async () => {
     const raw = '# Shared Benchmark\n\n```wod\n21-15-9\n  Thrusters\n  Pull-ups\n```\n';
-    const host = await renderWithPlaygroundHost(
-      <NoteByIdPage noteId="ww048-multi-nb" theme="light" />,
+      let latestConnections: MenuEntry[] = [];
+      const host = await renderWithPlaygroundHost(
+        <>
+          <L3ActionProbe onConnections={(items) => { latestConnections = items; }} />
+          <NoteByIdPage noteId="ww048-multi-nb" theme="light" />
+        </>,
       {
         route: '/note/ww048-multi-nb',
         world: {
@@ -768,22 +790,31 @@ describe('NoteByIdPage workout start & L3 outline parity', () => {
     activeHosts.push(host);
 
     await waitFor(() => {
-      const banner = screen.getByTestId('note-shared-banner');
-      expect(banner.textContent).toContain('In 2 notebooks');
-
-      const links = Array.from(banner.querySelectorAll('a[href]')).map((a) => ({
-        href: a.getAttribute('href'),
-        text: a.textContent?.trim(),
-      }));
-      expect(links).toContainEqual({ href: '/notebook/alpha', text: 'Alpha Block' });
-      expect(links).toContainEqual({ href: '/notebook/beta', text: 'Beta Block' });
+      const allLinks: Array<{ to?: string; label: string }> = [];
+      for (const entry of latestConnections) {
+        if (entry.kind === 'section') {
+          for (const child of entry.entries) {
+            if (child.kind === 'link') allLinks.push({ ...(child.to ? { to: child.to } : {}), label: child.label });
+          }
+        } else if (entry.kind === 'link') {
+          allLinks.push({ ...(entry.to ? { to: entry.to } : {}), label: entry.label });
+        }
+      }
+      expect(allLinks).toContainEqual({ to: '/notebook/alpha', label: 'Alpha Block' });
+      expect(allLinks).toContainEqual({ to: '/notebook/beta', label: 'Beta Block' });
+      expect(latestConnections.some((c) => c.kind === 'section' && c.id === 'note-provenance')).toBe(true);
     });
 
-    // WW-215: 'In 2 notebooks' chip is an interactive button opening NotePromotionSheet
-    const countBtn = screen.getByTestId(TEST_IDS.NOTE_NOTEBOOK_COUNT_BTN);
-    expect(countBtn.textContent).toContain('In 2 notebooks');
+    // WW-215: 'In 2 notebooks' L3 provenance link opens NotePromotionSheet
+    const provenanceSection = latestConnections.find(
+      (c): c is Extract<MenuEntry, { kind: 'section' }> => c.kind === 'section' && c.id === 'note-provenance',
+    );
+    const countLink = provenanceSection?.entries.find(
+      (e): e is Extract<MenuEntry, { kind: 'link' }> => e.kind === 'link' && e.label === 'In 2 notebooks',
+    );
+    expect(countLink?.onSelect).toBeDefined();
     await act(async () => {
-      fireEvent.click(countBtn);
+      countLink?.onSelect?.();
     });
     expect(await screen.findByTestId(TEST_IDS.PUBLICATION_PILL_POPOVER)).toBeDefined();
   });

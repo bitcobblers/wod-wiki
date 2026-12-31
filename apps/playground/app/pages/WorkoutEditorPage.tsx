@@ -25,10 +25,12 @@ import { parseRemoteNoteId } from '@bitcobblers/wod-wiki-engine'
 import { notebookOriginOfItem } from '@bitcobblers/wod-wiki-wql'
 import {
   ForkToMyNotesDialog,
-  OwnershipPillBadge,
+  PublicationPill,
   WorkoutSessionsList,
   resolveOwnershipPresentation,
 } from '@/components/molecules/PublicationPill'
+import { TEST_IDS } from '@/lib/testIds'
+import { feedSourceById } from '@/services/feed/feedSources'
 import {
   lookupRemoteRecord,
   playgroundFeedCatalogStore,
@@ -37,14 +39,16 @@ import {
 } from '@/services/feed/feedCatalog'
 import { storageService } from '@/services/storage'
 import { onResultSaved } from '@/services/resultRecorder'
-import { GitFork, Play, RefreshCw } from 'lucide-react'
+import { Play, RefreshCw } from 'lucide-react'
 import { usePlaygroundContent } from '../hooks/usePlaygroundContent'
 import { pageId } from '../services/playgroundContent'
-import { dayPath, notePath, notebookItemPath } from '../lib/routes'
+import { dayPath, notePath, notebookItemPath, notebookPath } from '../lib/routes'
 import { launchCapturedWorkoutRun } from '../lib/launchWorkoutRun'
 import { createJournalNoteFromWorkout } from '../services/journalWorkout'
 import { PageActions } from './shared/PageActions'
-import { useNotePageNav } from './shared/useNotePageNav'
+import { useNotePageNav, type NoteHelpfulAction } from './shared/useNotePageNav'
+import { NoteSourceSplitButton, buildProvenanceSection } from './shared/NoteSourceChrome'
+import { feedPath } from '@/lib/routes'
 import {
   NoteContextNav,
   isLazyBodyStale,
@@ -56,7 +60,7 @@ import { useScriptBlockCommands } from '../hooks/useScriptBlockCommands'
 import { shareBlock, openBlockInPlayground } from '../services/openInPlayground'
 import { useNav } from '../nav/NavContext'
 import { ResponsiveActions } from '../nav/ResponsiveActions'
-import { useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
+import { useNotebookDisplayTitle, useNotebookTitlesVersion } from '@/lib/notebookTitleStore'
 import { useEnsureNotebookTitle } from '../hooks/useEnsureNotebookTitle'
 import {
   INLINE_RUNTIME_CATEGORIES,
@@ -439,20 +443,32 @@ export function WorkoutEditorPage({
     () => scriptBlocks.find(b => b.dialect === 'time' || b.dialect === 'log') ?? null,
     [scriptBlocks],
   )
-  const helpfulActions = useMemo(() => {
-    const actions = isNotebookItem
-      ? []
-      : [{ id: 'add-timer', label: 'Add timer', onRun: () => applyTimerBlockWithEditor(effectiveContent, onChange, canonicalNoteId) }]
-    if (!firstWodBlock) return actions
-    return [
-      ...actions,
-      ...(hidePlanningCommands ? [] : [
-        { id: 'add-to-today', label: 'Add to today', onRun: () => void handleScheduleBlock(firstWodBlock, new Date()) },
-        { id: 'plan', label: 'Plan for a date', onRun: () => setPendingScheduleBlock(firstWodBlock) },
-      ]),
-      { id: 'open-in-playground', label: 'Open in playground', onRun: () => void openBlockInPlayground(firstWodBlock, navigate) },
-    ]
-  }, [isNotebookItem, firstWodBlock, effectiveContent, canonicalNoteId, hidePlanningCommands, handleScheduleBlock, navigate, onChange])
+  const helpfulActions = useMemo<NoteHelpfulAction[]>(() => {
+    const actions: NoteHelpfulAction[] = []
+    if (firstWodBlock) {
+      actions.push({
+        id: 'run-workout',
+        label: ownershipMeta.isNonOwned ? 'Start / Log Workout' : 'Run Workout',
+        icon: Play,
+        group: 'primary',
+        testId: TEST_IDS.L3_RUN_WORKOUT,
+        onRun: () => { void handleStartWorkout(firstWodBlock) },
+      })
+    }
+    if (!isNotebookItem) {
+      actions.push({ id: 'add-timer', label: 'Add timer', onRun: () => applyTimerBlockWithEditor(effectiveContent, onChange, canonicalNoteId) })
+    }
+    if (firstWodBlock) {
+      if (!hidePlanningCommands) {
+        actions.push(
+          { id: 'add-to-today', label: 'Add to today', onRun: () => void handleScheduleBlock(firstWodBlock, new Date()) },
+          { id: 'plan', label: 'Plan for a date', onRun: () => setPendingScheduleBlock(firstWodBlock) },
+        )
+      }
+      actions.push({ id: 'open-in-playground', label: 'Open in playground', onRun: () => void openBlockInPlayground(firstWodBlock, navigate) })
+    }
+    return actions
+  }, [isNotebookItem, firstWodBlock, ownershipMeta.isNonOwned, handleStartWorkout, effectiveContent, canonicalNoteId, hidePlanningCommands, handleScheduleBlock, navigate, onChange])
   useNotePageNav({
     content: effectiveContent,
     scriptBlocks,
@@ -477,6 +493,35 @@ export function WorkoutEditorPage({
     liveContent: isNotebookItem ? effectiveContent : undefined,
     revision: effectiveRevision,
   })
+  const notebookTitle = useNotebookDisplayTitle(isNotebookItem ? category : undefined)
+  const provenanceL3Sections = buildProvenanceSection([
+    {
+      id: 'notebook',
+      label: notebookTitle,
+      to: `${notebookPath(category)}${feedParam ? `?feed=${encodeURIComponent(feedParam)}` : ''}`,
+    },
+    ...(feedParam ? [{ id: 'feed', label: ownershipMeta.feedLabel || feedParam, to: feedPath(feedParam) }] : []),
+  ])
+  const sourceSplitButton = (
+    <NoteSourceSplitButton
+      sourcePill={
+        <PublicationPill
+          iconOnly
+          noteId={canonicalNoteId}
+          notebookId={storedNote?.notebookId ?? resolvedRemote?.note.notebookId}
+          sessions={sessions}
+          isReadOnlyFeedNote={ownershipMeta.isNonOwned}
+          note={storedNote ?? resolvedRemote?.note}
+          ownershipOverride={ownershipMeta.ownership}
+          resolveFeedLabel={(id) => feedSourceById(id)?.label}
+          resolveRemoteWorkoutFn={buildRemoteResolver()}
+          onCloneRequest={() => setForkOpen(true)}
+          onForked={(forked) => { void navigate(`${notePath(forked.id)}?edit=1`) }}
+        />
+      }
+      onFork={() => setForkOpen(true)}
+    />
+  )
   const headerActions = (
     <div className="flex items-center gap-2">
       <ResponsiveActions />
@@ -484,37 +529,11 @@ export function WorkoutEditorPage({
     </div>
   )
 
-  const resolvedOwnershipBar = (isNotebookItem || ownershipMeta.isNonOwned) ? (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/60 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <OwnershipPillBadge presentation={ownershipMeta} />
-        <span className="text-xs text-muted-foreground">{ownershipMeta.guidanceCopy}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        {firstWodBlock && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void handleStartWorkout(firstWodBlock)}
-            className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
-          >
-            <Play className="size-3.5" aria-hidden="true" />
-            Start / Log Workout
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setForkOpen(true)}
-          className="h-8 gap-1.5 px-3 max-lg:min-h-11 text-xs"
-        >
-          <GitFork className="size-3.5" aria-hidden="true" />
-          Fork to My Notes
-        </Button>
-      </div>
-    </div>
-  ) : null
+  const headerParent = ownership?.up?.to
+    ? { label: ownership.up.title, to: ownership.up.to }
+    : isNotebookItem
+      ? { label: notebookTitle, to: notebookPath(category) }
+      : null
 
   if (loading || resolvingNote || remoteLoading) {
     return (
@@ -547,13 +566,14 @@ export function WorkoutEditorPage({
   return (
     <>
       <JournalPageShell
+        parent={headerParent}
         title={effectiveTitle}
         actions={headerActions}
+        actionsPrefix={<ResponsiveActions label="Source actions">{sourceSplitButton}</ResponsiveActions>}
         editor={
           /* Reconfigure read-only state without discarding cursor or undo history. */
-          <div className="flex flex-col gap-3 px-4 py-6 sm:px-6">
-            <NoteContextNav data={contextData} up={ownership?.up} peekMode onPeekEntity={openPeek} />
-            {resolvedOwnershipBar}
+          <div className="flex flex-col gap-4 px-4 py-6 sm:px-6 min-w-0 max-w-full">
+            <NoteContextNav data={contextData} up={ownership?.up} peekMode onPeekEntity={openPeek} trailingSections={provenanceL3Sections} />
             <NoteEditor
               key={canonicalNoteId}
               value={effectiveContent}

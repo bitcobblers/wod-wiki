@@ -464,9 +464,6 @@ export const TEST_IDS = {
   CALENDAR_UNDATED_TOGGLE: 'calendar-undated-toggle',
   NOTEBOOK_BATCH_SCHEDULE_BAR: 'notebook-batch-schedule-bar',
   NOTEBOOK_BATCH_SCHEDULE_SUBMIT: 'notebook-batch-schedule-submit',
-  NOTE_SHARED_BANNER: 'note-shared-banner',
-  NOTE_NOTEBOOK_COUNT_BTN: 'note-notebook-count-btn',
-  NOTE_REVISIONS_NOTICE: 'note-revisions-notice',
   NOTE_SCHEDULES_TAB: 'note-schedules-tab',
   RUNNER_CONTEXT_PILL: 'runner-context-pill',
   SESSION_ATTRIBUTION_CARD: 'session-attribution-card',
@@ -537,6 +534,7 @@ export const TEST_IDS = {
   PAGE_HEADER_PARENT_BREADCRUMB: 'page-header-parent-breadcrumb',
   NOTE_HEADER_RENAME_BTN: 'note-header-rename-btn',
   L3_RENAME_NOTE: 'l3-rename-note',
+  L3_RUN_WORKOUT: 'l3-run-workout',
   DASHBOARD_EDIT_TOGGLE: 'dashboard-edit-toggle',
   DASHBOARD_HEADER_RENAME_BTN: 'dashboard-header-rename-btn',
   RENAME_DASHBOARD_BUTTON: 'rename-dashboard-button',
@@ -626,7 +624,6 @@ export const TEST_IDS = {
   SETTINGS_QUERIES_SECTION: 'settings-queries-section',
 
   // Peek-first affordances & active-run safety
-  NOTE_EDITOR_PEEK_HINT: 'note-editor-peek-hint',
   PALETTE_ITEM_PEEK: 'palette-item-peek',
   RUN_CUE_SHEET_TRIGGER: 'run-cue-sheet-trigger',
   RUN_CUE_SHEET: 'run-cue-sheet',
