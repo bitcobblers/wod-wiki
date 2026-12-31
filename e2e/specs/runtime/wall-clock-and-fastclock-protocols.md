@@ -45,13 +45,13 @@ Given an Athlete running a workout from `/notebook/:slug/:item` onto `/run/:runt
 - expect [persistence]: Step 1 records an incomplete (`completed: false`) Session pinned to the canonical Note id, renders its partial results at `/results/:sessionId` across a full page reload with zero horizontal overflow on `SessionSummaryCard` at `375x812`, and keeps the live `/run/:runtimeId` workout timer alive (`Stop Session` still mounted) across Back/Forward transitions.
 - expect [ui]: Step 2 renders 'Nothing to run' for an empty block instead of hanging, renders 'Runtime not found. Please start the workout from the editor.' on cold `/run/:runtimeId` load, and keeps the browser console clean.
 
-### RUN-01.04 — Fenced wod/time block parity, Ready-to-Start zero-clock gate, MET Minutes label, and mid-run reload partial persistence
-> beat: Prove · views: [/note/:noteId, /results/:sessionId] · concepts: [idea:runtime-stack, idea:session-clock-projection]
+### RUN-01.04 — Fenced wod/time block parity, Ready-to-Start zero-clock gate, MET Minutes label, and single-session mid-run reload continuity
+> beat: Prove · views: [/note/:noteId, /run/:runtimeId, /results/:sessionId] · concepts: [idea:runtime-stack, idea:session-clock-projection]
 
 Given an Athlete authoring a workout Note with both `time` and `wod` fenced blocks:
 
 1. Athlete opens `/note/:noteId` containing a `time` block and a `wod` block, launches the workout timer, and inspects the `Ready to Start` gate across real elapsed time before advancing.
-2. Athlete advances into the workout, inspects the live mobile (`375x812`) aggregate bubbles, then triggers a full browser reload mid-run (`page.reload()`).
-- expect [functional]: Step 1 recognizes both `time` and `wod` fenced blocks in `#agent-view-state` (`workoutBlockIds` length 2) and holds the hero clock at `00:00` while gated on `Ready to Start`.
-- expect [ui]: Step 2 formats `calc.metMinutes` as `MET Minutes` (never `Calc.met Minutes`), surfaces `halted-run-notice` after reload, and resolves the partial Session at `/results/:sessionId`.
+2. Athlete advances into the workout, inspects the live mobile (`375x812`) aggregate bubbles, then triggers a full browser reload mid-run (`page.reload()`) on `/run/:runtimeId`, inspects the restored timer, and stops the Session.
+- expect [functional]: Step 1 recognizes both `time` and `wod` fenced blocks in `#agent-view-state` (`workoutBlockIds` length 2) and holds the hero clock at `00:00` while gated on `Ready to Start`; after the mid-run reload the live paused timer is restored in place under the **same** Session id — exactly one session row exists for the Note (`status: in-progress`, `completed: false`) and stopping after the reload finalizes that same row (still exactly one).
+- expect [ui]: Step 2 formats `calc.metMinutes` as `MET Minutes` (never `Calc.met Minutes`), acknowledges the restore with a non-blocking `Restored from reload` toast, does **not** surface `halted-run-notice` on the restored `/run/:runtimeId`, and renders the Session at `/results/:sessionId`.
 - expect [console]: the browser console stays clean.
