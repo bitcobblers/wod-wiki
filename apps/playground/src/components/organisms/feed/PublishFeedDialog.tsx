@@ -641,6 +641,7 @@ export function PublishFeedDialog({
                 type="button"
                 size="sm"
                 disabled={busyAction !== null || !status?.hasPublicContent}
+                title={!status?.hasPublicContent ? 'Nothing published yet — mark a notebook Public to publish it.' : undefined}
                 aria-busy={busyAction === 'zip'}
                 data-testid={TEST_IDS.PUBLISH_FEED_ZIP_EXPORT_BTN}
                 onClick={() => void handleZipExport()}
@@ -659,6 +660,7 @@ export function PublishFeedDialog({
                   variant="outline"
                   size="sm"
                   disabled={busyAction !== null || !status?.hasPublicContent}
+                  title={!status?.hasPublicContent ? 'Nothing published yet — mark a notebook Public to publish it.' : undefined}
                   aria-busy={busyAction === 'folder'}
                   data-testid={TEST_IDS.PUBLISH_FEED_FOLDER_EXPORT_BTN}
                   onClick={() => void handleFolderExport()}
@@ -669,6 +671,11 @@ export function PublishFeedDialog({
                 </Button>
               )}
             </div>
+            {status && !status.hasPublicContent && (
+              <p className="text-xs text-muted-foreground">
+                Nothing published yet — mark a notebook Public to publish it.
+              </p>
+            )}
 
             <ol className="list-decimal list-inside space-y-1 rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground">
               <li>Create a public GitHub repository and push or upload the unzipped directory.</li>

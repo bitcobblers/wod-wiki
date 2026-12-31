@@ -7,8 +7,9 @@ import { useNav } from '../nav/NavContext'
 import type { NavItemL3 } from '../nav/navTypes'
 import type { MenuSpec } from '../nav/menuModel'
 import { notePath, ROUTE_PATTERNS } from '../lib/routes'
-import { NoteContextNav, EMPTY_NOTE_CONTEXT } from './shared/noteContextLinks'
 import type { HistoryRecord } from '@/types/history'
+import { NoteContextNav, EMPTY_NOTE_CONTEXT } from './shared/noteContextLinks'
+import { formatEffortName } from '../lib/entryMapper'
 
 const contentProvider = new IndexedDBContentProvider()
 
@@ -98,12 +99,15 @@ export function NamedPagePage({ slug }: NamedPagePageProps) {
     },
   ], [entries])
 
+  const pageTitle = formatEffortName(slug) || slug
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
       <NoteContextNav data={EMPTY_NOTE_CONTEXT} up={up} sections={pageSections} />
       <header className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">/page/{slug}</h1>
+          <span className="font-mono text-xs text-muted-foreground">/page/{slug}</span>
+          <h1 className="text-2xl font-semibold">{pageTitle}</h1>
           <p className="text-sm text-muted-foreground">
             {entries === null
               ? 'Loading…'

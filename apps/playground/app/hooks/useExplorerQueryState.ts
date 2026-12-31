@@ -118,10 +118,16 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
   // counts as committed. Unparseable URL queries stay in `draft` +
   // `invalidUrlQuery` without corrupting `submitted`.
   const prevQRef = useRef(q)
+  // Last `q` this hook wrote to the URL. Router echoes of that write must not
+  // be mistaken for external restores: the live draft may already have moved
+  // on to an unparseable string that `setDraft` deliberately did not write.
+  const lastWrittenQRef = useRef<string | null>(null)
   useEffect(() => {
     if (q === prevQRef.current) return
     prevQRef.current = q
-    if (draftRef.current === q) return
+    const isOwnEcho = q === lastWrittenQRef.current
+    lastWrittenQRef.current = null
+    if (isOwnEcho || draftRef.current === q) return
     urlIsCheckpoint.current = true
     const nextError = q ? Boolean(parseQuery(q).error) : false
     setDraftState(q || defaultQuery)
@@ -161,6 +167,7 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
         params.set('q', next)
         searchParamsRef.current = params
         qRef.current = next
+        lastWrittenQRef.current = next
         setSearchParams(params, { replace: !urlIsCheckpoint.current })
         urlIsCheckpoint.current = false
       }
@@ -183,6 +190,7 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
       qRef.current = ''
     }
     searchParamsRef.current = params
+    lastWrittenQRef.current = qRef.current
     setSearchParams(params, { replace: true })
     urlIsCheckpoint.current = true
   }, [defaultQuery, setSearchParams])
@@ -204,6 +212,7 @@ export function useExplorerQueryState(options: ExplorerQueryStateOptions = {}): 
       params.set('q', next)
       searchParamsRef.current = params
       qRef.current = next
+      lastWrittenQRef.current = next
       setSearchParams(params, { replace: true })
       urlIsCheckpoint.current = true
       setSubmitted(next)
