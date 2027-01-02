@@ -33,10 +33,12 @@ The script lives in the sibling QA repo at `$QA_REPO_DIR/scripts/sync-github-iss
 | Mode / flags | Where it runs | Effect |
 | :--- | :--- | :--- |
 | `--run-dir DIR --dry-run` (also default when no mode flag is given) | `synthesize` preStep `sync-github-issues-dry-run` | Computes the deterministic GitHub issue action plan and writes `<DIR>/issue-actions.json` with plan/action `status` `"planned"`. Zero external GitHub mutations. |
-| `--run-dir DIR --apply` | `triage` (worker bash, **only after** `triage_signoff` `allow: true` and candidate filtering) | Applies the approved plan via `gh` and rewrites `<DIR>/issue-actions.json` with the same deterministic plan plus per-action `status: "applied"` or `status: "error"`. |
+| `--run-dir DIR --apply` | `triage` (worker bash, **only after** `triage_signoff` `allow: true` and candidate filtering) | Loads the existing human-filtered `<DIR>/issue-actions.json` and applies only its retained actions via `gh`; it never rebuilds the plan from synthesis. Rewrites the file with per-action `status: "applied"` or `status: "error"`. |
 | `--export PATH` (standalone; no `--run-dir` required) | `publish-qa-deliverables.py` (dashboard build) and `plan` (fresh open-issue context, writing to a `mktemp` path) | Exports **all relevant open and closed** `qa-defect` and `qa-harness` GitHub issues as the dashboard issue projection JSON at `PATH` (does not apply actions). |
 
-Because `publish-qa-deliverables.py` exports to `<run_dir>/github-issues.json` and passes it as `github_issues_path` to `wod_qa.pages_publisher.build_site_directory` (when supported by the installed `wod_qa`), the dashboard's `data/issues.json` and `data/github-issues.json` are rendered from the GitHub export (`key` `GH-<number>` or explicit alias, `githubNumber`, `githubUrl`, `labels`, `state`, `status: open|resolved`). `wod_qa.context.fetch_open_issues` reads `data/issues.json`, so **QA context `open_issues` becomes GitHub-backed** on subsequent runs.
+Because `publish-qa-deliverables.py` exports to `<run_dir>/github-issues.json` and passes it as `github_issues_path` to `wod_qa.pages_publisher.build_site_directory`, the dashboard's `data/issues.json` and `data/github-issues.json` are rendered from the GitHub export (`key` `GH-<number>` or explicit alias, `githubNumber`, `githubUrl`, `labels`, `state`, `status: open|resolved`). `wod_qa.context.fetch_open_issues` queries GitHub directly through `gh`; it uses legacy Pages data only with an explicit offline opt-in, never as a silent stale fallback.
+
+GitHub issue numbers are canonical. Historical `WW-###` identifiers remain hidden aliases, including every alias on merged issues. New pre-GitHub findings use deterministic `QA-<key>` identities rather than sequential WW allocation. Reproductions preserve the existing issue's stable title and body (including human edits and all aliases) and add an evidence comment; only managed classification labels are reconciled.
 
 ## 3. Label taxonomy
 
@@ -44,7 +46,7 @@ Because `publish-qa-deliverables.py` exports to `<run_dir>/github-issues.json` a
 
 | Label | Meaning | Lifecycle rule |
 | :--- | :--- | :--- |
-| `qa-defect` | Verified application/product defect discovered or tracked by QA | Primary retest & synthesis target for product bugs; only these close via explicit product fix/retest verification. |
+| `qa-defect` | Confirmed actionable application/product work discovered or tracked by QA, including bugs, accepted enhancements, friction, and parity work | Primary retest & synthesis target; native `bug` or `enhancement` refines the work type. Closes only through explicit fix/retest verification. |
 | `qa-harness` | Test harness, runner, environment, or QA tooling defect (not an app product defect) | Tracked separately from `qa-defect`; exported to dashboard with `isQaHarness: true`; never counted as a product regression in synthesis verdicts. |
 | `bug` | GitHub native bug label | Added alongside QA labels per script convention (not a substitute for `qa-defect` / `qa-harness` scope labels). |
 | `severity:critical` / `severity:high` / `severity:medium` / `severity:low` | Canonical lowercase severity from `issue-taxonomy.md` | Exactly one severity label per issue; mapped to dashboard `severity` (`critical`, `high`, `medium`, `low`). |
@@ -113,5 +115,6 @@ PYTHONDONTWRITEBYTECODE=1 python3 .factories/qa/scripts/test_qa_lifecycle.py
 | `FACTORY_REPO_ROOT` | Factory repo root | App repo root used to resolve `.factories/qa/scripts` and `.factories/qa/tooling/runs` |
 | `QA_RUN_DIR` | unset (prefers `runs/latest` symlink, then mtime) | Explicit run directory for `publish-qa-deliverables.py` |
 | `QA_GITHUB_SYNC` | `1` | Set `0` only for explicit legacy offline ledger dashboard builds |
+| `QA_DASHBOARD_DIST` | `$QA_REPO_DIR/assets/dashboard-dist` | Optional dashboard bundle override; the versioned QA bundle is preferred over the legacy factory checkout |
 
 Note on worker shells: `x-pi-factory.env` variables are injected into deterministic steps (preSteps/postSteps) and Pi Secrets into the runtime, but worker bash sessions should still set defaults explicitly (`QA_REPO_DIR="${QA_REPO_DIR:-...}"`) as written in the stage prompts.

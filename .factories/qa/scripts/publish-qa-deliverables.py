@@ -7,8 +7,9 @@ Replaces `.gitea/workflows/qa-pipeline.yml` completely:
    `$QA_REPO_DIR/scripts/sync-github-issues.py --export` to project GitHub `qa-defect`/`qa-harness` issues
    into `github-issues.json` for the dashboard (failures propagate; never swallowed).
 2. Builds/updates the local static React QA Dashboard directly in `.factories/qa/tooling/pages/`
-   using `wod_qa.pages_publisher.build_site_directory` + `/home/serge/Projects/factory/qualify-assistance/dashboard-dist`
-   so Pi Roam's internal artifact viewer serves the full interactive QA Dashboard even offline.
+   using `wod_qa.pages_publisher.build_site_directory`. The versioned
+   `$QA_REPO_DIR/assets/dashboard-dist` bundle is preferred; `QA_DASHBOARD_DIST` can override it,
+   while the legacy factory checkout is only a final fallback.
 3. When `FACTORY_BOT_TOKEN` is configured in Pi Secrets:
    - Pushes the orphan `pages` branch directly to `$GITEA_BASE_URL/$QA_REPO.git` -> `https://pages.golos.casa/serge/wod-wiki-qa/`
    - Mirrors `issues.json` to RustFS S3 (`https://s3.golos.casa/qa-artifacts/...`) when S3 credentials are present
@@ -121,8 +122,9 @@ def find_latest_run_dir(runs_root: Path) -> Path | None:
 def find_dashboard_dist() -> Path | None:
     candidates = [
         Path(os.environ["QA_DASHBOARD_DIST"]) if os.environ.get("QA_DASHBOARD_DIST") else None,
-        Path("/home/serge/Projects/factory/qualify-assistance/dashboard-dist"),
+        QA_REPO_DIR / "assets" / "dashboard-dist",
         QA_REPO_DIR / "dashboard-dist",
+        Path("/home/serge/Projects/factory/qualify-assistance/dashboard-dist"),
     ]
     for c in candidates:
         if c and (c / "index.html").is_file():
