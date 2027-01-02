@@ -23,6 +23,7 @@ x-pi-factory:
     worktreeRoot: .factories/qa/tooling/worktrees
   env:
     QA_REPO_DIR: /home/serge/Projects/wod-wiki-qa
+    QA_GITHUB_REPO: bitcobblers/wod-wiki
     QA_TOOLING_DIR: .factories/qa/tooling
     QA_OUT_ROOT: .factories/qa/tooling/runs
     QA_REPO: serge/wod-wiki-qa
@@ -44,7 +45,7 @@ x-pi-factory:
       kind: html
       path: .factories/qa/tooling/pages/index.html
       root: .factories/qa/tooling/pages
-      stage: execute
+      stage: synthesize
       externalUrl: https://pages.golos.casa/serge/wod-wiki-qa/
     - id: latest-briefing
       title: Latest QA Briefing
@@ -64,6 +65,12 @@ x-pi-factory:
       path: .factories/qa/tooling/runs/latest/final-verdict.json
       root: .factories/qa/tooling/runs/latest
       stage: execute
+    - id: latest-issue-actions
+      title: Latest GitHub Issue Action Plan JSON
+      kind: json
+      path: .factories/qa/tooling/runs/latest/issue-actions.json
+      root: .factories/qa/tooling/runs/latest
+      stage: synthesize
     - id: playwright-report
       title: Playwright HTML Report
       kind: html
@@ -78,8 +85,8 @@ x-pi-factory:
       timeoutSec: 30
     - id: qa-agent-venv
       description: Ensure wod-qa-agent Python environment is available (reuses wod-wiki-qa/.venv or installs into .factories/qa/tooling/.venv)
-      check: "test -x .factories/qa/tooling/.venv/bin/wod-qa-agent || test -x /home/serge/Projects/wod-wiki-qa/.venv/bin/wod-qa-agent"
-      provision: "uv venv .factories/qa/tooling/.venv && uv pip install --python .factories/qa/tooling/.venv/bin/python -e /home/serge/Projects/wod-wiki-qa"
+      check: "test -x .factories/qa/tooling/.venv/bin/wod-qa-agent || test -x \"$QA_REPO_DIR/.venv/bin/wod-qa-agent\""
+      provision: "uv venv .factories/qa/tooling/.venv && uv pip install --python .factories/qa/tooling/.venv/bin/python -e \"${QA_REPO_DIR:-/home/serge/Projects/wod-wiki-qa}\""
       timeoutSec: 300
     - id: bun-and-playwright
       description: Verify bun and repo Playwright installation are available for E2E suites
@@ -104,7 +111,7 @@ blueprint:
   stages:
     plan:
       worker: qa-planner
-      outputs: "Diff-aware TestPlan selecting mode (pr smoke vs main dogfood), impacted domains, Playwright suites, open defect retests, and exploratory charters."
+      outputs: "Diff-aware TestPlan selecting mode (pr smoke vs main dogfood), impacted domains, Playwright suites, GitHub-backed open issue retests (qa-defect vs qa-harness from QA context + sync-github-issues --export), and exploratory charters."
       prompt:
         file: stages/plan.md
       x-pi-factory:
@@ -114,7 +121,7 @@ blueprint:
     execute:
       worker: qa-explorer
       inputs: "TestPlan, target MR/PR number or git ref, and QA tooling environment."
-      outputs: "Playwright JUnit XML + exploratory dogfood findings, screenshots, final-verdict.json, and refreshed QA Dashboard on pages.golos.casa."
+      outputs: "Playwright JUnit XML for smoke/storybook plus WebKit and databases, exploratory dogfood findings, screenshots, and combined final-verdict.json across all 4 readiness suites (dashboard publish deferred to synthesize)."
       prompt:
         file: stages/execute.md
       x-pi-factory:
@@ -125,41 +132,52 @@ blueprint:
             command: "bun scripts/check-e2e-specs.ts"
             timeoutSec: 120
             allowFailure: true
-        postSteps:
-          - id: publish-qa-pages-after-execute
-            description: Link latest run, build local static QA Dashboard, and push orphan pages branch to pages.golos.casa/serge/wod-wiki-qa/
-            command: "(/home/serge/Projects/wod-wiki-qa/.venv/bin/python \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\" || python3 \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\")"
-            timeoutSec: 180
       to: synthesize
 
     synthesize:
       worker: qa-synthesizer
-      inputs: "Playwright results, dogfood diary/findings, and wod-wiki source checkout."
-      outputs: "Verified file#symbol root causes, briefing.md, rca.md, final QA Dashboard refresh, and PR/main pass-fail verdict."
+      inputs: "Playwright results across all 4 readiness suites, dogfood diary/findings, dry-run issue-actions.json, and tested wod-wiki source checkout."
+      outputs: "Strict combined-verdict summary, verified candidate subset of dry-run issue-actions.json, verified file#symbol root causes, one GitHub-backed QA Dashboard publish on the no-triage path (or pre-triage baseline before gated triage)."
       prompt:
         file: stages/synthesize.md
       x-pi-factory:
         mode: readonly
+        preSteps:
+          - id: sync-github-issues-dry-run
+            description: Deterministically generate the dry-run GitHub issue action plan (issue-actions.json, status=planned) for the completed run
+            command: >-
+              QA_DIR="${QA_REPO_DIR:-/home/serge/Projects/wod-wiki-qa}";
+              QA_PY="$QA_DIR/.venv/bin/python";
+              if [ ! -x "$QA_PY" ]; then QA_PY=python3; fi;
+              RUN_DIR="${FACTORY_REPO_ROOT:-$PWD}/.factories/qa/tooling/runs/latest";
+              "$QA_PY" "$QA_DIR/scripts/sync-github-issues.py" --run-dir "$RUN_DIR" --dry-run --repo "${QA_GITHUB_REPO:-bitcobblers/wod-wiki}"
+            timeoutSec: 180
+            allowFailure: false
         postSteps:
           - id: publish-qa-pages-final
-            description: Refresh QA Dashboard & S3 issues ledger after root-cause synthesis updates briefing.md / rca.md
-            command: "(/home/serge/Projects/wod-wiki-qa/.venv/bin/python \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\" || python3 \"$FACTORY_REPO_ROOT/.factories/qa/scripts/publish-qa-deliverables.py\")"
+            description: Publish QA Dashboard once after synthesis (exports GitHub issue projection to github-issues.json; failures are not swallowed)
+            command: >-
+              QA_DIR="${QA_REPO_DIR:-/home/serge/Projects/wod-wiki-qa}";
+              QA_PY="$QA_DIR/.venv/bin/python";
+              if [ ! -x "$QA_PY" ]; then QA_PY=python3; fi;
+              "$QA_PY" "${FACTORY_REPO_ROOT:-$PWD}/.factories/qa/scripts/publish-qa-deliverables.py"
             timeoutSec: 180
+            allowFailure: false
       gates:
         triage_signoff:
-          when: "Defects were found that require filing GitHub/Gitea issues or regression Draft MRs."
-          prompt: "Review the QA synthesis and root-cause report before filing defect tickets or regression Draft PRs."
-          outputs: "'approved' to proceed to triage, 'report_only' to finish, or 'revise' with feedback."
+          when: "Verified GitHub issue create/update/comment/close candidates from issue-actions.json or focused local regression scaffolds require triage."
+          prompt: "Review the strict QA verdict and verified candidate issue actions (issue-actions.json, status=planned) before any GitHub issue mutations (--apply / gh) or local regression scaffolds."
+          outputs: "'approved' to proceed to triage (apply only approved candidates), 'report_only' to finish with no external mutations, or 'revise' with feedback."
       to:
         - stage: triage
-          when: "Human gate returned 'approved'."
+          when: "Human gate returned 'approved' (open_gate returned allow: true)."
         - stage: end
-          when: "No defects to triage or gate returned 'report_only'."
+          when: "No verified issue actions or triage needed, gate declined (allow: false), or human gate returned 'report_only'."
 
     triage:
       worker: qa-triager
-      inputs: "Approved synthesis report and verified file#symbol findings."
-      outputs: "Local regression test scaffolds on an isolated factory worktree branch (no external tickets or PRs by default)."
+      inputs: "Approved synthesis report, dry-run issue-actions.json, human gate feedback, and tested checkout/worktree."
+      outputs: "Human-approved GitHub issue plan applied via sync-github-issues.py --apply / gh, optional focused local regression scaffolds committed locally (no push/merge), inline triage hygiene verdict, and dashboard refresh only when issue state changed."
       prompt:
         file: stages/triage.md
       x-pi-factory:
@@ -170,14 +188,20 @@ blueprint:
             command: "bun install --frozen-lockfile"
             timeoutSec: 300
             allowFailure: false
-      to: review
-
-    review:
-      worker: qa-synthesizer
-      inputs: "Triage artifacts and regression test diffs."
-      outputs: "Taxonomy compliance and evidence verification verdict."
-      prompt:
-        file: stages/review.md
-      x-pi-factory:
-        mode: readonly
+        postSteps:
+          - id: refresh-qa-pages-after-triage
+            description: Refresh QA Dashboard after triage ONLY when the triager recorded issue mutations via .triage-dashboard-refresh; failures are not swallowed
+            command: >-
+              ROOT="${FACTORY_REPO_ROOT:-$PWD}";
+              RUN_DIR="$ROOT/.factories/qa/tooling/runs/latest";
+              if [ -f "$RUN_DIR/.triage-dashboard-refresh" ]; then
+                QA_DIR="${QA_REPO_DIR:-/home/serge/Projects/wod-wiki-qa}";
+                QA_PY="$QA_DIR/.venv/bin/python";
+                if [ ! -x "$QA_PY" ]; then QA_PY=python3; fi;
+                "$QA_PY" "$ROOT/.factories/qa/scripts/publish-qa-deliverables.py";
+              else
+                echo "[qa-publish] Triage applied no dashboard-relevant changes; skipping post-triage dashboard refresh.";
+              fi
+            timeoutSec: 180
+            allowFailure: false
       to: end

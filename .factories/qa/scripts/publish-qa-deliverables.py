@@ -2,9 +2,10 @@
 """Deterministic QA Deliverables & `pages.golos.casa` publisher for Pi Roam Factory (`wod-wiki-qa`).
 
 Replaces `.gitea/workflows/qa-pipeline.yml` completely:
-1. Resolves the newest run directory under `.factories/qa/tooling/runs/` (or `$QA_RUN_DIR`) and updates
-   the `.factories/qa/tooling/runs/latest` symlink so `latest-briefing`, `latest-rca`, and `final-verdict`
-   artifacts in Pi Roam always point to the newest run.
+1. Resolves the target run directory under `.factories/qa/tooling/runs/` (`$QA_RUN_DIR`, else `runs/latest`
+   symlink, else newest mtime) and updates the `runs/latest` symlink. Also runs
+   `$QA_REPO_DIR/scripts/sync-github-issues.py --export` to project GitHub `qa-defect`/`qa-harness` issues
+   into `github-issues.json` for the dashboard (failures propagate; never swallowed).
 2. Builds/updates the local static React QA Dashboard directly in `.factories/qa/tooling/pages/`
    using `wod_qa.pages_publisher.build_site_directory` + `/home/serge/Projects/factory/qualify-assistance/dashboard-dist`
    so Pi Roam's internal artifact viewer serves the full interactive QA Dashboard even offline.
@@ -16,24 +17,89 @@ Replaces `.gitea/workflows/qa-pipeline.yml` completely:
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-QA_REPO_DIR = Path(os.environ.get("QA_REPO_DIR", "/home/serge/Projects/wod-wiki-qa"))
+QA_REPO_DIR = Path(os.environ.get("QA_REPO_DIR", "/home/serge/Projects/wod-wiki-qa")).resolve()
 sys.path.insert(0, str(QA_REPO_DIR / "src"))
 
 from wod_qa.pages_publisher import build_site_directory, publish_pages_branch  # noqa: E402
 
 
+def _qa_python() -> str:
+    venv_py = QA_REPO_DIR / ".venv" / "bin" / "python"
+    if venv_py.is_file() and os.access(venv_py, os.X_OK):
+        return str(venv_py)
+    return sys.executable
+
+
+def export_github_issues(export_target: Path) -> Path | None:
+    """Export open+closed GitHub qa-defect/qa-harness issues via sync-github-issues.py.
+
+    Sync/export failures are NEVER swallowed: a missing script or non-zero exit
+    raises so the caller (stage postStep) fails loudly instead of publishing a
+    stale or misleading issue projection. QA_GITHUB_SYNC=0 explicitly opts into
+    the legacy offline ledger build.
+    """
+    if os.environ.get("QA_GITHUB_SYNC", "1").strip() == "0":
+        print("[qa-publish] QA_GITHUB_SYNC=0 set; using explicit offline ledger mode.")
+        return None
+
+    sync_script = QA_REPO_DIR / "scripts" / "sync-github-issues.py"
+    if not sync_script.is_file():
+        raise RuntimeError(
+            f"sync-github-issues.py not found at {sync_script} "
+            "(check QA_REPO_DIR; set QA_GITHUB_SYNC=0 only for explicit offline mode)"
+        )
+
+    export_target.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        _qa_python(),
+        str(sync_script),
+        "--export",
+        str(export_target),
+        "--repo",
+        os.environ.get("QA_GITHUB_REPO", "bitcobblers/wod-wiki"),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"sync-github-issues.py --export failed (rc={proc.returncode}):\n"
+            f"stdout: {proc.stdout[-2000:]}\nstderr: {proc.stderr[-2000:]}"
+        )
+    if not export_target.is_file():
+        raise RuntimeError(f"sync-github-issues.py --export succeeded but wrote no file at {export_target}")
+    print(f"[qa-publish] Exported GitHub issues projection -> {export_target}")
+    return export_target
+
+
+def _github_kwargs(func, github_issues_path: Path | None) -> dict:
+    """Pass GitHub export kwargs only when wod_qa.pages_publisher supports them."""
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return {}
+    kwargs: dict = {}
+    if github_issues_path is not None and "github_issues_path" in params:
+        kwargs["github_issues_path"] = github_issues_path
+    if "offline_issues" in params:
+        kwargs["offline_issues"] = github_issues_path is None
+    return kwargs
+
+
 def find_latest_run_dir(runs_root: Path) -> Path | None:
     explicit = os.environ.get("QA_RUN_DIR", "").strip()
     if explicit and Path(explicit).is_dir():
-        return Path(explicit)
+        return Path(explicit).resolve()
     if not runs_root.is_dir():
         return None
+    latest_link = runs_root / "latest"
+    if latest_link.is_symlink() and latest_link.resolve().is_dir():
+        return latest_link.resolve()
     candidates = [
         p
         for p in runs_root.iterdir()
@@ -104,6 +170,9 @@ def main() -> int:
     else:
         print("[qa-publish] No completed run directory found yet; building baseline QA dashboard shell.")
 
+    export_target = (latest_dir if latest_dir is not None else pages_dir) / "github-issues.json"
+    github_export = export_github_issues(export_target)
+
     dash_dist = find_dashboard_dist()
     manifest, runs, issues = build_site_directory(
         pages_dir,
@@ -121,6 +190,7 @@ def main() -> int:
         s3_endpoint=s3_endpoint,
         s3_access_key=s3_access,
         s3_secret_key=s3_secret,
+        **_github_kwargs(build_site_directory, github_export),
     )
     print(
         json.dumps(
@@ -165,12 +235,24 @@ def main() -> int:
             s3_endpoint=s3_endpoint,
             s3_access_key=s3_access,
             s3_secret_key=s3_secret,
+            **_github_kwargs(publish_pages_branch, github_export),
         )
         print("[qa-publish] Published orphan pages branch to pages.golos.casa:", json.dumps(remote_res))
     elif os.environ.get("QA_PUBLISH_GITEA", "0") == "1":
         print("[qa-publish] QA_PUBLISH_GITEA=1 but FACTORY_BOT_TOKEN is unset; skipped optional Gitea mirror.")
 
-    issues_file = (latest_dir / "issues.json") if (latest_dir and (latest_dir / "issues.json").is_file()) else (pages_dir / "data/issues.json")
+    if github_export is not None:
+        # GitHub mode: mirror the authoritative GitHub projection built by
+        # build_site_directory, NEVER the run directory's immutable legacy ledger.
+        issues_file = pages_dir / "data" / "issues.json"
+        if not issues_file.is_file():
+            raise RuntimeError(f"GitHub projection issues.json was not written at {issues_file}")
+    else:
+        issues_file = (
+            (latest_dir / "issues.json")
+            if (latest_dir and (latest_dir / "issues.json").is_file())
+            else (pages_dir / "data" / "issues.json")
+        )
     if issues_file.is_file() and s3_access and s3_secret:
         resolve_ip = os.environ.get("S3_RESOLVE_HOST_IP", "10.1.0.89").strip()
         import hashlib
@@ -198,7 +280,7 @@ def main() -> int:
         if rc.returncode == 0:
             print(f"[qa-publish] Mirrored issues.json -> {s3_endpoint}/{s3_bucket}/{qa_repo}/issues.json")
         else:
-            print(f"[qa-publish] Warning: S3 issues.json mirror returned {rc.returncode}: {rc.stderr[:300]}")
+            raise RuntimeError(f"S3 issues.json mirror failed (rc={rc.returncode}): {rc.stderr[:500]}")
 
     return 0
 

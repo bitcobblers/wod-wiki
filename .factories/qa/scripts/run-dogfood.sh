@@ -30,13 +30,110 @@ fi
 set -uo pipefail
 trap 'rm -f "${RUN_DOGFOOD_SNAP:-}"' EXIT
 
+# Deterministically combine all four readiness suites (smoke, storybook, webkit,
+# databases) into final-verdict.json. Preserves dogfood_status and the advisory
+# has_open_critical / critical_issue_ids policy (criticals gate LED/PR reporting,
+# not promote_eligible, matching wod_qa.finalizer). Missing or unreadable suite
+# result.json files count as failing so incomplete coverage can never pass.
+write_combined_verdict() {
+  python3 - "$1" <<'PY'
+import json
+import os
+import re
+import sys
+
+run_dir = os.path.abspath(sys.argv[1])
+suite_order = ("smoke", "storybook", "webkit", "databases")
+verdict_path = os.path.join(run_dir, "final-verdict.json")
+verdict = {}
+if os.path.isfile(verdict_path):
+    with open(verdict_path, encoding="utf-8") as fh:
+        loaded = json.load(fh)
+        if isinstance(loaded, dict):
+            verdict = loaded
+
+passed_suites = []
+failing_suites = []
+for name in suite_order:
+    result_path = os.path.join(run_dir, "readiness", name, "result.json")
+    passed = False
+    try:
+        with open(result_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        passed = isinstance(data, dict) and data.get("passed") is True
+    except (OSError, ValueError):
+        passed = False
+    (passed_suites if passed else failing_suites).append(name)
+
+e2e_verdict = "failed" if failing_suites else "passed"
+mode = str(verdict.get("mode") or os.environ.get("QA_MODE") or "main")
+promote_eligible = mode == "main" and e2e_verdict == "passed"
+
+verdict["e2e_verdict"] = e2e_verdict
+verdict["passed_suites"] = passed_suites
+verdict["failing_suites"] = failing_suites
+verdict["promote_eligible"] = promote_eligible
+
+has_open_critical = bool(verdict.get("has_open_critical"))
+if e2e_verdict == "failed" or has_open_critical:
+    verdict["led_status"] = "blocked" if mode == "main" else "failed"
+elif promote_eligible:
+    verdict["led_status"] = "blessed"
+else:
+    verdict["led_status"] = "passed"
+
+comment = str(verdict.get("pr_comment_markdown") or "").strip()
+if comment:
+    e2e_line = (
+        f"- **E2E Verdict:** `{e2e_verdict}` "
+        f"(passed: {', '.join(passed_suites) or 'none'}; "
+        f"failed: {', '.join(failing_suites) or 'none'})"
+    )
+    if re.search(r"(?m)^- \*\*E2E Verdict:\*\*.*$", comment):
+        comment = re.sub(r"(?m)^- \*\*E2E Verdict:\*\*.*$", lambda _: e2e_line, comment, count=1)
+    else:
+        comment = f"{comment}\n{e2e_line}"
+    if e2e_verdict == "failed":
+        comment = re.sub(
+            r"(?m)^## ✅ (WOD Wiki QA .*Report)$",
+            r"## ⚠️ \1",
+            comment,
+            count=1,
+        )
+    verdict["pr_comment_markdown"] = comment
+
+tmp_path = verdict_path + ".tmp"
+with open(tmp_path, "w", encoding="utf-8") as fh:
+    json.dump(verdict, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
+os.replace(tmp_path, verdict_path)
+
+print(
+    f"[run-dogfood] combined final-verdict: e2e_verdict={e2e_verdict} "
+    f"passed={passed_suites} failing={failing_suites} "
+    f"promote_eligible={promote_eligible} dogfood_status={verdict.get('dogfood_status')}"
+)
+PY
+}
+
+# Test/fixture entrypoint: rewrite final-verdict.json for a fixture run dir and exit.
+if [ "${1:-}" = "--write-combined-verdict" ]; then
+  if [ -z "${2:-}" ]; then
+    echo "Usage: $0 --write-combined-verdict <run_dir>" >&2
+    exit 2
+  fi
+  write_combined_verdict "$2"
+  exit $?
+fi
+
 REPO_ROOT="${FACTORY_REPO_ROOT:-/home/serge/Projects/wod-wiki}"
 TOOLING_DIR="${FACTORY_TOOLING_DIR:-$REPO_ROOT/.factories/qa/tooling}"
 RUN_ID="${FACTORY_RUN_ID:-manual-$(date -u +%Y%m%d-%H%M%S)}"
 TARGET_REF="${FACTORY_TARGET_REF:-${QA_TARGET_REF:-origin/main}}"
 PR_NUMBER="${FACTORY_PR_NUMBER:-${PR_NUMBER:-}}"
 MODE="${QA_MODE:-main}"
-QA_AGENT="${QA_AGENT_BIN:-/home/serge/Projects/wod-wiki-qa/.venv/bin/wod-qa-agent}"
+QA_REPO_DIR="${QA_REPO_DIR:-/home/serge/Projects/wod-wiki-qa}"
+QA_AGENT="${QA_AGENT_BIN:-$QA_REPO_DIR/.venv/bin/wod-qa-agent}"
 PR_UPDATER="${REPO_ROOT}/.factories/qa/scripts/update-github-pr.py"
 RUN_DIR="$TOOLING_DIR/runs/$RUN_ID"
 WT_DIR="$TOOLING_DIR/worktrees/checkout-$RUN_ID"
@@ -218,6 +315,20 @@ AGENT_RC=0
 echo "=== [run-dogfood] wod-qa-agent exit_code=$AGENT_RC ==="
 grep -E 'TestPlan ready|Running Playwright suite|Domain .* failed|Domain .* timed out|Finished wod-qa-agent|using deterministic fallback' "$RUN_DIR/wod-qa-agent.log" | tail -25 || true
 
+# Link runs/latest to this run directory locally (does not publish the dashboard).
+if [ ! -e "$TOOLING_DIR/runs/latest" ] || [ -L "$TOOLING_DIR/runs/latest" ]; then
+  ln -sfn "$RUN_ID" "$TOOLING_DIR/runs/latest"
+fi
+
+# Deterministically rewrite final-verdict.json across all 4 readiness suites BEFORE
+# updating GitHub PR labels/status/comment so PR reporting uses the combined verdict.
+# Fail closed: never publish/update PR status from an unverified/partial verdict.
+if ! write_combined_verdict "$RUN_DIR"; then
+  echo "FATAL: failed to write combined final-verdict.json; skipping PR update" >&2
+  echo "verdict_write_failed" > "$RUN_DIR/.runner-done"
+  exit 1
+fi
+
 python3 - "$RUN_DIR" "$DB_RC" "$WK_RC" "$AGENT_RC" <<'PY'
 import glob, json, os, sys
 run_dir, db_rc, wk_rc, agent_rc = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
@@ -228,12 +339,17 @@ for p in sorted(glob.glob(os.path.join(run_dir, "readiness", "*", "result.json")
 verdict_fp = os.path.join(run_dir, "final-verdict.json")
 if os.path.isfile(verdict_fp):
     v = json.load(open(verdict_fp))
-    print("  wod-qa-agent final-verdict.json (chromium suites + dogfood):", {k: v.get(k) for k in ["e2e_verdict", "dogfood_status", "promote_eligible", "has_open_critical", "findings_count", "failing_suites", "passed_suites"]})
+    print("  combined final-verdict.json (all 4 suites + dogfood):", {k: v.get(k) for k in ["e2e_verdict", "dogfood_status", "promote_eligible", "has_open_critical", "findings_count", "failing_suites", "passed_suites"]})
 PY
 
-# Update GitHub PR labels (qa-pass / qa-failed), commit status, and QA report comment.
+# Update GitHub PR labels (qa-pass / qa-failed), commit status, and QA report comment
+# from the combined final-verdict.json (not Chromium-only suites).
 if [ -n "$PR_NUMBER" ] && [ -f "$PR_UPDATER" ]; then
-  python3 "$PR_UPDATER" --phase finish --pr "$PR_NUMBER" --sha "$RESOLVED_SHA" --run-dir "$RUN_DIR" || true
+  PR_UPDATE_RC=0
+  python3 "$PR_UPDATER" --phase finish --pr "$PR_NUMBER" --sha "$RESOLVED_SHA" --run-dir "$RUN_DIR" || PR_UPDATE_RC=$?
+  if [ "$PR_UPDATE_RC" -ne 0 ]; then
+    echo "WARNING: update-github-pr.py finish failed with exit_code=$PR_UPDATE_RC (PR labels/status may need manual update)" >&2
+  fi
 fi
 
 echo "done" > "$RUN_DIR/.runner-done"
